@@ -117,14 +117,17 @@ export type ContentErrorCode =
   | "key_other_kind"
   | "several_payments"
   | "amount_locked"
-  | "invalid_date";
+  | "invalid_date"
+  | "exemption_reason_required"
+  | "quantity_not_positive";
 
-/** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed). */
+/** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed), `line` the number of the line at fault (exemption_reason_required, quantity_not_positive). */
 export class InvalidContentError extends Error {
   constructor(
     readonly code: ContentErrorCode,
     message: string,
     readonly minimum?: string,
+    readonly line?: number,
   ) {
     super(message);
     this.name = "InvalidContentError";
@@ -178,7 +181,8 @@ export async function translateDbError<T>(fn: () => Promise<T>): Promise<T> {
 /** A search is refused: a status the kind does not have (`allowed` lists its own), a broken cursor, or a date range turned around. */
 export class InvalidSearchError extends Error {
   constructor(
-    readonly code: "unknown_status" | "bad_cursor" | "date_range",
+    readonly code:
+      "unknown_status" | "bad_cursor" | "date_range" | "today_required",
     readonly allowed: readonly string[] = [],
   ) {
     super(`Search refused: ${code}`);

@@ -18,15 +18,15 @@ import {
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
 } from "@/lib/security";
-import {
-  calculateLineTotal,
-  calculateInvoiceTotals,
-} from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books";
 import { getFxRateWithFallback } from "@/lib/fx";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { convertQuoteToSale } from "@/lib/invoicing";
+import { DocumentConflictError, InvalidContentError } from "@/lib/books";
 import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities";
 
 export async function createQuote(formData: FormData) {
@@ -78,13 +78,10 @@ export async function createQuote(formData: FormData) {
     throw err;
   }
 
-  const totals = calculateInvoiceTotals(
-    data.items.map((i) => ({
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      taxRate: i.taxRate,
-    })),
+  const { lines: lineFigures, totals } = quoteFigures(
+    data.items,
     data.usesInclusiveTax,
+    data.currencyCode,
   );
 
   // Snapshot the FX rate at save time so later ECB revisions do not change
@@ -133,13 +130,8 @@ export async function createQuote(formData: FormData) {
       })
       .returning();
 
-    for (const item of data.items) {
-      const lineTotals = calculateLineTotal({
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        taxRate: item.taxRate,
-        usesInclusiveTax: data.usesInclusiveTax,
-      });
+    for (const [i, item] of data.items.entries()) {
+      const lineTotals = lineFigures[i];
       await tx.insert(quoteItems).values({
         quoteId: created.id,
         productId: item.productId || null,
@@ -225,13 +217,10 @@ export async function updateQuote(id: string, formData: FormData) {
     throw err;
   }
 
-  const totals = calculateInvoiceTotals(
-    data.items.map((i) => ({
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      taxRate: i.taxRate,
-    })),
+  const { lines: lineFigures, totals } = quoteFigures(
+    data.items,
     data.usesInclusiveTax,
+    data.currencyCode,
   );
 
   // Refresh the FX snapshot only when currency or issue date changed; otherwise
@@ -278,13 +267,8 @@ export async function updateQuote(id: string, formData: FormData) {
       .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
 
     await tx.delete(quoteItems).where(eq(quoteItems.quoteId, id));
-    for (const item of data.items) {
-      const lineTotals = calculateLineTotal({
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        taxRate: item.taxRate,
-        usesInclusiveTax: data.usesInclusiveTax,
-      });
+    for (const [i, item] of data.items.entries()) {
+      const lineTotals = lineFigures[i];
       await tx.insert(quoteItems).values({
         quoteId: id,
         productId: item.productId || null,
@@ -349,9 +333,56 @@ export async function rejectQuote(id: string) {
   return { success: true };
 }
 
+/** The refusals of the books that the quote page has a text for; any other reads as "refused". */
+const CONVERT_REFUSALS: string[] = [
+  "quantity_not_positive",
+  "exchange_rate_invalid",
+];
+
 export async function convertToInvoice(id: string) {
   const session = await authorizeSession("books.write");
   if (!session) return { success: false as const, error: FORBIDDEN };
+
+  if (DOCUMENT_READ_KINDS.includes("invoice")) {
+    const issueDate = todayFor(await contextForWeb());
+    let made;
+    try {
+      made = await convertQuoteToSale(db, {
+        orgId: session.org.id,
+        quoteId: id,
+        issueDate,
+      });
+    } catch (e) {
+      if (e instanceof InvalidContentError) {
+        return {
+          success: false as const,
+          error: e.message,
+          messageKey: CONVERT_REFUSALS.includes(e.code) ? e.code : "refused",
+          line: e.line,
+        };
+      }
+      if (e instanceof DocumentConflictError) {
+        return {
+          success: false as const,
+          error: e.message,
+          messageKey: "refused",
+        };
+      }
+      throw e;
+    }
+    if (!made.ok) {
+      return {
+        success: false,
+        error:
+          made.error === "not_found"
+            ? "Quote not found"
+            : "Only accepted quotes can be converted",
+      };
+    }
+    revalidatePath("/quotes");
+    revalidatePath("/invoices");
+    return { success: true, invoiceId: made.invoiceId };
+  }
 
   const [quote] = await db
     .select()

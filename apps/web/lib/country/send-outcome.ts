@@ -33,3 +33,42 @@ export function sendOutcome(row: {
   }
   return "unclear";
 }
+
+/**
+ * Per integration the one attempt that says what the authority holds: a
+ * confirmed one, else the newest real one. A refusal before anything was sent
+ * is no attempt. Pass every attempt of one document, newest first.
+ */
+export function currentCopies<
+  T extends { kind: string; status: number; attemptCount: number },
+>(newestFirst: T[]): T[] {
+  const current = new Map<string, T>();
+  for (const row of newestFirst) {
+    if (row.status === STATUS.FAILED && row.attemptCount === 0) continue;
+    const held = current.get(row.kind);
+    const wins =
+      row.status === STATUS.CONFIRMED && held?.status !== STATUS.CONFIRMED;
+    if (!held || wins) current.set(row.kind, row);
+  }
+  return [...current.values()];
+}
+
+/** The word of each stored submission status. */
+export const STATUS_WORD = Object.fromEntries(
+  Object.entries(STATUS).map(([word, n]) => [n, word.toLowerCase()]),
+) as Record<number, string>;
+
+/**
+ * The word a list shows for a copy: its status, but `unclear` for a failed
+ * send with no clear answer (`sendOutcome`). `copySql` in `lib/books/search.ts`
+ * is this rule in SQL; a test holds the two equal.
+ */
+export function copyWordOf(status: number, unclear: boolean): string {
+  return unclear ? "unclear" : (STATUS_WORD[status] ?? "unknown");
+}
+
+export function copyWord(row: Parameters<typeof sendOutcome>[0]): string {
+  const failed =
+    row.status === STATUS.FAILED || row.status === STATUS.FAILED_PERMANENT;
+  return copyWordOf(row.status, failed && sendOutcome(row) === "unclear");
+}

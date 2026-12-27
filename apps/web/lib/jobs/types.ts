@@ -51,7 +51,12 @@ interface JobPayloadMap {
   [QUEUE.MAILBOX_POLL]: { orgId: string };
   [QUEUE.MYDATA_RECONCILE]: Record<string, never>;
   [QUEUE.OUTBOX_DRAIN]: Record<string, never>;
-  [QUEUE.SEND_DOCUMENT]: { orgId: string; documentId: string };
+  [QUEUE.SEND_DOCUMENT]: {
+    orgId: string;
+    documentId: string;
+    userId: string | null;
+    task: "send" | "cancel";
+  };
 }
 
 export type { IntegrationSyncTrigger };

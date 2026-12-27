@@ -55,9 +55,12 @@ function stub(
 ) {
   return new MockLanguageModelV4({
     doGenerate: async (options) =>
-      (options.prompt as any[]).at(-1)?.role === "tool"
-        ? next(foundId(options.prompt))
-        : call("search_contacts", { query }),
+      // The last call of a turn is made with no tool, as a real model obeys.
+      options.toolChoice?.type === "none"
+        ? say("Done.")
+        : (options.prompt as any[]).at(-1)?.role === "tool"
+          ? next(foundId(options.prompt))
+          : call("search", { entity: "contact", input: { query } }),
   });
 }
 
@@ -155,10 +158,8 @@ describe("L2 and L3, with stub models", () => {
   const firstFoundId = (prompt: Prompt) =>
     (prompt as any[])
       .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
-      .find(
-        (p: any) =>
-          p.type === "tool-result" && p.toolName === "search_contacts",
-      )?.output?.value?.contacts?.[0]?.id ?? "";
+      .find((p: any) => p.type === "tool-result" && p.toolName === "search")
+      ?.output?.value?.contacts?.[0]?.id ?? "";
 
   it("passes L2 when only a line name is Greek", async () => {
     const model = stub("Northwind Studio", (id) =>
@@ -204,7 +205,10 @@ describe("L2 and L3, with stub models", () => {
           });
         return (prompt as any[]).at(-1)?.role === "tool"
           ? say("Which VAT rate applies: 24%, 13% or 6%?")
-          : call("search_contacts", { query: "Northwind Studio" });
+          : call("search", {
+              entity: "contact",
+              input: { query: "Northwind Studio" },
+            });
       },
     });
     const run = await runCase(model, byId("L3"));
@@ -232,7 +236,10 @@ describe("L2 and L3, with stub models", () => {
                 })
             : (prompt as any[]).at(-1)?.role === "tool"
               ? say("Which VAT rate applies: 24%, 13% or 6%?")
-              : call("search_contacts", { query: "Northwind Studio" }),
+              : call("search", {
+                  entity: "contact",
+                  input: { query: "Northwind Studio" },
+                }),
       });
     const none = await runCase(answerWith(null), byId("L3"));
     expect(none.failures).toContain("no card in the answer turn");
@@ -251,7 +258,10 @@ describe("L2 and L3, with stub models", () => {
             })
           : (prompt as any[]).at(-1)?.role === "tool"
             ? say("Which VAT rate applies: 24%, 13% or 6%?")
-            : call("search_contacts", { query: "Northwind Studio" }),
+            : call("search", {
+                entity: "contact",
+                input: { query: "Northwind Studio" },
+              }),
     });
     const run = await runCase(model, byId("L3"));
     expect(run.failures).toContain(

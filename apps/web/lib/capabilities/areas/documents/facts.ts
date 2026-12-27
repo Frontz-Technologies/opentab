@@ -5,6 +5,7 @@ import {
   contacts,
   documentLinks,
   documents,
+  organisations,
   paymentAllocations,
   payments,
   products,
@@ -16,6 +17,7 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
+import { getCountryProvider, sendDestinations } from "@/lib/country";
 import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
 import { viewOf } from "./view";
@@ -46,6 +48,7 @@ export const ALWAYS_SHOWN = [
   "lineCount",
   "notices",
   "sentBefore",
+  "destination",
   "payment.paidOn",
   "payment.amount",
   "payment.currency",
@@ -236,6 +239,8 @@ type Options = {
   version?: boolean;
   /** Send: is a delivery of this document queued? */
   waiting?: (db: Db, orgId: string, id: string) => Promise<boolean>;
+  /** Send: the integrations the worker would pick, as codes ("none" when there is no one). */
+  destination?: boolean;
 };
 
 /**
@@ -328,6 +333,17 @@ async function documentFacts(
   if (opts.waiting) {
     f.sentBefore = before ? (before.sentBefore ?? false) : view.sentAt !== null;
     f.queued = await opts.waiting(db, orgId, id);
+  }
+  if (opts.destination) {
+    const [org] = await db
+      .select({ country: organisations.countryCode })
+      .from(organisations)
+      .where(eq(organisations.id, orgId));
+    const codes = sendDestinations(
+      getCountryProvider(org?.country ?? null),
+      kind,
+    );
+    f.destination = codes.join(",") || "none";
   }
   return f;
 }

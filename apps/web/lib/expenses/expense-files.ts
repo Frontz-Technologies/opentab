@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
   expenseAttachments,
   expenses,
+  files as storedFiles,
   inboundDocuments,
   invoiceAttachments,
   invoices,
@@ -260,7 +261,13 @@ async function pathStillUsed(orgId: string, path: string): Promise<boolean> {
       ),
     )
     .limit(1);
-  return Boolean(onExpense || onInvoice || onDocument);
+  // A file on a document (`file`) is held by the organisation, not by one row.
+  const [onFile] = await db
+    .select({ id: storedFiles.id })
+    .from(storedFiles)
+    .where(and(eq(storedFiles.orgId, orgId), eq(storedFiles.storageKey, path)))
+    .limit(1);
+  return Boolean(onExpense || onInvoice || onDocument || onFile);
 }
 
 /**

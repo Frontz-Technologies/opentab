@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Db } from "@opentab/db";
 import { actorMatchesChannel } from "../core/approval";
 import type { ExecutionContext } from "../core/context";
-import { changesNothing, visibleDiff, type Diff } from "../core/diff";
+import { changesNothing, sameDiff, visibleDiff, type Diff } from "../core/diff";
 import { CapabilityError, type CapabilityErrorDto } from "../core/errors";
 import { createExecutor } from "../core/executor";
 import { sqlStateOf } from "../core/failure";
@@ -35,7 +35,13 @@ export type Outcome =
   | { status: "done"; data?: unknown; error?: string }
   | { status: "pending"; id: string; revision: number; diff: Diff }
   | { status: "edited"; revision: number; diff: Diff }
-  | { status: "changed"; revision: number; diff: Diff }
+  /** `documentChanged`: only a field the card never shows differs from what was approved. */
+  | {
+      status: "changed";
+      revision: number;
+      diff: Diff;
+      documentChanged?: true;
+    }
   | { status: "failed"; error: CapabilityErrorDto }
   | { status: "closed"; state: "done" | "rejected" | "withdrawn" | "expired" }
   /** The diff did not fit the table (MCP only): nothing shown, so nothing runs. */
@@ -281,7 +287,18 @@ async function afterFailure(
     const next = await inScope(ctx)((db) =>
       replaceContent(db, ctx, row, { diff }),
     );
-    if (next) return { status: "changed", revision: next, diff };
+    if (next) {
+      const onlyHidden = sameDiff(
+        visibleDiff(row.diff as Diff),
+        visibleDiff(diff),
+      );
+      return {
+        status: "changed",
+        revision: next,
+        diff,
+        ...(onlyHidden && { documentChanged: true as const }),
+      };
+    }
     return current(await inScope(ctx)((db) => readRow(db, ctx, id)));
   }
   const after = await inScope(ctx)(async (db: Db) => {

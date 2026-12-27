@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../messages/en.json";
+
+const h = vi.hoisted(() => ({
+  push: vi.fn(),
+  issue: vi.fn(),
+  send: vi.fn(),
+  rate: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: h.push, refresh: vi.fn() }),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({
+  issueSale: h.issue,
+  sendSale: h.send,
+  cancelSale: vi.fn(),
+  deleteSale: vi.fn(),
+  restoreSale: vi.fn(),
+  saleRate: h.rate,
+  recordSalePayment: vi.fn(),
+  voidSalePayment: vi.fn(),
+  resolveSend: vi.fn(),
+  cancelCopyAgain: vi.fn(),
+}));
+
+import { SaleActionsBar } from "@/app/(app)/invoices/[id]/sale-actions-bar";
+import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
+
+beforeEach(() => vi.stubGlobal("confirm", () => true));
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const sale = (over: Record<string, unknown> = {}) =>
+  ({
+    id: ID,
+    status: "issued",
+    issuer: "opentab",
+    sentAt: null,
+    version: "4",
+    currencyCode: "EUR",
+    openBalance: "124.00",
+    credited: "0.00",
+    totals: { payableTotal: "124.00" },
+    allowedActions: ["send", "record_payment", "void"],
+    payments: [],
+    submissions: [],
+    notices: [],
+    sendWaiting: false,
+    ...over,
+  }) as unknown as SaleDetail;
+
+function bar(s: SaleDetail, canWrite = true, sends = false) {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <SaleActionsBar
+        sale={s}
+        canWrite={canWrite}
+        baseCurrency="EUR"
+        today="2026-12-26"
+        sendsToTaxAuthority={sends}
+      />
+    </NextIntlClientProvider>,
+  );
+}
+const labels = () => screen.queryAllByRole("button").map((b) => b.textContent);
+
+describe("the buttons of an invoice", () => {
+  it("offers a writer send, payment, cancel and credit note on an issued invoice", () => {
+    bar(sale());
+    expect(labels()).toEqual([
+      "Send Invoice",
+      "Record payment",
+      "Cancel Invoice",
+      "Issue Credit Note",
+    ]);
+  });
+
+  it("offers a reader and an accountant nothing", () => {
+    bar(sale(), false);
+    expect(labels()).toEqual([]);
+  });
+
+  it("offers a draft issue and delete, and issues at the version it read", () => {
+    bar(sale({ status: "draft", allowedActions: ["issue", "delete"] }));
+    expect(labels()).toEqual(["Publish", "Delete"]);
+    h.issue.mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getByText("Publish"));
+    expect(h.issue).toHaveBeenCalledWith({ id: ID, version: "4" });
+  });
+
+  it("offers a document issued elsewhere only the payment", () => {
+    bar(
+      sale({
+        issuer: "external",
+        allowedActions: ["send", "record_payment", "void"],
+      }),
+    );
+    expect(labels()).toEqual(["Record payment"]);
+  });
+
+  it("hides send while a send waits or its result is unclear", () => {
+    bar(sale({ sendWaiting: true, sentAt: "2026-12-01T00:00:00Z" }));
+    expect(labels()).not.toContain("Send Invoice");
+    cleanup();
+    bar(
+      sale({
+        sentAt: "2026-12-01T00:00:00Z",
+        submissions: [
+          {
+            integration: "mydata",
+            current: true,
+            status: "failed",
+            unclear: true,
+          },
+        ],
+      }),
+    );
+    expect(labels()).not.toContain("Send Invoice");
+  });
+
+  it("says to cancel the payment first and hides Cancel", () => {
+    bar(
+      sale({
+        allowedActions: ["record_payment"],
+        payments: [{ paymentId: "p1", voidedAt: null }],
+      }),
+    );
+    expect(labels()).not.toContain("Cancel Invoice");
+    expect(
+      screen.getByText("Cancel the payment first, then the invoice."),
+    ).toBeTruthy();
+  });
+
+  it("offers a credit note instead when the authority holds a valid copy", () => {
+    const copy = { integration: "mydata", current: true, status: "confirmed" };
+    bar(sale({ submissions: [copy] }));
+    fireEvent.click(screen.getByText("Cancel Invoice"));
+    fireEvent.click(screen.getByText("Issue a credit note instead"));
+    expect(h.push).toHaveBeenCalledWith(`/credit-notes/new?invoiceId=${ID}`);
+  });
+
+  it("does not offer it without such a copy", () => {
+    bar(sale());
+    fireEvent.click(screen.getByText("Cancel Invoice"));
+    expect(screen.queryByText("Issue a credit note instead")).toBeNull();
+  });
+});
+
+describe("the payment dialog", () => {
+  const open = () => {
+    bar(sale({ openBalance: "74.00" }));
+    fireEvent.click(screen.getByText("Record payment"));
+  };
+  const field = (label: string) =>
+    screen.getByLabelText(label) as HTMLInputElement;
+
+  it("fills in the open amount and the day, both editable", () => {
+    open();
+    expect(field("Amount").value).toBe("74.00");
+    expect(field("Payment date").value).toBe("2026-12-26");
+    fireEvent.change(field("Amount"), { target: { value: "50.00" } });
+    expect(field("Amount").value).toBe("50.00");
+  });
+
+  it.each([
+    ["", "Enter an amount"],
+    ["0", "must be above 0"],
+    ["12,50", "Enter an amount"],
+    ["1.234", "Enter an amount"],
+    ["74.01", "Only 74.00 EUR is still open."],
+  ])("refuses %j with a text and keeps the fields", async (value, text) => {
+    open();
+    fireEvent.change(field("Amount"), { target: { value } });
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Record payment",
+      }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(text);
+    expect(field("Amount").value).toBe(value);
+    expect(field("Payment date").value).toBe("2026-12-26");
+  });
+});

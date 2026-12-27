@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
 const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
@@ -31,22 +32,23 @@ describe("AI tools", () => {
     vi.resetAllMocks();
   });
 
-  it("offers every catalogue tool as a read tool", async () => {
+  it("offers the shared tools for reading, and no write call among them", async () => {
     const { createTools } = await import("@/lib/ai/tools");
     const names = Object.keys(createTools(ctx, { role: "owner" }));
-    const read = names.filter((n) => !n.startsWith("createDraft"));
+    const shared = names.filter((n) => !n.startsWith("createDraft"));
 
-    expect(read.filter((n) => agentTools.some((t) => t.name === n))).toEqual(
-      agentTools.map((t) => t.name),
-    );
-    expect(names).not.toContain("getRevenueSummary");
-    expect(names).not.toContain("getOutstandingInvoices");
+    expect(shared.sort()).toEqual(["describe", "get", "report", "search"]);
+    // The named tools of earlier versions are gone.
+    for (const old of agentTools.map((t) => t.name))
+      expect(names).not.toContain(old);
+    expect(names).not.toContain("search_contacts");
   });
 
-  it("offers the contact search to every role, accountant included", async () => {
+  it("offers search and get to every role, accountant included", async () => {
     const { createTools } = await import("@/lib/ai/tools");
     for (const role of ["owner", "member", "accountant"] as const) {
-      expect(createTools(ctx, { role })).toHaveProperty("search_contacts");
+      expect(createTools(ctx, { role }), role).toHaveProperty("search");
+      expect(createTools(ctx, { role }), role).toHaveProperty("get");
     }
   });
 
@@ -90,28 +92,32 @@ describe("AI tools", () => {
       { toolCallId: "tool-2", messages: [] },
     );
 
-    expect(createDraftInvoiceMock).toHaveBeenCalledWith("org-1", {
-      contactId: "11111111-1111-4111-8111-111111111111",
-      issueDate: "2026-04-13",
-      dueDate: "",
-      currencyCode: "EUR",
-      usesInclusiveTax: false,
-      notes: "",
-      terms: "",
-      internalNotes: "",
-      items: [
-        {
-          sortOrder: 0,
-          name: "Development",
-          description: "",
-          quantity: "1",
-          unitPrice: "100",
-          unit: "",
-          taxCategory: "standard",
-          taxRate: "24",
-        },
-      ],
-    });
+    expect(createDraftInvoiceMock).toHaveBeenCalledWith(
+      "org-1",
+      {
+        contactId: "11111111-1111-4111-8111-111111111111",
+        issueDate: "2026-04-13",
+        dueDate: "",
+        currencyCode: "EUR",
+        usesInclusiveTax: false,
+        notes: "",
+        terms: "",
+        internalNotes: "",
+        items: [
+          {
+            sortOrder: 0,
+            name: "Development",
+            description: "",
+            quantity: "1",
+            unitPrice: "100",
+            unit: "",
+            taxCategory: "standard",
+            taxRate: "24",
+          },
+        ],
+      },
+      DOCUMENT_READ_KINDS,
+    );
     expect(result).toMatchObject({
       created: true,
       invoiceId: "invoice-1",

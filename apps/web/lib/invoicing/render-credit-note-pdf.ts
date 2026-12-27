@@ -7,8 +7,13 @@ import {
 } from "@opentab/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { generatePdfFromHtml } from "./pdf";
-import { renderCreditNotePdfHtml } from "@/components/invoicing/credit-note-pdf-template";
-import type { RenderedPdf } from "./render-invoice-pdf";
+import {
+  renderCreditNoteDataHtml,
+  renderCreditNotePdfHtml,
+} from "@/components/invoicing/credit-note-pdf-template";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import type { Kind } from "@/lib/books";
+import { readSalePdf, type RenderedPdf } from "./render-invoice-pdf";
 import { isExternalCreditNote } from "./assert-credit-note-not-external";
 
 /**
@@ -18,7 +23,19 @@ import { isExternalCreditNote } from "./assert-credit-note-not-external";
 export async function renderCreditNotePdf(
   orgId: string,
   id: string,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<RenderedPdf | null> {
+  if (documentKinds.includes("credit_note")) {
+    const read = await readSalePdf(orgId, id, "credit_note");
+    if (!read) return null;
+    const { data, org, footer } = read;
+    const html = renderCreditNoteDataHtml({ data, org, footer });
+    return {
+      pdf: await generatePdfFromHtml(html),
+      filename: `${data.number ?? `draft-cn-${data.id.slice(0, 8)}`}.pdf`,
+      meta: { itemCount: data.lines.length, htmlBytes: html.length },
+    };
+  }
   const [[creditNote], items, [org]] = await Promise.all([
     db
       .select()

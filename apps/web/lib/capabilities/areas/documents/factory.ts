@@ -39,14 +39,16 @@ import {
   type Capability,
   type Surface,
 } from "../../core/define";
+import { todayFor } from "../../core/context";
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
-import { translate } from "./errors";
+import { refuseExternalVoid, translate } from "./errors";
 import { ALWAYS_SHOWN, kindFacts, recordPaymentFacts } from "./facts";
+import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
-import { detail, rowOf, summary, summaryOf, viewOf, type Row } from "./view";
+import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
 
 /** The fields a caller sent: blank text is already null, an absent key stays absent. */
@@ -54,22 +56,6 @@ const compact = <T extends object>(input: T): T =>
   Object.fromEntries(
     Object.entries(input).filter(([, v]) => v !== undefined),
   ) as T;
-
-async function waiting(db: Db, orgId: string, documentId: string) {
-  const [row] = await db
-    .select({ id: jobOutbox.id })
-    .from(jobOutbox)
-    .where(
-      and(
-        eq(jobOutbox.orgId, orgId),
-        eq(jobOutbox.queue, QUEUE.SEND_DOCUMENT),
-        isNull(jobOutbox.failedAt),
-        sql`${jobOutbox.payload}->>'documentId' = ${documentId}`,
-      ),
-    )
-    .limit(1);
-  return !!row;
-}
 
 const R2 = ["issue", "send", "void", "delete"];
 
@@ -145,7 +131,7 @@ function searchCap(k: Kit) {
     description: `Finds ${noun}s by number or name, status, contact and issue date, newest first. One page (limit up to 50) with the open balance of each and the total of the whole filter; pass nextCursor back as cursor for the next page.`,
     input: searchDocumentsSchema,
     output: z.object({
-      items: z.array(summary),
+      items: z.array(searchItem),
       total: z.number().int(),
       nextCursor: z.string().nullable(),
     }),
@@ -153,13 +139,16 @@ function searchCap(k: Kit) {
       try {
         const page = await searchDocuments(ctx.db, {
           ...input,
+          today: input.today ?? todayFor(ctx),
           orgId: ctx.principal.orgId,
           kind,
         });
+        const words = await copyWords(ctx.db, ctx.principal.orgId, page.rows);
         return {
-          items: page.rows.map((r) =>
-            summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
-          ),
+          items: page.rows.map((r, i) => ({
+            ...summaryOf(r.doc, r.contactName, r.balance, r.allowedActions),
+            copyStatus: words[i],
+          })),
           total: page.total,
           nextCursor: page.nextCursor,
         };
@@ -347,7 +336,14 @@ function actCap(k: Kit, action: string) {
     name: `${action}_${kind}`,
     facts: kindFacts(kind, {
       version: true,
-      ...(action === "send" && { waiting }),
+      ...(action === "send" && {
+        waiting: (db: Db, orgId: string, id: string) =>
+          waiting(db, orgId, id, "send"),
+      }),
+      ...(action === "send" &&
+        (kind === "invoice" || kind === "credit_note") && {
+          destination: true,
+        }),
     }),
     operation: isDelete ? "delete" : "act",
     ...(!isDelete && { action, target: "record" as const }),
@@ -376,7 +372,8 @@ function actCap(k: Kit, action: string) {
         withPayment?: boolean;
       },
     ) =>
-      act(ctx, input.id, async (orgId) => {
+      act(ctx, input.id, async (orgId, row) => {
+        refuseExternalVoid(kind, action, row);
         const target = {
           orgId,
           documentId: input.id,
@@ -416,10 +413,23 @@ function actCap(k: Kit, action: string) {
             : { action },
         });
         if (isDelete || action === "restore") return;
-        if (action === "send" && !(await waiting(ctx.db, orgId, input.id))) {
+        if (action === "void" && kind === "invoice") {
+          await queueCancelIfSent(
+            ctx.db,
+            orgId,
+            input.id,
+            ctx.principal.userId ?? null,
+          );
+        }
+        if (
+          action === "send" &&
+          !(await waiting(ctx.db, orgId, input.id, "send"))
+        ) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {
             orgId,
             documentId: input.id,
+            userId: ctx.principal.userId ?? null,
+            task: "send",
           });
         }
       }),
@@ -501,7 +511,7 @@ export function documentKindCapabilities(
 }
 
 /** Where each kind is offered; the PR with its screens adds it (`invoice: ["web", "agent", "mcp"]`). */
-const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
+export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
 
 export const documentArea = {
   entities: [

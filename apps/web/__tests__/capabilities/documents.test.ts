@@ -278,6 +278,24 @@ describe("acts that change the status", () => {
     expect((await ok(`void_${kind}`, { id: made.id })).status).toBe("void");
   });
 
+  it("refuses to void a sale issued elsewhere, and still voids one of ours", async () => {
+    const mine = await create("invoice");
+    await ok("issue_invoice", { id: mine.id });
+    const theirs = await create("invoice");
+    await ok("issue_invoice", { id: theirs.id });
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ issuer: "external", seriesId: null })
+        .where(eq(documents.id, theirs.id)),
+    );
+    const err = await refusal("void_invoice", { id: theirs.id });
+    expect(err.code).toBe("invalid_state");
+    expect(err.issues?.[0].message).toBe("external_document");
+    expect((await ok("get_invoice", { id: theirs.id })).status).toBe("issued");
+    expect((await ok("void_invoice", { id: mine.id })).status).toBe("void");
+  });
+
   it("moves a quote through send, accept and reject", async () => {
     const a = await create("quote");
     expect((await ok("send_quote", { id: a.id })).status).toBe("sent");
@@ -345,7 +363,7 @@ describe("send", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       queue: "send-document",
-      payload: { orgId: ORG, documentId: made.id },
+      payload: { orgId: ORG, documentId: made.id, task: "send" },
     });
   });
 
@@ -486,7 +504,8 @@ describe("registry", () => {
   );
 
   it("registers every kind but offers nothing until its screens exist", () => {
-    expect(docs.length).toBe(caps.length);
+    // The kinds' own capabilities, and the three answers about a send (invoice, credit note).
+    expect(docs.length).toBe(caps.length + 3);
     expect(docs.every((c) => c.surfaces.length === 0)).toBe(true);
     expect(registry.entities.map((e) => e.name)).toEqual(
       expect.arrayContaining([...KINDS]),

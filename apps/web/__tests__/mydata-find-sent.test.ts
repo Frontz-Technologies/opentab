@@ -21,6 +21,7 @@ const expected = {
   issueDate: "2025-03-14",
   invoiceType: "2.1",
   issuerVatNumber: "000000001",
+  total: "124.00",
 };
 const invoice = {
   mark: "400000000001",
@@ -31,6 +32,7 @@ const invoice = {
     invoiceType: "2.1",
   },
   issuer: { vatNumber: "000000001" },
+  invoiceSummary: { totalGrossValue: "124.00" },
 };
 const emptyPage = { continuation: null, invoices: [], rejected: [] };
 const more = { nextPartitionKey: "a", nextRowKey: "b" };

@@ -227,7 +227,8 @@ const NOTES_MAX = 4000;
 /** Without `fields`, what the approval card shows. */
 const CARD_FIELDS = ["name", "city", "taxIdEnd"] as const;
 
-const CONTACT_FIELDS = [
+/** Every field `get_contact` can return; the AI settings notice names them. */
+export const CONTACT_FIELDS = [
   "name",
   "type",
   "classification",
@@ -328,7 +329,7 @@ const contactOutput = z.object({
 
 /**
  * One contact: the fields asked for, any of them (`fields` lists them; without
- * it the card's name, city and tax number end). Chat only, never MCP. The
+ * it the card's name, city and tax number end). Web and chat, never MCP. The
  * approval card reads it without `fields`.
  */
 export const getContact = defineCapability({
@@ -348,7 +349,7 @@ export const getContact = defineCapability({
   output: contactOutput,
   risk: "R0",
   permission: "books.read",
-  surfaces: ["web"],
+  surfaces: ["web", "agent"],
   handler: async (ctx, { id, fields }) => {
     const [contact] = await ctx.db
       .select()

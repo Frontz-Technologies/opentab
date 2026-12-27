@@ -30,6 +30,7 @@ vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 import { cancelDocument } from "@/lib/country/cancel-document";
+import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 
 describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
   let owner: ReturnType<typeof createDb>;
@@ -88,16 +89,6 @@ describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
     return doc.id;
   }
 
-  /** How many statements queue on a row lock of the document table. */
-  async function blocked() {
-    const rows = await holder.execute<{ n: number }>(
-      sql`select count(*)::int as n from pg_stat_activity
-          where cardinality(pg_blocking_pids(pid)) > 0
-            and query ilike '%from "document"%for update%'`,
-    );
-    return (rows as unknown as { n: number }[])[0]?.n ?? 0;
-  }
-
   beforeAll(async () => {
     if (!enabled) return;
     owner = createDb(process.env.DATABASE_URL!, { max: 6 });
@@ -145,20 +136,23 @@ describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
     cancel.mockReset().mockResolvedValue({ ok: true });
     const id = await voidInvoice(orgs[0]);
     const gate = Promise.withResolvers<void>();
-    const locked = Promise.withResolvers<void>();
+    const locked = Promise.withResolvers<number>();
     const held = holder.transaction(async (tx) => {
       await tx.execute(
         sql`select 1 from "document" where id = ${id} for update`,
       );
-      locked.resolve();
+      locked.resolve(await backendPid(tx));
       await gate.promise;
     });
-    await locked.promise;
+    const holderPid = await locked.promise;
     const both = Promise.all([cancelAs(orgs[0], id), cancelAs(orgs[0], id)]);
     // Forced overlap: both are past the read and wait on the lock.
-    await vi.waitFor(async () => expect(await blocked()).toBe(2), {
-      timeout: 10_000,
-    });
+    await vi.waitFor(
+      async () => expect(await waitingBehind(holder, holderPid)).toBe(2),
+      {
+        timeout: 10_000,
+      },
+    );
     gate.resolve();
     await held;
     const results = (await both).flat();

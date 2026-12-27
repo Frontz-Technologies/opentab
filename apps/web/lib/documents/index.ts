@@ -154,3 +154,4 @@ export type {
   SourceReviewReason,
 } from "./types";
 export type { SourceChange } from "./source-overwrite";
+export { DOCUMENT_READ_KINDS } from "./read-kinds";

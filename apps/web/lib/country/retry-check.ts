@@ -27,6 +27,7 @@ import {
   SEND_NEEDS_CHECK_CODE,
   VOIDED_DURING_SEND_CODE,
 } from "@/lib/config";
+import { currentCopies, sendOutcome } from "./send-outcome";
 import type { SubmitInvoiceResult } from "./submit-invoice";
 import {
   SEND_UNCLEAR_CODE,
@@ -140,7 +141,7 @@ type RetryGate =
  * a check; without one it is refused, as is a send still running. A confirmed
  * attempt is never sent again.
  */
-async function gateRetry(
+export async function gateRetry(
   tx: Db,
   orgId: string,
   target: SubmissionTarget,
@@ -148,9 +149,10 @@ async function gateRetry(
   canCheck: boolean,
   token: Date,
 ): Promise<RetryGate> {
-  const [last] = await tx
+  const attempts = await tx
     .select({
       id: submissions.id,
+      kind: submissions.kind,
       status: submissions.status,
       attemptCount: submissions.attemptCount,
       errorCode: submissions.errorCode,
@@ -169,21 +171,19 @@ async function gateRetry(
         ),
       ),
     )
-    .orderBy(desc(submissions.createdAt))
-    .limit(1);
-  if (!last) return { action: "send" };
+    .orderBy(desc(submissions.createdAt));
+  const [last] = currentCopies(attempts); // not the newest row only: an older confirmed one counts
+  if (!last || last.status === STATUS.CANCELLED) return { action: "send" };
   if (last.status === STATUS.CONFIRMED) {
     return { action: "refuse", result: alreadyConfirmedResult(kind) };
   }
-
-  const unclearFailure =
-    last.status === STATUS.FAILED &&
-    (last.errorCode === SEND_UNCLEAR_CODE ||
-      (last.errorCode === null && !last.hasResponse));
-  const stalePending = last.status === STATUS.PENDING && last.stale;
-  const running = last.status === STATUS.PENDING && !last.stale;
-  if (!running && !unclearFailure && !stalePending) return { action: "send" };
-  if (running) return { action: "refuse", result: inProgressResult(kind) };
+  // A send goes out only from a state known as safe; any other (a running or
+  // stated one, a status added later) is refused.
+  if (sendOutcome(last) === "refused") return { action: "send" };
+  const checkable =
+    last.status === STATUS.FAILED ||
+    (last.status === STATUS.PENDING && last.stale);
+  if (!checkable) return { action: "refuse", result: inProgressResult(kind) };
   if (!canCheck) return { action: "refuse", result: needsCheckResult(kind) };
 
   const claimed = await tx
@@ -260,6 +260,7 @@ async function resolveClaimed(args: {
   const { integration, submissionId, orgId, target, run } = args;
   let found: FindSentResult;
   let sent: SentIssuer | undefined;
+  let threw = false;
   try {
     sent = await run(async (tx) => {
       const [stored] = await tx
@@ -273,6 +274,7 @@ async function resolveClaimed(args: {
   } catch {
     // Codes only: the error text can carry hosts or document data.
     log.warn("check threw", { orgId, kind: integration.kind });
+    threw = true;
     found = { state: "unknown" };
   }
 
@@ -285,7 +287,11 @@ async function resolveClaimed(args: {
     return mine
       ? {
           outcome: "unknown",
-          stuck: cannotClear(integration, args.input, sent),
+          // A lookup that threw may work later; only a settled doubt needs a person.
+          stuck:
+            !threw &&
+            (found.stuck === true ||
+              cannotClear(integration, args.input, sent)),
         }
       : { outcome: "taken" };
   }

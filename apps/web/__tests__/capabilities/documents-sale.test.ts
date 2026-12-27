@@ -135,7 +135,7 @@ const run = (name: string, input: unknown, org = ORG, dryRun = false) => {
     { dryRun },
   );
 };
-type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Out = Record<string, any>;
 async function ok(name: string, input: unknown, org = ORG): Promise<Out> {
   const r = await run(name, input, org);
   expect(r.ok, JSON.stringify(r)).toBe(true);
@@ -242,7 +242,7 @@ describe("money", () => {
     ]);
   });
 
-  it("T-3 reverse charge keeps 100.00 with no VAT; without its reason nothing is saved", async () => {
+  it("T-3 reverse charge keeps 100.00 with no VAT (the reason is asked when the sale is issued)", async () => {
     const ae = {
       name: "Service",
       quantity: "1",
@@ -261,21 +261,6 @@ describe("money", () => {
       vatTotal: "0.00",
       payableTotal: "100.00",
     });
-    const before = await counts();
-    const err = await refusal(
-      "create_invoice",
-      sale({
-        lines: [
-          {
-            ...ae,
-            taxes: [{ taxType: "vat", categoryCode: "AE", rate: "0" }],
-          },
-        ],
-      }),
-    );
-    expect(err.code).toBe("invalid_input");
-    expect(err.message).not.toMatch(/violates|constraint|sql/i);
-    expect(await counts()).toEqual(before);
   });
 
   it("T-4 own currency stores rate 1; a foreign one is looked up; an unknown one is refused", async () => {

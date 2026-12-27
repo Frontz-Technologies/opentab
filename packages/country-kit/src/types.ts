@@ -205,7 +205,11 @@ export type FindSentResult =
       documentType?: string;
     }
   | { state: "not_found" }
-  | { state: "unknown" };
+  | {
+      state: "unknown";
+      /** Asking again cannot settle it (another document type, more pages than are read): a person must check. */
+      stuck?: true;
+    };
 
 interface IntegrationStatusResult {
   status: "pending" | "submitted" | "confirmed" | "failed" | "cancelled";
@@ -271,6 +275,8 @@ export interface Integration {
    * `not_found` only when the answer is complete; any doubt is `unknown`.
    */
   findSent?(input: IntegrationInvoiceInput): Promise<FindSentResult>;
+  /** The shape of an id this authority hands out (myDATA: a MARK). A person's answer about a send is refused when it does not fit. */
+  externalIdPattern?: RegExp;
   /**
    * A non-secret identity of the account these credentials send as (the
    * environment and a keyed hash of the user), stored with an attempt. A lookup

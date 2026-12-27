@@ -37,8 +37,8 @@ import {
   createExecutor,
   registerCapabilityTools,
   registry,
-  toAiSdkTools,
 } from "@/lib/capabilities";
+import { offeredCapabilities } from "@/lib/capabilities/tools/catalogue";
 import { MydataIntegration } from "@/lib/country/providers/gr/integrations/mydata";
 import { currentTenant } from "@/lib/tenancy";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -295,7 +295,9 @@ describe("myDATA web only, and the roles", () => {
       locale: "en",
       db: {} as Db,
     });
-    const offered = Object.keys(toAiSdkTools(ctxFor(db, { channel: "agent" })));
+    const offered = offeredCapabilities(ctxFor(db, { channel: "agent" })).map(
+      (c) => c.name,
+    );
     const registered: string[] = [];
     registerCapabilityTools(
       { registerTool: (n: string) => void registered.push(n) } as never,

@@ -10,8 +10,12 @@ export type MockScriptKind =
   | "code"
   | "tool"
   | "tool-fail"
+  | "tool-extra"
   | "tables"
   | "after-tool";
+/** `[e2e:tool:report:insight:get_revenue_summary]`: tool, then entity and action. */
+const TOOL_MARKER = /\[e2e:tool:([a-z_]+)(?::([a-z_]+))?(?::([a-z_]+))?\]/;
+
 export type MockChunk = Record<string, unknown> & { type: string };
 
 export function getLastUserText(prompt: Prompt): string {
@@ -36,7 +40,8 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:expense]")) return "expense";
   if (text.includes("[e2e:code]")) return "code";
   if (text.includes("[e2e:tool-fail]")) return "tool-fail";
-  if (/\[e2e:tool:[a-z_]+\]/.test(text)) return "tool";
+  if (text.includes("[e2e:tool-extra]")) return "tool-extra";
+  if (TOOL_MARKER.test(text)) return "tool";
   if (text.includes("[e2e:tables]")) return "tables";
   return "default";
 }
@@ -59,9 +64,12 @@ function afterToolText(prompt: Prompt): string {
       : "Done.";
   }
   const value = output.value as {
+    error?: unknown;
     total?: number;
     totals?: { outstanding?: number };
   };
+  // A shared tool reports its failure as a result.
+  if (value.error) return "The data could not be loaded.";
   const headline = value.total ?? value.totals?.outstanding;
   return typeof headline === "number" ? `Total: ${headline}` : "Done.";
 }
@@ -130,12 +138,28 @@ export function buildMockScript(
 ): MockChunk[] {
   switch (kind) {
     case "tool": {
-      const name = /\[e2e:tool:([a-z_]+)\]/.exec(getLastUserText(prompt))?.[1];
-      return toolCall(name ?? "unknown", {});
+      const [, name, entity, action] =
+        TOOL_MARKER.exec(getLastUserText(prompt)) ?? [];
+      return toolCall(
+        name ?? "unknown",
+        entity ? { entity, ...(action ? { action } : {}), input: {} } : {},
+      );
     }
     case "tool-fail":
       // A period no tool accepts: the tool refuses it with an error text.
-      return toolCall("get_revenue_summary", { period: "never" });
+      return toolCall("report", {
+        entity: "insight",
+        action: "get_revenue_summary",
+        input: { period: "never" },
+      });
+    case "tool-extra":
+      // An argument no tool has: the tool refuses it by name.
+      return toolCall("report", {
+        entity: "insight",
+        action: "get_revenue_summary",
+        input: {},
+        orgId: "someone-else",
+      });
     case "default":
       return [
         ...textBlock("t1", ["Hello", " from", " the", " mock", " model."]),

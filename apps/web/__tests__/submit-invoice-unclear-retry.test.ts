@@ -488,6 +488,52 @@ describe("Retry after an unclear send", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      "a late answer",
+      (release: (v: unknown) => void) =>
+        release({ ok: true, externalId: "LATE" }),
+    ],
+    [
+      "a late throw",
+      (_r: (v: unknown) => void, fail: (e: Error) => void) =>
+        fail(new Error("socket hang up")),
+    ],
+  ])(
+    "(c) %s of a send another call took over writes no row, no activity, and answers taken over",
+    async (_name, finish) => {
+      const inv = await invoiceWith(null);
+      let release!: (value: unknown) => void;
+      let fail!: (error: Error) => void;
+      submit.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            release = resolve;
+            fail = reject;
+          }),
+      );
+      const stalled = submitInvoiceThroughPlugins(inv.id, org());
+      await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+      // Another call renews the claim while this one is away.
+      await db()
+        .update(submissions)
+        .set({ updatedAt: new Date(Date.now() + 1000) })
+        .where(eq(submissions.invoiceId, inv.id));
+      vi.mocked(recordActivity).mockClear();
+      finish(release, fail);
+      expect(await stalled).toMatchObject([
+        { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      ]);
+      const [row] = await rows(inv.id);
+      expect(row).toMatchObject({
+        status: STATUS.PENDING,
+        externalId: null,
+        errorMessage: null,
+      });
+      expect(recordActivity).not.toHaveBeenCalled();
+    },
+  );
+
   describe("F-4: the issuer and account stay on the row", () => {
     const ISSUER = { taxId: "123456789", country: "GR", account: "acct:1" };
     const issuerOf = async (id: string) =>

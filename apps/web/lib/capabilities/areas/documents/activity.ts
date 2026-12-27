@@ -12,7 +12,8 @@ export type DocumentActivityType =
   | typeof ACTIVITY_TYPE.DOCUMENT_DELETED
   | typeof ACTIVITY_TYPE.DOCUMENT_RESTORED
   | typeof ACTIVITY_TYPE.DOCUMENT_PAID
-  | typeof ACTIVITY_TYPE.DOCUMENT_PAYMENT_VOIDED;
+  | typeof ACTIVITY_TYPE.DOCUMENT_PAYMENT_VOIDED
+  | typeof ACTIVITY_TYPE.DOCUMENT_SUBMISSION_RESOLVED;
 
 /** The activity type of a document act; an act without its own type (a quote's accept or reject) is an update. */
 export const ACT_ACTIVITY: Record<string, DocumentActivityType> = {

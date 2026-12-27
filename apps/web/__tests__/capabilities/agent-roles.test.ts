@@ -14,6 +14,7 @@ describe("agent tools by role (AC-8)", () => {
     expect(caps.every((c) => c.effect === "read")).toBe(true);
     expect(Object.keys(toolsFor(accountant)).sort()).toEqual([
       "describe",
+      "get",
       "report",
       "search",
     ]);

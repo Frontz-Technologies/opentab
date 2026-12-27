@@ -87,7 +87,7 @@ describe("AI system prompt", () => {
 
   it("gives writers the contact and missing-rate rules, and read-only roles none", async () => {
     const owner = await getSystemPrompt(makeSession(), "2026-12-01");
-    expect(owner).toContain("find the contact with the contact search");
+    expect(owner).toContain("find the contact with search(contact)");
     expect(owner).toContain("exactly one marked exact");
     expect(owner).toContain("not the user's choice");
     expect(owner).toContain("only when it is written in this conversation");
@@ -107,7 +107,7 @@ describe("AI system prompt", () => {
       { ...makeSession(), role: "accountant" },
       "2026-12-01",
     );
-    expect(accountant).not.toContain("contact search");
+    expect(accountant).not.toContain("search(contact)");
     expect(accountant).not.toContain("the card is the confirmation");
     expect(accountant).toContain("read-only");
   });

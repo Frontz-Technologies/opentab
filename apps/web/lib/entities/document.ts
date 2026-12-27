@@ -234,6 +234,11 @@ export const searchDocumentsSchema = z.strictObject({
   contactId: z.uuid().optional(),
   from: date.optional(),
   to: date.optional(),
+  /** A whole-list filter; `open` and `overdue` count from `today` (the organisation's day when absent). */
+  view: z.enum(["draft", "open", "paid", "overdue"]).optional(),
+  today: date.optional(),
+  /** Rows to skip, for a screen that pages by number; not together with `cursor`. */
+  offset: numberInput({ int: true, min: 0, empty: "undefined" }).optional(),
   cursor: z.string().max(200).optional(),
   limit: numberInput({
     int: true,

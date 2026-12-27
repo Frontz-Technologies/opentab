@@ -1,7 +1,30 @@
-import { and, eq, gte, isNotNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  isNotNull,
+  lte,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from "drizzle-orm";
 import { fiscalPeriods } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PeriodClosedError } from "./errors";
+
+/** The closed periods of the organisation that contain this date (a column or a YYYY-MM-DD value). */
+export function closedPeriodsOn(
+  orgId: string,
+  date: string | AnyColumn,
+): SQL | undefined {
+  return and(
+    eq(fiscalPeriods.orgId, orgId),
+    isNotNull(fiscalPeriods.closedAt),
+    lte(fiscalPeriods.startsOn, date as string),
+    gte(fiscalPeriods.endsOn, date as string),
+  );
+}
 
 /**
  * Throws PeriodClosedError when any of the dates (YYYY-MM-DD) lies in a closed
@@ -30,17 +53,7 @@ export async function assertPeriodOpen(
   const [hit] = await db
     .select({ startsOn: fiscalPeriods.startsOn, endsOn: fiscalPeriods.endsOn })
     .from(fiscalPeriods)
-    .where(
-      and(
-        eq(fiscalPeriods.orgId, orgId),
-        isNotNull(fiscalPeriods.closedAt),
-        or(
-          ...set.map((d) =>
-            and(lte(fiscalPeriods.startsOn, d), gte(fiscalPeriods.endsOn, d)),
-          ),
-        ),
-      ),
-    )
+    .where(or(...set.map((d) => closedPeriodsOn(orgId, d))))
     .limit(1);
   if (!hit) return;
   const date = set.find((d) => d >= hit.startsOn && d <= hit.endsOn) ?? set[0];

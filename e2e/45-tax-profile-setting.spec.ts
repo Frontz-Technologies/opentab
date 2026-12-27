@@ -189,7 +189,9 @@ test("the assistant's set-aside estimate shows the partnership caveat", async ()
   await page.getByRole("button", { name: "Open AI assistant" }).click();
   await page
     .getByPlaceholder(/Ask about revenue/)
-    .fill("[e2e:tool:get_tax_set_aside] how much should I set aside?");
+    .fill(
+      "[e2e:tool:report:insight:get_tax_set_aside] how much should I set aside?",
+    );
   await page.getByRole("button", { name: "Send message" }).click();
 
   const card = page

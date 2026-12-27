@@ -11,24 +11,34 @@ import {
   resumeSourceRecord,
   type IngestOutcome,
 } from "@/lib/documents";
+import { confirmSentAttempts } from "./confirm-sent-attempts";
+import { linkStoredCredits } from "./credit-links";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import { clearAttempt, recordAttempt } from "./cursor-advance";
 import { documentPolicy, IGNORE_REASON } from "./document-policy";
-import { buildExternalInvoice } from "./issued-builder";
 import type { MydataDirection } from "./mapper";
-import { buildExternalCreditNote } from "./credit-builder";
 import {
   applyCancelledTarget,
   creatingAction,
   failureCode,
+  isWaiting,
+  readKindsNow,
+  settleOptionsFor,
 } from "./record-dispatch";
-import { fillMissingVat } from "./fill-vat";
-import { payloadAsInvoice, prepareReceived } from "./received-builder";
+import { payloadAsInvoice } from "./received-builder";
+import { retryWaitingCancels } from "./retry-waiting-cancels";
 import { repairableRows } from "./repair-filter";
 
 /** Rows looked at per run; the rest wait for the next run. */
 const REPAIR_BATCH = 500;
+
+/** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
+export const linkWaitingCredits = async (orgId: string) => {
+  await linkStoredCredits(db, orgId);
+  await confirmSentAttempts(db, orgId, readKindsNow());
+  await retryWaitingCancels(db, orgId);
+};
 
 /** Counts what a repaired row turned into. */
 function tallyRepair(
@@ -60,6 +70,7 @@ export async function completeUnfinished(
   cursor: MydataCursor,
   counts: SyncCounts,
   direction: MydataDirection = "received",
+  batch = REPAIR_BATCH,
 ): Promise<MydataCursor> {
   const received = direction === "received";
   const rows = await db
@@ -67,7 +78,7 @@ export async function completeUnfinished(
     .from(inboundDocuments)
     .where(repairableRows(orgId, direction, cursor))
     .orderBy(asc(inboundDocuments.createdAt))
-    .limit(REPAIR_BATCH);
+    .limit(batch);
 
   let next = cursor;
   for (const row of rows) {
@@ -90,10 +101,7 @@ export async function completeUnfinished(
       }
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
-        afterLink: fillMissingVat,
-        prepare: (r) => prepareReceived(orgId, r, invoice),
-        buildInvoice: (r) => buildExternalInvoice(orgId, r, invoice),
-        buildCreditNote: (r) => buildExternalCreditNote(orgId, r, invoice),
+        ...settleOptionsFor(orgId, invoice),
         // The payload may carry a cancellation that arrived after the row.
         ...(invoice.cancelledByMark
           ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
@@ -112,7 +120,7 @@ export async function completeUnfinished(
         await applyCancelledTarget(orgId, outcome);
       }
     } catch (err) {
-      next = recordAttempt(next, mark);
+      if (!isWaiting(err)) next = recordAttempt(next, mark);
       addFailed(counts, mark, failureCode(err));
     }
   }

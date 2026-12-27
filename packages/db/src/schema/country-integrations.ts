@@ -32,6 +32,8 @@ export const COUNTRY_INTEGRATION_SUBMISSION_STATUS = {
   CANCELLED: 7,
   // A cancel call is running (or its answer was lost): one cancel at a time per copy.
   CANCELLING: 8,
+  // A person says the document is there and gave its MARK; no lookup confirmed it. Never read as CONFIRMED.
+  STATED: 9,
 } as const;
 
 export const INBOUND_DOCUMENT_STATUS = {

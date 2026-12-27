@@ -55,6 +55,8 @@ import { z } from "zod";
 import {
   contactIdentifiers,
   contacts,
+  countryIntegrationSubmissions,
+  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
   documents,
   expenseCategories,
   organisations,
@@ -1207,5 +1209,99 @@ describe("the lock order of the preview", () => {
       /from "document"[\s\S]*"org_id" = \$\d+[\s\S]*order by "document"."id"[\s\S]*for update/,
     );
     expect(second.params).toEqual(expect.arrayContaining([ORG, b.id]));
+  });
+});
+
+describe("send destination, tax authority notices, hidden-only changes", () => {
+  const setCountry = (code: string | null) =>
+    asOwner(() =>
+      db
+        .update(organisations)
+        .set({ countryCode: code })
+        .where(eq(organisations.id, ORG)),
+    );
+  beforeEach(async () => {
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+    await setCountry("GR");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("send_invoice and send_credit_note show the integration the worker picks, as a code", async () => {
+    for (const kind of ["invoice", "credit_note"]) {
+      const id = await docIn(kind, "issued");
+      const d = await shown(`send_${kind}`, { id });
+      expect(d.destination).toEqual({ before: "mydata", after: "mydata" });
+    }
+  });
+  it("no integration, or direct submission off, shows none; a quote shows no destination", async () => {
+    const id = await docIn("invoice", "issued");
+    await setCountry(null);
+    expect((await shown("send_invoice", { id })).destination.after).toBe(
+      "none",
+    );
+    await setCountry("GR");
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "off");
+    expect((await shown("send_invoice", { id })).destination.after).toBe(
+      "none",
+    );
+    const quote = await docIn("quote", "draft");
+    expect((await shown("send_quote", { id: quote })).destination).toBe(
+      undefined,
+    );
+  });
+  it("the destination changed between approval and run: conflict, nothing queued", async () => {
+    const id = await docIn("invoice", "issued");
+    await lostRun(
+      "send_invoice",
+      { id },
+      () => setCountry(null),
+      "invoice",
+      id,
+    );
+  });
+
+  it("void_invoice of a sent invoice shows the valid copy; a never sent one shows none", async () => {
+    const sent = await docIn("invoice", "issued");
+    await asOwner(() =>
+      db.insert(countryIntegrationSubmissions).values({
+        orgId: ORG,
+        documentId: sent,
+        countryCode: "GR",
+        kind: "mydata",
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
+        externalId: "MARK-1",
+        attemptCount: 1,
+        submittedAt: new Date("2026-03-11T10:00:00Z"),
+      }),
+    );
+    const d = await shown("void_invoice", { id: sent });
+    expect(d.notices.after).toContain("valid_at_tax_authority");
+    expect(d.notices.before).not.toContain("valid_at_tax_authority");
+    const plain = await docIn("invoice", "issued");
+    expect(
+      String((await shown("void_invoice", { id: plain })).notices.after),
+    ).not.toContain("valid_at_tax_authority");
+  });
+
+  it("only a field the card never shows changed: the changed answer says the document changed", async () => {
+    const run = async (change: object) => {
+      const id = await docIn("bill", "booked");
+      const out = await proposing().propose(agent(), "void_bill", { id });
+      if (out.status !== "pending") throw new Error(JSON.stringify(out));
+      await ok("update_bill", { id, ...change });
+      return proposing().runProposal(ctxFor(db), {
+        id: out.id,
+        revision: out.revision,
+      });
+    };
+    expect(await run({ internalNotes: "x" })).toMatchObject({
+      status: "changed",
+      documentChanged: true,
+    });
+    const shownChange = await run({ dueDate: "2026-06-01" });
+    expect(shownChange.status).toBe("changed");
+    expect(shownChange).not.toHaveProperty("documentChanged");
   });
 });

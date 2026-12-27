@@ -509,4 +509,46 @@ describe("cancelDocument", () => {
     ]);
     expect(cancel).not.toHaveBeenCalled();
   });
+  it("an unclear send with a lookup but no credentials says the credentials are missing, not that no check can help", async () => {
+    const id = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    const [creds] = await db
+      .delete(countryIntegrationCredentials)
+      .where(eq(countryIntegrationCredentials.orgId, orgA))
+      .returning();
+    try {
+      expect(await cancelAs(orgA, id)).toMatchObject([
+        { ok: false, errorCode: "NO_CREDENTIALS" },
+      ]);
+    } finally {
+      await db.insert(countryIntegrationCredentials).values(creds);
+    }
+    expect(findSent).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("a lookup that cannot settle (stuck) asks for a person; a plain unknown stays unclear", async () => {
+    const stuck = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    findSent.mockResolvedValue({ state: "unknown", stuck: true });
+    expect(await cancelAs(orgA, stuck)).toMatchObject([
+      { ok: false, errorCode: "SEND_NEEDS_CHECK" },
+    ]);
+    const plain = await voidedWith({
+      status: STATUS.FAILED,
+      errorCode: "SEND_UNCLEAR",
+      attemptCount: 1,
+    });
+    findSent.mockResolvedValue({ state: "unknown" });
+    expect(await cancelAs(orgA, plain)).toMatchObject([
+      { ok: false, errorCode: "SEND_UNCLEAR" },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
 });

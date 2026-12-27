@@ -215,7 +215,7 @@ const exempt = {
     },
   ],
 };
-type Detail = Omit<Doc, "lines"> & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Detail = Omit<Doc, "lines"> & Record<string, any>;
 const get = async (kind: Kind, id: string, org = ORG, input: object = {}) =>
   (await ok(`get_${kind}`, { id, ...input }, org)) as Detail;
 const EXTRA: Partial<Record<Kind, object>> = {
@@ -420,8 +420,8 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
     expect((await get("credit_note", note.id)).notices).not.toContain(
       "credit_amount_unknown",
     );
-    // The invoice a blank credit points at has nothing to tell: the notice belongs to the credit note.
-    expect((await get("invoice", inv.id)).notices).not.toContain(
+    // The invoice a blank credit points at tells it too: its credited amount is not known.
+    expect((await get("invoice", inv.id)).notices).toContain(
       "credit_amount_unknown",
     );
   });
@@ -657,6 +657,36 @@ describe("K-11, K-16 search finds documents of one kind, one page at a time", ()
     // A % or _ in the text is not a wildcard.
     expect((await search("search_bills", { query: "%" })).total).toBe(0);
     expect((await search("search_bills", { query: "Z_ta" })).total).toBe(0);
+  });
+
+  it("views count from the organisation's day; items carry issuer, rate and copy state; pages by number", async () => {
+    // The test context's day is 2026-07-15.
+    const late = await create("invoice", { dueDate: "2026-07-14" });
+    const dueToday = await create("invoice", { dueDate: "2026-07-15" });
+    for (const d of [late, dueToday]) await ok("issue_invoice", { id: d.id });
+    const overdue = await search("search_invoices", { view: "overdue" });
+    expect(idsOf(overdue)).toEqual([late.id]);
+    expect(overdue.items[0]).toMatchObject({
+      issuer: "opentab",
+      exchangeRate: "1.00000000",
+      copyStatus: null,
+      sentAt: null,
+    });
+    const open = idsOf(await search("search_invoices", { view: "open" }));
+    expect(open).toContain(dueToday.id);
+    expect(open).not.toContain(late.id);
+    expect(
+      (await search("search_invoices", { view: "draft" })).items.every(
+        (i) => i.status === "draft",
+      ),
+    ).toBe(true);
+    const all = idsOf(await search("search_invoices"));
+    expect(
+      idsOf(await search("search_invoices", { offset: 1, limit: 1 })),
+    ).toEqual([all[1]]);
+    expect(
+      await refusal("search_invoices", { offset: 1, cursor: "x" }),
+    ).toMatchObject({ code: "invalid_input" });
   });
 
   it("names the statuses of the kind when one is unknown", async () => {

@@ -3,6 +3,7 @@ import {
   UNIT_CODES,
   unitCodeFor,
   isServiceUnit,
+  unitWord,
   type UnitCode,
 } from "@/lib/books/units";
 
@@ -56,5 +57,21 @@ describe("UNIT_CODES", () => {
       "KMT",
       "MTK",
     ]);
+  });
+});
+
+describe("unitWord", () => {
+  it.each([
+    ["HUR", "hour"],
+    ["C62", "unit"],
+    ["MTK", "m²"],
+    ["XYZ", "XYZ"],
+    [null, null],
+  ])("%s prints as %s", (code, word) => {
+    expect(unitWord(code)).toBe(word);
+  });
+
+  it("has a word for every unit code", () => {
+    for (const code of UNIT_CODES) expect(unitWord(code)).not.toBe(code);
   });
 });

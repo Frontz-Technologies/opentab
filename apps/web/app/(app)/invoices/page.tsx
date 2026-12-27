@@ -25,6 +25,8 @@ import { isDirectSubmissionEnabled } from "@/lib/config";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { InvoiceList } from "./invoice-list";
 import { overdueWhere } from "./overdue-where";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { SaleListPage } from "./sale-list-page";
 import { Pagination } from "@/components/ui/pagination";
 import {
   parsePage,
@@ -39,6 +41,10 @@ export default async function InvoicesPage({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Once the switch is on, the list reads the document tables instead.
+  if (DOCUMENT_READ_KINDS.includes("invoice")) {
+    return <SaleListPage session={session} params={await searchParams} />;
+  }
 
   const t = await getTranslations("invoices");
   const params = await searchParams;

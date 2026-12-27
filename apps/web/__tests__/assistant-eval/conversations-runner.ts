@@ -1,6 +1,5 @@
 import {
   generateText,
-  isStepCount,
   wrapLanguageModel,
   type LanguageModel,
   type ModelMessage,
@@ -11,6 +10,7 @@ import { contacts } from "@opentab/db/schema";
 import { addContactTaxFields } from "@/lib/contacts";
 import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
+import { chatStepOptions } from "@/lib/ai/chat-steps";
 import { createTools } from "@/lib/ai/tools";
 import type { SessionContext } from "@/lib/session";
 import {
@@ -154,7 +154,7 @@ export async function runCase(
         system,
         messages,
         tools: tools as unknown as ToolSet,
-        stopWhen: isStepCount(5),
+        ...chatStepOptions(),
         toolApproval: TOOL_APPROVAL,
         experimental_toolApprovalSecret: "eval-secret",
       });
@@ -164,9 +164,7 @@ export async function runCase(
       const parts = result.steps.flatMap((s) => s.content) as any[];
       found.push(
         ...parts
-          .filter(
-            (p) => p.type === "tool-result" && p.toolName === "search_contacts",
-          )
+          .filter((p) => p.type === "tool-result" && p.toolName === "search")
           .flatMap((p) =>
             (p.output?.contacts ?? []).map((x: { id: string }) => x.id),
           ),

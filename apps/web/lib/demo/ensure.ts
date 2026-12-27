@@ -7,6 +7,7 @@ import { generateUniqueSlug } from "@/lib/utils";
 import { DEMO_USER, DEMO_ORG } from "./data-pool";
 import { checkDemoAddress } from "./account";
 import { populateOrgDemo } from "./populate";
+import { hasNoBusinessRows } from "./business-rows";
 import { withDemoLock } from "./lock";
 import { isDemoModeEnabled } from "./reset";
 
@@ -118,13 +119,7 @@ async function createDemoAccount(): Promise<{ orgId: string }> {
       })
       .where(eq(schema.organisations.id, orgId));
 
-    // Populate only if the business tables are empty for this org.
-    const invoiceCount = await db
-      .select({ id: schema.invoices.id })
-      .from(schema.invoices)
-      .where(eq(schema.invoices.orgId, orgId))
-      .limit(1);
-    if (invoiceCount.length === 0) {
+    if (await hasNoBusinessRows(db, orgId)) {
       await populateOrgDemo(db, orgId);
     }
   });

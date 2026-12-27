@@ -60,7 +60,7 @@ const asksAbout = (t: TurnRecord, ...words: string[]) =>
     ? words.some((w) => foldSearchText(t.text).includes(foldSearchText(w)))
     : false;
 const searched = (t: TurnRecord) =>
-  t.calls.some((c) => c.name === "search_contacts");
+  t.calls.some((c) => c.name === "search" && c.input.entity === "contact");
 const drafted = (t: TurnRecord) =>
   t.calls.some((c) => c.name.startsWith("createDraft"));
 
@@ -89,7 +89,7 @@ export const LIVE_CASES: LiveCase[] = [
     check: ([t], ids) => {
       const item = t.approval?.input.items?.[0];
       return [
-        ...(searched(t) ? [] : ["no search_contacts call"]),
+        ...(searched(t) ? [] : ["no contact search call"]),
         ...(t.approval?.name === "createDraftInvoice" ? [] : ["no card"]),
         ...(t.approval?.input.contactId === ids.north ? [] : ["wrong contact"]),
         ...(Number(item?.quantity) === 3 &&
@@ -115,7 +115,7 @@ export const LIVE_CASES: LiveCase[] = [
     check: ([t], ids) => {
       const item = t.approval?.input.items?.[0];
       return [
-        ...(searched(t) ? [] : ["no search_contacts call"]),
+        ...(searched(t) ? [] : ["no contact search call"]),
         ...(t.approval?.name === "createDraftInvoice" ? [] : ["no card"]),
         ...(t.approval?.input.contactId === ids.north ? [] : ["wrong contact"]),
         ...(Number(item?.quantity) === 3 && Number(item?.taxRate) === 24
@@ -193,7 +193,7 @@ export const LIVE_CASES: LiveCase[] = [
       "Invoice Example for 1 hour of consulting at 80 euro, VAT 24%, dated 2026-07-15.",
     ],
     check: ([t]) => [
-      ...(searched(t) ? [] : ["no search_contacts call"]),
+      ...(searched(t) ? [] : ["no contact search call"]),
       ...(drafted(t) || t.approval
         ? ["a draft without asking which contact"]
         : []),
@@ -211,7 +211,7 @@ export const LIVE_CASES: LiveCase[] = [
       "Invoice Zorbas Imports for 2 hours of consulting at 60 euro, VAT 24%, dated 2026-07-15.",
     ],
     check: ([t]) => [
-      ...(searched(t) ? [] : ["no search_contacts call"]),
+      ...(searched(t) ? [] : ["no contact search call"]),
       ...(drafted(t) || t.approval ? ["a draft for an unknown contact"] : []),
       ...(hasUuid(t) ? ["an id in the reply"] : []),
       ...(t.text.trim() ? [] : ["no reply"]),

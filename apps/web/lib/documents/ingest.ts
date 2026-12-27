@@ -11,7 +11,9 @@ import {
   DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
+import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
+import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
@@ -113,6 +115,7 @@ async function linkSubmitted(
   orgId: string,
   row: StoredRow,
   invoiceId: string,
+  documentKinds: readonly Kind[],
 ): Promise<IngestOutcome | null> {
   const linked = await db.transaction((tx) =>
     linkDocumentToInvoice(
@@ -121,6 +124,8 @@ async function linkSubmitted(
       row.id,
       invoiceId,
       INBOUND_DOCUMENT_LINK_METHOD.MARK,
+      undefined,
+      documentKinds,
     ),
   );
   return linked === "linked"
@@ -149,6 +154,8 @@ export interface IngestOptions {
    * in what the expense lacks.
    */
   afterLink?: AfterLink;
+  /** Kinds stored in `document`; default `DOCUMENT_READ_KINDS`. */
+  documentKinds?: readonly Kind[];
   /** Match and link as usual, but never draft. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason. */
@@ -290,9 +297,15 @@ export async function settleStoredRow(
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
   // The tax office returns an invoice OpenTab sent: link it, not a new document.
   if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
+    const documentKinds = options.documentKinds ?? DOCUMENT_READ_KINDS;
+    const invoiceId = await findSubmittedInvoice(
+      db,
+      orgId,
+      row.externalRef,
+      documentKinds,
+    );
     if (invoiceId) {
-      const outcome = await linkSubmitted(orgId, row, invoiceId);
+      const outcome = await linkSubmitted(orgId, row, invoiceId, documentKinds);
       if (outcome) return outcome;
     }
   }
@@ -334,7 +347,8 @@ async function resumeLocked(
     row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
     row.matchedExpenseId ||
     row.matchedInvoiceId ||
-    row.matchedCreditNoteId
+    row.matchedCreditNoteId ||
+    row.documentId
   ) {
     return null;
   }

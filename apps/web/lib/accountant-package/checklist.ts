@@ -2,7 +2,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
-import { listExceptions, sourceDateSql } from "@/lib/documents";
+import { issueDatesOf, type Kind } from "@/lib/books";
+import {
+  DOCUMENT_READ_KINDS,
+  listExceptions,
+  sourceDateSql,
+} from "@/lib/documents";
 import type { ExceptionRow } from "@/lib/documents";
 import {
   collectPackageDocuments,
@@ -55,6 +60,7 @@ async function flagsInMonth(
   rows: ExceptionRow[],
   from: string,
   to: string,
+  documentKinds: readonly Kind[],
 ): Promise<ExceptionRow[]> {
   const ids = (pick: (r: ExceptionRow) => string | null) => [
     ...new Set(rows.map(pick).filter((id): id is string => id !== null)),
@@ -62,35 +68,41 @@ async function flagsInMonth(
   const expenseIds = ids((r) => r.expenseId);
   const invoiceIds = ids((r) => r.invoiceId);
   const sourceIds = ids((r) => r.inboundDocumentId);
-  const [expenseDates, invoiceDates, sourceDates] = await Promise.all([
-    expenseIds.length === 0
-      ? []
-      : db
-          .select({ id: expenses.id, date: expenses.expenseDate })
-          .from(expenses)
-          .where(
-            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-          ),
-    invoiceIds.length === 0
-      ? []
-      : db
-          .select({ id: invoices.id, date: invoices.issueDate })
-          .from(invoices)
-          .where(
-            and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
-          ),
-    sourceIds.length === 0
-      ? []
-      : db
-          .select({ id: inboundDocuments.id, date: sourceDateSql })
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, sourceIds),
+  // A card of a document carries its id in the slot of its old kind.
+  const documentIds = [
+    ...new Set([...expenseIds, ...invoiceIds, ...ids((r) => r.creditNoteId)]),
+  ];
+  const [expenseDates, invoiceDates, sourceDates, byDocument] =
+    await Promise.all([
+      expenseIds.length === 0
+        ? []
+        : db
+            .select({ id: expenses.id, date: expenses.expenseDate })
+            .from(expenses)
+            .where(
+              and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
             ),
-          ),
-  ]);
+      invoiceIds.length === 0
+        ? []
+        : db
+            .select({ id: invoices.id, date: invoices.issueDate })
+            .from(invoices)
+            .where(
+              and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
+            ),
+      sourceIds.length === 0
+        ? []
+        : db
+            .select({ id: inboundDocuments.id, date: sourceDateSql })
+            .from(inboundDocuments)
+            .where(
+              and(
+                eq(inboundDocuments.orgId, orgId),
+                inArray(inboundDocuments.id, sourceIds),
+              ),
+            ),
+      issueDatesOf(db, orgId, documentIds, documentKinds),
+    ]);
   const dateOf = (list: { id: string; date: string }[]) =>
     new Map(list.map((d) => [d.id, d.date]));
   const byExpense = dateOf(expenseDates);
@@ -100,6 +112,9 @@ async function flagsInMonth(
     const date =
       (r.expenseId && byExpense.get(r.expenseId)) ||
       (r.invoiceId && byInvoice.get(r.invoiceId)) ||
+      [r.expenseId, r.invoiceId, r.creditNoteId]
+        .map((id) => (id ? byDocument.get(id) : undefined))
+        .find(Boolean) ||
       (r.inboundDocumentId && bySource.get(r.inboundDocumentId)) ||
       null;
     return date !== null && date >= from && date <= to;
@@ -114,11 +129,12 @@ export async function getMonthChecklist(
   orgId: string,
   period: string,
   db: Db = sharedDb,
+  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<MonthChecklist> {
   const { from, to } = monthRange(period);
   const [entries, exceptions] = await Promise.all([
-    collectPackageDocuments(orgId, period, db),
-    listExceptions(orgId, { period: { from, to } }, db),
+    collectPackageDocuments(orgId, period, db, documentKinds),
+    listExceptions(orgId, { period: { from, to }, documentKinds }, db),
   ]);
 
   const others = exceptions.filter((e) => !MISSING_FILE_KINDS.has(e.kind));
@@ -173,6 +189,7 @@ export async function getMonthChecklist(
         ),
         from,
         to,
+        documentKinds,
       )),
     ],
   };

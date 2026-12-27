@@ -12,7 +12,7 @@ const createDraftExpenseParameters = z
       .uuid()
       .optional()
       .describe(
-        "Id of an existing supplier from search_contacts. Send it alone: leave out contactName and contactVatNumber then.",
+        "Id of an existing supplier from search(contact). Send it alone: leave out contactName and contactVatNumber then.",
       ),
     expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     paymentDate: z

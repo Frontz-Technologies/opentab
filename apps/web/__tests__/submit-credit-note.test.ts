@@ -232,6 +232,73 @@ describe("submitCreditNoteThroughPlugins", () => {
     });
   });
 
+  it.each([
+    ["a late answer", "ok"],
+    ["a late throw", "throw"],
+  ])(
+    "(c) %s of a send another call took over writes no row, no activity, and answers taken over",
+    async (_name, how) => {
+      const [cn] = await dbHolder.current
+        .insert(creditNotes)
+        .values({
+          orgId,
+          contactId,
+          creditNoteNumber: `CN-LATE-${how}`,
+          status: CREDIT_NOTE_STATUS.SENT,
+          issueDate: "2026-04-25",
+          contactName: "Test Client",
+          reason: CREDIT_NOTE_REASON.RETURN,
+        })
+        .returning();
+      let release!: (value: unknown) => void;
+      let fail!: (error: Error) => void;
+      const send = vi.fn(
+        () =>
+          new Promise((resolve, reject) => {
+            release = resolve;
+            fail = reject;
+          }),
+      );
+      getProviderMock.mockReturnValue({
+        code: "GR",
+        integrations: [
+          {
+            kind: "mydata",
+            label: "myDATA stub",
+            requiresCredentials: false,
+            submitCreditNote: send,
+          },
+        ],
+      });
+      const stalled = submitCreditNoteThroughPlugins(
+        cn.id,
+        { id: orgId, taxId: "123456789", countryCode: "GR" },
+        null,
+      );
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      await dbHolder.current
+        .update(countryIntegrationSubmissions)
+        .set({ updatedAt: new Date(Date.now() + 1000) })
+        .where(eq(countryIntegrationSubmissions.creditNoteId, cn.id));
+      recordActivityMock.mockClear();
+      if (how === "ok") release({ ok: true, externalId: "LATE" });
+      else fail(new Error("socket hang up"));
+      expect(await stalled).toMatchObject([
+        { ok: false, errorCode: "SEND_IN_PROGRESS" },
+      ]);
+      const [row] = await dbHolder.current
+        .select()
+        .from(countryIntegrationSubmissions)
+        .where(eq(countryIntegrationSubmissions.creditNoteId, cn.id));
+      expect(row).toMatchObject({
+        status: COUNTRY_INTEGRATION_SUBMISSION_STATUS.PENDING,
+        externalId: null,
+        errorMessage: null,
+      });
+      expect(recordActivityMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("F-3: an unclear send of a credit note, which has no lookup, says to check with the authority", async () => {
     const [cn4] = await dbHolder.current
       .insert(creditNotes)

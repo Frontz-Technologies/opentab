@@ -162,6 +162,7 @@ describe("findSent", () => {
         issueDate: "2026-04-12",
         invoiceType: "2.2",
         issuerVatNumber: "123456789",
+        total: "1240.00",
       },
     );
   });
