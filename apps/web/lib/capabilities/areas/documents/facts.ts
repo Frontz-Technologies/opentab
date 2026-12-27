@@ -495,3 +495,9 @@ export const actFacts = (kind: Kind, action: string) =>
       destination: kind === "invoice" || kind === "credit_note",
     }),
   });
+
+/** The `facts` and `shown` of every write of a kind. */
+export const previewOf = (kind: Kind) => ({
+  facts: kindFacts(kind),
+  shown: ALWAYS_SHOWN,
+});

@@ -45,7 +45,7 @@ import { reasonError } from "../../core/errors";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { refuseExternalVoid, translate } from "./errors";
-import { actFacts, ALWAYS_SHOWN, kindFacts, recordPaymentFacts } from "./facts";
+import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
@@ -101,8 +101,7 @@ function kitFor(kind: Kind, surfaces: readonly Surface[]) {
     effect: "write" as const,
     permission: "books.write" as const,
     output: detail,
-    facts: kindFacts(kind),
-    shown: ALWAYS_SHOWN,
+    ...previewOf(kind),
   };
   const act = async (
     ctx: { db: Db; channel: string; principal: { orgId: string } },
