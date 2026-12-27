@@ -1680,12 +1680,12 @@
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti.",
       "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la lista de tareas pendientes.",
       "draft_edited": "El gasto nuevo se editó, así que no se eliminó. Revísalo o elige «Diferente».",
-      "build_period_closed": "Este registro corresponde a un período cerrado, por lo que no se guardó. Abra el período y vuelva a sincronizar.",
+      "build_period_closed": "Este registro corresponde a un período cerrado, por lo que no se guardó. Abre el período y vuelve a sincronizar.",
       "build_exemption_reason": "Una línea sin IVA no tiene motivo de exención, por lo que este registro no se guardó. OpenTab no puede añadir el motivo por sí solo.",
-      "build_kept_back": "El importe retenido es mayor que el total, por lo que este registro no se guardó. Revise los importes en el origen.",
+      "build_kept_back": "El importe retenido es mayor que el total, por lo que este registro no se guardó. Revisa los importes en el origen.",
       "build_currency": "Este registro no está en euros, por lo que OpenTab no puede guardarlo.",
       "build_org_currency": "OpenTab guarda estos registros solo para organizaciones que usan euros, por lo que este no se guardó.",
-      "build_number_conflict": "Este número ya lo usa otro documento, por lo que el registro no se guardó. Libere el número y luego use Sincronizar ahora para intentarlo de nuevo.",
+      "build_number_conflict": "Este número ya lo usa otro documento, por lo que el registro no se guardó. Libera el número y luego usa Sincronizar ahora para intentarlo de nuevo.",
       "build_totals": "Las líneas de este registro no suman sus totales, por lo que OpenTab no puede guardarlo."
     },
     "result": {
