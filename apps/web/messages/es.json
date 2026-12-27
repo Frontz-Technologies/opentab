@@ -2531,5 +2531,27 @@
     "answerLost": "No llegó respuesta. Se recargó la página: compruebe los pagos y vuelva a intentarlo.",
     "cancelPaymentFirst": "Cancele primero el pago y luego la factura.",
     "cancelAgainStated": "Una persona indicó que esta copia existe. Solo se puede cancelar en la administración tributaria."
+  },
+  "vatExemption": {
+    "label": "Motivo del IVA al 0%",
+    "placeholder": "Elija un motivo",
+    "text": "Texto en la factura",
+    "textOptional": "Ley o nota (opcional)",
+    "required": "Línea {line}: elija por qué no lleva IVA antes de publicar.",
+    "requiredText": "Línea {line}: escriba el motivo antes de publicar.",
+    "smallBusinessText": "Exención de IVA para pequeñas empresas (artículo 284, Directiva 2006/112/CE)",
+    "reason": {
+      "reverseCharge": "Inversión del sujeto pasivo (el cliente paga el IVA)",
+      "intraEuGoods": "Bienes a una empresa de otro país de la UE",
+      "exportGoods": "Exportación de bienes fuera de la UE",
+      "outsideScope": "No sujeto a IVA",
+      "smallBusiness": "Pequeña empresa sin IVA",
+      "medical": "Profesiones médicas y sanitarias",
+      "hospital": "Asistencia hospitalaria y sanitaria",
+      "education": "Enseñanza y formación profesional",
+      "tuition": "Clases particulares de un profesor",
+      "financeRent": "Seguros, finanzas o alquiler de inmuebles",
+      "own": "Otro motivo (texto propio)"
+    }
   }
 }

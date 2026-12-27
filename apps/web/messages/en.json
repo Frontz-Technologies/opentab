@@ -2531,5 +2531,27 @@
     "answerLost": "No answer came back. The page was reloaded: check the payments, then try again.",
     "cancelPaymentFirst": "Cancel the payment first, then the invoice.",
     "cancelAgainStated": "A person stated that this copy exists. It can only be cancelled at the tax authority."
+  },
+  "vatExemption": {
+    "label": "Reason for 0% VAT",
+    "placeholder": "Choose a reason",
+    "text": "Text on the invoice",
+    "textOptional": "Law or note (optional)",
+    "required": "Line {line}: choose why it has no VAT before you publish.",
+    "requiredText": "Line {line}: write the reason before you publish.",
+    "smallBusinessText": "Small business VAT exemption (Article 284, Directive 2006/112/EC)",
+    "reason": {
+      "reverseCharge": "Reverse charge (customer pays the VAT)",
+      "intraEuGoods": "Goods to a business in another EU country",
+      "exportGoods": "Export of goods outside the EU",
+      "outsideScope": "Not subject to VAT",
+      "smallBusiness": "Small business without VAT",
+      "medical": "Medical professions",
+      "hospital": "Hospital and medical care",
+      "education": "Education and vocational training",
+      "tuition": "Private lessons by a teacher",
+      "financeRent": "Insurance, finance or property rental",
+      "own": "Other reason (own text)"
+    }
   }
 }
