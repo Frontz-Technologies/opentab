@@ -2474,7 +2474,7 @@
     "tooManyDecimals": "Un número tiene demasiados decimales.",
     "invalidAmount": "Un número no es válido.",
     "invalidValue": "Un valor no es válido.",
-    "savedAsDraft": "Ya se guardó como borrador. Abra el borrador para continuar.",
+    "savedAsDraft": "Ya se guardó como borrador. Los cambios que hiciste después no están incluidos, así que revisa el borrador antes de publicarlo.",
     "sendRunning": "El documento se está enviando en este momento. Inténtelo de nuevo en unos minutos.",
     "cancelRunning": "La cancelación está en curso. Inténtelo de nuevo en unos minutos.",
     "tooSoon": "El documento se envió hace un momento. La administración tributaria puede mostrarlo con retraso, así que compruébelo de nuevo en 15 minutos.",

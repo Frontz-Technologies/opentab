@@ -10,8 +10,15 @@ vi.mock("@/lib/permissions", () => ({
   authorizeSession: async () => h.session,
 }));
 vi.mock("@/lib/capabilities", () => ({
-  contextForWeb: async () => ({ ctx: true }),
+  contextForWeb: async () => ({ ctx: true, principal: { orgId: "org-1" } }),
   execute: h.execute,
+}));
+vi.mock("@/lib/books", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/books")>()),
+  defaultDueDate: async () => null,
+}));
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: async (_identity: unknown, fn: (tx: null) => unknown) => fn(null),
 }));
 
 import {

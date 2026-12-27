@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { defaultDueDate } from "@/lib/books";
 import { contextForWeb, execute } from "@/lib/capabilities";
 import { saleFormSchema } from "@/lib/entities";
-import { saleErrorKey, toSaleInput } from "@/lib/invoicing";
+import { saleErrorKey, saleFormRefusal, toSaleInput } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
+import { inOrg } from "@/lib/tenancy";
 
 /** What the form gets back: the saved invoice, or the key of the text to show with the line and document it names. */
 export type SaleFormResult =
@@ -34,7 +36,9 @@ async function save(raw: unknown, publish: boolean): Promise<SaleFormResult> {
   const session = await authorizeSession("books.write");
   if (!session) return refused("noPermission");
   const parsed = saleFormSchema.safeParse(raw);
-  if (!parsed.success) return refused("generic");
+  if (!parsed.success) {
+    return { ok: false, ...saleFormRefusal(parsed.error.issues) };
+  }
 
   const input = toSaleInput(parsed.data, session.org.defaultCurrency);
   const ctx = await contextForWeb();
@@ -49,9 +53,23 @@ async function save(raw: unknown, publish: boolean): Promise<SaleFormResult> {
 
   if (replayed && !publish && status === "draft") {
     const { attemptId: _attempt, ...content } = input;
+    // An update keeps an absent due date; the form means the client's terms.
+    // The read runs outside any command scope, so it opens one of its own.
+    const dueDate = await inOrg(
+      { orgId: ctx.principal.orgId },
+      (tx) =>
+        defaultDueDate(tx, {
+          ...content,
+          orgId: ctx.principal.orgId,
+          kind: "invoice",
+          origin: "manual",
+          issuer: "opentab",
+        }),
+      { base: ctx.db },
+    );
     const again = await execute(
       "update_invoice",
-      { ...content, id, version },
+      { ...content, dueDate: dueDate ?? null, id, version },
       ctx,
     );
     if (!again.ok) return { ok: false, ...saleErrorKey(again.error) };
