@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import en from "../messages/en.json";
+import el from "../messages/el.json";
+import es from "../messages/es.json";
+
+import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
+
+const REASONS: [string, string][] = [
+  ["changed_elsewhere", "changedElsewhere"],
+  ["stale_rate", "changedElsewhere"],
+  ["payment_voided", "changedElsewhere"],
+  ["not_payable", "changedElsewhere"],
+  ["target_state", "changedElsewhere"],
+  ["exceeds_open_balance", "exceedsOpen"],
+  ["over_credit", "overCredit"],
+  ["void_document", "creditTargetVoid"],
+  ["external_target", "issuedElsewhere"],
+  ["external_document", "issuedElsewhere"],
+  ["contact_mismatch", "creditOtherClient"],
+  ["exchange_rate_required", "rateRequired"],
+  ["exchange_rate_invalid", "rateRequired"],
+  ["due_before_issue", "dueBeforeIssue"],
+  ["empty_document", "noLines"],
+  ["too_many_lines", "tooManyLines"],
+  ["period_closed", "periodClosed"],
+  ["exemption_reason_required", "exemptionReason"],
+  ["quantity_not_positive", "quantityNotPositive"],
+  ["replayed_draft", "savedAsDraft"],
+  ["replayed_void", "alreadySavedGone"],
+  ["replayed_deleted", "alreadySavedGone"],
+  ["nothing_to_cancel", "nothingToCancel"],
+  ["not_unclear", "nothingToDecide"],
+  ["send_running", "sendRunning"],
+  ["cancel_running", "cancelRunning"],
+  ["mark_invalid", "markInvalid"],
+  ["mark_mismatch", "markMismatch"],
+  ["mark_taken", "markTaken"],
+  ["mark_unverified", "markUnverified"],
+  ["not_at_authority", "notAtAuthority"],
+  ["lookup_failed", "lookupFailed"],
+  ["too_soon", "tooSoon"],
+  ["no_credentials", "noCredentials"],
+];
+
+describe("saleErrorKey", () => {
+  it.each(REASONS)("maps reason %s to %s", (reason, key) => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        issues: [{ path: "reason", message: reason }],
+      }),
+    ).toEqual({ key });
+  });
+
+  it("maps forbidden with demo reason to demo", () => {
+    expect(
+      saleErrorKey({
+        code: "forbidden",
+        issues: [{ path: "reason", message: "demo" }],
+      }),
+    ).toEqual({ key: "demo" });
+  });
+
+  it("maps forbidden without issues to noPermission", () => {
+    expect(saleErrorKey({ code: "forbidden" })).toEqual({
+      key: "noPermission",
+    });
+  });
+
+  it("maps forbidden with a known reason to noPermission", () => {
+    expect(
+      saleErrorKey({
+        code: "forbidden",
+        issues: [{ path: "reason", message: "over_credit" }],
+      }),
+    ).toEqual({ key: "noPermission" });
+  });
+
+  it("includes the remaining amount", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        issues: [
+          { path: "reason", message: "exceeds_open_balance" },
+          { path: "remaining", message: "86.00" },
+        ],
+      }),
+    ).toEqual({ key: "exceedsOpen", amount: "86.00" });
+  });
+
+  it("includes the minimum amount for an unknown reason", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        issues: [{ path: "minimum", message: "12.00" }],
+      }),
+    ).toEqual({ key: "generic", amount: "12.00" });
+  });
+
+  it.each([["void_payment"], ["void_payment_invoice"]])(
+    "maps invalid_state with nextAction %s to voidPaymentFirst",
+    (action) => {
+      expect(
+        saleErrorKey({ code: "invalid_state", nextActions: [action] }),
+      ).toEqual({
+        key: "voidPaymentFirst",
+      });
+    },
+  );
+
+  it("prefers a known reason over nextActions", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        issues: [{ path: "reason", message: "period_closed" }],
+        nextActions: ["void_payment"],
+      }),
+    ).toEqual({ key: "periodClosed" });
+  });
+
+  it("maps nextActions on a validation error to generic", () => {
+    expect(
+      saleErrorKey({ code: "validation", nextActions: ["void_payment"] }),
+    ).toEqual({
+      key: "generic",
+    });
+  });
+
+  it("maps not_found to notFound", () => {
+    expect(saleErrorKey({ code: "not_found" })).toEqual({ key: "notFound" });
+  });
+
+  it.each(["conflict", "idempotency_mismatch"])(
+    "maps %s to changedElsewhere",
+    (code) => {
+      expect(saleErrorKey({ code })).toEqual({ key: "changedElsewhere" });
+    },
+  );
+
+  it.each(["something_new", "constructor", "toString"])(
+    "maps unknown reason %s to generic",
+    (reason) => {
+      expect(
+        saleErrorKey({
+          code: "invalid_state",
+          issues: [{ path: "reason", message: reason }],
+        }),
+      ).toEqual({ key: "generic" });
+    },
+  );
+});
+
+describe("the texts of the sale errors", () => {
+  const used = new Set([
+    ...REASONS.map(([, key]) => key),
+    "demo",
+    "noPermission",
+    "voidPaymentFirst",
+    "notFound",
+    "generic",
+  ]);
+  const texts = { en, el, es } as Record<string, Record<string, unknown>>;
+
+  it.each(["en", "el", "es"])(
+    "has a text for every key in %s, and none without a key",
+    (l) => {
+      const have = Object.keys(texts[l].saleErrors as object).sort();
+      expect(have).toEqual([...used].sort());
+      for (const text of Object.values(texts[l].saleErrors as object)) {
+        expect(String(text).length).toBeGreaterThan(5);
+      }
+    },
+  );
+
+  it("says 'No tiene permiso' in Spanish", () => {
+    expect((es.saleErrors as Record<string, string>).noPermission).toMatch(
+      /^No tiene permiso/,
+    );
+  });
+});

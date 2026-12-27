@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
+import { SEND_CHECK_FAILED_CODE } from "@/lib/config";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 import {
@@ -10,6 +11,12 @@ import {
   SaleDetailView,
 } from "@/app/(app)/invoices/[id]/sale-detail-view";
 import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
+
+// The action buttons read the router and call server actions; neither runs here.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({}));
 
 afterEach(cleanup);
 
@@ -375,6 +382,22 @@ describe("SaleDetailView", () => {
     expect(screen.getByText(en.invoices.mydataFailed)).toBeTruthy();
     expect(screen.getByText(/BAD_VAT/)).toBeTruthy();
     expect(screen.getByText(/1\.1/)).toBeTruthy();
+  });
+
+  it("gives a failed send the existing text of its stored error code", () => {
+    view(
+      sale({
+        submissions: [
+          sub({
+            status: "failed",
+            errorCode: SEND_CHECK_FAILED_CODE,
+            externalId: null,
+          }),
+        ],
+      }),
+      { sendsToTaxAuthority: true },
+    );
+    expect(screen.getByText(en.invoices.sendCheckFailed)).toBeTruthy();
   });
 
   it("shows what was paid and what is open under the total, partly paid", () => {

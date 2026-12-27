@@ -1,0 +1,119 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { contextForWeb, execute } from "@/lib/capabilities";
+import { getFxRate } from "@/lib/fx";
+import type { SupportedCurrencyCode } from "@/lib/currency";
+import { saleErrorKey } from "@/lib/invoicing";
+import { authorizeSession } from "@/lib/permissions";
+
+/** What a button gets back: done, or the key of the text to show (and the amount it names). */
+export type SaleResult =
+  { ok: true } | { ok: false; key: string; amount?: string; code?: string };
+
+const id = z.uuid();
+const act = z.strictObject({ id, version: z.string().regex(/^\d{1,16}$/) });
+const key = z.string().regex(/^[A-Za-z0-9._:-]{1,255}$/);
+const payment = z.strictObject({
+  id,
+  attemptKey: key,
+  paidOn: z.iso.date(),
+  amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  exchangeRate: z
+    .string()
+    .regex(/^\d{1,6}(\.\d{1,8})?$/)
+    .optional(),
+});
+
+const refused = (k: string) => ({
+  ok: false as const,
+  key: k,
+  ...(k === "noPermission" && { code: "forbidden" }),
+});
+
+/** One call into the capability layer (the caller has checked the session), then the list and the page are read again. */
+async function call(
+  name: Parameters<typeof execute>[0],
+  input: unknown,
+  invoiceId: string,
+  attemptKey?: string,
+): Promise<SaleResult> {
+  const ctx = await contextForWeb();
+  const result = await execute(
+    name,
+    input,
+    attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
+  );
+  if (!result.ok) return { ok: false, ...saleErrorKey(result.error) };
+  revalidatePath("/invoices");
+  revalidatePath(`/invoices/${invoiceId}`);
+  return { ok: true };
+}
+
+/** The first checked input, or the general text: the capability checks it again. */
+async function acting<T extends { id: string }>(
+  schema: z.ZodType<T>,
+  raw: unknown,
+  run: (input: T) => Promise<SaleResult>,
+): Promise<SaleResult> {
+  if (!(await authorizeSession("books.write"))) return refused("noPermission");
+  const parsed = schema.safeParse(raw);
+  return parsed.success ? run(parsed.data) : refused("generic");
+}
+
+const onInvoice = (name: Parameters<typeof execute>[0], raw: unknown) =>
+  acting(act, raw, (i) => call(name, i, i.id));
+
+export async function issueSale(raw: unknown) {
+  return onInvoice("issue_invoice", raw);
+}
+export async function sendSale(raw: unknown) {
+  return onInvoice("send_invoice", raw);
+}
+export async function cancelSale(raw: unknown) {
+  return onInvoice("void_invoice", raw);
+}
+export async function deleteSale(raw: unknown) {
+  return onInvoice("delete_invoice", raw);
+}
+
+export async function restoreSale(raw: unknown) {
+  return acting(z.strictObject({ id }), raw, (i) =>
+    call("restore_invoice", i, i.id),
+  );
+}
+
+/** One payment per `attemptKey`: the dialog sends the same key for the same attempt. */
+export async function recordSalePayment(raw: unknown) {
+  return acting(payment, raw, ({ attemptKey, ...input }) =>
+    call("record_payment_invoice", input, input.id, attemptKey),
+  );
+}
+
+export async function voidSalePayment(raw: unknown) {
+  const schema = z.strictObject({ id: z.uuid(), invoiceId: id });
+  return acting(schema, raw, (i) =>
+    call("void_payment", { id: i.id }, i.invoiceId),
+  );
+}
+
+/** The day's rate of a foreign currency against the organisation's own, or the text that none is known. */
+export async function saleRate(
+  raw: unknown,
+): Promise<{ ok: true; rate: string } | { ok: false; key: string }> {
+  const session = await authorizeSession("books.write");
+  if (!session) return refused("noPermission");
+  const parsed = z
+    .strictObject({ currency: z.string().length(3), date: z.iso.date() })
+    .safeParse(raw);
+  if (!parsed.success) return refused("generic");
+  const found = await getFxRate(
+    new Date(`${parsed.data.date}T00:00:00Z`),
+    parsed.data.currency as SupportedCurrencyCode,
+    session.org.defaultCurrency as SupportedCurrencyCode,
+  );
+  return found.kind === "Hit" || found.kind === "StaleFallbackUsed"
+    ? { ok: true as const, rate: found.value.rate.toFixed(8) }
+    : refused("rateRequired");
+}
