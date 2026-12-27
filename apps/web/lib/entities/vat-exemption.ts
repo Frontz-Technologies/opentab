@@ -1,0 +1,89 @@
+/**
+ * Reasons for a line without VAT, the same for every EU country. Codes follow
+ * VATEX (EU). printed is the English text for the PDF.
+ */
+export const VAT_EXEMPTIONS = [
+  {
+    id: "reverseCharge",
+    code: "VATEX-EU-AE",
+    categoryCode: "AE",
+    printed: "Reverse charge",
+  },
+  {
+    id: "intraEuGoods",
+    code: "VATEX-EU-IC",
+    categoryCode: "K",
+    printed: "Intra-Community supply (Article 138, Directive 2006/112/EC)",
+  },
+  {
+    id: "exportGoods",
+    code: "VATEX-EU-G",
+    categoryCode: "G",
+    printed: "Export outside the EU (Article 146, Directive 2006/112/EC)",
+  },
+  {
+    id: "outsideScope",
+    code: "VATEX-EU-O",
+    categoryCode: "O",
+    printed: "Not subject to VAT",
+  },
+  {
+    id: "smallBusiness",
+    code: null,
+    categoryCode: "E",
+    printed: null,
+  },
+  {
+    id: "medical",
+    code: "VATEX-EU-132-1C",
+    categoryCode: "E",
+    printed: "Exempt from VAT (Article 132(1)(c), Directive 2006/112/EC)",
+  },
+  {
+    id: "hospital",
+    code: "VATEX-EU-132-1B",
+    categoryCode: "E",
+    printed: "Exempt from VAT (Article 132(1)(b), Directive 2006/112/EC)",
+  },
+  {
+    id: "education",
+    code: "VATEX-EU-132-1I",
+    categoryCode: "E",
+    printed: "Exempt from VAT (Article 132(1)(i), Directive 2006/112/EC)",
+  },
+  {
+    id: "tuition",
+    code: "VATEX-EU-132-1J",
+    categoryCode: "E",
+    printed: "Exempt from VAT (Article 132(1)(j), Directive 2006/112/EC)",
+  },
+  {
+    id: "financeRent",
+    code: "VATEX-EU-135-1",
+    categoryCode: "E",
+    printed: "Exempt from VAT (Article 135(1), Directive 2006/112/EC)",
+  },
+] as const;
+
+export type VatExemptionId = (typeof VAT_EXEMPTIONS)[number]["id"];
+
+export function vatExemptionByCode(
+  code: string | null | undefined,
+): (typeof VAT_EXEMPTIONS)[number] | undefined {
+  if (code == null || code === "") return undefined;
+  return VAT_EXEMPTIONS.find((exemption) => exemption.code === code);
+}
+
+/**
+ * A rate typed as 0 needs a reason, unless the product is marked zero rated.
+ */
+export function asksExemptionReason(
+  taxCategory: string,
+  taxRate: string,
+): boolean {
+  return (
+    taxRate.trim() !== "" &&
+    Number(taxRate) === 0 &&
+    taxCategory !== "zero_rated"
+  );
+}
