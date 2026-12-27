@@ -26,6 +26,12 @@ const payment = z.strictObject({
     .optional(),
 });
 
+const resolve = z.strictObject({
+  id,
+  answer: z.enum(["absent", "present"]),
+  externalId: z.string().trim().min(1).max(100).optional(),
+});
+
 const refused = (k: string) => ({
   ok: false as const,
   key: k,
@@ -95,6 +101,18 @@ export async function voidSalePayment(raw: unknown) {
   const schema = z.strictObject({ id: z.uuid(), invoiceId: id });
   return acting(schema, raw, (i) =>
     call("void_payment", { id: i.id }, i.invoiceId),
+  );
+}
+
+export async function resolveSend(raw: unknown) {
+  return acting(resolve, raw, (i) =>
+    call("resolve_send_invoice", { ...i, integration: "mydata" }, i.id),
+  );
+}
+
+export async function cancelCopyAgain(raw: unknown) {
+  return acting(z.strictObject({ id }), raw, (i) =>
+    call("cancel_copy_invoice", i, i.id),
   );
 }
 
