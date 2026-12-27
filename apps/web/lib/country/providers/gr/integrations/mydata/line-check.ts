@@ -55,7 +55,9 @@ export function lineRefusal(
   items: LineItem[],
   totals: Totals,
 ): LineRefusal | null {
-  const [zeroRated] = zeroRatedLineErrors(items);
+  const [zeroRated] = zeroRatedLineErrors(
+    [...items].sort((a, b) => a.sortOrder - b.sortOrder),
+  );
   if (zeroRated) {
     return { errorCode: "VAT_EXEMPTION_REQUIRED", errorMessage: zeroRated };
   }

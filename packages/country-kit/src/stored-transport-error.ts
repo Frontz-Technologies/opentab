@@ -25,6 +25,10 @@ export function storedTransportCode(
  */
 export const VAT_EXEMPTION_REQUIRED_MESSAGE = "vat:exemption_required";
 
+/** The same refusal with the numbers of the lines, counted from 1. */
+export const vatExemptionRequiredMessage = (lines: number[]) =>
+  `${VAT_EXEMPTION_REQUIRED_MESSAGE}:${lines.join(",")}`;
+
 /** Stored text of a document refused before sending: the tax authority has no category for a line's VAT rate. */
 export const VAT_RATE_NOT_SUPPORTED_MESSAGE = "vat:rate_not_supported";
 
@@ -53,6 +57,7 @@ export const TRANSPORT_MESSAGE_KEYS = {
 export type StoredErrorKey =
   | (typeof TRANSPORT_MESSAGE_KEYS)[StoredTransportCode]
   | "vatExemptionRequired"
+  | "vatExemptionRequiredLines"
   | "vatRateNotSupported"
   | "lineTotalsMismatch"
   | "noTaxId"
@@ -62,7 +67,7 @@ export type StoredErrorKey =
 /** `storedErrorText` for a list of messages joined with "; ". */
 export function storedErrorsText(
   joined: string,
-  t: (key: StoredErrorKey) => string,
+  t: (key: StoredErrorKey, values?: { lines: string }) => string,
 ): string {
   return joined
     .split("; ")
@@ -90,8 +95,17 @@ const STORED_MESSAGE_KEYS = new Map<string, StoredErrorKey>([
 /** Text to show for a stored error: a known stored code is translated, other text kept. */
 export function storedErrorText(
   message: string,
-  t: (key: StoredErrorKey) => string,
+  t: (key: StoredErrorKey, values?: { lines: string }) => string,
 ): string {
+  const prefix = `${VAT_EXEMPTION_REQUIRED_MESSAGE}:`;
+  if (message.startsWith(prefix)) {
+    const numbers = message.slice(prefix.length);
+    if (/^\d+(,\d+)*$/.test(numbers)) {
+      return t("vatExemptionRequiredLines", {
+        lines: numbers.split(",").join(", "),
+      });
+    }
+  }
   const key = STORED_MESSAGE_KEYS.get(message);
   return key ? t(key) : message;
 }

@@ -37,6 +37,7 @@ import { resolveDocumentType } from "@opentab/country-gr/mydata";
 import { buildCounterpart, resolveCounterpartCountry } from "./counterpart";
 import { lineNet, lineRefusal, type LineItem } from "./line-check";
 import {
+  lineExemptionCode,
   resolveClassification,
   vatCategoryForRate,
 } from "@opentab/country-gr/mydata";
@@ -116,11 +117,13 @@ function buildInvoiceDetails(
       // `lineRefusal` stops such a line first; never send a guessed category.
       if (vatCategory === null) throw new Error(VAT_RATE_NOT_SUPPORTED_MESSAGE);
       const netValue = lineNet(item);
+      const exemption = lineExemptionCode(item);
       return {
         lineNumber: idx + 1,
         netValue,
         vatCategory,
         vatAmount: item.taxAmount,
+        ...(exemption !== null && { vatExemptionCategory: exemption }),
         incomeClassification: {
           classificationType: classification.type,
           classificationCategory: classification.category,

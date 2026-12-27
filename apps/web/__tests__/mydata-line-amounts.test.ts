@@ -50,12 +50,15 @@ interface Line {
   quantity: string;
   unitPrice: string;
   taxRate: string;
+  vatCategoryCode?: string;
+  exemptionReasonCode?: string;
 }
-const line = (unitPrice: string, taxRate: string, quantity = "1"): Line => ({
-  quantity,
-  unitPrice,
-  taxRate,
-});
+const line = (
+  unitPrice: string,
+  taxRate: string,
+  quantity = "1",
+  exemption?: Pick<Line, "vatCategoryCode" | "exemptionReasonCode">,
+): Line => ({ quantity, unitPrice, taxRate, ...exemption });
 
 /** The amounts as the forms, the assistant drafts and the demo data store them. */
 function stored(lines: Line[], usesInclusiveTax: boolean) {
@@ -73,6 +76,12 @@ function stored(lines: Line[], usesInclusiveTax: boolean) {
         taxAmount,
         taxRate: l.taxRate,
         unit: "service",
+        ...(l.vatCategoryCode !== undefined && {
+          vatCategoryCode: l.vatCategoryCode,
+        }),
+        ...(l.exemptionReasonCode !== undefined && {
+          exemptionReasonCode: l.exemptionReasonCode,
+        }),
       };
     }),
   };
@@ -258,10 +267,52 @@ describe.each(DOCUMENTS)("myDATA line amounts: %s", (_name, send) => {
   );
 });
 
+describe.each(DOCUMENTS)("myDATA VAT exemption: %s", (_name, send) => {
+  const exempt = () =>
+    stored(
+      [
+        line("100.00", "24.00"),
+        line("50.00", "0.00", "1", {
+          vatCategoryCode: "G",
+          exemptionReasonCode: "VATEX-EU-G",
+        }),
+      ],
+      false,
+    );
+
+  it("sends a 0% line with exemption code 8 and category 7", async () => {
+    expect(await send(exempt())).toMatchObject({ ok: true });
+    const xml = sentXml();
+    expect(values(xml, "vatExemptionCategory")).toEqual(["8"]);
+    expect(values(xml, "vatCategory")).toEqual(["1", "7"]);
+    expect(values(xml, "netValue")).toEqual(["100.00", "50.00"]);
+    expect(values(xml, "vatAmount")).toEqual(["24.00", "0.00"]);
+    expectDocumentedRules(xml);
+  });
+
+  it("refuses a 0% line without a reason code and sends nothing", async () => {
+    expect(
+      await send(
+        stored([line("100.00", "24.00"), line("50.00", "0.00")], false),
+      ),
+    ).toMatchObject({
+      ok: false,
+      errorMessage: "vat:exemption_required:2",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 it("gives a refused credit note a fixed error code", async () => {
   expect(
     await sendCreditNote(stored([line("100.00", "10.00")], false)),
   ).toMatchObject({ errorCode: "VAT_RATE_NOT_SUPPORTED" });
+});
+
+it("gives a refused zero-rate credit note an exemption error code", async () => {
+  expect(
+    await sendCreditNote(stored([line("50.00", "0.00")], false)),
+  ).toMatchObject({ errorCode: "VAT_EXEMPTION_REQUIRED" });
 });
 
 it("submit alone never sends a rate without a category", async () => {

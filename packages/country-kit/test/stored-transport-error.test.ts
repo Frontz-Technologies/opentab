@@ -42,6 +42,23 @@ describe("stored transport error", () => {
     );
   });
 
+  it("translates the 0% line message with the numbers of the lines", () => {
+    const tWithValues = (key: string, values?: { lines: string }) =>
+      values ? `translated:${key}(${values.lines})` : `translated:${key}`;
+    expect(storedErrorText("vat:exemption_required:2", tWithValues)).toBe(
+      "translated:vatExemptionRequiredLines(2)",
+    );
+    expect(storedErrorText("vat:exemption_required:2,5", tWithValues)).toBe(
+      "translated:vatExemptionRequiredLines(2, 5)",
+    );
+    expect(storedErrorText(VAT_EXEMPTION_REQUIRED_MESSAGE, tWithValues)).toBe(
+      "translated:vatExemptionRequired",
+    );
+    expect(storedErrorText("vat:exemption_required:x", tWithValues)).toBe(
+      "vat:exemption_required:x",
+    );
+  });
+
   it("translates the refusals of a line's VAT rate and amounts", () => {
     expect(VAT_RATE_NOT_SUPPORTED_MESSAGE).toBe("vat:rate_not_supported");
     expect(storedErrorText(VAT_RATE_NOT_SUPPORTED_MESSAGE, t)).toBe(

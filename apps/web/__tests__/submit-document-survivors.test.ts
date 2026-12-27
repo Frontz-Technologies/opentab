@@ -314,6 +314,33 @@ describe("submitDocument: refused before any call", () => {
     expect(validate.mock.calls[0][0].items[0]).toMatchObject({ taxRate: "0" });
   });
 
+  it("a 0% line reaches the check and the send with its category and reason code", async () => {
+    const id = await issue({
+      content: {
+        mode: "computed",
+        lines: [
+          line({
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "G",
+                rate: "0",
+                exemptionReasonCode: "VATEX-EU-G",
+              },
+            ],
+          }),
+        ],
+      },
+    });
+    await send(orgA, id);
+    const expected = {
+      vatCategoryCode: "G",
+      exemptionReasonCode: "VATEX-EU-G",
+    };
+    expect(validate.mock.calls[0][0].items[0]).toMatchObject(expected);
+    expect(submit.mock.calls[0][0].items[0]).toMatchObject(expected);
+  });
+
   it("C-6: the credited invoice's mark counts only from a confirmed attempt", async () => {
     const parent = await issue();
     // A failed attempt that carries an id is not a confirmation.
