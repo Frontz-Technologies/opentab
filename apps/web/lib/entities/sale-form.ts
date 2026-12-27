@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+export const saleFormLineSchema = z.strictObject({
+  productId: z.uuid().nullable().optional(),
+  name: z.string().max(255),
+  description: z.string().max(4000).nullable().optional(),
+  quantity: z.string().regex(/^\d{1,8}(\.\d{1,4})?$/),
+  unitPrice: z.string().regex(/^\d{1,10}(\.\d{1,6})?$/),
+  unit: z.string().max(50).nullable().optional(),
+  unitCode: z
+    .string()
+    .regex(/^[A-Z0-9]{2,3}$/)
+    .nullable()
+    .optional(),
+  taxCategory: z.enum([
+    "standard",
+    "reduced",
+    "exempt",
+    "zero_rated",
+    "reverse_charge",
+  ]),
+  taxRate: z.string().regex(/^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/),
+  exemptionCategoryCode: z.enum(["E", "G", "K", "O"]).nullable().optional(),
+  exemptionReasonCode: z.string().max(30).nullable().optional(),
+  exemptionReasonText: z.string().max(4000).nullable().optional(),
+});
+
+export const saleFormSchema = z.strictObject({
+  contactId: z.uuid(),
+  issueDate: z.iso.date(),
+  /** Absent: the contact's payment terms apply. null: no due date. */
+  dueDate: z.iso.date().nullable().optional(),
+  currencyCode: z.string().regex(/^[A-Z]{3}$/),
+  exchangeRate: z
+    .string()
+    .regex(/^(?!0+(\.0+)?$)\d{1,10}(\.\d{1,8})?$/)
+    .optional(),
+  pricesIncludeTax: z.boolean(),
+  notes: z.string().max(50000).nullable().optional(),
+  terms: z.string().max(50000).nullable().optional(),
+  /** Made once per open form; saving twice with it gives one document. */
+  attemptId: z.uuid(),
+  lines: z.array(saleFormLineSchema).min(1).max(1000),
+});
+
+export type SaleFormValues = z.infer<typeof saleFormSchema>;
+export type SaleFormLine = z.infer<typeof saleFormLineSchema>;

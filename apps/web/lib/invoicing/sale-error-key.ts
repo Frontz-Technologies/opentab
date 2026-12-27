@@ -39,31 +39,77 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["lookup_failed", "lookupFailed"],
   ["too_soon", "tooSoon"],
   ["no_credentials", "noCredentials"],
+  ["reference", "referenceGone"],
+  ["text_invalid", "textInvalid"],
+  ["too_many_decimals", "tooManyDecimals"],
+  ["invalid_amount", "invalidAmount"],
+  ["invalid_value", "invalidValue"],
 ]);
 
-/** Maps a sale error to a stable i18n key, plus an optional amount. */
-export function saleErrorKey(e: SaleError): { key: string; amount?: string } {
-  const reason = e.issues?.find((i) => i.path === "reason")?.message;
-  const amountIssue = e.issues?.find(
-    (i) => i.path === "remaining" || i.path === "minimum",
-  );
-  let key: string;
-  if (e.code === "forbidden") {
-    key = reason === "demo" ? "demo" : "noPermission";
-  } else if (reason !== undefined && REASON_KEYS.has(reason)) {
-    key = REASON_KEYS.get(reason) as string;
-  } else if (
+type Issues = SaleError["issues"];
+
+/** A refusal by the input schema has no reason, only the message of the field. */
+function schemaKey(issues: Issues): string | undefined {
+  if (issues?.some((i) => i.message === "text_invalid")) return "textInvalid";
+  if (issues?.some((i) => i.message === "number_invalid"))
+    return "invalidAmount";
+  return undefined;
+}
+
+/** The line at fault, counted from 1: named by `line`, or by a `lines.<index>.` path. */
+function lineOf(issues: Issues): number | undefined {
+  const named = issues?.find((i) => i.path === "line");
+  if (named) return Number(named.message);
+  for (const i of issues ?? []) {
+    const index = /^lines\.(\d+)\./.exec(i.path)?.[1];
+    if (index !== undefined) return Number(index) + 1;
+  }
+  return undefined;
+}
+
+function keyOf(e: SaleError, reason: string | undefined): string {
+  if (e.code === "forbidden")
+    return reason === "demo" ? "demo" : "noPermission";
+  if (reason !== undefined && REASON_KEYS.has(reason)) {
+    return REASON_KEYS.get(reason) as string;
+  }
+  const fromSchema = reason === undefined ? schemaKey(e.issues) : undefined;
+  if (fromSchema) return fromSchema;
+  if (
     e.code === "invalid_state" &&
     (e.nextActions?.includes("void_payment") ||
       e.nextActions?.includes("void_payment_invoice"))
   ) {
-    key = "voidPaymentFirst";
-  } else if (e.code === "not_found") {
-    key = "notFound";
-  } else if (e.code === "conflict" || e.code === "idempotency_mismatch") {
-    key = "changedElsewhere";
-  } else {
-    key = "generic";
+    return "voidPaymentFirst";
   }
-  return amountIssue ? { key, amount: amountIssue.message } : { key };
+  if (e.code === "not_found") return "notFound";
+  if (e.code === "conflict" || e.code === "idempotency_mismatch") {
+    return "changedElsewhere";
+  }
+  return "generic";
+}
+
+/** What the text names: the amount, the line at fault, the document already saved. */
+function contextOf(issues: Issues) {
+  const amount = issues?.find(
+    (i) => i.path === "remaining" || i.path === "minimum",
+  )?.message;
+  const line = lineOf(issues);
+  const documentId = issues?.find((i) => i.path === "documentId")?.message;
+  return {
+    ...(amount !== undefined && { amount }),
+    ...(line !== undefined && { line }),
+    ...(documentId !== undefined && { documentId }),
+  };
+}
+
+/** Maps a sale error to a stable i18n key, plus optional context fields. */
+export function saleErrorKey(e: SaleError): {
+  key: string;
+  amount?: string;
+  line?: number;
+  documentId?: string;
+} {
+  const reason = e.issues?.find((i) => i.path === "reason")?.message;
+  return { key: keyOf(e, reason), ...contextOf(e.issues) };
 }
