@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { Plus } from "lucide-react";
 import type { Contact } from "@opentab/db/schema";
+import { Button } from "@/components/ui/button";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import {
   Select,
@@ -10,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SaleContactDialog } from "./sale-contact-dialog";
 
 export type ClientOption = Pick<
   Contact,
@@ -23,7 +27,7 @@ interface SaleClientFieldProps {
   onSelect: (contact: ClientOption) => void;
 }
 
-/** The client field of the sale form: pick a client; with none yet, a link to create one. */
+/** The client field of the sale form: pick a client or create one in a window. A created client is chosen at once and stays in the list until the page is loaded again. */
 export function SaleClientField({
   contacts,
   value,
@@ -31,41 +35,64 @@ export function SaleClientField({
   onSelect,
 }: SaleClientFieldProps) {
   const t = useTranslations("invoices");
+  const [list, setList] = useState(contacts);
+  const [creating, setCreating] = useState(false);
 
   return (
     <>
-      {contacts.length === 0 ? (
+      {list.length === 0 ? (
         <EmptyEntityHint
           message={t("noClientsYet")}
           ctaLabel={t("createContact")}
-          ctaHref="/contacts/new"
+          ctaOnClick={() => setCreating(true)}
         />
       ) : (
-        <Select
-          value={value || undefined}
-          onValueChange={(id) => {
-            const c = contacts.find((x) => x.id === id);
-            if (c) onSelect(c);
-          }}
-        >
-          <SelectTrigger
-            id="sale-client"
-            aria-label={t("client")}
-            className="w-full"
-            aria-invalid={error ? "true" : undefined}
-            aria-describedby={error ? "sale-client-error" : undefined}
+        <div className="flex items-stretch gap-2">
+          <Select
+            value={value || undefined}
+            onValueChange={(id) => {
+              const c = list.find((x) => x.id === id);
+              if (c) onSelect(c);
+            }}
           >
-            <SelectValue placeholder={t("selectClient")} />
-          </SelectTrigger>
-          <SelectContent>
-            {contacts.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.displayName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              id="sale-client"
+              aria-label={t("client")}
+              className="min-w-0 flex-1"
+              aria-invalid={error ? "true" : undefined}
+              aria-describedby={error ? "sale-client-error" : undefined}
+            >
+              <SelectValue placeholder={t("selectClient")} />
+            </SelectTrigger>
+            <SelectContent>
+              {list.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.displayName}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-auto"
+            aria-label={t("createContact")}
+            title={t("createContact")}
+            onClick={() => setCreating(true)}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+        </div>
       )}
+      <SaleContactDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(c) => {
+          setList((prev) => [c, ...prev]);
+          onSelect(c);
+        }}
+      />
       {error && (
         <p
           id="sale-client-error"
