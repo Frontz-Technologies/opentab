@@ -50,6 +50,7 @@ function oldInvoiceData(invoice: Invoice, items: InvoiceItem[]): SalePdfData {
       unit: i.unit,
       unitPrice: i.unitPrice,
       tax: `${i.taxRate}%`,
+      taxNote: null,
       total: i.lineTotal,
     })),
     vatRates: [],

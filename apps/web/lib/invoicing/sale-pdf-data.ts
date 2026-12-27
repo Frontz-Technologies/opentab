@@ -8,6 +8,7 @@ import {
   unitWord,
   type Kind,
 } from "@/lib/books";
+import { vatExemptionByCode } from "@/lib/entities";
 
 interface SalePdfLine {
   name: string;
@@ -15,8 +16,10 @@ interface SalePdfLine {
   quantity: string;
   unit: string | null;
   unitPrice: string;
-  /** The VAT rate, or the reason the line has none. */
+  /** The VAT rate. */
   tax: string;
+  /** Why the line has no VAT; null when it has some. */
+  taxNote: string | null;
   total: string;
 }
 
@@ -69,11 +72,21 @@ type VatTax = {
   exemptionReasonText: string | null;
 };
 
-function taxLabel(vat: VatTax | undefined): string {
-  if (!vat) return "";
-  const reason = vat.exemptionReasonText ?? vat.exemptionReasonCode;
-  if (vat.rate === null) return reason ?? "Exempt";
-  return `${plain(vat.rate)}%${reason ? ` (${reason})` : ""}`;
+function taxLabel(rate: string | null): string {
+  return rate === null ? "Not subject" : `${plain(rate)}%`;
+}
+
+function taxNote(vat: VatTax | undefined): string | null {
+  if (!vat) return null;
+  return (
+    [
+      vatExemptionByCode(vat.exemptionReasonCode)?.printed ??
+        vat.exemptionReasonCode,
+      vat.exemptionReasonText,
+    ]
+      .filter(Boolean)
+      .join(", ") || null
+  );
 }
 
 function addressOf(
@@ -160,7 +173,8 @@ export async function salePdfData(
         quantity: l.quantity,
         unit: unitWord(l.unitCode),
         unitPrice: plain(l.unitPrice),
-        tax: taxLabel(vat),
+        tax: vat ? taxLabel(vat.rate) : "",
+        taxNote: taxNote(vat),
         // A price with tax in it shows the line with its tax, like the unit price.
         total:
           v.pricesIncludeTax && vat
@@ -171,11 +185,7 @@ export async function salePdfData(
     vatRates: taxBreakdown
       .filter((t) => t.taxType === "vat")
       .map((t) => ({
-        label: taxLabel({
-          rate: t.rate,
-          exemptionReasonCode: null,
-          exemptionReasonText: null,
-        }),
+        label: taxLabel(t.rate),
         base: t.baseAmount,
         amount: t.amount,
       })),

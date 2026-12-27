@@ -55,6 +55,7 @@ function oldCreditNoteData(
       unit: i.unit,
       unitPrice: i.unitPrice,
       tax: `${i.taxRate}%`,
+      taxNote: null,
       total: i.lineTotal,
     })),
     vatRates: [],
