@@ -7,8 +7,11 @@ import {
   LineItemsBuilder,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
-import { asksExemptionReason, saleFormFigures } from "@/lib/entities";
-import type { LineFormErrors } from "@/lib/entities/document-amounts";
+import {
+  asksExemptionReason,
+  saleFormFigures,
+  type LineFormErrors,
+} from "@/lib/entities";
 import {
   SaleExemptionField,
   type ExemptionChoice,
