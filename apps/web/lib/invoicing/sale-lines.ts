@@ -11,11 +11,15 @@ export interface FormLine {
   taxRate: string;
   exemptionReasonCode?: string | null;
   exemptionReasonText?: string | null;
+  /** Unit code kept as stored (UN/ECE rec 20, e.g. "MON"); wins over `unit`. */
+  unitCode?: string | null;
+  /** VAT category of the chosen exemption reason: E, G, K or O. */
+  exemptionCategoryCode?: string | null;
 }
 
 interface SaleLineTax {
   taxType: "vat";
-  categoryCode: "S" | "Z" | "E" | "AE";
+  categoryCode: "S" | "Z" | "E" | "G" | "K" | "O" | "AE";
   rate: string;
   exemptionReasonCode?: string;
   exemptionReasonText?: string;
@@ -37,7 +41,9 @@ export function toDocumentLines(items: FormLine[]): SaleLine[] {
     const unit = item.unit?.trim();
     let unitCode: string | null = null;
     let name = item.name;
-    if (unit) {
+    if (item.unitCode) {
+      unitCode = item.unitCode;
+    } else if (unit) {
       try {
         unitCode = unitCodeFor(unit);
       } catch {
@@ -68,10 +74,15 @@ function vatOf(item: FormLine): SaleLineTax {
     };
   }
   if (item.taxCategory !== "exempt") return { ...vat, categoryCode: "Z" };
-  const { exemptionReasonCode: code, exemptionReasonText: text } = item;
+  const {
+    exemptionReasonCode: code,
+    exemptionReasonText: text,
+    exemptionCategoryCode,
+  } = item;
+  const categories = ["E", "G", "K", "O"] as const;
   return {
     ...vat,
-    categoryCode: "E",
+    categoryCode: categories.find((c) => c === exemptionCategoryCode) ?? "E",
     ...(code && { exemptionReasonCode: code }),
     ...(text && { exemptionReasonText: text }),
   };

@@ -81,6 +81,67 @@ const CASES: [string, ReturnType<typeof line>][] = [
     "prototype word",
     line({ unit: "toString" }, { name: "Work (toString)", ...vat("S", "24") }),
   ],
+  [
+    "stored unit code kept",
+    line({ unit: "", unitCode: "MON" }, { unitCode: "MON", ...vat("S", "24") }),
+  ],
+  [
+    "stored unit code wins",
+    line(
+      { unit: "box", unitCode: "MON" },
+      { unitCode: "MON", ...vat("S", "24") },
+    ),
+  ],
+  [
+    "export reason is category G",
+    line(
+      {
+        taxCategory: "exempt",
+        taxRate: "0",
+        unit: "",
+        exemptionCategoryCode: "G",
+        exemptionReasonCode: "VATEX-EU-G",
+      },
+      vat("G", "0", { exemptionReasonCode: "VATEX-EU-G" }),
+    ),
+  ],
+  [
+    "own text has category E",
+    line(
+      {
+        taxCategory: "exempt",
+        taxRate: "0",
+        unit: "",
+        exemptionReasonText: "Article 22",
+      },
+      vat("E", "0", { exemptionReasonText: "Article 22" }),
+    ),
+  ],
+  [
+    "unknown category falls back to E",
+    line(
+      {
+        taxCategory: "exempt",
+        taxRate: "0",
+        unit: "",
+        exemptionCategoryCode: "S",
+      },
+      vat("E", "0"),
+    ),
+  ],
+  [
+    "reason is gone when the rate is above 0",
+    line(
+      {
+        taxCategory: "exempt",
+        taxRate: "24",
+        unit: "",
+        exemptionCategoryCode: "G",
+        exemptionReasonCode: "VATEX-EU-G",
+      },
+      vat("S", "24"),
+    ),
+  ],
 ];
 
 describe("toDocumentLines", () => {
