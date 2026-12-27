@@ -40,6 +40,11 @@ const REASONS: [string, string][] = [
   ["lookup_failed", "lookupFailed"],
   ["too_soon", "tooSoon"],
   ["no_credentials", "noCredentials"],
+  ["reference", "referenceGone"],
+  ["text_invalid", "textInvalid"],
+  ["too_many_decimals", "tooManyDecimals"],
+  ["invalid_amount", "invalidAmount"],
+  ["invalid_value", "invalidValue"],
 ];
 
 describe("saleErrorKey", () => {
@@ -176,5 +181,73 @@ describe("the texts of the sale errors", () => {
     expect((es.saleErrors as Record<string, string>).noPermission).toMatch(
       /^No tiene permiso/,
     );
+  });
+});
+
+describe("saleErrorKey line and schema issues", () => {
+  it("includes the line from a line issue", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_input",
+        issues: [
+          { path: "reason", message: "quantity_not_positive" },
+          { path: "line", message: "2" },
+        ],
+      }),
+    ).toEqual({ key: "quantityNotPositive", line: 2 });
+  });
+
+  it("maps a number_invalid schema issue to invalidAmount with the line", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_input",
+        issues: [{ path: "lines.1.quantity", message: "number_invalid" }],
+      }),
+    ).toEqual({ key: "invalidAmount", line: 2 });
+  });
+
+  it("maps a text_invalid schema issue to textInvalid with the line", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_input",
+        issues: [{ path: "lines.0.name", message: "text_invalid" }],
+      }),
+    ).toEqual({ key: "textInvalid", line: 1 });
+  });
+
+  it("maps a text_invalid schema issue outside a line to textInvalid", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_input",
+        issues: [{ path: "notes", message: "text_invalid" }],
+      }),
+    ).toEqual({ key: "textInvalid" });
+  });
+
+  it("includes the documentId from a documentId issue", () => {
+    expect(
+      saleErrorKey({
+        code: "conflict",
+        issues: [
+          { path: "reason", message: "replayed_draft" },
+          {
+            path: "documentId",
+            message: "3f1c0c52-6d0b-4a3e-9d4b-0e2b8d1f7a11",
+          },
+        ],
+      }),
+    ).toEqual({
+      key: "savedAsDraft",
+      documentId: "3f1c0c52-6d0b-4a3e-9d4b-0e2b8d1f7a11",
+    });
+  });
+
+  it("maps the reference reason to referenceGone", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_input",
+        issues: [{ path: "reason", message: "reference" }],
+      }),
+    ).toEqual({ key: "referenceGone" });
   });
 });

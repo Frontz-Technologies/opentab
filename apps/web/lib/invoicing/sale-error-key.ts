@@ -39,10 +39,20 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["lookup_failed", "lookupFailed"],
   ["too_soon", "tooSoon"],
   ["no_credentials", "noCredentials"],
+  ["reference", "referenceGone"],
+  ["text_invalid", "textInvalid"],
+  ["too_many_decimals", "tooManyDecimals"],
+  ["invalid_amount", "invalidAmount"],
+  ["invalid_value", "invalidValue"],
 ]);
 
-/** Maps a sale error to a stable i18n key, plus an optional amount. */
-export function saleErrorKey(e: SaleError): { key: string; amount?: string } {
+/** Maps a sale error to a stable i18n key, plus optional context fields. */
+export function saleErrorKey(e: SaleError): {
+  key: string;
+  amount?: string;
+  line?: number;
+  documentId?: string;
+} {
   const reason = e.issues?.find((i) => i.path === "reason")?.message;
   const amountIssue = e.issues?.find(
     (i) => i.path === "remaining" || i.path === "minimum",
@@ -52,6 +62,16 @@ export function saleErrorKey(e: SaleError): { key: string; amount?: string } {
     key = reason === "demo" ? "demo" : "noPermission";
   } else if (reason !== undefined && REASON_KEYS.has(reason)) {
     key = REASON_KEYS.get(reason) as string;
+  } else if (
+    reason === undefined &&
+    e.issues?.some((i) => i.message === "text_invalid")
+  ) {
+    key = "textInvalid";
+  } else if (
+    reason === undefined &&
+    e.issues?.some((i) => i.message === "number_invalid")
+  ) {
+    key = "invalidAmount";
   } else if (
     e.code === "invalid_state" &&
     (e.nextActions?.includes("void_payment") ||
@@ -65,5 +85,19 @@ export function saleErrorKey(e: SaleError): { key: string; amount?: string } {
   } else {
     key = "generic";
   }
-  return amountIssue ? { key, amount: amountIssue.message } : { key };
+  const lineIssue =
+    e.issues?.find((i) => i.path === "line") ??
+    e.issues?.find((i) => /^lines\.(\d+)\./.test(i.path));
+  const line = lineIssue
+    ? lineIssue.path === "line"
+      ? Number(lineIssue.message)
+      : Number(/^lines\.(\d+)\./.exec(lineIssue.path)?.[1]) + 1
+    : undefined;
+  const documentId = e.issues?.find((i) => i.path === "documentId")?.message;
+  return {
+    key,
+    ...(amountIssue ? { amount: amountIssue.message } : {}),
+    ...(line !== undefined ? { line } : {}),
+    ...(documentId !== undefined ? { documentId } : {}),
+  };
 }
