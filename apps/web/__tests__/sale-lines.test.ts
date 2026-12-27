@@ -99,7 +99,6 @@ const CASES: [string, ReturnType<typeof line>][] = [
         taxCategory: "exempt",
         taxRate: "0",
         unit: "",
-        exemptionCategoryCode: "G",
         exemptionReasonCode: "VATEX-EU-G",
       },
       vat("G", "0", { exemptionReasonCode: "VATEX-EU-G" }),
@@ -118,15 +117,15 @@ const CASES: [string, ReturnType<typeof line>][] = [
     ),
   ],
   [
-    "unknown category falls back to E",
+    "unknown code falls back to E",
     line(
       {
         taxCategory: "exempt",
         taxRate: "0",
         unit: "",
-        exemptionCategoryCode: "S",
+        exemptionReasonCode: "VATEX-EU-X",
       },
-      vat("E", "0"),
+      vat("E", "0", { exemptionReasonCode: "VATEX-EU-X" }),
     ),
   ],
   [
@@ -136,10 +135,48 @@ const CASES: [string, ReturnType<typeof line>][] = [
         taxCategory: "exempt",
         taxRate: "24",
         unit: "",
-        exemptionCategoryCode: "G",
         exemptionReasonCode: "VATEX-EU-G",
       },
       vat("S", "24"),
+    ),
+  ],
+  [
+    "exempt line with VATEX-EU-AE is category AE",
+    line(
+      {
+        taxCategory: "exempt",
+        taxRate: "0",
+        unit: "",
+        exemptionReasonCode: "VATEX-EU-AE",
+      },
+      vat("AE", "0", { exemptionReasonCode: "VATEX-EU-AE" }),
+    ),
+  ],
+  [
+    "reverse charge product with a text keeps both",
+    line(
+      {
+        taxCategory: "reverse_charge",
+        taxRate: "0",
+        unit: "",
+        exemptionReasonText: "Article 44",
+      },
+      vat("AE", "0", {
+        exemptionReasonCode: "VATEX-EU-AE",
+        exemptionReasonText: "Article 44",
+      }),
+    ),
+  ],
+  [
+    "outside the scope has no rate",
+    line(
+      {
+        taxCategory: "exempt",
+        taxRate: "0",
+        unit: "",
+        exemptionReasonCode: "VATEX-EU-O",
+      },
+      vat("O", "0", { rate: null, exemptionReasonCode: "VATEX-EU-O" }),
     ),
   ],
 ];

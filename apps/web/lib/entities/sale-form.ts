@@ -6,6 +6,7 @@ import {
 } from "./document-amounts";
 import { lineSchema } from "./document-line";
 import { NUMBER_OUT_OF_RANGE_MESSAGE } from "./number-input";
+import { vatExemptionByCode } from "./vat-exemption";
 import { quoteSavedFigures } from "./quote";
 
 export const saleFormLineSchema = z.strictObject({
@@ -23,13 +24,18 @@ export const saleFormLineSchema = z.strictObject({
   taxCategory: z.enum([
     "standard",
     "reduced",
+    "super_reduced",
     "exempt",
     "zero_rated",
     "reverse_charge",
   ]),
   taxRate: z.string().regex(/^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/),
-  exemptionCategoryCode: z.enum(["E", "G", "K", "O"]).nullable().optional(),
-  exemptionReasonCode: z.string().max(30).nullable().optional(),
+  exemptionReasonCode: z
+    .string()
+    .max(30)
+    .refine((v) => vatExemptionByCode(v) !== undefined)
+    .nullable()
+    .optional(),
   exemptionReasonText: z.string().max(4000).nullable().optional(),
 });
 

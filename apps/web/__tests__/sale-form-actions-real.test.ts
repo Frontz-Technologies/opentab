@@ -507,7 +507,6 @@ describe("lines at 0% VAT", () => {
         formOf({
           lines: [
             exempt({
-              exemptionCategoryCode: "G",
               exemptionReasonCode: "VATEX-EU-G",
               exemptionReasonText: "Export outside the EU",
             }),
@@ -527,7 +526,6 @@ describe("lines at 0% VAT", () => {
         formOf({
           lines: [
             exempt({
-              exemptionCategoryCode: "O",
               exemptionReasonCode: "VATEX-EU-O",
             }),
           ],
@@ -539,6 +537,20 @@ describe("lines at 0% VAT", () => {
       exemptionReasonCode: "VATEX-EU-O",
       rate: null,
       amount: "0.00",
+    });
+  });
+
+  it("Z3: reverse charge reason is stored as AE", async () => {
+    const id = await idOf(
+      createAndPublishSale(
+        formOf({
+          lines: [exempt({ exemptionReasonCode: "VATEX-EU-AE" })],
+        }),
+      ),
+    );
+    expect((await read(id)).lines[0].taxes[0]).toMatchObject({
+      categoryCode: "AE",
+      exemptionReasonCode: "VATEX-EU-AE",
     });
   });
 

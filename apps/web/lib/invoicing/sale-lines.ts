@@ -1,4 +1,5 @@
 import { unitCodeFor } from "@/lib/books";
+import { vatExemptionByCode } from "@/lib/entities";
 
 export interface FormLine {
   productId?: string | null;
@@ -13,8 +14,6 @@ export interface FormLine {
   exemptionReasonText?: string | null;
   /** Unit code kept as stored (UN/ECE rec 20, e.g. "MON"); wins over `unit`. */
   unitCode?: string | null;
-  /** VAT category of the chosen exemption reason: E, G, K or O. */
-  exemptionCategoryCode?: string | null;
 }
 
 interface SaleLineTax {
@@ -66,22 +65,14 @@ export function toDocumentLines(items: FormLine[]): SaleLine[] {
 function vatOf(item: FormLine): SaleLineTax {
   const vat = { taxType: "vat", rate: item.taxRate } as const;
   if (Number(item.taxRate) > 0) return { ...vat, categoryCode: "S" };
-  if (item.taxCategory === "reverse_charge") {
-    return {
-      ...vat,
-      categoryCode: "AE",
-      exemptionReasonCode: "VATEX-EU-AE",
-    };
-  }
-  if (item.taxCategory !== "exempt") return { ...vat, categoryCode: "Z" };
-  const {
-    exemptionReasonCode: code,
-    exemptionReasonText: text,
-    exemptionCategoryCode,
-  } = item;
-  const categories = ["E", "G", "K", "O"] as const;
-  const categoryCode =
-    categories.find((c) => c === exemptionCategoryCode) ?? "E";
+  if (item.taxCategory !== "exempt" && item.taxCategory !== "reverse_charge")
+    return { ...vat, categoryCode: "Z" };
+  const code =
+    item.taxCategory === "reverse_charge"
+      ? "VATEX-EU-AE"
+      : item.exemptionReasonCode;
+  const text = item.exemptionReasonText;
+  const categoryCode = vatExemptionByCode(code)?.categoryCode ?? "E";
   return {
     ...vat,
     rate: categoryCode === "O" ? null : vat.rate,
