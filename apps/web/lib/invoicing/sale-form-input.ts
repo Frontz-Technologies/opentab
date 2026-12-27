@@ -29,24 +29,37 @@ const FIELD_REASONS = new Map([
   ["exchangeRate", "exchange_rate_invalid"],
 ]);
 
+/** Fields whose "not valid" text names the field to the user. */
+const NAMED_FIELDS = new Set([
+  "contactId",
+  "issueDate",
+  "dueDate",
+  "currencyCode",
+  "unit",
+]);
+
 /** The text key and line for values the form's own schema refuses. */
 export function saleFormRefusal(
   issues: z.core.$ZodIssue[],
-): ReturnType<typeof saleErrorKey> {
+): ReturnType<typeof saleErrorKey> & { field?: string } {
   const [first] = issues;
   if (first.code === "unrecognized_keys") return { key: "generic" };
   const [field, index, lineField] = first.path;
-  let reason = FIELD_REASONS.get(String(lineField ?? field)) ?? "invalid_value";
+  const name = String(lineField ?? field);
+  let reason = FIELD_REASONS.get(name) ?? "invalid_value";
   if (field === "lines" && index === undefined) {
     reason = first.code === "too_big" ? "too_many_lines" : "empty_document";
   }
-  return saleErrorKey({
+  const refusal = saleErrorKey({
     code: "invalid_input",
     issues: [
       { path: "reason", message: reason },
       { path: first.path.join("."), message: first.code },
     ],
   });
+  return refusal.key === "invalidValue" && NAMED_FIELDS.has(name)
+    ? { ...refusal, field: name }
+    : refusal;
 }
 
 /** The input of `create_invoice` for the values of the form; `baseCurrency` is the organisation's own currency. */
