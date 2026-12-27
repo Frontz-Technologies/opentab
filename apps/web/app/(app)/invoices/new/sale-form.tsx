@@ -164,6 +164,7 @@ export function SaleForm({
           terms,
           items,
           attemptId,
+          exemptions: {},
         },
         baseCurrency,
       ),
