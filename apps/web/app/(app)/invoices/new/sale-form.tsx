@@ -16,13 +16,8 @@ import {
 } from "@/components/invoicing/line-items-builder";
 import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
-import {
-  lineFormErrors,
-  quoteFigures,
-  quoteSavedFigures,
-} from "@/lib/entities";
-import type { ClientOption } from "./sale-contact-dialog";
-import { SaleClientField } from "./sale-client-field";
+import { saleFormFigures } from "@/lib/entities";
+import { SaleClientField, type ClientOption } from "./sale-client-field";
 import { SaleRateField } from "./sale-rate-field";
 import { saleDueDate, saleFormValues } from "./sale-form-values";
 import { useSaleSubmit } from "./use-sale-submit";
@@ -75,12 +70,8 @@ export function SaleForm({
       : undefined;
   const rateOk = /^\d{1,10}(\.\d{1,8})?$/.test(rate) && Number(rate) > 0;
   const rateError = foreign && !rateOk ? te("rateRequired") : undefined;
-  const lineErrors = lineFormErrors(
-    { items, usesInclusiveTax: inclusive },
-    undefined,
-    quoteSavedFigures(currencyCode),
-  );
-  const figures = quoteFigures(items, inclusive, currencyCode);
+  const figures = saleFormFigures(items, inclusive, currencyCode);
+  const lineErrors = figures.errors;
   const shownItems = items.map((item, i) => ({ ...item, ...figures.lines[i] }));
   const invalid =
     !client ||

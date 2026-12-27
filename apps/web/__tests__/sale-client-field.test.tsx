@@ -5,23 +5,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
-const h = vi.hoisted(() => ({
-  made: {
-    id: "c9",
-    displayName: "New Client",
-    defaultCurrency: null,
-    defaultPaymentTerms: null,
-  },
-}));
-vi.mock("../app/(app)/invoices/new/sale-contact-dialog", () => ({
-  SaleContactDialog: ({
-    open,
-    onCreated,
-  }: {
-    open: boolean;
-    onCreated: (c: typeof h.made) => void;
-  }) => (open ? <button onClick={() => onCreated(h.made)}>made</button> : null),
-}));
 vi.mock("@/components/ui/select", () => ({
   Select: ({
     value,
@@ -100,21 +83,12 @@ describe("the client field of the sale form", () => {
   });
 
   it("offers to create one when there are no clients", () => {
-    const onSelect = field({ contacts: [] });
+    field({ contacts: [] });
     expect(
       screen.getByText("No clients yet. Create one to bill them."),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Create Contact" }));
-    fireEvent.click(screen.getByRole("button", { name: "made" }));
-    expect(onSelect).toHaveBeenCalledWith(h.made);
-  });
-
-  it("creates a client from the plus button and selects it", () => {
-    const onSelect = field();
-    fireEvent.click(screen.getByRole("button", { name: "Create Contact" }));
-    fireEvent.click(screen.getByRole("button", { name: "made" }));
-    expect(screen.getByRole("option", { name: "New Client" })).toBeTruthy();
-    expect(onSelect).toHaveBeenCalledWith(h.made);
+    const link = screen.getByRole("link", { name: "Create Contact" });
+    expect(link.getAttribute("href")).toBe("/contacts/new");
   });
 
   it("shows the error as an alert", () => {

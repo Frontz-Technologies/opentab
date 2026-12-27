@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  lineFormErrors,
+  type LineFormErrors,
+  type SavedFigures,
+} from "./document-amounts";
+import { quoteSavedFigures } from "./quote";
 
 export const saleFormLineSchema = z.strictObject({
   productId: z.uuid().nullable().optional(),
@@ -45,3 +51,20 @@ export const saleFormSchema = z.strictObject({
 
 export type SaleFormValues = z.infer<typeof saleFormSchema>;
 export type SaleFormLine = z.infer<typeof saleFormLineSchema>;
+
+/** What the sale form shows for its lines: the amounts and totals the server stores (VAT rounded once over the document), and the lines it would refuse. */
+export function saleFormFigures(
+  items: Parameters<SavedFigures>[0],
+  pricesIncludeTax: boolean,
+  currency: string,
+): ReturnType<SavedFigures> & { errors: LineFormErrors | null } {
+  const figures = quoteSavedFigures(currency);
+  return {
+    ...figures(items, pricesIncludeTax),
+    errors: lineFormErrors(
+      { items, usesInclusiveTax: pricesIncludeTax },
+      undefined,
+      figures,
+    ),
+  };
+}

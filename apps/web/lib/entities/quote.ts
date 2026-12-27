@@ -12,9 +12,6 @@ import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 
 export { quotes, quoteItems, QUOTE_STATUS };
 
-/** The one calculation a quote or a sale form shows and saves. */
-export { quoteFigures };
-
 export const quoteLineItemSchema = salesLineSchema;
 
 /** The amounts a quote save stores, as `amountOverflowOf` wants them. */
