@@ -478,6 +478,51 @@ describe("SaleDetailView", () => {
     expect(screen.queryByText(/^20%/)).toBeNull();
   });
 
+  describe("the exemption reason under a line without VAT", () => {
+    const exemptLine = (code: string | null, text: string | null): SaleDetail =>
+      sale({
+        lines: [
+          {
+            ...sale().lines[0],
+            taxes: [
+              {
+                ...sale().lines[0].taxes[0],
+                rate: "0",
+                categoryCode: "AE",
+                exemptionReasonCode: code,
+                exemptionReasonText: text,
+              },
+            ],
+          },
+        ],
+      });
+
+    it("shows the name of a known code, then the stored text", () => {
+      view(exemptLine("VATEX-EU-AE", "Article 44"));
+      expect(
+        screen.getByText(`${en.vatExemption.reason.reverseCharge}, Article 44`),
+      ).toBeTruthy();
+    });
+
+    it("shows a code that is not in the list as stored", () => {
+      view(exemptLine("VATEX-EU-132", null));
+      expect(screen.getByText("VATEX-EU-132")).toBeTruthy();
+    });
+
+    it("shows only the stored text when there is no code", () => {
+      view(exemptLine(null, "Article 22"));
+      expect(screen.getByText("Article 22")).toBeTruthy();
+    });
+
+    it("shows no reason paragraph without code and text", () => {
+      view(sale());
+      expect(
+        screen.queryByText(en.vatExemption.reason.reverseCharge),
+      ).toBeNull();
+      expect(screen.queryByText(/Article/)).toBeNull();
+    });
+  });
+
   it("names the address of an issued invoice in its order, whatever order the stored object has", () => {
     view(
       sale({

@@ -7,6 +7,7 @@ import { NumberDisplay } from "@/components/ui/number-display";
 import type { SaleDetail } from "../sale-load";
 import { copyOf } from "../sale-copy";
 import { retryErrorKey } from "./send-error-keys";
+import { vatExemptionByCode } from "@/lib/entities";
 import { storedErrorsText } from "@opentab/country-kit";
 import { VoidPaymentButton } from "./void-payment-button";
 
@@ -30,6 +31,22 @@ const vatRate = (l: SaleDetail["lines"][number]) =>
   l.taxes.find((x) => x.taxType.toLowerCase() === "vat")?.rate;
 
 const amount = (v: string) => Number(v) !== 0;
+
+/** Why a line has no VAT, under its description: the name of the reason, then the text; a code that is not in the list as stored. */
+function LineExemption({ line }: { line: SaleDetail["lines"][number] }) {
+  const t = useTranslations("vatExemption");
+  const tax = line.taxes.find((x) => x.taxType.toLowerCase() === "vat");
+  if (!tax) return null;
+  const known = vatExemptionByCode(tax.exemptionReasonCode);
+  const text = [
+    known ? t(`reason.${known.id}`) : tax.exemptionReasonCode,
+    tax.exemptionReasonText,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  if (!text) return null;
+  return <p className="text-on-surface/50 text-xs">{text}</p>;
+}
 
 /** The lines and the totals. */
 export function SaleLines({
@@ -72,6 +89,7 @@ export function SaleLines({
                 {l.description && (
                   <p className="text-on-surface/50 text-xs">{l.description}</p>
                 )}
+                <LineExemption line={l} />
               </td>
               <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
                 <NumberDisplay value={l.quantity} /> {l.unitCode}
