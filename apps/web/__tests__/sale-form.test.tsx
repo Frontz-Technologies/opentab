@@ -1,0 +1,677 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../messages/en.json";
+
+const h = vi.hoisted(() => ({
+  lines: [] as unknown[],
+  draft: vi.fn(),
+  publish: vi.fn(),
+  push: vi.fn(),
+  rate: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
+vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
+  createSaleDraft: h.draft,
+  createAndPublishSale: h.publish,
+}));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: h.rate }));
+
+vi.mock("@/components/ui/date-picker", async () => {
+  const { format } = await import("date-fns");
+  return {
+    DatePicker: ({
+      value,
+      onChange,
+      ariaLabel,
+    }: {
+      value?: Date;
+      onChange: (d: Date | undefined) => void;
+      ariaLabel?: string;
+    }) => (
+      <input
+        aria-label={ariaLabel}
+        value={value ? format(value, "yyyy-MM-dd") : ""}
+        onChange={(e) =>
+          onChange(
+            e.target.value ? new Date(`${e.target.value}T00:00:00`) : undefined,
+          )
+        }
+      />
+    ),
+  };
+});
+
+vi.mock("@/components/ui/currency-combobox", () => ({
+  CurrencyCombobox: ({
+    value,
+    onChange,
+  }: {
+    value: string;
+    onChange: (code: string) => void;
+  }) => (
+    <select
+      aria-label="currency"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="EUR">EUR</option>
+      <option value="USD">USD</option>
+      <option value="JPY">JPY</option>
+    </select>
+  ),
+}));
+
+vi.mock("@/app/(app)/invoices/new/sale-client-field", () => ({
+  SaleClientField: ({
+    contacts,
+    onSelect,
+    error,
+  }: {
+    contacts: Array<{ id: string; displayName: string }>;
+    onSelect: (c: { id: string; displayName: string }) => void;
+    error?: string;
+  }) => (
+    <>
+      <select aria-label="Client">
+        <option value="" />
+        {contacts.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.displayName}
+          </option>
+        ))}
+      </select>
+      {contacts.map((c) => (
+        <button key={c.id} onClick={() => onSelect(c)}>
+          pick {c.displayName}
+        </button>
+      ))}
+      {error && <p>{error}</p>}
+    </>
+  ),
+}));
+
+vi.mock("@/components/invoicing/line-items-builder", () => ({
+  useFocusFirstInvalid: () => {},
+  LineItemsBuilder: ({
+    items,
+    onChange,
+    footerTotals,
+  }: {
+    items: Array<{ taxAmount: string; lineTotal: string }>;
+    onChange: (items: unknown[]) => void;
+    footerTotals?: { subtotal: number; tax: number; total: number };
+  }) => (
+    <>
+      <button onClick={() => onChange(h.lines)}>add lines</button>
+      <output data-testid="totals">
+        {footerTotals
+          ? `${footerTotals.subtotal.toFixed(2)}|${footerTotals.tax.toFixed(2)}|${footerTotals.total.toFixed(2)}`
+          : ""}
+      </output>
+      {items.map((item, i) => (
+        <p key={i} data-testid="line">
+          {`${item.taxAmount}|${item.lineTotal}`}
+        </p>
+      ))}
+    </>
+  ),
+}));
+
+import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
+
+const contacts = [
+  {
+    id: "c1",
+    displayName: "Acme",
+    defaultCurrency: null,
+    defaultPaymentTerms: 30,
+  },
+  {
+    id: "c2",
+    displayName: "Beta",
+    defaultCurrency: null,
+    defaultPaymentTerms: null,
+  },
+  {
+    id: "c3",
+    displayName: "Gamma",
+    defaultCurrency: "USD",
+    defaultPaymentTerms: null,
+  },
+  {
+    id: "c4",
+    displayName: "Delta",
+    defaultCurrency: "USD",
+    defaultPaymentTerms: null,
+  },
+];
+
+const item = (
+  quantity: string,
+  unitPrice: string,
+  taxRate: string,
+  id = "i",
+) => ({
+  id,
+  productId: "",
+  sortOrder: 0,
+  name: "Work",
+  description: "",
+  quantity,
+  unitPrice,
+  unit: "",
+  taxCategory: "standard",
+  taxRate,
+  taxAmount: "0",
+  lineTotal: "0",
+});
+
+function renderForm() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <SaleForm
+        contacts={contacts}
+        products={[]}
+        baseCurrency="EUR"
+        defaultTaxRate="24"
+        today="2026-12-01"
+      />
+    </NextIntlClientProvider>,
+  );
+}
+
+const totals = () => screen.getByTestId("totals").textContent;
+
+const addLines = (...lines: unknown[]) => {
+  h.lines = lines;
+  fireEvent.click(screen.getByRole("button", { name: "add lines" }));
+};
+
+const due = () =>
+  (screen.getByRole("textbox", { name: "Due date" }) as HTMLInputElement).value;
+
+const issueInput = () => screen.getByRole("textbox", { name: "Issue date" });
+
+beforeEach(() => {
+  h.rate.mockResolvedValue({ ok: true, rate: "0.92000000" });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  h.lines = [];
+});
+
+describe("totals on screen: what the form shows is what the server stores", () => {
+  it("sums the lines excluding VAT", () => {
+    renderForm();
+    addLines(
+      item("1", "0.10", "24", "i1"),
+      item("1", "0.10", "24", "i2"),
+      item("1", "0.10", "24", "i3"),
+    );
+    expect(totals()).toBe("0.30|0.07|0.37");
+  });
+
+  it("divides VAT out of the prices when they include VAT", () => {
+    renderForm();
+    addLines(
+      item("1", "1.00", "24", "i1"),
+      item("1", "1.00", "24", "i2"),
+      item("1", "1.00", "24", "i3"),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Prices include VAT" }),
+    );
+    expect(totals()).toBe("2.42|0.58|3.00");
+    expect(screen.getAllByTestId("line").map((el) => el.textContent)).toEqual([
+      "0.19|1.00",
+      "0.19|1.00",
+      "0.20|1.00",
+    ]);
+  });
+
+  it("keeps each line's own VAT rate", () => {
+    renderForm();
+    addLines(item("2.5", "19.99", "24", "a"), item("1", "10.05", "13", "b"));
+    expect(totals()).toBe("60.03|13.31|73.34");
+    expect(screen.getAllByTestId("line").map((el) => el.textContent)).toEqual([
+      "12.00|61.98",
+      "1.31|11.36",
+    ]);
+  });
+
+  it("rounds to the currency's minor units (JPY has none)", () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "JPY" },
+    });
+    addLines(item("1", "100.50", "0"));
+    expect(totals()).toBe("101.00|0.00|101.00");
+  });
+
+  it("re-reads the same prices as exclusive and as inclusive", () => {
+    renderForm();
+    addLines(item("1", "124.00", "24"));
+    expect(totals()).toBe("124.00|29.76|153.76");
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Prices include VAT" }),
+    );
+    expect(totals()).toBe("100.00|24.00|124.00");
+  });
+});
+
+describe("the due date follows the terms of the client", () => {
+  it("starts empty and follows the client's terms from the issue date", () => {
+    renderForm();
+    expect(due()).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    expect(due()).toBe("2026-12-31");
+  });
+
+  it("moves with the issue date while untouched", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.change(issueInput(), { target: { value: "2026-12-02" } });
+    expect(due()).toBe("2027-01-01");
+  });
+
+  it("stays empty for a client without terms", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Beta" }));
+    expect(due()).toBe("");
+  });
+
+  it("keeps the date the user typed when the issue date changes", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
+      target: { value: "2026-12-15" },
+    });
+    expect(due()).toBe("2026-12-15");
+    fireEvent.change(issueInput(), { target: { value: "2026-12-02" } });
+    expect(due()).toBe("2026-12-15");
+  });
+
+  it("stays cleared when the user clears it and the issue date changes", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
+      target: { value: "" },
+    });
+    expect(due()).toBe("");
+    fireEvent.change(issueInput(), { target: { value: "2026-12-02" } });
+    expect(due()).toBe("");
+  });
+
+  it("alerts when the due date is before the issue date", () => {
+    renderForm();
+    fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
+      target: { value: "2026-11-30" },
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The due date is before the issue date.",
+    );
+  });
+});
+
+const ready = () => {
+  renderForm();
+  fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+  addLines(item("2", "50.00", "24"));
+};
+
+const draftBtn = () => screen.getByRole("button", { name: "Save draft" });
+
+const publishBtn = () => screen.getByRole("button", { name: "Publish" });
+
+const alerts = () =>
+  screen.getAllByRole("alert").map((el) => el.textContent ?? "");
+
+const UUID = /^[0-9a-f-]{36}$/;
+
+describe("the exchange rate", () => {
+  it("looks up the rate for the chosen currency and the issue date", async () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    await vi.waitFor(
+      () =>
+        expect(
+          (
+            screen.getByLabelText(
+              "Exchange rate (1 USD in EUR)",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe("0.92000000"),
+      { timeout: 5_000 },
+    );
+    expect(h.rate).toHaveBeenCalledWith({
+      currency: "USD",
+      date: "2026-12-01",
+    });
+  });
+
+  it("refuses to publish when the lookup fails", async () => {
+    h.rate.mockResolvedValue({ ok: false, key: "x" });
+    ready();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    await vi.waitFor(() => expect(h.rate).toHaveBeenCalled(), {
+      timeout: 5_000,
+    });
+    fireEvent.click(publishBtn());
+    expect(h.publish).not.toHaveBeenCalled();
+    await vi.waitFor(
+      () =>
+        expect(alerts()).toContain(
+          "There is no exchange rate for this date. Pick another date or try again later.",
+        ),
+      { timeout: 5_000 },
+    );
+  });
+
+  it("sends the rate the user typed", async () => {
+    ready();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    await vi.waitFor(
+      () =>
+        expect(
+          (
+            screen.getByLabelText(
+              "Exchange rate (1 USD in EUR)",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe("0.92000000"),
+      { timeout: 5_000 },
+    );
+    fireEvent.change(screen.getByLabelText("Exchange rate (1 USD in EUR)"), {
+      target: { value: "0.95" },
+    });
+    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(h.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ currencyCode: "USD", exchangeRate: "0.95" }),
+    );
+  });
+
+  it("keeps the rate when the client has the currency that is already chosen", async () => {
+    h.rate.mockResolvedValue({ ok: true, rate: "0.92" });
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.change(screen.getByLabelText("currency"), {
+      target: { value: "USD" },
+    });
+    const rateInput = () =>
+      screen.getByLabelText("Exchange rate (1 USD in EUR)") as HTMLInputElement;
+    await vi.waitFor(() => expect(rateInput().value).toBe("0.92"), {
+      timeout: 5_000,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "pick Gamma" }));
+    expect(rateInput().value).toBe("0.92");
+    addLines(item("1", "10.00", "24"));
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(h.draft.mock.calls[0][0]).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+    });
+  });
+
+  it("two clients with the same foreign currency", async () => {
+    h.rate.mockResolvedValue({ ok: true, rate: "0.92" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Gamma" }));
+    await vi.waitFor(
+      () =>
+        expect(
+          (
+            screen.getByLabelText(
+              "Exchange rate (1 USD in EUR)",
+            ) as HTMLInputElement
+          ).value,
+        ).toBe("0.92"),
+      { timeout: 5_000 },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "pick Delta" }));
+    expect(
+      (
+        screen.getByLabelText(
+          "Exchange rate (1 USD in EUR)",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("0.92");
+  });
+
+  it("does not send a rate in the base currency", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const arg = h.draft.mock.calls[0][0] as Record<string, unknown>;
+    expect("exchangeRate" in arg).toBe(false);
+  });
+});
+
+describe("saving", () => {
+  it("a draft sends the form's values and opens the invoice", async () => {
+    h.draft.mockResolvedValue({ ok: true, id: "inv1" });
+    ready();
+    fireEvent.click(draftBtn());
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/invoices/inv1"),
+      { timeout: 5_000 },
+    );
+    const arg = h.draft.mock.calls[0][0] as Record<string, unknown>;
+    expect(arg.contactId).toBe("c1");
+    expect(arg.issueDate).toBe("2026-12-01");
+    expect(arg.currencyCode).toBe("EUR");
+    expect(arg.pricesIncludeTax).toBe(false);
+    expect(arg.attemptId).toMatch(UUID);
+    expect(arg.lines).toEqual([
+      {
+        productId: null,
+        name: "Work",
+        description: null,
+        quantity: "2",
+        unitPrice: "50.00",
+        unit: null,
+        taxCategory: "standard",
+        taxRate: "24",
+      },
+    ]);
+    expect("dueDate" in arg).toBe(false);
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it("sends the due date the user typed", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
+      target: { value: "2026-12-15" },
+    });
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect((h.draft.mock.calls[0][0] as Record<string, unknown>).dueDate).toBe(
+      "2026-12-15",
+    );
+  });
+
+  it("sends a cleared due date as null", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(
+      (h.draft.mock.calls[0][0] as Record<string, unknown>).dueDate,
+    ).toBeNull();
+  });
+
+  it("sends the same key on every save", async () => {
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    ready();
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    await vi.waitFor(() => expect(draftBtn().textContent).toBe("Save draft"), {
+      timeout: 5_000,
+    });
+    const notes = screen.getAllByPlaceholderText(en.invoices.notesHelp)[0];
+    fireEvent.change(notes, { target: { value: "Changed" } });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const draftArg = h.draft.mock.calls[0][0] as Record<string, unknown>;
+    const publishArg = h.publish.mock.calls[0][0] as Record<string, unknown>;
+    expect(publishArg.attemptId).toBe(draftArg.attemptId);
+    expect(publishArg.notes).not.toBe(draftArg.notes);
+    expect(publishArg.notes).toBe("Changed");
+  });
+
+  it("a double click sends once", async () => {
+    h.draft.mockReturnValue(new Promise(() => {}));
+    ready();
+    const btn = draftBtn();
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(btn.textContent).toBe("Saving...");
+  });
+
+  it("names the refused line", async () => {
+    h.publish.mockResolvedValue({ ok: false, key: "exemptionReason", line: 2 });
+    ready();
+    fireEvent.click(publishBtn());
+    await vi.waitFor(
+      () =>
+        expect(alerts()).toContain(
+          "Line 2: A line without VAT needs its exemption reason before the invoice is issued.",
+        ),
+      { timeout: 5_000 },
+    );
+  });
+
+  it("shows the notice on a repeated publish and does not leave the form", async () => {
+    h.publish.mockResolvedValue({
+      ok: true,
+      id: "inv1",
+      firstContentKept: true,
+    });
+    ready();
+    fireEvent.click(publishBtn());
+    await vi.waitFor(
+      () =>
+        expect(
+          alerts().some((text) =>
+            text.includes(
+              "This invoice was already issued with what you saved first.",
+            ),
+          ),
+        ).toBe(true),
+      { timeout: 5_000 },
+    );
+    expect(
+      (
+        screen.getByRole("link", {
+          name: "Open the invoice",
+        }) as HTMLAnchorElement
+      ).getAttribute("href"),
+    ).toBe("/invoices/inv1");
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("shows a lost answer when the save never answers", async () => {
+    h.publish.mockRejectedValue(new Error("network"));
+    ready();
+    fireEvent.click(publishBtn());
+    await vi.waitFor(
+      () =>
+        expect(alerts()).toContain(
+          "No answer came back. Press the button again: it will not make a second invoice.",
+        ),
+      { timeout: 5_000 },
+    );
+  });
+
+  it("opens without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", {
+      getRandomValues: (bytes: Uint8Array) => {
+        bytes.forEach((_, i) => {
+          bytes[i] = (i * 61) % 256;
+        });
+        return bytes;
+      },
+    });
+    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("1", "10.00", "24"));
+    fireEvent.click(draftBtn());
+    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    expect(
+      (h.draft.mock.calls[0][0] as Record<string, unknown>).attemptId,
+    ).toMatch(UUID);
+  });
+
+  it("sends nothing for a quantity of 0", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("0", "50.00", "24"));
+    fireEvent.click(publishBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(alerts()).toContain(en.lineItems.fixHighlighted);
+  });
+
+  it("sends nothing without a client or without lines", () => {
+    renderForm();
+    fireEvent.click(publishBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(alerts()).toContain("Fill in the fields marked below.");
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.click(publishBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+});
+
+describe("the field names", () => {
+  it("names notes, terms and the client field", () => {
+    renderForm();
+    expect(screen.getByLabelText(en.invoices.notes).tagName).toBe("TEXTAREA");
+    expect(screen.getByLabelText(en.invoices.terms).tagName).toBe("TEXTAREA");
+    expect(
+      screen.getByRole("combobox", { name: en.invoices.client }),
+    ).toBeTruthy();
+  });
+});

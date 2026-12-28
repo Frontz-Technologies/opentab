@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { toSaleInput } from "@/lib/invoicing/sale-form-input";
+import { saleFormRefusal, toSaleInput } from "@/lib/invoicing/sale-form-input";
 import type { SaleFormValues } from "@/lib/entities/sale-form";
+import { saleFormSchema } from "@/lib/entities/sale-form";
 
 const base = {
   contactId: "3f1c0c52-6d0b-4a3e-9d4b-0e2b8d1f7a11",
@@ -83,5 +84,58 @@ describe("toSaleInput", () => {
     expect(result).not.toHaveProperty("counterpartyName");
     expect(result).not.toHaveProperty("counterpartyTaxId");
     expect(result).not.toHaveProperty("counterpartyCountry");
+  });
+});
+
+describe("saleFormRefusal", () => {
+  const refuse = (change: object) => {
+    const r = saleFormSchema.safeParse({ ...base, ...change });
+    if (r.success) throw new Error("expected a refusal");
+    return saleFormRefusal(r.error.issues);
+  };
+
+  it("names a refused contactId", () => {
+    expect(refuse({ contactId: "nope" })).toEqual({
+      key: "invalidValue",
+      field: "contactId",
+    });
+  });
+
+  it("names a refused issueDate", () => {
+    expect(refuse({ issueDate: "2026-13-45" })).toEqual({
+      key: "invalidValue",
+      field: "issueDate",
+    });
+  });
+
+  it("names a refused dueDate", () => {
+    expect(refuse({ dueDate: "tomorrow" })).toEqual({
+      key: "invalidValue",
+      field: "dueDate",
+    });
+  });
+
+  it("names a refused currencyCode", () => {
+    expect(refuse({ currencyCode: "eur" })).toEqual({
+      key: "invalidValue",
+      field: "currencyCode",
+    });
+  });
+
+  it("names a refused line unit with its line", () => {
+    expect(
+      refuse({ lines: [{ ...base.lines[0], unit: "x".repeat(51) }] }),
+    ).toEqual({ key: "invalidValue", line: 1, field: "unit" });
+  });
+
+  it("leaves an invalid amount without a field", () => {
+    expect(refuse({ lines: [{ ...base.lines[0], quantity: "abc" }] })).toEqual({
+      key: "invalidAmount",
+      line: 1,
+    });
+  });
+
+  it("maps no lines to noLines", () => {
+    expect(refuse({ lines: [] })).toEqual({ key: "noLines" });
   });
 });

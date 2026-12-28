@@ -8,7 +8,7 @@ import { saleErrorKey, saleFormRefusal, toSaleInput } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
 import { inOrg } from "@/lib/tenancy";
 
-/** What the form gets back: the saved invoice, or the key of the text to show with the line and document it names. */
+/** What the form gets back: the saved invoice, or the key of the text to show with the line, field and document it names. */
 export type SaleFormResult =
   | { ok: true; id: string; firstContentKept?: true }
   | {
@@ -16,6 +16,7 @@ export type SaleFormResult =
       key: string;
       amount?: string;
       line?: number;
+      field?: string;
       documentId?: string;
       code?: string;
     };

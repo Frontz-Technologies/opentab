@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+
+const h = vi.hoisted(() => ({
+  draft: vi.fn(),
+  publish: vi.fn(),
+  push: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
+vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
+  createSaleDraft: h.draft,
+  createAndPublishSale: h.publish,
+}));
+
+import { useSaleSubmit } from "@/app/(app)/invoices/new/use-sale-submit";
+
+const values = { contactId: "c" } as never;
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("useSaleSubmit", () => {
+  it("opens the draft invoice after a successful draft save", async () => {
+    h.draft.mockResolvedValue({ ok: true, id: "inv1" });
+    const { result } = renderHook(() => useSaleSubmit());
+
+    await act(async () => {
+      result.current.save(false, values);
+    });
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/invoices/inv1"),
+      { timeout: 1000 },
+    );
+
+    expect(h.draft).toHaveBeenCalledWith(values);
+    expect(result.current.outcome).toBeNull();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it("opens the invoice after a successful publish save", async () => {
+    h.publish.mockResolvedValue({ ok: true, id: "inv2" });
+    const { result } = renderHook(() => useSaleSubmit());
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/invoices/inv2"),
+      { timeout: 1000 },
+    );
+
+    expect(h.publish).toHaveBeenCalledWith(values);
+  });
+
+  it("keeps firstContentKept as the outcome instead of navigating", async () => {
+    const kept = { ok: true, id: "inv3", firstContentKept: true };
+    h.publish.mockResolvedValue(kept);
+    const { result } = renderHook(() => useSaleSubmit());
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(kept), {
+      timeout: 1000,
+    });
+
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("keeps a refusal as the outcome", async () => {
+    const refusal = { ok: false, key: "exemptionReason", line: 2 };
+    h.draft.mockResolvedValue(refusal);
+    const { result } = renderHook(() => useSaleSubmit());
+
+    await act(async () => {
+      result.current.save(false, values);
+    });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(refusal), {
+      timeout: 1000,
+    });
+
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("reports a lost answer", async () => {
+    h.draft.mockRejectedValue(new Error("lost"));
+    const { result } = renderHook(() => useSaleSubmit());
+
+    await act(async () => {
+      result.current.save(false, values);
+    });
+    await vi.waitFor(() => expect(result.current.outcome).toBe("lost"), {
+      timeout: 1000,
+    });
+
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("is pending during the call and clears the outcome before a new save", async () => {
+    let resolveDraft: (value: { ok: false; key: string }) => void = () => {};
+    h.draft.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDraft = resolve;
+        }),
+    );
+    const { result } = renderHook(() => useSaleSubmit());
+
+    act(() => {
+      result.current.save(false, values);
+    });
+    await vi.waitFor(() => expect(result.current.pending).toBe(true), {
+      timeout: 1000,
+    });
+
+    await act(async () => {
+      resolveDraft({ ok: false, key: "first" });
+    });
+    await vi.waitFor(
+      () => expect(result.current.outcome).toEqual({ ok: false, key: "first" }),
+      { timeout: 1000 },
+    );
+
+    await act(async () => {
+      result.current.save(false, values);
+    });
+    expect(result.current.outcome).toBeNull();
+
+    await act(async () => {
+      resolveDraft({ ok: false, key: "second" });
+    });
+    await vi.waitFor(
+      () =>
+        expect(result.current.outcome).toEqual({ ok: false, key: "second" }),
+      { timeout: 1000 },
+    );
+  });
+});

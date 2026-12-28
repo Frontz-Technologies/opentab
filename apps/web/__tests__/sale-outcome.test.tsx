@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../messages/en.json";
+import { SaleOutcomeNotice } from "@/app/(app)/invoices/new/sale-outcome";
+import type { SaleOutcome } from "@/app/(app)/invoices/new/use-sale-submit";
+
+afterEach(cleanup);
+
+function show(outcome: Exclude<SaleOutcome, null>) {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <SaleOutcomeNotice outcome={outcome} />
+    </NextIntlClientProvider>,
+  );
+}
+
+describe("SaleOutcomeNotice", () => {
+  it("shows the lost answer with role alert", () => {
+    show("lost");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(
+      "No answer came back. Press the button again: it will not make a second invoice.",
+    );
+  });
+
+  it("takes the focus when it appears", () => {
+    show("lost");
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
+  });
+
+  it("links to the invoice when the first content was kept", () => {
+    show({ ok: true, id: "inv1", firstContentKept: true });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "This invoice was already issued with what you saved first. What you changed since was not saved, and no second invoice was made.",
+    );
+    const link = screen.getByRole("link", { name: "Open the invoice" });
+    expect(link.getAttribute("href")).toBe("/invoices/inv1");
+  });
+
+  it("shows the message with a line prefix and no link when a line is named", () => {
+    show({ ok: false, key: "exemptionReason", line: 2 });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Line 2: A line without VAT needs its exemption reason before the invoice is issued.",
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("shows the message without a line prefix when no line is named", () => {
+    show({ ok: false, key: "exemptionReason" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "A line without VAT needs its exemption reason before the invoice is issued.",
+    );
+  });
+
+  it("links to the draft when a document is named", () => {
+    show({ ok: false, key: "savedAsDraft", documentId: "d1" });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "This was already saved as a draft. Changes you made after that are not in it, so check the draft before you publish it.",
+    );
+    const link = screen.getByRole("link", { name: "Open the draft" });
+    expect(link.getAttribute("href")).toBe("/invoices/d1");
+  });
+
+  it("fills in the amount", () => {
+    show({ ok: false, key: "exceedsOpen", amount: "5.00 EUR" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Only 5.00 EUR is still open.",
+    );
+  });
+
+  it("names the field when a field is named", () => {
+    show({ ok: false, key: "invalidValue", field: "contactId" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Client: A value is not valid.",
+    );
+  });
+
+  it("names the line and the field together", () => {
+    show({ ok: false, key: "invalidValue", line: 1, field: "unit" });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Line 1: Unit: A value is not valid.",
+    );
+  });
+});

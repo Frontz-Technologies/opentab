@@ -2449,6 +2449,22 @@
       "emailConfirmYes": "Yes, send"
     }
   },
+  "saleForm": {
+    "rate": "Exchange rate (1 {currency} in {base})",
+    "onLine": "Line {line}: {message}",
+    "onField": "{field}: {message}",
+    "field": {
+      "contactId": "Client",
+      "issueDate": "Issue date",
+      "dueDate": "Due date",
+      "currencyCode": "Currency",
+      "unit": "Unit"
+    },
+    "openDraft": "Open the draft",
+    "openInvoice": "Open the invoice",
+    "firstContentKept": "This invoice was already issued with what you saved first. What you changed since was not saved, and no second invoice was made.",
+    "lostAnswer": "No answer came back. Press the button again: it will not make a second invoice."
+  },
   "saleErrors": {
     "demo": "The demo account can't do this.",
     "exemptionReason": "A line without VAT needs its exemption reason before the invoice is issued.",
