@@ -160,8 +160,16 @@ describe("closing and reopening a period", () => {
         { id: early.id, paidOn: "2026-01-31", amount: "62.00" },
       ],
     ] as const) {
-      expect(await refusal(name, input), name).toMatchObject({
-        reason: "period_closed",
+      const r = await run(name, input);
+      expect(r, name).toMatchObject({
+        ok: false,
+        error: {
+          issues: [
+            { path: "reason", message: "period_closed" },
+            { path: "periodStart", message: january.startsOn },
+            { path: "periodEnd", message: january.endsOn },
+          ],
+        },
       });
     }
     await ok("create_bill", bill("2026-02-01"));
@@ -216,10 +224,12 @@ describe("closing and reopening a period", () => {
     await ok("reopen_fiscal_period", { id: period.id });
     await close();
     expect(await listed()).toMatchObject([
-      { closed: true, reopenedAt: null },
+      { closed: true, closedBy: "User", reopenedAt: null },
       {
         id: period.id,
         closed: false,
+        closedAt: "2026-07-15T12:00:00.000Z",
+        closedBy: "User",
         reopenedAt: "2026-07-15T12:00:00.000Z",
         reopenedBy: "User",
       },

@@ -13,14 +13,17 @@ test("closes a period after asking, then reopens it", async ({
   await page.getByRole("button", { name: "Close period" }).click();
 
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("record or undo a payment");
+  await expect(dialog).toContainText("record or cancel a payment");
   await dialog.getByRole("button", { name: "Close period" }).click();
   await expect(dialog).toBeHidden();
 
   const row = page.getByRole("listitem").filter({ hasText: "31/01/2025" });
-  await expect(row).toContainText("Closed");
+  await expect(row).toContainText("Closed by");
+  await expect(row).toBeFocused();
 
   await row.getByRole("button", { name: "Reopen" }).click();
   await dialog.getByRole("button", { name: "Reopen period" }).click();
-  await expect(row).toContainText("Reopened");
+  await expect(row).toContainText("Reopened by");
+  await expect(row).toContainText("Closed by");
+  await expect(row).toBeFocused();
 });

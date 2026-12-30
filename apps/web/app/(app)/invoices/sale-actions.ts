@@ -5,14 +5,22 @@ import { z } from "zod";
 import { contextForWeb, execute } from "@/lib/capabilities";
 import { getFxRate } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
-import { saleErrorKey } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
+import { saleRefusal } from "./sale-refusal";
 import { SALE_SCREENS, type SaleKind } from "./sale-screen";
 
 /** What a button gets back: done, or the key of the text to show (and the amount it names). */
 export type SaleResult =
   | { ok: true }
-  | { ok: false; key: string; amount?: string; code?: string; line?: number };
+  | {
+      ok: false;
+      key: string;
+      amount?: string;
+      code?: string;
+      line?: number;
+      start?: string;
+      end?: string;
+    };
 
 const id = z.uuid();
 const kindField = z.enum(["invoice", "credit_note"]).default("invoice");
@@ -60,7 +68,7 @@ async function call(
     input,
     attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
   );
-  if (!result.ok) return { ok: false, ...saleErrorKey(result.error) };
+  if (!result.ok) return { ok: false, ...(await saleRefusal(result.error)) };
   const path = SALE_SCREENS[kind].path;
   revalidatePath(path);
   revalidatePath(`${path}/${documentId}`);

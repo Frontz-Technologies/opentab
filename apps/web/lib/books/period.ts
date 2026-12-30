@@ -3,13 +3,14 @@ import {
   desc,
   eq,
   gte,
-  isNotNull,
+  isNull,
   lte,
   or,
   sql,
   type AnyColumn,
   type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { fiscalPeriods, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PeriodClosedError, PeriodOverlapError } from "./errors";
@@ -40,7 +41,7 @@ export function closedPeriodsOn(
 ): SQL | undefined {
   return and(
     eq(fiscalPeriods.orgId, orgId),
-    isNotNull(fiscalPeriods.closedAt),
+    isNull(fiscalPeriods.reopenedAt),
     lte(fiscalPeriods.startsOn, date as string),
     gte(fiscalPeriods.endsOn, date as string),
   );
@@ -81,32 +82,43 @@ export type Period = {
   startsOn: string;
   endsOn: string;
   closed: boolean;
+  closedAt: string;
+  /** A name; null when that user was deleted. */
+  closedBy: string | null;
   reopenedAt: string | null;
-  /** The name of who reopened it; null when that user was deleted. */
   reopenedBy: string | null;
 };
 
 const toPeriod = (
   row: typeof fiscalPeriods.$inferSelect,
-  reopenedBy: string | null = null,
+  names: { closedBy?: string | null; reopenedBy?: string | null } = {},
 ): Period => ({
   id: row.id,
   startsOn: row.startsOn,
   endsOn: row.endsOn,
-  closed: row.closedAt !== null,
+  closed: row.reopenedAt === null,
+  closedAt: row.closedAt.toISOString(),
+  closedBy: names.closedBy ?? null,
   reopenedAt: row.reopenedAt?.toISOString() ?? null,
-  reopenedBy,
+  reopenedBy: names.reopenedBy ?? null,
 });
 
 /** Every period of the organisation, the latest first. */
 export async function listPeriods(db: Db, orgId: string): Promise<Period[]> {
+  const closer = alias(users, "closer");
+  const reopener = alias(users, "reopener");
   const rows = await db
-    .select({ period: fiscalPeriods, reopenedBy: users.name })
+    .select({
+      period: fiscalPeriods,
+      closedBy: closer.name,
+      reopenedBy: reopener.name,
+    })
     .from(fiscalPeriods)
-    .leftJoin(users, eq(users.id, fiscalPeriods.reopenedByUserId))
+    .leftJoin(closer, eq(closer.id, fiscalPeriods.closedByUserId))
+    .leftJoin(reopener, eq(reopener.id, fiscalPeriods.reopenedByUserId))
     .where(eq(fiscalPeriods.orgId, orgId))
     .orderBy(desc(fiscalPeriods.startsOn), desc(fiscalPeriods.createdAt));
-  return rows.map((r) => toPeriod(r.period, r.reopenedBy));
+  return rows.map((r) => toPeriod(r.period, r));
 }
 
 /**
@@ -132,7 +144,7 @@ export async function closePeriod(
     .where(
       and(
         eq(fiscalPeriods.orgId, orgId),
-        isNotNull(fiscalPeriods.closedAt),
+        isNull(fiscalPeriods.reopenedAt),
         lte(fiscalPeriods.startsOn, endsOn),
         gte(fiscalPeriods.endsOn, startsOn),
       ),
@@ -167,12 +179,10 @@ export async function reopenPeriod(
   );
   const [found] = await db.select().from(fiscalPeriods).where(where);
   if (!found) return "not_found";
-  if (found.closedAt === null) return "not_closed";
+  if (found.reopenedAt !== null) return "not_closed";
   const [row] = await db
     .update(fiscalPeriods)
     .set({
-      closedAt: null,
-      closedByUserId: null,
       reopenedAt: input.now,
       reopenedByUserId: input.userId,
     })

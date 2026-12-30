@@ -1,5 +1,5 @@
 {
-  "id": "0158de6d-b4cd-42b9-8db6-6a957f169698",
+  "id": "43339a66-f204-4f2f-ac1a-32591484fa53",
   "prevId": "58135dca-fee7-4efd-95e7-d41bdb17f846",
   "version": "7",
   "dialect": "postgresql",
@@ -4813,7 +4813,7 @@
           "name": "closed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "closed_by_user_id": {
           "name": "closed_by_user_id",
@@ -4859,7 +4859,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"fiscal_period\".\"closed_at\" is not null",
+          "where": "\"fiscal_period\".\"reopened_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

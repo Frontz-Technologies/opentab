@@ -23,6 +23,8 @@ const periodOutput = z.object({
   startsOn: z.string(),
   endsOn: z.string(),
   closed: z.boolean(),
+  closedAt: z.string(),
+  closedBy: z.string().nullable(),
   reopenedAt: z.string().nullable(),
   reopenedBy: z.string().nullable(),
 });

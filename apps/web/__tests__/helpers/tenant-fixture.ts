@@ -83,7 +83,7 @@ export async function seedOrg(
     sql`insert into payment_allocation (org_id, payment_id, document_id, amount) values (${orgId}, ${paymentRes.rows[0].id as string}, ${documentId}, 1)`,
   );
   await db.execute(
-    sql`insert into fiscal_period (org_id, starts_on, ends_on) values (${orgId}, ${day}, ${day})`,
+    sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${orgId}, ${day}, ${day}, now())`,
   );
   const fileRes = await db.execute(
     sql`insert into file (org_id, storage_key, sha256, mime_type, size, original_name) values (${orgId}, ${`k/${label}`}, ${Buffer.from(label).toString("hex").padEnd(64, "0")}, 'application/pdf', 1, 'a.pdf') returning id`,

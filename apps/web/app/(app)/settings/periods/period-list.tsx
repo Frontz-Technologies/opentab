@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -27,6 +27,8 @@ type Period = {
   startsOn: string;
   endsOn: string;
   closed: boolean;
+  closedAt: string;
+  closedBy: string | null;
   reopenedAt: string | null;
   reopenedBy: string | null;
 };
@@ -65,6 +67,19 @@ export function PeriodList({
   // `asked` stays set while the dialog fades out, so its texts do not change.
   const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState(false);
+  // Where the focus goes when the dialog is gone: a row, or what opened it.
+  const [focusOn, setFocusOn] = useState<{ row: string | null } | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const rows = useRef(new Map<string, HTMLLIElement>());
+
+  // A new row, and a button that was disabled, are there only some renders later.
+  useEffect(() => {
+    if (!focusOn || open || pending) return;
+    const target = focusOn.row ? rows.current.get(focusOn.row) : opener.current;
+    if (!target) return;
+    target.focus();
+    setFocusOn(null);
+  }, [focusOn, open, pending, periods]);
 
   const day = (iso: string) =>
     formatUserDate(new Date(`${iso}T00:00:00Z`), {
@@ -83,8 +98,15 @@ export function PeriodList({
         : null;
 
   function ask(next: Asked) {
+    opener.current = document.activeElement as HTMLElement | null;
+    setFocusOn(null);
     setAsked(next);
     setOpen(true);
+  }
+
+  function cancel() {
+    setOpen(false);
+    setFocusOn({ row: null });
   }
 
   function errorText(error: CapabilityErrorDto) {
@@ -105,6 +127,7 @@ export function PeriodList({
             })
           : await reopenFiscalPeriod(asked.period.id);
       setOpen(false);
+      setFocusOn({ row: result.ok ? result.data.id : null });
       if (!result.ok) {
         toast.error(errorText(result.error));
       } else if (asked.kind === "close") {
@@ -171,44 +194,19 @@ export function PeriodList({
       ) : (
         <ul className="space-y-3">
           {periods.map((period) => (
-            <li
+            <PeriodRow
               key={period.id}
-              className="flex items-center gap-4 p-5 rounded-xl bg-surface-container"
-            >
-              <div className="flex-1 min-w-0">
-                <p className="font-label text-sm font-semibold text-on-surface">
-                  {t("range", range(period))}
-                </p>
-                <p className="text-xs text-on-surface-variant">
-                  {period.closed
-                    ? t("statusClosed")
-                    : period.reopenedAt
-                      ? t(
-                          period.reopenedBy
-                            ? "statusReopenedBy"
-                            : "statusReopenedOn",
-                          {
-                            name: period.reopenedBy ?? "",
-                            date: formatUserDate(new Date(period.reopenedAt), {
-                              dateFormat,
-                              timeZone,
-                            }),
-                          },
-                        )
-                      : t("statusOpen")}
-                </p>
-              </div>
-              {period.closed && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => ask({ kind: "reopen", period })}
-                >
-                  {t("reopen")}
-                </Button>
-              )}
-            </li>
+              period={period}
+              range={range(period)}
+              dateFormat={dateFormat}
+              timeZone={timeZone}
+              pending={pending}
+              onReopen={() => ask({ kind: "reopen", period })}
+              rowRef={(node) => {
+                if (node) rows.current.set(period.id, node);
+                else rows.current.delete(period.id);
+              }}
+            />
           ))}
         </ul>
       )}
@@ -218,10 +216,71 @@ export function PeriodList({
         open={open}
         pending={pending}
         range={range}
-        onCancel={() => setOpen(false)}
+        onCancel={cancel}
         onConfirm={confirm}
       />
     </div>
+  );
+}
+
+/** One period, with who closed it and, after a reopen, who reopened it. */
+function PeriodRow({
+  period,
+  range,
+  dateFormat,
+  timeZone,
+  pending,
+  onReopen,
+  rowRef,
+}: {
+  period: Period;
+  range: { start: string; end: string };
+  dateFormat: UserFormatPrefs["dateFormat"];
+  timeZone: string;
+  pending: boolean;
+  onReopen: () => void;
+  rowRef: (node: HTMLLIElement | null) => void;
+}) {
+  const t = useTranslations("settingsPeriods");
+  const on = (iso: string) =>
+    formatUserDate(new Date(iso), { dateFormat, timeZone });
+
+  return (
+    <li
+      ref={rowRef}
+      tabIndex={-1}
+      className="flex items-center gap-4 p-5 rounded-xl bg-surface-container"
+    >
+      <div className="flex-1 min-w-0">
+        <p className="font-label text-sm font-semibold text-on-surface">
+          {t("range", range)}
+        </p>
+        <p className="text-xs text-on-surface-variant">
+          {t(period.closedBy ? "statusClosedBy" : "statusClosedOn", {
+            name: period.closedBy ?? "",
+            date: on(period.closedAt),
+          })}
+        </p>
+        {period.reopenedAt && (
+          <p className="text-xs text-on-surface-variant">
+            {t(period.reopenedBy ? "statusReopenedBy" : "statusReopenedOn", {
+              name: period.reopenedBy ?? "",
+              date: on(period.reopenedAt),
+            })}
+          </p>
+        )}
+      </div>
+      {period.closed && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={onReopen}
+        >
+          {t("reopen")}
+        </Button>
+      )}
+    </li>
   );
 }
 
@@ -254,7 +313,7 @@ function ConfirmDialog({
         if (!next && !pending) onCancel();
       }}
     >
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} finalFocus={false}>
         {asked?.kind === "close" && (
           <>
             <DialogHeader>
