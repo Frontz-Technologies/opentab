@@ -10,6 +10,7 @@ import type { BillFormProps } from "./bill-form";
 import type { CreditTarget } from "./credit-bill-card";
 import { recordedErrors, type BillFields } from "./form-values";
 import type { Touched } from "./receipt-plan";
+import { useBillRate } from "./use-bill-rate";
 import { useBillReceipt } from "./use-bill-receipt";
 import { useBillSave } from "./use-bill-save";
 
@@ -61,9 +62,6 @@ export function useBillForm(
   // a second expense.
   const [attemptId] = useState(() => randomUUID());
   const [billId, setBillId] = useState(credit?.billId);
-  // A rate that is there, stored or typed, is not looked up again.
-  const [rateTouched, setRateTouched] = useState(!!initial.exchangeRate);
-  const [rateTyped, setRateTyped] = useState(false);
   // Date, currency and the tax switch start with a value: only a change by the
   // person marks them as theirs.
   const [touched, setTouched] = useState<Touched>({
@@ -80,17 +78,7 @@ export function useBillForm(
       setFields((current) => ({ ...current, ...change })),
     [],
   );
-  const fillRate = useCallback(
-    (exchangeRate: string) => patch({ exchangeRate }),
-    [patch],
-  );
-  /** A new currency has its own rate: the old one goes and is looked up. */
-  function applyCurrency(currencyCode: string, change?: Partial<BillFields>) {
-    if (currencyCode === fields.currencyCode) return patch(change ?? {});
-    setRateTouched(false);
-    setRateTyped(false);
-    patch({ ...change, currencyCode, exchangeRate: "" });
-  }
+  const rate = useBillRate(initial, fields, patch);
   const receipt = useBillReceipt({
     fields,
     setFields,
@@ -145,34 +133,21 @@ export function useBillForm(
     dirty,
     submit,
     billId,
-    rateTouched,
-    fillRate,
-    typeRate(rate: string) {
-      setRateTouched(true);
-      setRateTyped(true);
-      fillRate(rate);
-    },
+    rateTouched: rate.touched,
+    fillRate: rate.fill,
+    typeRate: rate.type,
     changeCurrency(currencyCode: string) {
       receipt.release("currencyCode");
       setTouched((s) => ({ ...s, currency: true }));
-      applyCurrency(currencyCode);
+      rate.applyCurrency(currencyCode);
     },
     /** The picked contact's currency; a stored expense keeps the one it has. */
     followCurrency(currency: string | null | undefined) {
-      if (!edit && currency) applyCurrency(currency);
+      if (!edit && currency) rate.applyCurrency(currency);
     },
-    /** The rate is the one of the date, unless the person typed their own. */
     changeDate(expenseDate: string) {
       setTouched((s) => ({ ...s, date: true }));
-      if (rateTyped || expenseDate === fields.expenseDate) {
-        return patch({ expenseDate });
-      }
-      const opened =
-        expenseDate === initial.expenseDate &&
-        fields.currencyCode === initial.currencyCode &&
-        !!initial.exchangeRate;
-      setRateTouched(opened);
-      patch({ expenseDate, exchangeRate: opened ? initial.exchangeRate : "" });
+      rate.changeDate(expenseDate);
     },
     changeInclusive(usesInclusiveTax: boolean) {
       setTouched((s) => ({ ...s, inclusive: true }));
@@ -181,7 +156,7 @@ export function useBillForm(
     /** The credit takes its bill's supplier, currency and category. */
     pickBill(bill: CreditTarget) {
       setBillId(bill.id);
-      applyCurrency(bill.currencyCode, {
+      rate.applyCurrency(bill.currencyCode, {
         contactId: bill.contactId ?? "",
         supplierName: bill.supplierName,
         supplierVat: bill.supplierTaxId,
