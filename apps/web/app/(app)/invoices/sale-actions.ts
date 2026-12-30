@@ -16,7 +16,14 @@ import {
 /** What a button gets back: done, or the key of the text to show (and the amount it names). */
 export type SaleResult =
   | { ok: true }
-  | { ok: false; key: string; amount?: string; code?: string; line?: number };
+  | {
+      ok: false;
+      key: string;
+      amount?: string;
+      code?: string;
+      line?: number;
+      documentId?: string;
+    };
 
 const id = z.uuid();
 const kindField = z.enum(["invoice", "credit_note"]).default("invoice");

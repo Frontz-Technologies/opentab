@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
+import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import { SEND_CHECK_FAILED_CODE } from "@/lib/config";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
@@ -831,5 +832,40 @@ describe("SaleDetailView", () => {
       expect(screen.queryByText(en.invoices.mydataConfirmed)).toBeNull();
       expect(screen.queryByText("400001")).toBeNull();
     });
+  });
+
+  // The former quote page test: amounts follow the number format of the settings.
+  it("shows the quote's amounts in the number format of the settings", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <NumberFormatProvider value="eu">
+          <SaleDetailView
+            sale={sale({
+              kind: "quote",
+              status: "sent",
+              currencyCode: "USD",
+              totals: { ...totals, payableTotal: "3061.56" },
+              lines: [
+                {
+                  ...sale().lines[0],
+                  quantity: "1.5000",
+                  unitPrice: "1234.50",
+                  netAmount: "2469.00",
+                },
+              ],
+            })}
+            baseCurrency="EUR"
+            sendsToTaxAuthority={false}
+            qr={null}
+          />
+        </NumberFormatProvider>
+      </NextIntlClientProvider>,
+    );
+    const text = container.textContent ?? "";
+    for (const shown of ["$1.234,50", "$2.469,00", "$3.061,56", "1,5"]) {
+      expect(text).toContain(shown);
+    }
+    expect(text).not.toContain("1.5000");
+    expect(text).not.toContain("€1.234,50");
   });
 });

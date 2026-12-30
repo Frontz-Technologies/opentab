@@ -1469,7 +1469,7 @@
     "saveAsDraft": "Guardar borrador",
     "saving": "Guardando...",
     "send": "Enviar cotización",
-    "sendConfirm": "¿Enviar esta cotización al cliente? OpenTab no la envía por correo.",
+    "sendConfirm": "¿Marcar esta cotización como enviada? OpenTab no la envía por correo.",
     "accept": "Aceptar",
     "acceptConfirm": "¿Aceptar esta cotización?",
     "reject": "Rechazar",

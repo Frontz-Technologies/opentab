@@ -219,7 +219,6 @@ describe("DatePicker keyboard", () => {
 
   it.each([
     ["app/(app)/invoices/new/sale-details.tsx", "dueDate", true],
-    ["app/(app)/quotes/new/quote-form.tsx", "validUntil", true],
     ["app/(app)/expenses/new/expense-form.tsx", "paymentDate", true],
     ["app/(app)/expenses/new/expense-form.tsx", "expenseDate", true],
     [

@@ -1469,7 +1469,7 @@
     "saveAsDraft": "Save draft",
     "saving": "Saving...",
     "send": "Send Quote",
-    "sendConfirm": "Send this quote to the client? OpenTab does not email it.",
+    "sendConfirm": "Mark this quote as sent? OpenTab does not email it.",
     "accept": "Accept",
     "acceptConfirm": "Accept this quote?",
     "reject": "Reject",

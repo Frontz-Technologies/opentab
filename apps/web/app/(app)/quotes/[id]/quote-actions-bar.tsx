@@ -59,23 +59,20 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
           made = r.invoiceId;
           return r;
         }
-        if (r.key === "alreadySavedGone" && "documentId" in r) {
-          const gone = r.documentId;
-          if (typeof gone === "string") {
-            toast.error(te("alreadySavedGone"), {
-              action: {
-                label: ta("restore"),
-                onClick: () =>
-                  run(
-                    () => restoreSale({ id: gone, kind: "invoice" }),
-                    () => router.push(`/invoices/${gone}`),
-                  ),
-              },
-            });
-            return { ok: true as const };
-          }
-        }
-        return r;
+        const gone = r.key === "alreadySavedGone" ? r.documentId : undefined;
+        if (!gone) return r;
+        toast.error(te("alreadySavedGone"), {
+          action: {
+            label: ta("restore"),
+            onClick: () =>
+              run(
+                () => restoreSale({ id: gone, kind: "invoice" }),
+                () => router.push(`/invoices/${gone}`),
+              ),
+          },
+        });
+        // Said above, with the way out: no second error toast.
+        return { ok: true as const };
       },
       () => {
         if (made) router.push(`/invoices/${made}`);
