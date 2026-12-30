@@ -15,7 +15,6 @@ import {
   canDraftWithRealRate,
   draftKeyFor,
   plannedTotals,
-  prepareExpenseFromRecord,
   type DraftPlan,
 } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
@@ -38,7 +37,7 @@ import { readStateOf } from "./read-state";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, Difference, ReviewReason } from "./reconcile-types";
 import { effectiveSourceDate } from "./source-date";
-import { reviewFlagOf, writeRow } from "./settle-purchase";
+import { prepareBillOfRow, reviewFlagOf, writeRow } from "./settle-purchase";
 import { SOURCE_RECORD_KIND } from "./types";
 
 export { openFlagOn };
@@ -95,11 +94,11 @@ export type CreateFromSourceResult =
 const USER_IGNORED_REASON = "user_ignored";
 
 /**
- * Books a stored, unmatched source record as an expense and links it. One that
+ * Books a stored, unmatched source record as a bill and links it. One that
  * cannot be booked (or has an open flag other than `closeFlagId`) is `unsupported`.
  *
- * A mailbox file nobody could read is booked with what was read (else 0.00),
- * with link method `entered`, so the user types or checks the amount.
+ * A mailbox file nobody could read is only ever linked, with link method
+ * `entered`; a new bill for it is typed in the bill form.
  *
  * A review that names an expense raises a card instead and the call says
  * `duplicate_found` or `amount_mismatch`.
@@ -298,30 +297,26 @@ async function hold(
   return { stop: unsupported(reason) };
 }
 
+/**
+ * The bill a person asked for. A file nobody read makes none here, whatever it
+ * holds: its fields are typed in the bill form, and no bill is ever 0.00.
+ */
 async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
   const { orgId, row, options, unread } = d;
+  if (unread) return unsupported("incomplete");
   const record = {
     ...row,
-    amount: d.shown,
     issueDate: row.issueDate ?? effectiveSourceDate(row),
   };
-  const usable = await canDraftWithRealRate(db, orgId, record);
-  if (!unread && !usable) return unsupported("currency");
-  // Only a credit note needs the provider's lines; the rest is one line.
-  if (options.prepare && isReceivedCreditNoteRow(row)) {
+  if (!(await canDraftWithRealRate(db, orgId, record))) {
+    return unsupported("currency");
+  }
+  // A tax record is built from its own lines; a mailed file has none.
+  if (options.prepare && row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) {
     const plan = await options.prepare(row);
     return "refused" in plan ? unsupported(plan.refused) : plan;
   }
-  // Without a usable rate the read number would be in the wrong currency, so
-  // the user types the amount.
-  const fallback = row.amount === null ? { amount: "0.00" } : {};
-  return {
-    prepared: await prepareExpenseFromRecord(
-      db,
-      orgId,
-      usable ? record : { ...record, ...fallback, currency: null },
-    ),
-  };
+  return prepareBillOfRow(row);
 }
 
 async function writeChoice(

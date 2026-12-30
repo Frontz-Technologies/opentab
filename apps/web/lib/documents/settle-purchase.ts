@@ -18,7 +18,6 @@ import {
   canDraftWithRealRate,
   draftKeyFor,
   plannedTotals,
-  prepareExpenseFromRecord,
   type DraftPlan,
 } from "./draft-expense";
 import { raiseAmountMismatch } from "./amount-mismatch";
@@ -272,22 +271,14 @@ async function notDrafted(
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function planOf(
-  orgId: string,
+/** The provider's plan when it has one for the record, else one line as stated. */
+const planOf = (
   row: InboundDocument,
   options: IngestOptions,
-): Promise<DraftPlan | null> {
-  if (options.prepare) return options.prepare(row);
-  return {
-    prepared: await prepareExpenseFromRecord(db, orgId, {
-      ...row,
-      issueDate: row.issueDate ?? today(),
-      amount: row.amount ?? "0",
-    }),
-  };
-}
+): Promise<DraftPlan | null> =>
+  options.prepare ? options.prepare(row) : prepareBillOfRow(row);
 
-/** The bill plan of a stored row, for a caller that books records as bills. */
+/** The bill plan of a stored row as its own fields state it. */
 export async function prepareBillOfRow(
   row: InboundDocument,
 ): Promise<{ bill: BillPlan }> {
@@ -387,7 +378,7 @@ async function settleLocked(
     const stay = await notDrafted(orgId, row, options);
     if (stay) return stay;
   }
-  const plan = draft ? await planOf(orgId, row, options) : null;
+  const plan = draft ? await planOf(row, options) : null;
   if (draft && !plan) return settleSourceReview(orgId, row, options);
 
   const written = writeRow(orgId, row, {
