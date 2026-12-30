@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { toScenario } from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
 import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
 import { SALE } from "./helpers/sale-rows";
+import type { SaleStatus } from "./helpers/sale-rows";
 import {
   setupToolDb,
   ctxFor,
@@ -152,7 +153,12 @@ describe("get_tax_set_aside", () => {
     });
 
     const a = await addContact(db, ORG_A, "Client A");
-    const inv = (date: string, status: number, total: string, tax: string) =>
+    const inv = (
+      date: string,
+      status: SaleStatus,
+      total: string,
+      tax: string,
+    ) =>
       addInvoice(db, {
         orgId: ORG_A,
         contactId: a,

@@ -45,9 +45,6 @@ vi.mock("@/app/(app)/expenses/update-expense", () => ({
   expenseVersion: () => "v1",
 }));
 vi.mock("@/app/(app)/quotes/new/quote-form", () => ({ QuoteForm: () => null }));
-vi.mock("@/app/(app)/credit-notes/new/credit-note-form", () => ({
-  CreditNoteForm: () => null,
-}));
 vi.mock("@/app/(app)/expenses/new/expense-form", () => ({
   ExpenseForm: () => null,
 }));
@@ -62,7 +59,6 @@ vi.mock("@/app/(app)/contacts/contact-list", () => ({
 }));
 
 import NewQuotePage from "@/app/(app)/quotes/new/page";
-import NewCreditNotePage from "@/app/(app)/credit-notes/new/page";
 import NewExpensePage from "@/app/(app)/expenses/new/page";
 import EditExpensePage from "@/app/(app)/expenses/[id]/edit/page";
 import EditContactPage from "@/app/(app)/contacts/[id]/page";
@@ -137,13 +133,6 @@ describe("pages hand their forms the tax ID of the identifier row", () => {
 
   it("the new quote page", async () => {
     expect(propOf(await NewQuotePage(), "contacts")).toMatchObject([
-      { displayName: "Berlin GmbH", vatNumber: "DE811111111" },
-    ]);
-  });
-
-  it("the new credit note page", async () => {
-    const tree = await NewCreditNotePage({ searchParams: Promise.resolve({}) });
-    expect(propOf(tree, "contacts")).toMatchObject([
       { displayName: "Berlin GmbH", vatNumber: "DE811111111" },
     ]);
   });

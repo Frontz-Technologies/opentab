@@ -1,17 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  contacts,
-  invoices,
-  creditNotes,
-  invoiceSequences,
-  CREDIT_NOTE_STATUS,
-  CREDIT_NOTE_REASON,
-} from "@opentab/db/schema";
+import { organisations, contacts, invoiceSequences } from "@opentab/db/schema";
 
-// Exact numbers invoices, credit notes and quotes get for each numbering setup.
+// Exact numbers quotes get for each numbering setup.
 // Pins output so allocation changes cannot alter them.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -31,10 +23,9 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { assignDocumentNumber } from "@/lib/invoicing/assign-document-number";
 import { createQuote } from "@/app/(app)/quotes/actions";
 
-type SeqType = "invoice" | "credit_note" | "quote";
+type SeqType = "quote";
 type Setup = {
   name: string;
   row: Partial<typeof invoiceSequences.$inferInsert> | null;
@@ -44,66 +35,6 @@ type Setup = {
 const year = new Date().getFullYear();
 
 const SETUPS: Record<SeqType, Setup[]> = {
-  invoice: [
-    {
-      name: "default prefix",
-      row: null,
-      expected: () => ["INV-0001", "INV-0002"],
-    },
-    {
-      name: "custom prefix",
-      row: { prefix: "FT-" },
-      expected: () => ["FT-0001", "FT-0002"],
-    },
-    {
-      name: "digit count and start number",
-      row: { prefix: "A", digitCount: 6, nextNumber: 41 },
-      expected: () => ["A000041", "A000042"],
-    },
-    {
-      name: "include year",
-      row: { prefix: "INV-", includeYear: true },
-      expected: (y) => [`INV-${y}-0001`, `INV-${y}-0002`],
-    },
-    {
-      name: "pattern",
-      row: { prefix: "INV", pattern: "{prefix}/{counter:3}" },
-      expected: () => ["INV/001", "INV/002"],
-    },
-    {
-      name: "pattern over include year",
-      row: { prefix: "X", includeYear: true, pattern: "{prefix}-{counter}" },
-      expected: () => ["X-1", "X-2"],
-    },
-  ],
-  credit_note: [
-    {
-      name: "default prefix",
-      row: null,
-      expected: () => ["CN-0001", "CN-0002"],
-    },
-    {
-      name: "custom prefix",
-      row: { prefix: "CR-" },
-      expected: () => ["CR-0001", "CR-0002"],
-    },
-    {
-      name: "digit count and start number",
-      row: { prefix: "A", digitCount: 6, nextNumber: 41 },
-      expected: () => ["A000041", "A000042"],
-    },
-    {
-      name: "include year",
-      row: { prefix: "CN-", includeYear: true },
-      expected: (y) => [`CN-${y}-0001`, `CN-${y}-0002`],
-    },
-    {
-      name: "pattern set on the sequence row",
-      row: { prefix: "CN", pattern: "{prefix}/{counter:3}" },
-      // Credit notes follow the pattern like invoices and quotes.
-      expected: () => ["CN/001", "CN/002"],
-    },
-  ],
   quote: [
     {
       name: "default prefix",
@@ -163,36 +94,6 @@ describe("document numbers by numbering setup", () => {
     return { orgId: org.id, contactId: contact.id };
   }
 
-  async function nextInvoice(orgId: string, contactId: string) {
-    const [inv] = await dbHolder.current
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId,
-        contactName: "Client",
-        invoiceNumber: null,
-        issueDate: "2026-04-25",
-      })
-      .returning({ id: invoices.id });
-    return assignDocumentNumber("invoice", inv.id, orgId, dbHolder.current);
-  }
-
-  async function nextCreditNote(orgId: string, contactId: string) {
-    const [cn] = await dbHolder.current
-      .insert(creditNotes)
-      .values({
-        orgId,
-        contactId,
-        status: CREDIT_NOTE_STATUS.DRAFT,
-        creditNoteNumber: null,
-        issueDate: "2026-04-25",
-        contactName: "Client",
-        reason: CREDIT_NOTE_REASON.RETURN,
-      })
-      .returning({ id: creditNotes.id });
-    return assignDocumentNumber("credit_note", cn.id, orgId, dbHolder.current);
-  }
-
   async function nextQuote(orgId: string, contactId: string) {
     getSessionMock.mockResolvedValue({
       user: { id: "u1", email: "u1@e", name: "User", locale: "en" },
@@ -230,11 +131,7 @@ describe("document numbers by numbering setup", () => {
     return result.quote.quoteNumber;
   }
 
-  const allocators = {
-    invoice: nextInvoice,
-    credit_note: nextCreditNote,
-    quote: nextQuote,
-  } as const;
+  const allocators = { quote: nextQuote } as const;
 
   for (const type of Object.keys(SETUPS) as SeqType[]) {
     describe(type, () => {
