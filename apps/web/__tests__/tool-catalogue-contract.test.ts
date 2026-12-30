@@ -68,7 +68,7 @@ const NO_OWN_ROWS = new Set([
 ]);
 
 const TABLES = [
-  "invoice",
+  "document",
   "expense",
   "contact",
   "inbound_document",

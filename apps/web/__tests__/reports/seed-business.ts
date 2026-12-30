@@ -5,25 +5,10 @@ import {
   documentLinks,
   documents,
   expenseCategories,
-  expenseItems,
-  expenses,
   organisations,
 } from "@opentab/db/schema";
-import {
-  SALE,
-  insertCreditNotes,
-  insertInvoices,
-  insertSaleLines,
-} from "../helpers/sale-rows";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { totals, vatCents, type Business, type Line } from "./business-gen";
-
-type Store = "old" | "new";
-/** Which store takes a row: by kind and key. A credit follows its invoice. */
-export type Place = (
-  kind: "inv" | "credit" | "bill" | "sc",
-  key: number,
-) => Store;
 
 const money = (cents: number) => (cents / 100).toFixed(2);
 const rateOf = (c: "EUR" | "USD") => (c === "EUR" ? "1" : "0.9");
@@ -73,57 +58,17 @@ export async function createOrg(
   };
 }
 
-/** Writes the rows `place` sends to each store: the same business, old tables or `document`. */
+/** Writes the business into `document`. */
 export async function seedBusiness(
   db: TestDatabase,
   o: OrgIds,
   biz: Business,
-  store: "old" | "new" | Place,
 ): Promise<void> {
-  const place: Place = typeof store === "function" ? store : () => store;
-  const oldIds = new Map<number, string>();
-  const newIds = new Map<number, string>();
-
+  const ids = new Map<number, string>();
   for (const inv of biz.invoices) {
-    const t = totals(inv.lines);
-    const name = `C${inv.contact}`;
-    const contactId = o.contactIds[inv.contact];
-    if (place("inv", inv.key) === "old") {
-      if (inv.deleted) continue;
-      const [row] = await insertInvoices(db, {
-        orgId: o.orgId,
-        contactId,
-        contactName: name,
-        number: `INV-${inv.key}`,
-        issueDate: inv.date,
-        dueDate: inv.due,
-        status: { draft: SALE.DRAFT, issued: SALE.SENT, void: SALE.CANCELLED }[
-          inv.status
-        ],
-        currencyCode: inv.currency,
-        exchangeRate: rateOf(inv.currency),
-        subtotal: money(t.net),
-        taxAmount: money(t.vat),
-        total: money(t.gross),
-        amountPaid: money(inv.paidCents),
-        balance: money(t.gross - inv.withholdingCents - inv.paidCents),
-      });
-      oldIds.set(inv.key, row.id);
-      await insertSaleLines(
-        db,
-        inv.lines.map((l, i) => ({
-          saleId: row.id,
-          sortOrder: i,
-          name: "L",
-          quantity: "1",
-          unitPrice: money(l.net),
-          taxRate: l.rate.toFixed(2),
-          taxAmount: money(vatCents(l)),
-          lineTotal: money(l.net + vatCents(l)),
-        })),
-      );
-    } else {
-      const id = await newDocument(db, o, {
+    ids.set(
+      inv.key,
+      await newDocument(db, o, {
         kind: "invoice",
         number: inv.status === "draft" ? null : `INV-${inv.key}`,
         status: inv.status,
@@ -135,77 +80,37 @@ export async function seedBusiness(
         withholding: inv.withholdingCents,
         paid: inv.paidCents,
         deleted: inv.deleted,
-      });
-      newIds.set(inv.key, id);
-    }
+      }),
+    );
   }
 
   for (const c of biz.credits) {
     const inv = biz.invoices.find((i) => i.key === c.invoiceKey);
-    const currency = inv?.currency ?? "EUR";
-    const t = totals(c.lines);
-    const contact = inv?.contact ?? 0;
-    const target = inv ? place("inv", inv.key) : place("credit", c.key);
-    if (target === "old") {
-      const [row] = await insertCreditNotes(db, {
+    const id = await newDocument(db, o, {
+      kind: "credit_note",
+      number: c.status === "draft" ? null : `CN-${c.key}`,
+      status: c.status,
+      contact: inv?.contact ?? 0,
+      date: c.date,
+      due: null,
+      currency: inv?.currency ?? "EUR",
+      lines: c.lines,
+      withholding: 0,
+      paid: 0,
+    });
+    const to = inv ? ids.get(inv.key) : undefined;
+    if (to)
+      await db.insert(documentLinks).values({
         orgId: o.orgId,
-        contactId: o.contactIds[contact],
-        contactName: `C${contact}`,
-        number: `CN-${c.key}`,
-        invoiceId: inv ? (oldIds.get(inv.key) ?? null) : null,
-        status: {
-          draft: SALE.DRAFT,
-          issued: SALE.PUBLISHED,
-          void: SALE.CANCELLED,
-        }[c.status],
-        issueDate: c.date,
-        currencyCode: currency,
-        exchangeRate: rateOf(currency),
-        subtotal: money(t.net),
-        taxAmount: money(t.vat),
-        total: money(t.gross),
-        reason: "return",
+        fromDocumentId: id,
+        toDocumentId: to,
+        type: "credits",
+        amount: money(totals(c.lines).gross),
       });
-      await insertSaleLines(
-        db,
-        c.lines.map((l, i) => ({
-          saleId: row.id,
-          sortOrder: i,
-          name: "L",
-          quantity: "1",
-          unitPrice: money(l.net),
-          taxRate: l.rate.toFixed(2),
-          taxAmount: money(vatCents(l)),
-          lineTotal: money(l.net + vatCents(l)),
-        })),
-      );
-    } else {
-      const id = await newDocument(db, o, {
-        kind: "credit_note",
-        number: c.status === "draft" ? null : `CN-${c.key}`,
-        status: c.status,
-        contact,
-        date: c.date,
-        due: null,
-        currency,
-        lines: c.lines,
-        withholding: 0,
-        paid: 0,
-      });
-      const to = inv ? newIds.get(inv.key) : undefined;
-      if (to)
-        await db.insert(documentLinks).values({
-          orgId: o.orgId,
-          fromDocumentId: id,
-          toDocumentId: to,
-          type: "credits",
-          amount: money(t.gross),
-        });
-    }
   }
 
   const purchases = [
-    ...biz.bills.map((b) => ({ ...b, kind: "bill" as const, key: b.key })),
+    ...biz.bills.map((b) => ({ ...b, kind: "bill" as const })),
     ...biz.supplierCredits.map((s) => ({
       ...s,
       kind: "supplier_credit" as const,
@@ -215,52 +120,19 @@ export async function seedBusiness(
     })),
   ];
   for (const p of purchases) {
-    const sign = p.kind === "bill" ? 1 : -1;
-    const t = totals(p.lines);
-    if (place(p.kind === "bill" ? "bill" : "sc", p.key) === "old") {
-      if (p.status === "void") continue;
-      const [row] = await db
-        .insert(expenses)
-        .values({
-          orgId: o.orgId,
-          categoryId: p.category === null ? null : o.categoryIds[p.category],
-          expenseNumber: `E-${p.kind}-${p.key}`,
-          expenseDate: p.date,
-          currencyCode: p.currency,
-          exchangeRate: rateOf(p.currency),
-          subtotal: money(sign * t.net),
-          taxAmount: money(sign * t.vat),
-          total: money(sign * t.gross),
-          contactName: "S",
-        })
-        .returning();
-      await db.insert(expenseItems).values(
-        p.lines.map((l, i) => ({
-          expenseId: row.id,
-          sortOrder: i,
-          name: "L",
-          quantity: "1",
-          unitPrice: money(sign * l.net),
-          taxRate: l.rate.toFixed(2),
-          taxAmount: money(sign * vatCents(l)),
-          lineTotal: money(sign * (l.net + vatCents(l))),
-        })),
-      );
-    } else {
-      await newDocument(db, o, {
-        kind: p.kind,
-        number: null,
-        status: p.status,
-        contact: null,
-        category: p.category,
-        date: p.date,
-        due: null,
-        currency: p.currency,
-        lines: p.lines,
-        withholding: p.withholdingCents,
-        paid: 0,
-      });
-    }
+    await newDocument(db, o, {
+      kind: p.kind,
+      number: null,
+      status: p.status,
+      contact: null,
+      category: p.category,
+      date: p.date,
+      due: null,
+      currency: p.currency,
+      lines: p.lines,
+      withholding: p.withholdingCents,
+      paid: 0,
+    });
   }
 }
 
