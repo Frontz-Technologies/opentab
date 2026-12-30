@@ -6,7 +6,6 @@ import {
   documentLineTaxes,
   documentLines,
   documents,
-  invoices,
   organisations,
   products,
   quoteItems,

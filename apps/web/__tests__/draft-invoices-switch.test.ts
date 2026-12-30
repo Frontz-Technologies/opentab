@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { contacts, documents, invoices } from "@opentab/db/schema";
+import { contacts, documents } from "@opentab/db/schema";
 import { createOrg } from "./books/writer-fixtures";
 
 const holder = vi.hoisted(() => ({ db: null as unknown }));

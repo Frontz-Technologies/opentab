@@ -9,8 +9,8 @@ import {
   expenses,
   inboundDocuments,
   invoiceAttachments,
-  invoices,
 } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -224,14 +224,11 @@ describe("listExceptions", () => {
       contactName: "Client",
       issueDate: "2026-03-10",
     };
-    const [external] = await dbHolder.current
-      .insert(invoices)
-      .values({ ...values, origin: "external" })
-      .returning();
-    const [own] = await dbHolder.current
-      .insert(invoices)
-      .values(values)
-      .returning();
+    const [external] = await insertInvoices(dbHolder.current, {
+      ...values,
+      external: true,
+    });
+    const [own] = await insertInvoices(dbHolder.current, values);
     expect(await kindsFor({ invoiceId: external.id })).toEqual([
       "issued_missing_pdf",
     ]);

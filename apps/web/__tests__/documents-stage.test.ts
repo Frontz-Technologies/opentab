@@ -9,7 +9,6 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   invoiceAttachments,
-  invoices,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 

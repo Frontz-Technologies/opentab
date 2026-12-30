@@ -4,9 +4,9 @@ import {
   organisations,
   contacts,
   expenseCategories,
-  invoices,
   products,
 } from "@opentab/db/schema";
+import { insertInvoices } from "../helpers/sale-rows";
 import {
   assertContactInOrg,
   assertExpenseCategoryInOrg,
@@ -81,24 +81,18 @@ describe("assert-same-org helpers", () => {
     categoryAId = catA.id;
     categoryBId = catB.id;
 
-    const [invA] = await db
-      .insert(invoices)
-      .values({
-        orgId: orgAId,
-        contactId: contactAId,
-        issueDate: "2026-04-01",
-        contactName: "A",
-      })
-      .returning();
-    const [invB] = await db
-      .insert(invoices)
-      .values({
-        orgId: orgBId,
-        contactId: contactBId,
-        issueDate: "2026-04-01",
-        contactName: "B",
-      })
-      .returning();
+    const [invA] = await insertInvoices(db, {
+      orgId: orgAId,
+      contactId: contactAId,
+      issueDate: "2026-04-01",
+      contactName: "A",
+    });
+    const [invB] = await insertInvoices(db, {
+      orgId: orgBId,
+      contactId: contactBId,
+      issueDate: "2026-04-01",
+      contactName: "B",
+    });
     invoiceAId = invA.id;
     invoiceBId = invB.id;
 

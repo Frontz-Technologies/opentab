@@ -14,7 +14,6 @@ import {
   documents,
   documentFlags,
   fiscalPeriods,
-  invoices,
   payments,
 } from "@opentab/db/schema";
 import { seedInvoice, seedOrg } from "./helpers/documents-fixtures";

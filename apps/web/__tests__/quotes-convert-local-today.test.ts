@@ -7,7 +7,6 @@ import {
   organisations,
   contacts,
   quotes,
-  invoices,
   QUOTE_STATUS,
 } from "@opentab/db/schema";
 

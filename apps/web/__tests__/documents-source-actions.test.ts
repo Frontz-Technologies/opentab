@@ -5,11 +5,11 @@ import {
   contacts,
   documentFlags,
   expenses,
-  invoices,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import {
   fillOf,
   seedExpense,
@@ -590,18 +590,15 @@ describe("documents: create expense and ignore from a source record", () => {
         .insert(contacts)
         .values({ orgId, displayName: "Local client" })
         .returning();
-      const [sale] = await dbHolder.current
-        .insert(invoices)
-        .values({
-          orgId,
-          contactId: contact.id,
-          contactName: "Local client",
-          issueDate: "2026-03-10",
-          invoiceNumber: "S-1",
-          total: "124.00",
-          taxAmount: "24.00",
-        })
-        .returning();
+      const [sale] = await insertInvoices(dbHolder.current, {
+        orgId,
+        contactId: contact.id,
+        contactName: "Local client",
+        issueDate: "2026-03-10",
+        number: "S-1",
+        total: "124.00",
+        taxAmount: "24.00",
+      });
       const doc = await seedRecord({
         source: "mydata_transmitted",
         direction: "sale",
