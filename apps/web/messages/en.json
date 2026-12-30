@@ -2566,7 +2566,9 @@
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this.",
     "quoteRateOutdated": "The exchange rate of this quote no longer fits your company's currency. Make a new quote.",
-    "zeroTotal": "The total is 0. Enter the amounts of the receipt."
+    "zeroTotal": "The total is 0. Enter the amounts of the receipt.",
+    "totalBelowCommitted": "The total cannot be below {amount}, which is already paid or credited.",
+    "currencyLocked": "The currency cannot change once something is paid or credited."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

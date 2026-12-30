@@ -13,6 +13,8 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["exceeds_open_balance", "exceedsOpen"],
   ["over_credit", "overCredit"],
   ["credit_empty", "creditEmpty"],
+  ["total_below_committed", "totalBelowCommitted"],
+  ["currency_locked", "currencyLocked"],
   ["void_document", "creditTargetVoid"],
   ["external_target", "issuedElsewhere"],
   ["external_document", "issuedElsewhere"],

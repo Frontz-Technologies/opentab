@@ -14,6 +14,8 @@ const REASONS: [string, string][] = [
   ["exceeds_open_balance", "exceedsOpen"],
   ["over_credit", "overCredit"],
   ["credit_empty", "creditEmpty"],
+  ["total_below_committed", "totalBelowCommitted"],
+  ["currency_locked", "currencyLocked"],
   ["void_document", "creditTargetVoid"],
   ["external_target", "issuedElsewhere"],
   ["external_document", "issuedElsewhere"],
@@ -279,5 +281,27 @@ describe("saleErrorKey line and schema issues", () => {
         issues: [{ path: "reason", message: "reference" }],
       }),
     ).toEqual({ key: "referenceGone" });
+  });
+});
+
+describe("refusals of an edit of a paid or credited document", () => {
+  const refusal = (reason: string, issues: object[] = []) =>
+    saleErrorKey({
+      code: "invalid_state",
+      issues: [{ path: "reason", message: reason }, ...issues] as never,
+    });
+
+  it("names what the total cannot go below", () => {
+    expect(
+      refusal("total_below_committed", [
+        { path: "minimum", message: "124.00" },
+      ]),
+    ).toEqual({ key: "totalBelowCommitted", amount: "124.00" });
+    expect(en.saleErrors.totalBelowCommitted).toContain("{amount}");
+  });
+
+  it("says the currency stays", () => {
+    expect(refusal("currency_locked")).toEqual({ key: "currencyLocked" });
+    expect(en.saleErrors.currencyLocked).toBeTruthy();
   });
 });
