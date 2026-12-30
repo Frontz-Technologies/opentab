@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { deleteBills, seedBills, type E2eBill } from "./bills";
 import { TEST_USER } from "./helpers";
 
 /**
@@ -78,6 +79,22 @@ export const SEEDED = {
   longRecord: `LONG-${tag}-`.padEnd(100, "x"),
 };
 
+/** Removes what an earlier seed or its specs booked in the period. */
+async function deleteBillsBetween(
+  sql: Sql,
+  orgId: string,
+  period: { from: string; to: string },
+): Promise<void> {
+  const rows = await sql`
+    SELECT id FROM document WHERE org_id = ${orgId}
+      AND kind IN ('bill', 'supplier_credit')
+      AND issue_date BETWEEN ${period.from} AND ${period.to}`;
+  await deleteBills(
+    sql,
+    rows.map((r: { id: string }) => r.id),
+  );
+}
+
 /**
  * Inserts the documents-page rows for a user's organisation (the shared e2e
  * user's by default). Call it after the user is registered. Reruns never collide: every number carries
@@ -102,33 +119,49 @@ export async function seedDocuments(email: string): Promise<void> {
     await sql`
       DELETE FROM inbound_document WHERE org_id = ${orgId}
         AND issue_date BETWEEN ${SEED_PERIOD.from} AND ${SEED_PERIOD.to}`;
-    await sql`
-      DELETE FROM expense WHERE org_id = ${orgId}
-        AND expense_date BETWEEN ${SEED_PERIOD.from} AND ${SEED_PERIOD.to}`;
+    await deleteBillsBetween(sql, orgId, SEED_PERIOD);
 
-    const expense = async (
-      n: string,
+    // Every bill of the page in one call: each call is a process of its own.
+    const bill = (
       supplierNumber: string,
-      total: string,
-      taxRate: string,
-      source = "manual",
-      vat = "0.00",
-    ): Promise<string> => {
-      const [row] = await sql`
-        INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
-          expense_date, total, subtotal, tax_amount, uses_inclusive_tax,
-          contact_name, source)
-        VALUES (${orgId}, ${`E2E-${tag}-${n}`}, ${supplierNumber}, '2031-05-10',
-          ${total}, ${total}::numeric - ${vat}::numeric, ${vat}, true,
-          ${`Supplier ${supplierNumber}`},
-          ${source})
-        RETURNING id`;
-      await sql`
-        INSERT INTO expense_item (expense_id, name, quantity, unit_price,
-          tax_rate, tax_amount, line_total)
-        VALUES (${row.id}, 'Item', '1', ${total}, ${taxRate}, ${vat}, ${total})`;
-      return row.id;
-    };
+      net: string,
+      over: Partial<E2eBill> = {},
+    ): E2eBill => ({
+      supplier: `Supplier ${supplierNumber}`,
+      number: supplierNumber,
+      date: "2031-05-10",
+      net,
+      ...over,
+    });
+    // A rate with no VAT stated: a line that is not a "missing VAT" case.
+    const taxed = { rate: "24.00" };
+    const [
+      linked,
+      mismatch,
+      vatMismatch,
+      duplicate,
+      cancelled,
+      ,
+      ,
+      rcExpense,
+      recon,
+      ded,
+      severalA,
+      severalB,
+    ] = seedBills({ orgId }, [
+      bill(SEEDED.linked, "124.00", { ...taxed, origin: "integration" }),
+      bill(SEEDED.mismatch, "100.00", taxed),
+      bill(SEEDED.vatMismatch, "124.00"),
+      bill(SEEDED.duplicate, "55.00", taxed),
+      bill(SEEDED.cancelled, "40.00", taxed),
+      bill(SEEDED.noVat, "50.00"),
+      bill(SEEDED.imported, "80.65", { vat: "19.35", origin: "import" }),
+      bill(SEEDED.reverseChargeMatched, "120.00"),
+      bill(SEEDED.reconciled, "100.00", { vat: "24.00" }),
+      bill(SEEDED.deductions, "130.00"),
+      bill(SEEDED.several, "100.00", taxed),
+      bill(SEEDED.several, "110.00", taxed),
+    ]);
 
     const source = async (
       number: string,
@@ -149,7 +182,7 @@ export async function seedDocuments(email: string): Promise<void> {
       const [row] = await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
           direction, external_ref, document_number, counterparty_name, amount, currency,
-          issue_date, status, matched_expense_id, booked_vat, review_reason,
+          issue_date, status, document_id, booked_vat, review_reason,
           raw_payload_json)
         VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
           ${fields.source ?? "mydata_received"}, ${fields.direction ?? "purchase"}, ${`SEED-${number}`}, ${number},
@@ -167,24 +200,16 @@ export async function seedDocuments(email: string): Promise<void> {
       docId: string,
       detail: object,
     ) => sql`
-      INSERT INTO document_flag (org_id, kind, expense_id, inbound_document_id,
+      INSERT INTO document_flag (org_id, kind, document_id, inbound_document_id,
         detail_json)
       VALUES (${orgId}, ${kind}, ${expenseId}, ${docId}, ${sql.json(detail)})`;
 
-    const linked = await expense(
-      "1",
-      SEEDED.linked,
-      "124.00",
-      "24.00",
-      "mydata",
-    );
     await source(SEEDED.linked, {
       amount: "124.00",
       status: 2,
       expenseId: linked,
     });
 
-    const mismatch = await expense("2", SEEDED.mismatch, "100.00", "24.00");
     // The record's own lines: "Use myDATA values" writes them to the expense.
     const mismatchDoc = await source(`${SEEDED.mismatch}-SRC`, {
       amount: "130.00",
@@ -225,12 +250,6 @@ export async function seedDocuments(email: string): Promise<void> {
       reason: "values_differ",
     });
 
-    const vatMismatch = await expense(
-      "8",
-      SEEDED.vatMismatch,
-      "124.00",
-      "0.00",
-    );
     const vatMismatchDoc = await source(`${SEEDED.vatMismatch}-SRC`, {
       amount: "124.00",
     });
@@ -242,7 +261,6 @@ export async function seedDocuments(email: string): Promise<void> {
       reason: "values_differ",
     });
 
-    const duplicate = await expense("3", SEEDED.duplicate, "55.00", "24.00");
     const duplicateDoc = await source(SEEDED.duplicateSource, {
       amount: "55.00",
     });
@@ -252,19 +270,10 @@ export async function seedDocuments(email: string): Promise<void> {
       reason: "number_missing",
     });
 
-    const cancelled = await expense("5", SEEDED.cancelled, "40.00", "24.00");
     const cancelledDoc = await source(SEEDED.cancelledSource, {
       amount: "40.00",
     });
     await flag("cancelled_in_source", cancelled, cancelledDoc, {});
-
-    await expense("4", SEEDED.noVat, "50.00", "0.00");
-
-    await sql`
-      INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
-        expense_date, total, subtotal, tax_amount, contact_name, source)
-      VALUES (${orgId}, ${`E2E-${tag}-6`}, ${SEEDED.imported}, '2031-05-10',
-        '100.00', '80.65', '19.35', ${`Supplier ${SEEDED.imported}`}, 'import')`;
 
     await source(SEEDED.receivedRecord, { amount: "77.00" });
     await source(SEEDED.purchaseRecord, {
@@ -306,12 +315,6 @@ export async function seedDocuments(email: string): Promise<void> {
       INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
       VALUES (${orgId}, 'source_review', ${rcDoc},
         ${sql.json({ documentAmount: "124.00", canonicalAmount: null })})`;
-    const rcExpense = await expense(
-      "7",
-      SEEDED.reverseChargeMatched,
-      "120.00",
-      "0.00",
-    );
     // A real base_differs record: the cost line (base 100) and the line of the
     // buyer's own VAT calculation (base 80) do not carry the same base.
     const rcMatchedDoc = await source(`${SEEDED.reverseChargeMatched}-SRC`, {
@@ -382,14 +385,6 @@ export async function seedDocuments(email: string): Promise<void> {
       invoiceType: type,
       currency: "EUR",
     });
-    const recon = await expense(
-      "10",
-      SEEDED.reconciled,
-      "124.00",
-      "24.00",
-      "manual",
-      "24.00",
-    );
     const reconDoc = await source(`${SEEDED.reconciled}-SRC`, {
       amount: "100.00",
       bookedVat: "0.00",
@@ -423,7 +418,6 @@ export async function seedDocuments(email: string): Promise<void> {
       canonicalAmount: "124.00",
       reason: "values_differ",
     });
-    const ded = await expense("11", SEEDED.deductions, "130.00", "0.00");
     const dedDoc = await source(`${SEEDED.deductions}-SRC`, {
       amount: "119.00",
       payload: {
@@ -447,8 +441,6 @@ export async function seedDocuments(email: string): Promise<void> {
       canonicalAmount: "130.00",
       reason: "values_differ",
     });
-    const severalA = await expense("12", SEEDED.several, "100.00", "24.00");
-    const severalB = await expense("13", SEEDED.several, "110.00", "24.00");
     const severalDoc = await source(`${SEEDED.several}-SRC`, {
       amount: "105.00",
     });
@@ -531,9 +523,7 @@ export async function seedUnreadMail(email: string): Promise<void> {
     await sql`
       DELETE FROM inbound_document WHERE org_id = ${orgId}
         AND external_ref LIKE ${`SEED-MAIL-${tag}-%`}`;
-    await sql`
-      DELETE FROM expense WHERE org_id = ${orgId}
-        AND expense_date BETWEEN ${UNREAD_PERIOD.from} AND ${UNREAD_PERIOD.to}`;
+    await deleteBillsBetween(sql, orgId, UNREAD_PERIOD);
 
     for (const [key, state] of [
       ["failed", "failed"],
@@ -694,20 +684,20 @@ export async function seedOtherOrg(): Promise<string> {
   return org.id;
 }
 
-/** A myDATA expense of this month with no attachment. Returns its id and supplier name. */
+/** A myDATA bill of this month with no attachment. Returns its id and supplier name. */
 export async function seedMydataExpenseWithoutPdf(
   orgId: string,
 ): Promise<{ id: string; supplier: string }> {
-  const sql = getSql();
   const supplier = `E2E Supplier ${randomUUID().slice(0, 8)}`;
-  const [row] = await sql`
-    INSERT INTO expense
-      (org_id, expense_number, expense_date, contact_name, source)
-    VALUES
-      (${orgId}, ${`E2E-${randomUUID().slice(0, 8)}`}, ${`${currentPeriod()}-01`},
-       ${supplier}, 'mydata')
-    RETURNING id`;
-  return { id: row.id, supplier };
+  const [id] = seedBills({ orgId }, [
+    {
+      supplier,
+      date: `${currentPeriod()}-01`,
+      net: "10.00",
+      origin: "integration",
+    },
+  ]);
+  return { id, supplier };
 }
 
 /** Removes rows made by the helpers above. Deleting an organisation removes its rows. */
@@ -724,9 +714,7 @@ export async function removeSeeded(ids: {
       await rm(path.join(uploadsDir(), rows[0].file_path), { force: true });
     }
   }
-  for (const id of ids.expenses ?? []) {
-    await sql`DELETE FROM expense WHERE id = ${id}`;
-  }
+  await deleteBills(sql, ids.expenses ?? []);
   for (const id of ids.orgs ?? []) {
     await sql`DELETE FROM organisation WHERE id = ${id}`;
   }

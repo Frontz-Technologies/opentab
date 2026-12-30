@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import { seedBills } from "./bills";
 
 // `postgres` belongs to packages/db, not the root; same loading as global-setup.
 function loadPostgres() {
@@ -17,10 +18,10 @@ function databaseUrl(): string {
 }
 
 /**
- * Inserts an expense for the test user's organisation and a linked myDATA
+ * Books a bill for the test user's organisation and a linked myDATA
  * document in the given PDF state, so the status row can be shown without any
  * download. The document has no provider link, so nothing can reach a network.
- * Returns the expense id.
+ * Returns the bill id.
  */
 export async function seedExpenseWithPdfState(
   email: string,
@@ -36,18 +37,23 @@ export async function seedExpenseWithPdfState(
       where u.email = ${email}`;
     if (!membership) throw new Error("[e2e] test user has no organisation");
     const orgId = membership.org_id as string;
-    const [expense] = await sql`
-      insert into expense (org_id, expense_number, expense_date, contact_name)
-      values (${orgId}, ${`PDF-${tag}`}, '2026-01-15', ${`PDF status ${tag}`})
-      returning id`;
+    const [billId] = seedBills({ orgId }, [
+      {
+        supplier: `PDF status ${tag}`,
+        number: `PDF-${tag}`,
+        date: "2026-01-15",
+        net: "10.00",
+        origin: "integration",
+      },
+    ]);
     await sql`
       insert into inbound_document
         (org_id, country_code, kind, direction, external_ref, status,
-         matched_expense_id, raw_payload_json, pdf_state, pdf_attempts)
+         document_id, raw_payload_json, pdf_state, pdf_attempts)
       values
-        (${orgId}, 'GR', 'invoice', 'purchase', ${`e2e-pdf-${tag}`}, 2, ${expense.id},
+        (${orgId}, 'GR', 'invoice', 'purchase', ${`e2e-pdf-${tag}`}, 2, ${billId},
          '{}'::jsonb, ${pdfState}, ${pdfState === "failed" ? 5 : 0})`;
-    return expense.id as string;
+    return billId;
   } finally {
     await sql.end();
   }
