@@ -216,6 +216,9 @@ export function cardLines(
       : [];
   }
   if (!flag) return [];
+  if (groupKey === "payment_doubted") {
+    return [t("todo.paymentQuote", { quote: row.flagDetail?.quote ?? "-" })];
+  }
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason

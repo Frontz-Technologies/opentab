@@ -25,6 +25,8 @@ export const DOCUMENT_FLAG_KIND = {
   SOURCE_REVIEW: "source_review",
   // A new draft looks like an expense the user already has (expenseId = the draft, relatedExpenseId = the older one).
   SUGGESTED_MATCH: "suggested_match",
+  // A bill paid by a file's proof got a later copy that speaks against it (documentId = the bill).
+  PAYMENT_DOUBTED: "payment_doubted",
 } as const;
 
 export const DOCUMENT_FLAG_STATUS = {

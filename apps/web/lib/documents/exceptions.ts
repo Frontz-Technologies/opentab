@@ -20,6 +20,7 @@ import {
   type DocumentIssues,
   type IssueRow,
 } from "./document-issues";
+import { doubtStillStands } from "./payment-doubt";
 
 export type ExceptionPeriod = { from?: string; to?: string };
 
@@ -64,6 +65,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     differences,
     candidates,
     candidateCount,
+    quote,
   } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
   const bookedVat = amount(documentVat);
@@ -77,6 +79,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
       taxAmount !== null && !bookedVatAgrees({ bookedVat }, { taxAmount }),
     ...(reason === "cancelled" && { cancelled: true }),
     ...(typeof reason === "string" && { reason }),
+    ...(typeof quote === "string" && { quote }),
     ...(Array.isArray(differences) && {
       differences: differences as Difference[],
     }),
@@ -170,6 +173,7 @@ async function sourceExceptions(
         eq(documentFlags.orgId, orgId),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
         ne(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+        doubtStillStands(db, orgId),
       ),
     )
     .orderBy(...newestFirst(documentFlags.createdAt, documentFlags.id));

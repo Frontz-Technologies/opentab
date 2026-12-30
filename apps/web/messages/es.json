@@ -1555,7 +1555,8 @@
         "other_flag": "Requiere revisión",
         "number_conflict": "Número usado dos veces",
         "cancelled_in_source": "Cancelado en el origen",
-        "suggested_match": "Posiblemente el mismo documento"
+        "suggested_match": "Posiblemente el mismo documento",
+        "payment_doubted": "Pagado, pero una copia posterior no coincide"
       },
       "hint": {
         "expense_missing_receipt": "Adjunta el recibo a este gasto.",
@@ -1570,8 +1571,10 @@
         "other_flag": "Abre el documento para revisarlo.",
         "number_conflict": "Dos documentos llevan el mismo número.",
         "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí.",
-        "suggested_match": "Un gasto nuevo se parece a uno que ya tienes. Quédate con ambos o indica que son el mismo documento."
+        "suggested_match": "Un gasto nuevo se parece a uno que ya tienes. Quédate con ambos o indica que son el mismo documento.",
+        "payment_doubted": "Un archivo marcó este gasto como pagado. Una copia posterior pide el pago o indica otra forma de pago. Revísalo: deshaz allí el pago, o márcalo como hecho para mantenerlo."
       },
+      "paymentQuote": "El archivo decía: «{quote}»",
       "sourceAmount": "Origen: {amount}",
       "vatLine": "IVA: el tuyo {yours}, origen {source}",
       "noExpenseVat": "No se creó ningún gasto: la fuente indica IVA {source}.",

@@ -2,6 +2,7 @@ import {
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   inboundDocuments,
   type InboundDocument,
@@ -22,6 +23,7 @@ import {
 } from "./draft-expense";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
+import { savedPaidProof } from "./incomplete";
 import {
   ignoreStillUnmatched,
   hasIgnoredSibling,
@@ -284,9 +286,15 @@ export async function prepareBillOfRow(
 ): Promise<{ bill: BillPlan }> {
   const record = { ...row, issueDate: row.issueDate ?? today() };
   const base = await baseCurrency(db, row.orgId);
-  return {
-    bill: await prepareBillFromRecord(db, row.orgId, record, base),
-  };
+  const plan = await prepareBillFromRecord(db, row.orgId, record, base);
+  return { bill: { ...plan, paid: fileProofOf(row) } };
+}
+
+/** What pays a mailed file's new bill by itself: the proof approved when it was read. */
+function fileProofOf(row: InboundDocument): BillPlan["paid"] {
+  if (row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) return null;
+  const proof = savedPaidProof(row.rawPayloadJson);
+  return proof ? { origin: "file", proof } : null;
 }
 
 /** A card for a write the books refused: against the expense it names, or on the row alone. */

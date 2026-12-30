@@ -23,6 +23,7 @@ import {
   type NotDraftableReason,
 } from "@/lib/documents";
 import { matchSupplier } from "@/lib/expenses";
+import { recordPaidOnSpot } from "./document-policy";
 import { receivedExpenseExtras } from "./external-totals";
 import { fromCents, toCents } from "./money-cents";
 import { receivedDocumentInput } from "./received-document-input";
@@ -228,6 +229,11 @@ export async function prepareReceived(
         content: input.content,
         internalNotes: input.internalNotes,
       },
+      // Not while the amount is in doubt: the card asks a person about it.
+      paid:
+        !input.mismatch && recordPaidOnSpot(invoice)
+          ? { origin: "record" }
+          : null,
     },
     trusted: true,
     afterInsert: input.mismatch

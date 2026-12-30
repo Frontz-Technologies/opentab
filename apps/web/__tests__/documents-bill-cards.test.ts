@@ -248,7 +248,7 @@ describe("N-4: a fill never pays a bill", () => {
         {
           idempotencyKey: `k-${id}`,
           resolve: { kind: "link", target: { type: "expense", id } },
-          fill: { categoryId: cat.id, paymentDate: "2026-03-12" },
+          fill: { categoryId: cat.id },
         },
       ),
     );

@@ -28,6 +28,12 @@ export function savedPaidProof(payload: unknown): string | null {
   return textOf(read?.paidProof);
 }
 
+/** Whether a file that shows no proof of payment asks for money, in `raw_payload_json.read.paymentDemand`. */
+export function savedPaymentDemand(payload: unknown): boolean {
+  const read = (payload as { read?: { paymentDemand?: unknown } } | null)?.read;
+  return read?.paymentDemand === true;
+}
+
 /** The words a half-read file showed, in `raw_payload_json.read.quote`: shown to the person, never a payment. */
 export function savedPaymentQuote(payload: unknown): string | null {
   const read = (payload as { read?: { quote?: unknown } } | null)?.read;

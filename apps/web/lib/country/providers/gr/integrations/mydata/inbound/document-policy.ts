@@ -229,3 +229,16 @@ export function paidByCashOrCard(paymentTypes: readonly string[]): boolean {
     paymentTypes.every((t) => PAID_ON_SPOT_PAYMENT_TYPES.has(t))
   );
 }
+
+/**
+ * Whether a stored record says its money changed hands on the spot, by the
+ * ways of paying it names. Null when it names none, which says nothing.
+ */
+export function recordPaidOnSpot(payload: unknown): boolean | null {
+  const methods = (payload as { paymentMethods?: unknown } | null)
+    ?.paymentMethods;
+  if (!Array.isArray(methods) || methods.length === 0) return null;
+  return paidByCashOrCard(
+    methods.map((m) => String((m as { type?: unknown } | null)?.type)),
+  );
+}

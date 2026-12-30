@@ -34,6 +34,8 @@ export async function completeSourceRecord(
   read: ReadRecord,
   /** `paidProofOf` the reading; a later retry books it from the row. */
   paidProof: string | null = null,
+  /** The file asks for money and shows no proof: a copy of a paid bill that does is asked about. */
+  demands = false,
 ): Promise<CompleteOutcome> {
   return withOrgLock(orgId, async () => {
     const [row] = await db
@@ -75,7 +77,9 @@ export async function completeSourceRecord(
         // In one write with the amount: a crash between two would lose it.
         rawPayloadJson: paidProof
           ? sql`jsonb_set(${done}, '{read,paidProof}', to_jsonb(${paidProof}::text))`
-          : done,
+          : demands
+            ? sql`jsonb_set(${done}, '{read,paymentDemand}', 'true')`
+            : done,
         updatedAt: new Date(),
       })
       .where(

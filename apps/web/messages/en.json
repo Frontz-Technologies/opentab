@@ -1555,7 +1555,8 @@
         "other_flag": "Needs review",
         "number_conflict": "Number used twice",
         "cancelled_in_source": "Cancelled at the source",
-        "suggested_match": "Possibly the same document"
+        "suggested_match": "Possibly the same document",
+        "payment_doubted": "Paid, but a later copy disagrees"
       },
       "hint": {
         "expense_missing_receipt": "Attach the receipt to this expense.",
@@ -1570,8 +1571,10 @@
         "other_flag": "Open the document to review it.",
         "number_conflict": "Two documents carry the same number.",
         "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there.",
-        "suggested_match": "A new expense looks like one you already have. Keep both, or say they are the same document."
+        "suggested_match": "A new expense looks like one you already have. Keep both, or say they are the same document.",
+        "payment_doubted": "A file paid this bill. A later copy asks for payment, or names another way of paying. Check the bill: undo the payment there, or mark this done to keep it."
       },
+      "paymentQuote": "The file said: \"{quote}\"",
       "sourceAmount": "Source: {amount}",
       "vatLine": "VAT: yours {yours}, source {source}",
       "noExpenseVat": "No expense was made. The source states VAT {source}.",

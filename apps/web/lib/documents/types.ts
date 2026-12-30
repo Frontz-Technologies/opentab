@@ -209,6 +209,8 @@ export type FlagDetail = {
   cancelled?: boolean;
   differences?: Difference[];
   reason?: string;
+  /** `payment_doubted`: the words of the file that paid the bill. */
+  quote?: string;
   /** `several`: how many documents fit; `candidates` keeps only the first. */
   candidateCount?: number;
   candidates?: {

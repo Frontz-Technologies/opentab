@@ -194,11 +194,14 @@ async function readAndSettle(
   }
   let outcome;
   try {
+    const currency = await fileCurrencyOf(orgId);
+    const proof = paidProofOf(data, verdict, new Date(), currency);
     outcome = await completeSourceRecord(
       orgId,
       id,
       verdict.record,
-      paidProofOf(data, verdict, new Date(), await fileCurrencyOf(orgId)),
+      proof,
+      !proof && !!data.paymentDemand?.trim(),
     );
   } catch (err) {
     // A reading the schema rejects never gets better: it becomes a to-do.
