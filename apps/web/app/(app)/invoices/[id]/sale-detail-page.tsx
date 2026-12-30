@@ -6,18 +6,21 @@ import { isDirectSubmissionEnabled } from "@/lib/config";
 import { COUNTRY_INTEGRATION_SUBMISSION_STATUS } from "@opentab/db/schema";
 import type { SessionContext } from "@/lib/session";
 import { loadSale } from "../sale-load";
+import type { SaleKind } from "../sale-screen";
 import { MydataQr } from "./mydata-qr";
 import { SaleDetailView } from "./sale-detail-view";
 
-/** The invoice page read from `document`; 404 for an id the capability does not give back. */
+/** The invoice or credit note page read from `document`; 404 for an id the capability does not give back. */
 export async function SaleDetailPage({
   id,
   session,
+  kind = "invoice",
 }: {
   id: string;
   session: SessionContext;
+  kind?: SaleKind;
 }) {
-  const sale = await loadSale(id);
+  const sale = await loadSale(id, kind);
   if (!sale) notFound();
   const hasMydata = getCountryProvider(
     session.org.countryCode,
