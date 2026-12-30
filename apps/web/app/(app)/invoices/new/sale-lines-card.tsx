@@ -43,7 +43,8 @@ interface SaleLinesCardProps {
   products: Product[];
   defaultTaxRate: string;
   inclusive: boolean;
-  onInclusive: (v: boolean) => void;
+  /** When absent the toggle is disabled and shows the invoice's price basis (a credit note uses this). */
+  onInclusive?: (v: boolean) => void;
   currencyCode: string;
   totals: ReturnType<typeof saleFormFigures>["totals"];
   lineErrors: LineFormErrors | null;
@@ -87,7 +88,8 @@ export function SaleLinesCard({
           <Checkbox
             id="usesInclusiveTax"
             checked={inclusive}
-            onCheckedChange={(v) => onInclusive(v === true)}
+            disabled={!onInclusive}
+            onCheckedChange={(v) => onInclusive?.(v === true)}
           />
           {t("inclusiveTax")}
         </label>
