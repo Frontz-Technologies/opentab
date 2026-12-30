@@ -13,6 +13,7 @@ import en from "../messages/en.json";
 
 const h = vi.hoisted(() => ({
   push: vi.fn(),
+  refresh: vi.fn(),
   send: vi.fn(),
   accept: vi.fn(),
   reject: vi.fn(),
@@ -21,7 +22,7 @@ const h = vi.hoisted(() => ({
   restore: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: h.push, refresh: vi.fn() }),
+  useRouter: () => ({ push: h.push, refresh: h.refresh }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
@@ -161,6 +162,31 @@ describe("the buttons of a quote", () => {
     await vi.waitFor(() =>
       expect(h.push).toHaveBeenCalledWith(`/invoices/${INV}`),
     );
+  });
+
+  it("reloads the page when another tab already restored the invoice", async () => {
+    h.restore.mockResolvedValue({ ok: false, key: "generic" });
+    bar(
+      quote({
+        status: "converted",
+        allowedActions: [],
+        links: [
+          {
+            type: "converted_from",
+            direction: "to",
+            documentId: INV,
+            deletedAt: "2026-12-30T10:00:00.000Z",
+          },
+        ],
+      }),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: en.quotes.restoreInvoice }),
+      );
+    });
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+    expect(h.push).not.toHaveBeenCalled();
   });
 
   it("offers a reader neither the link nor the restore of a deleted invoice", () => {
