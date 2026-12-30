@@ -2214,6 +2214,7 @@
     "errorContactTaxIdsInFile": "\"{name}\" has more than one tax ID in this file, so its rows were not imported. Create a contact for each customer with its tax ID, then import again.",
     "errorContactTaxIdUnreadable": "\"{name}\": the tax ID cannot be read",
     "errorBlankCell": "Row {row}, {field}: a value is required",
+    "errorDocumentFailed": "this document could not be saved because of an error in OpenTab; the other documents are not affected",
     "errorDueBeforeIssue": "Row {row}, dueDate: the due date is before the issue date",
     "errorQuantityNotPositive": "Row {row}, quantity: every line needs a quantity above 0",
     "errorTextInvalid": "{number}: {field} holds a character that cannot be saved",

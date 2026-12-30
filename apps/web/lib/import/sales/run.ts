@@ -12,7 +12,12 @@ import {
 import { groupSaleRows, type SaleGroup } from "./group";
 import { saleImportKey, type SaleKind } from "./input";
 import { saleRefusal } from "./refusal";
-import { writeSale, type SaleWritten } from "./write";
+import {
+  loadNumberIndex,
+  writeSale,
+  type NumberIndex,
+  type SaleWritten,
+} from "./write";
 
 const log = createLogger("import:sales");
 
@@ -35,15 +40,22 @@ interface ErrorRow {
   raw: Record<string, string>;
 }
 
+/** The database code of an error, the way runner.ts's describeDbError reads it: drizzle can wrap the pg error in cause. */
+function dbErrorCode(e: unknown): string | undefined {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code !== undefined ? err.code : err?.cause?.code;
+}
+
 /** Writes one group in its own transaction, retrying once on a duplicate. */
 async function writeOne(
   db: Db,
   input: SalesImport,
   index: ContactIndex,
+  numbers: NumberIndex,
   group: SaleGroup,
   key: string,
   errors: ErrorRow[],
-): Promise<"created" | "exists" | "stop"> {
+): Promise<"created" | "exists" | "refused" | "stop"> {
   const write = (tx: Db) =>
     writeSale(tx, {
       orgId: input.orgId,
@@ -54,20 +66,9 @@ async function writeOne(
       pricesIncludeTax: input.pricesIncludeTax,
       createContacts: input.createContacts,
       index,
+      numbers,
     });
-  const fail = (e: unknown): "stop" | "refused" => {
-    const refusal = saleRefusal(e);
-    if (refusal === null) {
-      const err = e as Error & { code?: string; cause?: { code?: string } };
-      log.error("import sales stopped", {
-        orgId: input.orgId,
-        kind: input.kind,
-        name: err.name,
-        code: err.code ?? err.cause?.code,
-      });
-      return "stop";
-    }
-    const message = input.t(refusal.key, refusal.values);
+  const refuseGroup = (message: string): "refused" => {
     for (const rowNumber of group.rowNumbers)
       errors.push({
         rowNumber,
@@ -76,12 +77,47 @@ async function writeOne(
       });
     return "refused";
   };
+  // An error without a database code is a fault of our code on this one
+  // document; other codes hit every document, so the run stops.
+  const fail = (e: unknown): "refused" | "stop" => {
+    const refusal = saleRefusal(e, group);
+    if (refusal !== null)
+      return refuseGroup(input.t(refusal.key, refusal.values));
+    const code = dbErrorCode(e);
+    if (code === undefined || code.startsWith("54")) {
+      log.error("import sales document failed", {
+        orgId: input.orgId,
+        kind: input.kind,
+        name: (e as Error).name,
+        code,
+      });
+      return refuseGroup(input.t("errorDocumentFailed", {}));
+    }
+    log.error("import sales stopped", {
+      orgId: input.orgId,
+      kind: input.kind,
+      name: (e as Error).name,
+      code,
+    });
+    return "stop";
+  };
   let written: SaleWritten;
   try {
     written = await db.transaction(write);
   } catch (e) {
-    if (!(e instanceof DocumentConflictError) || e.code !== "duplicate")
-      return fail(e);
+    const duplicate =
+      e instanceof DocumentConflictError && e.code === "duplicate";
+    const code = dbErrorCode(e);
+    if (!duplicate && code !== "40001" && code !== "40P01") return fail(e);
+    if (duplicate) {
+      numbers.clear();
+      for (const [n, saved] of await loadNumberIndex(
+        db,
+        input.orgId,
+        input.kind,
+      ))
+        numbers.set(n, saved);
+    }
     try {
       written = await db.transaction(write);
     } catch (retry) {
@@ -89,6 +125,9 @@ async function writeOne(
     }
   }
   if (written.added) indexContact(index, written.added);
+  const saved = written.saved;
+  if (saved && saved.number !== null)
+    numbers.set(saved.number.toLowerCase(), saved);
   return written.outcome;
 }
 
@@ -96,7 +135,9 @@ async function writeOne(
 export async function importSales(
   db: Db,
   input: SalesImport,
-): Promise<ImportRunResult & { stopped: boolean }> {
+): Promise<
+  ImportRunResult & { stoppedAtRow: number | null; existingDraftRows: number[] }
+> {
   const { orgId, kind } = input;
   const errors: ErrorRow[] = [];
   const kept: { rowNumber: number; data: Record<string, unknown> }[] = [];
@@ -107,6 +148,7 @@ export async function importSales(
     } else kept.push(row);
   }
   const index = await loadContactIndex(db, orgId);
+  const numbers = await loadNumberIndex(db, orgId, kind);
   const clients = kept.map((row) => ({
     name: String(row.data.contactName),
     taxId: row.data.contactVatNumber as string | undefined,
@@ -118,24 +160,44 @@ export async function importSales(
   );
   const nthOf = new Map<string, number>();
   let created = 0,
-    skippedDup = 0,
-    stopped = false;
+    skippedDup = 0;
+  let stoppedAtRow: number | null = null;
+  const existingDraftRows: number[] = [];
   for (const group of groups) {
     const base = saleImportKey(orgId, kind, group, 0);
     const nth = nthOf.get(base) ?? 0;
     nthOf.set(base, nth + 1);
     const key = saleImportKey(orgId, kind, group, nth);
-    const outcome = await writeOne(db, input, index, group, key, errors);
+    const outcome = await writeOne(
+      db,
+      input,
+      index,
+      numbers,
+      group,
+      key,
+      errors,
+    );
     if (outcome === "stop") {
-      stopped = true;
+      stoppedAtRow = group.rowNumbers[0];
       break;
     }
     if (outcome === "created") created += 1;
-    else skippedDup += 1;
+    else if (outcome === "exists") {
+      skippedDup += 1;
+      if (group.number === null) existingDraftRows.push(...group.rowNumbers);
+    }
   }
   errors.sort((a, b) => a.rowNumber - b.rowNumber);
+  existingDraftRows.sort((a, b) => a - b);
   const failed = errors.length;
-  const summary = { orgId, kind, created, skippedDup, failed, stopped };
+  const summary = {
+    orgId,
+    kind,
+    created,
+    skippedDup,
+    failed,
+    stopped: stoppedAtRow !== null,
+  };
   log.info("import sales finished", summary);
   return {
     created,
@@ -143,6 +205,7 @@ export async function importSales(
     skippedByUser: 0,
     failed,
     errorCsv: failed > 0 ? buildErrorCsv(errors) : null,
-    stopped,
+    stoppedAtRow,
+    existingDraftRows,
   };
 }

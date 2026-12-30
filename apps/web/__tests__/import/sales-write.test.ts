@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
@@ -13,7 +13,7 @@ import { applyTransition, createDocumentOnce } from "@/lib/books";
 import { groupSaleRows } from "@/lib/import/sales/group";
 import { saleImportKey } from "@/lib/import/sales/input";
 import { loadContactIndex } from "@/lib/import/sales/contacts";
-import { writeSale } from "@/lib/import/sales/write";
+import { loadNumberIndex, writeSale } from "@/lib/import/sales/write";
 
 let teardown: () => Promise<void>;
 let db: Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -25,6 +25,7 @@ let orgB12: string;
 type Row = {
   invoiceNumber: string;
   issueDate: string;
+  dueDate?: string;
   contactName: string;
   currencyCode: string;
   total: string;
@@ -64,6 +65,7 @@ async function run(rows: Row[], options: RunOptions = {}) {
   );
   const key = saleImportKey(org, kind, group, 0);
   const index = await loadContactIndex(db, org);
+  const numbers = await loadNumberIndex(db, org, kind);
   return db.transaction((tx) =>
     writeSale(tx, {
       orgId: org,
@@ -74,6 +76,7 @@ async function run(rows: Row[], options: RunOptions = {}) {
       pricesIncludeTax: options.pricesIncludeTax ?? false,
       createContacts: options.createContacts ?? true,
       index,
+      numbers,
     }),
   );
 }
@@ -646,5 +649,172 @@ describe("writeSale saves an imported sale document", () => {
     expect(
       await db.select().from(documents).where(eq(documents.orgId, orgB12)),
     ).toHaveLength(1);
+  });
+
+  it("answers exists for a stored number with another case spelling", async () => {
+    const first = await run([
+      row({
+        invoiceNumber: "T13-1",
+        contactName: "Write Thirteen Ltd",
+        total: "10.00",
+        itemName: "A",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "0",
+      }),
+    ]);
+    expect(first.outcome).toBe("created");
+    const spelled = await run([
+      row({
+        invoiceNumber: "t13-1",
+        contactName: "Write Thirteen Ltd",
+        total: "10.00",
+        itemName: "A",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "0",
+      }),
+    ]);
+    expect(spelled).toMatchObject({ outcome: "exists", id: first.id });
+    expect(
+      await db
+        .select({ id: documents.id })
+        .from(documents)
+        .where(
+          and(
+            eq(documents.orgId, orgId),
+            inArray(documents.number, ["T13-1", "t13-1"]),
+          ),
+        ),
+    ).toHaveLength(1);
+  });
+
+  it("refuses the same number with another total via the index", async () => {
+    await run([
+      row({
+        invoiceNumber: "T14-1",
+        contactName: "Write Fourteen Ltd",
+        total: "10.00",
+        itemName: "A",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "0",
+      }),
+    ]);
+    await expect(
+      run([
+        row({
+          invoiceNumber: "T14-1",
+          contactName: "Write Fourteen Ltd",
+          total: "20.00",
+          itemName: "A",
+          quantity: "1",
+          unitPrice: "20.00",
+          taxRate: "0",
+        }),
+      ]),
+    ).rejects.toMatchObject({
+      key: "errorNumberTaken",
+      values: { number: "T14-1", date: "2026-03-01", total: "10.00" },
+    });
+  });
+
+  it("refuses a client name of only blanks and saves no contact", async () => {
+    const name = "   ";
+    await expect(
+      run([
+        row({
+          invoiceNumber: "T15-1",
+          contactName: name,
+          total: "10.00",
+          itemName: "A",
+          quantity: "1",
+          unitPrice: "10.00",
+          taxRate: "0",
+        }),
+      ]),
+    ).rejects.toMatchObject({
+      key: "errorBlankCell",
+      values: { row: "1", field: "contactName" },
+    });
+    expect(await docByNumber(orgId, "T15-1")).toBeUndefined();
+    expect(await namesOf(orgId)).not.toContain(name);
+  });
+
+  it("refuses a quantity of zero before the total check", async () => {
+    await expect(
+      run([
+        row({
+          invoiceNumber: "T16-1",
+          contactName: "Write Sixteen Ltd",
+          total: "10.00",
+          itemName: "A",
+          quantity: "0",
+          unitPrice: "10.00",
+          taxRate: "0",
+        }),
+      ]),
+    ).rejects.toMatchObject({
+      key: "errorQuantityNotPositive",
+      values: { row: "1" },
+    });
+    expect(await docByNumber(orgId, "T16-1")).toBeUndefined();
+  });
+
+  it("refuses a due date before the issue date and names the row", async () => {
+    await expect(
+      run([
+        row({
+          invoiceNumber: "T17-1",
+          contactName: "Write Seventeen Ltd",
+          total: "10.00",
+          itemName: "A",
+          quantity: "1",
+          unitPrice: "5.00",
+          taxRate: "0",
+        }),
+        row({
+          invoiceNumber: "T17-1",
+          contactName: "Write Seventeen Ltd",
+          dueDate: "2026-02-01",
+          total: "10.00",
+          itemName: "B",
+          quantity: "1",
+          unitPrice: "5.00",
+          taxRate: "0",
+        }),
+      ]),
+    ).rejects.toMatchObject({
+      key: "errorDueBeforeIssue",
+      values: { row: "2" },
+    });
+    expect(await docByNumber(orgId, "T17-1")).toBeUndefined();
+  });
+
+  it("loadNumberIndex holds nothing of another organisation or kind", async () => {
+    await run([
+      row({
+        invoiceNumber: "T18-1",
+        contactName: "Write Eighteen Ltd",
+        total: "10.00",
+        itemName: "A",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "0",
+      }),
+    ]);
+    const invoices = await loadNumberIndex(db, orgId, "invoice");
+    expect(invoices.get("t18-1")).toMatchObject({
+      number: "T18-1",
+      issueDate: "2026-03-01",
+      currencyCode: "EUR",
+      payableTotal: "10.00",
+    });
+    expect(invoices.get("t12-1")).toBeUndefined();
+    const notes = await loadNumberIndex(db, orgId, "credit_note");
+    expect(notes.get("t18-1")).toBeUndefined();
+    const elsewhere = await loadNumberIndex(db, orgB12, "invoice");
+    expect(elsewhere.get("t18-1")).toBeUndefined();
+    expect(elsewhere.get("t12-1")).toBeDefined();
   });
 });

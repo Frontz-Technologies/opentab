@@ -2214,6 +2214,7 @@
     "errorContactTaxIdsInFile": "\"{name}\" tiene más de un NIF en este archivo, por lo que sus filas no se importaron. Crea un contacto por cada cliente con su NIF e importa de nuevo.",
     "errorContactTaxIdUnreadable": "\"{name}\": no se puede leer el número de identificación fiscal",
     "errorBlankCell": "Fila {row}, {field}: falta un valor",
+    "errorDocumentFailed": "este documento no se pudo guardar por un error de OpenTab; los demás documentos no se ven afectados",
     "errorDueBeforeIssue": "Fila {row}, dueDate: la fecha de vencimiento es anterior a la fecha de emisión",
     "errorQuantityNotPositive": "Fila {row}, quantity: cada línea necesita una cantidad mayor que 0",
     "errorTextInvalid": "{number}: {field} contiene un carácter que no se puede guardar",
