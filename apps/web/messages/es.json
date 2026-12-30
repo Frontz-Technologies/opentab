@@ -2203,6 +2203,7 @@
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
+    "errorPeriodClosed": "{date} está en un periodo cerrado",
     "errorDocumentTooLong": "{number}: no se importó porque tiene más de {max} filas",
     "errorContactNotCreated": "no se pudo crear este contacto, así que la fila no se importó",
     "downloadErrorCsv": "Descargar CSV de errores",

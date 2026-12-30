@@ -2203,6 +2203,7 @@
     "errorMixedCurrencies": "{number}: not imported because rows {rows} use different currencies",
     "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
     "errorRowRefused": "this row was refused by the database and was not imported",
+    "errorPeriodClosed": "{date} is in a closed period",
     "errorDocumentTooLong": "{number}: not imported because it has more than {max} rows",
     "errorContactNotCreated": "this contact could not be created, so the row was not imported",
     "downloadErrorCsv": "Download error CSV",
