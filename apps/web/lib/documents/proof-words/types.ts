@@ -7,6 +7,12 @@
 export type ProofWords = {
   /** Say by themselves that the money was handed over. */
   paid: string[];
+  /** "Date paid": says so, with its date. */
+  datePaid: string[];
+  /** A card terminal's line: a generic card way, and the mark of a terminal. */
+  cardPayment: string[];
+  /** A phone wallet, which may stand beside a card or its scheme. */
+  wallet: string[];
   /** A way of paying: proof only with its amount. */
   method: string[];
   /** The cash or sum handed over, which may repeat the way of paying. */
@@ -36,6 +42,12 @@ export type ProofWords = {
   response: string[];
   /** What stands before the last four digits of a card. */
   ending: string[];
+  /** Only a card terminal prints these: with an approval, a card slip. */
+  terminal: string[];
+  /** Names a bill, which is no card slip. */
+  invoice: string[];
+  /** A heading that stands only before a way of paying. */
+  heading: string[];
   /** Courtesy and till words that say nothing about the money. */
   neutral: string[];
   /** Stands only before a date. */

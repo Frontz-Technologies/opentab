@@ -1,6 +1,7 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
 import type { Classification } from "./classify-extraction";
-import { NUMERIC_DATE, quoteShowsPayment, TIME } from "./quote-rules";
+import { quoteShowsPayment } from "./quote-rules";
+import { NUMERIC_DATE, TIME } from "./quote-tokens";
 
 /** The proof column holds this much. */
 const MOST_CHARS = 200;
@@ -42,13 +43,15 @@ function cleanQuote(quote: string): string {
  * null. Two things must agree: the reader answers that the document says paid
  * in full, and its copied words pass the grammar (`quoteShowsPayment`). A
  * demand left out is not one that says there is none. `total` is the file's
- * total when it could be read. This alone never pays anything: see
+ * total when it could be read; `orgCurrency` stands in for one not read.
+ * This alone never pays anything: see
  * `paidProofOf`.
  */
 export function proofQuoteOf(
   data: ExtractedExpenseData,
   total: string | null,
   now: Date = new Date(),
+  orgCurrency: string | null = null,
 ): string | null {
   if (data.paymentStatus !== "paid_in_full") return null;
   if (data.documentType === "other" || data.documentType === "credit_note") {
@@ -62,7 +65,7 @@ export function proofQuoteOf(
   const currency = data.currency?.trim().toUpperCase();
   const paper = {
     total,
-    currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null,
+    currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : orgCurrency,
     today: now,
   };
   return quoteShowsPayment(quote, demand, paper) ? quote : null;
@@ -73,8 +76,9 @@ export function paidProofOf(
   data: ExtractedExpenseData,
   reading: Classification,
   now?: Date,
+  orgCurrency?: string | null,
 ): string | null {
   return reading.kind === "complete"
-    ? proofQuoteOf(data, reading.record.amount, now)
+    ? proofQuoteOf(data, reading.record.amount, now, orgCurrency)
     : null;
 }

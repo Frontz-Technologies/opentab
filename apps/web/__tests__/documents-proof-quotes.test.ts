@@ -133,18 +133,41 @@ const PAID: string[] = [
   "Paid: 14/12/2026",
   "Paid by Visa card ending in **** 4242",
   // A card slip with no card name: one amount and an approved transaction.
-  "AMOUNT EUR 124.00 APPROVED  code 000000",
   "--- CARD PAYMENT --- VISA **** **** **** 0000 AMOUNT EUR 124.00 APPROVED code 000000",
   "CONTACTLESS EUR 124.00 TRANSACTION APPROVED",
   "EUR 124.00 TRANSACTION APPROVED",
-  "124.00 approval code 123456",
-  "ΠΟΣΟ 124,00 ΕΓΚΡΙΣΗ 123456",
   "ΠΟΣΟ 124,00 ΣΥΝΑΛΛΑΓΗ ΕΓΚΡΙΘΗΚΕ",
-  "ΑΝΕΠΑΦΗ ΣΥΝΑΛΛΑΓΗ 124,00 €",
   "IMPORTE 124,00 OPERACIÓN ACEPTADA",
-  "IMPORTE 124,00 AUTORIZACIÓN 123456",
-  "Betrag 124,00 EUR Zahlung genehmigt",
-  "Betrag 124,00 kontaktlos",
+  "Card payment 124.00",
+  "CONTACTLESS APPROVED 124.00",
+  "PIN VERIFIED APPROVED EUR 124.00",
+  "Chip 124.00 authorised",
+  "AMOUNT EUR 124.00 APPROVED chip",
+  "124.00 approved response code 00",
+  "ΠΟΣΟ 124,00 ΑΝΕΠΑΦΗ ΕΓΚΡΙΘΗΚΕ",
+  "IMPORTE 124,00 SIN CONTACTO OPERACIÓN AUTORIZADA",
+  "Betrag 124,00 kontaktlos genehmigt",
+  "VISA 124,00 ΕΓΚΡΙΘΗΚΕ ΚΩΔ. ΕΓΚΡΙΣΗΣ 123456",
+  "VISA 124,00 Αρ. έγκρισης 123456",
+  "VISA 124,00 Cód. autorización 123456",
+  "Visa authorized 124.00",
+  "Pago con tarjeta 124,00",
+  "Pago tarjeta 124,00",
+  "Pago en efectivo 124,00",
+  "Τρόπος πληρωμής: Μετρητά 124,00",
+  "Tarjeta crédito 124,00",
+  "Gegeben bar 130,00 Rückgeld 6,00",
+  "Date paid: 14/12/2026",
+  "Invoice has been paid",
+  "Payment confirmed",
+  "Pago efectuado",
+  "Pago confirmado",
+  "Πληρωμή επιτυχής",
+  "Zahlung eingegangen",
+  "Paid with Visa 7712",
+  "Apple Pay VISA 124.00",
+  "Visa Google Pay 124.00",
+  "VAT 24% 24.00 PAID",
 ];
 
 const NOT_PROOF: string[] = [
@@ -294,7 +317,42 @@ const NOT_PROOF: string[] = [
   "TRANSACTION APPROVED EUR 50.00",
   "TRANSACTION APPROVED EUR 124.00 124.00",
   "We accept contactless 124.00",
-  "Card payment 124.00",
+  // A slip with no card name needs an approval and a terminal word.
+  "AMOUNT EUR 124.00 APPROVED  code 000000",
+  "124.00 approval code 123456",
+  "ΠΟΣΟ 124,00 ΕΓΚΡΙΣΗ 123456",
+  "ΑΝΕΠΑΦΗ ΣΥΝΑΛΛΑΓΗ 124,00 €",
+  "IMPORTE 124,00 AUTORIZACIÓN 123456",
+  "Betrag 124,00 EUR Zahlung genehmigt",
+  "Betrag 124,00 kontaktlos",
+  "Invoice approved ref 4471 Total 124.00",
+  "Purchase approval 4471 Total 124.00",
+  "Sale approval code 123456 124.00",
+  "Τιμολόγιο έγκριση 4471 124,00",
+  "Αγορά έγκριση 4471 124,00",
+  "Rechnung genehmigt 4471 124,00",
+  "Factura aprobada 4471 124,00",
+  "Invoice contactless approved 124.00",
+  "Invoice transaction approved 124.00",
+  "Contactless Total 124.00",
+  // A tax word has its own amount, or the quote is no proof.
+  "VAT paid",
+  "Tax paid 124.00",
+  "IVA pagado",
+  "ΦΠΑ πληρώθηκε 124,00",
+  // An empty field.
+  "Paid amount: EUR",
+  "Amount paid EUR Total EUR 124.00",
+  "Paid Total 124.00",
+  "Amount paid",
+  "Paid EUR",
+  "Date paid",
+  "Date paid:",
+  // What was handed over counts beside change or a total.
+  "Tendered 124.00",
+  "Entrega 124,00",
+  "Paid on 31/02/2026",
+  "Payment method: card 124.00",
 ];
 
 const answer = (over: Record<string, unknown>) => ({
@@ -308,10 +366,14 @@ const answer = (over: Record<string, unknown>) => ({
   lineItems: [],
   ...over,
 });
-const verdictOf = (over: Record<string, unknown>) => {
+const verdictOf = (
+  over: Record<string, unknown>,
+  { day = "2026-12-20", orgCurrency = "EUR" } = {},
+) => {
   const data = normalizeExtractedData(answer(over));
-  const now = new Date("2026-12-20T12:00:00Z");
-  return paidProofOf(data, classifyExtraction(data, now), now) === null
+  const now = new Date(`${day}T12:00:00Z`);
+  const reading = classifyExtraction(data, now);
+  return paidProofOf(data, reading, now, orgCurrency) === null
     ? "not proof"
     : "paid";
 };
@@ -332,6 +394,30 @@ describe("the reader's own answer", () => {
     (paymentStatus) => {
       expect(verdictOf({ paymentProof: "PAID", paymentStatus })).toBe(
         "not proof",
+      );
+    },
+  );
+
+  it.each([
+    ["Paid on 3 January", "2026-12-20", "not proof"],
+    ["Paid on 20 December", "2026-12-20", "paid"],
+    ["Paid on 20 December", "2027-01-03", "paid"],
+    ["Paid on 3 January", "2027-01-03", "paid"],
+    ["Paid on 4 January", "2027-01-03", "not proof"],
+  ])("%j read on %s is %s", (paymentProof, day, want) => {
+    expect(verdictOf({ paymentProof }, { day })).toBe(want);
+  });
+
+  it.each([
+    ["Paid $124.00", "USD", "paid"],
+    ["Paid $124.00", "EUR", "not proof"],
+    ["Paid €124.00", "EUR", "paid"],
+    ["Paid €124.00", "USD", "not proof"],
+  ])(
+    "%j with no currency read, in a %s organisation, is %s",
+    (paymentProof, orgCurrency, want) => {
+      expect(verdictOf({ paymentProof, currency: null }, { orgCurrency })).toBe(
+        want,
       );
     },
   );
