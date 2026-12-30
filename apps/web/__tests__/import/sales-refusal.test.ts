@@ -7,7 +7,10 @@ import {
 } from "@/lib/books";
 import { SaleRefused, saleRefusal } from "@/lib/import/sales/refusal";
 
-const group = { rowNumbers: [2, 3, 4] };
+const group = {
+  rowNumbers: [2, 3, 4],
+  lines: [{}, {}, {}],
+};
 
 describe("saleRefusal", () => {
   it("maps PeriodClosedError to errorPeriodClosed with the date", () => {
@@ -55,6 +58,14 @@ describe("saleRefusal", () => {
     );
     expect(refusal?.key).toBe("errorDueBeforeIssue");
     expect(refusal?.values).toEqual({ row: "2" });
+  });
+
+  it("maps due_before_issue to the row holding the dueDate", () => {
+    const refusal = saleRefusal(
+      new InvalidContentError("due_before_issue", "x"),
+      { ...group, lines: [{}, {}, { dueDate: "2026-01-01" }] },
+    );
+    expect(refusal?.values).toEqual({ row: "4" });
   });
 
   it("maps quantity_not_positive to errorQuantityNotPositive with the row of the line", () => {
