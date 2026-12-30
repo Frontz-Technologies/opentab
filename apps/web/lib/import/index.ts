@@ -13,3 +13,4 @@ export {
   aiSuggestionsInputSchema,
   type AiSuggestionsInput,
 } from "./ai-suggestions-input";
+export { importSales, type SaleKind, type SalesImport } from "./sales";

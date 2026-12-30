@@ -324,7 +324,7 @@ function csvEscape(s: string): string {
   return v;
 }
 
-function buildErrorCsv(
+export function buildErrorCsv(
   errors: {
     rowNumber: number;
     messages: string[];
