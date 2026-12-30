@@ -386,6 +386,17 @@ describe("a recorded bill's amounts as the person corrected them", () => {
     ).toBe(true);
   });
 
+  it("sends the rate again with the lines when only the date moved", () => {
+    const opened = {
+      ...recorded({ vatAmount: "0" }),
+      currencyCode: "USD",
+      exchangeRate: "0.90",
+    };
+    expect(
+      toBillChanges({ ...opened, issueDate: "2026-12-20" }, opened, "EUR"),
+    ).toMatchObject({ issueDate: "2026-12-20", exchangeRate: "0.90" });
+  });
+
   it("sends the lines again with another currency", () => {
     const opened = recorded({ vatAmount: "0" });
     const changes = toBillChanges(
