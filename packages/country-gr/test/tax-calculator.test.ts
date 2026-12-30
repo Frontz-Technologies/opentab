@@ -313,6 +313,14 @@ describe("calculateGreekTax", () => {
       expect(result.taxPrepayment).toBe(0);
     });
 
+    it("666.89 revenue in 2027 keeps the advance of 30.01", () => {
+      const result = calculateGreekTax(
+        makeInput({ annualRevenue: 666.89, taxYear: 2027 }),
+      );
+      expect(result.incomeTax).toBe(60.02);
+      expect(result.taxPrepayment).toBe(30.01);
+    });
+
     it("700 revenue in 2027 pays the normal advance", () => {
       const result = calculateGreekTax(
         makeInput({ annualRevenue: 700, taxYear: 2027 }),
