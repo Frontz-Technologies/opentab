@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, notExists, or, sql } from "drizzle-orm";
+import { eq, isNull, notExists, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { documents, expenseAttachments, expenses } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -8,8 +8,6 @@ import { missingVatCondition } from "./missing-vat-condition";
 
 export type ExpenseIssueKind = "receipt" | "category" | "vat";
 export type ExpenseIssueFilter = ExpenseIssueKind | "any";
-
-const ISSUE_KINDS: ExpenseIssueKind[] = ["receipt", "category", "vat"];
 
 /**
  * One SQL condition per fix, mirroring the rules in exceptions.ts. Built as
@@ -59,26 +57,4 @@ export async function countExpenseIssues(
     .from(documents)
     .where(bookedPurchases(orgId));
   return counted;
-}
-
-/** Which fixes each of these expenses needs. Pass one page of ids. */
-// Old expenses only: the expense list screens move to document in E2a.
-export async function listExpenseIssueKinds(
-  orgId: string,
-  expenseIds: string[],
-): Promise<Record<string, ExpenseIssueKind[]>> {
-  if (expenseIds.length === 0) return {};
-  const c = issueConditions(orgId);
-  const rows = await sharedDb
-    .select({
-      id: expenses.id,
-      receipt: sql<boolean>`${c.receipt}`,
-      category: sql<boolean>`${c.category}`,
-      vat: sql<boolean>`${c.vat}`,
-    })
-    .from(expenses)
-    .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)));
-  return Object.fromEntries(
-    rows.map((r) => [r.id, ISSUE_KINDS.filter((k) => r[k])]),
-  );
 }

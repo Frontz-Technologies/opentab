@@ -74,11 +74,7 @@ export {
 } from "./normalize-number";
 export { documentTaxIdKey } from "./tax-id-key";
 export { listExceptions, listInbox } from "./exceptions";
-export {
-  countExpenseIssues,
-  expenseIssueCondition,
-  listExpenseIssueKinds,
-} from "./expense-issues";
+export { countExpenseIssues, expenseIssueCondition } from "./expense-issues";
 export type { ExpenseIssueFilter, ExpenseIssueKind } from "./expense-issues";
 export { documentIssueConditions } from "./document-issues";
 export { getScorecard } from "./scorecard";

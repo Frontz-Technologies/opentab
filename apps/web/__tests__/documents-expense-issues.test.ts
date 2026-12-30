@@ -25,7 +25,6 @@ import {
   countExpenseIssues,
   expenseIssueCondition,
   listExceptions,
-  listExpenseIssueKinds,
   type ExpenseIssueFilter,
 } from "@/lib/documents";
 
@@ -153,15 +152,6 @@ describe("expense issues", () => {
     expect(theirIssues.receipt).toContain(theirs.id);
     expect(theirIssues.category).toContain(theirs.id);
     expect(theirIssues.vat).toContain(theirs.id);
-  });
-
-  it("lists which fixes a page of expenses needs, scoped to the org", async () => {
-    const e = await expense({ categoryId: null });
-    const theirs = await expense({ categoryId: null }, otherOrgId);
-    const kinds = await listExpenseIssueKinds(orgId, [e.id, theirs.id]);
-    expect(kinds[e.id]).toEqual(["receipt", "category"]);
-    expect(kinds[theirs.id]).toBeUndefined();
-    expect(await listExpenseIssueKinds(orgId, [])).toEqual({});
   });
 
   it("the VAT filter skips a foreign supplier, keeps a domestic or unknown one", async () => {
