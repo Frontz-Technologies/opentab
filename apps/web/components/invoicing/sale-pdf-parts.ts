@@ -20,6 +20,7 @@ export function itemRows(data: SalePdfData): string {
       <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">
         <strong>${escapeHtml(l.name)}</strong>
         ${l.description ? `<br/><span style="color: #6b7280; font-size: 12px;">${escapeHtml(l.description)}</span>` : ""}
+        ${l.taxNote ? `<br/><span style="color: #6b7280; font-size: 12px;">${escapeHtml(l.taxNote)}</span>` : ""}
       </td>
       <td style="${CELL}">${escapeHtml(l.quantity)} ${escapeHtml(l.unit ?? "")}</td>
       <td style="${CELL}">${escapeHtml(l.unitPrice)}</td>
@@ -65,7 +66,7 @@ export function totalRows(data: SalePdfData, credit = false) {
     perRate:
       data.vatRates.length > 1
         ? data.vatRates
-            .map((r) => row(`VAT ${r.label} on ${r.base}`, r.amount))
+            .map((r) => row(`${r.label} on ${r.base}`, r.amount))
             .join("")
         : "",
     after: [

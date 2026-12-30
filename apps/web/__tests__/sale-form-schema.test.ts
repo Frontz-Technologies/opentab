@@ -45,18 +45,31 @@ describe("saleFormSchema", () => {
     ).toBe(false);
   });
 
-  it("refuses an unknown exemption category and accepts a known one", () => {
+  it("refuses an unknown exemption code and accepts a known one", () => {
     const withLine = (overrides: Record<string, unknown>) => ({
       ...base,
       lines: [{ ...line, ...overrides }],
     });
     expect(
-      saleFormSchema.safeParse(withLine({ exemptionCategoryCode: "S" }))
+      saleFormSchema.safeParse(withLine({ exemptionReasonCode: "VATEX-EU-X" }))
         .success,
     ).toBe(false);
     expect(
+      saleFormSchema.safeParse(withLine({ exemptionReasonCode: "VATEX-EU-G" }))
+        .success,
+    ).toBe(true);
+    expect(
       saleFormSchema.safeParse(withLine({ exemptionCategoryCode: "G" }))
         .success,
+    ).toBe(false);
+  });
+
+  it("accepts super_reduced", () => {
+    expect(
+      saleFormSchema.safeParse({
+        ...base,
+        lines: [{ ...line, taxCategory: "super_reduced", taxRate: "9" }],
+      }).success,
     ).toBe(true);
   });
 

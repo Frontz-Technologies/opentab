@@ -19,3 +19,4 @@ export * from "./organisation";
 export * from "./integration-credentials";
 export * from "./document";
 export * from "./sale-form";
+export * from "./vat-exemption";

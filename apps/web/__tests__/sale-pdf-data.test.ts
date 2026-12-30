@@ -192,8 +192,61 @@ describe("salePdfData: the stored figures", () => {
       payable: "180.50",
     });
     expect(data!.vatRates).toEqual([
-      { label: "13.00%", base: "50.00", amount: "6.50" },
-      { label: "24.00%", base: "100.00", amount: "24.00" },
+      { label: "VAT 13.00%", base: "50.00", amount: "6.50" },
+      { label: "VAT 24.00%", base: "100.00", amount: "24.00" },
+    ]);
+  });
+
+  it("the categories without VAT share the row of their rate", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("AE", "100.00", [
+          {
+            ...vat("0"),
+            categoryCode: "AE",
+            exemptionReasonCode: "VATEX-EU-AE",
+          } as TaxContent,
+        ]),
+        one("G", "100.00", [
+          {
+            ...vat("0"),
+            categoryCode: "G",
+            exemptionReasonCode: "VATEX-EU-G",
+          } as TaxContent,
+        ]),
+        one("E", "100.00", [
+          {
+            ...vat("0"),
+            categoryCode: "E",
+            exemptionReasonCode: "VATEX-EU-132-1C",
+          } as TaxContent,
+        ]),
+        one("S", "100.00"),
+      ),
+    });
+    expect((await read(orgA, id))!.vatRates).toEqual([
+      { label: "VAT 0.00%", base: "300.00", amount: "0.00" },
+      { label: "VAT 24.00%", base: "100.00", amount: "24.00" },
+    ]);
+  });
+
+  it("a line not subject to VAT names its row in full", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("O", "100.00", [
+          {
+            ...vat("0"),
+            rate: null,
+            categoryCode: "O",
+            exemptionReasonCode: "VATEX-EU-O",
+          } as TaxContent,
+        ]),
+        one("S", "100.00"),
+      ),
+    });
+    expect((await read(orgA, id))!.vatRates).toEqual([
+      { label: "Not subject to VAT", base: "100.00", amount: "0.00" },
+      { label: "VAT 24.00%", base: "100.00", amount: "24.00" },
     ]);
   });
 
@@ -252,7 +305,7 @@ describe("salePdfData: the stored figures", () => {
     });
   });
 
-  it("an exempt line prints its reason", async () => {
+  it("an exempt line prints its text under the item", async () => {
     const id = await sale(orgA, {
       content: content(
         one("Exempt", "10.00", [
@@ -264,7 +317,81 @@ describe("salePdfData: the stored figures", () => {
         ]),
       ),
     });
-    expect((await read(orgA, id))!.lines[0].tax).toBe("0.00% (Article 22)");
+    const line = (await read(orgA, id))!.lines[0];
+    expect(line.tax).toBe("0.00%");
+    expect(line.taxNote).toBe("Article 22");
+  });
+
+  it("a reverse charge prints its reason in words", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("AE", "10.00", [
+          {
+            ...vat("0"),
+            categoryCode: "AE",
+            exemptionReasonCode: "VATEX-EU-AE",
+          } as ReturnType<typeof vat>,
+        ]),
+      ),
+    });
+    const line = (await read(orgA, id))!.lines[0];
+    expect(line.tax).toBe("0.00%");
+    expect(line.taxNote).toBe("Reverse charge");
+  });
+
+  it("a reason code and its text join in words", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("AE", "10.00", [
+          {
+            ...vat("0"),
+            categoryCode: "AE",
+            exemptionReasonCode: "VATEX-EU-AE",
+            exemptionReasonText: "Article 44",
+          } as ReturnType<typeof vat>,
+        ]),
+      ),
+    });
+    const line = (await read(orgA, id))!.lines[0];
+    expect(line.taxNote).toBe("Reverse charge, Article 44");
+  });
+
+  it("a rateless line prints no rate and its reason", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("O", "10.00", [
+          {
+            ...vat("0"),
+            rate: null as unknown as string,
+            categoryCode: "O",
+            exemptionReasonCode: "VATEX-EU-O",
+          } as ReturnType<typeof vat>,
+        ]),
+      ),
+    });
+    const line = (await read(orgA, id))!.lines[0];
+    expect(line.tax).toBe("Not subject");
+    expect(line.taxNote).toBe("Not subject to VAT");
+  });
+
+  it("an unknown exemption code prints as stored", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("E", "10.00", [
+          {
+            ...vat("0"),
+            categoryCode: "E",
+            exemptionReasonCode: "VATEX-EU-132",
+          } as ReturnType<typeof vat>,
+        ]),
+      ),
+    });
+    expect((await read(orgA, id))!.lines[0].taxNote).toBe("VATEX-EU-132");
+  });
+
+  it("a line with VAT has no tax note", async () => {
+    const id = await sale(orgA);
+    expect((await read(orgA, id))!.lines[0].taxNote).toBeNull();
   });
 });
 

@@ -8,6 +8,7 @@ import {
   unitWord,
   type Kind,
 } from "@/lib/books";
+import { vatExemptionByCode } from "@/lib/entities";
 
 interface SalePdfLine {
   name: string;
@@ -15,8 +16,10 @@ interface SalePdfLine {
   quantity: string;
   unit: string | null;
   unitPrice: string;
-  /** The VAT rate, or the reason the line has none. */
+  /** The VAT rate. */
   tax: string;
+  /** Why the line has no VAT; null when it has some. */
+  taxNote: string | null;
   total: string;
 }
 
@@ -45,7 +48,7 @@ export interface SalePdfData {
   /** Numbers of the invoices a credit note credits, sorted. */
   creditedNumbers: string[];
   lines: SalePdfLine[];
-  /** VAT per rate; the layout shows it when there are several. */
+  /** One row per VAT label; the layout shows them when there are several. */
   vatRates: { label: string; base: string; amount: string }[];
   totals: {
     subtotal: string;
@@ -69,11 +72,43 @@ type VatTax = {
   exemptionReasonText: string | null;
 };
 
-function taxLabel(vat: VatTax | undefined): string {
-  if (!vat) return "";
-  const reason = vat.exemptionReasonText ?? vat.exemptionReasonCode;
-  if (vat.rate === null) return reason ?? "Exempt";
-  return `${plain(vat.rate)}%${reason ? ` (${reason})` : ""}`;
+function taxLabel(rate: string | null): string {
+  return rate === null ? "Not subject" : `${plain(rate)}%`;
+}
+
+function taxNote(vat: VatTax | undefined): string | null {
+  if (!vat) return null;
+  return (
+    [
+      vatExemptionByCode(vat.exemptionReasonCode)?.printed ??
+        vat.exemptionReasonCode,
+      vat.exemptionReasonText,
+    ]
+      .filter(Boolean)
+      .join(", ") || null
+  );
+}
+
+/** One row per rate: the categories without VAT share theirs. */
+function vatRows(
+  taxes: { rate: string | null; baseAmount: string; amount: string }[],
+): { label: string; base: string; amount: string }[] {
+  const rows = new Map<
+    string,
+    { label: string; base: string; amount: string }
+  >();
+  for (const t of taxes) {
+    const label =
+      t.rate === null ? "Not subject to VAT" : `VAT ${taxLabel(t.rate)}`;
+    const row = rows.get(label);
+    if (row) {
+      row.base = sumAmounts([row.base, t.baseAmount]);
+      row.amount = sumAmounts([row.amount, t.amount]);
+    } else {
+      rows.set(label, { label, base: t.baseAmount, amount: t.amount });
+    }
+  }
+  return [...rows.values()];
 }
 
 function addressOf(
@@ -160,7 +195,8 @@ export async function salePdfData(
         quantity: l.quantity,
         unit: unitWord(l.unitCode),
         unitPrice: plain(l.unitPrice),
-        tax: taxLabel(vat),
+        tax: vat ? taxLabel(vat.rate) : "",
+        taxNote: taxNote(vat),
         // A price with tax in it shows the line with its tax, like the unit price.
         total:
           v.pricesIncludeTax && vat
@@ -168,17 +204,7 @@ export async function salePdfData(
             : l.netAmount,
       };
     }),
-    vatRates: taxBreakdown
-      .filter((t) => t.taxType === "vat")
-      .map((t) => ({
-        label: taxLabel({
-          rate: t.rate,
-          exemptionReasonCode: null,
-          exemptionReasonText: null,
-        }),
-        base: t.baseAmount,
-        amount: t.amount,
-      })),
+    vatRates: vatRows(taxBreakdown.filter((t) => t.taxType === "vat")),
     totals: {
       subtotal: v.taxExclusiveTotal,
       tax: v.vatTotal,

@@ -1,6 +1,8 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import type { SaleFormLine, SaleFormValues } from "@/lib/entities";
+import { VAT_EXEMPTIONS, asksExemptionReason } from "@/lib/entities";
 import { addDaysIso } from "@/lib/iso-date";
+import type { ExemptionChoice } from "./sale-exemption-field";
 
 export type SaleFormState = {
   contactId: string;
@@ -13,6 +15,7 @@ export type SaleFormState = {
   notes: string;
   terms: string;
   items: LineItem[];
+  exemptions: Record<string, ExemptionChoice>;
   attemptId: string;
 };
 
@@ -25,6 +28,30 @@ export function saleDueDate(
   if (dueDate !== undefined) return dueDate;
   if (paymentTerms == null) return "";
   return addDaysIso(issueDate, paymentTerms);
+}
+
+/** The exemption reason stored for a line, or the fixed reverse-charge one; empty when nothing is stored. */
+export function exemptionOf(
+  item: LineItem,
+  choices: Record<string, ExemptionChoice>,
+): ExemptionChoice {
+  if (item.taxCategory === "reverse_charge") {
+    return { reason: "reverseCharge", text: choices[item.id]?.text ?? "" };
+  }
+  return choices[item.id] ?? { reason: "", text: "" };
+}
+
+/** True when the line asks for a reason and its choice is incomplete: empty reason, or a reason needing text with a blank one. */
+export function exemptionMissing(
+  item: LineItem,
+  choices: Record<string, ExemptionChoice>,
+): boolean {
+  if (!asksExemptionReason(item.taxCategory, item.taxRate)) return false;
+  const { reason, text } = exemptionOf(item, choices);
+  if (reason === "") return true;
+  if ((reason === "own" || reason === "smallBusiness") && text.trim() === "")
+    return true;
+  return false;
 }
 
 /** The values of one save. */
@@ -43,17 +70,29 @@ export function saleFormValues(
     notes: state.notes,
     terms: state.terms,
     attemptId: state.attemptId,
-    lines: state.items.map((item) => ({
-      productId: item.productId || null,
-      name: item.name,
-      description: item.description || null,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit || null,
-      // the builder takes taxCategory from the product's own list
-      taxCategory: item.taxCategory as SaleFormLine["taxCategory"],
-      taxRate: item.taxRate,
-    })),
+    lines: state.items.map((item) => {
+      const asks = asksExemptionReason(item.taxCategory, item.taxRate);
+      const choice = exemptionOf(item, state.exemptions);
+      const code =
+        VAT_EXEMPTIONS.find((entry) => entry.id === choice.reason)?.code ??
+        null;
+      const text = choice.text.trim();
+      return {
+        productId: item.productId || null,
+        name: item.name,
+        description: item.description || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        unit: item.unit || null,
+        // the builder takes taxCategory from the product's own list
+        taxCategory: item.taxCategory as SaleFormLine["taxCategory"],
+        taxRate: item.taxRate,
+        ...(asks && {
+          exemptionReasonCode: code,
+          exemptionReasonText: text === "" ? null : text,
+        }),
+      };
+    }),
   };
 }
 

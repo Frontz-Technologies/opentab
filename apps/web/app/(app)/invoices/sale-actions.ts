@@ -10,7 +10,8 @@ import { authorizeSession } from "@/lib/permissions";
 
 /** What a button gets back: done, or the key of the text to show (and the amount it names). */
 export type SaleResult =
-  { ok: true } | { ok: false; key: string; amount?: string; code?: string };
+  | { ok: true }
+  | { ok: false; key: string; amount?: string; code?: string; line?: number };
 
 const id = z.uuid();
 const act = z.strictObject({ id, version: z.string().regex(/^\d{1,16}$/) });

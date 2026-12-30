@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
@@ -185,5 +185,75 @@ describe("LineItemsBuilder row buttons", () => {
       ?.closest<HTMLElement>("div.grid");
     expect(row?.className).toContain("md:items-start");
     expect(row?.className).not.toMatch(/(^|\s)items-center/);
+  });
+});
+
+describe("LineItemsBuilder renderRowExtra", () => {
+  const item = (id: string) => ({
+    id,
+    productId: "",
+    sortOrder: 0,
+    name: "Widget",
+    description: "",
+    quantity: "1",
+    unitPrice: "1",
+    unit: "",
+    taxCategory: "standard",
+    taxRate: "24",
+    taxAmount: "0.24",
+    lineTotal: "1.24",
+  });
+  const items = [item("a"), item("b")];
+  const renderWith = (
+    renderRowExtra?: (item: { id: string }, index: number) => React.ReactNode,
+  ) =>
+    render(
+      wrap(
+        <LineItemsBuilder
+          items={items}
+          onChange={() => {}}
+          products={[] as never[]}
+          defaultTaxRate="24"
+          usesInclusiveTax={false}
+          renderRowExtra={renderRowExtra}
+        />,
+      ),
+    );
+
+  it("renders each extra at the end of its row", () => {
+    const spy = vi.fn((item: { id: string }, index: number) => (
+      <p data-testid={`extra-${item.id}`}>{index}</p>
+    ));
+    renderWith(spy);
+    expect(screen.getByTestId("extra-a").textContent).toBe("0");
+    expect(screen.getByTestId("extra-b").textContent).toBe("1");
+    expect(spy).toHaveBeenCalledWith(items[0], 0);
+    expect(spy).toHaveBeenCalledWith(items[1], 1);
+    for (const [id, label] of [
+      ["extra-a", "Remove line 1"],
+      ["extra-b", "Remove line 2"],
+    ] as const) {
+      const extra = screen.getByTestId(id);
+      expect(extra.parentElement?.lastElementChild).toBe(extra);
+      expect(
+        extra.parentElement?.contains(
+          screen.getByRole("button", { name: label }),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("adds no children to the row without a prop returning an element", () => {
+    const { unmount } = renderWith();
+    const gridOf = () =>
+      screen.getByLabelText("Remove line 1").parentElement?.parentElement
+        ?.children.length;
+    const without = gridOf();
+    unmount();
+    const { unmount: unmountNull } = renderWith(() => null);
+    expect(gridOf()).toBe(without);
+    unmountNull();
+    renderWith(() => <p />);
+    expect(gridOf()).toBe((without ?? 0) + 1);
   });
 });

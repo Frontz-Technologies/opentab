@@ -1,5 +1,9 @@
 import type { z } from "zod";
-import type { SaleFormLine, SaleFormValues } from "@/lib/entities";
+import {
+  asksExemptionReason,
+  type SaleFormLine,
+  type SaleFormValues,
+} from "@/lib/entities";
 import { saleErrorKey } from "./sale-error-key";
 import { toDocumentLines } from "./sale-lines";
 
@@ -8,11 +12,10 @@ function textOrBlank(text: string | null | undefined): string | null {
   return text;
 }
 
-/** VAT typed as 0 on a normal line is an exemption that needs its reason; only a product marked zero rated goes without. */
+/** A rate typed as 0 on any line but a zero rated or reverse charge product is an exemption that needs its reason. */
 function withExemption(line: SaleFormLine): SaleFormLine {
-  const normal =
-    line.taxCategory === "standard" || line.taxCategory === "reduced";
-  return normal && Number(line.taxRate) === 0
+  return asksExemptionReason(line.taxCategory, line.taxRate) &&
+    line.taxCategory !== "reverse_charge"
     ? { ...line, taxCategory: "exempt" }
     : line;
 }

@@ -4,9 +4,7 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { Product } from "@opentab/db/schema";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
-  LineItemsBuilder,
   useFocusFirstInvalid,
   type LineItem,
 } from "@/components/invoicing/line-items-builder";
@@ -14,8 +12,11 @@ import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { saleFormFigures } from "@/lib/entities";
 import { randomUUID } from "@/lib/random-uuid";
 import { SaleClientField, type ClientOption } from "./sale-client-field";
+import { SaleLinesCard } from "./sale-lines-card";
+import type { ExemptionChoice } from "./sale-exemption-field";
 import { SaleDetails } from "./sale-details";
 import {
+  exemptionMissing,
   saleDueBefore,
   saleDueDate,
   saleFormValues,
@@ -68,25 +69,6 @@ function LongText({
   );
 }
 
-/** The hint that a sale needs a line: grey at first, an error after a save attempt. */
-function ItemRequiredHint({ attempted }: { attempted: boolean }) {
-  const t = useTranslations("invoices");
-  return (
-    <p
-      role={attempted ? "alert" : undefined}
-      tabIndex={attempted ? -1 : undefined}
-      data-invalid={attempted ? "" : undefined}
-      className={
-        attempted
-          ? "text-sm text-error outline-none"
-          : "text-sm text-on-surface/50"
-      }
-    >
-      {t("itemRequired")}
-    </p>
-  );
-}
-
 /** The new invoice form: picks a client, fills the sale details, and saves through the sale actions. */
 export function SaleForm({
   contacts,
@@ -108,7 +90,11 @@ export function SaleForm({
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
   const [items, setItems] = useState<LineItem[]>([]);
+  const [exemptions, setExemptions] = useState<Record<string, ExemptionChoice>>(
+    {},
+  );
   const [attempts, setAttempts] = useState(0);
+  const [publishing, setPublishing] = useState(false);
   // one key per open form: saving again, also after a lost answer, never makes a second document
   const [attemptId] = useState(() => randomUUID());
 
@@ -129,6 +115,7 @@ export function SaleForm({
     dueBefore ||
     rateMissing ||
     !!lineErrors;
+  const reasonMissing = items.some((i) => exemptionMissing(i, exemptions));
 
   function onRateType(v: string) {
     setRate(v);
@@ -149,7 +136,8 @@ export function SaleForm({
 
   function submit(publish: boolean) {
     setAttempts((n) => n + 1);
-    if (invalid || !client) return;
+    setPublishing(publish);
+    if (invalid || !client || (publish && reasonMissing)) return;
     save(
       publish,
       saleFormValues(
@@ -164,6 +152,7 @@ export function SaleForm({
           terms,
           items,
           attemptId,
+          exemptions,
         },
         baseCurrency,
       ),
@@ -174,7 +163,7 @@ export function SaleForm({
     <div className="space-y-6 max-w-4xl" ref={root}>
       {outcome && <SaleOutcomeNotice outcome={outcome} />}
 
-      {attempts > 0 && invalid && (
+      {attempts > 0 && (invalid || (publishing && reasonMissing)) && (
         <div
           role="alert"
           className="bg-error/10 text-error rounded-lg p-3 text-sm"
@@ -212,43 +201,23 @@ export function SaleForm({
         attempted={attempts > 0}
       />
 
-      <div className="bg-surface-container rounded-xl p-6">
-        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
-          <div className="flex items-center gap-2">
-            <h2 className="font-headline text-lg font-semibold text-on-surface">
-              {t("lineItems")} <span className="text-tertiary">*</span>
-            </h2>
-            {items.length === 0 && (
-              <ItemRequiredHint attempted={attempts > 0} />
-            )}
-          </div>
-          <label
-            htmlFor="usesInclusiveTax"
-            className="flex items-center gap-2 text-sm text-on-surface-variant"
-          >
-            <Checkbox
-              id="usesInclusiveTax"
-              checked={inclusive}
-              onCheckedChange={(v) => setInclusive(v === true)}
-            />
-            {t("inclusiveTax")}
-          </label>
-        </div>
-        <LineItemsBuilder
-          items={shownItems}
-          onChange={setItems}
-          products={products}
-          defaultTaxRate={defaultTaxRate}
-          usesInclusiveTax={inclusive}
-          currencyCode={currencyCode}
-          footerTotals={{
-            subtotal: Number(figures.totals.subtotal),
-            tax: Number(figures.totals.taxAmount),
-            total: Number(figures.totals.total),
-          }}
-          lineErrors={attempts ? lineErrors : null}
-        />
-      </div>
+      <SaleLinesCard
+        items={shownItems}
+        onChange={setItems}
+        products={products}
+        defaultTaxRate={defaultTaxRate}
+        inclusive={inclusive}
+        onInclusive={setInclusive}
+        currencyCode={currencyCode}
+        totals={figures.totals}
+        lineErrors={attempts ? lineErrors : null}
+        attempted={attempts > 0}
+        exemptions={exemptions}
+        onExemption={(id, choice) =>
+          setExemptions((prev) => ({ ...prev, [id]: choice }))
+        }
+        publishAttempted={publishing}
+      />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
         <LongText

@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../messages/en.json";
+
+const h = vi.hoisted(() => ({
+  act: vi.fn(),
+  refresh: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({ toast: { error: h.toastError } }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: h.refresh }),
+}));
+
+import { useSaleRun } from "@/app/(app)/invoices/sale-run";
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <NextIntlClientProvider locale="en" messages={en}>
+    {children}
+  </NextIntlClientProvider>
+);
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("useSaleRun", () => {
+  it("names the line of a refusal in the toast", async () => {
+    h.act.mockResolvedValue({ ok: false, key: "exemptionReason", line: 2 });
+    const { result } = renderHook(() => useSaleRun(), { wrapper });
+
+    await act(async () => {
+      result.current.run(h.act);
+    });
+
+    expect(h.toastError).toHaveBeenCalledWith(
+      "Line 2: A line without VAT needs its exemption reason before the invoice is issued.",
+    );
+  });
+
+  it("toasts a refusal without a line without the line prefix", async () => {
+    h.act.mockResolvedValue({ ok: false, key: "exemptionReason" });
+    const { result } = renderHook(() => useSaleRun(), { wrapper });
+
+    await act(async () => {
+      result.current.run(h.act);
+    });
+
+    const text = h.toastError.mock.calls[0][0] as string;
+    expect(text).toBe(
+      "A line without VAT needs its exemption reason before the invoice is issued.",
+    );
+    expect(text).not.toContain("Line");
+  });
+});

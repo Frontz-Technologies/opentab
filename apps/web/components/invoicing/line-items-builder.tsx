@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useCallback,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { useTranslations } from "next-intl";
@@ -67,6 +68,8 @@ interface LineItemsBuilderProps {
     useLabel: string;
     noVatLabel: string;
   };
+  /** Content for the end of each row, under its fields: the item and its index. Unset: nothing. */
+  renderRowExtra?: (item: LineItem, index: number) => ReactNode;
   /** Footer amounts to show instead of the ones computed from the rows, for a
    *  caller whose saved total follows another rule (kept saved lines). */
   footerTotals?: { subtotal: number; tax: number; total: number };
@@ -134,6 +137,7 @@ export function LineItemsBuilder({
   recalcOnMount = true,
   footerTotals,
   emptyRateHint,
+  renderRowExtra,
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
   const tLine = useTranslations("lineItems");
@@ -472,6 +476,7 @@ export function LineItemsBuilder({
                     defaultTaxRate={defaultTaxRate}
                   />
                 )}
+                {renderRowExtra?.(item, index)}
               </div>
             );
           })}
