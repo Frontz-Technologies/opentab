@@ -55,7 +55,7 @@ export function exemptionMissing(
 }
 
 /** One item turned into the save line: product fields, tax and the exemption reason when it asks for one. */
-export function saleFormLines(
+function saleFormLines(
   items: LineItem[],
   exemptions: Record<string, ExemptionChoice>,
 ): SaleFormLine[] {
