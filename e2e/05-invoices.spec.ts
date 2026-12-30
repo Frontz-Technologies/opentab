@@ -156,10 +156,11 @@ test.describe("Invoices", () => {
     await expect(page.getByRole("button", { name: /Delete/i })).toBeVisible();
   });
 
-  test("draft invoice has Download PDF button", async () => {
-    await expect(
-      page.getByRole("button", { name: /Download.*PDF|PDF/i }),
-    ).toBeVisible();
+  test("draft invoice has Download PDF link", async () => {
+    const link = page.getByRole("link", { name: "Download PDF" });
+    await expect(link).toBeVisible();
+    const id = page.url().match(/\/invoices\/([0-9a-f-]{36})/)![1];
+    await expect(link).toHaveAttribute("href", `/api/invoices/${id}/pdf`);
   });
 
   test("send invoice — transition from draft to sent", async () => {

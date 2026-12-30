@@ -92,7 +92,7 @@ test("a sale credit note card links to its credit note; a cancelled record says 
         quantity: "1",
         unitPrice: "60.00",
         net: "60.00",
-        vatCategory: "S",
+        vatCategory: "Z",
         vatRate: "0",
         vat: "0.00",
       },
