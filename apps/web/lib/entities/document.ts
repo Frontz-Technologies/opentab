@@ -51,6 +51,14 @@ const exchangeRate = z.string().regex(/^(?!0+(\.0+)?$)\d{1,10}(\.\d{1,8})?$/, {
 });
 const date = z.iso.date();
 
+/**
+ * An amount a document states, as a plain signed decimal that fits its column.
+ * How many decimals the currency allows is for lib/books to say.
+ */
+const statedAmount = z.string().regex(/^-?\d{1,13}(\.\d{1,4})?$/, {
+  error: NUMBER_INVALID_MESSAGE,
+});
+
 const taxType = z.enum(["vat", "withholding", "stamp_duty", "fee", "other"]);
 const code = (re: RegExp) => z.string().regex(re);
 const categoryCode = code(/^[A-Z]{1,2}$/)
@@ -63,8 +71,8 @@ const documentTaxSchema = z.strictObject({
   rate: rate.nullable().default(null),
   exemptionReasonCode: z.string().max(30).nullable().optional(),
   exemptionReasonText: freeText(MAX.text).optional(),
-  amount: z.string().optional(),
-  baseAmount: z.string().optional(),
+  amount: statedAmount.optional(),
+  baseAmount: statedAmount.optional(),
 });
 
 const documentLineSchema = z.strictObject({
@@ -84,7 +92,7 @@ const documentLineSchema = z.strictObject({
   // Echoed by `get`, ignored.
   id: z.uuid().optional(),
   position: z.unknown().optional(),
-  netAmount: z.string().optional(),
+  netAmount: statedAmount.optional(),
 });
 
 const lines = z.array(documentLineSchema).max(MAX.lines);
