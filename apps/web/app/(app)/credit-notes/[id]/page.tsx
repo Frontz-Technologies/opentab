@@ -58,10 +58,8 @@ export default async function CreditNoteDetailPage({
   const { id } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
-  // Once the switch is on, the page reads the document tables instead.
-  if (DOCUMENT_READ_KINDS.includes("credit_note")) {
+  if (DOCUMENT_READ_KINDS.includes("credit_note"))
     return <SaleDetailPage kind="credit_note" id={id} session={session} />;
-  }
 
   const t = await getTranslations("creditNotes");
 
