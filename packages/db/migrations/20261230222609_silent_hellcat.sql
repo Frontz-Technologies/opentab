@@ -1,3 +1,4 @@
+ALTER TABLE "inbound_document" ADD COLUMN "counterparty_country" char(2);--> statement-breakpoint
 ALTER TABLE "payment" ADD COLUMN "origin" text NOT NULL;--> statement-breakpoint
 ALTER TABLE "payment" ADD COLUMN "proof" varchar(200);--> statement-breakpoint
 ALTER TABLE "payment" ADD COLUMN "auto_document_id" uuid;--> statement-breakpoint

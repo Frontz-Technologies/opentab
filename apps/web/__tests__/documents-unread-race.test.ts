@@ -10,14 +10,14 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  documentAttachments,
   documentFlags,
   DOCUMENT_FLAG_KIND,
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder, hook, inject } = vi.hoisted(() => ({
   dbHolder: {
@@ -25,9 +25,9 @@ const { dbHolder, hook, inject } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-  /** Runs once, after the draft is prepared and before anything is written. */
+  /** Runs once, after the item is matched and before anything is written. */
   hook: { after: null as null | (() => Promise<void>) },
-  /** Makes the link step die, as a crash between draft and link would. */
+  /** Makes the link step die, as a crash between bill and link would. */
   inject: { failLink: false },
 }));
 
@@ -42,26 +42,26 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
+  storeSourceFile: vi.fn(async () => `key-${Math.random()}`),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/draft-expense", async (importOriginal) => {
+vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
   const real =
-    await importOriginal<typeof import("@/lib/documents/draft-expense")>();
+    await importOriginal<typeof import("@/lib/documents/reconcile")>();
   return {
     ...real,
-    prepareExpenseFromRecord: async (
-      ...args: Parameters<typeof real.prepareExpenseFromRecord>
+    reconcileDocument: async (
+      ...args: Parameters<typeof real.reconcileDocument>
     ) => {
-      const prepared = await real.prepareExpenseFromRecord(...args);
+      const decision = await real.reconcileDocument(...args);
       const run = hook.after;
       hook.after = null;
       await run?.();
-      return prepared;
+      return decision;
     },
   };
 });
@@ -69,11 +69,11 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/documents/link")>();
   return {
     ...real,
-    linkDocumentToExpense: async (
-      ...args: Parameters<typeof real.linkDocumentToExpense>
+    linkDocumentToBill: async (
+      ...args: Parameters<typeof real.linkDocumentToBill>
     ) => {
       if (inject.failLink) throw new Error("process killed");
-      return real.linkDocumentToExpense(...args);
+      return real.linkDocumentToBill(...args);
     },
   };
 });
@@ -82,23 +82,22 @@ import {
   completeSourceRecord,
   createExpenseFromSourceRecord,
   draftKeyFor,
+  saveBillForInboxItem,
   setReadState,
   stageSourceFile,
 } from "@/lib/documents";
 
-// "Create expense" on an unread file while the reader saves a reading, and
+// An unread file a person settles while the reader saves its own reading, and
 // when the work dies half-way.
 
-describe("Create expense on an unread file", () => {
+describe("settling an unread file", () => {
   let teardown: () => Promise<void>;
-  let orgId: string;
   let n = 0;
 
   beforeAll(async () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
-    orgId = await seedOrg(ctx.db, "unread-race");
   });
   afterAll(async () => {
     await teardown();
@@ -110,6 +109,7 @@ describe("Create expense on an unread file", () => {
 
   async function stageUnread() {
     n += 1;
+    const orgId = await seedOrg(dbHolder.current, `unread-race-${n}`);
     const out = await stageSourceFile(orgId, {
       buffer: Buffer.from(`%PDF-1.7 race ${n}`),
       name: "bill.pdf",
@@ -119,7 +119,7 @@ describe("Create expense on an unread file", () => {
     });
     if (out.kind !== "staged") throw new Error("expected staged");
     await setReadState(orgId, out.inboundDocumentId, "incomplete");
-    return out.inboundDocumentId;
+    return { orgId, id: out.inboundDocumentId };
   }
   const rowOf = async (id: string) =>
     (
@@ -128,118 +128,148 @@ describe("Create expense on an unread file", () => {
         .from(inboundDocuments)
         .where(eq(inboundDocuments.id, id))
     )[0];
-  const expensesOf = () =>
-    dbHolder.current.select().from(expenses).where(eq(expenses.orgId, orgId));
+  const billsOf = (orgId: string) => purchasesOf(dbHolder.current, orgId);
 
-  it("loses the claim when an amount was saved in between, and leaves no draft", async () => {
-    const id = await stageUnread();
+  /** What the reader saves once it has read the file. */
+  const read = (orgId: string, id: string) =>
+    completeSourceRecord(orgId, id, {
+      kind: "invoice",
+      amount: "123",
+      currency: "EUR",
+      issueDate: "2026-03-10",
+      documentNumber: "RACE 1",
+      counterpartyName: "Supplier SA",
+      counterpartyTaxId: "EL123456789",
+    });
+
+  const save = (orgId: string, id: string) =>
+    saveBillForInboxItem(dbHolder.current, orgId, id, {
+      attemptId: "a1",
+      total: "99.00",
+      document: {
+        orgId,
+        kind: "bill",
+        origin: "mailbox",
+        counterpartyName: "Typed supplier",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        content: {
+          mode: "computed",
+          lines: [
+            { name: "Item", quantity: "1", unitPrice: "99.00", taxes: [] },
+          ],
+        },
+      },
+    });
+
+  it("does not link from a stale read when an amount was saved in between", async () => {
+    const { orgId, id } = await stageUnread();
+    await seedBill(dbHolder.current, orgId, {
+      supplierInvoiceNumber: "RACE 7",
+    });
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({
+        counterpartyTaxId: "123456789",
+        documentNumber: "RACE 7",
+        documentNumberNormalized: "RACE7",
+        issueDate: "2026-03-10",
+      })
+      .where(eq(inboundDocuments.id, id));
     hook.after = async () => {
       await dbHolder.current
         .update(inboundDocuments)
-        .set({ amount: "50.00", issueDate: "2026-03-10" })
+        .set({ amount: "50.00" })
         .where(eq(inboundDocuments.id, id));
     };
 
     const result = await createExpenseFromSourceRecord(orgId, id);
 
     expect(result.kind).toBe("not_found");
-    expect((await rowOf(id)).matchedExpenseId).toBeNull();
-    expect(await expensesOf()).toHaveLength(0);
+    expect((await rowOf(id)).documentId).toBeNull();
+    expect(await billsOf(orgId)).toHaveLength(1);
   });
 
-  it("leaves one expense of the read amount when the reader settles the file in between", async () => {
-    const id = await stageUnread();
+  it("answers with the reader's bill when it settles the file while the person saves (B79)", async () => {
+    const { orgId, id } = await stageUnread();
     hook.after = async () => {
-      const outcome = await completeSourceRecord(orgId, id, {
-        kind: "invoice",
-        amount: "123",
-        currency: "EUR",
-        issueDate: "2026-03-10",
-        documentNumber: "RACE 1",
-        counterpartyName: "Supplier SA",
-        counterpartyTaxId: "EL123456789",
-      });
-      expect(outcome.kind).toBe("created");
+      expect((await read(orgId, id)).kind).toBe("created");
     };
 
-    const result = await createExpenseFromSourceRecord(orgId, id);
+    const result = await save(orgId, id);
 
-    // The reader got there first: Create finds the file settled.
-    expect(result.kind).toBe("not_found");
-    const [expense, ...others] = await expensesOf();
+    const [bill, ...others] = await billsOf(orgId);
     expect(others).toHaveLength(0);
-    expect(Number(expense.total)).toBe(123);
-    const row = await rowOf(id);
-    expect(row).toMatchObject({
+    expect(bill.total).toBe("123.00");
+    expect(result).toEqual({ kind: "booked", id: bill.id });
+    expect(await rowOf(id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: expense.id,
+      documentId: bill.id,
       linkMethod: "new",
     });
     const files = await dbHolder.current
       .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.inboundDocumentId, id));
+      .from(documentAttachments)
+      .where(eq(documentAttachments.documentId, bill.id));
     expect(files).toHaveLength(1);
   });
 
-  it("leaves nothing behind when the work dies between the draft and the link, and a second try works", async () => {
-    const id = await stageUnread();
-    const before = (await expensesOf()).length;
+  it("changes nothing when the reading ends after the person saved (B91)", async () => {
+    const { orgId, id } = await stageUnread();
+    expect((await save(orgId, id)).kind).toBe("saved");
+
+    await read(orgId, id);
+
+    expect(await billsOf(orgId)).toMatchObject([{ total: "99.00" }]);
+    expect(await rowOf(id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      linkMethod: "entered",
+    });
+  });
+
+  it("leaves nothing behind when the work dies between the bill and the link, and a second try works", async () => {
+    const { orgId, id } = await stageUnread();
     inject.failLink = true;
 
-    await expect(createExpenseFromSourceRecord(orgId, id)).rejects.toThrow(
-      "process killed",
-    );
+    await expect(save(orgId, id)).rejects.toThrow("process killed");
 
-    expect(await expensesOf()).toHaveLength(before);
+    expect(await billsOf(orgId)).toHaveLength(0);
     expect(await rowOf(id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      matchedExpenseId: null,
+      documentId: null,
       amount: null,
     });
 
     inject.failLink = false;
-    const again = await createExpenseFromSourceRecord(orgId, id);
-    expect(again.kind).toBe("created");
-    expect(await expensesOf()).toHaveLength(before + 1);
+    expect((await save(orgId, id)).kind).toBe("saved");
+    expect(await billsOf(orgId)).toHaveLength(1);
   });
 
-  it("does not adopt a 0.00 draft an older try left under the file's key", async () => {
-    const id = await stageUnread();
-    const [staged] = await dbHolder.current
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
-    const orphan = await seedExpense(dbHolder.current, orgId, {
-      total: "0.00",
-      subtotal: "0.00",
-      taxAmount: "0.00",
+  it("does not adopt a bill with another total left under the file's key", async () => {
+    const { orgId, id } = await stageUnread();
+    const orphan = await seedBill(dbHolder.current, orgId, {
       contactVatNumber: null,
-      supplierInvoiceNumber: null,
-      importIdempotencyKey: draftKeyFor(staged),
+      contactName: "Somebody else",
+      supplierInvoiceNumber: "",
+      expenseDate: "2025-05-05",
+      total: "7.00",
+      taxAmount: "0.00",
+      importKey: draftKeyFor(await rowOf(id)),
     });
 
-    const outcome = await completeSourceRecord(orgId, id, {
-      kind: "invoice",
-      amount: "123",
-      currency: "EUR",
-      issueDate: "2026-03-10",
-      documentNumber: "RACE 2",
-      counterpartyName: "Supplier SA",
-      counterpartyTaxId: "EL123456789",
-    });
+    const outcome = await read(orgId, id);
 
-    // The draft under the file's key is checked like any other: it differs, so
+    // The bill under the file's key is checked like any other: it differs, so
     // a person decides and nothing is linked to it.
     expect(outcome.kind).toBe("flagged");
     const row = await rowOf(id);
-    expect(row.matchedExpenseId).toBeNull();
+    expect(row.documentId).toBeNull();
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.inboundDocumentId, id));
-    expect(flag.expenseId).toBe(orphan.id);
+    expect(flag.documentId).toBe(orphan.id);
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
   });
 });

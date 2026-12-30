@@ -77,20 +77,23 @@ function withoutFile(orgId: string): SQL {
 }
 
 /** The missing-VAT rule of `missingVatCondition`, on lines, line taxes, flags and records of `document`. */
-function missingVat(orgId: string): SQL {
+export function missingVat(
+  orgId: string,
+  /** Also match a document already confirmed, so a second confirm stays idempotent. */
+  options: { includeConfirmed?: boolean } = {},
+): SQL {
+  const confirmed = qb
+    .select({ one: sql`1` })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.documentId, documents.id),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+      ),
+    );
   return and(
-    notExists(
-      qb
-        .select({ one: sql`1` })
-        .from(documentFlags)
-        .where(
-          and(
-            eq(documentFlags.orgId, orgId),
-            eq(documentFlags.documentId, documents.id),
-            eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-          ),
-        ),
-    ),
+    options.includeConfirmed ? sql`true` : notExists(confirmed),
     exists(
       qb
         .select({ one: sql`1` })

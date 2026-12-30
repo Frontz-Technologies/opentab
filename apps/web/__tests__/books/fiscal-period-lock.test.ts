@@ -17,6 +17,7 @@ import {
   createDocument as fixture,
   createDraftInvoice,
   createOrg,
+  editDocument,
 } from "./writer-fixtures";
 
 let db: TestDatabase;
@@ -67,21 +68,16 @@ describe("assertPeriodOpen", () => {
   });
 });
 
-describe("saveDocumentContent in a closed period", () => {
+describe("an edit of a bill in a closed period", () => {
   const content = { mode: "computed" as const, lines: [] };
 
   it("refuses a document dated inside it and an edit moving into it", async () => {
-    const { saveDocumentContent } = await import("@/lib/books");
     const inside = await fixture(db, orgA, "bill", {
       issueDate: "2026-03-31",
     });
     await expect(
       asApp(db, orgA, (tx) =>
-        saveDocumentContent(tx, {
-          orgId: orgA,
-          documentId: inside,
-          content,
-        }),
+        editDocument(tx, { orgId: orgA, documentId: inside, content }),
       ),
     ).rejects.toBeInstanceOf(PeriodClosedError);
 
@@ -90,20 +86,20 @@ describe("saveDocumentContent in a closed period", () => {
     });
     await expect(
       asApp(db, orgA, (tx) =>
-        saveDocumentContent(tx, {
+        editDocument(tx, {
           orgId: orgA,
           documentId: open,
-          issueDate: "2026-03-31",
+          changes: { issueDate: "2026-03-31" },
           content,
         }),
       ),
     ).rejects.toBeInstanceOf(PeriodClosedError);
     await expect(
       asApp(db, orgA, (tx) =>
-        saveDocumentContent(tx, {
+        editDocument(tx, {
           orgId: orgA,
           documentId: open,
-          issueDate: "2026-04-02",
+          changes: { issueDate: "2026-04-02" },
           content: {
             mode: "computed",
             lines: [
@@ -203,7 +199,7 @@ describe("R-5: a closed period guards booked or issued records and issuing", () 
     const bill = await fixture(db, orgA, "bill", { issueDate: inside });
     await expect(
       asApp(db, orgA, (tx) =>
-        saveDocumentContent(tx, { orgId: orgA, documentId: bill, content }),
+        editDocument(tx, { orgId: orgA, documentId: bill, content }),
       ),
     ).rejects.toBeInstanceOf(PeriodClosedError);
     await expect(act(bill, "void")).rejects.toBeInstanceOf(PeriodClosedError);

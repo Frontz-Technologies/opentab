@@ -12,6 +12,7 @@ import {
   attachFile,
   DocumentNotFoundError,
   lockDocument,
+  lockBillPayments,
   lockDocuments,
   PURCHASE_KINDS,
   type Kind,
@@ -235,14 +236,16 @@ export async function linkRowToSaleDocument(
 }
 
 /**
- * Locks a bill or supplier credit of the org through the books' lock (ids in
- * order). Null when it is not there, not a purchase document, void or deleted.
+ * Locks a bill or supplier credit of the org, its payments first: the order of
+ * every bill writer and of undoing a payment, so a fill after this waits on
+ * neither. Null when it is not there, not a purchase document, void or deleted.
  */
 export async function lockBill(
   tx: Tx,
   orgId: string,
   billId: string,
 ): Promise<Document | null> {
+  await lockBillPayments(tx, orgId, billId);
   try {
     const [bill] = await lockDocuments(tx, orgId, [billId]);
     const live =

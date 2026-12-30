@@ -68,6 +68,17 @@ vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/documents/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+  return {
+    ...real,
+    lockBill: async (...args: Parameters<typeof real.lockBill>) => {
+      calls.push(`lock:${args[2]}`);
+      return real.lockBill(...args);
+    },
+  };
+});
+
 import {
   inOneTransaction,
   insertKeyedDraft,
@@ -129,7 +140,7 @@ describe("claim step lock order", () => {
     );
   });
 
-  it("insertKeyedDraft locks the expense a key already holds before the claim", async () => {
+  it("insertKeyedDraft locks the bill a key already holds before the claim", async () => {
     const first = await storedRow(dbHolder.current, orgId);
     const second = await storedRow(dbHolder.current, orgId);
     const plan = await planFor(dbHolder.current, orgId, "124.00", "24.00", {

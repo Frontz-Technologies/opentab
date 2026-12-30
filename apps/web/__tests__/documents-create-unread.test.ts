@@ -1,12 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  expenseAttachments,
-  expenses,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-} from "@opentab/db/schema";
+import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -38,17 +33,15 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 import {
   createExpenseFromSourceRecord,
   describeExceptions,
-  isAmountLocked,
   listExceptions,
 } from "@/lib/documents";
 
-// "Create expense" on a mail file nobody could read (AC-17, AC-19, AC-20):
-// one editable expense, dated by the document, else the mail, else the fetch.
+// Mail files nobody could read: what the button answers and how the to-do
+// lists them. The bill is typed in the bill form (documents-bill-inbox).
 
 describe("documents: unread mailbox files", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
-  let otherOrgId: string;
   let n = 0;
   const hourAgo = () => new Date(Date.now() - 2 * 3_600_000);
 
@@ -57,7 +50,6 @@ describe("documents: unread mailbox files", () => {
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "unread-a");
-    otherOrgId = await seedOrg(ctx.db, "unread-b");
   });
   afterAll(async () => teardown());
 
@@ -98,73 +90,7 @@ describe("documents: unread mailbox files", () => {
         .where(eq(inboundDocuments.id, id))
     )[0];
 
-  it("drafts one editable expense dated by the mail, with the file attached", async () => {
-    const row = await unread();
-    const result = await createExpenseFromSourceRecord(orgId, row.id);
-    expect(result.kind).toBe("created");
-    if (result.kind !== "created") return;
-
-    const [expense] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, result.expenseId));
-    expect(expense.source).toBe("mailbox");
-    expect(expense.expenseDate).toBe("2026-02-14");
-    expect(Number(expense.total)).toBe(0);
-    const linked = await rowOf(row.id);
-    expect(linked.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(linked.linkMethod).toBe("entered");
-    const files = await dbHolder.current
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, result.expenseId));
-    expect(files).toHaveLength(1);
-    // The amount can be typed, unlike a draft from a read record.
-    expect(await isAmountLocked(orgId, { expenseId: result.expenseId })).toBe(
-      false,
-    );
-  });
-
-  it("uses what was read, the fetch day when the mail has no date, and the base currency when the read one is unknown", async () => {
-    const row = await unread({
-      counterpartyName: "Kafeneio Ltd",
-      currency: "XYZ",
-      rawPayloadJson: { read: { state: "incomplete" } },
-    });
-    const result = await createExpenseFromSourceRecord(orgId, row.id);
-    if (result.kind !== "created") throw new Error("expected created");
-    const [expense] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, result.expenseId));
-    expect(expense.expenseDate).toBe(row.fetchedAt!.toISOString().slice(0, 10));
-    expect(expense.currencyCode).toBe("EUR");
-    expect(expense.contactName).toBe("Kafeneio Ltd");
-  });
-
-  it("makes one expense for a double click and refuses another organisation", async () => {
-    const row = await unread();
-    const [a, b] = await Promise.all([
-      createExpenseFromSourceRecord(orgId, row.id),
-      createExpenseFromSourceRecord(orgId, row.id),
-    ]);
-    expect([a.kind, b.kind].sort()).toEqual(["created", "not_found"]);
-    const rows = await dbHolder.current
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.inboundDocumentId, row.id));
-    expect(rows).toHaveLength(1);
-
-    const other = await unread();
-    expect(await createExpenseFromSourceRecord(otherOrgId, other.id)).toEqual({
-      kind: "not_found",
-    });
-    expect((await rowOf(other.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
-  });
-
-  it("refuses a file that is being read, and lists it as reading with no draft", async () => {
+  it("refuses a file that is being read, and lists it as reading with no bill", async () => {
     const row = await unread({
       fetchedAt: new Date(),
       rawPayloadJson: { read: { state: "pending" } },
@@ -230,20 +156,5 @@ describe("documents: unread mailbox files", () => {
       period: { from: today, to: today },
     });
     expect(found.map((r) => r.inboundDocumentId)).toContain(row.id);
-  });
-
-  it("still locks the amount of a draft from a read record", async () => {
-    const row = await unread({
-      amount: "50.00",
-      issueDate: "2026-03-01",
-      currency: "EUR",
-      rawPayloadJson: { read: { state: "done" } },
-    });
-    const result = await createExpenseFromSourceRecord(orgId, row.id);
-    if (result.kind !== "created") throw new Error("expected created");
-    expect((await rowOf(row.id)).linkMethod).toBe("new");
-    expect(await isAmountLocked(orgId, { expenseId: result.expenseId })).toBe(
-      true,
-    );
   });
 });

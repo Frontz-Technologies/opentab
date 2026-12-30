@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { purchasesOf } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -6,8 +7,8 @@ import {
   contacts,
   DOCUMENT_FLAG_KIND,
   documentFlags,
-  expenses,
   inboundDocuments,
+  documents,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -83,11 +84,9 @@ describe("prepareReceived through the documents engine", () => {
   /** Settles a parked row like a sync does: booked, linked to the expense of its UID, or flagged. */
   async function book(
     row: InboundDocument,
-    afterLink?: (...args: never[]) => Promise<void>,
   ): Promise<{ expenseId: string; replayed?: true } | { flagIds: string[] }> {
     const out = await resumeSourceRecord(orgId, row.id, {
       prepare,
-      afterLink: afterLink as never,
     });
     if (!out) throw new Error("row is no longer unmatched");
     if (out.kind === "created") return { expenseId: out.expenseId };
@@ -100,11 +99,14 @@ describe("prepareReceived through the documents engine", () => {
 
   it("prepares a trusted plan and writes nothing", async () => {
     const row = await park("500000000000001", {}, "UID-P");
-    const before = await dbHolder.current.select().from(expenses);
+    const before = await purchasesOf(dbHolder.current, orgId);
     const plan = await prepareReceived(orgId, row, parsed(row));
     expect(plan?.trusted).toBe(true);
-    expect(plan?.prepared.totals.total).toBe("124.00");
-    expect(await dbHolder.current.select().from(expenses)).toHaveLength(
+    expect(plan?.bill.document.content).toMatchObject({
+      mode: "recorded",
+      lines: [{ netAmount: "100.00" }],
+    });
+    expect(await purchasesOf(dbHolder.current, orgId)).toHaveLength(
       before.length,
     );
   });
@@ -119,7 +121,7 @@ describe("prepareReceived through the documents engine", () => {
     const second = await park("500000000000092", spec, "UID-DE-2");
     const a = await prepare(first);
     const b = await prepare(second);
-    expect(b?.prepared.contactId).toBe(a?.prepared.contactId);
+    expect(b?.bill.document.contactId).toBe(a?.bill.document.contactId);
     const ids = await dbHolder.current
       .select({
         value: contactIdentifiers.value,
@@ -133,7 +135,7 @@ describe("prepareReceived through the documents engine", () => {
       {
         value: "811111111",
         country: "DE",
-        contactId: a?.prepared.contactId,
+        contactId: a?.bill.document.contactId,
       },
     ]);
   });
@@ -162,7 +164,7 @@ describe("prepareReceived through the documents engine", () => {
         "UID-DE-SAVED",
       ),
     );
-    expect(plan?.prepared.contactId).toBe(saved.id);
+    expect(plan?.bill.document.contactId).toBe(saved.id);
     expect(await dbHolder.current.select().from(contacts)).toHaveLength(
       before.length,
     );
@@ -183,8 +185,8 @@ describe("prepareReceived through the documents engine", () => {
     const again = await prepare(
       await park("500000000000095", issuer("--", "Dash GmbH"), "UID-U-3"),
     );
-    expect(two?.prepared.contactId).not.toBe(one?.prepared.contactId);
-    expect(again?.prepared.contactId).toBe(one?.prepared.contactId);
+    expect(two?.bill.document.contactId).not.toBe(one?.bill.document.contactId);
+    expect(again?.bill.document.contactId).toBe(one?.bill.document.contactId);
   });
 
   it("returns no plan for a record that needs a person", async () => {
@@ -206,8 +208,8 @@ describe("prepareReceived through the documents engine", () => {
     expect(b.expenseId).toBe(a.expenseId);
     const [expense] = await dbHolder.current
       .select()
-      .from(expenses)
-      .where(eq(expenses.id, a.expenseId));
+      .from(documents)
+      .where(eq(documents.id, a.expenseId));
     expect(expense.importIdempotencyKey).toBe(draftKeyFor(first));
     expect(draftKeyFor(second)).toBe(draftKeyFor(first));
   });
@@ -244,13 +246,13 @@ describe("prepareReceived through the documents engine", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, second.id));
-    expect(stored.matchedExpenseId).toBeNull();
+    expect(stored.documentId).toBeNull();
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.inboundDocumentId, second.id));
     expect(flags).toHaveLength(1);
-    expect(flags[0].expenseId).toBe(a.expenseId);
+    expect(flags[0].documentId).toBe(a.expenseId);
   });
 
   it("raises no flag for a record that is no longer unmatched", async () => {
@@ -299,7 +301,7 @@ describe("prepareReceived through the documents engine", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, second.id));
-    expect(stored.matchedExpenseId).toBeNull();
+    expect(stored.documentId).toBeNull();
   });
 
   it("books its own expense when a person says a duplicate card on a credit note is no duplicate", async () => {
@@ -311,7 +313,7 @@ describe("prepareReceived through the documents engine", () => {
       dbHolder.current,
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: a.expenseId },
+      { type: "expense", id: a.expenseId, document: true },
       {
         id: second.id,
         amount: second.amount ?? "0",
@@ -327,8 +329,8 @@ describe("prepareReceived through the documents engine", () => {
     expect(made.expenseId).not.toBe(a.expenseId);
     const [own] = await dbHolder.current
       .select()
-      .from(expenses)
-      .where(eq(expenses.id, made.expenseId));
+      .from(documents)
+      .where(eq(documents.id, made.expenseId));
     expect(own.importIdempotencyKey).toBe(draftKeyFor(second, { own: true }));
   });
 
@@ -340,26 +342,12 @@ describe("prepareReceived through the documents engine", () => {
     expect(b).toEqual({ ...a, replayed: true });
   });
 
-  it("runs afterLink for a replay too, in the booking's transaction", async () => {
-    const first = await park("500000000000043", {}, "UID-OB");
-    const second = await park("500000000000044", {}, "UID-OB");
-    await book(first);
-    const afterLink = vi.fn(async () => {});
-    const b = await book(second, afterLink);
-    expect(b).toMatchObject({ replayed: true });
-    expect(afterLink).toHaveBeenCalledTimes(1);
-  });
-
   it("counts a VAT of 24.1 and 24.10 as equal", async () => {
     const spec = { lines: [{ net: "100.00", vat: "24.10" }] };
     const first = await park("500000000000041", spec, "UID-V");
     const second = await park("500000000000042", spec, "UID-V");
     const a = await book(first);
     if (!("expenseId" in a)) throw new Error("no link");
-    await dbHolder.current
-      .update(expenses)
-      .set({ taxAmount: "24.1" })
-      .where(eq(expenses.id, a.expenseId));
     const b = await book(second);
     expect(b).toEqual({ ...a, replayed: true });
   });
@@ -406,11 +394,11 @@ describe("prepareReceived through the documents engine", () => {
     expect(
       rows.every((r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED),
     ).toBe(true);
-    expect(new Set(rows.map((r) => r.matchedExpenseId)).size).toBe(1);
+    expect(new Set(rows.map((r) => r.documentId)).size).toBe(1);
     const booked = await dbHolder.current
       .select()
-      .from(expenses)
-      .where(eq(expenses.id, rows[0].matchedExpenseId!));
+      .from(documents)
+      .where(eq(documents.id, rows[0].documentId!));
     expect(booked).toHaveLength(1);
   });
 });

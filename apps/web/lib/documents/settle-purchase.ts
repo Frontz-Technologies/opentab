@@ -8,16 +8,19 @@ import {
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { InvalidContentError, PeriodClosedError } from "@/lib/books";
+import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { applyReconciled, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
 import { createFlag } from "./create-flag";
 import {
+  baseCurrency,
   canDraftWithRealRate,
   draftKeyFor,
-  prepareExpenseFromRecord,
+  plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
-import { raiseAmountMismatch } from "./flags";
+import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
 import {
   ignoreStillUnmatched,
@@ -268,18 +271,21 @@ async function notDrafted(
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function planOf(
-  orgId: string,
+/** The provider's plan when it has one for the record, else one line as stated. */
+const planOf = (
   row: InboundDocument,
   options: IngestOptions,
-): Promise<DraftPlan | null> {
-  if (options.prepare) return options.prepare(row);
+): Promise<DraftPlan | null> =>
+  options.prepare ? options.prepare(row) : prepareBillOfRow(row);
+
+/** The bill plan of a stored row as its own fields state it. */
+export async function prepareBillOfRow(
+  row: InboundDocument,
+): Promise<{ bill: BillPlan }> {
+  const record = { ...row, issueDate: row.issueDate ?? today() };
+  const base = await baseCurrency(db, row.orgId);
   return {
-    prepared: await prepareExpenseFromRecord(db, orgId, {
-      ...row,
-      issueDate: row.issueDate ?? today(),
-      amount: row.amount ?? "0",
-    }),
+    bill: await prepareBillFromRecord(db, row.orgId, record, base),
   };
 }
 
@@ -306,9 +312,9 @@ async function flagRefusal(
       expenseId: null,
       inboundDocumentId: row.id,
       documentAmount: row.amount ?? "0",
-      canonicalAmount: plan?.prepared.totals.total ?? null,
+      canonicalAmount: plan ? plannedTotals(plan).total : null,
       documentVat: row.bookedVat,
-      canonicalVat: plan?.prepared.totals.taxAmount ?? null,
+      canonicalVat: plan ? plannedTotals(plan).taxAmount : null,
       reason: "draft_vat_differs",
     }),
   );
@@ -353,6 +359,11 @@ async function settleLocked(
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
+  // A person voided the bill of this document: a new copy stays refused.
+  if ((await billHeldBy(db, orgId, draftKeyFor(row)))?.gone) {
+    await ignoreStillUnmatched(db, orgId, row.id, "user_deleted");
+    return { kind: "ignored", inboundDocumentId: row.id };
+  }
   const { fill, slot } = prepareSlot(options.afterLink, row);
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
@@ -367,10 +378,10 @@ async function settleLocked(
     const stay = await notDrafted(orgId, row, options);
     if (stay) return stay;
   }
-  const plan = draft ? await planOf(orgId, row, options) : null;
+  const plan = draft ? await planOf(row, options) : null;
   if (draft && !plan) return settleSourceReview(orgId, row, options);
 
-  const result = await writeRow(orgId, row, {
+  const written = writeRow(orgId, row, {
     choice,
     method:
       decision.kind === "link"
@@ -382,9 +393,38 @@ async function settleLocked(
     key: draftKeyFor(row),
     suggestion: decision.kind === "new" ? decision.suggestion : undefined,
   });
+  const result = await written.catch((e: unknown) => keptInInbox(e, row));
+  if (!result) return { kind: "unmatched", inboundDocumentId: row.id };
   const done = outcomeOf(row, result);
   if (!("reason" in done)) return done;
   return flagRefusal(orgId, row, done, plan);
+}
+
+/**
+ * A bill the books refuse stays in the inbox: one dated in a closed period,
+ * which the row then says, or an unpaid one that names nobody to owe.
+ */
+async function keptInInbox(
+  error: unknown,
+  row: InboundDocument,
+): Promise<null> {
+  if (
+    error instanceof InvalidContentError &&
+    error.code === "supplier_required"
+  ) {
+    return null;
+  }
+  if (!(error instanceof PeriodClosedError)) throw error;
+  await db
+    .update(inboundDocuments)
+    .set({ buildFailure: "period_closed", updatedAt: new Date() })
+    .where(
+      and(
+        eq(inboundDocuments.id, row.id),
+        eq(inboundDocuments.orgId, row.orgId),
+      ),
+    );
+  return null;
 }
 
 /**

@@ -10,12 +10,13 @@ type IdentityRecord = Pick<
   | "withheldAmount"
   | "counterpartyName"
   | "counterpartyTaxId"
+  | "counterpartyCountry"
 >;
 
 /**
  * Identity columns a record stores, for the insert and for a re-read.
- * Normalises the tax ID with the organisation's country, never the row's, so a
- * re-read cannot rewrite what the insert stored.
+ * The tax ID is normalised with the record's country, else the organisation's,
+ * so a re-read of the same record stores what the insert stored.
  */
 export function storedIdentityOf(
   record: IdentityRecord,
@@ -27,8 +28,13 @@ export function storedIdentityOf(
     bareNumber: record.bareNumber ?? null,
     withheldAmount: record.withheldAmount ?? null,
     counterpartyName: record.counterpartyName ?? null,
+    counterpartyCountry: record.counterpartyCountry ?? null,
     counterpartyTaxId: record.counterpartyTaxId
-      ? documentTaxIdKey(record.counterpartyTaxId, null, orgCountry)
+      ? documentTaxIdKey(
+          record.counterpartyTaxId,
+          record.counterpartyCountry,
+          orgCountry,
+        )
       : null,
   };
 }

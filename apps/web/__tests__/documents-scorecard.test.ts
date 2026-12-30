@@ -2,11 +2,13 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  documentAttachments,
   documentFlags,
-  expenseAttachments,
-  expenses,
+  documents,
+  files,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -107,19 +109,29 @@ describe("getScorecard", () => {
     withFile = true,
   ) => {
     n += 1;
-    const e = await seedExpense(dbHolder.current, orgId, {
-      source,
+    const e = await seedBill(dbHolder.current, orgId, {
       expenseDate,
       supplierInvoiceNumber: `S${n}`,
+      fromTaxOffice: source === "mydata",
+      fromMail: source === "mailbox",
     });
     if (withFile) {
-      await dbHolder.current.insert(expenseAttachments).values({
-        expenseId: e.id,
-        filePath: `${orgId}/expenses/${e.id}.pdf`,
-        fileName: "r.pdf",
-        mimeType: "application/pdf",
-        fileSize: 1,
-        fileHash: `h${n}`,
+      const [file] = await dbHolder.current
+        .insert(files)
+        .values({
+          orgId,
+          storageKey: `${orgId}/bills/${e.id}.pdf`,
+          originalName: "r.pdf",
+          mimeType: "application/pdf",
+          size: 1,
+          sha256: String(n).padStart(64, "f"),
+        })
+        .returning();
+      await dbHolder.current.insert(documentAttachments).values({
+        orgId,
+        documentId: e.id,
+        fileId: file.id,
+        provenance: "manual",
       });
     }
     return e;
@@ -142,24 +154,24 @@ describe("getScorecard", () => {
     await add(orgA, "ai_extract", "2026-12-11");
     // November: one arrived on the last day, one entered on the first.
     await add(orgA, "mydata", "2026-11-30");
-    await add(orgA, "email", "2026-11-01");
+    await add(orgA, "mailbox", "2026-11-01");
     // October: entered only.
     await add(orgA, "manual", "2026-10-20");
     // First day of the window, and the day before it.
-    await add(orgA, "email", "2026-07-01");
+    await add(orgA, "manual", "2026-07-01");
     await add(orgA, "mydata", "2026-06-30");
     // One open flag each: no month, shown once, and not shared across orgs.
     const flagged = await add(orgA, "manual", "2026-09-05");
     await ctx.db.insert(documentFlags).values({
       orgId: orgA,
       kind: "possible_duplicate",
-      expenseId: flagged.id,
+      documentId: flagged.id,
     });
     const flaggedB = await add(orgB, "manual", "2026-09-06");
     await ctx.db.insert(documentFlags).values({
       orgId: orgB,
       kind: "possible_duplicate",
-      expenseId: flaggedB.id,
+      documentId: flaggedB.id,
     });
     // Another organisation must change nothing.
     await add(orgB, "mydata", "2026-12-05", false);
@@ -178,12 +190,12 @@ describe("getScorecard", () => {
   /** Plain SQL, independent of the function under test. */
   async function sqlCounts(orgId: string) {
     const rows = (await dbHolder.current.execute(sql`
-      select to_char(expense_date, 'YYYY-MM') as month,
+      select to_char(issue_date, 'YYYY-MM') as month,
              count(*)::int as total,
-             count(*) filter (where source in ('mydata', 'mailbox'))::int as arrived
-      from ${expenses}
+             count(*) filter (where origin in ('integration', 'mailbox'))::int as arrived
+      from ${documents}
       where org_id = ${orgId}
-        and expense_date between '2026-07-01' and '2026-12-31'
+        and issue_date between '2026-07-01' and '2026-12-31'
       group by 1
     `)) as unknown as { rows?: unknown[] } & Record<string, unknown>[];
     const list = (rows.rows ?? rows) as {

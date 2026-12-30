@@ -19,6 +19,7 @@ import {
   users,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { purchasesOf } from "./helpers/purchase-view";
 import { refreshStoredRow } from "@/lib/documents";
 import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
 
@@ -395,13 +396,16 @@ describe("documents page actions", () => {
     await dbHolder.current
       .delete(documentFlags)
       .where(eq(documentFlags.id, a.flag.id));
+    // An unpaid bill has to name who is owed.
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({ counterpartyName: "Supplier SA" })
+      .where(eq(inboundDocuments.id, a.doc.id));
     const result = await createExpenseFromRecord(a.doc.id);
     expect(result.success).toBe(true);
-    const [created] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.source, "mydata"));
-    expect(created).toBeDefined();
+    expect(await purchasesOf(dbHolder.current, orgId)).toMatchObject([
+      { kind: "bill", origin: "integration", total: "130.00" },
+    ]);
 
     const b = await seedMismatch();
     await dbHolder.current

@@ -4,7 +4,6 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   users,
   DOCUMENT_FLAG_KIND,
@@ -13,12 +12,9 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import {
-  planFor,
-  seedExpense,
-  seedOrg,
-  storedRow,
-} from "./helpers/documents-fixtures";
+import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -90,12 +86,11 @@ describe("not a duplicate, create expense (engine)", () => {
         .from(inboundDocuments)
         .where(eq(inboundDocuments.id, id))
     )[0];
-  const expensesOf = (org: string) =>
-    db().select().from(expenses).where(eq(expenses.orgId, org));
+  const expensesOf = (org: string) => purchasesOf(db(), org);
   const flagsOf = (org: string) =>
     db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
-  const expense = async (id: string) =>
-    (await db().select().from(expenses).where(eq(expenses.id, id)))[0];
+  const expense = async (org: string, id: string) =>
+    (await expensesOf(org)).find((b) => b.id === id)!;
 
   /** Books a stored row as an expense, as a sync does. */
   async function book(org: string, r: InboundDocument, total = "124.00") {
@@ -121,7 +116,7 @@ describe("not a duplicate, create expense (engine)", () => {
       dbHolder.current,
       org,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: expenseId },
+      { type: "expense", id: expenseId, document: true },
       { id: r.id, amount: r.amount ?? "0", reason: "number_missing" },
     );
   }
@@ -139,18 +134,17 @@ describe("not a duplicate, create expense (engine)", () => {
     total: string,
     key?: string,
   ) {
-    const e = await seedExpense(db(), org, {
+    const made = await seedBill(db(), org, {
       total,
-      subtotal: total,
       taxAmount: "0.00",
-      taxRate: "0.00",
-      importIdempotencyKey: key ?? null,
+      importKey: key,
     });
+    const e = await expense(org, made.id);
     const r = await row(org, {
       sourceUid: uidValue,
       amount: total,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: e.id,
+      documentId: e.id,
     });
     return { e, r };
   }
@@ -158,7 +152,7 @@ describe("not a duplicate, create expense (engine)", () => {
   it("D-1 no UID, number missing: books its own expense under the own key", async () => {
     const org = await newOrg();
     const e1 = await book(org, await row(org, { sourceUid: "D1" }));
-    const before = await expense(e1);
+    const before = await expense(org, e1);
     const r2 = await row(org, {
       documentNumber: null,
       documentNumberNormalized: null,
@@ -169,17 +163,17 @@ describe("not a duplicate, create expense (engine)", () => {
 
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
-    expect((await expense(result.expenseId)).importIdempotencyKey).toBe(
+    expect((await expense(org, result.expenseId)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
     );
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
     const after = await reread(r2.id);
     expect(after).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: result.expenseId,
+      documentId: result.expenseId,
       linkMethod: INBOUND_DOCUMENT_LINK_METHOD.NEW,
     });
-    expect(await expense(e1)).toEqual(before);
+    expect(await expense(org, e1)).toEqual(before);
     expect(await expensesOf(org)).toHaveLength(2);
   });
 
@@ -194,7 +188,7 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
     expect(result.expenseId).not.toBe(e1);
-    expect((await expense(result.expenseId)).importIdempotencyKey).toBe(
+    expect((await expense(org, result.expenseId)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
     );
     expect(await expensesOf(org)).toHaveLength(2);
@@ -214,7 +208,7 @@ describe("not a duplicate, create expense (engine)", () => {
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
     expect(await reread(r2.id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: e3.id,
+      documentId: e3.id,
       linkMethod: INBOUND_DOCUMENT_LINK_METHOD.UID,
     });
   });
@@ -259,10 +253,10 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
     expect(result.expenseId).not.toBe(e.id);
-    expect((await expense(result.expenseId)).importIdempotencyKey).toBe(
+    expect((await expense(org2, result.expenseId)).importIdempotencyKey).toBe(
       draftKeyFor(r3, { own: true }),
     );
-    expect(await expense(e.id)).toEqual(e);
+    expect(await expense(org2, e.id)).toEqual(e);
 
     // (c) every expense made here has a src: key.
     for (const x of [...(await expensesOf(org)), ...(await expensesOf(org2))]) {
@@ -281,16 +275,25 @@ describe("not a duplicate, create expense (engine)", () => {
       role: "owner",
     });
     const e1 = await book(org, await row(org, { sourceUid: "D5" }));
-    const r2 = await row(org, { sourceUid: "D5", amount: "150.00" });
-    const r3 = await row(org, { sourceUid: "D5", amount: "150.00" });
+    // The action books from the record's own payload, as a sync does.
+    const again = () =>
+      row(org, {
+        sourceUid: "D5",
+        amount: "150.00",
+        rawPayloadJson: invoice("D5", {
+          lines: [{ net: "150.00", vat: "0.00", cat: "7" }],
+        }),
+      });
+    const r2 = await again();
+    const r3 = await again();
     const f2 = await flagged(org, r2, e1);
     const f3 = await flagged(org, r3, e1);
 
     const first = await notDuplicate(f2);
     expect(first).toMatchObject({ success: true });
-    const e2 = (await reread(r2.id)).matchedExpenseId!;
+    const e2 = (await reread(r2.id)).documentId!;
     expect(first).toEqual({ success: true, expenseId: e2 });
-    expect((await expense(e2)).importIdempotencyKey).toBe(
+    expect((await expense(org, e2)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
     );
 
@@ -299,7 +302,7 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(await expensesOf(org)).toHaveLength(2);
     expect(await reread(r3.id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: e2,
+      documentId: e2,
       linkMethod: INBOUND_DOCUMENT_LINK_METHOD.UID,
     });
     expect(
@@ -391,7 +394,7 @@ describe("not a duplicate, create expense (engine)", () => {
     // A sync linked the row meanwhile.
     await db()
       .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.MATCHED, matchedExpenseId: e1 })
+      .set({ status: INBOUND_DOCUMENT_STATUS.MATCHED, documentId: e1 })
       .where(eq(inboundDocuments.id, r2.id));
     expect(await notDup(org, flag)).toEqual({ kind: "not_found" });
 
@@ -407,7 +410,14 @@ describe("not a duplicate, create expense (engine)", () => {
     const flag4 = await flagged(org, r4, e1);
     const before = (await expensesOf(org)).length;
     const results = await Promise.all([notDup(org, flag4), notDup(org, flag4)]);
-    expect(results.map((r) => r.kind).sort()).toEqual(["created", "not_found"]);
+    expect(results.map((r) => r.kind).sort()).toEqual([
+      "created",
+      "unsupported",
+    ]);
+    expect(results).toContainEqual({
+      kind: "unsupported",
+      reason: "already_settled",
+    });
     expect(await expensesOf(org)).toHaveLength(before + 1);
   });
 
@@ -424,12 +434,12 @@ describe("not a duplicate, create expense (engine)", () => {
     for (const r of [waiting, r2]) {
       expect(await reread(r.id)).toMatchObject({
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: all[0].id,
+        documentId: all[0].id,
       });
     }
   });
 
-  it("D-10 an unread file does not pull in a waiting record with a real amount", async () => {
+  it("D-10 an unread file books nothing and leaves a waiting record alone", async () => {
     const org = await newOrg();
     const waiting = await row(org, {
       sourceUid: null,
@@ -452,10 +462,11 @@ describe("not a duplicate, create expense (engine)", () => {
 
     const result = await createExpenseFromSourceRecord(org, unread.id);
 
-    expect(result.kind).toBe("created");
-    expect(await expensesOf(org)).toHaveLength(1);
+    // An unread file is never booked from its record (D17).
+    expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
+    expect(await expensesOf(org)).toHaveLength(0);
     expect((await reread(unread.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.MATCHED,
+      INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
     expect((await reread(waiting.id)).status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
@@ -464,7 +475,11 @@ describe("not a duplicate, create expense (engine)", () => {
 
   it("D-7b a refused write on a credit note is a mismatch card, like an invoice", async () => {
     const org = await newOrg();
-    const e1 = await seedExpense(db(), org, { total: "-50.00" });
+    const e1 = await seedBill(db(), org, {
+      total: "-50.00",
+      taxAmount: "0.00",
+      supplierInvoiceNumber: "CN-1",
+    });
     const r = await row(org, {
       kind: "credit_note",
       amount: "50.00",
@@ -472,12 +487,11 @@ describe("not a duplicate, create expense (engine)", () => {
       documentNumberNormalized: "CN9",
     });
     // An earlier try left an expense under the own key with another total.
-    await seedExpense(db(), org, {
+    await seedBill(db(), org, {
       total: "-70.00",
-      subtotal: "-70.00",
       taxAmount: "0.00",
       supplierInvoiceNumber: "CN-9",
-      importIdempotencyKey: draftKeyFor(r, { own: true }),
+      importKey: draftKeyFor(r, { own: true }),
     });
     const flag = await flagged(org, r, e1.id);
 
@@ -517,7 +531,7 @@ describe("not a duplicate, create expense (engine)", () => {
       kind: "unsupported",
       reason: "amount_mismatch",
     });
-    const kinds = (await flagsOf(org2)).map((f) => [f.kind, f.expenseId]);
+    const kinds = (await flagsOf(org2)).map((f) => [f.kind, f.documentId]);
     expect(kinds).toEqual(
       expect.arrayContaining([
         [DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE, e1],

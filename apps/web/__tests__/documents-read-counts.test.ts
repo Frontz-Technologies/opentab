@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboundDocuments } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 
+import { seedBill } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -85,7 +86,7 @@ describe("documents: mailbox read counts", () => {
       { rawPayloadJson: { read: { state: "no_ai" } } },
       otherOrgId,
     );
-    await seedExpense(dbHolder.current, orgId);
+    await seedBill(dbHolder.current, orgId);
 
     // The unrelated expense is on the to-do list, but not in the counts.
     const todo = await listExceptions(orgId);

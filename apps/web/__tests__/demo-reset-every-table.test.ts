@@ -52,7 +52,8 @@ const ROW_VALUES: Record<string, Record<string, unknown>> = {
   contact_identifier: { scheme: "vat" },
   // A stored file: a lower-case hash.
   file: { sha256: "a".repeat(64) },
-  // A payment in the base currency, saved by itself for one document.
+  // A payment in the base currency, saved by itself for one document: its link
+  // to that document must not stop the reset (a manual one has none).
   payment: { currency_code: "EUR", origin: "record" },
   // VAT category Z: rate and amount are zero.
   document_line_tax: { category_code: "Z", rate: "0", amount: "0" },

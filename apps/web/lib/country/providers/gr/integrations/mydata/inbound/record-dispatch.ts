@@ -19,6 +19,7 @@ import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import {
   ingestSourceRecord,
+  isBill,
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
@@ -182,9 +183,15 @@ export async function applyCancelledTarget(
     documentId?: string;
   },
 ): Promise<void> {
-  const { inboundDocumentId, expenseId } = target;
-  const documentId =
-    target.documentId ?? target.invoiceId ?? target.creditNoteId;
+  const { inboundDocumentId } = target;
+  const named = target.documentId ?? target.invoiceId ?? target.creditNoteId;
+  // An ingest names a bill where it once named an expense.
+  const billId =
+    !named && target.expenseId && (await isBill(db, orgId, target.expenseId))
+      ? target.expenseId
+      : undefined;
+  const documentId = named ?? billId;
+  const expenseId = billId ? undefined : target.expenseId;
   if (documentId) {
     const outcome = await db.transaction((tx) =>
       cancelSaleDocument(tx, orgId, documentId),

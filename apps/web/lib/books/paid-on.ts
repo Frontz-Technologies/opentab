@@ -39,9 +39,9 @@ function assertBill(doc: Document): void {
   if (doc.kind !== "bill") throw new DocumentNotFoundError();
 }
 
-type Held = { payment: Payment; amount: string };
+export type Held = { payment: Payment; amount: string };
 
-const activePayments = (db: Db, orgId: string, documentId: string) =>
+export const activePayments = (db: Db, orgId: string, documentId: string) =>
   db
     .select({ payment: payments, amount: paymentAllocations.amount })
     .from(paymentAllocations)
@@ -289,6 +289,23 @@ async function paymentStays(
   return needed.eq(whole.amount) && payerStays && rateStays;
 }
 
+/** The bill's live payments name the contact the bill names now. */
+async function movePaymentsToSupplier(
+  db: Db,
+  orgId: string,
+  documentId: string,
+): Promise<void> {
+  const { contactId } = await lockDocument(db, orgId, documentId);
+  const ids = (await activePayments(db, orgId, documentId)).map(
+    (h) => h.payment.id,
+  );
+  if (ids.length === 0) return;
+  await db
+    .update(payments)
+    .set({ contactId })
+    .where(and(eq(payments.orgId, orgId), inArray(payments.id, ids)));
+}
+
 function editsSupplier(doc: Document, changes: HeaderChanges = {}): boolean {
   return (["contactId", "counterpartyName"] as const).some(
     (key) => changes[key] !== undefined && changes[key] !== doc[key],
@@ -407,7 +424,7 @@ export async function updateBill(
         ? updateDocumentWith(
             tx,
             { orgId, documentId, ...rest },
-            { supplierOptional: true },
+            { supplierOptional: true, billAmounts: true },
           )
         : Promise.resolve(undefined);
     const auto = held.find((h) => h.payment.origin !== "manual")?.payment;
@@ -432,6 +449,7 @@ export async function updateBill(
     // that was undone leaves a bill that asks for one and can still be edited.
     if (editsSupplier(doc, rest.changes)) {
       await assertOwedToSomeone(tx, orgId, documentId);
+      await movePaymentsToSupplier(tx, orgId, documentId);
     }
     return totals;
   });

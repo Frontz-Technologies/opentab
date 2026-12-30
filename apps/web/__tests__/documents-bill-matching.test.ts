@@ -225,7 +225,7 @@ describe("link, claim and apply on a bill", () => {
       .from(documents)
       .where(eq(documents.id, id));
     expect(after.notes).toBe("kept");
-    expect(after.paidTotal).toBe("100.00");
+    expect(after.paidTotal).toBe("0.00");
     await db
       .update(documents)
       .set({ importIdempotencyKey: "k-2" })

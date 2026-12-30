@@ -41,6 +41,7 @@ const CASES: Row[] = [
   ["DE", "GB123456789", null, "GB123456789"],
   ["DE", "CHE-123.456.789 MWST", null, "CHCHE123456789MWST"],
   ["DE", "123456789", "US", "US123456789"],
+  ["GR", "US123456789", "US", "US123456789"],
   ["DE", "n/a", null, "n/a"],
   ["DE", "  ", null, ""],
   ["DE", "", null, ""],

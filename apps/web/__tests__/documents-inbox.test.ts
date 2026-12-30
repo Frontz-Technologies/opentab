@@ -3,6 +3,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboundDocuments } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
+import { seedBill } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -55,8 +56,8 @@ describe("listInbox", () => {
     return doc;
   };
 
-  it("leaves out a booked expense with no receipt, category or VAT", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+  it("leaves out a booked bill with no receipt, category or VAT", async () => {
+    const expense = await seedBill(dbHolder.current, orgId, {
       expenseDate: "2031-01-10",
     });
     expect(

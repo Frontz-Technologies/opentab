@@ -102,7 +102,7 @@ export function usableFields(
   if (data.documentType === "receipt") {
     fields.kind = SOURCE_RECORD_KIND.RECEIPT;
   }
-  const quote = proofQuoteOf(data, fields.amount ?? null);
+  const quote = proofQuoteOf(data, fields.amount ?? null, now);
   if (quote) fields.paymentQuote = quote;
   return fields;
 }

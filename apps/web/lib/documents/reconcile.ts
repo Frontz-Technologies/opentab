@@ -19,9 +19,12 @@ import {
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_STATUS,
   organisations,
+  type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS } from "@/lib/books";
+import { canFillBillVat } from "./bill-fill";
+import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";
 import { identityOfBill, loadBills } from "./bill-candidates";
 import { openFlagOn } from "./claim";
@@ -233,6 +236,7 @@ async function loadFillable(
   orgId: string,
   id: DocumentIdentity,
   rows: ExpenseRow[],
+  bills: Document[],
   proposal: ReconcileOptions["fillProposal"],
 ): Promise<Set<string>> {
   const out = new Set<string>();
@@ -248,6 +252,16 @@ async function loadFillable(
       (await canFillMissingVat(db, orgId, e))
     ) {
       out.add(e.id);
+    }
+  }
+  for (const b of bills) {
+    if (
+      id.number !== "" &&
+      normalizeDocumentNumber(b.number ?? "") === id.number &&
+      signedBillTotal(b) === signedAmount(kindOf(id.docType), proposal.total) &&
+      (await canFillBillVat(db, orgId, b))
+    ) {
+      out.add(b.id);
     }
   }
   return out;
@@ -308,6 +322,7 @@ export async function reconcileDocument(
     orgId,
     identity,
     rows,
+    bills,
     options.fillProposal,
   );
   return decide(identity, { booked, pool, fillable });

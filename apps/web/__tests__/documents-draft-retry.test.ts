@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
+import { inboundDocuments } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import { purchasesOf } from "./helpers/purchase-view";
 
 const { dbHolder, linkFail } = vi.hoisted(() => ({
   dbHolder: {
@@ -34,14 +35,14 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/documents/link")>();
   return {
     ...real,
-    linkDocumentToExpense: (
-      ...args: Parameters<typeof real.linkDocumentToExpense>
+    linkDocumentToBill: (
+      ...args: Parameters<typeof real.linkDocumentToBill>
     ) => {
       if (linkFail.times > 0) {
         linkFail.times -= 1;
         throw new Error("link_failed");
       }
-      return real.linkDocumentToExpense(...args);
+      return real.linkDocumentToBill(...args);
     },
   };
 });
@@ -62,7 +63,7 @@ describe("drafting a received record is safe to retry", () => {
     await teardown();
   });
 
-  it("a failed link then a retry leaves one expense, linked", async () => {
+  it("a failed link then a retry leaves one bill, linked", async () => {
     linkFail.times = 1;
     const rec = sourceRecord({
       source: "mailbox",
@@ -77,16 +78,13 @@ describe("drafting a received record is safe to retry", () => {
       .where(eq(inboundDocuments.externalRef, "mail-1"));
     const outcome = await resumeSourceRecord(orgId, row.id);
     expect(outcome?.kind).toBe("created");
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+    const rows = await purchasesOf(dbHolder.current, orgId);
     expect(rows).toHaveLength(1);
     const [after] = await dbHolder.current
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, row.id));
-    expect(after.matchedExpenseId).toBe(rows[0].id);
+    expect(after.documentId).toBe(rows[0].id);
   });
 
   it("with a VAT id, the retry links its own draft and raises no flag", async () => {
@@ -104,10 +102,7 @@ describe("drafting a received record is safe to retry", () => {
       .where(eq(inboundDocuments.externalRef, "mail-2"));
     const outcome = await resumeSourceRecord(org, row.id);
     expect(outcome?.kind).toBe("created");
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
+    const rows = await purchasesOf(dbHolder.current, org);
     expect(rows).toHaveLength(1);
   });
 });

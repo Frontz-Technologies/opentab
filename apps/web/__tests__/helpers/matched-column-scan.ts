@@ -18,17 +18,15 @@ export const OLD_COLUMNS: Record<string, { pattern: RegExp; kinds: Kind[] }> = {
  */
 export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
   bill: [
-    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
-    "flags.ts resolveFlag, use_source and the suggestion actions on bills",
+    "a restore of a voided purchase makes the link and the amount lock of its record active again",
     "listExpenseIssueKinds",
-    "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
+    "lib/document-fetch finds a record's PDF by its expense only",
     "inbound_document has no counterparty country: a party outside the EU, GB and XI is keyed as the organisation's own country on the record but with its country on the document, so the two never meet; add the column, fill it in the myDATA mapper and key the three writers and loadWaiting with it (a migration, D2a and E2)",
   ],
   supplier_credit: [
-    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
-    "flags.ts resolveFlag, use_source and the suggestion actions on bills",
+    "a restore of a voided purchase makes the link and the amount lock of its record active again",
     "listExpenseIssueKinds",
-    "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
+    "lib/document-fetch finds a record's PDF by its expense only",
     "inbound_document has no counterparty country: a party outside the EU, GB and XI is keyed as the organisation's own country on the record but with its country on the document, so the two never meet; add the column, fill it in the myDATA mapper and key the three writers and loadWaiting with it (a migration, D2a and E2)",
   ],
 };
@@ -75,7 +73,6 @@ export const UNCONVERTED_READERS: Record<string, string[]> = {
     "lib/documents/apply-source.ts",
     "lib/documents/apply.ts",
     "lib/documents/describe-exceptions.ts",
-    "lib/documents/flags.ts",
     "lib/documents/link.ts",
     "lib/documents/source-overwrite.ts",
     "lib/documents/suggest.ts",

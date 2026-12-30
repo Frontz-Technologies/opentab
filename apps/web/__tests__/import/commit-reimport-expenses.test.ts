@@ -6,8 +6,8 @@ import { and, eq } from "drizzle-orm";
 import {
   organisations,
   contacts,
-  expenses,
   expenseCategories,
+  payments,
   documents,
   documentLines,
 } from "@opentab/db/schema";
@@ -58,6 +58,7 @@ vi.mock("@/lib/fx", () => ({
   }),
 }));
 
+import { applyTransition } from "@/lib/books";
 import { commitImport } from "../../app/(app)/import/[entity]/actions";
 
 function rowsToCsv(rows: Record<string, string>[]): string {
@@ -216,36 +217,87 @@ describe("commitImport: re-import, category and exchange rate", () => {
   const expenseRow = (extra: Record<string, string>) => ({
     expenseDate: "2026-04-25",
     total: "100.00",
+    supplierName: "Acme",
     ...extra,
   });
-  const expenseByNumber = async (n: string) =>
+  const billByNumber = async (n: string) =>
     (
       await dbHolder.current
         .select()
-        .from(expenses)
-        .where(
-          and(eq(expenses.orgId, orgId), eq(expenses.supplierInvoiceNumber, n)),
-        )
+        .from(documents)
+        .where(and(eq(documents.orgId, orgId), eq(documents.number, n)))
     )[0];
+  const billsOf = (org: string) =>
+    dbHolder.current.select().from(documents).where(eq(documents.orgId, org));
+  const paymentsOf = () =>
+    dbHolder.current.select().from(payments).where(eq(payments.orgId, orgId));
 
-  it("stores the CSV number as the supplier's invoice number and generates ours", async () => {
+  it("books a row as a bill with the file's number, unpaid without a date", async () => {
     await commit("expenses", [
       expenseRow({ supplierInvoiceNumber: "SUP-77", supplierName: "Acme" }),
     ]);
-    const row = await expenseByNumber("SUP-77");
-    expect(row.supplierInvoiceNumber).toBe("SUP-77");
-    expect(row.expenseNumber).toMatch(/^EXP-\d{4}$/);
+    expect(await billByNumber("SUP-77")).toMatchObject({
+      kind: "bill",
+      origin: "import",
+      counterpartyName: "Acme",
+      payableTotal: "100.00",
+      paidTotal: "0.00",
+    });
   });
 
-  it("numbers imported expenses from the organisation's sequence", async () => {
-    await commit("expenses", [
-      expenseRow({ supplierInvoiceNumber: "SEQ-1" }),
-      expenseRow({ supplierInvoiceNumber: "SEQ-2" }),
+  it("B29: a paid row is booked and paid, the same file again adds nothing", async () => {
+    const rows = [
+      expenseRow({
+        supplierInvoiceNumber: "PAID-1",
+        supplierName: "Acme",
+        paymentDate: "2026-04-26",
+      }),
+    ];
+    await commit("expenses", rows);
+    const before = (await paymentsOf()).length;
+    const again = await commit("expenses", rows);
+    expect(again).toMatchObject({ created: 0, skippedDup: 1 });
+    expect(await billByNumber("PAID-1")).toMatchObject({
+      paidTotal: "100.00",
+    });
+    expect(await paymentsOf()).toHaveLength(before);
+  });
+
+  it("B29: an unpaid row without a supplier is refused with its line", async () => {
+    const result = await commit("expenses", [
+      expenseRow({ supplierInvoiceNumber: "NOBODY", supplierName: "" }),
     ]);
-    const a = (await expenseByNumber("SEQ-1")).expenseNumber;
-    const b = (await expenseByNumber("SEQ-2")).expenseNumber;
-    expect(a).toMatch(/^EXP-\d{4}$/);
-    expect(Number(b.slice(4))).toBe(Number(a.slice(4)) + 1);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    const csv = (result as { errorCsv: string }).errorCsv;
+    expect(csv).toContain("errorSupplierRequired");
+    expect(csv).toContain("\r\n2,");
+  });
+
+  it("B47: a voided imported bill is booked again by the same file", async () => {
+    const rows = [
+      expenseRow({ supplierInvoiceNumber: "AGAIN-1", supplierName: "Acme" }),
+    ];
+    await commit("expenses", rows);
+    const first = await billByNumber("AGAIN-1");
+    await applyTransition(dbHolder.current, {
+      orgId,
+      documentId: first.id,
+      action: "void",
+      voidReason: "entered in error",
+    });
+    expect(await commit("expenses", rows)).toMatchObject({ created: 1 });
+  });
+
+  it("B48: a minus total is refused with its line", async () => {
+    const result = await commit("expenses", [
+      expenseRow({
+        supplierInvoiceNumber: "MINUS-1",
+        supplierName: "Acme",
+        total: "-62.00",
+        taxAmount: "-12.00",
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
   });
 
   it("keeps the category column, by code or by name", async () => {
@@ -266,9 +318,9 @@ describe("commitImport: re-import, category and exchange rate", () => {
         categoryName: "Nowhere",
       }),
     ]);
-    expect((await expenseByNumber("X-CAT-1")).categoryId).toBe(categoryId);
-    expect((await expenseByNumber("X-CAT-2")).categoryId).toBe(categoryId);
-    expect((await expenseByNumber("X-CAT-3")).categoryId).toBeNull();
+    expect((await billByNumber("X-CAT-1")).categoryId).toBe(categoryId);
+    expect((await billByNumber("X-CAT-2")).categoryId).toBe(categoryId);
+    expect((await billByNumber("X-CAT-3")).categoryId).toBeNull();
   });
 
   it("stores the exchange rate of a foreign-currency expense", async () => {
@@ -276,8 +328,8 @@ describe("commitImport: re-import, category and exchange rate", () => {
       expenseRow({ supplierInvoiceNumber: "X-FX-1", currencyCode: "USD" }),
       expenseRow({ supplierInvoiceNumber: "X-FX-2", currencyCode: "EUR" }),
     ]);
-    expect((await expenseByNumber("X-FX-1")).exchangeRate).toBe("0.920000");
-    expect((await expenseByNumber("X-FX-2")).exchangeRate).toBe("1.000000");
+    expect((await billByNumber("X-FX-1")).exchangeRate).toBe("0.92000000");
+    expect((await billByNumber("X-FX-2")).exchangeRate).toBe("1.00000000");
   });
 
   it("blocks a row whose currency has no rate instead of storing rate 1", async () => {
@@ -285,7 +337,7 @@ describe("commitImport: re-import, category and exchange rate", () => {
       expenseRow({ supplierInvoiceNumber: "X-FX-3", currencyCode: "XYZ" }),
     ]);
     expect(result).toMatchObject({ created: 0, failed: 1 });
-    expect(await expenseByNumber("X-FX-3")).toBeUndefined();
+    expect(await billByNumber("X-FX-3")).toBeUndefined();
   });
 
   it("keeps the whole row in the error file when its rate is missing", async () => {
@@ -322,9 +374,20 @@ describe("commitImport: re-import, category and exchange rate", () => {
       }),
     ]);
     expect(result).toMatchObject({ created: 2, failed: 1 });
-    // A second file, because `commit` takes its columns from the first row
-    // and this row needs a net column.
-    await commit("expenses", [
+    expect(await billByNumber("X-NET-1")).toMatchObject({
+      taxExclusiveTotal: "100.00",
+      vatTotal: "24.00",
+      payableTotal: "124.00",
+    });
+    expect(await billByNumber("X-NET-2")).toMatchObject({
+      taxExclusiveTotal: "50.00",
+      vatTotal: "0.00",
+    });
+    expect(await billByNumber("X-NET-4")).toBeUndefined();
+  });
+
+  it("refuses a row whose net and tax do not add up to the total", async () => {
+    const result = await commit("expenses", [
       expenseRow({
         supplierInvoiceNumber: "X-NET-3",
         total: "124",
@@ -332,17 +395,10 @@ describe("commitImport: re-import, category and exchange rate", () => {
         subtotal: "99.00",
       }),
     ]);
-    expect(await expenseByNumber("X-NET-1")).toMatchObject({
-      subtotal: "100.00",
-      taxAmount: "24.00",
-      total: "124.00",
-    });
-    expect(await expenseByNumber("X-NET-2")).toMatchObject({
-      subtotal: "50.00",
-      taxAmount: "0.00",
-    });
-    expect((await expenseByNumber("X-NET-3")).subtotal).toBe("99.00");
-    expect(await expenseByNumber("X-NET-4")).toBeUndefined();
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect((result as { errorCsv: string }).errorCsv).toContain(
+      "errorTotalDiffers",
+    );
   });
 
   it("uses the organisation's currency and seeded categories for a new org", async () => {
@@ -366,12 +422,9 @@ describe("commitImport: re-import, category and exchange rate", () => {
         categoryCode: "gr_travel",
       }),
     ]);
-    const [row] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, usdOrg.id));
+    const [row] = await billsOf(usdOrg.id);
     expect(row.currencyCode).toBe("USD");
-    expect(row.exchangeRate).toBe("1.000000");
+    expect(row.exchangeRate).toBe("1.00000000");
     expect(row.categoryId).not.toBeNull();
   });
 });

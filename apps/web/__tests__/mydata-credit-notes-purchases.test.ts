@@ -7,13 +7,17 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import {
+  purchasesOf,
+  purchaseLines,
+  vatEntered,
+} from "./helpers/purchase-view";
 import { asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   expenseCategories,
   expenseItems,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
@@ -97,8 +101,7 @@ const received = (n: number, spec: InvoiceSpec = {}) =>
 const credit = (n: number, spec: InvoiceSpec = {}) =>
   received(n, { type: "5.1", ...spec });
 
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
@@ -155,7 +158,7 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     expect(await reclaim(3)).toBeCloseTo(193.55, 2);
   });
 
-  it("stores minus the document's subtotal, VAT and total, on negative lines", async () => {
+  it("stores minus the document's subtotal, VAT and total, on positive lines", async () => {
     next(credit(1));
     await sync();
     const [e] = await expenseRows();
@@ -164,13 +167,9 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
       "-193.55",
       "-1000.00",
     ]);
-    const lines = await db()
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, e.id))
-      .orderBy(asc(expenseItems.sortOrder));
-    expect(lines.map((l) => [l.unitPrice, l.taxAmount, l.lineTotal])).toEqual([
-      ["-806.45", "-193.55", "-1000.00"],
+    const lines = await purchaseLines(db(), e.id);
+    expect(lines.map((l) => [l.netAmount, l.taxAmount])).toEqual([
+      ["806.45", "193.55"],
     ]);
   });
 
@@ -226,10 +225,11 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     await sync();
     const [flag] = await flagRows();
     const [typed] = await expenseRows();
-    await db()
-      .update(expenses)
-      .set({ total: "-1010.00", subtotal: "-815.00", taxAmount: "-195.00" })
-      .where(eq(expenses.id, typed.id));
+    await vatEntered(db(), orgId, typed.id, {
+      rate: "24.00",
+      net: "815.00",
+      vat: "195.00",
+    });
     expect((await expenseRows())[0].total).toBe("-1010.00");
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
@@ -268,7 +268,7 @@ describe("AC-4: a later cancellation of a supplier credit note", () => {
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0].kind).toBe("cancelled_in_source");
-    expect(flags[0].expenseId).toBe((await expenseRows())[0].id);
+    expect(flags[0].documentId).toBe((await expenseRows())[0].id);
     expect((await expenseRows())[0].total).toBe("-1000.00");
   });
 

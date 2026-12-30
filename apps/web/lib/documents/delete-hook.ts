@@ -1,5 +1,10 @@
-import { and, eq } from "drizzle-orm";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { and, eq, or } from "drizzle-orm";
+import {
+  documentFlags,
+  inboundDocuments,
+  DOCUMENT_FLAG_STATUS,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
 import { isUuid } from "./ids";
 import type { Tx } from "./link";
 
@@ -60,9 +65,27 @@ export async function releaseSourceRecords(
     .where(and(eq(inboundDocuments.orgId, orgId), link));
 }
 
+/** A voided bill has nothing left to ask: its open cards are closed. */
+async function dismissCardsOf(tx: Tx, orgId: string, documentId: string) {
+  await tx
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.DISMISSED })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        or(
+          eq(documentFlags.documentId, documentId),
+          eq(documentFlags.relatedDocumentId, documentId),
+        ),
+      ),
+    );
+}
+
 /**
  * What an act on a document means for the synced records linked to it. A voided
- * purchase was refused by the user: its record is ignored. A deleted sale draft
+ * purchase was refused by the user: its record is ignored and its open cards are
+ * closed. A deleted sale draft
  * says nothing about the sale, which took place: its record is free again, so
  * the next sync books it.
  */
@@ -74,6 +97,7 @@ export async function updateRecordsAfterAct(
   const { documentId } = act;
   if (act.purchase && act.action === "void") {
     await markSourceRecordsDeleted(tx, orgId, { documentId });
+    await dismissCardsOf(tx, orgId, documentId);
   } else if (!act.purchase && act.action === "delete") {
     await releaseSourceRecords(tx, orgId, { documentId });
   }

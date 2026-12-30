@@ -32,9 +32,13 @@ export function prepareSlot(
   return {
     fill,
     slot: fill
-      ? async (tx, r, id) => {
-          await fill.apply(tx, r, id);
-        }
+      ? Object.assign(
+          async (tx: Tx, r: InboundDocument, id: string) => {
+            await fill.apply(tx, r, id);
+          },
+          // A bill takes the same lines through the books.
+          { prepare: () => fill },
+        )
       : undefined,
   };
 }

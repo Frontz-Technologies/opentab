@@ -43,7 +43,7 @@ export function differenceLine(
   fmt: CardFormat,
   prefix = "todo.diff",
 ): string {
-  const money = d.field === "amount" || d.field === "vat";
+  const money = ["amount", "vat", "owed", "withheld"].includes(d.field);
   // Yours is in your currency, which is named when the currency differs.
   const yourCurrency =
     all.find((x) => x.field === "currency")?.ours ?? currency;
@@ -95,11 +95,13 @@ export function mismatchLine(
               amount: formatAmount(value, currency, numberFormat),
             })
           : "";
-      // Equal amounts say nothing: the card shows only what differs.
+      // Equal amounts say nothing: the card shows only what differs. Nor do
+      // they where the owed and withheld lines of a bill already tell them.
       const same =
-        flag.canonicalAmount !== null &&
-        flag.documentAmount !== null &&
-        Number(flag.canonicalAmount) === Number(flag.documentAmount);
+        flag.differences?.some((d) => d.field === "owed") ||
+        (flag.canonicalAmount !== null &&
+          flag.documentAmount !== null &&
+          Number(flag.canonicalAmount) === Number(flag.documentAmount));
       return [
         same ? "" : show("yourAmount", flag.canonicalAmount, row.currency),
         same

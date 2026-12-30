@@ -14,11 +14,15 @@ import {
   createDocument,
   DocumentNotFoundError,
   recordPayment,
-  updateDocument,
   type ContentInput,
   type HeaderChanges,
 } from "@/lib/books";
-import { asApp, createContact, createOrg } from "./writer-fixtures";
+import {
+  asApp,
+  createContact,
+  createOrg,
+  editDocument,
+} from "./writer-fixtures";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -103,7 +107,7 @@ const update = (
   },
   orgId = org,
 ) =>
-  asApp(db, orgId, (tx) => updateDocument(tx, { orgId, documentId, ...input }));
+  asApp(db, orgId, (tx) => editDocument(tx, { orgId, documentId, ...input }));
 
 describe("K-1 a foreign currency needs a rate", () => {
   it("create refuses it in a EUR organisation, a USD organisation takes USD as its own", async () => {

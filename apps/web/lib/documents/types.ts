@@ -111,6 +111,11 @@ export const sourceRecordSchema = z.object({
   kind: z.enum(kinds),
   counterpartyTaxId: text(50).nullish(),
   counterpartyName: text(255).nullish(),
+  /** ISO 3166-1 alpha-2, as the source states it. */
+  counterpartyCountry: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullish(),
   /**
    * What the document cost: unsigned (a credit note's sign comes from its kind).
    * Comparable only when `reviewReason` is null; otherwise the source total.
@@ -216,6 +221,11 @@ export type FlagDetail = {
 export type ExceptionRow = {
   kind: ExceptionKind;
   expenseId: string | null;
+  /**
+   * The `document` a fix row is about (the same id as `expenseId`). Absent for a
+   * row of the old expense table, which takes no file or category on a document.
+   */
+  documentId?: string;
   /** `suggested_match` only: the older expense the draft may be. */
   relatedExpenseId: string | null;
   invoiceId: string | null;

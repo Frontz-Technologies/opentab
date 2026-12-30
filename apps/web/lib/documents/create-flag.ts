@@ -7,7 +7,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { signedBillTotal } from "./bill-total";
-import { raiseAmountMismatch } from "./flags";
+import { raiseAmountMismatch } from "./amount-mismatch";
 import { openFlagId } from "./open-flag";
 import type { MatchTarget } from "./match";
 import type { Difference, ReviewReason, Target } from "./reconcile-types";

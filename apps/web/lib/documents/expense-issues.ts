@@ -49,25 +49,16 @@ const counts = (cond: Record<ExpenseIssueKind, SQL>) => ({
   ),
 });
 
-/** How many expenses need each fix, and how many need any: one query per table. */
+/** How many bills and supplier credits need each fix, and how many need any. */
 export async function countExpenseIssues(
   orgId: string,
   db: Db = sharedDb,
 ): Promise<Record<ExpenseIssueFilter, number>> {
-  const [base] = await db
-    .select(counts(issueConditions(orgId)))
-    .from(expenses)
-    .where(eq(expenses.orgId, orgId));
-  const [more] = await db
+  const [counted] = await db
     .select(counts(documentIssueConditions(orgId)))
     .from(documents)
     .where(bookedPurchases(orgId));
-  return {
-    receipt: base.receipt + more.receipt,
-    category: base.category + more.category,
-    vat: base.vat + more.vat,
-    any: base.any + more.any,
-  };
+  return counted;
 }
 
 /** Which fixes each of these expenses needs. Pass one page of ids. */

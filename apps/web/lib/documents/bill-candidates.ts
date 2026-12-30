@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { documents, inboundDocuments, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS, type Kind } from "@/lib/books";
+import { billHeldBy } from "./bill-draft";
 import { DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { billGross } from "./bill-total";
 import { money } from "./identity";
@@ -137,16 +138,7 @@ export async function billReplay(
   key: string,
   identity: DocumentIdentity,
 ): Promise<string | null> {
-  const [found] = await db
-    .select({ id: documents.id })
-    .from(documents)
-    .where(
-      and(
-        eq(documents.orgId, orgId),
-        eq(documents.importIdempotencyKey, key),
-        inArray(documents.kind, [...PURCHASE_KINDS]),
-      ),
-    );
+  const found = await billHeldBy(db, orgId, key);
   if (!found) return null;
   if (!identity.rowId) return found.id;
   const [row] = await db

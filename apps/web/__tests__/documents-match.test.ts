@@ -4,7 +4,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   countryIntegrationSubmissions,
   documentFlags,
-  expenses,
   inboundDocuments,
   contacts,
   organisations,
@@ -12,6 +11,7 @@ import {
 import { insertInvoices } from "./helpers/sale-rows";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -705,7 +705,7 @@ describe("ingestSourceRecord linking", () => {
   });
 
   it("links to the existing expense with vat_number_amount and creates none", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "TPY12",
       contactVatNumber: "123456789",
     });
@@ -728,18 +728,15 @@ describe("ingestSourceRecord linking", () => {
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
     expect(doc.linkMethod).toBe("vat_number_amount");
-    expect(doc.matchedExpenseId).toBe(expense.id);
+    expect(doc.documentId).toBe(expense.id);
     expect(doc.documentNumberNormalized).toBe("TPY12");
-    const all = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+    const all = await purchasesOf(dbHolder.current, orgId);
     expect(all).toHaveLength(1);
   });
 
   it("books a new expense and raises a suggestion card without linking to the older one", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
-      supplierInvoiceNumber: null,
+    const expense = await seedBill(dbHolder.current, orgId, {
+      supplierInvoiceNumber: "",
       contactVatNumber: "987654321",
       total: "50.00",
     });
@@ -760,16 +757,16 @@ describe("ingestSourceRecord linking", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
-    expect(doc.matchedExpenseId).not.toBeNull();
-    expect(doc.matchedExpenseId).not.toBe(expense.id);
+    expect(doc.documentId).not.toBeNull();
+    expect(doc.documentId).not.toBe(expense.id);
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.inboundDocumentId, doc.id));
     expect(flag).toMatchObject({
       kind: "suggested_match",
-      expenseId: doc.matchedExpenseId,
-      relatedExpenseId: expense.id,
+      documentId: doc.documentId,
+      relatedDocumentId: expense.id,
     });
   });
 });

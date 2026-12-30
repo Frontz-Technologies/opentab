@@ -27,8 +27,15 @@ export {
   lockRecordAndTarget,
 } from "./link";
 export { draftKeyFor } from "./draft-expense";
+export { prepareBillOfRow } from "./settle-purchase";
+export {
+  saveBillForInboxItem,
+  type InboxBillInput,
+  type InboxBillResult,
+} from "./bill-inbox";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
+export { isBill } from "./bill-candidates";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
 export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
@@ -96,7 +103,11 @@ export type {
   GroupKey,
   KnownFlagKind,
 } from "./group-exceptions";
-export { hasOpenAmountMismatch, isAmountLocked } from "./amount-lock";
+export {
+  hasOpenAmountMismatch,
+  isAmountLocked,
+  lockingSource,
+} from "./amount-lock";
 export {
   createExpenseFromSourceRecord,
   ignoreSourceRecord,
@@ -107,7 +118,9 @@ export type {
   PrepareFromRow,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
-export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
+export { resolveFlag, confirmNoVat } from "./flags";
+export { raiseAmountMismatch } from "./amount-mismatch";
+export type { ConfirmNoVatResult } from "./confirm-no-vat";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export {
   markSourceRecordsDeleted,
@@ -135,7 +148,7 @@ export {
   listOrgsWithExpiredFiles,
   restoreExpiredFile,
 } from "./expire-files";
-export { completeSourceRecord } from "./complete";
+export { completeSourceRecord, fileCurrencyOf } from "./complete";
 export type { CompleteOutcome } from "./complete";
 export { classifyExtraction, usableFields } from "./classify-extraction";
 export type {

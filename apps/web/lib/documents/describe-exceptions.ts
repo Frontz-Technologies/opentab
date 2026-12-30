@@ -3,11 +3,14 @@ import {
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
+  type Document,
   type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
+import { billAmounts } from "./bill-source";
+import { sourceChecker } from "./source-checker";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
 import { cardFactsOf, pageButtons, type CardButton } from "./card-actions";
 import type { Difference } from "./reconcile-types";
@@ -17,7 +20,7 @@ import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
 import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
-import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
+import type { SourceChange } from "./source-overwrite";
 import { isTransmittedPurchase } from "./purchase";
 import { describeDocuments, loadDocumentRows } from "./describe-documents";
 import { readStateOf, type ReadState } from "./read-state";
@@ -118,46 +121,6 @@ function blockedBy(
     return "currency";
   }
   return null;
-}
-
-/**
- * The card's test for "Use myDATA values" over rows already loaded. A record
- * whose lines cannot be prepared (the country throws) gets no button.
- */
-function sourceChecker(
-  expenseById: Map<string, Expense>,
-  docById: Map<string, InboundDocument>,
-  suppliers: ReadonlySet<string>,
-  afterLink?: AfterLink,
-) {
-  return (row: ExceptionRow): SourceChange | null => {
-    const doc = row.inboundDocumentId
-      ? docById.get(row.inboundDocumentId)
-      : undefined;
-    if (row.flagKind !== "amount_mismatch" || !doc) return null;
-    const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
-    if (!expense) return null;
-    let fill = null;
-    try {
-      fill = afterLink?.prepare?.(doc) ?? null;
-    } catch {
-      return null;
-    }
-    const overwrite = prepareSourceOverwrite({
-      doc,
-      isPurchase: suppliers.has(doc.id),
-      expense,
-      fill,
-    });
-    return overwrite
-      ? {
-          expenseTotal: expense.total,
-          expenseVat: expense.taxAmount,
-          recordTotal: overwrite.total,
-          recordVat: overwrite.taxAmount,
-        }
-      : null;
-  };
 }
 
 async function loadByIds(orgId: string, rows: ExceptionRow[]) {
@@ -277,8 +240,14 @@ export async function describeExceptions(
     const doc = id ? docById.get(id) : undefined;
     return matchedTargetOf(doc, kindOf.get(doc?.documentId ?? ""));
   };
+  const billById = new Map(
+    documentRows
+      .filter((d) => d.direction === "purchase")
+      .map((d) => [d.id, d]),
+  );
   const sourceChange = sourceChecker(
     expenseById,
+    billById,
     docById,
     suppliers,
     afterLink,
@@ -291,7 +260,11 @@ export async function describeExceptions(
       {
         matchedOf,
         sourceChange,
-        currentExpense: (id) => (id ? expenseById.get(id) : undefined),
+        currentExpense: (id) => {
+          const bill = id ? billById.get(id) : undefined;
+          if (bill) return billAmounts(bill);
+          return id ? expenseById.get(id) : undefined;
+        },
         directionOf: (id) =>
           id && docById.get(id)?.direction === "sale" ? "sale" : "purchase",
         isIssued: (id) => {

@@ -14,6 +14,7 @@ import {
   sourceRecord,
 } from "./helpers/documents-fixtures";
 
+import { purchasesOf } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -122,11 +123,10 @@ describe("ingest hooks used by the myDATA sync", () => {
     const out = await ingestSourceRecord(orgId, sourceRecord(), { prepare });
     expect(out.kind).toBe("created");
     expect(prepare).toHaveBeenCalledTimes(1);
-    const [row] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, (out as { expenseId: string }).expenseId));
-    expect(row.supplierInvoiceNumber).toBe("PREPARED");
+    const bills = await purchasesOf(dbHolder.current, orgId);
+    expect(
+      bills.find((r) => r.id === (out as { expenseId: string }).expenseId),
+    ).toMatchObject({ number: "PREPARED" });
   });
 
   it("an issued record in another currency is legitimately unmatched; one in euro is not", async () => {

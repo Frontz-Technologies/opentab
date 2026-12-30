@@ -84,13 +84,15 @@ export async function raiseSuggestion(
     .select({ updatedAt: expenses.updatedAt })
     .from(expenses)
     .where(and(eq(expenses.id, draftId), eq(expenses.orgId, orgId)));
-  if (!draft) return;
+  // Not an expense: the draft is a bill.
+  const bill = draft ? null : await lockedBill(tx, orgId, draftId);
+  if (!draft && !bill) return;
   await tx
     .insert(documentFlags)
     .values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
-      expenseId: draftId,
+      ...(bill ? { documentId: draftId } : { expenseId: draftId }),
       ...(olderIsBill
         ? { relatedDocumentId: olderId }
         : { relatedExpenseId: olderId }),
@@ -99,7 +101,7 @@ export async function raiseSuggestion(
         documentAmount: source.amount,
         canonicalAmount: older.total,
         reason: "suggested",
-        draftUpdatedAt: draft.updatedAt.toISOString(),
+        ...(draft && { draftUpdatedAt: draft.updatedAt.toISOString() }),
       },
     })
     .onConflictDoNothing();

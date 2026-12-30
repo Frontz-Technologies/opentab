@@ -1,7 +1,6 @@
-import type { Db } from "@opentab/db";
-import { DocumentConflictError } from "@/lib/books";
 import { createLogger } from "@/lib/logging";
-import { buildErrorCsv, describeDbError } from "../core/runner";
+import { writeImportDocument, type OrgWork } from "../core/document-run";
+import { buildErrorCsv } from "../core/runner";
 import type { ImportRunResult, RowResult } from "../core/types";
 import {
   indexContact,
@@ -22,12 +21,7 @@ import {
 
 const log = createLogger("import:sales");
 
-/**
- * Opens one transaction inside the organisation (inOrg of lib/tenancy). The
- * import calls it once for its first reads and once per document, so each
- * document commits on its own.
- */
-export type OrgWork = <T>(fn: (db: Db) => Promise<T>) => Promise<T>;
+export type { OrgWork };
 
 export interface SalesImport {
   orgId: string;
@@ -48,25 +42,7 @@ interface ErrorRow {
   raw: Record<string, string>;
 }
 
-// Driver codes starting with CONNECT/ECONN/EHOST, plus the Node network errors EPIPE, ETIMEDOUT, ENOTFOUND, EAI_AGAIN and ENETUNREACH.
-const CONNECTION_CODES =
-  /^(?:CONNECT|ECONN|EHOST)|^(?:EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH)$/;
-
-/**
- * Whether the run stops on this error code. A driver connection code hits
- * every document, so the run stops; a SQLSTATE outside class 54 does too.
- * An error without a code, one of our own codes (ERR_INVALID_ARG_TYPE,
- * UNDEFINED_VALUE) and SQLSTATE class 54 are a fault of our code on this
- * one document.
- */
-function stopsRun(code: string | undefined): boolean {
-  if (code === undefined) return false;
-  if (CONNECTION_CODES.test(code)) return true;
-  if (!/^[0-9A-Z]{5}$/.test(code)) return false;
-  return !code.startsWith("54");
-}
-
-/** Writes one group in its own transaction, retrying once on a duplicate. */
+/** Writes one group in its own transaction. */
 async function writeOne(
   work: OrgWork,
   input: SalesImport,
@@ -77,79 +53,49 @@ async function writeOne(
   key: string,
   errors: ErrorRow[],
 ): Promise<"created" | "exists" | "refused" | "stop"> {
-  const write = (tx: Db) =>
-    writeSale(tx, {
-      orgId: input.orgId,
-      kind: input.kind,
-      group,
-      key,
-      exchangeRate: String(group.header.__exchangeRate),
-      pricesIncludeTax: input.pricesIncludeTax,
-      createContacts: input.createContacts,
-      index,
-      numbers,
-      invoices,
-    });
-  const refuseGroup = (message: string): "refused" => {
+  const done = await writeImportDocument<SaleWritten>({
+    work,
+    write: (tx) =>
+      writeSale(tx, {
+        orgId: input.orgId,
+        kind: input.kind,
+        group,
+        key,
+        exchangeRate: String(group.header.__exchangeRate),
+        pricesIncludeTax: input.pricesIncludeTax,
+        createContacts: input.createContacts,
+        index,
+        numbers,
+        invoices,
+      }),
+    refusal: (e) => {
+      const refusal = saleRefusal(e, group);
+      return refusal && input.t(refusal.key, refusal.values);
+    },
+    failed: input.t("errorDocumentFailed", {}),
+    onDuplicate: async () => {
+      numbers.clear();
+      for (const [n, saved] of await work((db) =>
+        loadNumberIndex(db, input.orgId, input.kind),
+      ))
+        numbers.set(n, saved);
+    },
+    context: { orgId: input.orgId, kind: input.kind },
+  });
+  if (done.kind === "stop") return "stop";
+  if (done.kind === "refused") {
     for (const rowNumber of group.rowNumbers)
       errors.push({
         rowNumber,
-        messages: [message],
+        messages: [done.message],
         raw: input.fileRows[rowNumber - 2] ?? {},
       });
     return "refused";
-  };
-  // An error without a database code is a fault of our code on this one
-  // document; other codes hit every document, so the run stops. A second
-  // 40001 or 40P01 also stops the run and keeps the counts; running the file
-  // again continues there.
-  const fail = (e: unknown): "refused" | "stop" => {
-    const refusal = saleRefusal(e, group);
-    if (refusal !== null)
-      return refuseGroup(input.t(refusal.key, refusal.values));
-    const code = describeDbError(e).code;
-    if (!stopsRun(code)) {
-      log.error("import sales document failed", {
-        orgId: input.orgId,
-        kind: input.kind,
-        name: (e as Error).name,
-        code,
-      });
-      return refuseGroup(input.t("errorDocumentFailed", {}));
-    }
-    log.error("import sales stopped", {
-      orgId: input.orgId,
-      kind: input.kind,
-      name: (e as Error).name,
-      code,
-    });
-    return "stop";
-  };
-  let written: SaleWritten;
-  try {
-    written = await work(write);
-  } catch (e) {
-    const duplicate =
-      e instanceof DocumentConflictError && e.code === "duplicate";
-    const code = describeDbError(e).code;
-    if (!duplicate && code !== "40001" && code !== "40P01") return fail(e);
-    try {
-      if (duplicate) {
-        numbers.clear();
-        for (const [n, saved] of await work((db) =>
-          loadNumberIndex(db, input.orgId, input.kind),
-        ))
-          numbers.set(n, saved);
-      }
-      written = await work(write);
-    } catch (retry) {
-      return fail(retry);
-    }
   }
-  if (written.added) indexContact(index, written.added);
-  const saved = written.saved;
+  const { added, saved, outcome } = done.value;
+  if (added) indexContact(index, added);
   if (saved) addNumber(numbers, saved);
-  return written.outcome;
+  return outcome;
 }
 
 /** Imports a whole file of invoices or credit notes one document per transaction, so a refused one does not undo the others. */
