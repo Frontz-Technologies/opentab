@@ -75,7 +75,6 @@ export const UNCONVERTED_READERS: Record<string, string[]> = {
     "lib/documents/apply-source.ts",
     "lib/documents/apply.ts",
     "lib/documents/describe-exceptions.ts",
-    "lib/documents/flags.ts",
     "lib/documents/link.ts",
     "lib/documents/source-overwrite.ts",
     "lib/documents/suggest.ts",

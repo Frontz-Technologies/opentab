@@ -52,8 +52,8 @@ const ROW_VALUES: Record<string, Record<string, unknown>> = {
   contact_identifier: { scheme: "vat" },
   // A stored file: a lower-case hash.
   file: { sha256: "a".repeat(64) },
-  // A payment in the base currency.
-  payment: { currency_code: "EUR" },
+  // A payment a person recorded, in the base currency.
+  payment: { currency_code: "EUR", origin: "manual", auto_document_id: null },
   // VAT category Z: rate and amount are zero.
   document_line_tax: { category_code: "Z", rate: "0", amount: "0" },
 };
