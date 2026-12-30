@@ -13,9 +13,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { resolveSend } from "../sale-actions";
+import type { SaleKind } from "../sale-screen";
 
 /** "It is not there" lets the send run again; "It is there" needs the MARK the authority gave. */
-export function ResolveSendDialog(p: { id: string; onClose: () => void }) {
+export function ResolveSendDialog(p: {
+  id: string;
+  kind: SaleKind;
+  onClose: () => void;
+}) {
   const t = useTranslations("saleActions");
   const te = useTranslations("saleErrors");
   const router = useRouter();
@@ -31,6 +36,7 @@ export function ResolveSendDialog(p: { id: string; onClose: () => void }) {
     try {
       const r = await resolveSend({
         id: p.id,
+        kind: p.kind,
         answer: absent ? "absent" : "present",
         ...(!absent && { externalId: mark }),
       });

@@ -19,6 +19,8 @@ import { CreditNoteActions } from "./credit-note-actions";
 import { taxStateOf } from "./credit-note-tax-state";
 import { MydataMark } from "./mydata-mark";
 import { SubmissionError } from "./submission-error";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { SaleDetailPage } from "../../invoices/[id]/sale-detail-page";
 
 function Amount({ value, currency }: { value: string; currency: string }) {
   return <MoneyDisplay amount={value} currencyCode={currency} />;
@@ -56,6 +58,8 @@ export default async function CreditNoteDetailPage({
   const { id } = await params;
   const session = await getSession();
   if (!session) redirect("/login");
+  if (DOCUMENT_READ_KINDS.includes("credit_note"))
+    return <SaleDetailPage kind="credit_note" id={id} session={session} />;
 
   const t = await getTranslations("creditNotes");
 

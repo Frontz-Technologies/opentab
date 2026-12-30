@@ -7,6 +7,7 @@ import { getFxRate } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { saleErrorKey } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
+import { SALE_SCREENS, type SaleKind } from "./sale-screen";
 
 /** What a button gets back: done, or the key of the text to show (and the amount it names). */
 export type SaleResult =
@@ -14,7 +15,12 @@ export type SaleResult =
   | { ok: false; key: string; amount?: string; code?: string; line?: number };
 
 const id = z.uuid();
-const act = z.strictObject({ id, version: z.string().regex(/^\d{1,16}$/) });
+const kindField = z.enum(["invoice", "credit_note"]).default("invoice");
+const act = z.strictObject({
+  id,
+  version: z.string().regex(/^\d{1,16}$/),
+  kind: kindField,
+});
 const key = z.string().regex(/^[A-Za-z0-9._:-]{1,255}$/);
 const payment = z.strictObject({
   id,
@@ -31,6 +37,7 @@ const resolve = z.strictObject({
   id,
   answer: z.enum(["absent", "present"]),
   externalId: z.string().trim().min(1).max(100).optional(),
+  kind: kindField,
 });
 
 const refused = (k: string) => ({
@@ -39,11 +46,12 @@ const refused = (k: string) => ({
   ...(k === "noPermission" && { code: "forbidden" }),
 });
 
-/** One call into the capability layer (the caller has checked the session), then the list and the page are read again. */
+/** One call into the capability layer (the caller has checked the session), then the list and the page are read again. A credit note also changes the open amount of its invoice, so that list is read again too. */
 async function call(
   name: Parameters<typeof execute>[0],
   input: unknown,
-  invoiceId: string,
+  documentId: string,
+  kind: SaleKind = "invoice",
   attemptKey?: string,
 ): Promise<SaleResult> {
   const ctx = await contextForWeb();
@@ -53,8 +61,10 @@ async function call(
     attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
   );
   if (!result.ok) return { ok: false, ...saleErrorKey(result.error) };
-  revalidatePath("/invoices");
-  revalidatePath(`/invoices/${invoiceId}`);
+  const path = SALE_SCREENS[kind].path;
+  revalidatePath(path);
+  revalidatePath(`${path}/${documentId}`);
+  if (kind === "credit_note") revalidatePath("/invoices", "layout");
   return { ok: true };
 }
 
@@ -69,32 +79,39 @@ async function acting<T extends { id: string }>(
   return parsed.success ? run(parsed.data) : refused("generic");
 }
 
-const onInvoice = (name: Parameters<typeof execute>[0], raw: unknown) =>
-  acting(act, raw, (i) => call(name, i, i.id));
+const onSale = (
+  name: (kind: SaleKind) => Parameters<typeof execute>[0],
+  raw: unknown,
+) =>
+  acting(act, raw, ({ kind, ...input }) =>
+    call(name(kind), input, input.id, kind),
+  );
 
 export async function issueSale(raw: unknown) {
-  return onInvoice("issue_invoice", raw);
+  return onSale((kind) => `issue_${kind}`, raw);
 }
 export async function sendSale(raw: unknown) {
-  return onInvoice("send_invoice", raw);
+  return onSale((kind) => `send_${kind}`, raw);
 }
 export async function cancelSale(raw: unknown) {
-  return onInvoice("void_invoice", raw);
+  return onSale((kind) => `void_${kind}`, raw);
 }
 export async function deleteSale(raw: unknown) {
-  return onInvoice("delete_invoice", raw);
+  return onSale((kind) => `delete_${kind}`, raw);
 }
 
 export async function restoreSale(raw: unknown) {
-  return acting(z.strictObject({ id }), raw, (i) =>
-    call("restore_invoice", i, i.id),
+  return acting(
+    z.strictObject({ id, kind: kindField }),
+    raw,
+    ({ kind, ...input }) => call(`restore_${kind}`, input, input.id, kind),
   );
 }
 
 /** One payment per `attemptKey`: the dialog sends the same key for the same attempt. */
 export async function recordSalePayment(raw: unknown) {
   return acting(payment, raw, ({ attemptKey, ...input }) =>
-    call("record_payment_invoice", input, input.id, attemptKey),
+    call("record_payment_invoice", input, input.id, "invoice", attemptKey),
   );
 }
 
@@ -106,8 +123,8 @@ export async function voidSalePayment(raw: unknown) {
 }
 
 export async function resolveSend(raw: unknown) {
-  return acting(resolve, raw, (i) =>
-    call("resolve_send_invoice", { ...i, integration: "mydata" }, i.id),
+  return acting(resolve, raw, ({ kind, ...i }) =>
+    call(`resolve_send_${kind}`, { ...i, integration: "mydata" }, i.id, kind),
   );
 }
 

@@ -658,16 +658,107 @@ describe("SaleDetailView", () => {
   });
 
   it("has a text in every language for each notice it names, and for the issued tax ID text", () => {
+    const creditOnly = new Set(["creditPartlyUnlinked"]);
     for (const m of [en, el, es]) {
       for (const key of [
         ...Object.values(NOTICE_KEYS),
         "issuedNoTaxIdNotice",
       ]) {
         expect(
-          (m.invoices as unknown as Record<string, string>)[key],
+          (m.creditNotes as unknown as Record<string, string>)[key],
           key,
         ).toBeTruthy();
+        if (!creditOnly.has(key)) {
+          expect(
+            (m.invoices as unknown as Record<string, string>)[key],
+            key,
+          ).toBeTruthy();
+        }
       }
     }
+  });
+
+  describe("the credit note detail", () => {
+    const cnSale = (over: Record<string, unknown> = {}) =>
+      sale({ kind: "credit_note", number: "CN-0001", dueDate: null, ...over });
+
+    it("shows the invoice it credits, the reason and the note, with the credit note's own links and texts", () => {
+      view(
+        cnSale({
+          reason: "discount",
+          reasonNote: "Agreed later",
+          links: [
+            {
+              type: "credits",
+              direction: "from",
+              documentId: CN,
+              number: "A-7",
+              amount: "62.00",
+              currencyCode: "EUR",
+              status: "issued",
+              issueDate: "2026-11-02",
+            },
+          ],
+        }),
+      );
+      expect(
+        screen.getByRole("link", { name: "A-7" }).getAttribute("href"),
+      ).toBe(`/invoices/${CN}`);
+      expect(screen.getByText(en.creditNotes.reasonDiscount)).toBeTruthy();
+      expect(screen.getByText("Agreed later")).toBeTruthy();
+      expect(document.querySelector('a[href="/credit-notes"]')).toBeTruthy();
+      expect(
+        screen
+          .getByRole("link", { name: en.invoices.downloadPdf })
+          .getAttribute("href"),
+      ).toBe(`/api/credit-notes/${ID}/pdf`);
+      expect(screen.queryByText(en.invoices.dueDate)).toBeNull();
+      expect(screen.queryByText(en.invoices.paymentsTitle)).toBeNull();
+      expect(screen.queryByText(en.invoices.openBalanceLabel)).toBeNull();
+    });
+
+    it("names the state and the notice in the credit note's own text", () => {
+      view(cnSale({ status: "void", notices: ["valid_at_tax_authority"] }));
+      expect(
+        screen.getAllByText(en.creditNotes.statusCancelled).length,
+      ).toBeGreaterThan(0);
+      expect(screen.getByText(en.creditNotes.validAtAuthority)).toBeTruthy();
+    });
+
+    it("shows an unknown reason word as stored, and no card without a link, reason or note", () => {
+      view(cnSale({ reason: "loyalty" }));
+      expect(screen.getByText("loyalty")).toBeTruthy();
+      cleanup();
+      view(cnSale());
+      expect(screen.queryByText(en.creditNotes.creditsInvoice)).toBeNull();
+      expect(screen.queryByText(en.creditNotes.reason)).toBeNull();
+      expect(screen.queryByText(en.creditNotes.reasonNote)).toBeNull();
+    });
+
+    it("links the activity CSV of the credit note itself", () => {
+      view(cnSale());
+      expect(
+        screen
+          .getByRole("link", { name: en.invoices.downloadActivityCsv })
+          .getAttribute("href"),
+      ).toBe(`/api/credit-notes/${ID}/activity.csv`);
+    });
+
+    it("names a draft with the credit note draft text, not the invoice one", () => {
+      view(cnSale({ status: "draft", number: null }));
+      expect(screen.getByText(en.creditNotes.draftHeading)).toBeTruthy();
+      expect(screen.queryByText(en.invoices.draftHeading)).toBeNull();
+    });
+
+    it("says a credit note issued elsewhere cannot be changed here, and shows no payment text", () => {
+      view(cnSale({ issuer: "external" }));
+      expect(screen.getByText(en.saleErrors.issuedElsewhere)).toBeTruthy();
+      expect(screen.queryByText(/payments/i)).toBeNull();
+    });
+
+    it("still says an invoice issued elsewhere can take payments here", () => {
+      view(sale({ issuer: "external" }));
+      expect(screen.getByText(en.invoices.issuedElsewhereNote)).toBeTruthy();
+    });
   });
 });

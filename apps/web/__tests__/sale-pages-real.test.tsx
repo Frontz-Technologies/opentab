@@ -93,6 +93,7 @@ import {
 } from "@/lib/capabilities/areas/documents/factory";
 import InvoicesPage from "@/app/(app)/invoices/page";
 import InvoiceDetailPage from "@/app/(app)/invoices/[id]/page";
+import CreditNoteDetailPage from "@/app/(app)/credit-notes/[id]/page";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
 import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
 import { SaleDetailPage } from "@/app/(app)/invoices/[id]/sale-detail-page";
@@ -240,6 +241,51 @@ describe("the detail on the real capability", () => {
     for (const id of [theirs, randomUUID(), "not-a-uuid"]) {
       await expect(
         InvoiceDetailPage({ params: Promise.resolve({ id }) }).then(expand),
+      ).rejects.toThrow("NEXT_NOT_FOUND");
+    }
+  });
+});
+
+describe("the credit note detail on the real capability", () => {
+  const credit = async () =>
+    (await as(ORG, "create_credit_note", {
+      ...draft(contactA, "Credit"),
+      reason: "return",
+    })) as { ok: boolean; data: { id: string } };
+
+  it("renders the sale detail with the credit note when the switch is on", async () => {
+    const { ok, data } = await credit();
+    expect(ok).toBe(true);
+    const view = await expand(
+      await CreditNoteDetailPage({ params: Promise.resolve({ id: data.id }) }),
+    );
+    const found =
+      find(view, SaleDetailView) ??
+      (view.type === SaleDetailView ? view.props : undefined);
+    expect((found as { sale: { id: string; kind: string } }).sale.id).toBe(
+      data.id,
+    );
+    expect((found as { sale: { kind: string } }).sale.kind).toBe("credit_note");
+  });
+
+  it("gives 404 when the id is of the other kind", async () => {
+    const { data } = await credit();
+    await expect(
+      CreditNoteDetailPage({ params: Promise.resolve({ id: mine }) }).then(
+        expand,
+      ),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(
+      InvoiceDetailPage({ params: Promise.resolve({ id: data.id }) }).then(
+        expand,
+      ),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("gives 404 for another organisation's id and a malformed id", async () => {
+    for (const id of [theirs, randomUUID(), "not-a-uuid"]) {
+      await expect(
+        CreditNoteDetailPage({ params: Promise.resolve({ id }) }).then(expand),
       ).rejects.toThrow("NEXT_NOT_FOUND");
     }
   });

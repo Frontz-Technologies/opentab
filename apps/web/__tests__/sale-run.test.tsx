@@ -38,7 +38,7 @@ describe("useSaleRun", () => {
     });
 
     expect(h.toastError).toHaveBeenCalledWith(
-      "Line 2: A line without VAT needs its exemption reason before the invoice is issued.",
+      "Line 2: A line without VAT needs its exemption reason before the document is issued.",
     );
   });
 
@@ -52,7 +52,7 @@ describe("useSaleRun", () => {
 
     const text = h.toastError.mock.calls[0][0] as string;
     expect(text).toBe(
-      "A line without VAT needs its exemption reason before the invoice is issued.",
+      "A line without VAT needs its exemption reason before the document is issued.",
     );
     expect(text).not.toContain("Line");
   });

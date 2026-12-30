@@ -53,6 +53,11 @@ vi.mock("@/lib/invoicing", () => ({
 vi.mock("@/app/(app)/documents/user-number-format", () => ({
   getUserNumberFormat: async () => "eu",
 }));
+// The old credit note page renders this client component; stub it so its
+// server actions (and their imports) are never loaded here.
+vi.mock("@/app/(app)/credit-notes/[id]/credit-note-actions", () => ({
+  CreditNoteActions: () => null,
+}));
 // Records every table a query reads; each query resolves to an empty page.
 vi.mock("@/lib/db", () => {
   const chain = (): unknown =>
@@ -69,6 +74,7 @@ vi.mock("@/lib/db", () => {
 
 import InvoicesPage from "@/app/(app)/invoices/page";
 import InvoiceDetailPage from "@/app/(app)/invoices/[id]/page";
+import CreditNoteDetailPage from "@/app/(app)/credit-notes/[id]/page";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
 import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
 import { SaleDetailPage } from "@/app/(app)/invoices/[id]/sale-detail-page";
@@ -122,6 +128,16 @@ describe("with the switch off", () => {
     h.rows = [];
     await expect(
       InvoiceDetailPage({ params: Promise.resolve({ id: ID }) }).then(expand),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(h.runAction).not.toHaveBeenCalled();
+    expect(h.from.length).toBeGreaterThan(0);
+    expect(h.from).not.toContain(documents);
+  });
+
+  it("reads the old table for the credit note detail page and asks nothing of document", async () => {
+    h.rows = [];
+    await expect(
+      CreditNoteDetailPage({ params: Promise.resolve({ id: ID }) }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
     expect(h.runAction).not.toHaveBeenCalled();
     expect(h.from.length).toBeGreaterThan(0);

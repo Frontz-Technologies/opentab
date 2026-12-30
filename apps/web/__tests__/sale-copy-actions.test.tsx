@@ -37,6 +37,7 @@ const view = (over: object) => {
         sale={
           {
             id: ID,
+            kind: "invoice",
             status: "issued",
             notices: [],
             submissions: [],
@@ -67,7 +68,11 @@ describe("an unclear send", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "It is not there" }));
     await vi.waitFor(() =>
-      expect(h.resolve).toHaveBeenCalledWith({ id: ID, answer: "absent" }),
+      expect(h.resolve).toHaveBeenCalledWith({
+        id: ID,
+        kind: "invoice",
+        answer: "absent",
+      }),
     );
   });
 
@@ -92,6 +97,7 @@ describe("an unclear send", () => {
     );
     expect(h.resolve).toHaveBeenCalledWith({
       id: ID,
+      kind: "invoice",
       answer: "present",
       externalId: "12",
     });
@@ -139,5 +145,41 @@ describe("cancelling the copy again", () => {
     expect(
       screen.queryByRole("button", { name: "Cancel there again" }),
     ).toBeNull();
+  });
+});
+
+describe("a credit note", () => {
+  const credit = (over: object) => ({ kind: "credit_note", ...over });
+
+  it("never offers cancelling there again, even when void", () => {
+    view(
+      credit({
+        status: "void",
+        notices: ["valid_at_tax_authority"],
+        submissions: [copy({ status: "confirmed" })],
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Cancel there again" }),
+    ).toBeNull();
+    expect(screen.queryByText(/A person stated/)).toBeNull();
+  });
+
+  it("resolves the send with its own kind", async () => {
+    h.resolve.mockResolvedValue({ ok: true });
+    view(credit({ submissions: [copy({ unclear: true })] }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Did this document reach the tax authority?",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "It is not there" }));
+    await vi.waitFor(() =>
+      expect(h.resolve).toHaveBeenCalledWith({
+        id: ID,
+        kind: "credit_note",
+        answer: "absent",
+      }),
+    );
   });
 });

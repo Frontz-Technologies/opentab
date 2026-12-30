@@ -81,6 +81,12 @@ describe("loaders", () => {
     expect(runAction).toHaveBeenCalledWith("get_invoice", { id: ID });
   });
 
+  it("reads one credit note through its get capability", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { id: ID } });
+    expect(await loadSale(ID, "credit_note")).toStrictEqual({ id: ID });
+    expect(runAction).toHaveBeenCalledWith("get_credit_note", { id: ID });
+  });
+
   it.each(["not_found", "invalid_input", "forbidden"])(
     "gives nothing, never data, when the capability says %s",
     async (code) => {

@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, Download, History } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { saleState } from "@/lib/invoicing";
+import { SALE_SCREENS, saleKindOf } from "../sale-screen";
 import { SALE_COLORS, STATE_KEYS } from "../sale-state";
 import type { SaleDetail } from "../sale-load";
 import { SaleActionsBar } from "./sale-actions-bar";
@@ -17,13 +18,15 @@ import {
   SaleLines,
   SalePayments,
 } from "./sale-detail-parts";
+import { CreditSource } from "../../credit-notes/[id]/credit-source";
 
-/** The `invoices` text of each notice the detail names; a word not here is not shown. */
+/** The notice text of each notice the detail names; a word not here is not shown. */
 export const NOTICE_KEYS = {
   counterparty_tax_id_missing: "noTaxIdNotice",
   valid_at_tax_authority: "validAtAuthority",
   maybe_valid_at_tax_authority: "maybeValidAtAuthority",
   credit_amount_unknown: "creditAmountUnknown",
+  credit_partly_unlinked: "creditPartlyUnlinked",
 } as const;
 
 /** The stored address, field by field in reading order: the database keeps the keys in its own order. */
@@ -91,7 +94,7 @@ function SaleParties({ sale }: { sale: SaleDetail }) {
   );
 }
 
-/** An invoice read from `document`: the client, lines, totals, payments, credit notes and the state at the tax authority. */
+/** An invoice or credit note read from `document`: the client, lines, totals, payments, credit notes and the state at the tax authority. */
 export function SaleDetailView({
   sale,
   baseCurrency,
@@ -110,6 +113,9 @@ export function SaleDetailView({
   today?: string;
 }) {
   const t = useTranslations("invoices");
+  const tSaleErrors = useTranslations("saleErrors");
+  const screen = SALE_SCREENS[saleKindOf(sale.kind)];
+  const tk = useTranslations(screen.texts);
   const external = sale.issuer === "external";
   const state = saleState(sale);
   const link = buttonVariants({ variant: "outline", size: "sm" });
@@ -131,16 +137,16 @@ export function SaleDetailView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
-            href="/invoices"
+            href={screen.path}
             className="text-on-surface/50 hover:text-on-surface transition-colors"
           >
             <ArrowLeft className="h-6 w-6" />
           </Link>
           <h1 className="font-headline text-2xl font-bold text-on-surface">
-            {sale.number ?? t("draftHeading")}
+            {sale.number ?? tk("draftHeading")}
           </h1>
           <Badge className={SALE_COLORS[state]} variant="outline">
-            {t(STATE_KEYS[state])}
+            {tk(STATE_KEYS[state])}
           </Badge>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -153,7 +159,7 @@ export function SaleDetailView({
           />
           {(!external || sale.origin === "import") && (
             <a
-              href={`/api/invoices/${sale.id}/pdf`}
+              href={`${screen.api}/${sale.id}/pdf`}
               target="_blank"
               rel="noreferrer"
               className={link}
@@ -163,7 +169,7 @@ export function SaleDetailView({
             </a>
           )}
           <a
-            href={`/api/invoices/${sale.id}/activity.csv`}
+            href={`${screen.api}/${sale.id}/activity.csv`}
             target="_blank"
             rel="noreferrer"
             className={link}
@@ -175,16 +181,21 @@ export function SaleDetailView({
       </div>
 
       {external && (
-        <p className="text-sm text-on-surface/60">{t("issuedElsewhereNote")}</p>
+        <p className="text-sm text-on-surface/60">
+          {sale.kind === "credit_note"
+            ? tSaleErrors("issuedElsewhere")
+            : t("issuedElsewhereNote")}
+        </p>
       )}
       {notices.map(noTaxId).map((key) => (
         <div key={key} role="alert" className={ALERT}>
           <AlertCircle className="h-4 w-4" />
-          <span>{t(key)}</span>
+          <span>{tk(key)}</span>
         </div>
       ))}
 
       <SaleParties sale={sale} />
+      {sale.kind === "credit_note" && <CreditSource sale={sale} />}
       <SaleLines sale={sale} baseCurrency={baseCurrency} />
       <SalePayments sale={sale} canWrite={canWrite} />
       <SaleCreditSection sale={sale} />

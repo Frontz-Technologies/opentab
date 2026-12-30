@@ -1,4 +1,5 @@
 import { copyOf } from "../sale-copy";
+import { creditBlock } from "../sale-credit";
 import type { SaleDetail } from "../sale-load";
 
 const WAITING = ["pending", "submitted", "retry_scheduled", "cancelling"];
@@ -35,7 +36,6 @@ export function saleButtons(sale: SaleDetail, canWrite: boolean) {
       issued &&
       !paid &&
       !allowed.has("void"),
-    credit:
-      own && issued && Number(sale.credited) < Number(sale.totals.payableTotal),
+    credit: canWrite && sale.kind === "invoice" && creditBlock(sale) === null,
   };
 }

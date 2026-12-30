@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,12 +9,15 @@ import {
   within,
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { toast } from "sonner";
 import en from "../messages/en.json";
 
 const h = vi.hoisted(() => ({
   push: vi.fn(),
   issue: vi.fn(),
   send: vi.fn(),
+  cancel: vi.fn(),
+  del: vi.fn(),
   rate: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
@@ -23,8 +27,8 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   issueSale: h.issue,
   sendSale: h.send,
-  cancelSale: vi.fn(),
-  deleteSale: vi.fn(),
+  cancelSale: h.cancel,
+  deleteSale: h.del,
   restoreSale: vi.fn(),
   saleRate: h.rate,
   recordSalePayment: vi.fn(),
@@ -34,6 +38,7 @@ vi.mock("@/app/(app)/invoices/sale-actions", () => ({
 }));
 
 import { SaleActionsBar } from "@/app/(app)/invoices/[id]/sale-actions-bar";
+import { restoreSale } from "@/app/(app)/invoices/sale-actions";
 import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 
 beforeEach(() => vi.stubGlobal("confirm", () => true));
@@ -99,7 +104,11 @@ describe("the buttons of an invoice", () => {
     expect(labels()).toEqual(["Publish", "Delete"]);
     h.issue.mockResolvedValue({ ok: true });
     fireEvent.click(screen.getByText("Publish"));
-    expect(h.issue).toHaveBeenCalledWith({ id: ID, version: "4" });
+    expect(h.issue).toHaveBeenCalledWith({
+      id: ID,
+      version: "4",
+      kind: "invoice",
+    });
   });
 
   it("offers a document issued elsewhere only the payment", () => {
@@ -225,6 +234,122 @@ describe("the buttons of an invoice", () => {
     bar(sale());
     fireEvent.click(screen.getByText("Cancel Invoice"));
     expect(screen.queryByText("Issue a credit note instead")).toBeNull();
+  });
+});
+
+describe("the buttons of a credit note", () => {
+  const credit = (over: Record<string, unknown> = {}) =>
+    sale({ kind: "credit_note", ...over });
+
+  it("offers an issued one no credit note and no payment, only cancel", () => {
+    bar(credit({ allowedActions: ["send", "void"] }));
+    expect(labels()).toContain("Send");
+    expect(labels()).not.toContain("Send Invoice");
+    expect(labels()).not.toContain("Issue Credit Note");
+    expect(labels()).not.toContain("Record payment");
+    expect(labels()).toContain("Cancel");
+  });
+
+  it("cancels it with the kind and deletes a draft there", async () => {
+    h.cancel.mockResolvedValue({ ok: true });
+    bar(credit({ allowedActions: ["send", "void"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    expect(h.cancel).toHaveBeenCalledWith({
+      id: ID,
+      version: "4",
+      kind: "credit_note",
+    });
+
+    cleanup();
+    h.del.mockResolvedValue({ ok: true });
+    bar(credit({ status: "draft", allowedActions: ["delete"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(h.del).toHaveBeenCalledWith({
+      id: ID,
+      version: "4",
+      kind: "credit_note",
+    });
+    await vi.waitFor(() =>
+      expect(h.push).toHaveBeenCalledWith("/credit-notes"),
+    );
+  });
+
+  it("sends an issued one with its kind and its own queued text", async () => {
+    h.send.mockResolvedValue({ ok: true });
+    bar(credit({ allowedActions: ["send", "void"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(h.send).toHaveBeenCalledWith({
+      id: ID,
+      version: "4",
+      kind: "credit_note",
+    });
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(en.creditNotes.sendQueued),
+    );
+  });
+
+  it("deletes a draft with the credit note text and undoes it with its kind", async () => {
+    h.del.mockResolvedValue({ ok: true });
+    vi.mocked(restoreSale).mockResolvedValue({ ok: true });
+    bar(credit({ status: "draft", allowedActions: ["delete"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(en.creditNotes.deleted, {
+        action: { label: en.saleActions.undo, onClick: expect.any(Function) },
+      }),
+    );
+    const calls = vi.mocked(toast.success).mock.calls;
+    const options = calls.at(-1)![1] as unknown as {
+      action: { onClick: () => void };
+    };
+    act(() => options.action.onClick());
+    await vi.waitFor(() =>
+      expect(restoreSale).toHaveBeenCalledWith({
+        id: ID,
+        kind: "credit_note",
+      }),
+    );
+    expect(h.push).toHaveBeenCalledWith(`/credit-notes/${ID}`);
+  });
+
+  it("keeps a confirmed copy at myDATA and offers no credit note instead", () => {
+    bar(
+      credit({
+        allowedActions: ["send", "void"],
+        submissions: [
+          { integration: "mydata", current: true, status: "confirmed" },
+        ],
+      }),
+      true,
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.getByText(
+        "Cancel this credit note here? It stays valid at myDATA, where it was already confirmed. Cancel it there too.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Issue a credit note instead")).toBeNull();
+  });
+
+  it("offers a reader nothing", () => {
+    bar(credit(), false);
+    expect(labels()).toEqual([]);
+  });
+});
+
+describe("the credit note button of an invoice", () => {
+  it("blocks at the last creditable cents", () => {
+    bar(sale({ totals: { payableTotal: "248.00" }, credited: "247.95" }));
+    expect(labels()).not.toContain("Issue Credit Note");
+    cleanup();
+    bar(sale({ totals: { payableTotal: "248.00" }, credited: "247.94" }));
+    expect(labels()).toContain("Issue Credit Note");
   });
 });
 

@@ -14,10 +14,30 @@ import {
   sendSale,
 } from "../sale-actions";
 import type { SaleDetail } from "../sale-load";
+import { SALE_SCREENS, saleKindOf, type SaleKind } from "../sale-screen";
 import { useSaleRun } from "../sale-run";
 import { CancelDialog } from "./cancel-dialog";
 import { saleButtons } from "./sale-buttons";
 import { PaymentDialog } from "./payment-dialog";
+
+/** The toast and confirm keys of the send button and the delete toast, per kind. */
+function barTexts(kind: SaleKind) {
+  return kind === "credit_note"
+    ? {
+        group: "creditNotes",
+        sendConfirm: "markSentConfirm",
+        sendConfirmTax: "markSentConfirmTax",
+        sendQueued: "sendQueued",
+        deleted: "deleted",
+      }
+    : {
+        group: "saleActions",
+        sendConfirm: "sendConfirm",
+        sendConfirmTax: "sendConfirmTax",
+        sendQueued: "sendQueued",
+        deleted: "deleted",
+      };
+}
 
 /** The buttons of an invoice read from `document`; each acts on the version the page was read at. */
 export function SaleActionsBar(p: {
@@ -28,34 +48,40 @@ export function SaleActionsBar(p: {
   sendsToTaxAuthority: boolean;
 }) {
   const { sale } = p;
+  const kind = saleKindOf(sale.kind);
+  const screen = SALE_SCREENS[kind];
   const t = useTranslations("invoices");
+  const tk = useTranslations(screen.texts);
   const ta = useTranslations("saleActions");
+  const bt = barTexts(kind);
+  const st = useTranslations(bt.group);
   const router = useRouter();
   const { run, pending } = useSaleRun();
   const [dialog, setDialog] = useState<"pay" | "cancel" | null>(null);
   const show = saleButtons(sale, p.canWrite);
-  const act = { id: sale.id, version: sale.version };
+  const act = { id: sale.id, version: sale.version, kind };
   const validCopy = sale.submissions.some(
     (s) => s.integration === "mydata" && s.current && s.status === "confirmed",
   );
+  // OpenTab does not cancel credit notes at the tax authority: their copy stays valid there.
   const cancelKey = !validCopy
     ? "cancelConfirm"
-    : p.sendsToTaxAuthority
-      ? "cancelConfirmTax"
-      : "cancelConfirmStaysAtMydata";
+    : kind === "credit_note" || !p.sendsToTaxAuthority
+      ? "cancelConfirmStaysAtMydata"
+      : "cancelConfirmTax";
 
   const deleted = () => {
-    toast.success(ta("deleted"), {
+    toast.success(st(bt.deleted), {
       action: {
         label: ta("undo"),
         onClick: () =>
           run(
-            () => restoreSale({ id: sale.id }),
-            () => router.push(`/invoices/${sale.id}`),
+            () => restoreSale({ id: sale.id, kind }),
+            () => router.push(`${screen.path}/${sale.id}`),
           ),
       },
     });
-    router.push("/invoices");
+    router.push(screen.path);
   };
   const button = (
     on: boolean,
@@ -76,19 +102,19 @@ export function SaleActionsBar(p: {
         show.issue,
         t("publish"),
         <FileCheck2 className="h-4 w-4 mr-1" />,
-        () => confirm(t("publishConfirm")) && run(() => issueSale(act)),
+        () => confirm(tk("publishConfirm")) && run(() => issueSale(act)),
       )}
       {button(
         show.send,
-        t("send"),
+        tk("send"),
         <Send className="h-4 w-4 mr-1" />,
         () =>
           confirm(
-            ta(p.sendsToTaxAuthority ? "sendConfirmTax" : "sendConfirm"),
+            st(p.sendsToTaxAuthority ? bt.sendConfirmTax : bt.sendConfirm),
           ) &&
           run(
             () => sendSale(act),
-            () => toast.success(ta("sendQueued")),
+            () => toast.success(st(bt.sendQueued)),
           ),
       )}
       {button(
@@ -97,7 +123,7 @@ export function SaleActionsBar(p: {
         <CheckCircle2 className="h-4 w-4 mr-1" />,
         () => setDialog("pay"),
       )}
-      {button(show.cancel, t("cancel"), null, () => setDialog("cancel"))}
+      {button(show.cancel, tk("cancel"), null, () => setDialog("cancel"))}
       {show.cancelPaymentFirst && (
         <span className="text-sm text-on-surface/60">
           {ta("cancelPaymentFirst")}
@@ -119,7 +145,7 @@ export function SaleActionsBar(p: {
         t("delete"),
         <Trash2 className="h-4 w-4 mr-1" />,
         () =>
-          confirm(t("deleteConfirm")) && run(() => deleteSale(act), deleted),
+          confirm(tk("deleteConfirm")) && run(() => deleteSale(act), deleted),
       )}
       {dialog === "pay" && (
         <PaymentDialog
@@ -134,8 +160,9 @@ export function SaleActionsBar(p: {
       {dialog === "cancel" && (
         <CancelDialog
           id={sale.id}
+          texts={screen.texts}
           confirmKey={cancelKey}
-          validCopy={validCopy}
+          validCopy={validCopy && kind === "invoice"}
           pending={pending}
           onConfirm={() =>
             run(
