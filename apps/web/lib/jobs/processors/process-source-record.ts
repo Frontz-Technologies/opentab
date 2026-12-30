@@ -6,6 +6,7 @@ import {
   READ_STATE,
   classifyExtraction,
   completeSourceRecord,
+  paidProofOf,
   getStagedSource,
   isLegitimatelyUnmatched,
   ignoreStagedSource,
@@ -192,7 +193,12 @@ async function readAndSettle(
   }
   let outcome;
   try {
-    outcome = await completeSourceRecord(orgId, id, verdict.record);
+    outcome = await completeSourceRecord(
+      orgId,
+      id,
+      verdict.record,
+      paidProofOf(data, verdict),
+    );
   } catch (err) {
     // A reading the schema rejects never gets better: it becomes a to-do.
     if (err instanceof ZodError) {

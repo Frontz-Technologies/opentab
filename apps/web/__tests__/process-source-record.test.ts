@@ -94,6 +94,8 @@ import {
   getStagedSource,
   ignoreStagedSource,
   importNotInvoice,
+  savedPaidProof,
+  savedPaymentQuote,
   savedTotal,
   stageSourceFile,
   setReadState,
@@ -188,6 +190,44 @@ describe("process-source-record", () => {
     // A second run changes nothing and makes no second call.
     expect(await run(orgA, id)).toEqual({ status: "skipped" });
     expect(ai.extract).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the approved proof of payment beside the amount, and only the approved one", async () => {
+    const proofAfter = async (over: Record<string, unknown>) => {
+      const id = await stage();
+      ai.extract.mockResolvedValue(reading(over));
+      expect(await run(orgA, id)).toEqual({ status: "done" });
+      return savedPaidProof((await getStagedSource(orgA, id))?.rawPayloadJson);
+    };
+    const paid = { paymentProof: "CASH 130.00", paymentDemand: "" };
+    expect(await proofAfter({ ...paid, documentNumber: "P-1" })).toBe(
+      "CASH 130.00",
+    );
+    expect(
+      await proofAfter({
+        ...paid,
+        documentNumber: "P-2",
+        paymentDemand: "Due 1 April",
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps a half-read receipt as a receipt, with its words to show", async () => {
+    const id = await stage();
+    ai.extract.mockResolvedValue(
+      reading({
+        documentType: "receipt",
+        totalAmount: null,
+        documentNumber: "P-3",
+        paymentProof: "APPROVED",
+        paymentDemand: "",
+      }),
+    );
+    expect(await run(orgA, id)).toEqual({ status: "incomplete" });
+    const row = await getStagedSource(orgA, id);
+    expect(row?.kind).toBe("receipt");
+    expect(savedPaymentQuote(row?.rawPayloadJson)).toBe("APPROVED");
+    expect(savedPaidProof(row?.rawPayloadJson)).toBeNull();
   });
 
   it("sends the file and nothing else to the model", async () => {

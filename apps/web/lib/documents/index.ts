@@ -144,7 +144,13 @@ export type {
   UsableFields,
 } from "./classify-extraction";
 export { countOpenMailFiles } from "./read-counts";
-export { saveIncompleteReading, savedTotal } from "./incomplete";
+export {
+  saveIncompleteReading,
+  savedPaidProof,
+  savedPaymentQuote,
+  savedTotal,
+} from "./incomplete";
+export { paidProofOf, proofQuoteOf } from "./paid-proof";
 export { readStateOf, storedReadState, READ_STATE } from "./read-state";
 export type { ReadState, StoredReadState } from "./read-state";
 export type {

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
@@ -28,6 +28,8 @@ export async function completeSourceRecord(
   orgId: string,
   inboundDocumentId: string,
   read: ReadRecord,
+  /** `paidProofOf` the reading; a later retry books it from the row. */
+  paidProof: string | null = null,
 ): Promise<CompleteOutcome> {
   return withOrgLock(orgId, async () => {
     const [row] = await db
@@ -53,6 +55,7 @@ export async function completeSourceRecord(
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
+    const done = setReadStateSql(READ_STATE.DONE);
     const [updated] = await db
       .update(inboundDocuments)
       .set({
@@ -65,7 +68,10 @@ export async function completeSourceRecord(
           ? documentTaxIdKey(record.counterpartyTaxId, null, org?.countryCode)
           : null,
         ...numberColumnsOf(record.documentNumber),
-        rawPayloadJson: setReadStateSql(READ_STATE.DONE),
+        // In one write with the amount: a crash between two would lose it.
+        rawPayloadJson: paidProof
+          ? sql`jsonb_set(${done}, '{read,paidProof}', to_jsonb(${paidProof}::text))`
+          : done,
         updatedAt: new Date(),
       })
       .where(

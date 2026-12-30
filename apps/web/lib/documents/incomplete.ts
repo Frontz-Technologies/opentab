@@ -19,6 +19,21 @@ export function savedTotal(payload: unknown): string | null {
   return typeof total === "string" && PLAIN_AMOUNT.test(total) ? total : null;
 }
 
+const textOf = (value: unknown): string | null =>
+  typeof value === "string" && value !== "" ? value : null;
+
+/** The proof of payment approved when the file was read (`paidProofOf`), in `raw_payload_json.read.paidProof`. */
+export function savedPaidProof(payload: unknown): string | null {
+  const read = (payload as { read?: { paidProof?: unknown } } | null)?.read;
+  return textOf(read?.paidProof);
+}
+
+/** The words a half-read file showed, in `raw_payload_json.read.quote`: shown to the person, never a payment. */
+export function savedPaymentQuote(payload: unknown): string | null {
+  const read = (payload as { read?: { quote?: unknown } } | null)?.read;
+  return textOf(read?.quote);
+}
+
 /**
  * Marks an unread row incomplete, keeping usable reading fields so "Create
  * expense" starts from them. Only rows in `from` states change; false when
@@ -35,7 +50,14 @@ export async function saveIncompleteReading(
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
-    const state = setReadStateSql(READ_STATE.INCOMPLETE);
+    let read = setReadStateSql(READ_STATE.INCOMPLETE);
+    for (const [key, value] of [
+      ["total", fields.amount],
+      ["quote", fields.paymentQuote],
+    ]) {
+      if (!value) continue;
+      read = sql`jsonb_set(${read}, ARRAY['read', ${key}::text], to_jsonb(${value}::text))`;
+    }
     const rows = await db
       .update(inboundDocuments)
       .set({
@@ -57,9 +79,7 @@ export async function saveIncompleteReading(
         ...(fields.documentNumber
           ? numberColumnsOf(fields.documentNumber)
           : {}),
-        rawPayloadJson: fields.amount
-          ? sql`jsonb_set(${state}, '{read,total}', to_jsonb(${fields.amount}::text))`
-          : state,
+        rawPayloadJson: read,
         updatedAt: new Date(),
       })
       .where(

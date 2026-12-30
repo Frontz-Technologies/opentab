@@ -1,5 +1,6 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
 import { toAmount } from "@/lib/validation";
+import { proofQuoteOf } from "./paid-proof";
 import { SOURCE_RECORD_KIND } from "./types";
 
 /** What a stored file turned out to be, from the model's reading of it. */
@@ -67,8 +68,11 @@ export interface UsableFields {
   documentNumber?: string;
   counterpartyName?: string;
   counterpartyTaxId?: string;
-  /** Only set for a credit note, so it is never drafted as an expense. */
-  kind?: typeof SOURCE_RECORD_KIND.CREDIT_NOTE;
+  /** A credit note is never drafted as an expense; a receipt is asked "Paid on?". */
+  kind?:
+    typeof SOURCE_RECORD_KIND.CREDIT_NOTE | typeof SOURCE_RECORD_KIND.RECEIPT;
+  /** The words of the file that show it was paid, to show beside that question. */
+  paymentQuote?: string;
 }
 
 /**
@@ -95,6 +99,11 @@ export function usableFields(
   if (data.documentType === "credit_note") {
     fields.kind = SOURCE_RECORD_KIND.CREDIT_NOTE;
   }
+  if (data.documentType === "receipt") {
+    fields.kind = SOURCE_RECORD_KIND.RECEIPT;
+  }
+  const quote = proofQuoteOf(data, fields.amount ?? null);
+  if (quote) fields.paymentQuote = quote;
   return fields;
 }
 
