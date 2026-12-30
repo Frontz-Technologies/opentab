@@ -251,6 +251,24 @@ export async function prepareDraftExpense(
 
 type Executor = Db;
 
+/** The lock holds the currency still until the expense is saved; a rate taken against another currency is refused. */
+async function assertSameBaseCurrency(
+  db: Db,
+  orgId: string,
+  baseCurrency: string,
+): Promise<void> {
+  const [org] = await db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId))
+    .for("key share");
+  if ((org?.base ?? "EUR") !== baseCurrency) {
+    throw new Error(
+      "The organisation currency changed while the expense was being prepared",
+    );
+  }
+}
+
 /**
  * Inserts the expense and items in one transaction, with a placeholder number.
  * A repeat under an idempotency key returns the existing expense; `created`
@@ -264,17 +282,7 @@ export async function insertDraftExpense(
 ) {
   const { data, totals } = prepared;
   const key = options.importIdempotencyKey;
-  // The lock holds the currency still until the expense is saved.
-  const [org] = await exec
-    .select({ base: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId))
-    .for("key share");
-  if ((org?.base ?? "EUR") !== prepared.baseCurrency) {
-    throw new Error(
-      "The organisation currency changed while the expense was being prepared",
-    );
-  }
+  await assertSameBaseCurrency(exec, orgId, prepared.baseCurrency);
   const [inserted] = await exec
     .insert(expenses)
     .values({

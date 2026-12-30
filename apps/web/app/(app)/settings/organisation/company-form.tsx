@@ -12,8 +12,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
-import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import type { SupportedCurrencyCode } from "@/lib/currency";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import {
   Field,
@@ -22,6 +20,7 @@ import {
 } from "@/components/forms/form-field";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import { updateCompanySettings } from "./actions";
+import { CurrencyField } from "./currency-field";
 
 const MONTHS = [
   "January",
@@ -178,26 +177,11 @@ export function CompanyForm({
                 required
               />
             </Field>
-            <Field label={t("defaultCurrency")}>
-              <CurrencyCombobox
-                value={defaultCurrency as SupportedCurrencyCode}
-                onChange={(v) => setDefaultCurrency(v)}
-                name="defaultCurrency"
-                defaultCurrency={defaultCurrency as SupportedCurrencyCode}
-                disabled={currencyLocked}
-                ariaDescribedBy={
-                  currencyLocked ? "currency-locked-reason" : undefined
-                }
-              />
-              {currencyLocked && (
-                <p
-                  id="currency-locked-reason"
-                  className="text-xs text-on-surface-variant"
-                >
-                  {tCommon("capabilityErrors.currencyLocked")}
-                </p>
-              )}
-            </Field>
+            <CurrencyField
+              value={defaultCurrency}
+              onChange={setDefaultCurrency}
+              locked={currencyLocked}
+            />
             <Field label={t("fiscalYearStart")}>
               <Select
                 value={fiscalYearStart}
