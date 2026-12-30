@@ -145,6 +145,8 @@ export interface PreparedDraftExpense {
   totals: ReturnType<typeof draftTotals>;
   currencyCode: string;
   exchangeRate: string;
+  /** The organisation currency the rate was taken against. */
+  baseCurrency: string;
 }
 
 /** What the reads of a draft found: the input, its contact and the organisation currency. */
@@ -229,6 +231,7 @@ export async function priceDraft({
     totals,
     currencyCode: resolvedCurrency,
     exchangeRate,
+    baseCurrency: orgDefaultCurrency,
   };
 }
 
@@ -261,6 +264,17 @@ export async function insertDraftExpense(
 ) {
   const { data, totals } = prepared;
   const key = options.importIdempotencyKey;
+  // The lock holds the currency still until the expense is saved.
+  const [org] = await exec
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId))
+    .for("key share");
+  if ((org?.base ?? "EUR") !== prepared.baseCurrency) {
+    throw new Error(
+      "The organisation currency changed while the expense was being prepared",
+    );
+  }
   const [inserted] = await exec
     .insert(expenses)
     .values({

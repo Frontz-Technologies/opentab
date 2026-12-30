@@ -19,6 +19,7 @@ import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 import { seedSaleDocument } from "../helpers/sale-document-fixtures";
+import { insertDraftExpense, prepareDraftExpense } from "@/lib/expenses";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const execute = createExecutor(registry);
@@ -132,5 +133,24 @@ describe("default currency lock", () => {
     const r = await save("USD");
     expect(r.ok).toBe(true);
     expect((await row(ORG)).defaultCurrency).toBe("USD");
+  });
+
+  it("does not insert an expense priced in the currency the company had before", async () => {
+    const input = {
+      expenseDate: "2026-03-10",
+      currencyCode: "EUR",
+      items: [
+        { name: "Item", quantity: "1", unitPrice: "10.00", taxRate: "0" },
+      ],
+    };
+    const prepared = await prepareDraftExpense(db, ORG, input);
+    await db
+      .update(organisations)
+      .set({ defaultCurrency: "USD" })
+      .where(eq(organisations.id, ORG));
+    await expect(insertDraftExpense(db, ORG, prepared)).rejects.toThrow(
+      "currency changed",
+    );
+    expect(await db.select().from(expenses)).toHaveLength(0);
   });
 });
