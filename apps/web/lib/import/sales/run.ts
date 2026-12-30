@@ -40,16 +40,21 @@ interface ErrorRow {
   raw: Record<string, string>;
 }
 
+// Driver codes starting with CONNECT/ECONN/EHOST, plus the Node network errors EPIPE, ETIMEDOUT and ENOTFOUND.
+const CONNECTION_CODES =
+  /^(?:CONNECT|ECONN|EHOST)|^(?:EPIPE|ETIMEDOUT|ENOTFOUND)$/;
+
 /**
- * Whether the run stops on this error code. An error without a database code
- * (a five-character SQLSTATE or a driver connection code; describeDbError can
- * also hand back Node codes such as ERR_INVALID_ARG_TYPE) is a fault of our
- * code on this one document; SQLSTATE class 54 is about this one document
- * too; every other database or connection code hits every document, so the
- * run stops.
+ * Whether the run stops on this error code. A driver connection code hits
+ * every document, so the run stops; a SQLSTATE outside class 54 does too.
+ * An error without a code, one of our own codes (ERR_INVALID_ARG_TYPE,
+ * UNDEFINED_VALUE) and SQLSTATE class 54 are a fault of our code on this
+ * one document.
  */
 function stopsRun(code: string | undefined): boolean {
-  if (code === undefined || code.length !== 5) return false;
+  if (code === undefined) return false;
+  if (CONNECTION_CODES.test(code)) return true;
+  if (!/^[0-9A-Z]{5}$/.test(code)) return false;
   return !code.startsWith("54");
 }
 

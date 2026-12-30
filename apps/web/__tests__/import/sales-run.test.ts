@@ -296,32 +296,60 @@ describe("importSales on PGlite", () => {
     expect(second.skippedDup).toBe(2);
   });
 
-  it("stops the run on a lost connection and finishes on the next file", async () => {
-    const org = await newOrg();
-    const data = [
-      { invoiceNumber: "P1", contactName: "R8B Ltd" },
-      { invoiceNumber: "P2", contactName: "R8B Ltd" },
-      { invoiceNumber: "P3", contactName: "R8B Ltd" },
-    ];
-    const real = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
-    let calls = 0;
-    vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
-      calls += 1;
-      if (calls === 2)
-        return Promise.reject(Object.assign(new Error("x"), { code: "08006" }));
-      return real(fn);
-    }) as typeof db.transaction);
-    const first = await runImport(org, data);
-    vi.restoreAllMocks();
-    expect(first.created).toBe(1);
-    expect(first.stoppedAtRow).toBe(3);
-    expect(first.failed).toBe(0);
-    expect(first.errorCsv).toBeNull();
-    expect(await docsOf(org)).toHaveLength(1);
-    const second = await runImport(org, data);
-    expect(second.created).toBe(2);
-    expect(second.skippedDup).toBe(1);
-  });
+  it.each(["CONNECTION_CLOSED", "CONNECT_TIMEOUT", "ECONNRESET", "08006"])(
+    "stops the run on %s and keeps the counts",
+    async (code) => {
+      const org = await newOrg();
+      const data = [
+        { invoiceNumber: "P1", contactName: "R8B Ltd" },
+        { invoiceNumber: "P2", contactName: "R8B Ltd" },
+        { invoiceNumber: "P3", contactName: "R8B Ltd" },
+      ];
+      const real = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
+      let calls = 0;
+      vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
+        calls += 1;
+        if (calls === 2)
+          return Promise.reject(Object.assign(new Error("x"), { code }));
+        return real(fn);
+      }) as typeof db.transaction);
+      const first = await runImport(org, data);
+      vi.restoreAllMocks();
+      expect(first.created).toBe(1);
+      expect(first.stoppedAtRow).toBe(3);
+      expect(first.failed).toBe(0);
+      expect(first.errorCsv).toBeNull();
+      expect(await docsOf(org)).toHaveLength(1);
+      const second = await runImport(org, data);
+      expect(second.created).toBe(2);
+      expect(second.skippedDup).toBe(1);
+    },
+  );
+
+  it.each(["ERR_INVALID_ARG_TYPE", "UNDEFINED_VALUE", "54000"])(
+    "refuses only the one document on %s",
+    async (code) => {
+      const org = await newOrg();
+      const data = [
+        { invoiceNumber: "P1", contactName: "R8B Ltd" },
+        { invoiceNumber: "P2", contactName: "R8B Ltd" },
+        { invoiceNumber: "P3", contactName: "R8B Ltd" },
+      ];
+      const real = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
+      let calls = 0;
+      vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
+        calls += 1;
+        if (calls === 2)
+          return Promise.reject(Object.assign(new Error("x"), { code }));
+        return real(fn);
+      }) as typeof db.transaction);
+      const res = await runImport(org, data);
+      vi.restoreAllMocks();
+      expect(res.created).toBe(2);
+      expect(res.failed).toBe(1);
+      expect(res.stoppedAtRow).toBeNull();
+    },
+  );
 
   it("keeps the counts when the connection is lost while it reads the numbers again", async () => {
     const org = await newOrg();
