@@ -12,12 +12,12 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 
-const { uploadMock, createMock, updateMock, createInvoiceMock } = vi.hoisted(
+const { uploadMock, createMock, updateMock, createSaleMock } = vi.hoisted(
   () => ({
     uploadMock: vi.fn(),
     createMock: vi.fn(),
     updateMock: vi.fn(),
-    createInvoiceMock: vi.fn(),
+    createSaleMock: vi.fn(),
   }),
 );
 
@@ -32,9 +32,11 @@ vi.mock("@/app/(app)/expenses/actions", () => ({
   findContactByVat: vi.fn(),
   createSupplierContact: vi.fn(),
 }));
-vi.mock("../app/(app)/invoices/actions", () => ({
-  createInvoice: createInvoiceMock,
+vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
+  createSaleDraft: createSaleMock,
+  createAndPublishSale: vi.fn(),
 }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: vi.fn() }));
 vi.mock("../app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -45,7 +47,7 @@ vi.mock("sonner", () => ({
 
 import { ExpenseForm } from "@/app/(app)/expenses/new/expense-form";
 import { ExpenseEditForm } from "@/app/(app)/expenses/[id]/edit/expense-edit-form";
-import { InvoiceForm } from "../app/(app)/invoices/new/invoice-form";
+import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
 
 if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = class {
@@ -135,10 +137,10 @@ function expectNamedAtTotal() {
 async function fillInvoice(rows: Row[], inclusive = false) {
   render(
     intl(
-      <InvoiceForm
+      <SaleForm
         contacts={[contact] as never}
         products={[]}
-        defaultCurrency="EUR"
+        baseCurrency="EUR"
         defaultTaxRate="24"
         today="2026-03-10"
       />,
@@ -172,23 +174,23 @@ async function fillInvoice(rows: Row[], inclusive = false) {
 
 describe("new invoice: an amount that does not fit is named before saving", () => {
   it("reads a price with VAT included as the line total", async () => {
-    createInvoiceMock.mockResolvedValue({ success: true, id: "i1" });
+    createSaleMock.mockResolvedValue({ ok: true, id: "i1" });
     await fillInvoice(
       [{ ...small, unitPrice: "9999999999.99", rate: "24" }],
       true,
     );
-    expect(createInvoiceMock).toHaveBeenCalledTimes(1);
+    expect(createSaleMock).toHaveBeenCalledTimes(1);
   });
 
   it("names the line whose total is too large, and focuses it", async () => {
     await fillInvoice([small, big]);
-    expect(createInvoiceMock).not.toHaveBeenCalled();
+    expect(createSaleMock).not.toHaveBeenCalled();
     expectNamedAtLine(1);
   });
 
   it("names the total when only the sum is too large", async () => {
     await fillInvoice([half("A"), half("B")]);
-    expect(createInvoiceMock).not.toHaveBeenCalled();
+    expect(createSaleMock).not.toHaveBeenCalled();
     expectNamedAtTotal();
   });
 
@@ -200,14 +202,14 @@ describe("new invoice: an amount that does not fit is named before saving", () =
       rate: "100",
     });
     await fillInvoice([row("A"), row("B")]);
-    expect(createInvoiceMock).not.toHaveBeenCalled();
+    expect(createSaleMock).not.toHaveBeenCalled();
     expectNamedAtTotal();
   });
 
   it("saves a line that fits", async () => {
-    createInvoiceMock.mockResolvedValue({ success: true, id: "i1" });
+    createSaleMock.mockResolvedValue({ ok: true, id: "i1" });
     await fillInvoice([{ ...small, unitPrice: "9999999999.99" }]);
-    expect(createInvoiceMock).toHaveBeenCalledTimes(1);
+    expect(createSaleMock).toHaveBeenCalledTimes(1);
   });
 });
 
