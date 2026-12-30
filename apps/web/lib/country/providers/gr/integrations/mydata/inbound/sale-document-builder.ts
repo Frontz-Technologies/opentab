@@ -13,7 +13,7 @@ import { createDocumentOnce, recordPayment } from "@/lib/books";
 import { linkRowToSaleDocument } from "@/lib/documents";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { clientContactFor } from "./contacts";
-import { invoicesOfMarks, linkCredit } from "./credit-links";
+import { linkCredit, parentsOfMarks } from "./credit-links";
 import {
   assertEuroOrganisation,
   buildErrorOf,
@@ -100,7 +100,7 @@ export async function buildSaleDocument(
             id: made.id,
             payableTotal: made.totals.payableTotal,
           },
-          await invoicesOfMarks(tx, orgId, row.source, marks),
+          await parentsOfMarks(tx, orgId, "credit_note", row.source, marks),
           new Set(marks).size,
         );
       }
