@@ -121,12 +121,17 @@ export function plannedTotals(plan: DraftPlan) {
   const sign = kind === "supplier_credit" ? -1 : 1;
   let net = new Money(0);
   let tax = new Money(0);
+  let charges = new Money(0);
   for (const line of content.lines) {
     net = net.plus(line.netAmount);
-    for (const t of line.taxes) tax = tax.plus(t.amount);
+    // A bill is compared by what its paper states: withheld tax is part of it.
+    for (const t of line.taxes) {
+      if (t.taxType === "vat") tax = tax.plus(t.amount);
+      else if (t.taxType !== "withholding") charges = charges.plus(t.amount);
+    }
   }
   return {
-    total: net.plus(tax).times(sign).toFixed(2),
+    total: net.plus(tax).plus(charges).times(sign).toFixed(2),
     taxAmount: tax.times(sign).toFixed(2),
   };
 }

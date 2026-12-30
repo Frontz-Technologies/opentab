@@ -1,6 +1,6 @@
-// Plans the expense for one stored received myDATA document: one item per VAT
-// group, supplier contact, link to the source row. prepareReceived writes
-// nothing; the documents engine inserts and links it.
+// Plans the bill for one stored received myDATA document: its supplier contact
+// and the record's own amounts. prepareReceived writes no bill; the documents
+// engine inserts and links it.
 
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -17,17 +17,15 @@ import {
   taxIdKey,
 } from "@/lib/contacts";
 import {
+  prepareBillOfRow,
   raiseAmountMismatch,
   type DraftPlan,
   type NotDraftableReason,
 } from "@/lib/documents";
-import {
-  matchSupplier,
-  negatePreparedExpense,
-  prepareDraftExpense,
-} from "@/lib/expenses";
+import { matchSupplier } from "@/lib/expenses";
 import { receivedExpenseExtras } from "./external-totals";
 import { fromCents, toCents } from "./money-cents";
+import { receivedDocumentInput } from "./received-document-input";
 import { purchaseSupplierOf } from "./purchase-record";
 import { interpretPurchase, type PurchaseReading } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -136,6 +134,13 @@ function purchaseReading(
     : null;
 }
 
+/** The supplier named on a line. A purchase row not repaired yet still names the business: use the issuer. */
+function supplierLabel(row: InboundDocument): string {
+  const supplier = purchaseSupplierOf(row);
+  const name = supplier ? supplier.name : row.counterpartyName;
+  return (name || row.documentNumber || "myDATA").slice(0, 255);
+}
+
 /**
  * Expense lines of a received document, one per VAT group with AADE's VAT.
  * to_cost purchases have tax 0, VAT in the unit price; reverse charge uses
@@ -155,10 +160,7 @@ export function receivedExpenseLines(
   );
   const toCost = reading !== null && reading.treatment !== "book";
   const extras = receivedExpenseExtras(invoice.invoiceSummary);
-  // A purchase row not repaired yet still names the business: use the issuer.
-  const supplier = purchaseSupplierOf(row);
-  const name = supplier ? supplier.name : row.counterpartyName;
-  const label = (name || row.documentNumber || "myDATA").slice(0, 255);
+  const label = supplierLabel(row);
   const items = [
     ...groups.map((g, i) => ({
       sortOrder: i,
@@ -187,10 +189,11 @@ export function receivedExpenseLines(
 }
 
 /**
- * Reads and computes the expense of a received document before any write.
- * Returns null when a person must review; credit notes are negative amounts.
- * Books the document's own VAT, so the link skips the VAT agreement check.
- * Throws BuildError("totals_mismatch") when line sums differ by over a cent.
+ * The bill (or supplier credit) of a received document, planned before any
+ * write. Returns null when a person must review. Books the document's own VAT,
+ * so the link skips the VAT agreement check. Throws BuildError
+ * ("totals_mismatch") when line sums differ by over a cent, and
+ * ("kept_back_exceeds_total") when more is withheld than the document is worth.
  */
 export async function prepareReceived(
   orgId: string,
@@ -198,42 +201,46 @@ export async function prepareReceived(
   invoice: ParsedInvoice,
 ): Promise<DraftPlan | null> {
   if (row.reviewReason) return null;
-  const { items, extras } = receivedExpenseLines(row, invoice);
+  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
+    throw new BuildError("totals_mismatch");
+  }
+  const input = receivedDocumentInput(
+    invoice,
+    purchaseReading(row, invoice),
+    supplierLabel(row),
+  );
+  if (!input) throw new BuildError("kept_back_exceeds_total");
 
   const contactId = await supplierContactId(
     orgId,
     invoice.issuer,
     row.counterpartyName,
   );
-  const positive = await prepareDraftExpense(db, orgId, {
-    contactId: contactId ?? "",
-    expenseDate: row.issueDate ?? invoice.invoiceHeader.issueDate,
-    currencyCode: row.currency ?? "EUR",
-    usesInclusiveTax: false,
-    supplierInvoiceNumber: row.documentNumber ?? "",
-    contactName: row.counterpartyName ?? "",
-    contactVatNumber: row.counterpartyTaxId ?? "",
-    categoryId: "",
-    description: "",
-    notes: extras.note,
-    items,
+  const { bill } = await prepareBillOfRow({
+    ...row,
+    issueDate: row.issueDate ?? invoice.invoiceHeader.issueDate,
   });
-
-  const prepared =
-    row.kind === "credit_note" ? negatePreparedExpense(positive) : positive;
   return {
-    prepared,
+    bill: {
+      document: {
+        ...bill.document,
+        contactId,
+        content: input.content,
+        internalNotes: input.internalNotes,
+      },
+    },
     trusted: true,
-    afterInsert: extras.mismatch
-      ? async (tx, expense) => {
+    afterInsert: input.mismatch
+      ? async (tx, draft) => {
           await raiseAmountMismatch(tx, orgId, {
-            expenseId: expense.id,
+            expenseId: null,
+            documentId: draft.id,
             inboundDocumentId: row.id,
             documentAmount:
               row.amount ?? invoice.invoiceSummary.totalGrossValue,
-            canonicalAmount: expense.total,
+            canonicalAmount: draft.total,
             documentVat: row.bookedVat,
-            canonicalVat: expense.taxAmount,
+            canonicalVat: draft.taxAmount,
             reason: "lines_differ",
           });
         }
