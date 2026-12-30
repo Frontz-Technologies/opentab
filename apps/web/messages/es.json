@@ -1556,7 +1556,8 @@
         "number_conflict": "Número usado dos veces",
         "cancelled_in_source": "Cancelado en el origen",
         "suggested_match": "Posiblemente el mismo documento",
-        "payment_doubted": "Pagado, pero una copia posterior no coincide"
+        "payment_doubted": "Pagado, pero una copia posterior no coincide",
+        "like_cancelled": "Anulada antes"
       },
       "hint": {
         "expense_missing_receipt": "Adjunta el recibo a este gasto.",
@@ -1572,7 +1573,8 @@
         "number_conflict": "Dos documentos llevan el mismo número.",
         "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí.",
         "suggested_match": "Un gasto nuevo se parece a uno que ya tienes. Quédate con ambos o indica que son el mismo documento.",
-        "payment_doubted": "Un archivo marcó este gasto como pagado. Una copia posterior pide el pago o indica otra forma de pago. Revísalo: deshaz allí el pago, o márcalo como hecho para mantenerlo."
+        "payment_doubted": "Un archivo marcó este gasto como pagado. Una copia posterior pide el pago o indica otra forma de pago. Revísalo: deshaz allí el pago, o márcalo como hecho para mantenerlo.",
+        "like_cancelled": "Una factura como esta se anuló antes, así que no se pagó sola. Revísala: anúlala de nuevo o márcalo como hecho para conservarla."
       },
       "paymentQuote": "El archivo decía: «{quote}»",
       "sourceAmount": "Origen: {amount}",

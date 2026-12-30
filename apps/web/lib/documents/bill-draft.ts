@@ -18,6 +18,7 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
 import { billFromRecord, type BillRecord } from "./bill-from-record";
+import { cancelledBefore, noteCancelledBefore } from "./cancelled-before";
 
 /** What is written for a record that becomes a bill or a supplier credit. */
 export interface BillPlan {
@@ -141,7 +142,18 @@ export async function insertBill(
   // A repeat of a merged bill is the bill that stayed: nothing new is written.
   const held = await billHeldBy(db, document.orgId, key);
   if (held?.merged && !held.gone) return { id: held.id, created: false };
-  return document.kind === "bill"
-    ? createBill(db, { document, paid, importIdempotencyKey: key })
-    : createDocumentOnce(db, { ...document, importIdempotencyKey: key });
+  if (document.kind !== "bill") {
+    return createDocumentOnce(db, { ...document, importIdempotencyKey: key });
+  }
+  // What a person cancelled stays theirs: the copy is booked, never paid.
+  const cancelled = !held && (await cancelledBefore(db, document));
+  const made = await createBill(db, {
+    document,
+    paid: cancelled ? null : paid,
+    importIdempotencyKey: key,
+  });
+  if (cancelled && made.created) {
+    await noteCancelledBefore(db, document.orgId, made.id);
+  }
+  return made;
 }

@@ -106,8 +106,9 @@ const {
   listExceptions,
   resolveFlag,
   stageSourceFile,
+  updateRecordsAfterAct,
 } = await import("@/lib/documents");
-const { voidPayment } = await import("@/lib/books");
+const { voidBill, voidPayment } = await import("@/lib/books");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 
 let teardown: () => Promise<void>;
@@ -618,6 +619,60 @@ describe("a later copy that speaks against the proof", () => {
     const [kept] = await sameDocument();
     expect(kept).toMatchObject({ paidTotal: "124.00" });
     expect(await doubts()).toHaveLength(1);
+  });
+
+  const voided = async () => {
+    const documentId = (await only()).id;
+    await db().transaction(async (tx) => {
+      await voidBill(tx as never, { orgId, documentId, withPayment: true });
+      await updateRecordsAfterAct(tx as never, orgId, {
+        documentId,
+        action: "void",
+        purchase: true,
+      });
+    });
+  };
+  const open = async () => (await billsOf()).filter((b) => b.status !== "void");
+  const cancelledCards = async () =>
+    (await listExceptions(orgId)).filter(
+      (r) => r.flagKind === "like_cancelled",
+    );
+  const unpaidWithCard = async () => {
+    const [again] = await open();
+    expect(again).toMatchObject({ payableTotal: "124.00", paidTotal: "0.00" });
+    expect(await live()).toEqual([]);
+    expect(await cancelledCards()).toHaveLength(1);
+  };
+
+  it.each([
+    ["with its number", "A12"],
+    ["without a number", null],
+  ])(
+    "a synced bill a person voided, then the mail copy %s: booked, not paid, asked",
+    async (_, mailNumber) => {
+      await sync(bought(1, card));
+      await voided();
+      await mail({ documentNumber: mailNumber });
+      await unpaidWithCard();
+    },
+  );
+
+  it("a mail bill a person voided, then the card record: booked, not paid, asked", async () => {
+    await mail();
+    await voided();
+    await sync(bought(1, card));
+    await unpaidWithCard();
+  });
+
+  it.each([
+    ["another total", { totalAmount: "125.00", paymentProof: "CASH 125.00" }],
+    ["another number", { totalAmount: "124.00", documentNumber: "A 13" }],
+  ])("after a void, a bill with %s is paid as usual", async (_, over) => {
+    await sync(bought(1, onCredit));
+    await voided();
+    await mail(over);
+    expect((await open())[0].paidTotal).toBe(over.totalAmount);
+    expect(await cancelledCards()).toEqual([]);
   });
 
   it("a payment the record made is not doubted by a file that asks to pay", async () => {
