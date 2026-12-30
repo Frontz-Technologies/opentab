@@ -6,6 +6,15 @@ import {
   documentNumbers,
   documentSettler,
 } from "@/lib/import/core/documents";
+import {
+  groupRowsByInvoice,
+  invoiceRowSchema,
+  invoicesImporter,
+} from "@/lib/import/importers/invoices";
+import {
+  creditNoteRowSchema,
+  creditNotesImporter,
+} from "@/lib/import/importers/credit-notes";
 
 const refused = (n: string, r: number) => `${n} refused by row ${r}`;
 const ok = (rowNumber: number) => ({
@@ -89,6 +98,97 @@ describe("documentSettler", () => {
     const rows = [ok(2), { ...blocked(3) }];
     const out = settle(rows);
     expect(out[0]).toMatchObject({ messages: ["INV-1 refused by 3"] });
+  });
+});
+
+describe("a number of only blanks", () => {
+  const base = {
+    issueDate: "2026-03-01",
+    contactName: "ACME Ltd",
+    total: "12.40",
+    itemName: "Work",
+    quantity: "1",
+    unitPrice: "12.40",
+    taxRate: "0",
+  };
+  const blankRows = [{ invoiceNumber: " " }, { invoiceNumber: " " }];
+
+  it("reads a quoted blank invoice number as no number", () => {
+    const first = invoiceRowSchema.safeParse({ ...base, invoiceNumber: " " });
+    const second = invoiceRowSchema.safeParse({
+      ...base,
+      invoiceNumber: " ",
+      issueDate: "not a date",
+    });
+    expect(first.success).toBe(true);
+    expect(second.success).toBe(false);
+    if (!first.success) return;
+    expect(first.data.invoiceNumber).toBeUndefined();
+
+    const settle = documentSettler(
+      "invoices",
+      blankRows,
+      { invoiceNumber: "invoiceNumber" },
+      new Set(),
+      refused,
+      (n, rows) => `${n} mixed ${rows}`,
+      (n, max) => `${n} tax over ${max}`,
+    );
+    const out = settle([ok(2), blocked(3)]);
+    expect(out.map((r) => r.kind)).toEqual(["ok", "blocked"]);
+    expect(out[0]).toEqual(ok(2));
+    expect(out[1]).toEqual(blocked(3));
+    const numbers = documentNumbers(
+      blankRows,
+      { invoiceNumber: "invoiceNumber" },
+      "invoiceNumber",
+    );
+    expect(numbers.get(2)).toBeUndefined();
+
+    const groups = groupRowsByInvoice([first.data]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].header.invoiceNumber).toBeUndefined();
+  });
+
+  it("gives one idempotency key to a number with a blank at the end", () => {
+    const parts = (n: string) =>
+      creditNotesImporter.idempotencyKeyParts(
+        creditNoteRowSchema.parse({
+          ...base,
+          reason: "return",
+          creditNoteNumber: n,
+        }),
+        "org-1",
+      );
+    expect(parts("INV-1 ")).toEqual(parts("INV-1"));
+  });
+
+  it("reads a quoted blank credit note number the same way", () => {
+    const first = creditNoteRowSchema.safeParse({
+      ...base,
+      reason: "return",
+      creditNoteNumber: " ",
+    });
+    const second = creditNoteRowSchema.safeParse({
+      ...base,
+      reason: "return",
+      creditNoteNumber: " ",
+      issueDate: "not a date",
+    });
+    expect(first.success).toBe(true);
+    expect(second.success).toBe(false);
+    if (!first.success) return;
+    expect(first.data.creditNoteNumber).toBeUndefined();
+    const parts = (n: string) =>
+      creditNotesImporter.idempotencyKeyParts(
+        creditNoteRowSchema.parse({
+          ...base,
+          reason: "return",
+          creditNoteNumber: n,
+        }),
+        "org-1",
+      );
+    expect(parts("CN-1 ")).toEqual(parts("CN-1"));
   });
 });
 

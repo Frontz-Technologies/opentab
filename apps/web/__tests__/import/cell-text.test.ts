@@ -9,6 +9,12 @@ describe("cellText", () => {
     expect(cellText(" a b ")).toBe("a b");
   });
 
+  it("reads format and operator characters at the ends away", () => {
+    expect(cellText("\u200eINV-1\u200f")).toBe("INV-1");
+    expect(cellText("\u00adACME\u00ad")).toBe("ACME");
+    expect(cellText("\u2062x\u2062")).toBe("x");
+  });
+
   it("keeps a zero-width joiner inside the text", () => {
     expect(cellText("a\u200db")).toBe("a\u200db");
   });

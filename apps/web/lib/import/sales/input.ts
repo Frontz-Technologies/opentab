@@ -1,5 +1,4 @@
 import { unitCodeFor, type NewDocument } from "@/lib/books";
-import { contactNameKey } from "@/lib/documents";
 import { canonicalTaxId } from "@/lib/contacts";
 import { computeIdempotencyKey } from "../core/idempotency";
 import { cellText } from "../core/cell-text";
@@ -20,7 +19,8 @@ function num(value: unknown): string {
  * covers invoices and credit notes. Every field of the row is in the key,
  * because a field left out makes two different rows one and shifts nth between
  * two files. DE and EL with the same digits give one key on purpose, so that
- * "EL123456789" and "123456789" stay one.
+ * "EL123456789" and "123456789" stay one. The name counts as written, because
+ * contacts are also told apart by their spelling.
  */
 export function saleImportKey(
   orgId: string,
@@ -44,7 +44,7 @@ export function saleImportKey(
     orgId,
     kind,
     "nonum",
-    contactNameKey(cellText(group.header.contactName)),
+    cellText(group.header.contactName),
     taxPart,
     cellText(group.header.issueDate),
     cellText(group.header.dueDate),
