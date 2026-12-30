@@ -6,7 +6,11 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { contactNameKey } from "@/lib/documents";
-import { addImportedTaxFields, canonicalTaxId } from "@/lib/contacts";
+import {
+  addContactTaxFields,
+  addImportedTaxFields,
+  canonicalTaxId,
+} from "@/lib/contacts";
 import { computeIdempotencyKey } from "../core/idempotency";
 
 export interface TaxId {
@@ -25,12 +29,15 @@ export interface ContactIndex {
   orgCountry: string | null;
   byKey: Map<string, SavedContact[]>;
   byTax: Map<string, SavedContact[]>;
+  /** Name keys the file uses with different tax IDs. */
+  severalTaxIds: Set<string>;
 }
 
 export type Match =
   | { kind: "found"; contact: SavedContact }
   | { kind: "ambiguous"; contacts: SavedContact[] }
   | { kind: "taxIdDiffers"; contact: SavedContact }
+  | { kind: "taxIdsInFile" }
   | { kind: "none" };
 
 // The only contact, else the one with the same spelling, else ambiguous.
@@ -110,16 +117,13 @@ export function indexContact(index: ContactIndex, contact: SavedContact): void {
   }
 }
 
-/** The organisation's contacts, read in three queries, indexed once. */
-export async function loadContactIndex(
+/** The organisation's contacts as saved, with their vat/tin identifiers, one or all. */
+async function savedContacts(
   db: Db,
   orgId: string,
-): Promise<ContactIndex> {
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  const orgCountry = org?.countryCode ?? null;
+  orgCountry: string | null,
+  id?: string,
+): Promise<SavedContact[]> {
   const saved = await db
     .select({
       id: contacts.id,
@@ -127,7 +131,10 @@ export async function loadContactIndex(
       type: contacts.type,
     })
     .from(contacts)
-    .where(eq(contacts.orgId, orgId));
+    .where(
+      and(eq(contacts.orgId, orgId), ...(id ? [eq(contacts.id, id)] : [])),
+    );
+  if (saved.length === 0) return [];
   const identifiers = await db
     .select({
       contactId: contactIdentifiers.contactId,
@@ -149,20 +156,99 @@ export async function loadContactIndex(
     list.push(taxId);
     taxIdsOf.set(row.contactId, list);
   }
+  return saved.map((row) => ({
+    id: row.id,
+    displayName: row.displayName,
+    type: row.type,
+    taxIds: taxIdsOf.get(row.id) ?? [],
+  }));
+}
+
+/** The organisation's contacts, read in three queries, indexed once. */
+export async function loadContactIndex(
+  db: Db,
+  orgId: string,
+): Promise<ContactIndex> {
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const orgCountry = org?.countryCode ?? null;
   const index: ContactIndex = {
     orgCountry,
     byKey: new Map(),
     byTax: new Map(),
+    severalTaxIds: new Set(),
   };
-  for (const row of saved) {
-    indexContact(index, {
-      id: row.id,
-      displayName: row.displayName,
-      type: row.type,
-      taxIds: taxIdsOf.get(row.id) ?? [],
-    });
+  for (const saved of await savedContacts(db, orgId, orgCountry)) {
+    indexContact(index, saved);
   }
   return index;
+}
+
+/**
+ * Notes the names a file uses with different tax IDs: such a row is matched by
+ * its tax ID only.
+ */
+export function noteSeveralTaxIds(
+  index: ContactIndex,
+  clients: { name: string; taxId?: string }[],
+): void {
+  const byKey = new Map<string, TaxId[]>();
+  for (const client of clients) {
+    const taxId = readTaxId(client.taxId ?? "", null, index.orgCountry);
+    if (!taxId) continue;
+    const key = contactNameKey(client.name);
+    const list = byKey.get(key) ?? [];
+    list.push(taxId);
+    byKey.set(key, list);
+  }
+  for (const [key, list] of byKey) {
+    const first = list[0];
+    if (list.some((id) => !sameTaxId(first, id))) index.severalTaxIds.add(key);
+  }
+}
+
+/** Inserts the client and stores its tax ID, with or without an import key. */
+async function insertClient(
+  tx: Db,
+  orgId: string,
+  orgCountry: string | null,
+  client: { name: string; taxId?: string },
+  stated: string,
+  taxId: TaxId | null,
+  key: string | null,
+): Promise<string> {
+  const [landed] = await tx
+    .insert(contacts)
+    .values({
+      orgId,
+      type: "client",
+      classification: "business",
+      displayName: client.name,
+      importIdempotencyKey: key,
+    })
+    .onConflictDoNothing()
+    .returning({ id: contacts.id });
+  if (!landed) return "";
+  if (key) {
+    await addImportedTaxFields(
+      tx,
+      orgId,
+      orgCountry,
+      [{ id: landed.id, key }],
+      [{ importIdempotencyKey: key, __vatNumber: taxId ? stated : null }],
+    );
+  } else {
+    await addContactTaxFields(
+      tx,
+      orgId,
+      landed.id,
+      { vatNumber: taxId ? stated : null },
+      orgCountry,
+    );
+  }
+  return landed.id;
 }
 
 /**
@@ -180,7 +266,12 @@ export async function contactFor(
 ): Promise<
   | { id: string; added?: SavedContact }
   | {
-      refused: "ambiguous" | "taxIdDiffers" | "notFound" | "taxIdUnreadable";
+      refused:
+        | "ambiguous"
+        | "taxIdDiffers"
+        | "notFound"
+        | "taxIdUnreadable"
+        | "taxIdsInFile";
       names: string[];
     }
 > {
@@ -197,6 +288,8 @@ export async function contactFor(
     };
   if (match.kind === "taxIdDiffers")
     return { refused: "taxIdDiffers", names: [match.contact.displayName] };
+  if (match.kind === "taxIdsInFile")
+    return { refused: "taxIdsInFile", names: [] };
   if (!create) return { refused: "notFound", names: [] };
   const key = computeIdempotencyKey([
     orgId,
@@ -204,41 +297,56 @@ export async function contactFor(
     contactNameKey(client.name),
     taxId?.number ?? "",
   ]);
-  const [landed] = await tx
-    .insert(contacts)
-    .values({
-      orgId,
-      type: "client",
-      classification: "business",
-      displayName: client.name,
-      importIdempotencyKey: key,
-    })
-    .onConflictDoNothing()
-    .returning({ id: contacts.id });
-  if (landed) {
-    await addImportedTaxFields(
-      tx,
-      orgId,
-      index.orgCountry,
-      [{ id: landed.id, key }],
-      [{ importIdempotencyKey: key, __vatNumber: taxId ? stated : null }],
+  const landed = await insertClient(
+    tx,
+    orgId,
+    index.orgCountry,
+    client,
+    stated,
+    taxId,
+    key,
+  );
+  if (landed)
+    return {
+      id: landed,
+      added: {
+        id: landed,
+        displayName: client.name,
+        type: "client",
+        taxIds: taxId ? [taxId] : [],
+      },
+    };
+  const [{ id }] = await tx
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
     );
-  }
-  const [{ id }] = landed
-    ? [landed]
-    : await tx
-        .select({ id: contacts.id })
-        .from(contacts)
-        .where(
-          and(
-            eq(contacts.orgId, orgId),
-            eq(contacts.importIdempotencyKey, key),
-          ),
-        );
+  const [stale] = await savedContacts(tx, orgId, index.orgCountry, id);
+  // The contact under this key may have been changed since: does it still match the row?
+  const alone: ContactIndex = {
+    orgCountry: index.orgCountry,
+    byKey: new Map(),
+    byTax: new Map(),
+    severalTaxIds: new Set(),
+  };
+  if (stale) indexContact(alone, stale);
+  const recheck = findContact(alone, client.name, taxId);
+  if (recheck.kind === "found" && stale)
+    return { id: recheck.contact.id, added: stale };
+  const newId = await insertClient(
+    tx,
+    orgId,
+    index.orgCountry,
+    client,
+    stated,
+    taxId,
+    null,
+  );
   return {
-    id,
+    id: newId,
     added: {
-      id,
+      id: newId,
       displayName: client.name,
       type: "client",
       taxIds: taxId ? [taxId] : [],
@@ -265,6 +373,8 @@ export function findContact(
       : [],
   );
   const sameKey = customersFirst(index.byKey.get(contactNameKey(name)) ?? []);
+  if (withTaxId.length === 0 && index.severalTaxIds.has(contactNameKey(name)))
+    return { kind: "taxIdsInFile" };
   return matchContact(
     withTaxId,
     sameKey,
