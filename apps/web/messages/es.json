@@ -1884,7 +1884,7 @@
       "import": "Importación"
     },
     "deletePaidConfirm": "Este gasto está pagado. ¿Eliminarlo y anular también el pago?",
-    "totalLocked": "El total y la moneda vienen de un registro recibido y no se pueden cambiar. La categoría y sus notas sí.",
+    "totalLocked": "El total y la moneda provienen de un registro recibido y no se pueden cambiar. Sí se pueden cambiar el desglose del IVA, las líneas, el proveedor, la categoría y las fechas.",
     "toComeBack": "El proveedor debe devolver <amount></amount>.",
     "voidedNote": "Este gasto se eliminó. Se conserva aquí para consulta y no cuenta en ningún total.",
     "creditsTitle": "Abonos del proveedor",
@@ -1914,7 +1914,10 @@
       "left": "Este gasto aún admite un abono de {amount}.",
       "withoutBill": "Sin un gasto elegido, el abono no reduce ningún importe pendiente."
     },
-    "supplierPeriodClosed": "El periodo de este gasto está cerrado, así que no se puede cambiar su proveedor."
+    "supplierPeriodClosed": "El periodo de este gasto está cerrado, así que no se puede cambiar su proveedor.",
+    "lockedFix": "Para corregir el importe, abre la bandeja de entrada",
+    "lockedReplace": "Para cambiar el importe, elimina este gasto y añádelo de nuevo.",
+    "removeLine": "Quitar línea"
   },
   "reports": {
     "title": "Informes",

@@ -7,15 +7,18 @@ import {
   type CategoryOption,
 } from "../../documents/category-picker";
 import type { BillDetail } from "./bill-load";
+import { LockedNote } from "../new/locked-note";
 
 /** What the reader of the page should know before the figures. */
 export async function BillNotices({
   bill,
   locked,
+  mismatch,
 }: {
   bill: BillDetail;
   /** The total comes from a received record. */
   locked: boolean;
+  mismatch: boolean;
 }) {
   const t = await getTranslations("expenses");
   // Paid more than is owed after its credits: the rest is owed back.
@@ -49,11 +52,7 @@ export async function BillNotices({
             })}
           </p>
         )}
-      {locked && bill.status !== "void" && (
-        <p role="status" className="text-sm text-on-surface-variant">
-          {t("totalLocked")}
-        </p>
-      )}
+      {locked && bill.status !== "void" && <LockedNote mismatch={mismatch} />}
     </>
   );
 }

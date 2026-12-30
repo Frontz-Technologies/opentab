@@ -95,6 +95,7 @@ function searchCondition(q: string): SQL | undefined {
   const like = `%${escapeLike(needle)}%`;
   return or(
     sql`${foldSql(documents.number)} like ${like}`,
+    sql`${foldSql(documents.notes)} like ${like}`,
     sql`${foldSql(documents.counterpartyName)} like ${like}`,
     sql`${foldSql(contacts.displayName)} like ${like}`,
   );

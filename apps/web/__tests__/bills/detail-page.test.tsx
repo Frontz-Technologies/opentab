@@ -115,28 +115,33 @@ describe("what the expense page says", () => {
         totals: { paidTotal: "124.00", payableTotal: "124.00" },
       } as Partial<BillDetail>),
       locked: false,
+      mismatch: false,
     });
     expect(out).toContain("62,00");
     expect(out).toContain("to come back from the supplier");
   });
 
   it("says why a total is locked, and that a void one counts nowhere", async () => {
-    expect(await html({ bill: bill(), locked: true })).toContain(
-      en.expenses.totalLocked,
-    );
+    expect(
+      await html({ bill: bill(), locked: true, mismatch: false }),
+    ).toContain(en.expenses.totalLocked);
     const gone = await html({
       bill: bill({ status: "void" }),
       locked: true,
+      mismatch: false,
     });
     expect(gone).toContain(en.expenses.voidedNote);
     expect(gone).not.toContain(en.expenses.totalLocked);
   });
 
   it("shows the facts to tell, and nothing on a plain unpaid bill", async () => {
-    expect(await html({ bill: bill(), locked: false })).toBe("");
+    expect(await html({ bill: bill(), locked: false, mismatch: false })).toBe(
+      "",
+    );
     const out = await html({
       bill: bill({ notices: ["credit_partly_unlinked", "unknown_word"] }),
       locked: false,
+      mismatch: false,
     });
     expect(out).toContain(en.expenses.notice.credit_partly_unlinked);
     expect(out).not.toContain("unknown_word");

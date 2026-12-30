@@ -1884,7 +1884,7 @@
       "import": "Import"
     },
     "deletePaidConfirm": "This expense is paid. Delete it and void the payment too?",
-    "totalLocked": "The total and currency come from a received record and cannot be changed. The category and your notes can.",
+    "totalLocked": "The total and currency come from a received record and cannot be changed. The VAT split, lines, supplier, category and dates can.",
     "toComeBack": "<amount></amount> is to come back from the supplier.",
     "voidedNote": "This expense was deleted. It is kept here to read and counts in no totals.",
     "creditsTitle": "Supplier credits",
@@ -1914,7 +1914,10 @@
       "left": "This expense can still be credited {amount}.",
       "withoutBill": "Without a chosen expense, the credit lowers no open amount."
     },
-    "supplierPeriodClosed": "The period of this expense is closed, so its supplier cannot be changed."
+    "supplierPeriodClosed": "The period of this expense is closed, so its supplier cannot be changed.",
+    "lockedFix": "To fix the amount, open the Inbox",
+    "lockedReplace": "To change the amount, delete this expense and add it again.",
+    "removeLine": "Remove line"
   },
   "reports": {
     "title": "Reports",

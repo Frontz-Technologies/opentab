@@ -86,27 +86,35 @@ function linesOf(form: BillFormValues) {
   });
 }
 
-/** How far the printed total may be from the typed amounts: 0.02, and 0.005 for each unit of quantity. */
-export function statedTotalFits(form: BillFormValues): boolean {
-  if (form.amountsMode !== "recorded" || !form.totalAsPrinted) return true;
+/**
+ * What the lines of a recorded bill add up to; an amount still being typed, or
+ * wrong, counts as nothing.
+ */
+export function recordedTotal(form: BillFormValues): string {
+  const amount = (v: unknown) =>
+    typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? v : "0";
   const rows = linesOf(form).map((l, i) => ({
     position: i + 1,
-    netAmount: l.netAmount ?? "0",
+    netAmount: amount(l.netAmount),
     taxes: l.taxes.map((t) => ({
       taxType: t.taxType,
       categoryCode: t.categoryCode,
       rate: t.rate,
-      baseAmount: ("baseAmount" in t && t.baseAmount) || "0",
-      amount: ("amount" in t && t.amount) || "0",
+      baseAmount: amount("baseAmount" in t ? t.baseAmount : null),
+      amount: amount("amount" in t ? t.amount : null),
     })),
   }));
+  return totalsFromRows(rows as never).payableTotal;
+}
+
+/** How far the printed total may be from the typed amounts: 0.02, and 0.005 for each unit of quantity. */
+export function statedTotalFits(form: BillFormValues): boolean {
+  if (form.amountsMode !== "recorded" || !form.totalAsPrinted) return true;
   const quantity = form.lines.reduce(
     (sum, l) => sum.plus(l.quantity),
     new Money(0),
   );
-  const off = new Money(totalsFromRows(rows as never).payableTotal)
-    .minus(form.totalAsPrinted)
-    .abs();
+  const off = new Money(recordedTotal(form)).minus(form.totalAsPrinted).abs();
   return off.lte(quantity.times("0.005").plus("0.02"));
 }
 

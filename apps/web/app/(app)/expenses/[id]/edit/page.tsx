@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
-import { isAmountLocked } from "@/lib/documents";
+import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";
@@ -35,9 +35,11 @@ export default async function EditExpensePage({
 
   const t = await getTranslations("expenses");
   const { org } = session;
-  const locked = await inOrg({ orgId: org.id, userId: session.user.id }, (db) =>
-    isAmountLocked(org.id, { expenseId: id }, db),
-  );
+  const tenant = { orgId: org.id, userId: session.user.id };
+  const { locked, mismatch } = await inOrg(tenant, async (db) => ({
+    locked: await isAmountLocked(org.id, { expenseId: id }, db),
+    mismatch: await hasOpenAmountMismatch(org.id, id, db),
+  }));
   const lists = await loadFormLists(org, session.user.id);
   const { fields, stored } = fieldsOfBill(bill, org.defaultCurrency);
 
@@ -65,6 +67,7 @@ export default async function EditExpensePage({
           version: bill.version,
           paidOnMode: paidOnModeOf(bill),
           locked,
+          mismatch,
         }}
       />
     </div>

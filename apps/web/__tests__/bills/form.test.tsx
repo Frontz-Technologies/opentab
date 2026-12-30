@@ -263,12 +263,6 @@ describe("editing an expense", () => {
     expect(h.push).not.toHaveBeenCalled();
   });
 
-  it("says why a total is locked and takes no change of amounts (B26)", () => {
-    show(editOf(storedBill({ amountsMode: "recorded" }), { locked: true }));
-    expect(screen.getByText(en.expenses.totalLocked)).toBeTruthy();
-    expect(byId("netAmount").closest("fieldset")?.disabled).toBe(true);
-  });
-
   it("takes the net and VAT a person reads off the document (B65)", async () => {
     show(editOf(storedBill({ amountsMode: "recorded" })));
     await type(byId("netAmount"), "91,94");

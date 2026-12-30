@@ -1,20 +1,23 @@
 "use client";
 
 import { useRef } from "react";
+import { recordedTotal } from "@/lib/invoicing/bill-form-input";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
 import { DocumentOutcomeNotice } from "@/components/documents/outcome-notice";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { ContactWithVat as Contact } from "@/lib/contacts";
 import { LongText } from "../../invoices/new/sale-form-parts";
 import { CreditBillCard, type CreditTarget } from "./credit-bill-card";
 import { DetailsCard, type PaidOnMode } from "./details-card";
 import { ExpenseMatchPanel } from "./expense-match-panel";
-import type { BillFields, BillStored } from "./form-values";
+import { type BillFields, type BillStored, toValues } from "./form-values";
 import { LinesCard } from "./lines-card";
+import { LockedNote } from "./locked-note";
 import { ReceiptCard } from "./receipt-card";
 import { RecordedLinesCard } from "./recorded-lines-card";
 import { SupplierCard } from "./supplier-card";
@@ -37,6 +40,8 @@ export interface BillFormProps {
     paidOnMode: PaidOnMode;
     /** The total is what a tax authority's record states. */
     locked: boolean;
+    /** The received record shows another amount and waits in To do. */
+    mismatch?: boolean;
   };
   /** A new supplier credit instead of a bill. */
   credit?: { bills: CreditTarget[]; billId?: string };
@@ -123,14 +128,16 @@ function Actions({ form, backTo }: { form: BillFormState; backTo: string }) {
         />
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button
-          variant="outline"
-          type="button"
-          className="w-full sm:w-auto"
-          onClick={() => router.push(backTo)}
+        {/* A link, so typed work is asked about before it is lost. */}
+        <Link
+          href={backTo}
+          className={buttonVariants({
+            variant: "outline",
+            className: "w-full sm:w-auto",
+          })}
         >
           {tCommon("cancel")}
-        </Button>
+        </Link>
         <Button
           type="button"
           className="w-full sm:w-auto"
@@ -154,6 +161,9 @@ function Lines({ form, props }: { form: BillFormState; props: BillFormProps }) {
         fields={fields}
         patch={patch}
         errors={shown ? problems.recorded : new Set()}
+        total={recordedTotal(
+          toValues(fields, props.stored, { attemptId: "" }, props.baseCurrency),
+        )}
       />
     );
   }
@@ -200,14 +210,7 @@ export function BillForm(props: BillFormProps) {
           {form.error}
         </div>
       )}
-      {edit?.locked && (
-        <p
-          role="note"
-          className="rounded-lg bg-surface-container-high p-3 text-sm text-on-surface-variant"
-        >
-          {t("totalLocked")}
-        </p>
-      )}
+      {edit?.locked && <LockedNote mismatch={edit.mismatch} />}
       {credit && (
         <CreditBillCard
           bills={credit.bills}
@@ -244,10 +247,7 @@ export function BillForm(props: BillFormProps) {
         onRateType={form.typeRate}
         onDate={form.changeDate}
       />
-      {/* Disabled as a whole: a locked total has no line the person may change. */}
-      <fieldset disabled={!!edit?.locked} className="min-w-0">
-        <Lines form={form} props={props} />
-      </fieldset>
+      <Lines form={form} props={props} />
       <Texts form={form} />
       <RequiredFieldsHint />
       <MatchPanel form={form} upload={false} />

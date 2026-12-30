@@ -9,7 +9,7 @@ import {
 } from "@/components/documents/sale-detail-parts";
 import { Badge } from "@/components/ui/badge";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
-import { isAmountLocked } from "@/lib/documents";
+import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";
 import { listDocumentFiles } from "@/lib/expenses/document-files";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
@@ -62,9 +62,10 @@ export default async function ExpenseDetailPage({
   const t = await getTranslations("expenses");
   const orgId = session.org.id;
   const tenant = { orgId, userId: session.user.id };
-  const { files, locked } = await inOrg(tenant, async (db) => ({
+  const { files, locked, mismatch } = await inOrg(tenant, async (db) => ({
     files: await listDocumentFiles(db, orgId, id),
     locked: await isAmountLocked(orgId, { expenseId: id }, db),
+    mismatch: await hasOpenAmountMismatch(orgId, id, db),
   }));
   const canEdit = can(session.role, "books.write") && bill.status !== "void";
   const categories = canEdit
@@ -107,7 +108,7 @@ export default async function ExpenseDetailPage({
         )}
       </div>
 
-      <BillNotices bill={bill} locked={locked} />
+      <BillNotices bill={bill} locked={locked} mismatch={mismatch} />
       {/* SP4: the proof of an automatic payment with Undo, and "Paid on ...?", go here. */}
 
       {canEdit && !bill.contactId && bill.counterpartyName && (

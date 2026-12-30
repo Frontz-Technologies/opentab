@@ -186,3 +186,18 @@ describe("the state of an expense", () => {
     expect(states.get(free.id)).toBe("nothing_due");
   });
 });
+
+describe("searching expenses", () => {
+  it("finds one by its description, without case or accents", async () => {
+    const third = await createOrg(db);
+    const made = await run(third, (tx) =>
+      createBill(tx, {
+        document: doc(third, { notes: "Συνδρομή γραφείου" }),
+      }),
+    );
+    const { rows } = await run(third, (tx) =>
+      listBills(tx, third, { chip: "all", q: "συνδρομη" }),
+    );
+    expect(rows.map((r) => r.id)).toEqual([made.id]);
+  });
+});
