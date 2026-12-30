@@ -92,10 +92,11 @@ function addressOf(
 }
 
 /**
- * The data of the PDF of an invoice or credit note, read from `document`. Null
- * for a document that is missing, belongs to another organisation, is deleted
- * or was issued elsewhere. An issued document prints the counterparty it
- * froze at issue; a draft follows the contact.
+ * The data of the PDF of an invoice or credit note, read from `document`.
+ * Null for a document that is missing, belongs to another organisation, is
+ * deleted or was issued elsewhere and not imported from a file. An issued
+ * document prints the counterparty it froze at issue; a draft follows the
+ * contact.
  */
 export async function salePdfData(
   db: Db,
@@ -106,7 +107,8 @@ export async function salePdfData(
   const stored = await storedDocument(db, orgId, id, kind);
   if (!stored) return null;
   const { doc: v } = stored;
-  if (v.deletedAt || v.issuer === "external") return null;
+  if (v.deletedAt || (v.issuer === "external" && v.origin !== "import"))
+    return null;
 
   const draft = v.status === "draft";
   const own = draft
