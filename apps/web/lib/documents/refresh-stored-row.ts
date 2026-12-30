@@ -10,9 +10,12 @@ import {
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { lockBillPayments } from "@/lib/books";
 import { sameMoney } from "./draft-expense";
 import { settleStoredRow, type IngestOptions } from "./ingest";
+import { lockBill, type Tx } from "./link";
 import { withOrgLock } from "./lock";
+import { followOnBill } from "./refresh-bill";
 import { storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 
@@ -81,14 +84,13 @@ function changesOf(
   orgCountry: string | null,
 ) {
   const unlinked = isUnlinked(row);
+  const amountChanged = !sameMoney(row.amount, record.amount);
   const reason = record.reviewReason ?? null;
-  const settle =
-    unlinked &&
-    (!sameMoney(row.amount, record.amount) || row.reviewReason !== reason);
+  const settle = unlinked && (amountChanged || row.reviewReason !== reason);
   const identity = storedIdentityOf(record, orgCountry);
   const sourceChanged = sourceDiffers(row, record, identity);
   const reasonChanged = row.reviewReason !== reason;
-  if (!settle && !sourceChanged && !reasonChanged) return null;
+  if (!amountChanged && !sourceChanged && !reasonChanged) return null;
   return {
     settle,
     set: {
@@ -97,19 +99,41 @@ function changesOf(
       bookedVat: record.bookedVat ?? null,
       ...identity,
       reviewReason: reason,
-      ...(unlinked ? { amount: record.amount } : {}),
+      amount: record.amount,
     },
   };
 }
 
+/** The bill of a linked row, locked before the row as every writer of the pair does. */
+async function lockBillOfRow(tx: Tx, orgId: string, id: string) {
+  const [peek] = await tx
+    .select({ documentId: inboundDocuments.documentId })
+    .from(inboundDocuments)
+    .where(and(eq(inboundDocuments.orgId, orgId), eq(inboundDocuments.id, id)));
+  if (!peek?.documentId) return null;
+  await lockBillPayments(tx, orgId, peek.documentId);
+  return lockBill(tx, orgId, peek.documentId);
+}
+
+/** Deletes the open cards of an earlier reading, not closes them: a closed card would stop a new one. */
+const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
+  tx
+    .delete(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, id),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        inArray(documentFlags.kind, SYNC_FLAG_KINDS),
+      ),
+    );
+
 /**
- * Refreshes a stored row from a re-read myDATA record; skips ignored rows.
- * Amount refreshes only while no document is linked: a link was decided on the
- * old figures and stays.
- * Amount or reason change on an unlinked row clears open flags, re-settles.
- * Returns the settle outcome, or null when the row was not re-settled. The
- * caller holds the org's lock. Writes only when a figure changed; never touches
- * an expense.
+ * Refreshes a stored row from a re-read myDATA record; skips ignored rows. The
+ * row always stores the new figures and keeps its link. An unlinked row whose
+ * amount or review reason changed loses its open cards and is settled again. A
+ * linked bill is never changed silently (followOnBill). Returns what came of it,
+ * or null. The caller holds the org's lock; never touches an expense.
  */
 export async function refreshStoredRowLocked(
   orgId: string,
@@ -122,7 +146,8 @@ export async function refreshStoredRowLocked(
     eq(inboundDocuments.orgId, orgId),
     eq(inboundDocuments.id, id),
   );
-  const resettle = await db.transaction(async (tx) => {
+  const done = await db.transaction(async (tx) => {
+    const bill = await lockBillOfRow(tx, orgId, id);
     const [row] = await tx
       .select()
       .from(inboundDocuments)
@@ -140,22 +165,24 @@ export async function refreshStoredRowLocked(
       .set({ ...changes.set, updatedAt: new Date() })
       .where(own)
       .returning();
-    if (!changes.settle) return null;
-    // The amount or the review reason changed: the cards of the old reading are stale.
-    // Deleted, not closed: a closed card would stop the new reading from raising its own.
-    await tx
-      .delete(documentFlags)
-      .where(
-        and(
-          eq(documentFlags.orgId, orgId),
-          eq(documentFlags.inboundDocumentId, id),
-          eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-          inArray(documentFlags.kind, SYNC_FLAG_KINDS),
-        ),
-      );
-    return updated;
+    if (changes.settle) {
+      await dropSyncCards(tx, orgId, id);
+      return { resettle: updated };
+    }
+    if (!bill) return null;
+    const flagId = await followOnBill(
+      tx,
+      orgId,
+      bill,
+      row,
+      updated,
+      options.afterLink,
+    );
+    return flagId ? { flagId } : null;
   });
-  return resettle ? settleStoredRow(orgId, resettle, options) : null;
+  if (!done) return null;
+  if (done.resettle) return settleStoredRow(orgId, done.resettle, options);
+  return { kind: "flagged", inboundDocumentId: id, flagIds: [done.flagId!] };
 }
 
 /** `refreshStoredRowLocked` for a caller that does not hold the lock yet (the sync's repeat read). */

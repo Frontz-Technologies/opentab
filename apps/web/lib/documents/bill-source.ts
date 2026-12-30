@@ -155,7 +155,10 @@ export async function overwriteBillWithSource(
       if (err instanceof PeriodClosedError) {
         outcome = { kind: "unsupported", reason: "build_period_closed" };
       } else if (err instanceof InvalidContentError) {
-        outcome = { kind: "unsupported" };
+        outcome =
+          err.code === "total_below_committed"
+            ? { kind: "unsupported", reason: "total_below_committed" }
+            : { kind: "unsupported" };
       } else if (!(err instanceof TransactionRollbackError)) {
         throw err;
       }

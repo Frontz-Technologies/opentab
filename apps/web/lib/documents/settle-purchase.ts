@@ -20,7 +20,7 @@ import {
   prepareExpenseFromRecord,
   type DraftPlan,
 } from "./draft-expense";
-import { raiseAmountMismatch } from "./flags";
+import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
 import {
   ignoreStillUnmatched,

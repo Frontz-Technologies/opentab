@@ -1654,6 +1654,8 @@
       "source_review": "This record does not add up, so no expense is created. Review it in the to-do list.",
       "draft_edited": "The new expense was edited, so it was not removed. Open it to check, or choose Different.",
       "build_period_closed": "This record falls in a closed period, so it was not saved. Open the period, then sync again.",
+      "merge_refused": "These two bills cannot be merged. Check their payments and currency, or choose Different.",
+      "total_below_committed": "The payments or credits on this bill are higher than the new total, so it was not changed. Check them first.",
       "build_exemption_reason": "A VAT-free line has no exemption reason, so this record was not saved. OpenTab cannot add the reason itself.",
       "build_kept_back": "The withheld amount is higher than the total, so this record was not saved. Check the amounts at the source.",
       "build_currency": "This record is not in euro, so OpenTab cannot save it.",

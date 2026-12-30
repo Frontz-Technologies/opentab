@@ -319,7 +319,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(await expensesOf(orgId)).toHaveLength(1);
   });
 
-  it("P-6 refresh links an unlinked row to the booked UID sibling, and leaves a linked row's figures", async () => {
+  it("P-6 refresh links an unlinked row to the booked UID sibling, and stores a linked row's new figures", async () => {
     const orgId = await newOrg();
     const c = ctx(orgId);
     const first = { ...invoice(mark()), uid: "UID-P6B" };
@@ -354,7 +354,6 @@ describe("settling a stored purchase row, production paths", () => {
     const linkedRef = (await rowsOf(orgId)).find(
       (r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED,
     ) as InboundDocument;
-    const before = linkedRef.amount;
     await refreshStoredRow(
       orgId,
       linkedRef.id,
@@ -364,7 +363,7 @@ describe("settling a stored purchase row, production paths", () => {
       },
       { prepare },
     );
-    expect((await rowOf(orgId, linkedRef.externalRef!)).amount).toBe(before);
+    expect((await rowOf(orgId, linkedRef.externalRef!)).amount).toBe("999.00");
     expect(await expensesOf(orgId)).toHaveLength(1);
   });
 

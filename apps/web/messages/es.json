@@ -1654,6 +1654,8 @@
       "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la lista de tareas pendientes.",
       "draft_edited": "El gasto nuevo se editó, así que no se eliminó. Revísalo o elige «Diferente».",
       "build_period_closed": "Este registro corresponde a un período cerrado, por lo que no se guardó. Abre el período y vuelve a sincronizar.",
+      "merge_refused": "Estas dos facturas no se pueden combinar. Revisa sus pagos y su moneda, o elige Diferente.",
+      "total_below_committed": "Los pagos o abonos de esta factura superan el nuevo total, por eso no se ha modificado. Revísalos primero.",
       "build_exemption_reason": "Una línea sin IVA no tiene motivo de exención, por lo que este registro no se guardó. OpenTab no puede añadir el motivo por sí solo.",
       "build_kept_back": "El importe retenido es mayor que el total, por lo que este registro no se guardó. Revisa los importes en el origen.",
       "build_currency": "Este registro no está en euros, por lo que OpenTab no puede guardarlo.",

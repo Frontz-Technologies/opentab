@@ -19,7 +19,7 @@ import {
   type DraftPlan,
 } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
-import { raiseAmountMismatch } from "./flags";
+import { raiseAmountMismatch } from "./amount-mismatch";
 import { savedTotal } from "./incomplete";
 import { identityOfRow } from "./identity";
 import { isUuid } from "./ids";
@@ -66,7 +66,9 @@ export type NotDraftableReason =
   /** "Same document" found the new expense edited: it stays, and the person decides. */
   | "draft_edited"
   /** The two bills cannot be merged: paid in parts, a payment that does not fit, another currency. */
-  | "merge_refused";
+  | "merge_refused"
+  /** Payments or credits on the bill are above the total the record states. */
+  | "total_below_committed";
 
 /** The provider's plan for a stored record, or the reason it cannot be booked. */
 export type PrepareFromRow = (

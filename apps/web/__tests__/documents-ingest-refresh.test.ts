@@ -187,7 +187,7 @@ describe("ingest of a myDATA record read again", () => {
     });
   });
 
-  it("refreshes only the source columns of a linked row and leaves its expense alone", async () => {
+  it("refreshes the figures of a linked row and leaves its expense alone", async () => {
     const expense = await seedExpense(dbHolder.current, orgId, {
       total: "124.00",
       subtotal: "100.00",
@@ -226,7 +226,8 @@ describe("ingest of a myDATA record read again", () => {
     const rowAfterSecond = await row(first.inboundDocumentId);
     expect(rowAfterSecond.bookedVat).toBe("24.00");
     expect(rowAfterSecond.sourceGrossAmount).toBe("124.00");
-    expect(rowAfterSecond.amount).toBe("124.00");
+    // The row stores what the source states now; the expense keeps its own.
+    expect(rowAfterSecond.amount).toBe("999.00");
     expect(rowAfterSecond.matchedExpenseId).toBe(expense.id);
 
     const [storedExpense] = await dbHolder.current

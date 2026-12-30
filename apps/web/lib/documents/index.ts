@@ -117,7 +117,8 @@ export type {
   PrepareFromRow,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
-export { resolveFlag, raiseAmountMismatch } from "./flags";
+export { resolveFlag } from "./flags";
+export { raiseAmountMismatch } from "./amount-mismatch";
 export { confirmNoVat, type ConfirmNoVatResult } from "./confirm-no-vat";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export {
