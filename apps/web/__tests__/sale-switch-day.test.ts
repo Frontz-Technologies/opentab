@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
 import {
   contacts,
   organisations,
@@ -10,10 +9,10 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
-import { getRevenue, getOutstanding, getVatPosition } from "@/lib/reports";
 import { convertToInvoice } from "@/app/(app)/quotes/actions";
 import { createDocument } from "./books/writer-fixtures";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
+import { figures, oldSaleTableCounts, TODAY } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
@@ -56,10 +55,6 @@ let cn1 = "";
 let inv2 = "";
 let inv3 = "";
 
-const START = new Date("2026-12-01T00:00:00Z");
-const END = new Date("2026-12-31T00:00:00Z");
-const TODAY = "2026-12-30";
-
 type DocView = {
   id: string;
   number: string | null;
@@ -67,19 +62,6 @@ type DocView = {
   paymentState: string | null;
   paymentId?: string;
 };
-
-async function figures() {
-  const [revenue, vat, outstanding] = await Promise.all([
-    getRevenue(ORG, START, END, db),
-    getVatPosition(ORG, START, END, new Map(), db),
-    getOutstanding(ORG, db, { today: TODAY }),
-  ]);
-  return {
-    revenue: revenue.total.toFixed(2),
-    vat: vat.totalOutput.toFixed(2),
-    open: outstanding.total.toFixed(2),
-  };
-}
 
 async function run(name: Parameters<typeof execute>[0], input: unknown) {
   const result = await execute(name, input, ctx);
@@ -146,7 +128,7 @@ describe("a day in the books", () => {
     inv1 = made.id;
     expect(made.number).toBeNull();
     expect(made.totals.payableTotal).toBe("248.00");
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "0.00",
       vat: "0.00",
       open: "0.00",
@@ -156,7 +138,7 @@ describe("a day in the books", () => {
   it("2. issuing it gives INV-0001 and the day's first figures", async () => {
     const issued = await run("issue_invoice", { id: inv1 });
     expect(issued.number).toBe("INV-0001");
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "200.00",
       vat: "48.00",
       open: "248.00",
@@ -171,7 +153,7 @@ describe("a day in the books", () => {
     });
     pay1 = paid.paymentId ?? "";
     expect(pay1).toBeTruthy();
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "200.00",
       vat: "48.00",
       open: "148.00",
@@ -181,7 +163,7 @@ describe("a day in the books", () => {
   it("4. voiding that payment opens the invoice again", async () => {
     const result = await execute("void_payment", { id: pay1 }, ctx);
     expect(result.ok).toBe(true);
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "200.00",
       vat: "48.00",
       open: "248.00",
@@ -194,7 +176,7 @@ describe("a day in the books", () => {
       paidOn: TODAY,
       amount: "100.00",
     });
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "200.00",
       vat: "48.00",
       open: "148.00",
@@ -213,7 +195,7 @@ describe("a day in the books", () => {
     cn1 = made.id;
     const issued = await run("issue_credit_note", { id: cn1 });
     expect(issued.number).toBe("CN-0001");
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "150.00",
       vat: "36.00",
       open: "86.00",
@@ -260,7 +242,7 @@ describe("a day in the books", () => {
     inv2 = (converted as { invoiceId: string }).invoiceId;
     const issued = await run("issue_invoice", { id: inv2 });
     expect(issued.number).toBe("INV-0002");
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "170.20",
       vat: "40.85",
       open: "111.05",
@@ -277,7 +259,7 @@ describe("a day in the books", () => {
     inv3 = made.id;
     const issued = await run("issue_invoice", { id: inv3 });
     expect(issued.number).toBe("INV-0003");
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "270.20",
       vat: "64.85",
       open: "235.05",
@@ -286,7 +268,7 @@ describe("a day in the books", () => {
 
   it("9. cancelling INV-0003 drops it from every figure", async () => {
     await run("void_invoice", { id: inv3 });
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "170.20",
       vat: "40.85",
       open: "111.05",
@@ -296,7 +278,7 @@ describe("a day in the books", () => {
   it("INV-0001 with a payment and a credit note cannot be cancelled", async () => {
     const result = await execute("void_invoice", { id: inv1 }, ctx);
     expect(result.ok).toBe(false);
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "170.20",
       vat: "40.85",
       open: "111.05",
@@ -310,7 +292,7 @@ describe("a day in the books", () => {
       amount: "86.00",
     });
     expect(paid.paymentState).toBe("paid");
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "170.20",
       vat: "40.85",
       open: "25.05",
@@ -321,7 +303,7 @@ describe("a day in the books", () => {
       ctx,
     );
     expect(more.ok).toBe(false);
-    expect(await figures()).toEqual({
+    expect(await figures(db)).toEqual({
       revenue: "170.20",
       vat: "40.85",
       open: "25.05",
@@ -329,21 +311,7 @@ describe("a day in the books", () => {
   });
 
   it("the old tables hold no row of this organisation", async () => {
-    const result = (await db.execute(sql`
-      select
-        (select count(*) from invoice where org_id = ${ORG})::int as invoices,
-        (select count(*) from invoice_item ii
-          join invoice i on i.id = ii.invoice_id
-          where i.org_id = ${ORG})::int as items,
-        (select count(*) from credit_note where org_id = ${ORG})::int as notes,
-        (select count(*) from credit_note_item ci
-          join credit_note c on c.id = ci.credit_note_id
-          where c.org_id = ${ORG})::int as note_items
-    `)) as unknown;
-    const rows = Array.isArray(result)
-      ? result
-      : ((result as { rows: unknown[] }).rows as unknown[]);
-    expect(rows[0]).toMatchObject({
+    expect(await oldSaleTableCounts(db)).toMatchObject({
       invoices: 0,
       items: 0,
       notes: 0,
