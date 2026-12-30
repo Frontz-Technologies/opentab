@@ -79,37 +79,25 @@ export function saleAmounts(
 ):
   | { ok: true; lines: FittedLine[] }
   | { ok: false; linesTotal: string; fitsOtherWay: boolean } {
-  const target = new Money(fileTotal);
+  const ways = (withVat: boolean) =>
+    withVat
+      ? [() => computedFit(lines, currency, true)]
+      : [
+          () => perLineFit(lines, currency),
+          () => computedFit(lines, currency, false),
+        ];
+  const fits = (total: string) => new Money(total).eq(fileTotal);
 
-  if (pricesIncludeTax) {
-    const computed = computedFit(lines, currency, true);
-    if (new Money(computed.total).eq(target)) {
-      return { ok: true, lines: computed.fitted };
+  for (const way of ways(pricesIncludeTax)) {
+    const result = way();
+    if (fits(result.total)) {
+      return { ok: true, lines: result.fitted };
     }
-    return {
-      ok: false,
-      linesTotal: computed.total,
-      fitsOtherWay:
-        new Money(perLineFit(lines, currency).total).eq(target) ||
-        new Money(computedFit(lines, currency, false).total).eq(target),
-    };
-  }
-
-  const perLine = perLineFit(lines, currency);
-  if (new Money(perLine.total).eq(target)) {
-    return { ok: true, lines: perLine.fitted };
-  }
-
-  const grouped = computedFit(lines, currency, false);
-  if (new Money(grouped.total).eq(target)) {
-    return { ok: true, lines: grouped.fitted };
   }
 
   return {
     ok: false,
-    linesTotal: perLine.total,
-    fitsOtherWay: new Money(computedFit(lines, currency, true).total).eq(
-      target,
-    ),
+    linesTotal: ways(pricesIncludeTax)[0]().total,
+    fitsOtherWay: ways(!pricesIncludeTax).some((way) => fits(way().total)),
   };
 }
