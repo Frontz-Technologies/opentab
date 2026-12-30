@@ -26,6 +26,7 @@ When code reads a value from outside (a Zod input schema, an API or a model answ
 - `apps/web` tests go in `apps/web/__tests__/` (glob `__tests__/**/*.test.{ts,tsx}`). Group tests in a subfolder by area, for example `cross-org/`, `jobs/`, `ai/` or `import/`. Name files kebab-case ending `.test.ts`. React component tests are `.test.tsx` and start with `// @vitest-environment jsdom`.
 - Db package tests go in `packages/db/src/__tests__/`, one file per entity (`products.test.ts`), plus `schema.test.ts` for structural checks.
 - Import app code with the `@/` alias. Import db helpers from `@opentab/db/test-utils` and `@opentab/db/schema`. Vitest globals are on, but existing tests import `describe`, `it`, `expect` and `vi` from `"vitest"`. Do the same.
+- Naming for affected runs: a test that reads repository files, scans the source or runs a script is named `*.repo.test.ts`. A test that needs a text or JSON file imports it instead of reading it, so it is selected when the file changes. `repo-test-names.repo.test.ts` checks this. Import modules with a literal path; a path built from a variable is not seen.
 - Repo-guard tests check docs, config and code against the repo. Read the one that fails before you edit it, and never loosen it to get green. Read them before adding a new guard.
   - `docs-references.repo.test.ts`: files and pnpm scripts named in the docs and skills exist.
   - `env-samples.repo.test.ts`: every env var allow-listed in `turbo.json` is in a sample env file.
@@ -79,6 +80,7 @@ Coverage is off by default. CI runs `pnpm test -- --coverage`. Thresholds live i
 
 - One file: `cd apps/web && npx vitest run __tests__/cross-org/products.test.ts`, or `cd packages/db && npx vitest run src/__tests__/products.test.ts`. Filter by name with `-t "name"`.
 - Whole suite: `pnpm test`. Full gate: `pnpm check` (see the checking-changes skill).
+- Quick check while working: `pnpm test:affected origin/main` (run `git fetch` first; without a branch name it looks only at uncommitted changes). It runs the tests the diff reaches plus every `*.repo.test.ts`, the same as pull request CI.
 - PGlite tests are slow and use a lot of memory. Stop dev servers and builds first.
 
 ## What not to do

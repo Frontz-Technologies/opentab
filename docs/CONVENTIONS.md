@@ -352,6 +352,10 @@ pnpm test --filter=web
 # 5. Refactor if needed, keep tests green
 ```
 
+### Affected Tests on CI
+
+On a pull request CI runs only the unit tests that the changed files reach (Vitest `--changed`), plus every `*.repo.test.ts`. The merge queue and main run all tests with the coverage minimum. Locally, `pnpm test:affected origin/main` does the same as a pull request. So a PR can be green and still fail in the merge queue.
+
 ### PGlite for Database Tests
 
 Never mock the database. Use PGlite for integration tests that touch the DB layer. It runs in-process with no external dependencies.

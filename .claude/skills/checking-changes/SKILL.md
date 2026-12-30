@@ -16,6 +16,8 @@ node scripts/quality-gate.mjs
 
 `pnpm check` runs each package's `check` script through turbo: lint, typecheck and unit tests for `apps/web`, typecheck and unit tests for `packages/db`. `pnpm lint:count` fails when warnings go above the `--max-warnings` ceiling. `node scripts/quality-gate.mjs` is the CI gate on changed files (see "Quality reports"): it compares your commits with `origin/main`, so commit first and fetch if `origin/main` is old. If formatting fails, run `pnpm format` and run all four again.
 
+`pnpm check` stays the full check before a pull request. While working, use `pnpm test:affected origin/main` as the quick check: it runs the unit tests the changed files reach plus every `*.repo.test.ts`, the same as pull request CI.
+
 ## Workflow
 
 1. Run all four commands.

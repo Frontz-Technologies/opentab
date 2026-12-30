@@ -8,6 +8,7 @@ Skill: `writing-unit-tests`. Group tests by area, name them kebab-case `*.test.t
 - Guard tests check the repo itself: `docs-references`, `env-samples`, `route-literals-exist`, `turbo-env`, `compose-env`, `e2e-port`, `workflows-concurrency`, `workflows-merge-group`. Read the failing one: fix the repo, and change a guard only when the rule itself changes.
 - Constructor mocks use `function`, not an arrow: Vitest 5 fails on `new` with an arrow.
 - Coverage thresholds only go up.
+- A test that reads repository files, scans the source or runs a script is named `*.repo.test.ts`; a test that needs a text or JSON file imports it instead of reading it. `repo-test-names.repo.test.ts` checks this.
 - Assistant-eval goldens: work each number by hand, never paste output. Rules in `assistant-eval/README.md`.
 
 ## Timing and isolation
