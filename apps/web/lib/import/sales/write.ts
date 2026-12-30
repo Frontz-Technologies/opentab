@@ -84,7 +84,7 @@ function findNumber(
  * or more different stored invoices match in lower case the answer is
  * undefined, so the row is refused rather than linked to the first read.
  */
-export function findInvoice(
+function findInvoice(
   numbers: NumberIndex,
   number: string,
 ): SavedSale | undefined {
