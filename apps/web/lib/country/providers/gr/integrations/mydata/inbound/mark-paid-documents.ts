@@ -119,7 +119,7 @@ export async function confirmMarkPaidDocuments(
       }
       const batchId = randomUUID();
       for (const r of rows) {
-        await recordPayment(tx, {
+        const { paymentId } = await recordPayment(tx, {
           orgId,
           direction: "in",
           paidOn: today,
@@ -138,6 +138,8 @@ export async function confirmMarkPaidDocuments(
           payload: {
             kind: "invoice",
             amount: r.open,
+            currency: r.currencyCode,
+            paymentId,
             batchId,
             cutoff,
             bulk: true,

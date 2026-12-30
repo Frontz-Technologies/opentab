@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  activities,
   documents,
   documentFlags,
   fiscalPeriods,
@@ -150,6 +151,19 @@ describe("mark all as paid over documents issued elsewhere", () => {
     expect((await docs()).map((d) => d.paidTotal)).toEqual([
       "124.00",
       "124.00",
+    ]);
+    const acts = await db()
+      .select()
+      .from(activities)
+      .where(eq(activities.orgId, orgId));
+    expect(acts).toHaveLength(3);
+    expect(
+      acts
+        .filter((a) => a.type === "document.paid")
+        .map((a) => [a.payload?.currency, a.payload?.paymentId]),
+    ).toEqual([
+      ["EUR", p[0].id],
+      ["EUR", p[1].id],
     ]);
   });
 
