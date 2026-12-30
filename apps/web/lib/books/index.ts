@@ -135,3 +135,4 @@ export { DEFAULT_PREFIX, nextNumber } from "./numbering";
 export type { SeriesFormat } from "./numbering";
 export { readSeries, saveSeries } from "./series-settings";
 export type { SeriesFields } from "./series-settings";
+export { orgHasRecords } from "./records";

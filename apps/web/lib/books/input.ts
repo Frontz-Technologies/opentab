@@ -43,10 +43,12 @@ export async function resolveRate(
   rate: string | null | undefined,
 ): Promise<string> {
   const stated = rate != null && rate !== "";
+  // The lock holds the currency still until the record is saved (see update_organisation_settings).
   const [org] = await db
     .select({ base: organisations.defaultCurrency })
     .from(organisations)
-    .where(eq(organisations.id, orgId));
+    .where(eq(organisations.id, orgId))
+    .for("key share");
   if (org?.base === currency) {
     if (stated && !new Money(rate).eq(1)) {
       throw new InvalidContentError(

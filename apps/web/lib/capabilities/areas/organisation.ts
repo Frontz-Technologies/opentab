@@ -7,6 +7,7 @@ import {
   updateOrganisationSettingsSchema,
 } from "@/lib/entities";
 import { mergedTaxSettings } from "@/lib/reports";
+import { orgHasRecords } from "@/lib/books";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import { defineCapability } from "../core/define";
 import { CapabilityError } from "../core/errors";
@@ -111,6 +112,28 @@ async function save(
   return { id: orgId };
 }
 
+/** The company currency cannot change once a record holds amounts in it. The row lock waits for records being written and blocks new ones until commit. */
+async function assertCurrencyMayChange(
+  db: Db,
+  orgId: string,
+  currency: string,
+) {
+  const [org] = await db
+    .select({ currency: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId))
+    .for("update");
+  if (!org || org.currency === currency) return;
+  if (!(await orgHasRecords(db, orgId))) return;
+  throw new CapabilityError(
+    "invalid_input",
+    "The company currency cannot change once the company has documents or expenses.",
+    {
+      issues: [{ path: "defaultCurrency", message: "currency_locked" }],
+    },
+  );
+}
+
 const updateCompanySettings = defineCapability({
   name: "update_company_settings",
   entity: "organisation",
@@ -145,8 +168,20 @@ const updateOrganisationSettings = defineCapability({
   permission: "settings.manage",
   surfaces: ["web"],
   revalidate: () => ["/dashboard", "/settings/organisation"],
-  handler: (ctx, data) =>
-    save(ctx.db, ctx, { ...companyColumns(data), ...taxColumns(data) }, data),
+  handler: async (ctx, data) => {
+    if (data.defaultCurrency !== undefined)
+      await assertCurrencyMayChange(
+        ctx.db,
+        ctx.principal.orgId,
+        data.defaultCurrency,
+      );
+    return save(
+      ctx.db,
+      ctx,
+      { ...companyColumns(data), ...taxColumns(data) },
+      data,
+    );
+  },
 });
 
 export const organisationArea = {
