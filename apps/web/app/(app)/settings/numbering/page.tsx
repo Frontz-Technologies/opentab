@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { invoiceSequences } from "@/lib/entities";
-import { readSeries } from "@/lib/books";
+import { nextNumber, readSeries } from "@/lib/books";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { PageHeader } from "@/components/layout/page-header";
 import { NumberingForm } from "./numbering-form";
@@ -21,7 +21,8 @@ export default async function NumberingSettingsPage() {
   const t = await getTranslations("settingsNumbering");
   const tNav = await getTranslations("settingsNav");
 
-  const seq = DOCUMENT_READ_KINDS.includes("invoice")
+  const viaBooks = DOCUMENT_READ_KINDS.includes("invoice");
+  const seq = viaBooks
     ? await readSeries(db, session.org.id, "invoice")
     : (
         await db
@@ -36,13 +37,17 @@ export default async function NumberingSettingsPage() {
       )[0];
 
   // No sequence row yet for a fresh org. Defaults mirror schema so the preview
-  // matches generated numbers.
+  // matches generated numbers. The counter comes from nextNumber so imported
+  // or externally issued numbers move the preview past the stored counter; the
+  // form formats it with whatever prefix and digit count are typed.
   const initial = {
     prefix: seq?.prefix ?? "INV-",
     digitCount: seq?.digitCount ?? 4,
     includeYear: seq?.includeYear ?? false,
     pattern: seq?.pattern ?? null,
-    nextNumber: seq?.nextNumber ?? 1,
+    nextNumber: viaBooks
+      ? await nextNumber(db, session.org.id, "invoice")
+      : (seq?.nextNumber ?? 1),
   };
 
   return (

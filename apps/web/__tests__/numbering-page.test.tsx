@@ -6,11 +6,13 @@ const state = vi.hoisted(() => ({
   gate: [] as string[],
   seqRows: [] as Record<string, unknown>[],
   series: null as Record<string, unknown> | null,
+  nextCounter: 1,
 }));
 
 vi.mock("@/lib/documents", () => ({ DOCUMENT_READ_KINDS: state.gate }));
 vi.mock("@/lib/books", () => ({
   readSeries: async () => state.series,
+  nextNumber: async () => state.nextCounter,
 }));
 vi.mock("@/lib/db", () => ({
   db: {
@@ -46,6 +48,7 @@ describe("settings/numbering page", () => {
     state.gate.length = 0;
     state.seqRows.length = 0;
     state.series = null;
+    state.nextCounter = 1;
   });
 
   it("with the gate off gives the form the values of invoice_number_sequence", async () => {
@@ -73,6 +76,7 @@ describe("settings/numbering page", () => {
       pattern: "{prefix}{counter:3}",
       nextNumber: 9,
     };
+    state.nextCounter = 9;
     const html = await render();
     expect(html).toContain('"prefix":"DOC-"');
     expect(html).toContain('"digitCount":3');
@@ -80,6 +84,21 @@ describe("settings/numbering page", () => {
     expect(html).toContain('"pattern":"{prefix}{counter:3}"');
     expect(html).toContain('"nextNumber":9');
     expect(html).not.toContain("OLD-");
+  });
+
+  it("with the gate on shows the counter the next issue gets, past imported numbers", async () => {
+    state.gate.push("invoice");
+    state.series = {
+      prefix: "INV-",
+      digitCount: 4,
+      includeYear: false,
+      pattern: null,
+      nextNumber: 1,
+    };
+    state.nextCounter = 58;
+    const html = await render();
+    expect(html).toContain('"nextNumber":58');
+    expect(html).not.toContain('"nextNumber":1');
   });
 
   it("with the gate on and no series row gives the defaults", async () => {

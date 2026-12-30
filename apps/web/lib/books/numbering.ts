@@ -22,6 +22,11 @@ interface TakenNumber {
   issuer: string;
 }
 
+type SeriesFormat = Pick<
+  typeof documentSeries.$inferSelect,
+  "prefix" | "digitCount" | "includeYear" | "pattern"
+>;
+
 /**
  * Reads the counter out of a stored number, however the source wrote it: the
  * series' own format ("INV-0057"), series and number apart ("INV 57"), a series
@@ -30,7 +35,7 @@ interface TakenNumber {
  */
 function counterReader(
   normalizeDocumentNumber: typeof Normalize,
-  row: typeof documentSeries.$inferSelect,
+  row: SeriesFormat,
   year?: number,
   month?: number,
 ): (stored: string) => number | null {
@@ -91,6 +96,36 @@ async function takenNumbers(
   return found;
 }
 
+/**
+ * The first counter at or above `from` that no document of this organisation
+ * and kind holds (compared normalised). A number issued elsewhere is passed
+ * over by jumping past the highest of those; a number typed by hand here moves
+ * on one, so one high number does not tear a hole.
+ */
+async function firstFreeCounter(
+  db: Db,
+  orgId: string,
+  kind: Kind,
+  read: (stored: string) => number | null,
+  from: number,
+): Promise<number> {
+  let counter = from;
+  for (;;) {
+    const same = (await takenNumbers(db, orgId, kind, read, counter)).filter(
+      (t) => t.counter === counter,
+    );
+    if (same.length === 0) break;
+    counter = same.some((t) => t.issuer === "external")
+      ? Math.max(
+          ...(await takenNumbers(db, orgId, kind, read))
+            .filter((t) => t.issuer === "external")
+            .map((t) => t.counter),
+        ) + 1
+      : counter + 1;
+  }
+  return counter;
+}
+
 async function pickSeries(
   db: Db,
   orgId: string,
@@ -149,6 +184,47 @@ async function pickSeries(
 }
 
 /**
+ * The counter the next issue would get, read-only: the same skipping
+ * allocateNumber does, over the numbers already stored, without locking or
+ * moving the series counter. The issue would format it with the series' format
+ * and the issue date's year and month. With no series yet, the counter starts
+ * at 1.
+ */
+export async function nextNumber(
+  db: Db,
+  orgId: string,
+  kind: Kind,
+  issueDate?: string,
+): Promise<number> {
+  const all = await db
+    .select({
+      id: documentSeries.id,
+      isDefault: documentSeries.isDefault,
+      nextNumber: documentSeries.nextNumber,
+      prefix: documentSeries.prefix,
+      digitCount: documentSeries.digitCount,
+      includeYear: documentSeries.includeYear,
+      pattern: documentSeries.pattern,
+    })
+    .from(documentSeries)
+    .where(and(eq(documentSeries.orgId, orgId), eq(documentSeries.kind, kind)));
+  // The only series of a kind counts as the default, as in pickSeries.
+  const row =
+    all.find((s) => s.isDefault) ?? (all.length === 1 ? all[0] : undefined);
+  const [year, month] = issueDate ? issueDate.split("-").map(Number) : [];
+  // Loaded here: documents imports books, so a top-level import is a cycle.
+  const { normalizeDocumentNumber } = await import("@/lib/documents");
+  const format = row ?? {
+    prefix: DEFAULT_PREFIX[kind] ?? "",
+    digitCount: 4,
+    includeYear: false,
+    pattern: null,
+  };
+  const read = counterReader(normalizeDocumentNumber, format, year, month);
+  return firstFreeCounter(db, orgId, kind, read, row?.nextNumber ?? 1);
+}
+
+/**
  * Claims the next number of a series in the caller's transaction, so a rollback
  * returns it. With no `seriesId` the kind's default series is used (the only one
  * counts as the default; the first use creates it). The year (and month) of the
@@ -183,22 +259,13 @@ export async function allocateNumber(
   // Loaded here: documents imports books, so a top-level import is a cycle.
   const { normalizeDocumentNumber } = await import("@/lib/documents");
   const read = counterReader(normalizeDocumentNumber, row, year, month);
-  let counter = row.nextNumber - 1;
-  for (;;) {
-    const same = (await takenNumbers(db, orgId, kind, read, counter)).filter(
-      (t) => t.counter === counter,
-    );
-    if (same.length === 0) break;
-    // Issued elsewhere: carry on after the highest of those. Typed by hand
-    // here: the next free number, so one high number does not tear a hole.
-    counter = same.some((t) => t.issuer === "external")
-      ? Math.max(
-          ...(await takenNumbers(db, orgId, kind, read))
-            .filter((t) => t.issuer === "external")
-            .map((t) => t.counter),
-        ) + 1
-      : counter + 1;
-  }
+  const counter = await firstFreeCounter(
+    db,
+    orgId,
+    kind,
+    read,
+    row.nextNumber - 1,
+  );
   if (counter + 1 > row.nextNumber) {
     await db
       .update(documentSeries)

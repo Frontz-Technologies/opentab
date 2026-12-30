@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentSeries } from "@opentab/db/schema";
 import { applyTransition } from "@/lib/books";
+import { nextNumber } from "@/lib/books/numbering";
 import { readSeries, saveSeries } from "@/lib/books/series-settings";
 import { addLine, asApp, createDocument, createOrg } from "./writer-fixtures";
 
@@ -108,5 +109,67 @@ describe("saveSeries and readSeries", () => {
     const rows = await rowsOf(org);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ prefix: "A-", isDefault: true });
+  });
+});
+
+/** Numbers as an import or the tax authority stores them: issuer external. */
+const imported = (org: string, numbers: string[], over = {}) =>
+  Promise.all(
+    numbers.map((number) =>
+      createDocument(db, org, "invoice", {
+        number,
+        issuer: "external",
+        origin: "integration",
+        integration: "mydata",
+        ...over,
+      }),
+    ),
+  );
+
+describe("nextNumber", () => {
+  const peek = (orgId: string, date?: string) =>
+    asApp(db, orgId, (tx) => nextNumber(tx, orgId, "invoice", date));
+
+  it("is 1 when nothing is issued", async () => {
+    const org = await createOrg(db);
+    expect(await peek(org)).toBe(1);
+  });
+
+  it("passes over numbers imported from the tax authority", async () => {
+    const org = await createOrg(db);
+    await imported(org, ["INV-0001", "INV-0002", "INV-0003"]);
+    expect(await peek(org)).toBe(4);
+  });
+
+  it("frees a void external number, as allocateNumber sees it", async () => {
+    const org = await createOrg(db);
+    await imported(org, ["INV-0001", "INV-0002"]);
+    await imported(org, ["INV-0003"], { status: "void" });
+    expect(await peek(org)).toBe(3);
+  });
+
+  it("does not count another organisation's numbers", async () => {
+    const mine = await createOrg(db);
+    const other = await createOrg(db);
+    await imported(other, ["INV-0001", "INV-0002", "INV-0003", "INV-0004"]);
+    expect(await peek(mine)).toBe(1);
+  });
+
+  it("changes nothing when called twice", async () => {
+    const org = await createOrg(db);
+    await save(org, "invoice", {});
+    await imported(org, ["INV-0001", "INV-0002", "INV-0003"]);
+    expect(await peek(org)).toBe(4);
+    expect(await peek(org)).toBe(4);
+    const [series] = await rowsOf(org);
+    expect(series.nextNumber).toBe(1);
+  });
+
+  it("equals the number the next issue gets", async () => {
+    const org = await createOrg(db);
+    await imported(org, ["INV-0001", "INV-0002", "INV-0003"]);
+    const shown = await peek(org, "2026-02-10");
+    const got = await issue(org, await draftInvoice(org));
+    expect(got.number).toBe(`INV-${String(shown).padStart(4, "0")}`);
   });
 });
