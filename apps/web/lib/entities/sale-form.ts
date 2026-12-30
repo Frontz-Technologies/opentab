@@ -7,7 +7,8 @@ import {
 import { lineSchema } from "./document-line";
 import { NUMBER_OUT_OF_RANGE_MESSAGE } from "./number-input";
 import { vatExemptionByCode } from "./vat-exemption";
-import { quoteSavedFigures } from "./quote";
+// Client-safe file of the books module: its index also holds server-only code.
+import { quoteFigures } from "@/lib/books/quote-figures";
 
 export const saleFormLineSchema = z.strictObject({
   productId: z.uuid().nullable().optional(),
@@ -60,6 +61,14 @@ export const saleFormSchema = z.strictObject({
 export type SaleFormValues = z.infer<typeof saleFormSchema>;
 export type SaleFormLine = z.infer<typeof saleFormLineSchema>;
 
+/** The amounts a quote save stores, as `amountOverflowOf` wants them. */
+export const savedFiguresOf =
+  (currency: string): SavedFigures =>
+  (lines, inclusive) => {
+    const { lines: rows, totals } = quoteFigures(lines, inclusive, currency);
+    return { lines: rows, totals };
+  };
+
 /** A sale line as the server takes it: a quantity of 0 is refused there. */
 const serverLineSchema = lineSchema.extend({
   quantity: lineSchema.shape.quantity.refine((v) => Number(v) > 0, {
@@ -73,7 +82,7 @@ export function saleFormFigures(
   pricesIncludeTax: boolean,
   currency: string,
 ): ReturnType<SavedFigures> & { errors: LineFormErrors | null } {
-  const figures = quoteSavedFigures(currency);
+  const figures = savedFiguresOf(currency);
   return {
     ...figures(items, pricesIncludeTax),
     errors: lineFormErrors(

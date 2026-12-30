@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
+import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import { SEND_CHECK_FAILED_CODE } from "@/lib/config";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
@@ -759,5 +760,112 @@ describe("SaleDetailView", () => {
       view(sale({ issuer: "external" }));
       expect(screen.getByText(en.invoices.issuedElsewhereNote)).toBeTruthy();
     });
+  });
+
+  describe("the quote detail", () => {
+    const quote = (over: Record<string, unknown> = {}) =>
+      sale({
+        kind: "quote",
+        status: "sent",
+        number: "Q-0001",
+        dueDate: null,
+        openBalance: null,
+        validUntil: "2026-11-30",
+        ...over,
+      });
+
+    it("shows the valid-until day, the lines and the totals", () => {
+      view(quote());
+      expect(screen.getByText(new RegExp(en.quotes.validUntil))).toBeTruthy();
+      expect(screen.getByText("2026-11-30")).toBeTruthy();
+      expect(screen.getByText("Work")).toBeTruthy();
+      expect(
+        screen
+          .getAllByText(en.invoices.totalAmount)
+          .some((el) => /124/.test(el.parentElement?.textContent ?? "")),
+      ).toBe(true);
+    });
+
+    it("names a draft with the quote draft text", () => {
+      view(quote({ status: "draft", number: null }));
+      expect(screen.getByText(en.quotes.draftHeading)).toBeTruthy();
+    });
+
+    it("has no PDF link, no payments card and no myDATA", () => {
+      view(
+        quote({
+          payments: [
+            {
+              paymentId: ID,
+              paidOn: "2026-11-05",
+              amount: "50.00",
+              paymentAmount: "50.00",
+              currencyCode: "EUR",
+              meansCode: null,
+              reference: null,
+              voidedAt: null,
+            },
+          ],
+          submissions: [
+            {
+              integration: "mydata",
+              status: "confirmed",
+              externalId: "400001",
+              qrUrl: null,
+              errorCode: null,
+              refusal: null,
+              unclear: false,
+              current: true,
+              submittedAt: "2026-11-02T00:00:00.000Z",
+            },
+          ],
+        }),
+        { sendsToTaxAuthority: true },
+      );
+      expect(
+        screen.queryByRole("link", { name: en.invoices.downloadPdf }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: en.invoices.downloadActivityCsv }),
+      ).toBeNull();
+      expect(screen.queryByText(en.invoices.paymentsTitle)).toBeNull();
+      expect(screen.queryByText(en.invoices.mydataConfirmed)).toBeNull();
+      expect(screen.queryByText("400001")).toBeNull();
+    });
+  });
+
+  // The former quote page test: amounts follow the number format of the settings.
+  it("shows the quote's amounts in the number format of the settings", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <NumberFormatProvider value="eu">
+          <SaleDetailView
+            sale={sale({
+              kind: "quote",
+              status: "sent",
+              currencyCode: "USD",
+              totals: { ...totals, payableTotal: "3061.56" },
+              lines: [
+                {
+                  ...sale().lines[0],
+                  quantity: "1.5000",
+                  unitPrice: "1234.50",
+                  netAmount: "2469.00",
+                },
+              ],
+            })}
+            baseCurrency="EUR"
+            sendsToTaxAuthority={false}
+            qr={null}
+          />
+        </NumberFormatProvider>
+      </NextIntlClientProvider>,
+    );
+    const text = container.textContent ?? "";
+    for (const shown of ["$1.234,50", "$2.469,00", "$3.061,56", "1,5"]) {
+      expect(text).toContain(shown);
+    }
+    expect(text).not.toContain("1.5000");
+    expect(text).not.toContain("€1.234,50");
   });
 });

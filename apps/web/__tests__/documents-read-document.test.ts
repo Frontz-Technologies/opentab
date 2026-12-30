@@ -2,13 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import {
-  contacts,
-  documents,
-  quoteItems,
-  quotes,
-  QUOTE_STATUS,
-} from "@opentab/db/schema";
+import { contacts, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   asApp,
@@ -38,7 +32,7 @@ import {
 import { branchFilters, documentKeys } from "@/lib/documents/list";
 import { documentIssueConditions } from "@/lib/documents/document-issues";
 import type { DocumentFilters } from "@/lib/documents/list-filters";
-import { convertQuoteToSale } from "@/lib/invoicing/convert-quote";
+import { applyTransition, convertQuote } from "@/lib/books";
 import { createDraftInvoice as createDraftInvoiceLib } from "@/lib/invoicing/draft-invoices";
 
 let db: TestDatabase;
@@ -213,37 +207,16 @@ describe("a draft shows and searches by its contact's name", () => {
       .insert(contacts)
       .values({ orgId: org, displayName: "Omega Trading" })
       .returning();
-    const [quote] = await db
-      .insert(quotes)
-      .values({
-        orgId: org,
-        contactId: contact.id,
-        quoteNumber: `Q-${Math.random()}`,
-        status: QUOTE_STATUS.ACCEPTED,
-        issueDate: "2026-12-01",
-        currencyCode: "EUR",
-        contactName: "Omega Trading",
-      })
-      .returning();
-    await db.insert(quoteItems).values({
-      quoteId: quote.id,
-      sortOrder: 0,
-      name: "Work",
-      quantity: "1",
-      unitPrice: "10.00",
-      taxRate: "24",
-      taxAmount: "0",
-      lineTotal: "0",
+    const quote = await createDocument(db, org, "quote", {
+      contactId: contact.id,
+      status: "draft",
     });
-    const made = await asApp(db, org, (tx) =>
-      convertQuoteToSale(tx, {
-        orgId: org,
-        quoteId: quote.id,
-        issueDate: "2026-12-15",
-      }),
-    );
-    expect(made.ok).toBe(true);
-    const id = (made as { invoiceId: string }).invoiceId;
+    const { invoiceId: id } = await asApp(db, org, async (tx) => {
+      const act = { orgId: org, documentId: quote };
+      await applyTransition(tx, { ...act, action: "send" });
+      await applyTransition(tx, { ...act, action: "accept" });
+      return convertQuote(tx, { ...act, issueDate: "2026-12-15" });
+    });
     const rows = await listed(org);
     expect(rows.find((r) => r.id === id)?.counterparty).toBe("Omega Trading");
   });

@@ -77,6 +77,7 @@ export {
 } from "./period";
 export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
+export { convertQuote } from "./convert-quote";
 export { assertVersion, nextUpdatedAt, versionOf } from "./version";
 export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
 export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";

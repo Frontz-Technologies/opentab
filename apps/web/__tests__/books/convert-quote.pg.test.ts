@@ -7,8 +7,13 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
-import { convertQuoteToSale } from "@/lib/invoicing/convert-quote";
-import { backendPid, waitingBehind } from "./helpers/pg-waiters";
+import {
+  applyTransition,
+  contentOf,
+  convertQuote,
+  createDocument,
+} from "@/lib/books";
+import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -20,7 +25,7 @@ describe.skipIf(!enabled)("quote conversion (PostgreSQL)", () => {
   let owner: ReturnType<typeof createDb>;
   const org = randomUUID();
   const contact = randomUUID();
-  const quote = randomUUID();
+  let quote!: string;
 
   const asApp = <T>(fn: (tx: Db) => Promise<T>) =>
     owner.transaction(async (tx) => {
@@ -40,23 +45,49 @@ describe.skipIf(!enabled)("quote conversion (PostgreSQL)", () => {
     await q(
       `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,
     );
-    await q(
-      `insert into quote (id, org_id, contact_id, quote_number, status, issue_date, currency_code, contact_name)
-       values ('${quote}', '${org}', '${contact}', 'Q-1', 3, '2026-12-01', 'EUR', 'C')`,
+    quote = await asApp((tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "quote",
+        origin: "manual",
+        contactId: contact,
+        issueDate: "2026-12-01",
+        validUntil: "2026-12-31",
+        currencyCode: "EUR",
+        content: contentOf("computed", [
+          {
+            name: "Work",
+            quantity: "1",
+            unitPrice: "10.00",
+            taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+          },
+        ]),
+      }).then((made) => made.id),
     );
-    await q(
-      `insert into quote_item (quote_id, name, quantity, unit_price, tax_rate, tax_amount, line_total)
-       values ('${quote}', 'Work', 1, 10.00, 24, 2.40, 12.40)`,
-    );
+    await asApp(async (tx) => {
+      await applyTransition(tx, {
+        orgId: org,
+        documentId: quote,
+        action: "send",
+      });
+      await applyTransition(tx, {
+        orgId: org,
+        documentId: quote,
+        action: "accept",
+      });
+    });
   });
   afterAll(async () => {
     const q = owner.$client.unsafe.bind(owner.$client);
-    for (const t of ["document_line_tax", "document_line", "document"]) {
+    for (const t of [
+      "document_link",
+      "document_line_tax",
+      "document_line",
+      "document",
+    ]) {
       await q(`delete from ${t} where org_id = '${org}'`);
     }
     await q(`delete from document_series where org_id = '${org}'`);
-    await q(`delete from quote_item where quote_id = '${quote}'`);
-    await q(`delete from quote where org_id = '${org}'`);
     await q(`delete from contact where org_id = '${org}'`);
     await q(`delete from organisation where id = '${org}'`);
     await owner.$client.end();
@@ -71,7 +102,7 @@ describe.skipIf(!enabled)("quote conversion (PostgreSQL)", () => {
     let thirdPid!: number;
     const third = owner.transaction(async (tx) => {
       await tx.execute(
-        sql`select id from quote where id = ${quote} for update`,
+        sql`select id from document where id = ${quote} for update`,
       );
       thirdPid = await backendPid(tx);
       locked();
@@ -80,9 +111,9 @@ describe.skipIf(!enabled)("quote conversion (PostgreSQL)", () => {
     await lockTaken;
     const click = () =>
       asApp((tx) =>
-        convertQuoteToSale(tx, {
+        convertQuote(tx, {
           orgId: org,
-          quoteId: quote,
+          documentId: quote,
           issueDate: "2026-12-20",
         }),
       );
@@ -94,11 +125,15 @@ describe.skipIf(!enabled)("quote conversion (PostgreSQL)", () => {
     release();
     await third;
     const [a, b] = await both;
-    expect(a).toMatchObject({ ok: true });
-    expect(b).toEqual(a);
-    const rows = await owner.$client.unsafe(
-      `select id from document where org_id = '${org}'`,
+    expect(a.invoiceId).toBe(b.invoiceId);
+    expect([a.created, b.created].sort()).toEqual([false, true]);
+    const docs = await owner.$client.unsafe(
+      `select kind from document where org_id = '${org}'`,
     );
-    expect(rows).toHaveLength(1);
+    expect(docs).toHaveLength(2);
+    const links = await owner.$client.unsafe(
+      `select type from document_link where org_id = '${org}'`,
+    );
+    expect(links).toHaveLength(1);
   });
 });

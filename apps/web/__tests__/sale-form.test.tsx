@@ -563,28 +563,26 @@ describe("the reason for a line at 0% VAT", () => {
     ).toBe("exportGoods");
   });
 
-  it("saves a draft without a reason, sending null codes and no alert", async () => {
+  it("refuses a draft without a reason at that line's field, and saves a zero rated line without one", async () => {
     h.draft.mockResolvedValue({ ok: false, key: "generic" });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(item("2", "50.00", "0", "a"));
     fireEvent.click(draftBtn());
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(en.vatExemption.required.replace("{line}", "1")),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(`${en.vatExemption.label} 1`),
+    );
+    expect(alerts()).toContain(en.lineItems.fixHighlighted);
+
+    addLines({ ...item("2", "50.00", "0", "a"), taxCategory: "zero_rated" });
+    fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
       timeout: 5_000,
     });
-    const sent = (
-      h.draft.mock.calls[0][0] as { lines: Array<Record<string, unknown>> }
-    ).lines;
-    expect(sent[0].exemptionReasonCode).toBeNull();
-    expect(sent[0].exemptionReasonText).toBeNull();
-    expect(
-      screen
-        .queryAllByRole("alert")
-        .some(
-          (el) =>
-            el.textContent === en.vatExemption.required.replace("{line}", "1"),
-        ),
-    ).toBe(false);
   });
 
   it("keeps the totals when a reason is chosen", () => {
@@ -637,8 +635,7 @@ describe("the reason for a line at 0% VAT", () => {
 });
 
 describe("publishing a line at 0% VAT needs its reason", () => {
-  it("blocks the publish, names line 2 and focuses it, and lets the draft through", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+  it("blocks the publish and the draft, names line 2 and focuses it", async () => {
     h.publish.mockResolvedValue({ ok: false, key: "generic" });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
@@ -656,10 +653,8 @@ describe("publishing a line at 0% VAT needs its reason", () => {
     );
     expect(alerts()).toContain(en.lineItems.fixHighlighted);
     fireEvent.click(draftBtn());
-    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
-      timeout: 5_000,
-    });
-    expect(screen.queryByText(required2)).toBeNull();
+    expect(h.draft).not.toHaveBeenCalled();
+    expect(screen.getByText(required2)).toBeTruthy();
   });
 
   it("publishes once the reason is chosen, sending its code", async () => {
@@ -734,7 +729,7 @@ describe("publishing a line at 0% VAT needs its reason", () => {
     expect(rows[1]).toContain("quantity");
     fireEvent.click(draftBtn());
     expect(h.draft).not.toHaveBeenCalled();
-    expect(screen.queryByText(required1)).toBeNull();
+    expect(screen.getByText(required1)).toBeTruthy();
   });
 
   it("a moved line keeps its reason", async () => {

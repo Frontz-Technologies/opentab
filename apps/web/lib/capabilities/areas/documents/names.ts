@@ -30,22 +30,25 @@ export type DocumentCapabilityName =
   | "void_payment"
   | "resolve_send_invoice"
   | "resolve_send_credit_note"
-  | "cancel_copy_invoice";
+  | "cancel_copy_invoice"
+  | "convert_quote";
 
 export type DocumentCapabilityOutput<N extends DocumentCapabilityName> =
-  N extends "search_payments"
-    ? { items: z.infer<typeof paymentView>[]; total: number }
-    : N extends `search_${Kind}s`
-      ? {
-          items: z.infer<typeof searchItem>[];
-          total: number;
-          nextCursor: string | null;
-        }
-      : N extends "get_payment" | "void_payment"
-        ? z.infer<typeof paymentView>
-        : N extends `record_payment_${string}`
-          ? z.infer<typeof detail> & {
-              paymentId: string;
-              notice: "payer_differs" | null;
-            }
-          : z.infer<typeof detail>;
+  N extends "convert_quote"
+    ? { invoiceId: string; created: boolean }
+    : N extends "search_payments"
+      ? { items: z.infer<typeof paymentView>[]; total: number }
+      : N extends `search_${Kind}s`
+        ? {
+            items: z.infer<typeof searchItem>[];
+            total: number;
+            nextCursor: string | null;
+          }
+        : N extends "get_payment" | "void_payment"
+          ? z.infer<typeof paymentView>
+          : N extends `record_payment_${string}`
+            ? z.infer<typeof detail> & {
+                paymentId: string;
+                notice: "payer_differs" | null;
+              }
+            : z.infer<typeof detail>;

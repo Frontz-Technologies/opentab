@@ -5,6 +5,7 @@ import type { Surface } from "../../core/define";
 export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {
   invoice: ["web"],
   credit_note: ["web"],
+  quote: ["web"],
 };
 
 export const PAYMENT_SURFACES: readonly Surface[] = ["web"];

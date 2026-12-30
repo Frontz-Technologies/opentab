@@ -22,18 +22,20 @@ export async function SaleDetailPage({
 }) {
   const sale = await loadSale(id, kind);
   if (!sale) notFound();
+  const quote = kind === "quote";
   const hasMydata = getCountryProvider(
     session.org.countryCode,
   ).integrations.some((i) => i.kind === "mydata");
   const sends =
+    !quote &&
     isDirectSubmissionEnabled() &&
     hasMydata &&
     (await enabledIntegrations((await contextForWeb()).db, session.org)).some(
       (i) => i.kind === "mydata",
     );
-  const copy = sale.submissions.find(
-    (s) => s.integration === "mydata" && s.current,
-  );
+  const copy = quote
+    ? undefined
+    : sale.submissions.find((s) => s.integration === "mydata" && s.current);
   return (
     <SaleDetailView
       sale={sale}
@@ -42,14 +44,16 @@ export async function SaleDetailPage({
       today={todayFor(await contextForWeb())}
       sendsToTaxAuthority={sends}
       qr={
-        <MydataQr
-          qrUrl={copy?.qrUrl ?? null}
-          status={
-            copy?.status === "confirmed"
-              ? COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED
-              : null
-          }
-        />
+        quote ? null : (
+          <MydataQr
+            qrUrl={copy?.qrUrl ?? null}
+            status={
+              copy?.status === "confirmed"
+                ? COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED
+                : null
+            }
+          />
+        )
       }
     />
   );

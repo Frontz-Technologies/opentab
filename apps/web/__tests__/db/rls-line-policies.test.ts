@@ -25,13 +25,6 @@ const FILE_VALS = ["p", "n.pdf", "application/pdf", 1, "h"];
 
 const TABLES: TableSpec[] = [
   {
-    name: "quote_item",
-    fk: "quote_id",
-    parent: "quote",
-    cols: ["name"],
-    vals: ["x"],
-  },
-  {
     name: "expense_item",
     fk: "expense_id",
     parent: "expense",
@@ -109,7 +102,7 @@ async function sqlState(promise: Promise<unknown>): Promise<string | null> {
 
 async function parentIds(orgId: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  for (const p of ["quote", "expense"]) {
+  for (const p of ["expense"]) {
     const res = await db.execute(
       sql.raw(`select id from "${p}" where org_id = '${orgId}'`),
     );

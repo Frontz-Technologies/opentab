@@ -21,11 +21,16 @@ const REASONS: [string, string][] = [
   ["exchange_rate_required", "rateRequired"],
   ["exchange_rate_invalid", "rateRequired"],
   ["due_before_issue", "dueBeforeIssue"],
+  ["valid_until_before_issue", "validBeforeIssue"],
   ["empty_document", "noLines"],
   ["too_many_lines", "tooManyLines"],
   ["period_closed", "periodClosed"],
   ["exemption_reason_required", "exemptionReason"],
   ["quantity_not_positive", "quantityNotPositive"],
+  ["quote_rate_outdated", "quoteRateOutdated"],
+  ["already_restored_invoice", "alreadyRestored"],
+  ["already_restored_credit_note", "alreadyRestoredCreditNote"],
+  ["already_restored_quote", "alreadyRestoredQuote"],
   ["replayed_draft", "savedAsDraft"],
   ["replayed_void", "alreadySavedGone"],
   ["replayed_deleted", "alreadySavedGone"],
@@ -187,6 +192,8 @@ describe("the texts of the sale errors", () => {
     "voidCreditFirst",
     "notFound",
     "generic",
+    // said by useSaleRun, which has reloaded the page by then
+    "changedElsewhereShown",
   ]);
   const texts = { en, el, es } as Record<string, Record<string, unknown>>;
 

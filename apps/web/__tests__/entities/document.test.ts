@@ -160,6 +160,32 @@ describe("create invoice input", () => {
   ])("refuses $label", (c) => refused(schema, c));
 });
 
+describe("the amounts a stored row sends back", () => {
+  const schema = createDocumentSchema("invoice");
+  const tax = { taxType: "vat", categoryCode: "S", rate: "24" };
+  const sent = (field: string, value: string) =>
+    field === "netAmount"
+      ? withLine({ netAmount: value })
+      : withLine({ taxes: [{ ...tax, [field]: value }] });
+  const path = (field: string) =>
+    field === "netAmount" ? "lines.0.netAmount" : `lines.0.taxes.0.${field}`;
+
+  it.each(["amount", "baseAmount", "netAmount"])(
+    "takes %s as a plain signed decimal only",
+    (field) => {
+      refused(schema, {
+        label: field,
+        input: sent(field, "1e3"),
+        message: "number_invalid",
+        path: path(field),
+      });
+      for (const value of ["24.00", "-5.00", "0", "1234567890123.4567"]) {
+        accept(schema, sent(field, value));
+      }
+    },
+  );
+});
+
 describe("create input by kind", () => {
   it.each<[Kind, unknown]>([
     ["quote", { ...base, validUntil: "2026-04-01" }],

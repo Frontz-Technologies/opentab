@@ -16,7 +16,7 @@ import {
 import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
-  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document too_soon not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority unknown_integration no_credentials no_lookup_input".split(
+  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document too_soon not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority unknown_integration no_credentials no_lookup_input quote_rate_outdated".split(
     " ",
   );
 
@@ -98,11 +98,16 @@ export function translate(e: unknown, kind?: Kind): unknown {
   if (e instanceof DocumentNotFoundError) return notFound();
   if (e instanceof PeriodClosedError) return refusePeriod(e);
   if (e instanceof InvalidTransitionError) {
+    // Only a document that is not deleted refuses a restore.
+    const restored = e.action === "restore";
     return new CapabilityError(
       "invalid_state",
       `Cannot ${e.action} a ${e.kind} that is ${e.status}; allowed: ${e.allowed.join(", ") || "none"}`,
       {
         nextActions: e.allowed.map((a) => (kind ? nextName(kind, a) : a)),
+        ...(restored && {
+          issues: [{ path: "reason", message: `already_restored_${e.kind}` }],
+        }),
       },
     );
   }

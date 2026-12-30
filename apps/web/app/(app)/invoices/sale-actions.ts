@@ -7,7 +7,11 @@ import { getFxRate } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { authorizeSession } from "@/lib/permissions";
 import { saleRefusal } from "./sale-refusal";
-import { SALE_SCREENS, type SaleKind } from "./sale-screen";
+import {
+  SALE_SCREENS,
+  type IssuedSaleKind,
+  type SaleKind,
+} from "./sale-screen";
 
 /** What a button gets back: done, or the key of the text to show (and the amount it names). */
 export type SaleResult =
@@ -18,6 +22,7 @@ export type SaleResult =
       amount?: string;
       code?: string;
       line?: number;
+      documentId?: string;
       start?: string;
       end?: string;
     };
@@ -88,7 +93,7 @@ async function acting<T extends { id: string }>(
 }
 
 const onSale = (
-  name: (kind: SaleKind) => Parameters<typeof execute>[0],
+  name: (kind: IssuedSaleKind) => Parameters<typeof execute>[0],
   raw: unknown,
 ) =>
   acting(act, raw, ({ kind, ...input }) =>
@@ -114,6 +119,43 @@ export async function restoreSale(raw: unknown) {
     raw,
     ({ kind, ...input }) => call(`restore_${kind}`, input, input.id, kind),
   );
+}
+
+const quoteAct = z.strictObject({ id, version: act.shape.version });
+
+export async function sendQuote(raw: unknown) {
+  return acting(quoteAct, raw, (i) => call("send_quote", i, i.id, "quote"));
+}
+export async function acceptQuote(raw: unknown) {
+  return acting(quoteAct, raw, (i) => call("accept_quote", i, i.id, "quote"));
+}
+export async function rejectQuote(raw: unknown) {
+  return acting(quoteAct, raw, (i) => call("reject_quote", i, i.id, "quote"));
+}
+export async function deleteQuote(raw: unknown) {
+  return acting(quoteAct, raw, (i) => call("delete_quote", i, i.id, "quote"));
+}
+export async function restoreQuote(raw: unknown) {
+  return acting(z.strictObject({ id }), raw, (i) =>
+    call("restore_quote", i, i.id, "quote"),
+  );
+}
+
+/** The draft invoice of an accepted quote, or the text to show; a second call answers the first invoice. */
+export async function convertQuoteToInvoice(
+  raw: unknown,
+): Promise<
+  { ok: true; invoiceId: string } | Extract<SaleResult, { ok: false }>
+> {
+  if (!(await authorizeSession("books.write"))) return refused("noPermission");
+  const parsed = quoteAct.safeParse(raw);
+  if (!parsed.success) return refused("generic");
+  const ctx = await contextForWeb();
+  const result = await execute("convert_quote", parsed.data, ctx);
+  if (!result.ok) return { ok: false, ...(await saleRefusal(result.error)) };
+  revalidatePath("/quotes", "layout");
+  revalidatePath("/invoices", "layout");
+  return { ok: true, invoiceId: result.data.invoiceId };
 }
 
 /** One payment per `attemptKey`: the dialog sends the same key for the same attempt. */

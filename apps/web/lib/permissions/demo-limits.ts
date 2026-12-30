@@ -20,7 +20,7 @@ const DOCUMENT_ACTS: Record<string, string[]> = {
   debit_note: [...SALE, "record_payment"],
   credit_note: SALE,
   proforma: SALE.filter((a) => a !== "send"),
-  quote: ["update", "delete", "restore", "send", "accept", "reject"],
+  quote: ["update", "delete", "restore", "send", "accept", "reject", "convert"],
   bill: ["update", "void", "record_payment"],
   supplier_credit: ["update", "void"],
 };
@@ -40,6 +40,10 @@ const submissionCapabilities = [
   "resolve_send_credit_note",
   "cancel_copy_invoice",
 ];
+
+/** A send emails or files the document. A quote send only marks it sent: nothing leaves the app. */
+const leavesTheApp = (name: string) =>
+  name.startsWith("send_") && name !== "send_quote";
 
 export const DEMO_LIMITS = {
   capabilities: {
@@ -66,7 +70,7 @@ export const DEMO_LIMITS = {
       // A closed period would stop every other visitor's saves.
       "close_fiscal_period",
       "reopen_fiscal_period",
-      ...documentCapabilities.filter((n) => n.startsWith("send_")),
+      ...documentCapabilities.filter(leavesTheApp),
       ...submissionCapabilities,
     ],
     allowed: [
@@ -124,7 +128,7 @@ export const DEMO_LIMITS = {
       "get_pnl_report",
       "export_pnl_csv",
       "get_vat_report",
-      ...documentCapabilities.filter((n) => !n.startsWith("send_")),
+      ...documentCapabilities.filter((n) => !leavesTheApp(n)),
       "get_dashboard_data",
       "has_any_data",
     ],

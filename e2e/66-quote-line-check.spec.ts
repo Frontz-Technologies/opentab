@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact, pickClient, fillLineItem } from "./helpers";
+import { savedSale } from "./sale-form";
 
 test.describe.configure({ mode: "serial" });
 
@@ -47,7 +48,7 @@ test.describe("Quote line check", () => {
     await expect(page.getByText(/360[.,]00/).last()).toBeVisible();
 
     await page.getByRole("button", { name: /Save draft/i }).click();
-    await page.waitForURL("**/quotes");
+    await savedSale(page, "quotes");
     await expect(page.getByText(/360[.,]00/).first()).toBeVisible();
   });
 });

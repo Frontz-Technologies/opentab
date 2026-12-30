@@ -1,4 +1,3 @@
-export * from "./quote";
 export * from "./document-line";
 export * from "./number-input";
 export * from "./expense";
@@ -17,6 +16,7 @@ export * from "./organisation";
 export * from "./integration-credentials";
 export * from "./document";
 export * from "./sale-form";
+export * from "./quote-form";
 export * from "./credit-form";
 export * from "./vat-exemption";
 export * from "./fiscal-period";

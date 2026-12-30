@@ -134,6 +134,9 @@ function expectNamedAtTotal() {
     expect(q.getAttribute("aria-invalid")).toBeNull();
 }
 
+/** A sale line at a normal rate: at 0% a sale also asks for the reason. */
+const taxed = (row: Row): Row => ({ ...row, rate: "24" });
+
 async function fillInvoice(rows: Row[], inclusive = false) {
   render(
     intl(
@@ -183,13 +186,28 @@ describe("new invoice: an amount that does not fit is named before saving", () =
   });
 
   it("names the line whose total is too large, and focuses it", async () => {
-    await fillInvoice([small, big]);
+    await fillInvoice([taxed(small), taxed(big)]);
     expect(createSaleMock).not.toHaveBeenCalled();
     expectNamedAtLine(1);
   });
 
+  it("names a missing reason and a too large line, and focuses the first on the page", async () => {
+    await fillInvoice([small, taxed(big)]);
+    expect(createSaleMock).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(en.vatExemption.required.replace("{line}", "1")),
+    ).toBeTruthy();
+    expect(screen.getByText(en.lineItems.amount)).toBeTruthy();
+    expect(
+      screen.getAllByLabelText("Qty")[1].getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(`${en.vatExemption.label} 1`),
+    );
+  });
+
   it("names the total when only the sum is too large", async () => {
-    await fillInvoice([half("A"), half("B")]);
+    await fillInvoice([taxed(half("A")), taxed(half("B"))]);
     expect(createSaleMock).not.toHaveBeenCalled();
     expectNamedAtTotal();
   });
@@ -208,7 +226,8 @@ describe("new invoice: an amount that does not fit is named before saving", () =
 
   it("saves a line that fits", async () => {
     createSaleMock.mockResolvedValue({ ok: true, id: "i1" });
-    await fillInvoice([{ ...small, unitPrice: "9999999999.99" }]);
+    // With 24% VAT this is 9,999,999,999.96.
+    await fillInvoice([taxed({ ...small, unitPrice: "8064516129.00" })]);
     expect(createSaleMock).toHaveBeenCalledTimes(1);
   });
 });

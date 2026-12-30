@@ -35,7 +35,7 @@ async function newOrg(slug: string) {
 }
 
 describe("populateOrgDemo on the document tables", () => {
-  it("writes 48 invoices and 3 linked credit notes, no old number series", async () => {
+  it("writes 48 invoices, 3 linked credit notes and 3 quotes, no old number series", async () => {
     const orgId = await newOrg("demo-docs");
     const result = await populateOrgDemo(db, orgId, 0xdeadbeef);
     expect(result).toMatchObject({ invoiceCount: 48, creditNoteCount: 3 });
@@ -46,6 +46,16 @@ describe("populateOrgDemo on the document tables", () => {
     const of = (kind: string) => docs.filter((d) => d.kind === kind);
     expect(of("invoice")).toHaveLength(48);
     expect(of("credit_note")).toHaveLength(3);
+    expect(result.quoteCount).toBe(3);
+    expect(
+      of("quote")
+        .map((d) => [d.status, d.payableTotal])
+        .sort(),
+    ).toEqual([
+      ["accepted", "123.99"],
+      ["draft", "124.00"],
+      ["sent", "180.50"],
+    ]);
     const count = (status: string) =>
       of("invoice").filter((d) => d.status === status).length;
     expect(count("draft") + count("issued") + count("void")).toBe(48);

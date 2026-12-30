@@ -44,7 +44,6 @@ const FIXTURE_TABLES = [
   "payment_allocation",
   "product",
   "proposal",
-  "quote",
 ];
 
 let db: TestDatabase;

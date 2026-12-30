@@ -24,7 +24,29 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-/** Shows what a save of the sale form (invoice or credit note) answered: a refusal, a notice that it was issued with the first content, or a lost answer. With `currencyCode`, the amount of a refusal is money in that currency. */
+/** The saleForm texts of a lost answer, a kept save and the link, per kind. */
+const KIND_TEXTS: Record<
+  SaleKind,
+  { lost: string; kept: string; open: string }
+> = {
+  invoice: {
+    lost: "lostAnswer",
+    kept: "firstContentKept",
+    open: "openInvoice",
+  },
+  credit_note: {
+    lost: "lostAnswerCredit",
+    kept: "firstContentKeptCredit",
+    open: "openCredit",
+  },
+  quote: {
+    lost: "lostAnswerQuote",
+    kept: "firstContentKeptQuote",
+    open: "openQuote",
+  },
+};
+
+/** Shows what a save of the sale form (invoice, credit note or quote) answered: a refusal, a notice that it was issued with the first content, or a lost answer. With `currencyCode`, the amount of a refusal is money in that currency. */
 export function SaleOutcomeNotice({
   outcome,
   kind = "invoice",
@@ -37,19 +59,19 @@ export function SaleOutcomeNotice({
   const t = useTranslations("saleForm");
   const te = useTranslations("saleErrors");
   const numberFormat = useNumberFormat();
-  const credit = kind === "credit_note";
+  const texts = KIND_TEXTS[kind];
   const base = SALE_SCREENS[kind].path;
 
   if (outcome === "lost") {
-    return <Notice>{t(credit ? "lostAnswerCredit" : "lostAnswer")}</Notice>;
+    return <Notice>{t(texts.lost)}</Notice>;
   }
 
   if (outcome.ok) {
     return (
       <Notice>
-        {t(credit ? "firstContentKeptCredit" : "firstContentKept")}
+        {t(texts.kept)}
         <Link href={`${base}/${outcome.id}`} className="ml-1 underline">
-          {t(credit ? "openCredit" : "openInvoice")}
+          {t(texts.open)}
         </Link>
       </Notice>
     );

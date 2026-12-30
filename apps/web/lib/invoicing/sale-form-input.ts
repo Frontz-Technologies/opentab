@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import {
   asksExemptionReason,
+  type QuoteFormValues,
   type SaleFormLine,
   type SaleFormValues,
 } from "@/lib/entities";
@@ -38,6 +39,7 @@ const NAMED_FIELDS = new Set([
   "contactId",
   "issueDate",
   "dueDate",
+  "validUntil",
   "currencyCode",
   "unit",
 ]);
@@ -66,15 +68,14 @@ export function saleFormRefusal(
     : refusal;
 }
 
-/** The input of `create_invoice` for the values of the form; `baseCurrency` is the organisation's own currency. */
-export function toSaleInput(form: SaleFormValues, baseCurrency: string) {
+/** The fields the sale and the quote input share. */
+function commonInput(form: SaleFormValues, baseCurrency: string) {
   return {
     contactId: form.contactId,
     issueDate: form.issueDate,
     currencyCode: form.currencyCode,
     pricesIncludeTax: form.pricesIncludeTax,
     attemptId: form.attemptId,
-    ...(form.dueDate !== undefined && { dueDate: form.dueDate }),
     ...(form.exchangeRate &&
       form.currencyCode !== baseCurrency && {
         exchangeRate: form.exchangeRate,
@@ -82,5 +83,21 @@ export function toSaleInput(form: SaleFormValues, baseCurrency: string) {
     notes: textOrBlank(form.notes),
     terms: textOrBlank(form.terms),
     lines: toDocumentLines(form.lines.map(withExemption)),
+  };
+}
+
+/** The input of `create_invoice` for the values of the form; `baseCurrency` is the organisation's own currency. */
+export function toSaleInput(form: SaleFormValues, baseCurrency: string) {
+  return {
+    ...commonInput(form, baseCurrency),
+    ...(form.dueDate !== undefined && { dueDate: form.dueDate }),
+  };
+}
+
+/** The input of `create_quote` for the values of the form. */
+export function toQuoteInput(form: QuoteFormValues, baseCurrency: string) {
+  return {
+    ...commonInput(form, baseCurrency),
+    validUntil: form.validUntil,
   };
 }

@@ -21,6 +21,7 @@ import { insightCapabilities, insightEntity } from "./areas/insights";
 import { documentArea } from "./areas/documents/factory";
 import { DOCUMENT_SURFACES } from "./areas/documents/surfaces";
 import { submissionCapabilities } from "./areas/documents/submissions";
+import { convertCapabilities } from "./areas/documents/convert";
 import type {
   DocumentCapabilityName,
   DocumentCapabilityOutput,
@@ -76,6 +77,7 @@ export const registry = defineRegistry(
     ...documentArea.capabilities,
     // Where invoices are offered, on the web only.
     ...submissionCapabilities(DOCUMENT_SURFACES.invoice ?? []),
+    ...convertCapabilities(DOCUMENT_SURFACES.quote ?? []),
   ],
 );
 

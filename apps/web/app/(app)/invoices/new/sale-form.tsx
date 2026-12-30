@@ -49,7 +49,6 @@ export function SaleForm({
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
   const [attempts, setAttempts] = useState(0);
-  const [publishing, setPublishing] = useState(false);
   // one key per open form: saving again, also after a lost answer, never makes a second document
   const [attemptId] = useState(() => randomUUID());
 
@@ -79,7 +78,8 @@ export function SaleForm({
     !issueDate ||
     dueBefore ||
     rateMissing ||
-    !!lineErrors;
+    !!lineErrors ||
+    reasonMissing;
 
   function onRateType(v: string) {
     setRate(v);
@@ -100,8 +100,7 @@ export function SaleForm({
 
   function submit(publish: boolean) {
     setAttempts((n) => n + 1);
-    setPublishing(publish);
-    if (invalid || !client || (publish && reasonMissing)) return;
+    if (invalid || !client) return;
     save(
       publish,
       saleFormValues(
@@ -127,7 +126,7 @@ export function SaleForm({
     <div className="space-y-6 max-w-4xl" ref={root}>
       {outcome && <SaleOutcomeNotice outcome={outcome} />}
 
-      {attempts > 0 && (invalid || (publishing && reasonMissing)) && (
+      {attempts > 0 && invalid && (
         <div
           role="alert"
           className="bg-error/10 text-error rounded-lg p-3 text-sm"
@@ -178,7 +177,6 @@ export function SaleForm({
         attempted={attempts > 0}
         exemptions={exemptions}
         onExemption={setExemption}
-        publishAttempted={publishing}
       />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">
