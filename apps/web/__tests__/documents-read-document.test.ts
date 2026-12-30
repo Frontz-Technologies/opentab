@@ -1,11 +1,22 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { documents } from "@opentab/db/schema";
+import {
+  contacts,
+  documents,
+  quoteItems,
+  quotes,
+  QUOTE_STATUS,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { KINDS } from "@/lib/books/kinds";
-import { asApp, createOrg } from "./books/writer-fixtures";
+import {
+  asApp,
+  createDocument,
+  createDraftInvoice,
+  createOrg,
+} from "./books/writer-fixtures";
 import {
   bizArb,
   seedNew,
@@ -22,6 +33,15 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+vi.mock("@/lib/fx", async (original) => ({
+  ...(await original<typeof import("@/lib/fx")>()),
+  getFxRateWithFallback: vi.fn(
+    async (_date: Date, from: string, to: string) => ({
+      rate: from === to ? 1 : 1.1,
+    }),
+  ),
+}));
+
 import {
   countDocuments,
   listDocuments,
@@ -33,6 +53,8 @@ import {
 import { branchFilters, documentKeys } from "@/lib/documents/list";
 import { documentIssueConditions } from "@/lib/documents/document-issues";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { convertQuoteToSale } from "@/lib/invoicing/convert-quote";
+import { createDraftInvoice as createDraftInvoiceLib } from "@/lib/invoicing/draft-invoices";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -269,6 +291,165 @@ describe("search over document", () => {
 
   it("shows nothing from document while gated", async () => {
     expect(await searchAll(orgNew, "smith", [])).toEqual([[]]);
+  });
+});
+
+describe("a draft shows and searches by its contact's name", () => {
+  const INVOICE_KINDS = ["invoice"] as const;
+  let org: string;
+  let mueller: string;
+
+  beforeAll(async () => {
+    org = await createOrg(db);
+    const [c] = await db
+      .insert(contacts)
+      .values({ orgId: org, displayName: "Müller & Söhne" })
+      .returning();
+    mueller = c.id;
+  });
+
+  const listed = (orgId: string) =>
+    asApp(db, orgId, (tx) =>
+      listDocuments(orgId, { limit: 200, documentKinds: INVOICE_KINDS }, tx),
+    );
+
+  it("lists a draft under the contact's display name", async () => {
+    const id = await createDraftInvoice(db, org, { contactId: mueller });
+    const rows = await listed(org);
+    expect(rows.find((r) => r.id === id)?.counterparty).toBe("Müller & Söhne");
+  });
+
+  it("searches a draft by the contact's name, folded", async () => {
+    const id = await createDraftInvoice(db, org, { contactId: mueller });
+    const r = await asApp(db, org, (tx) =>
+      searchDocuments(
+        org,
+        { query: "müller", documentKinds: INVOICE_KINDS },
+        tx,
+      ),
+    );
+    expect(r.ok && r.documents.some((d) => d.id === id)).toBe(true);
+  });
+
+  it("covers a draft made from an accepted quote", async () => {
+    const [contact] = await db
+      .insert(contacts)
+      .values({ orgId: org, displayName: "Omega Trading" })
+      .returning();
+    const [quote] = await db
+      .insert(quotes)
+      .values({
+        orgId: org,
+        contactId: contact.id,
+        quoteNumber: `Q-${Math.random()}`,
+        status: QUOTE_STATUS.ACCEPTED,
+        issueDate: "2026-12-01",
+        currencyCode: "EUR",
+        contactName: "Omega Trading",
+      })
+      .returning();
+    await db.insert(quoteItems).values({
+      quoteId: quote.id,
+      sortOrder: 0,
+      name: "Work",
+      quantity: "1",
+      unitPrice: "10.00",
+      taxRate: "24",
+      taxAmount: "0",
+      lineTotal: "0",
+    });
+    const made = await asApp(db, org, (tx) =>
+      convertQuoteToSale(tx, {
+        orgId: org,
+        quoteId: quote.id,
+        issueDate: "2026-12-15",
+      }),
+    );
+    expect(made.ok).toBe(true);
+    const id = (made as { invoiceId: string }).invoiceId;
+    const rows = await listed(org);
+    expect(rows.find((r) => r.id === id)?.counterparty).toBe("Omega Trading");
+  });
+
+  it("covers a draft made by createDraftInvoice", async () => {
+    const made = await createDraftInvoiceLib(
+      org,
+      {
+        contactId: mueller,
+        issueDate: "2026-12-20",
+        currencyCode: "EUR",
+        usesInclusiveTax: false,
+        notes: "",
+        terms: "",
+        internalNotes: "",
+        dueDate: "",
+        items: [
+          {
+            sortOrder: 0,
+            name: "Work",
+            description: "",
+            quantity: "2",
+            unitPrice: "50.00",
+            unit: "",
+            taxCategory: "standard",
+            taxRate: "24",
+          },
+        ],
+      },
+      INVOICE_KINDS,
+    );
+    const rows = await listed(org);
+    expect(rows.find((r) => r.id === made.invoice.id)?.counterparty).toBe(
+      "Müller & Söhne",
+    );
+  });
+
+  it("keeps an issued invoice's own name when the contact is renamed", async () => {
+    const [contact] = await db
+      .insert(contacts)
+      .values({ orgId: org, displayName: "Issued As Ltd" })
+      .returning();
+    const id = await createDocument(db, org, "invoice", {
+      contactId: contact.id,
+      counterpartyName: "Issued As Ltd",
+    });
+    await db
+      .update(contacts)
+      .set({ displayName: "Renamed GmbH" })
+      .where(eq(contacts.id, contact.id));
+    const rows = await listed(org);
+    expect(rows.find((r) => r.id === id)?.counterparty).toBe("Issued As Ltd");
+    const r = await asApp(db, org, (tx) =>
+      searchDocuments(
+        org,
+        { query: "renamed", documentKinds: INVOICE_KINDS },
+        tx,
+      ),
+    );
+    expect(r.ok && !r.documents.some((d) => d.id === id)).toBe(true);
+  });
+
+  it("never shows another organisation's contact or its drafts", async () => {
+    const other = await createOrg(db);
+    const [c] = await db
+      .insert(contacts)
+      .values({ orgId: other, displayName: "Müller & Söhne" })
+      .returning();
+    const otherDraft = await createDraftInvoice(db, other, { contactId: c.id });
+    const rows = await listed(org);
+    expect(rows.some((r) => r.id === otherDraft)).toBe(false);
+    const r = await asApp(db, org, (tx) =>
+      searchDocuments(
+        org,
+        { query: "müller", documentKinds: INVOICE_KINDS },
+        tx,
+      ),
+    );
+    expect(r.ok && !r.documents.some((d) => d.id === otherDraft)).toBe(true);
+    const otherRows = await listed(other);
+    expect(otherRows.find((row) => row.id === otherDraft)?.counterparty).toBe(
+      "Müller & Söhne",
+    );
   });
 });
 
