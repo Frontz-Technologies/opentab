@@ -8,6 +8,7 @@ import { cancelCopyAgain } from "../sale-actions";
 import { copyOf } from "../sale-copy";
 import { useSaleRun } from "../sale-run";
 import type { SaleDetail } from "../sale-load";
+import { saleKindOf } from "../sale-screen";
 import { ResolveSendDialog } from "./resolve-send-dialog";
 
 /** What a person can do about the copy at the tax authority: settle a send nobody knows the result of, or ask for the cancel again. */
@@ -18,7 +19,9 @@ export function SaleCopyActions({ sale }: { sale: SaleDetail }) {
   const { copy, word } = copyOf(sale);
   const valid = ["valid_at_tax_authority", "maybe_valid_at_tax_authority"];
   const again =
-    sale.status === "void" && sale.notices.some((n) => valid.includes(n));
+    sale.kind === "invoice" &&
+    sale.status === "void" &&
+    sale.notices.some((n) => valid.includes(n));
   return (
     <div className="space-y-2">
       {word === "unclear" && (
@@ -30,6 +33,7 @@ export function SaleCopyActions({ sale }: { sale: SaleDetail }) {
           {deciding && (
             <ResolveSendDialog
               id={sale.id}
+              kind={saleKindOf(sale.kind)}
               onClose={() => setDeciding(false)}
             />
           )}
