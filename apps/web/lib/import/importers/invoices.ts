@@ -1,12 +1,17 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
-import { importDate, optionalText, requiredText } from "../core/row-fields";
+import {
+  documentNumber,
+  importDate,
+  optionalText,
+  requiredText,
+} from "../core/row-fields";
 import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 
 // Empty invoiceNumber imports as DRAFT; number assigned on first publish.
 // Idempotency key falls back to a contact+date+total fingerprint.
 export const invoiceRowSchema = z.object({
-  invoiceNumber: optionalText(50),
+  invoiceNumber: documentNumber(50),
   issueDate: importDate,
   contactName: requiredText(255),
   contactVatNumber: optionalText(50),

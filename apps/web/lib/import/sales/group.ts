@@ -1,4 +1,5 @@
 import { Money } from "@/lib/books";
+import { cellText } from "../core/cell-text";
 
 /** One document (invoice or credit note) built from its CSV rows. */
 export interface SaleGroup {
@@ -21,7 +22,7 @@ const CONFLICT_FIELDS = [
 ] as const;
 
 function filled(value: unknown): value is string {
-  return typeof value === "string" && value.trim() !== "";
+  return cellText(value) !== "";
 }
 
 /**
@@ -38,8 +39,7 @@ export function groupSaleRows(
   const byNumber = new Map<string, SaleGroup>();
 
   for (const { rowNumber, data } of rows) {
-    const raw = data[numberField];
-    const number = typeof raw === "string" ? raw.trim() : "";
+    const number = cellText(data[numberField]);
     const key = number === "" ? null : number.toLowerCase();
 
     let group = key === null ? undefined : byNumber.get(key);
@@ -78,7 +78,7 @@ export function headerConflict(group: SaleGroup): string | null {
       const differs =
         field === "total"
           ? !new Money(values[0]).eq(new Money(values[i]))
-          : values[0].trim() !== values[i].trim();
+          : cellText(values[0]) !== cellText(values[i]);
       if (differs) return field;
     }
   }

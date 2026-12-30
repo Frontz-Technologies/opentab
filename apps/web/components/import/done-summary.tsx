@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface DoneSummaryProps {
@@ -11,11 +12,15 @@ interface DoneSummaryProps {
     skippedByUser: number;
     failed: number;
     errorCsv: string | null;
+    stoppedAtRow?: number | null;
+    existingDraftRows?: number[];
   };
   entityName: string;
   onDownloadErrors: () => void;
   onDone: () => void;
 }
+
+const MAX_SHOWN_ROWS = 20;
 
 function StatCard({ label, value }: { label: string; value: number }) {
   return (
@@ -37,20 +42,60 @@ export function DoneSummary({
   onDone,
 }: DoneSummaryProps) {
   const t = useTranslations("import");
+  // The heading takes the focus, so a keyboard or screen reader user hears it.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
+  const stopped = typeof result.stoppedAtRow === "number";
+  const draftRows = result.existingDraftRows ?? [];
+  const shownRows = draftRows.slice(0, MAX_SHOWN_ROWS).join(", ");
+  const rowsText =
+    draftRows.length > MAX_SHOWN_ROWS ? `${shownRows}, ...` : shownRows;
   return (
     <div className="space-y-6">
       <div className="flex flex-col items-center text-center space-y-3">
-        <CheckCircle2 className="h-12 w-12 text-primary" />
-        <h2 className="font-headline text-2xl font-bold text-on-surface">
-          {t("importComplete")}
+        {stopped ? (
+          <AlertTriangle className="h-12 w-12 text-warning" />
+        ) : (
+          <CheckCircle2 className="h-12 w-12 text-primary" />
+        )}
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-headline text-2xl font-bold text-on-surface outline-none"
+        >
+          {stopped ? t("importStopped") : t("importComplete")}
         </h2>
       </div>
+      {stopped && (
+        <p role="alert" className="text-center text-sm text-on-surface">
+          {t("errorStopped", {
+            count: result.created + result.skippedDup,
+          })}
+        </p>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard label={t("created")} value={result.created} />
         <StatCard label={t("skippedDup")} value={result.skippedDup} />
-        <StatCard label={t("skippedByUser")} value={result.skippedByUser} />
-        <StatCard label={t("failed")} value={result.failed} />
+        <StatCard
+          label={
+            result.stoppedAtRow !== undefined
+              ? t("skippedRows")
+              : t("skippedByUser")
+          }
+          value={result.skippedByUser}
+        />
+        <StatCard
+          label={
+            result.stoppedAtRow !== undefined ? t("failedRows") : t("failed")
+          }
+          value={result.failed}
+        />
       </div>
+      {draftRows.length > 0 && (
+        <p className="text-center text-sm text-on-surface-variant">
+          {t("existingDrafts", { rows: rowsText })}
+        </p>
+      )}
       <div className="flex gap-3 justify-end">
         {result.failed > 0 && result.errorCsv && (
           <Button variant="outline" onClick={onDownloadErrors}>

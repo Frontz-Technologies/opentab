@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/app/(app)/import/[entity]/actions", () => ({
   cleanupImport: vi.fn(),
   commitImport: vi.fn(async () => ({
+    success: true,
     created: 1,
     skippedDup: 0,
     skippedByUser: 0,
@@ -57,7 +58,10 @@ describe("import page language", () => {
     ["contacts", "Επαφές"],
     ["expenses", "Δαπάνες"],
   ])("names %s in Greek in the title", (entityKey, name) => {
-    inLocale("el", <ImportWizard entityKey={entityKey} fields={[]} />);
+    inLocale(
+      "el",
+      <ImportWizard entityKey={entityKey} salesImport={false} fields={[]} />,
+    );
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       `Εισαγωγή ${name}`,
     );
@@ -106,7 +110,14 @@ describe("import page language", () => {
     "the wizard names %s in Greek on the last button",
     async (entityKey, label) => {
       const user = userEvent.setup();
-      inLocale("el", <ImportWizard entityKey={entityKey} fields={[]} />);
+      inLocale(
+        "el",
+        <ImportWizard
+          entityKey={entityKey}
+          salesImport={entityKey === "invoices" || entityKey === "credit-notes"}
+          fields={[]}
+        />,
+      );
       await user.click(screen.getByText("upload"));
       await user.click(await screen.findByText("commit"));
       expect(await screen.findByRole("button", { name: label })).toBeTruthy();
