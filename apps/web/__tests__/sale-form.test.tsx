@@ -894,7 +894,7 @@ describe("saving", () => {
     await vi.waitFor(
       () =>
         expect(alerts()).toContain(
-          "Line 2: A line without VAT needs its exemption reason before the invoice is issued.",
+          "Line 2: A line without VAT needs its exemption reason before the document is issued.",
         ),
       { timeout: 5_000 },
     );

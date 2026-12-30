@@ -42,7 +42,7 @@ describe("SaleOutcomeNotice", () => {
   it("shows the message with a line prefix and no link when a line is named", () => {
     show({ ok: false, key: "exemptionReason", line: 2 });
     expect(screen.getByRole("alert").textContent).toBe(
-      "Line 2: A line without VAT needs its exemption reason before the invoice is issued.",
+      "Line 2: A line without VAT needs its exemption reason before the document is issued.",
     );
     expect(screen.queryByRole("link")).toBeNull();
   });
@@ -50,7 +50,7 @@ describe("SaleOutcomeNotice", () => {
   it("shows the message without a line prefix when no line is named", () => {
     show({ ok: false, key: "exemptionReason" });
     expect(screen.getByRole("alert").textContent).toBe(
-      "A line without VAT needs its exemption reason before the invoice is issued.",
+      "A line without VAT needs its exemption reason before the document is issued.",
     );
   });
 
