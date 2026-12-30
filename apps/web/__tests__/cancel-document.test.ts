@@ -33,6 +33,7 @@ vi.mock("@/lib/db", () => ({
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 import { cancelDocument } from "../lib/country/cancel-document";
+import { processSendDocument } from "../lib/jobs/processors/send-document";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -550,5 +551,53 @@ describe("cancelDocument", () => {
       { ok: false, errorCode: "SEND_UNCLEAR" },
     ]);
     expect(cancel).not.toHaveBeenCalled();
+  });
+});
+
+describe("direct submission off", () => {
+  it.each([
+    ["", "unset"],
+    ["off", "off"],
+  ])(
+    "voiding an invoice with a confirmed copy cancels nothing (%s: %s)",
+    async (value) => {
+      const id = await voided();
+      const before = await copyOf(id);
+      vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", value);
+      try {
+        expect(await cancelAs(orgA, id)).toMatchObject([
+          { ok: false, errorCode: "DIRECT_SUBMISSION_DISABLED" },
+        ]);
+      } finally {
+        vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+      }
+      expect(cancel).not.toHaveBeenCalled();
+      expect(findSent).not.toHaveBeenCalled();
+      expect(await copyOf(id)).toEqual(before);
+    },
+  );
+
+  it("a cancel job reaches no transport and ends without a retry", async () => {
+    const id = await voided();
+    const before = await copyOf(id);
+    vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "off");
+    try {
+      await expect(
+        processSendDocument(
+          { orgId: orgA, documentId: id, userId: null, task: "cancel" },
+          {
+            inOrg: (fn, o) =>
+              inOrg({ orgId: orgA, userId: null }, fn, { ...o, base: db }),
+          },
+        ),
+      ).resolves.toMatchObject([
+        { ok: false, errorCode: "DIRECT_SUBMISSION_DISABLED" },
+      ]);
+    } finally {
+      vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
+    }
+    expect(cancel).not.toHaveBeenCalled();
+    expect(findSent).not.toHaveBeenCalled();
+    expect(await copyOf(id)).toEqual(before);
   });
 });
