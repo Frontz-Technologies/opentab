@@ -108,16 +108,20 @@ async function saveSale(
     const again = await execute(UPDATE_NAMES[kind], update, ctx);
     if (!again.ok) return { ok: false, ...saleErrorKey(again.error) };
   }
-  if (kind === "credit_note") {
-    revalidatePath("/credit-notes", "layout");
-    revalidatePath("/invoices", "layout");
-  } else {
-    revalidatePath(SALE_SCREENS.invoice.path);
+  const kept = replayed && status !== "draft";
+  // Nothing changed when the first content stands: the open page keeps its notice.
+  if (!kept) {
+    if (kind === "credit_note") {
+      revalidatePath("/credit-notes", "layout");
+      revalidatePath("/invoices", "layout");
+    } else {
+      revalidatePath(SALE_SCREENS.invoice.path);
+    }
   }
   return {
     ok: true,
     id,
-    ...(replayed && status !== "draft" && { firstContentKept: true as const }),
+    ...(kept && { firstContentKept: true as const }),
   };
 }
 

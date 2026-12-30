@@ -61,9 +61,11 @@ vi.mock("@/lib/capabilities", async (original) => ({
 
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { contacts, documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   documentArea,
@@ -129,6 +131,17 @@ type Doc = {
   exchangeRate: string;
   deletedAt: string | null;
   totals: { payableTotal: string };
+  lines: {
+    position: number;
+    netAmount: string;
+    taxes: {
+      taxType: string;
+      categoryCode: string | null;
+      exemptionReasonCode: string | null;
+      exemptionReasonText: string | null;
+      amount: string;
+    }[];
+  }[];
   links: {
     type: string;
     direction: string;
@@ -451,6 +464,143 @@ describe("credit notes from the invoice form", () => {
       }
     });
     expect(n).toBe(0);
+  });
+
+  it("26: two drafts of the whole invoice leave the second nothing to credit", async () => {
+    const inv = await baseInvoice();
+    const first = await idOf(createCreditDraft(creditForm(inv)));
+    const second = await idOf(createCreditDraft(creditForm(inv)));
+    expect(
+      ((await asOwner("issue_credit_note", { id: first })) as { ok: boolean })
+        .ok,
+    ).toBe(true);
+    const refusal = (await asOwner("issue_credit_note", {
+      id: second,
+    })) as { ok: boolean; error?: Parameters<typeof saleErrorKey>[0] };
+    expect(refusal.ok).toBe(false);
+    expect(saleErrorKey(refusal.error!)).toEqual({
+      key: "overCredit",
+      amount: "0.00",
+    });
+  });
+
+  it("27: a cancelled invoice refuses with creditTargetVoid", async () => {
+    const inv = await baseInvoice();
+    expect(
+      ((await asOwner("void_invoice", { id: inv })) as { ok: boolean }).ok,
+    ).toBe(true);
+    expect(await createAndPublishCredit(creditForm(inv))).toEqual({
+      ok: false,
+      key: "creditTargetVoid",
+    });
+  });
+
+  it("28: a repeat over an issued document keeps the first content and revalidates nothing", async () => {
+    const inv = await baseInvoice();
+    const form = creditForm(inv);
+    vi.mocked(revalidatePath).mockClear();
+    const id = await idOf(createAndPublishCredit(form));
+    expect(revalidatePath).toHaveBeenCalled();
+    vi.mocked(revalidatePath).mockClear();
+    const changed = { ...form, lines: [line({ quantity: "0.5" })] };
+    expect(await createAndPublishCredit(changed)).toEqual({
+      ok: true,
+      id,
+      firstContentKept: true,
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect((await readCredit(id)).totals.payableTotal).toBe("248.00");
+  });
+
+  it("29: publishing a draft attempt names the draft and stores nothing", async () => {
+    const inv = await baseInvoice();
+    const form = creditForm(inv);
+    const id = await idOf(createCreditDraft(form));
+    const n = await added(async () => {
+      expect(await createAndPublishCredit(form)).toEqual({
+        ok: false,
+        key: "savedAsDraft",
+        documentId: id,
+      });
+    });
+    expect(n).toBe(0);
+  });
+
+  it("30: the USD credit reads 57.04 in the base currency", async () => {
+    const inv = await baseInvoice({
+      currencyCode: "USD",
+      exchangeRate: "0.92000000",
+    });
+    const id = await idOf(
+      createAndPublishCredit(
+        creditForm(inv, { lines: [line({ quantity: "0.5" })] }),
+      ),
+    );
+    const cn = await readCredit(id);
+    expect(cn.totals.payableTotal).toBe("62.00");
+    expect(
+      Number(cn.totals.payableTotal) * Number(cn.exchangeRate),
+    ).toBeCloseTo(57.04, 2);
+  });
+
+  it("31: an inclusive-price credit stores its net and its VAT apart", async () => {
+    const inv = await baseInvoice({
+      pricesIncludeTax: true,
+      lines: [line({ quantity: "2", unitPrice: "124.00" })],
+    });
+    const id = await idOf(
+      createAndPublishCredit(
+        creditForm(inv, {
+          lines: [line({ quantity: "1", unitPrice: "124.00" })],
+        }),
+      ),
+    );
+    const cn = await readCredit(id);
+    expect(cn.totals.payableTotal).toBe("124.00");
+    expect(cn.lines[0].netAmount).toBe("100.00");
+    expect(cn.lines[0].taxes[0].amount).toBe("24.00");
+  });
+
+  it("32: the exempt line's own text and the reverse charge carry over to the credit", async () => {
+    const ex = line({
+      name: "Care",
+      taxCategory: "exempt",
+      taxRate: "0",
+      exemptionReasonText: "our own words",
+    });
+    const rc = line({
+      name: "Service",
+      taxCategory: "reverse_charge",
+      taxRate: "0",
+    });
+    const inv = await idOf(
+      createAndPublishSale(invoiceForm({ lines: [ex, rc] })),
+    );
+    const cnId = await idOf(
+      createAndPublishCredit(creditForm(inv, { lines: [ex, rc] })),
+    );
+    const reasonOf = (doc: Doc) =>
+      doc.lines.map((l) =>
+        l.taxes.map((t) => [
+          t.categoryCode,
+          t.exemptionReasonCode,
+          t.exemptionReasonText,
+        ]),
+      );
+    expect(reasonOf(await readCredit(cnId))).toEqual(
+      reasonOf(await readInvoice(inv)),
+    );
+  });
+
+  it("33: a zero price leaves the credit empty, a draft too", async () => {
+    const inv = await baseInvoice();
+    const zero = line({ unitPrice: "0.00" });
+    expect(
+      await createAndPublishCredit(creditForm(inv, { lines: [zero] })),
+    ).toEqual({ ok: false, key: "creditEmpty" });
+    expect(await createCreditDraft(creditForm(inv, { lines: [zero] }))).toEqual(
+      { ok: false, key: "creditEmpty" },
+    );
   });
 
   it("25: an invoice that is not there refuses with notFound and stores nothing", async () => {
