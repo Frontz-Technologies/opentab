@@ -1,7 +1,7 @@
 import type { Db } from "@opentab/db";
 import { DocumentConflictError } from "@/lib/books";
 import { createLogger } from "@/lib/logging";
-import { buildErrorCsv } from "../core/runner";
+import { buildErrorCsv, describeDbError } from "../core/runner";
 import type { ImportRunResult, RowResult } from "../core/types";
 import {
   indexContact,
@@ -40,10 +40,17 @@ interface ErrorRow {
   raw: Record<string, string>;
 }
 
-/** The database code of an error, the way runner.ts's describeDbError reads it: drizzle can wrap the pg error in cause. */
-function dbErrorCode(e: unknown): string | undefined {
-  const err = e as { code?: string; cause?: { code?: string } };
-  return err?.code !== undefined ? err.code : err?.cause?.code;
+/**
+ * Whether the run stops on this error code. An error without a database code
+ * (a five-character SQLSTATE or a driver connection code; describeDbError can
+ * also hand back Node codes such as ERR_INVALID_ARG_TYPE) is a fault of our
+ * code on this one document; SQLSTATE class 54 is about this one document
+ * too; every other database or connection code hits every document, so the
+ * run stops.
+ */
+function stopsRun(code: string | undefined): boolean {
+  if (code === undefined || code.length !== 5) return false;
+  return !code.startsWith("54");
 }
 
 /** Writes one group in its own transaction, retrying once on a duplicate. */
@@ -83,8 +90,8 @@ async function writeOne(
     const refusal = saleRefusal(e, group);
     if (refusal !== null)
       return refuseGroup(input.t(refusal.key, refusal.values));
-    const code = dbErrorCode(e);
-    if (code === undefined || code.startsWith("54")) {
+    const code = describeDbError(e).code;
+    if (!stopsRun(code)) {
       log.error("import sales document failed", {
         orgId: input.orgId,
         kind: input.kind,
@@ -107,18 +114,18 @@ async function writeOne(
   } catch (e) {
     const duplicate =
       e instanceof DocumentConflictError && e.code === "duplicate";
-    const code = dbErrorCode(e);
+    const code = describeDbError(e).code;
     if (!duplicate && code !== "40001" && code !== "40P01") return fail(e);
-    if (duplicate) {
-      numbers.clear();
-      for (const [n, saved] of await loadNumberIndex(
-        db,
-        input.orgId,
-        input.kind,
-      ))
-        numbers.set(n, saved);
-    }
     try {
+      if (duplicate) {
+        numbers.clear();
+        for (const [n, saved] of await loadNumberIndex(
+          db,
+          input.orgId,
+          input.kind,
+        ))
+          numbers.set(n, saved);
+      }
       written = await db.transaction(write);
     } catch (retry) {
       return fail(retry);

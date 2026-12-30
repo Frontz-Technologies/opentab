@@ -323,6 +323,79 @@ describe("importSales on PGlite", () => {
     expect(second.skippedDup).toBe(1);
   });
 
+  it("keeps the counts when the connection is lost while it reads the numbers again", async () => {
+    const org = await newOrg();
+    const data = [
+      { invoiceNumber: "P1", contactName: "R8D Ltd" },
+      { invoiceNumber: "P2", contactName: "R8D Ltd" },
+    ];
+    const realTx = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
+    const realSelect = db.select.bind(db);
+    let txCalls = 0;
+    let armed = false;
+    vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
+      txCalls += 1;
+      if (txCalls === 2) {
+        armed = true;
+        return Promise.reject(new DocumentConflictError("duplicate", null));
+      }
+      return realTx(fn);
+    }) as typeof db.transaction);
+    // The query builder chain rejects when awaited: .from/.where keep the
+    // fake, then() hands the lost-connection error to the await.
+    vi.spyOn(db, "select").mockImplementation(((
+      ...args: Parameters<typeof db.select>
+    ) => {
+      if (armed) {
+        armed = false;
+        const lost: {
+          from: () => unknown;
+          where: () => unknown;
+          then: (ok: unknown, bad: (e: unknown) => void) => void;
+        } = {
+          from: () => lost,
+          where: () => lost,
+          then: (_ok, bad) =>
+            bad(Object.assign(new Error("x"), { code: "08006" })),
+        };
+        return lost as unknown as ReturnType<typeof db.select>;
+      }
+      return realSelect(...args);
+    }) as typeof db.select);
+    const res = await runImport(org, data);
+    vi.restoreAllMocks();
+    expect(res.created).toBe(1);
+    expect(res.stoppedAtRow).toBe(3);
+    expect(res.failed).toBe(0);
+    expect(await docsOf(org)).toHaveLength(1);
+  });
+
+  it("a fault of our code with a code of its own refuses only that document", async () => {
+    const org = await newOrg();
+    const data = [
+      { invoiceNumber: "P1", contactName: "R8E Ltd" },
+      { invoiceNumber: "P2", contactName: "R8E Ltd" },
+    ];
+    const real = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
+    let calls = 0;
+    vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
+      calls += 1;
+      if (calls === 1)
+        return Promise.reject(
+          Object.assign(new TypeError("x"), { code: "ERR_INVALID_ARG_TYPE" }),
+        );
+      return real(fn);
+    }) as typeof db.transaction);
+    const res = await runImport(org, data);
+    vi.restoreAllMocks();
+    expect(res.created).toBe(1);
+    expect(res.failed).toBe(1);
+    expect(res.stoppedAtRow).toBeNull();
+    const lines = csvLines(res.errorCsv);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("errorDocumentFailed");
+  });
+
   it("retries a deadlock once", async () => {
     const org = await newOrg();
     const data = [{ invoiceNumber: "P1", contactName: "R8C Ltd" }];
