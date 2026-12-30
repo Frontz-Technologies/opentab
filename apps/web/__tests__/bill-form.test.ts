@@ -5,7 +5,12 @@ import {
   updateDocumentSchema,
   type BillFormValues,
 } from "@/lib/entities";
-import { statedTotalFits, toBillChanges, toBillInput } from "@/lib/invoicing";
+import {
+  billFormAmounts,
+  statedTotalFits,
+  toBillChanges,
+  toBillInput,
+} from "@/lib/invoicing";
 
 const CONTACT = "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11";
 const form = (over: Partial<BillFormValues> = {}): BillFormValues => ({
@@ -32,6 +37,25 @@ const form = (over: Partial<BillFormValues> = {}): BillFormValues => ({
   ],
   ...over,
 });
+
+const VAT = {
+  taxType: "vat",
+  categoryCode: "S" as string | null,
+  rate: "24.0000" as string | null,
+  exemptionReasonCode: null,
+  exemptionReasonText: null,
+  baseAmount: "100.00",
+  amount: "24.00",
+};
+const STORED = {
+  name: "Goods",
+  description: null,
+  productId: null,
+  unitCode: null,
+  quantity: "1.0000",
+  unitPrice: "100.000000",
+  netAmount: "100.00",
+};
 
 describe("billFormSchema", () => {
   it("takes a filled form and needs a line and a date", () => {
@@ -178,5 +202,101 @@ describe("toBillChanges", () => {
     expect(changes({ currencyCode: "EUR" }, usd)).toEqual({
       currencyCode: "EUR",
     });
+  });
+});
+
+describe("the printed total (second review)", () => {
+  const [line] = form().lines;
+
+  it("allows 0.005 for each unit of quantity on top of 0.02", () => {
+    const tenUnits = (totalAsPrinted: string) =>
+      form({
+        amountsMode: "recorded",
+        lines: [
+          { ...line, quantity: "10", netAmount: "100.00", vatAmount: "24.00" },
+        ],
+        totalAsPrinted,
+      });
+    expect(statedTotalFits(tenUnits("124.07"))).toBe(true);
+    expect(statedTotalFits(tenUnits("124.08"))).toBe(false);
+  });
+
+  it("checks a corrected net with the withheld tax and the VAT base as stored", () => {
+    const amounts = billFormAmounts(
+      [
+        {
+          ...STORED,
+          netAmount: "1000.00",
+          taxes: [
+            { ...VAT, baseAmount: "900.00", amount: "216.00" },
+            {
+              ...VAT,
+              taxType: "withholding",
+              categoryCode: null,
+              rate: "20",
+              baseAmount: "1000.00",
+              amount: "200.00",
+            },
+          ],
+        },
+      ],
+      "recorded",
+    );
+    const corrected = (totalAsPrinted: string) =>
+      form({
+        ...amounts,
+        lines: [{ ...amounts.lines[0], netAmount: "990.00" }],
+        totalAsPrinted,
+      });
+    // 990.00 + 216.00 VAT - 200.00 withheld.
+    expect(statedTotalFits(corrected("1006.00"))).toBe(true);
+    expect(statedTotalFits(corrected("1016.00"))).toBe(false);
+    expect(toBillInput(corrected("1006.00"), "EUR").lines[0].taxes).toEqual([
+      expect.objectContaining({ baseAmount: "900.00", amount: "216.00" }),
+      expect.objectContaining({ baseAmount: "1000.00", amount: "200.00" }),
+    ]);
+  });
+});
+
+describe("stored VAT rows go back as they were", () => {
+  const sent = (
+    taxes: (typeof VAT)[],
+    mode: "computed" | "recorded",
+    over: Partial<BillFormValues["lines"][number]> = {},
+  ) => {
+    const amounts = billFormAmounts([{ ...STORED, taxes }], mode);
+    const lines = [{ ...amounts.lines[0], ...over }];
+    return toBillInput(form({ ...amounts, lines }), "EUR").lines[0].taxes;
+  };
+
+  it.each(["G", "K", "O"])(
+    "keeps category %s without an exemption code",
+    (categoryCode) => {
+      const row = {
+        ...VAT,
+        categoryCode,
+        rate: categoryCode === "O" ? null : "0.0000",
+        amount: "0.00",
+      };
+      for (const mode of ["computed", "recorded"] as const) {
+        expect(sent([row as typeof VAT], mode)).toEqual([
+          expect.objectContaining({ categoryCode, rate: row.rate }),
+        ]);
+        expect(sent([row as typeof VAT], mode, { name: "Renamed" })).toEqual([
+          expect.objectContaining({ categoryCode }),
+        ]);
+      }
+    },
+  );
+
+  it("adds no 0% row to a line without VAT", () => {
+    expect(sent([], "computed")).toEqual([]);
+    expect(sent([], "computed", { unitPrice: "5" })).toEqual([]);
+  });
+
+  it("takes the person's choice once the VAT of the line changes", () => {
+    expect(
+      sent([], "computed", { taxCategory: "standard", taxRate: "24" }),
+    ).toEqual([{ taxType: "vat", categoryCode: "S", rate: "24" }]);
   });
 });
