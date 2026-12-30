@@ -74,7 +74,7 @@ export async function seedOrg(
     sql`insert into document_link (org_id, from_document_id, to_document_id, type) values (${orgId}, ${creditRes.rows[0].id as string}, ${documentId}, 'credits')`,
   );
   const paymentRes = await db.execute(
-    sql`insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate) values (${orgId}, 'in', ${day}, 10, 'EUR', 1) returning id`,
+    sql`insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate, origin) values (${orgId}, 'in', ${day}, 10, 'EUR', 1, 'manual') returning id`,
   );
   await db.execute(
     sql`insert into payment_allocation (org_id, payment_id, document_id, amount) values (${orgId}, ${paymentRes.rows[0].id as string}, ${documentId}, 1)`,
