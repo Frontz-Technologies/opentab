@@ -13,6 +13,7 @@ export function VoidPaymentButton(p: { paymentId: string; invoiceId: string }) {
     <Button
       variant="outline"
       size="sm"
+      className="h-auto whitespace-normal"
       disabled={pending}
       onClick={() =>
         confirm(t("voidPaymentConfirm")) &&
