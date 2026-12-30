@@ -110,6 +110,33 @@ export function statedTotalFits(form: BillFormValues): boolean {
   return off.lte(quantity.times("0.005").plus("0.02"));
 }
 
+type StoredTax = {
+  taxType: string;
+  categoryCode: string | null;
+  rate: string | null;
+  exemptionReasonCode: string | null;
+  exemptionReasonText: string | null;
+  baseAmount: string;
+  amount: string;
+};
+
+/** A tax on the whole bill is stored as a share on each line; it is one row again. */
+function wholeTaxes(rows: StoredTax[]) {
+  const byKind = new Map<string, Omit<StoredTax, "baseAmount">>();
+  for (const { baseAmount: _base, ...row } of rows) {
+    const key = `${row.taxType}|${row.categoryCode}`;
+    const sum = byKind.get(key);
+    byKind.set(key, {
+      ...row,
+      amount: new Money(sum?.amount ?? 0).plus(row.amount).toFixed(2),
+    });
+  }
+  return [...byKind.values()].map((t) => ({
+    ...t,
+    taxType: t.taxType as TaxType,
+  }));
+}
+
 /** The amounts of a stored bill as the form holds them; `lines` are those of `get`. */
 export function billFormAmounts(
   lines: {
@@ -120,15 +147,7 @@ export function billFormAmounts(
     quantity: string;
     unitPrice: string;
     netAmount: string;
-    taxes: {
-      taxType: string;
-      categoryCode: string | null;
-      rate: string | null;
-      exemptionReasonCode: string | null;
-      exemptionReasonText: string | null;
-      baseAmount: string;
-      amount: string;
-    }[];
+    taxes: StoredTax[];
   }[],
   amountsMode: string,
 ): Pick<BillFormValues, "amountsMode" | "documentTaxes" | "lines"> {
@@ -136,15 +155,12 @@ export function billFormAmounts(
   // On a computed bill a fixed amount that is not VAT belongs to the whole bill.
   const isWhole = (t: { taxType: string; rate: string | null }) =>
     !recorded && t.taxType !== "vat" && t.rate === null;
-  const documentTaxes = lines.flatMap((l) => l.taxes.filter(isWhole));
+  const documentTaxes = wholeTaxes(
+    lines.flatMap((l) => l.taxes.filter(isWhole)),
+  );
   return {
     amountsMode: recorded ? "recorded" : "computed",
-    ...(documentTaxes.length > 0 && {
-      documentTaxes: documentTaxes.map(({ baseAmount: _base, ...t }) => ({
-        ...t,
-        taxType: t.taxType as TaxType,
-      })),
-    }),
+    ...(documentTaxes.length > 0 && { documentTaxes }),
     lines: lines.map((line) => {
       const vat = line.taxes.find((t) => t.taxType === "vat");
       const others = line.taxes.filter((t) => t !== vat && !isWhole(t));

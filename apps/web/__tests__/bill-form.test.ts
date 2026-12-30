@@ -258,6 +258,29 @@ describe("the printed total (second review)", () => {
   });
 });
 
+describe("a tax on the whole bill", () => {
+  it("goes back as one row, however many lines it was split over", () => {
+    const share = (amount: string) => ({
+      ...VAT,
+      taxType: "stamp_duty",
+      categoryCode: null,
+      rate: null,
+      baseAmount: "0.00",
+      amount,
+    });
+    const lines = ["0.34", "0.33", "0.33", "0.33", "0.33", "0.34"].map((a) => ({
+      ...STORED,
+      taxes: [share(a)],
+    }));
+    const amounts = billFormAmounts(lines as never, "computed");
+    expect(amounts.documentTaxes).toEqual([
+      expect.objectContaining({ taxType: "stamp_duty", amount: "2.00" }),
+    ]);
+    const sent = toBillInput(form(amounts), "EUR").lines;
+    expect(sent.map((l) => l.taxes.length)).toEqual([1, 0, 0, 0, 0, 0]);
+  });
+});
+
 describe("stored VAT rows go back as they were", () => {
   const sent = (
     taxes: (typeof VAT)[],
