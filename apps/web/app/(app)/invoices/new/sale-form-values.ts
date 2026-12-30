@@ -54,6 +54,35 @@ export function exemptionMissing(
   return false;
 }
 
+/** One item turned into the save line: product fields, tax and the exemption reason when it asks for one. */
+export function saleFormLines(
+  items: LineItem[],
+  exemptions: Record<string, ExemptionChoice>,
+): SaleFormLine[] {
+  return items.map((item) => {
+    const asks = asksExemptionReason(item.taxCategory, item.taxRate);
+    const choice = exemptionOf(item, exemptions);
+    const code =
+      VAT_EXEMPTIONS.find((entry) => entry.id === choice.reason)?.code ?? null;
+    const text = choice.text.trim();
+    return {
+      productId: item.productId || null,
+      name: item.name,
+      description: item.description || null,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      unit: item.unit || null,
+      // the builder takes taxCategory from the product's own list
+      taxCategory: item.taxCategory as SaleFormLine["taxCategory"],
+      taxRate: item.taxRate,
+      ...(asks && {
+        exemptionReasonCode: code,
+        exemptionReasonText: text === "" ? null : text,
+      }),
+    };
+  });
+}
+
 /** The values of one save. */
 export function saleFormValues(
   state: SaleFormState,
@@ -70,29 +99,7 @@ export function saleFormValues(
     notes: state.notes,
     terms: state.terms,
     attemptId: state.attemptId,
-    lines: state.items.map((item) => {
-      const asks = asksExemptionReason(item.taxCategory, item.taxRate);
-      const choice = exemptionOf(item, state.exemptions);
-      const code =
-        VAT_EXEMPTIONS.find((entry) => entry.id === choice.reason)?.code ??
-        null;
-      const text = choice.text.trim();
-      return {
-        productId: item.productId || null,
-        name: item.name,
-        description: item.description || null,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        unit: item.unit || null,
-        // the builder takes taxCategory from the product's own list
-        taxCategory: item.taxCategory as SaleFormLine["taxCategory"],
-        taxRate: item.taxRate,
-        ...(asks && {
-          exemptionReasonCode: code,
-          exemptionReasonText: text === "" ? null : text,
-        }),
-      };
-    }),
+    lines: saleFormLines(state.items, state.exemptions),
   };
 }
 
