@@ -11,6 +11,14 @@ export const REVENUE_KINDS: readonly Kind[] = [
 /** Purchase kinds that count as expense. */
 export const PURCHASE_KINDS: readonly Kind[] = ["bill", "supplier_credit"];
 
+/** The kinds a flag can sit on and the accountant package lists. */
+export const BOOKED_KINDS: readonly Kind[] = [
+  "invoice",
+  "credit_note",
+  "bill",
+  "supplier_credit",
+];
+
 /** The statuses in which a document counts, per kind: the record statuses of the kinds that count. */
 export const COUNTED_STATUSES: Record<Kind, readonly string[]> =
   Object.fromEntries(

@@ -169,9 +169,10 @@ async function loadBooked(
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
   const onDoc = await documentTargets(db, orgId, type, rows);
   return rows.flatMap((r) => {
-    const oldId = type === "expense" ? r.matchedExpenseId : null;
-    const fromDocument = !oldId && !!r.documentId && onDoc.has(r.documentId);
-    const targetId = oldId ?? (fromDocument ? r.documentId : null);
+    const expenseId = type === "expense" ? r.matchedExpenseId : null;
+    const fromDocument =
+      !expenseId && !!r.documentId && onDoc.has(r.documentId);
+    const targetId = expenseId ?? (fromDocument ? r.documentId : null);
     return targetId
       ? [
           {

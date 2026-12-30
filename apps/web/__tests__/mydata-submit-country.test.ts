@@ -4,25 +4,13 @@ import type {
   IntegrationInvoiceInput,
 } from "@opentab/country-kit";
 
-const { sendInvoicesMock, findMarkMock, cancelMock, isCancelledMock } =
-  vi.hoisted(() => ({
-    isCancelledMock: vi.fn(),
-    cancelMock: vi.fn(),
-    sendInvoicesMock: vi.fn(),
-    findMarkMock: vi.fn(),
-  }));
-
-vi.mock("@/lib/db", () => ({
-  db: {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          orderBy: () => ({ limit: async () => findMarkMock() }),
-        }),
-      }),
-    }),
-  },
+const { sendInvoicesMock, cancelMock, isCancelledMock } = vi.hoisted(() => ({
+  isCancelledMock: vi.fn(),
+  cancelMock: vi.fn(),
+  sendInvoicesMock: vi.fn(),
 }));
+
+vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("../lib/country/providers/gr/integrations/mydata/encryption", () => ({
   decrypt: (v: string) => v,
 }));
@@ -141,7 +129,6 @@ function sent(): MyDataInvoice {
 beforeEach(() => {
   sendInvoicesMock.mockReset();
   sendInvoicesMock.mockResolvedValue(ok);
-  findMarkMock.mockReset();
 });
 
 describe("MydataIntegration.submit client country", () => {
@@ -223,11 +210,14 @@ describe("MydataIntegration.submit client country", () => {
 
 describe("MydataIntegration.submitCreditNote client country", () => {
   it("DE client, parent with MARK -> 5.1 and counterpart DE", async () => {
-    findMarkMock.mockResolvedValue([{ externalId: "400000000009" }]);
     await MydataIntegration.submitCreditNote!(
-      cnInput({}, { id: "inv", invoiceNumber: "INV-0001" }),
+      cnInput(
+        {},
+        { id: "inv", invoiceNumber: "INV-0001", externalId: "400000000009" },
+      ),
     );
     expect(sent().invoiceHeader.invoiceType).toBe("5.1");
+    expect(sent().correlatedInvoices).toEqual(["400000000009"]);
     expect(sent().counterpart).toMatchObject({
       country: "DE",
       name: "Beispiel GmbH",

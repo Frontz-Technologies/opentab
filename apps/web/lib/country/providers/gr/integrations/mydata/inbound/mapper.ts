@@ -80,8 +80,8 @@ function cleanText(value: string, max: number): string {
  * the way older documents wrote it; a Greek party keeps the number as sent.
  * A sale differs: it is matched against `document` rows keyed by
  * `documentTaxIdKey`, which keeps the prefix of a party outside the EU too
- * ("US123456789"), so the sale stores that key; a purchase is matched against
- * the old tables and keeps the prefix text.
+ * ("US123456789"), so the sale stores that key; a purchase keeps the prefix
+ * text, as booked expenses store it.
  */
 function partyTaxIdText(party: ParsedInvoice["issuer"], sale: boolean): string {
   const sent = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";

@@ -113,7 +113,11 @@ export type {
 export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
-export { markSourceRecordsDeleted, releaseSourceRecords } from "./delete-hook";
+export {
+  markSourceRecordsDeleted,
+  releaseSourceRecords,
+  updateRecordsAfterAct,
+} from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";

@@ -10,7 +10,12 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations, contacts, expenses, users } from "@opentab/db/schema";
-import { SALE, insertInvoices, type SaleStatus } from "./helpers/sale-rows";
+import {
+  SALE,
+  insertCreditNotes,
+  insertInvoices,
+  type SaleStatus,
+} from "./helpers/sale-rows";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
@@ -40,6 +45,8 @@ vi.mock("next-intl/server", () => ({
 import { getDashboardData } from "@/__tests__/helpers/report-actions";
 import { getPnlReport } from "@/__tests__/helpers/report-actions";
 import messages from "@/messages/en.json";
+import { searchDocuments, type SearchInput } from "@/lib/books";
+import { saleSearchInput } from "@/app/(app)/invoices/sale-params";
 import {
   runCatalogueTool,
   buildToolContext,
@@ -229,6 +236,50 @@ describe("overdue and the earlier period are one rule", () => {
       "INV-0",
       "INV-5",
     ]);
+  });
+
+  it("the overdue count is the number of rows of the list's overdue filter", async () => {
+    const [c] = await db.select().from(contacts);
+    const late = (number: string, over = {}) => ({
+      orgId: ORG,
+      contactId: c.id,
+      contactName: "Client",
+      number,
+      issueDate: "2026-11-02",
+      dueDate: "2026-11-20",
+      total: "70.00",
+      balance: "70.00",
+      status: SALE.SENT,
+      ...over,
+    });
+    // Past due, but not overdue: credited in full, void, and a draft.
+    const [credited] = await insertInvoices(db, late("INV-credited"));
+    await insertCreditNotes(db, {
+      orgId: ORG,
+      contactId: c.id,
+      number: "CN-1",
+      issueDate: "2026-11-03",
+      total: "70.00",
+      status: SALE.SENT,
+      invoiceId: credited.id,
+    });
+    await insertInvoices(db, late("INV-void", { status: SALE.CANCELLED }));
+    await insertInvoices(db, late("INV-draft", { status: SALE.DRAFT }));
+
+    const data = await getDashboardData("month");
+    const list = await searchDocuments(
+      db as never,
+      {
+        orgId: ORG,
+        kind: "invoice",
+        ...saleSearchInput({ filter: "overdue" }, TODAY),
+      } as SearchInput,
+    );
+    expect(list.rows.map((r) => r.doc.number).sort()).toEqual([
+      "INV-0",
+      "INV-5",
+    ]);
+    expect(data.outstanding.overdueCount).toBe(list.rows.length);
   });
 
   it("the dashboard and the P&L report compare with the same dates last year", async () => {

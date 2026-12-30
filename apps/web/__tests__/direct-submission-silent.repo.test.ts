@@ -31,7 +31,8 @@ describe("only the send-document job can send", () => {
     const offenders = jobFiles.filter((f) =>
       send.test(readFileSync(f, "utf8")),
     );
-    // It obeys the switch (above); a new name here needs the same proof.
+    // It obeys the switch ("direct submission off" in cancel-document.test.ts,
+    // T-27 in submit-document.test.ts); a new name here needs the same proof.
     expect(offenders).toEqual([
       join(root, "lib/jobs/processors/send-document.ts"),
     ]);
