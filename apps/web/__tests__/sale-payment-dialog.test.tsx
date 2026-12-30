@@ -110,6 +110,17 @@ describe("the repeat key of the payment dialog", () => {
   });
 });
 
+describe("an amount with a decimal comma", () => {
+  it("is sent with a point", async () => {
+    h.pay.mockResolvedValue({ ok: true });
+    dialog();
+    fireEvent.change(input("Amount"), { target: { value: "50,00" } });
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalled());
+    expect(h.pay.mock.calls[0][0].amount).toBe("50.00");
+  });
+});
+
 describe("a change elsewhere", () => {
   it("reloads the page and says that it shows the current state", async () => {
     h.pay.mockResolvedValue({ ok: false, key: "changedElsewhere" });

@@ -385,7 +385,7 @@ describe("the payment dialog", () => {
   it.each([
     ["", "Enter an amount"],
     ["0", "must be above 0"],
-    ["12,50", "Enter an amount"],
+    ["12,5,0", "Enter an amount"],
     ["1.234", "Enter an amount"],
     ["74.01", "Only 74.00 EUR is still open."],
   ])("refuses %j with a text and keeps the fields", async (value, text) => {

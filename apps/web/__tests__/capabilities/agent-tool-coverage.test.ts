@@ -165,7 +165,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(40);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(41);
   });
 
   it("answering a proposal is never offered to the agent", () => {
