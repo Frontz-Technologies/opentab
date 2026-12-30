@@ -1,3 +1,4 @@
+import { movingQuotes } from "./payment-doubt";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   expenses,
@@ -79,7 +80,10 @@ export type ExceptionView = ExceptionRow & {
   sourceChange: SourceChange | null;
 };
 
-type RelatedLabel = Partial<Omit<CandidateLabel, "differences">>;
+type RelatedLabel = Partial<Omit<CandidateLabel, "differences">> & {
+  /** The words that paid the newer bill, when merging would move that payment. */
+  quote?: string;
+};
 
 type CandidateLabel = {
   number: string | null;
@@ -253,7 +257,7 @@ export async function describeExceptions(
     afterLink,
   );
 
-  return rows.map((row) =>
+  const views = rows.map((row) =>
     withDetails(
       row,
       { byExpense, byInvoice, byCreditNote, byDoc },
@@ -276,6 +280,7 @@ export async function describeExceptions(
       },
     ),
   );
+  return withMovingQuotes(orgId, views);
 }
 
 function targetOf(
@@ -414,6 +419,23 @@ function withDetails(
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange,
   };
+}
+
+/** Adds to a "Same document?" card the quote of the payment it would move. */
+async function withMovingQuotes(
+  orgId: string,
+  views: ExceptionView[],
+): Promise<ExceptionView[]> {
+  const pairs = views.flatMap((v) =>
+    v.flagKind === "suggested_match" && v.expenseId && v.relatedExpenseId
+      ? [{ newerId: v.expenseId, olderId: v.relatedExpenseId }]
+      : [],
+  );
+  const quotes = await movingQuotes(db, orgId, pairs);
+  return views.map((v) => {
+    const quote = quotes.get(v.expenseId ?? "");
+    return quote && v.related ? { ...v, related: { ...v.related, quote } } : v;
+  });
 }
 
 /** The card's buttons, judged on the checked target, never the raw flag ids. */

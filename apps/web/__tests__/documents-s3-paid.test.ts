@@ -584,6 +584,42 @@ describe("a later copy that speaks against the proof", () => {
     expect(await doubts()).toEqual([]);
   });
 
+  /** Merges the two bills a card asks about. */
+  async function sameDocument() {
+    const [card] = (await listExceptions(orgId)).filter(
+      (r) => r.flagKind === "suggested_match",
+    );
+    expect(
+      await resolveFlag(orgId, card.flagId!, "same_document", fillMissingVat),
+    ).toEqual({ kind: "resolved" });
+    return (await billsOf()).filter((b) => b.status !== "void");
+  }
+  const quoteOnCard = async () =>
+    (await describeExceptions(orgId, await listExceptions(orgId))).find(
+      (v) => v.flagKind === "suggested_match",
+    )?.related?.quote;
+
+  it("the file's bill first: same document raises the doubt on the bill that stays", async () => {
+    await mail({ documentNumber: null });
+    await sync(bought(1, onCredit));
+    // The older bill is paid already, so no payment would move.
+    expect(await quoteOnCard()).toBeUndefined();
+    const [kept] = await sameDocument();
+    expect(kept).toMatchObject({ paidTotal: "124.00" });
+    expect(await doubts()).toMatchObject([
+      { flagDetail: { quote: "CASH 130.00 CHANGE 6.00" } },
+    ]);
+  });
+
+  it("the record's bill first: the card shows the quote of the payment that would move, then the doubt", async () => {
+    await sync(bought(1, onCredit));
+    await mail({ documentNumber: null });
+    expect(await quoteOnCard()).toBe("CASH 130.00 CHANGE 6.00");
+    const [kept] = await sameDocument();
+    expect(kept).toMatchObject({ paidTotal: "124.00" });
+    expect(await doubts()).toHaveLength(1);
+  });
+
   it("a payment the record made is not doubted by a file that asks to pay", async () => {
     await sync(bought(1, card));
     await mail(asksToPay);

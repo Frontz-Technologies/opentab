@@ -187,8 +187,9 @@ function suggestedLines(
   fmt: CardFormat,
 ): string[] {
   if (!related) return [];
-  const { number, day, amount, currency } = related;
+  const { number, day, amount, currency, quote } = related;
   return [
+    ...(quote ? [t("todo.paymentQuote", { quote })] : []),
     t("todo.suggested", {
       number: number ?? "-",
       day: fmt.day(day ?? null) ?? "-",

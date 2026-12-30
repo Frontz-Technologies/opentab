@@ -1,4 +1,13 @@
-import { and, eq, exists, isNull, ne, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  ne,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import {
   documentFlags,
   inboundDocuments,
@@ -92,6 +101,71 @@ export async function raisePaymentDoubt(
       detailJson: { quote: live[0].proof },
     })
     .onConflictDoNothing();
+}
+
+/** After a merge, every copy now on the bill that stays may speak against its payment. */
+export async function raiseDoubtsAfterMerge(
+  db: Db,
+  orgId: string,
+  billId: string,
+): Promise<void> {
+  const rows = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.documentId, billId),
+      ),
+    )
+    .orderBy(inboundDocuments.id);
+  for (const { id } of rows) await raisePaymentDoubt(db, orgId, id, billId);
+}
+
+/**
+ * For each "Same document?" pair, the words that paid the newer bill, when the
+ * merge would move that payment: the older bill never had one. Keyed by the
+ * newer bill.
+ */
+export async function movingQuotes(
+  db: Db,
+  orgId: string,
+  pairs: { newerId: string; olderId: string }[],
+): Promise<Map<string, string>> {
+  const quotes = new Map<string, string>();
+  if (pairs.length === 0) return quotes;
+  const paid = await db
+    .select({
+      billId: paymentAllocations.documentId,
+      proof: payments.proof,
+      origin: payments.origin,
+      voidedAt: payments.voidedAt,
+    })
+    .from(paymentAllocations)
+    .innerJoin(
+      payments,
+      and(
+        eq(payments.orgId, paymentAllocations.orgId),
+        eq(payments.id, paymentAllocations.paymentId),
+      ),
+    )
+    .where(
+      and(
+        eq(paymentAllocations.orgId, orgId),
+        inArray(
+          paymentAllocations.documentId,
+          pairs.flatMap((p) => [p.newerId, p.olderId]),
+        ),
+      ),
+    );
+  for (const { newerId, olderId } of pairs) {
+    if (paid.some((p) => p.billId === olderId)) continue;
+    const moving = paid.find(
+      (p) => p.billId === newerId && p.origin === "file" && !p.voidedAt,
+    );
+    if (moving?.proof) quotes.set(newerId, moving.proof);
+  }
+  return quotes;
 }
 
 /** A doubt is about a payment: once that is undone, its card has nothing to ask. */
