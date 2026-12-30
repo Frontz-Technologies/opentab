@@ -358,7 +358,7 @@ describe("stored rows against the books", () => {
       orgId,
       countryCode: "GR",
       kind: "mydata",
-      invoiceId: invoice.id,
+      documentId: invoice.id,
       externalId: "400001234567890",
     });
 
