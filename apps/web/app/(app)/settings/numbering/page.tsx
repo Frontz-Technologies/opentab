@@ -5,6 +5,8 @@ import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { invoiceSequences } from "@/lib/entities";
+import { readSeries } from "@/lib/books";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { PageHeader } from "@/components/layout/page-header";
 import { NumberingForm } from "./numbering-form";
 
@@ -19,15 +21,19 @@ export default async function NumberingSettingsPage() {
   const t = await getTranslations("settingsNumbering");
   const tNav = await getTranslations("settingsNav");
 
-  const [seq] = await db
-    .select()
-    .from(invoiceSequences)
-    .where(
-      and(
-        eq(invoiceSequences.orgId, session.org.id),
-        eq(invoiceSequences.type, "invoice"),
-      ),
-    );
+  const seq = DOCUMENT_READ_KINDS.includes("invoice")
+    ? await readSeries(db, session.org.id, "invoice")
+    : (
+        await db
+          .select()
+          .from(invoiceSequences)
+          .where(
+            and(
+              eq(invoiceSequences.orgId, session.org.id),
+              eq(invoiceSequences.type, "invoice"),
+            ),
+          )
+      )[0];
 
   // No sequence row yet for a fresh org. Defaults mirror schema so the preview
   // matches generated numbers.

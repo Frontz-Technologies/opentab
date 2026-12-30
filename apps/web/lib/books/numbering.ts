@@ -6,7 +6,7 @@ import type { normalizeDocumentNumber as Normalize } from "@/lib/documents";
 import { InvalidContentError } from "./errors";
 import type { Kind } from "./kinds";
 
-const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
+export const DEFAULT_PREFIX: Partial<Record<Kind, string>> = {
   invoice: "INV-",
   credit_note: "CN-",
   debit_note: "DN-",
