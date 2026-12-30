@@ -8,6 +8,7 @@ import {
   CREDIT_NOTE_STATUS as CN,
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
+import type { SaleStatus } from "../../helpers/sale-rows";
 
 const money = (n: number) => n.toFixed(2);
 
@@ -19,7 +20,7 @@ export async function seedGreekFreelancer(db: TestDb): Promise<void> {
   const inv = (
     client: string,
     issueDate: string,
-    status: number,
+    status: SaleStatus,
     net: number,
     vat: number,
   ) =>
