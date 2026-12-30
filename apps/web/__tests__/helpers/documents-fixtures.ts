@@ -147,6 +147,18 @@ export async function resolveWithShownAmounts(
       recordVat: expense.taxAmount,
     };
   }
+  if (!expected && row?.documentId) {
+    const [bill] = await db
+      .select({ total: documents.payableTotal, vat: documents.vatTotal })
+      .from(documents)
+      .where(eq(documents.id, row.documentId));
+    expected = {
+      expenseTotal: bill.total,
+      expenseVat: bill.vat,
+      recordTotal: bill.total,
+      recordVat: bill.vat,
+    };
+  }
   return resolveFlag(orgId, flagId, "use_source", afterLink, {
     userId: "use-source-user",
     expected: expected ?? undefined,

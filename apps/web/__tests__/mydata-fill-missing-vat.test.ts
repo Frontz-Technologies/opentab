@@ -133,10 +133,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
   async function expense(orgId: string) {
     const rows = await purchasesOf(db(), orgId);
     expect(rows).toHaveLength(1);
-    const items = await db()
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, rows[0].id));
+    const items = await purchaseLines(db(), rows[0].id);
     return { expense: rows[0], items };
   }
 

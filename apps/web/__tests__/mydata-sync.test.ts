@@ -168,7 +168,7 @@ describe("runMydataSync", () => {
     const exps = await expenseRows();
     expect(exps).toHaveLength(3);
     const big = exps.find((e) => e.total === "190.50")!;
-    expect(big.origin).toBe("mydata");
+    expect(big.origin).toBe("integration");
     const items = await purchaseLines(db(), big.id);
     expect(
       items.map((i) => [i.taxRate, i.netAmount, i.taxAmount]).sort(),
