@@ -74,7 +74,7 @@ Every server action that reads or writes org data needs a test in `apps/web/__te
 
 ## Coverage
 
-Coverage is off by default. CI runs `pnpm test -- --coverage`. Thresholds live in `apps/web/vitest.config.ts` and `packages/db/vitest.config.ts` and sit just under the measured baseline. Raise them when coverage rises. Never lower them to get a run through.
+Coverage is off by default and on pull requests. The merge queue and `main` run `pnpm test -- --coverage`. Thresholds live in `apps/web/vitest.config.ts` and `packages/db/vitest.config.ts` and sit just under the measured baseline. Raise them when coverage rises. Never lower them to get a run through.
 
 ## Running tests
 

@@ -22,9 +22,9 @@ export default defineConfig({
       "__tests__/setup/no-demo-organisations.ts",
       "__tests__/setup/no-outside-network.ts",
     ],
-    // Off by default; CI runs `pnpm test -- --coverage`. Thresholds sit just
-    // under the measured baseline so coverage can only go up. Raise them
-    // when it does.
+    // Off by default; the merge queue and main run `pnpm test -- --coverage`.
+    // Thresholds sit just under the measured baseline so coverage can only go
+    // up. Raise them when it does.
     coverage: {
       provider: "v8",
       include: ["lib/**", "app/**/actions.ts"],

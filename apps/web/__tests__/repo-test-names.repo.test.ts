@@ -41,9 +41,9 @@ const ALLOWED: Record<string, string> = {
   "packages/country-gr/test/mydata/fixtures.test.ts":
     "reads XML fixtures; a change there runs every test",
   "packages/db/src/__tests__/migrations.test.ts":
-    "reads files that run every test",
+    "reads the migrations and drizzle.config.ts; a change there runs every test",
   "packages/db/src/__tests__/test-utils-generated.test.ts":
-    "reads files that run every test",
+    "reads the migrations and test-utils.ts; a change there runs every test",
 };
 
 function listedFiles(): string[] {
