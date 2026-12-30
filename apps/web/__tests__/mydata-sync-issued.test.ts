@@ -8,11 +8,6 @@ import {
   vi,
 } from "vitest";
 
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { insertContact } from "./helpers/contact-tax";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -20,14 +15,14 @@ import {
   connectorSyncStates,
   contacts,
   countryIntegrationSubmissions,
-  creditNotes,
   documentFlags,
+  documentSeries,
+  documents,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
-  invoiceSequences,
-  invoices,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import {
   invoice,
   page,
@@ -110,7 +105,10 @@ const issued = (n: number, spec: InvoiceSpec = {}) =>
   invoice(mark(n), { counterpartVat: "987654321", ...spec });
 
 const invoiceRows = (org = orgId) =>
-  db().select().from(invoices).where(eq(invoices.orgId, org));
+  db()
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, org), eq(documents.kind, "invoice")));
 const rows = (org = orgId) =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, org));
 const flagRows = () =>
@@ -155,9 +153,9 @@ beforeEach(async () => {
 
 describe("issued sync is read only toward the tax authority", () => {
   it("only reads: both operations are the read operations, and nothing is submitted, numbered or sent", async () => {
-    await db().insert(invoiceSequences).values({
+    await db().insert(documentSeries).values({
       orgId,
-      type: "invoice",
+      kind: "invoice",
       prefix: "INV-",
       nextNumber: 5,
     });
@@ -169,12 +167,9 @@ describe("issued sync is read only toward the tax authority", () => {
       "RequestTransmittedDocs",
     ]);
     const all = await invoiceRows();
-    expect(all.map((i) => i.invoiceNumber).sort()).toEqual([
-      "A 0001",
-      "ΤΠΥ 77",
-    ]);
-    expect(all.every((i) => i.origin === "external")).toBe(true);
-    expect(all.every((i) => i.status === 2)).toBe(true);
+    expect(all.map((i) => i.number).sort()).toEqual(["A 0001", "ΤΠΥ 77"]);
+    expect(all.every((i) => i.issuer === "external")).toBe(true);
+    expect(all.every((i) => i.status === "issued")).toBe(true);
     expect(
       await db()
         .select()
@@ -183,45 +178,22 @@ describe("issued sync is read only toward the tax authority", () => {
     ).toHaveLength(0);
     const [seq] = await db()
       .select()
-      .from(invoiceSequences)
-      .where(eq(invoiceSequences.orgId, orgId));
+      .from(documentSeries)
+      .where(eq(documentSeries.orgId, orgId));
     expect(seq.nextNumber).toBe(5);
   });
 });
 
 describe("an invoice that exists already is linked, never made twice", () => {
-  async function seedOwn(values: Partial<typeof invoices.$inferInsert>) {
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Own client" })
-      .returning();
-    const [row] = await db()
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Own client",
-        issueDate: `${year}-03-10`,
-        ...values,
-      })
-      .returning();
-    return row;
-  }
-
   it("an invoice issued here and sent to the tax authority comes back linked by its MARK", async () => {
-    const mine = await seedOwn({
-      status: 2,
-      invoiceNumber: "INV-0001",
-      total: "124.00",
-      balance: "124.00",
-    });
+    const mine = await seedSaleDocument(db(), orgId, { number: "INV-0001" });
     await db()
       .insert(countryIntegrationSubmissions)
       .values({
         orgId,
         countryCode: "GR",
         kind: "mydata",
-        invoiceId: mine.id,
+        documentId: mine,
         externalId: mark(10),
         status: 2,
       });
@@ -230,7 +202,7 @@ describe("an invoice that exists already is linked, never made twice", () => {
 
     expect(await invoiceRows()).toHaveLength(1);
     expect((await rows())[0]).toMatchObject({
-      matchedInvoiceId: mine.id,
+      documentId: mine,
       linkMethod: "mark",
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
     });
@@ -238,26 +210,24 @@ describe("an invoice that exists already is linked, never made twice", () => {
   });
 
   it("an invoice imported by CSV (same number, VAT number, total) is linked", async () => {
-    const csv = await seedOwn({
-      status: 2,
-      invoiceNumber: "A-0011",
-      contactVatNumber: "EL987654321",
-      total: "124.00",
-      taxAmount: "24.00",
+    const csv = await seedSaleDocument(db(), orgId, {
+      number: "A-0011",
+      counterpartyTaxId: "EL987654321",
       importIdempotencyKey: "csv-key-11",
     });
     nextIssued(issued(11));
     await sync();
     expect(await invoiceRows()).toHaveLength(1);
-    expect((await rows())[0].matchedInvoiceId).toBe(csv.id);
+    expect((await rows())[0].documentId).toBe(csv);
   });
 
   it("the same number with another total is flagged and nothing is created", async () => {
-    await seedOwn({
-      status: 2,
-      invoiceNumber: "A 0012",
-      contactVatNumber: "987654321",
-      total: "999.00",
+    await seedSaleDocument(db(), orgId, {
+      number: "A 0012",
+      counterpartyTaxId: "987654321",
+      taxExclusiveTotal: "975.00",
+      taxInclusiveTotal: "999.00",
+      payableTotal: "999.00",
     });
     nextIssued(issued(12));
     await sync();
@@ -331,23 +301,25 @@ describe("amounts equal the document's to the cent", () => {
     expect(owed.count).toBe(2);
 
     const byNumber = Object.fromEntries(
-      (await invoiceRows()).map((i) => [i.invoiceNumber, i]),
+      (await invoiceRows()).map((i) => [i.number, i]),
     );
     expect(byNumber["A 0020"]).toMatchObject({
-      total: "180.50",
-      balance: "180.50",
-      status: 2,
+      taxInclusiveTotal: "180.50",
+      payableTotal: "180.50",
+      paidTotal: "0.00",
+      status: "issued",
     });
     expect(byNumber["A 0021"]).toMatchObject({
-      total: "248.00",
-      amountPaid: "40.00",
-      balance: "208.00",
-      status: 2,
+      taxInclusiveTotal: "248.00",
+      withholdingTotal: "40.00",
+      payableTotal: "208.00",
+      status: "issued",
     });
     expect(byNumber["A 0022"]).toMatchObject({
-      total: "12.40",
-      balance: "0.00",
-      status: 4,
+      taxInclusiveTotal: "12.40",
+      payableTotal: "12.40",
+      paidTotal: "12.40",
+      status: "issued",
     });
   });
 });
@@ -368,7 +340,7 @@ describe("cancelled at the tax authority", () => {
     await sync();
 
     const [inv] = await invoiceRows();
-    expect(inv.status).toBe(5);
+    expect(inv.status).toBe("void");
     const start = new Date(Date.UTC(year, 0, 1));
     const end = new Date(Date.UTC(year, 11, 31));
     expect((await getRevenue(orgId, start, end, db())).total).toBe(0);
@@ -377,30 +349,14 @@ describe("cancelled at the tax authority", () => {
   });
 
   it("an invoice issued here is only flagged cancelled_in_source, and left as it is", async () => {
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Own client" })
-      .returning();
-    const [mine] = await db()
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Own client",
-        status: 2,
-        invoiceNumber: "INV-0031",
-        issueDate: `${year}-03-10`,
-        total: "124.00",
-        balance: "124.00",
-      })
-      .returning();
+    const mine = await seedSaleDocument(db(), orgId, { number: "INV-0031" });
     await db()
       .insert(countryIntegrationSubmissions)
       .values({
         orgId,
         countryCode: "GR",
         kind: "mydata",
-        invoiceId: mine.id,
+        documentId: mine,
         externalId: mark(31),
         status: 2,
       });
@@ -411,12 +367,14 @@ describe("cancelled at the tax authority", () => {
     );
     await sync();
 
-    expect((await invoiceRows()).find((i) => i.id === mine.id)?.status).toBe(2);
+    expect((await invoiceRows()).find((i) => i.id === mine)?.status).toBe(
+      "issued",
+    );
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
       kind: "cancelled_in_source",
-      invoiceId: mine.id,
+      documentId: mine,
       status: "open",
     });
 
@@ -467,7 +425,7 @@ describe("cancelled at the tax authority", () => {
       page([issued(33)], { cancelledInvoices: [cancelEvent(33)] }),
     );
     await sync();
-    expect((await invoiceRows())[0].status).toBe(5);
+    expect((await invoiceRows())[0].status).toBe("void");
   });
 
   describe("cancelled and sent again under the same number and total, in one page", () => {
@@ -475,12 +433,12 @@ describe("cancelled at the tax authority", () => {
       issued(n, { aa: "SAME-1", ...extra });
     const expectNoLiveInvoice = async (resentMark: number) => {
       const all = await invoiceRows();
-      expect(all.filter((i) => i.status !== 5)).toHaveLength(0);
+      expect(all.filter((i) => i.status !== "void")).toHaveLength(0);
       expect(all).toHaveLength(1);
       const row = (await rows()).find(
         (r) => r.externalRef === mark(resentMark),
       );
-      expect(row?.matchedInvoiceId ?? null).toBeNull();
+      expect(row?.documentId ?? null).toBeNull();
       expect(
         (await flagRows()).filter((f) => f.kind === "number_conflict"),
       ).toHaveLength(1);
@@ -550,27 +508,14 @@ describe("other issued documents", () => {
   });
 
   it("a credit note OpenTab submitted itself is ignored as issued here", async () => {
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Own client" })
-      .returning();
-    const [note] = await db()
-      .insert(creditNotes)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Own client",
-        reason: "correction",
-        issueDate: `${year}-03-10`,
-      })
-      .returning();
+    const note = await seedSaleDocument(db(), orgId, { kind: "credit_note" });
     await db()
       .insert(countryIntegrationSubmissions)
       .values({
         orgId,
         countryCode: "GR",
         kind: "mydata",
-        creditNoteId: note.id,
+        documentId: note,
         externalId: mark(41),
         status: 2,
       });
@@ -639,17 +584,28 @@ describe("organisations stay apart", () => {
       { vatNumber: "987654321" },
     );
     const [theirs] = await db()
-      .insert(invoices)
+      .insert(documents)
       .values({
         orgId: other,
+        kind: "invoice",
+        direction: "sale",
+        typeCode: "380",
+        origin: "manual",
+        issuer: "opentab",
+        status: "issued",
+        number: "A 0050",
         contactId: theirContact.id,
-        contactName: "Theirs",
-        status: 2,
-        invoiceNumber: "A 0050",
-        contactVatNumber: "987654321",
+        counterpartyName: "Theirs",
+        counterpartyTaxId: "987654321",
         issueDate: `${year}-03-10`,
-        total: "124.00",
-        balance: "124.00",
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        amountsMode: "recorded",
+        lineNetTotal: "100.00",
+        taxExclusiveTotal: "100.00",
+        vatTotal: "24.00",
+        taxInclusiveTotal: "124.00",
+        payableTotal: "124.00",
       })
       .returning();
 
