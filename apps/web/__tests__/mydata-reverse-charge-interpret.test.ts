@@ -17,6 +17,7 @@ import {
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
+  documents,
 } from "@opentab/db/schema";
 import {
   seedExpense,
@@ -541,7 +542,7 @@ describe("an expense with no VAT stated yet takes the record's VAT", () => {
     const mine = await seedMine("124.00");
     await db().insert(documentFlags).values({
       orgId,
-      expenseId: mine.id,
+      documentId: mine.id,
       kind: "vat_zero_confirmed",
       status: "resolved",
     });
@@ -587,7 +588,10 @@ describe("a received document books the VAT it states", () => {
     await sync();
     expect((await sourceRows())[0].documentId).toBeNull();
     const [flag] = await flagRows();
-    expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
+    expect(flag).toMatchObject({
+      kind: "amount_mismatch",
+      documentId: mine.id,
+    });
     expect(flag.detailJson).toMatchObject({
       documentAmount: "124.00",
       canonicalAmount: "124.00",
@@ -663,7 +667,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     await sync();
     // The sync built its own expense; drop it so the record is unlinked.
     const [built] = await expenseRows();
-    await db().delete(expenses).where(eq(expenses.id, built.id));
+    await db().delete(documents).where(eq(documents.id, built.id));
     await db()
       .update(inboundDocuments)
       .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED })
@@ -684,7 +688,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
       .values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: mine.id,
+        documentId: mine.id,
         detailJson: { reason: "values_differ" },
         inboundDocumentId: row.id,
       })

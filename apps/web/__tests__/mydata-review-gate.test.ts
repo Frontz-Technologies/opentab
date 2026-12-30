@@ -212,7 +212,7 @@ describe("AC-6: a record that does not reconcile is flagged by its own kind", ()
       kind: "source_review",
       inboundDocumentId: rows[0]!.id,
       status: "open",
-      expenseId: null,
+      documentId: null,
     });
   });
 
@@ -244,7 +244,7 @@ describe("AC-6: the user's own expense is a candidate on the flag, never linked"
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0]!.kind).toBe("source_review");
-    expect(flags[0]!.expenseId).toBe(mine.id);
+    expect(flags[0]!.documentId).toBe(mine.id);
     expect((await sourceRows())[0]!.matchedExpenseId).toBeNull();
   });
 });

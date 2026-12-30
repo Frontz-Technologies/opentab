@@ -202,7 +202,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [flag] = await flagRows();
     expect(flag).toMatchObject({
       kind: "amount_mismatch",
-      expenseId: typed.id,
+      documentId: typed.id,
     });
     expect(flag.detailJson).toHaveProperty("differences", [
       { field: "amount", ours: "900.00", theirs: "1000.00" },

@@ -250,7 +250,7 @@ describe("prepareReceived through the documents engine", () => {
       .from(documentFlags)
       .where(eq(documentFlags.inboundDocumentId, second.id));
     expect(flags).toHaveLength(1);
-    expect(flags[0].expenseId).toBe(a.expenseId);
+    expect(flags[0].documentId).toBe(a.expenseId);
   });
 
   it("raises no flag for a record that is no longer unmatched", async () => {
@@ -311,7 +311,7 @@ describe("prepareReceived through the documents engine", () => {
       dbHolder.current,
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: a.expenseId },
+      { type: "expense", id: a.expenseId, document: true },
       {
         id: second.id,
         amount: second.amount ?? "0",

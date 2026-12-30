@@ -266,7 +266,7 @@ describe("AC-4: a later cancellation of a supplier credit note", () => {
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0].kind).toBe("cancelled_in_source");
-    expect(flags[0].expenseId).toBe((await expenseRows())[0].id);
+    expect(flags[0].documentId).toBe((await expenseRows())[0].id);
     expect((await expenseRows())[0].total).toBe("-1000.00");
   });
 

@@ -12,6 +12,7 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
+  documents,
 } from "@opentab/db/schema";
 import {
   resolveWithShownAmounts,
@@ -192,7 +193,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
         await db().insert(documentFlags).values({
           orgId,
           kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
-          expenseId: before.id,
+          documentId: before.id,
           status: DOCUMENT_FLAG_STATUS.RESOLVED,
         });
       } else {
@@ -317,7 +318,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     expect(e.taxAmount).toBe("0.00");
     expect((await taxOfficeRow(orgId)).documentId).toBeNull();
     const [flag] = await flagsOf(orgId);
-    expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: e.id });
+    expect(flag).toMatchObject({ kind: "amount_mismatch", documentId: e.id });
     expect(flag.detailJson).toMatchObject({
       documentVat: "24.00",
       canonicalVat: "0.00",
@@ -446,13 +447,13 @@ describe("filling in the VAT of an expense that a mail made", () => {
             .set({ status: 1, documentId: null })
             .where(eq(inboundDocuments.id, row.id));
           // Drop the draft the record built, so only the user's expense is left.
-          await db().delete(expenses).where(eq(expenses.id, row.documentId!));
+          await db().delete(documents).where(eq(documents.id, row.documentId!));
           const [flag] = await db()
             .insert(documentFlags)
             .values({
               orgId,
               kind,
-              expenseId: mine.id,
+              documentId: mine.id,
               inboundDocumentId: row.id,
               detailJson: { reason: "values_differ" },
             })

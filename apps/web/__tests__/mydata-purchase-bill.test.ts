@@ -204,7 +204,7 @@ describe("a received record becomes a bill", () => {
     expect(bill.payableTotal).toBe("124.00");
     expect(bill.internalNotes).toContain("deductions 5.00");
     expect(await flagsOf()).toMatchObject([
-      { kind: "amount_mismatch", documentId: bill.id, expenseId: null },
+      { kind: "amount_mismatch", documentId: bill.id, documentId: null },
     ]);
   });
 
@@ -261,7 +261,7 @@ describe("a received record becomes a bill", () => {
     await sync();
     expect((await only()).status).toBe("booked");
     expect(await flagsOf()).toMatchObject([
-      { kind: "cancelled_in_source", documentId: bill.id, expenseId: null },
+      { kind: "cancelled_in_source", documentId: bill.id, documentId: null },
     ]);
   });
 
@@ -280,7 +280,7 @@ describe("a received record becomes a bill", () => {
     await sync();
     expect((await only()).status).toBe("booked");
     expect(await flagsOf()).toMatchObject([
-      { kind: "cancelled_in_source", documentId: bill.id, expenseId: null },
+      { kind: "cancelled_in_source", documentId: bill.id, documentId: null },
     ]);
   });
 });

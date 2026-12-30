@@ -29,7 +29,10 @@ export async function purchasesOf(db: TestDb, orgId: string) {
     .orderBy(asc(documents.createdAt), asc(documents.id));
   return rows.map((d) => ({
     ...d,
-    total: signed(d.kind, d.taxInclusiveTotal),
+    total: signed(
+      d.kind,
+      new Money(d.payableTotal).plus(d.withholdingTotal).toFixed(2),
+    ),
     subtotal: signed(d.kind, d.taxExclusiveTotal),
     taxAmount: signed(d.kind, d.vatTotal),
   }));

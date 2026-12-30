@@ -410,7 +410,7 @@ describe("runMydataSync", () => {
       .where(eq(documentFlags.orgId, orgId));
     expect(flags).toHaveLength(1);
     expect(flags[0].kind).toBe("cancelled_in_source");
-    expect(flags[0].expenseId).not.toBeNull();
+    expect(flags[0].documentId).not.toBeNull();
 
     // The event is on an earlier page than its document: the document says it
     // was cancelled, so it is flagged as soon as it exists.
@@ -536,7 +536,7 @@ describe("runMydataSync", () => {
       expect(flags).toHaveLength(1);
       expect(flags[0]).toMatchObject({
         kind: "cancelled_in_source",
-        expenseId: null,
+        documentId: null,
       });
       expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
     });
@@ -567,7 +567,7 @@ describe("runMydataSync", () => {
       expect(flags).toHaveLength(1);
       expect(flags[0]).toMatchObject({
         kind: "cancelled_in_source",
-        expenseId: null,
+        documentId: null,
       });
       expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
     });

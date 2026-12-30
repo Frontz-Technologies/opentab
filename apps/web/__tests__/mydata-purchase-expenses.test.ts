@@ -218,7 +218,10 @@ describe("use the source total on a transmitted purchase", () => {
     next(bought(1));
     await sync();
     const [flag] = await flagRows();
-    expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
+    expect(flag).toMatchObject({
+      kind: "amount_mismatch",
+      documentId: mine.id,
+    });
     const { resolveFlag } = await import("@/lib/documents");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
@@ -317,7 +320,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
       .values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: mine.id,
+        documentId: mine.id,
         inboundDocumentId: doc.id,
         detailJson: { documentAmount: "124.00", canonicalAmount: "120.00" },
       })
@@ -378,7 +381,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
       kind: "source_review",
-      expenseId: mine.id,
+      documentId: mine.id,
     });
     expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
   });
@@ -436,7 +439,7 @@ describe("AC-4: VAT only where the law supports it", () => {
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
       kind: "source_review",
-      expenseId: null,
+      documentId: null,
     });
     expect(await failed()).toEqual([]);
     const [row] = await sourceRows();
