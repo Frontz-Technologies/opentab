@@ -98,9 +98,15 @@ interface CompanyFormProps {
   initialData: CompanyFormData;
   /** Set only for countries that have a tax estimate; hides the section if null. */
   efkaOptions: { value: string; label: string }[] | null;
+  /** True once the company has documents or expenses: the currency is then fixed. */
+  currencyLocked: boolean;
 }
 
-export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
+export function CompanyForm({
+  initialData,
+  efkaOptions,
+  currencyLocked,
+}: CompanyFormProps) {
   const t = useTranslations("settings");
   const tCommon = useTranslations("common");
   const [isPending, startTransition] = useTransition();
@@ -178,7 +184,19 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                 onChange={(v) => setDefaultCurrency(v)}
                 name="defaultCurrency"
                 defaultCurrency={defaultCurrency as SupportedCurrencyCode}
+                disabled={currencyLocked}
+                ariaDescribedBy={
+                  currencyLocked ? "currency-locked-reason" : undefined
+                }
               />
+              {currencyLocked && (
+                <p
+                  id="currency-locked-reason"
+                  className="text-xs text-on-surface-variant"
+                >
+                  {tCommon("capabilityErrors.currencyLocked")}
+                </p>
+              )}
             </Field>
             <Field label={t("fiscalYearStart")}>
               <Select

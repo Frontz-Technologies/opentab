@@ -6,6 +6,8 @@ import { getCountryProvider } from "@/lib/country";
 import { eq } from "drizzle-orm";
 import { userPreferences } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { orgHasRecords } from "@/lib/books";
+import { inOrg } from "@/lib/tenancy";
 import { CompanyForm } from "./company-form";
 import { efkaOptions, taxProfileFormData } from "./tax-profile";
 
@@ -19,6 +21,13 @@ export default async function OrganisationSettingsPage() {
     .select({ numberFormat: userPreferences.numberFormat })
     .from(userPreferences)
     .where(eq(userPreferences.userId, session.user.id));
+  const currencyLocked =
+    canManage &&
+    (await inOrg(
+      { orgId: session.org.id, userId: session.user.id },
+      (scoped) => orgHasRecords(scoped, session.org.id),
+      { readOnly: true },
+    ));
   return (
     <>
       <PageHeader
@@ -37,6 +46,7 @@ export default async function OrganisationSettingsPage() {
           </p>
         ) : (
           <CompanyForm
+            currencyLocked={currencyLocked}
             efkaOptions={efkaOptions(
               getCountryProvider(session.org.countryCode),
               (level, amount) => t("efkaCategoryOption", { level, amount }),

@@ -139,8 +139,21 @@ describe("default currency lock", () => {
     const input = {
       expenseDate: "2026-03-10",
       currencyCode: "EUR",
+      usesInclusiveTax: false,
+      supplierInvoiceNumber: "",
+      contactName: "",
+      contactVatNumber: "",
+      description: "",
+      notes: "",
       items: [
-        { name: "Item", quantity: "1", unitPrice: "10.00", taxRate: "0" },
+        {
+          name: "Item",
+          description: "",
+          quantity: "1",
+          unitPrice: "10.00",
+          taxRate: "0",
+          sortOrder: 0,
+        },
       ],
     };
     const prepared = await prepareDraftExpense(db, ORG, input);
