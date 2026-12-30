@@ -142,6 +142,21 @@ describe("the fixed values of the credited invoice", () => {
     );
     expect(screen.getByText("0,92")).toBeTruthy();
   });
+
+  it("keeps up to eight decimals of the exchange rate", () => {
+    renderCard({
+      invoice: invoice({ foreign: true, exchangeRate: "0.91874500" }),
+    });
+    expect(screen.getByText("0.918745")).toBeTruthy();
+  });
+
+  it("shows eight decimals of the exchange rate in eu separators", () => {
+    renderCard(
+      { invoice: invoice({ foreign: true, exchangeRate: "0.91874500" }) },
+      "eu",
+    );
+    expect(screen.getByText("0,918745")).toBeTruthy();
+  });
 });
 
 describe("the fields call back", () => {

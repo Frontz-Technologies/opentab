@@ -6,7 +6,7 @@ import { DateField } from "@/components/forms/date-field";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { Input } from "@/components/ui/input";
 import { MoneyDisplay } from "@/components/ui/money-display";
-import { formatDecimal } from "@/lib/currency";
+import { formatRate } from "@/lib/currency";
 import {
   Select,
   SelectContent,
@@ -101,7 +101,7 @@ export function SaleCreditDetails({
               {t("invoiceRate")}
             </p>
             <p className="text-sm text-on-surface">
-              {formatDecimal(Number(invoice.exchangeRate), numberFormat)}
+              {formatRate(invoice.exchangeRate, numberFormat)}
             </p>
           </div>
         )}
