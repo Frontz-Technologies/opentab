@@ -27,7 +27,8 @@ export type AutoProof =
  * The one writer of an automatic payment: the whole open balance on the
  * document's date at the document's rate. Nothing is written for a credit, a
  * document that ever had a payment (also a void one, typed or automatic), or
- * nothing open. Runs in the caller's transaction.
+ * nothing open, and nothing for a date after today (UTC): money is never
+ * recorded as moved in the future. Runs in the caller's transaction.
  */
 export async function recordAutomaticPayment(
   db: Db,
@@ -36,6 +37,7 @@ export async function recordAutomaticPayment(
   const { orgId, documentId, paid } = input;
   const doc = await lockDocument(db, orgId, documentId);
   if (!isPayableKind(doc.kind) || !isRecordStatus(doc.status)) return null;
+  if (doc.issueDate > new Date().toISOString().slice(0, 10)) return null;
   // A void one counts: what a person undid is never paid again by itself.
   const [before] = await db
     .select({ id: paymentAllocations.id })

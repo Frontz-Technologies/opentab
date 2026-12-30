@@ -9,6 +9,16 @@ interface LineSpec {
   cat?: string;
 }
 
+/**
+ * 10 March of this year, or today before it: nothing pays a record by itself
+ * for a date in the future.
+ */
+export const FIXTURE_DAY = (() => {
+  const today = new Date().toISOString().slice(0, 10);
+  const march = `${today.slice(0, 4)}-03-10`;
+  return today < march ? today : march;
+})();
+
 export interface InvoiceSpec {
   type?: string;
   date?: string;
@@ -88,7 +98,7 @@ export function invoice(mark: string, spec: InvoiceSpec = {}): ParsedInvoice {
     invoiceHeader: {
       series: spec.series ?? "A",
       aa: spec.aa ?? mark.slice(-4),
-      issueDate: spec.date ?? `${new Date().getUTCFullYear()}-03-10`,
+      issueDate: spec.date ?? FIXTURE_DAY,
       invoiceType: spec.type ?? "1.1",
       currency: spec.currency ?? "EUR",
       correlatedInvoices: spec.correlated ?? [],

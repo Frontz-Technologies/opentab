@@ -19,6 +19,7 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
+  FIXTURE_DAY,
   invoice,
   page,
   type InvoiceSpec,
@@ -118,7 +119,7 @@ let n = 0;
 
 const db = () => dbHolder.current;
 const year = new Date().getUTCFullYear();
-const DAY = `${year}-03-10`;
+const DAY = FIXTURE_DAY;
 const mark = (i: number) => `4000000000${String(i).padStart(5, "0")}`;
 const bought = (i: number, spec: InvoiceSpec = {}) =>
   invoice(mark(i), { aa: "12", series: "A", ...spec });
@@ -184,6 +185,8 @@ const paymentsOf = () =>
 const live = async () => (await paymentsOf()).filter((p) => !p.voidedAt);
 const doubts = async () =>
   (await listExceptions(orgId)).filter((r) => r.flagKind === "payment_doubted");
+const inDays = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 const undo = async () =>
   voidPayment(db(), { orgId, paymentId: (await live())[0].id });
 
@@ -409,7 +412,7 @@ describe("a mailed file with proof of payment", () => {
   });
 
   it("a closed month costs no retries, and reopening books the file by itself", async () => {
-    await closePeriod(db(), orgId, `${year}-03-01`, `${year}-03-31`);
+    await closePeriod(db(), orgId, `${year}-01-01`, `${year}-03-31`);
     // The job ends without asking the queue to try again.
     await mail();
     const later = new Date(Date.now() + 60_000);
@@ -432,7 +435,7 @@ describe("a mailed file with proof of payment", () => {
     );
 
   it("B32: a mail bill of a closed period says so on its card", async () => {
-    await closePeriod(db(), orgId, `${year}-03-01`, `${year}-03-31`);
+    await closePeriod(db(), orgId, `${year}-01-01`, `${year}-03-31`);
     await mail();
     expect(await reasons()).toEqual(["build_period_closed"]);
   });
@@ -709,6 +712,18 @@ describe("a later copy that speaks against the proof", () => {
       paymentDemand: "",
     });
     expect(await doubts()).toHaveLength(1);
+  });
+
+  it.each([
+    ["a file", () => mail({ date: inDays(1) })],
+    ["a card record", () => sync(bought(1, { ...card, date: inDays(1) }))],
+  ])("%s dated after today pays nothing", async (_, arrive) => {
+    await arrive();
+    expect(await only()).toMatchObject({
+      issueDate: inDays(1),
+      paidTotal: "0.00",
+    });
+    expect(await paymentsOf()).toEqual([]);
   });
 
   it("a payment the record made is not doubted by a file that asks to pay", async () => {
