@@ -65,7 +65,7 @@ export function addNumber(numbers: NumberIndex, saved: SavedSale): void {
 }
 
 /** Looks a file number up in the index: the exact spelling first, then the lower case. */
-export function findNumber(
+function findNumber(
   numbers: NumberIndex,
   number: string,
 ): SavedSale | undefined {
