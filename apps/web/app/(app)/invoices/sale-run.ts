@@ -9,6 +9,7 @@ import type { SaleResult } from "./sale-actions";
 /** Runs one sale action: the refusal is shown in words, a lost answer reloads the page. */
 export function useSaleRun() {
   const t = useTranslations("saleErrors");
+  const tForm = useTranslations("saleForm");
   const router = useRouter();
   const [pending, start] = useTransition();
   const run = (act: () => Promise<SaleResult>, done?: () => void) =>
@@ -22,7 +23,14 @@ export function useSaleRun() {
         return;
       }
       if (result.ok) done?.();
-      else toast.error(t(result.key, { amount: result.amount ?? "" }));
+      else {
+        const message = t(result.key, { amount: result.amount ?? "" });
+        toast.error(
+          result.line !== undefined
+            ? tForm("onLine", { line: result.line, message })
+            : message,
+        );
+      }
     });
   return { run, pending };
 }

@@ -115,6 +115,7 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
       onChange,
       footerTotals,
       renderRowExtra,
+      lineErrors,
     }: {
       items: Array<{
         id: string;
@@ -125,9 +126,13 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
       onChange: (items: unknown[]) => void;
       footerTotals?: { subtotal: number; tax: number; total: number };
       renderRowExtra?: (item: never, index: number) => ReactNode;
+      lineErrors?: { rows: Array<string[] | undefined> } | null;
     }) => (
       <>
         <button onClick={() => onChange(h.lines)}>add lines</button>
+        <p data-testid="line-errors">
+          {JSON.stringify(lineErrors?.rows ?? null)}
+        </p>
         <output data-testid="totals">
           {footerTotals
             ? `${footerTotals.subtotal.toFixed(2)}|${footerTotals.tax.toFixed(2)}|${footerTotals.total.toFixed(2)}`
@@ -723,9 +728,42 @@ describe("publishing a line at 0% VAT needs its reason", () => {
     fireEvent.click(publishBtn());
     expect(h.publish).not.toHaveBeenCalled();
     expect(screen.getByText(required1)).toBeTruthy();
+    const rows = JSON.parse(
+      screen.getByTestId("line-errors").textContent ?? "null",
+    ) as unknown[];
+    expect(rows[1]).toContain("quantity");
     fireEvent.click(draftBtn());
     expect(h.draft).not.toHaveBeenCalled();
     expect(screen.queryByText(required1)).toBeNull();
+  });
+
+  it("a moved line keeps its reason", async () => {
+    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    const a = item("1", "10.00", "0", "a");
+    const b = item("1", "10.00", "0", "b");
+    addLines(a, b);
+    const selects = screen.getAllByLabelText("exemption");
+    fireEvent.change(selects[0], { target: { value: "exportGoods" } });
+    fireEvent.change(selects[1], { target: { value: "own" } });
+    fireEvent.change(screen.getByLabelText(`${en.vatExemption.text} 2`), {
+      target: { value: "Άρθρο 22" },
+    });
+    h.lines = [b, a];
+    fireEvent.click(screen.getByRole("button", { name: "add lines" }));
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    const lines = (
+      h.publish.mock.calls[0][0] as {
+        lines: Array<Record<string, unknown>>;
+      }
+    ).lines;
+    expect(lines[0].exemptionReasonText).toBe("Άρθρο 22");
+    expect(lines[0].exemptionReasonCode).toBeNull();
+    expect(lines[1].exemptionReasonCode).toBe("VATEX-EU-G");
   });
 
   it("publishes a reverse charge line without any choice, its select disabled", async () => {
