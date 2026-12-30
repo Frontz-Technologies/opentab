@@ -7,7 +7,7 @@ export type { RenderedPdf } from "./render-invoice-pdf";
 export { renderCreditNotePdf } from "./render-credit-note-pdf";
 export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";
-export { saleErrorKey } from "./sale-error-key";
+export { purchaseErrorKey, saleErrorKey } from "./sale-error-key";
 export { saleFormRefusal, toSaleInput, toQuoteInput } from "./sale-form-input";
 export {
   billFormAmounts,

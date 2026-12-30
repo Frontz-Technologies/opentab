@@ -198,6 +198,25 @@ describe("the category of an expense", () => {
   });
 });
 
+describe("an expense with tax withheld", () => {
+  it("shows what is left to pay under its lines", () => {
+    const bill = storedBill();
+    bill.lines[0].taxes.push({
+      taxType: "withholding",
+      categoryCode: null,
+      rate: "20.0000",
+      exemptionReasonCode: null,
+      exemptionReasonText: null,
+      baseAmount: "100.00",
+      amount: "20.00",
+    } as never);
+    show(editOf(bill));
+    const text = screen.getByTestId("other-taxes").textContent;
+    expect(text).toContain("20.00");
+    expect(text).toContain("104.00");
+  });
+});
+
 describe("leaving the form", () => {
   it("asks before typed work is lost on Cancel", async () => {
     show(editOf(storedBill()));

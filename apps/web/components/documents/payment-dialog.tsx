@@ -66,7 +66,9 @@ export function PaymentDialog(p: Props) {
   }, [foreign, p.currencyCode, date, te]);
 
   async function save() {
-    const bad = checkAmount(amount, p.openBalance);
+    // Greek and Spanish keyboards type a decimal comma.
+    const paid = amount.trim().replace(",", ".");
+    const bad = checkAmount(paid, p.openBalance);
     if (bad) {
       setProblem(
         bad === "exceedsOpen"
@@ -86,7 +88,7 @@ export function PaymentDialog(p: Props) {
         id: p.id,
         attemptKey: attempt,
         paidOn: date,
-        amount,
+        amount: paid,
         ...(foreign && { exchangeRate: rate }),
       });
       if (r.ok) {

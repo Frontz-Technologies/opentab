@@ -22,7 +22,7 @@ export function VoidPaymentButton(p: {
       className="h-auto whitespace-normal"
       disabled={pending}
       onClick={() =>
-        confirm(t("voidPaymentConfirm")) &&
+        confirm(t(p.kind ? "voidBillPaymentConfirm" : "voidPaymentConfirm")) &&
         run(() =>
           p.kind === "bill"
             ? voidBillPayment({ id: p.paymentId, documentId: p.documentId })

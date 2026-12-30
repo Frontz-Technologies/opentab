@@ -10,7 +10,7 @@ import {
   type BillFormValues,
 } from "@/lib/entities";
 import {
-  saleErrorKey,
+  purchaseErrorKey,
   saleFormRefusal,
   statedTotalFits,
   toBillChanges,
@@ -131,7 +131,7 @@ export async function createBillAction(
   }
   const input = toBillInput(form.values, session.org.defaultCurrency);
   const made = await execute("create_bill", input, await contextForWeb());
-  if (!made.ok) return { ok: false, ...saleErrorKey(made.error) };
+  if (!made.ok) return { ok: false, ...purchaseErrorKey(made.error) };
   const { id } = made.data;
   const replayed = "replayed" in made.data && made.data.replayed === true;
   refresh(id);
@@ -169,7 +169,7 @@ export async function createSupplierCreditAction(
     { ...input, ...(bill.data && { credits: [{ documentId: bill.data }] }) },
     await contextForWeb(),
   );
-  if (!made.ok) return { ok: false, ...saleErrorKey(made.error) };
+  if (!made.ok) return { ok: false, ...purchaseErrorKey(made.error) };
   const { id } = made.data;
   refresh(id);
   if (bill.data) refresh(bill.data);
@@ -202,7 +202,7 @@ export async function updateBillAction(
     { ...changes, id, version },
     await contextForWeb(),
   );
-  if (!saved.ok) return { ok: false, ...saleErrorKey(saved.error) };
+  if (!saved.ok) return { ok: false, ...purchaseErrorKey(saved.error) };
   refresh(id);
   return { ok: true, id };
 }
@@ -231,7 +231,7 @@ async function act(
     input,
     attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
   );
-  if (!result.ok) return { ok: false, ...saleErrorKey(result.error) };
+  if (!result.ok) return { ok: false, ...purchaseErrorKey(result.error) };
   refresh(documentId);
   revalidatePath("/dashboard");
   revalidatePath("/reports");

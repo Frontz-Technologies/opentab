@@ -1,7 +1,10 @@
 "use client";
 
 import { useRef } from "react";
-import { recordedTotal } from "@/lib/invoicing/bill-form-input";
+import {
+  otherTaxFigures,
+  recordedTotal,
+} from "@/lib/invoicing/bill-form-input";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
@@ -155,15 +158,19 @@ function Actions({ form, backTo }: { form: BillFormState; backTo: string }) {
 /** Lines typed and computed, or the document's own amounts to correct. */
 function Lines({ form, props }: { form: BillFormState; props: BillFormProps }) {
   const { fields, patch, problems, shown } = form;
+  const values = toValues(
+    fields,
+    props.stored,
+    { attemptId: "" },
+    props.baseCurrency,
+  );
   if (props.stored.recorded) {
     return (
       <RecordedLinesCard
         fields={fields}
         patch={patch}
         errors={shown ? problems.recorded : new Set()}
-        total={recordedTotal(
-          toValues(fields, props.stored, { attemptId: "" }, props.baseCurrency),
-        )}
+        total={recordedTotal(values)}
       />
     );
   }
@@ -177,6 +184,7 @@ function Lines({ form, props }: { form: BillFormState; props: BillFormProps }) {
       lineErrors={shown ? problems.lines : null}
       itemRequired={shown && problems.noLines}
       onInclusive={form.changeInclusive}
+      otherTaxes={otherTaxFigures(values)}
     />
   );
 }

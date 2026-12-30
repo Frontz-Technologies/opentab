@@ -1,10 +1,11 @@
+import { Money } from "@/lib/books";
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import { billFormAmounts } from "@/lib/invoicing/bill-form-input";
 import type { BillDetail } from "../[id]/bill-load";
 import { emptyFields, type BillFields, type BillStored } from "./form-values";
 
 /** Reading a stored expense into the form. Server side: the amounts come from lib/invoicing. */
-const plainRate = (rate: string) => rate.replace(/(\.\d*?)0+$|\.$/, "$1");
+const plainRate = (rate: string) => new Money(rate).toFixed();
 
 /** The fields of a stored bill or supplier credit, as `get` answers it. */
 export function fieldsOfBill(

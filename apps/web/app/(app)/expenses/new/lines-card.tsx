@@ -7,7 +7,9 @@ import { LineItemsBuilder } from "@/components/invoicing/line-items-builder";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { LineFormErrors, saleFormFigures } from "@/lib/entities";
 import { receiptNoticeOf } from "@/lib/expenses/receipt-notice";
+import type { otherTaxFigures } from "@/lib/invoicing/bill-form-input";
 import type { BillFields } from "./form-values";
+import { OtherTaxes } from "./other-taxes";
 import type { BillReceipt } from "./use-bill-receipt";
 
 interface Props {
@@ -19,6 +21,8 @@ interface Props {
   lineErrors: LineFormErrors | null;
   itemRequired: boolean;
   onInclusive: (inclusive: boolean) => void;
+  /** Null when the bill has no tax beside VAT. */
+  otherTaxes: ReturnType<typeof otherTaxFigures>;
 }
 
 /** Where the form differs from the amounts printed on the read document. */
@@ -114,6 +118,12 @@ export function LinesCard(props: Props) {
           noVatLabel: t("rateNone"),
         }}
       />
+      {props.otherTaxes && (
+        <OtherTaxes
+          figures={props.otherTaxes}
+          currencyCode={fields.currencyCode}
+        />
+      )}
     </div>
   );
 }

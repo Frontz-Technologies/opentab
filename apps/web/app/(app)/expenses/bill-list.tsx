@@ -96,8 +96,7 @@ function Empty({
   canWrite: boolean;
 }) {
   const t = useTranslations("expenses");
-  const filtered =
-    params.chip !== "all" || !!params.q || !!params.from || !!params.to;
+  const filtered = params.chip !== "all" || !!params.q;
   if (params.needs || filtered) {
     return (
       <div className="text-center py-12 text-on-surface-variant">

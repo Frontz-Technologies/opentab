@@ -3,10 +3,8 @@ import {
   count,
   desc,
   eq,
-  gte,
   inArray,
   isNull,
-  lte,
   ne,
   or,
   sql,
@@ -54,8 +52,6 @@ export interface BillListInput {
   chip: BillChip;
   needs?: BillNeedFilter;
   q?: string;
-  from?: string;
-  to?: string;
   offset?: number;
   limit?: number;
 }
@@ -116,13 +112,11 @@ export async function listBills(
   orgId: string,
   input: BillListInput,
 ): Promise<{ rows: BillRow[]; total: number }> {
-  const { chip, needs, from, to } = input;
+  const { chip, needs } = input;
   const where = and(
     purchases(orgId),
     chipCondition(chip),
     needs ? needCondition(orgId, needs) : undefined,
-    from ? gte(documents.issueDate, from) : undefined,
-    to ? lte(documents.issueDate, to) : undefined,
     searchCondition(input.q ?? ""),
   );
   const contactJoin = and(

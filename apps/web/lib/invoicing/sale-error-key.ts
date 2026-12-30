@@ -129,3 +129,18 @@ export function saleErrorKey(e: SaleError): {
   const reason = e.issues?.find((i) => i.path === "reason")?.message;
   return { key: keyOf(e, reason), ...contextOf(e.issues) };
 }
+
+/** Texts of a sale that name its client or invoice, and the expense's own. */
+export const PURCHASE_KEYS: Readonly<Record<string, string>> = {
+  overCredit: "overCreditExpense",
+  creditOtherClient: "creditOtherSupplier",
+  voidPaymentFirst: "voidPaymentFirstExpense",
+};
+
+/** `saleErrorKey` for a refusal of an expense or a supplier credit. */
+export function purchaseErrorKey(
+  e: SaleError,
+): ReturnType<typeof saleErrorKey> {
+  const found = saleErrorKey(e);
+  return { ...found, key: PURCHASE_KEYS[found.key] ?? found.key };
+}

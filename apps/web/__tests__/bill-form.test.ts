@@ -221,6 +221,28 @@ describe("the printed total (second review)", () => {
     expect(statedTotalFits(tenUnits("124.08"))).toBe(false);
   });
 
+  it("allows the rounding of the unit price as shown, 1.00 at most", () => {
+    const lines = (quantity: string, unitPrice: string, printed: string) =>
+      form({
+        amountsMode: "recorded",
+        lines: [
+          {
+            ...line,
+            quantity,
+            unitPrice,
+            netAmount: "100.00",
+            vatAmount: "24.00",
+          },
+        ],
+        totalAsPrinted: printed,
+      });
+    // 3,500 kWh at four decimals: 0.175 on top of 0.02.
+    expect(statedTotalFits(lines("3500", "0.1234", "124.19"))).toBe(true);
+    expect(statedTotalFits(lines("3500", "0.1234", "124.20"))).toBe(false);
+    expect(statedTotalFits(lines("1000", "0.10", "125.00"))).toBe(true);
+    expect(statedTotalFits(lines("1000", "0.10", "125.01"))).toBe(false);
+  });
+
   it("checks a corrected net with the withheld tax and the VAT base as stored", () => {
     const amounts = billFormAmounts(
       [

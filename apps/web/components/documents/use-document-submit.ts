@@ -47,7 +47,7 @@ export function useDocumentSubmit<
         return;
       }
       // The card shows the new left to credit; what the user typed stays.
-      if (!r.ok && r.key === "overCredit") router.refresh();
+      if (!r.ok && r.key.startsWith("overCredit")) router.refresh();
       if (handled?.(r)) return;
       if (
         r.ok &&

@@ -1691,9 +1691,6 @@
     "uploading": "Uploading...",
     "uploadReceiptHint": "Upload a PDF or image to attach to this expense",
     "processingReceiptHint": "Processing your receipt...",
-    "clearAll": "Clear all",
-    "clearAllTitle": "Clear everything?",
-    "clearAllDescription": "All entered data and the uploaded receipt will be removed. You can't undo this.",
     "analyzingReceipt": "Analyzing receipt...",
     "receiptAttached": "Receipt attached",
     "autofillPrompt": "We found data in your receipt. Autofill fields?",
@@ -1788,25 +1785,9 @@
     "seedingCategories": "Setting up expense categories...",
     "noCategories": "No categories found",
     "edit": "Edit",
-    "lockedBanner": "The total and currency come from a received document and cannot be changed here. You can change the category, VAT split, supplier and dates.",
-    "lockedBannerLink": "To fix the amount, open the Inbox",
-    "lockedBannerDelete": "To change the amount, delete this expense and add it again.",
     "dateRequired": "Enter the expense date.",
-    "totalMustStay": "Total now {now}, must stay {saved}.",
-    "savedAmounts": "Saved amounts",
-    "savedAmountsHint": "This expense has no line items, so its amounts stay as saved. To change them, enter line items.",
     "enterLineItems": "Enter line items",
     "keepSavedAmounts": "Keep the saved amounts",
-    "saveError": {
-      "notFound": "This expense no longer exists.",
-      "referenceNotFound": "The supplier or category was not found. Choose it again.",
-      "amountLocked": "The total and currency come from a received document and cannot be changed.",
-      "rateUnavailable": "Could not get the exchange rate. Try again shortly, or change the currency or date.",
-      "changedElsewhere": "This expense was changed elsewhere. Your entries are kept. Save again to overwrite it.",
-      "invalidItems": "The line items are not valid.",
-      "itemsRequired": "This expense now has line items. Reload the page to edit them.",
-      "saveFailed": "Could not save. Your entries are kept. Try again."
-    },
     "addFile": "Add file",
     "fileAdded": "File added.",
     "removeFile": "Remove file",
@@ -1918,7 +1899,10 @@
     "lockedFix": "To fix the amount, open the Inbox",
     "lockedReplace": "To change the amount, delete this expense and add it again.",
     "removeLine": "Remove line",
-    "clearCategory": "Clear category"
+    "clearCategory": "Clear category",
+    "withheldTax": "Tax withheld",
+    "feesAndOtherTaxes": "Fees and other taxes",
+    "payableTotal": "Payable"
   },
   "reports": {
     "title": "Reports",
@@ -2576,7 +2560,10 @@
     "quoteRateOutdated": "The exchange rate of this quote no longer fits your company's currency. Make a new quote.",
     "zeroTotal": "The total is 0. Enter the amounts of the receipt.",
     "totalBelowCommitted": "The total cannot be below {amount}, which is already paid or credited.",
-    "currencyLocked": "The currency cannot change once something is paid or credited."
+    "currencyLocked": "The currency cannot change once something is paid or credited.",
+    "overCreditExpense": "Only {amount} more can be credited from this expense.",
+    "creditOtherSupplier": "The supplier credit and the expense must have the same supplier.",
+    "voidPaymentFirstExpense": "Cancel the payment first, then delete the expense."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",
@@ -2607,7 +2594,8 @@
     "answerLost": "No answer came back. The page was reloaded: check the payments, then try again.",
     "cancelPaymentFirst": "Cancel the payment first, then the invoice.",
     "cancelCreditFirst": "Cancel the credit note first, then the invoice. A credit note received from the tax authority is cancelled in the program that issued it.",
-    "cancelAgainStated": "A person stated that this copy exists. It can only be cancelled at the tax authority."
+    "cancelAgainStated": "A person stated that this copy exists. It can only be cancelled at the tax authority.",
+    "voidBillPaymentConfirm": "Cancel this payment? The expense will be open again."
   },
   "vatExemption": {
     "label": "Reason for 0% VAT",

@@ -3,7 +3,7 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 
-import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
+import { PURCHASE_KEYS, saleErrorKey } from "@/lib/invoicing/sale-error-key";
 
 const REASONS: [string, string][] = [
   ["changed_elsewhere", "changedElsewhere"],
@@ -187,6 +187,7 @@ describe("saleErrorKey", () => {
 describe("the texts of the sale errors", () => {
   const used = new Set([
     ...REASONS.map(([, key]) => key),
+    ...Object.values(PURCHASE_KEYS),
     "demo",
     "statedTotal",
     "zeroTotal",

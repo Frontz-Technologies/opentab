@@ -1,7 +1,7 @@
 import type { BillFormValues } from "@/lib/entities";
 import { textOrBlank } from "./sale-form-input";
 import { toDocumentLines, type SaleLine } from "./sale-lines";
-import { Money, totalsFromRows } from "@/lib/books";
+import { computeDocument, contentOf, Money, totalsFromRows } from "@/lib/books";
 
 /** The form's texts under the names the capabilities use; blank is null. */
 function headerOf(form: BillFormValues) {
@@ -87,6 +87,35 @@ function linesOf(form: BillFormValues) {
 }
 
 /**
+ * What a computed bill's taxes beside VAT do to its total: the tax withheld,
+ * the fees added and what is left to pay. Null when it has none, or while a
+ * line cannot be computed.
+ */
+export function otherTaxFigures(form: BillFormValues) {
+  const lines = linesOf(form);
+  if (!lines.some((l) => l.taxes.some((t) => t.taxType !== "vat"))) return null;
+  try {
+    const content = contentOf("computed", lines as never) as unknown as {
+      lines: { quantity: string; unitPrice: string; taxes: [] }[];
+      documentTaxes?: [];
+    };
+    const { totals } = computeDocument({
+      currency: form.currencyCode,
+      pricesIncludeTax: form.pricesIncludeTax,
+      lines: content.lines.map((l, i) => ({ ...l, position: i + 1 })),
+      documentTaxes: content.documentTaxes,
+    });
+    return {
+      withheld: totals.withholdingTotal,
+      fees: totals.otherTaxTotal,
+      payable: totals.payableTotal,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * What the lines of a recorded bill add up to; an amount still being typed, or
  * wrong, counts as nothing.
  */
@@ -107,15 +136,24 @@ export function recordedTotal(form: BillFormValues): string {
   return totalsFromRows(rows as never).payableTotal;
 }
 
-/** How far the printed total may be from the typed amounts: 0.02, and 0.005 for each unit of quantity. */
+/** Half of the last digit a unit price shows; a price shows two decimals at least. */
+const priceRounding = (unitPrice: string) =>
+  new Money(10)
+    .pow(-Math.max(2, unitPrice.split(".")[1]?.length ?? 0))
+    .times("0.5");
+
+/**
+ * Whether the printed total is near enough to the typed amounts: 0.02, and for
+ * each line its quantity times the rounding of its unit price, 1.00 in all.
+ */
 export function statedTotalFits(form: BillFormValues): boolean {
   if (form.amountsMode !== "recorded" || !form.totalAsPrinted) return true;
-  const quantity = form.lines.reduce(
-    (sum, l) => sum.plus(l.quantity),
-    new Money(0),
+  const allowed = form.lines.reduce(
+    (sum, l) => sum.plus(priceRounding(l.unitPrice).times(l.quantity)),
+    new Money("0.02"),
   );
   const off = new Money(recordedTotal(form)).minus(form.totalAsPrinted).abs();
-  return off.lte(quantity.times("0.005").plus("0.02"));
+  return off.lte(allowed.gt(1) ? 1 : allowed);
 }
 
 type StoredTax = {

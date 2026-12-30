@@ -1691,9 +1691,6 @@
     "uploading": "Subiendo...",
     "uploadReceiptHint": "Suba un PDF o imagen para adjuntar al gasto",
     "processingReceiptHint": "Procesando tu recibo...",
-    "clearAll": "Borrar todo",
-    "clearAllTitle": "¿Borrar todo?",
-    "clearAllDescription": "Se eliminarán todos los datos introducidos y el recibo subido. No se puede deshacer.",
     "analyzingReceipt": "Analizando recibo...",
     "receiptAttached": "Recibo adjunto",
     "autofillPrompt": "Encontramos datos en su recibo. ¿Autocompletar campos?",
@@ -1788,25 +1785,9 @@
     "seedingCategories": "Configurando categorías de gastos...",
     "noCategories": "No se encontraron categorías",
     "edit": "Editar",
-    "lockedBanner": "El total y la moneda vienen de un documento recibido y no se pueden cambiar aquí. Puede cambiar la categoría, el desglose del IVA, el proveedor y las fechas.",
-    "lockedBannerLink": "Para corregir el importe, abra la bandeja de entrada",
-    "lockedBannerDelete": "Para cambiar el importe, elimine este gasto y añádalo de nuevo.",
     "dateRequired": "Introduzca la fecha del gasto.",
-    "totalMustStay": "Total ahora {now}, debe seguir en {saved}.",
-    "savedAmounts": "Importes guardados",
-    "savedAmountsHint": "Este gasto no tiene líneas, así que sus importes se quedan como están guardados. Para cambiarlos, introduzca líneas.",
     "enterLineItems": "Introduzca líneas",
     "keepSavedAmounts": "Mantener los importes guardados",
-    "saveError": {
-      "notFound": "Este gasto ya no existe.",
-      "referenceNotFound": "No se encontró el proveedor o la categoría. Elíjalo de nuevo.",
-      "amountLocked": "El total y la moneda vienen de un documento recibido y no se pueden cambiar.",
-      "rateUnavailable": "No se pudo obtener el tipo de cambio. Inténtelo de nuevo en breve o cambie la moneda o la fecha.",
-      "changedElsewhere": "Este gasto se cambió en otro sitio. Sus datos se conservan. Guarde de nuevo para sobrescribirlo.",
-      "invalidItems": "Las líneas no son válidas.",
-      "itemsRequired": "Este gasto ahora tiene líneas. Recargue la página para editarlas.",
-      "saveFailed": "No se pudo guardar. Sus datos se conservan. Inténtelo de nuevo."
-    },
     "addFile": "Añadir archivo",
     "fileAdded": "Archivo añadido.",
     "removeFile": "Quitar archivo",
@@ -1918,7 +1899,10 @@
     "lockedFix": "Para corregir el importe, abre la bandeja de entrada",
     "lockedReplace": "Para cambiar el importe, elimina este gasto y añádelo de nuevo.",
     "removeLine": "Quitar línea",
-    "clearCategory": "Quitar categoría"
+    "clearCategory": "Quitar categoría",
+    "withheldTax": "Retención",
+    "feesAndOtherTaxes": "Tasas y otros impuestos",
+    "payableTotal": "A pagar"
   },
   "reports": {
     "title": "Informes",
@@ -2576,7 +2560,10 @@
     "quoteRateOutdated": "El tipo de cambio de esta cotización ya no es válido para la moneda de tu empresa. Crea una cotización nueva.",
     "zeroTotal": "El total es 0. Introduce los importes del recibo.",
     "totalBelowCommitted": "El total no puede ser inferior a {amount}, que ya está pagado o abonado.",
-    "currencyLocked": "La moneda no se puede cambiar cuando ya hay un pago o un abono."
+    "currencyLocked": "La moneda no se puede cambiar cuando ya hay un pago o un abono.",
+    "overCreditExpense": "Solo se pueden abonar {amount} más de este gasto.",
+    "creditOtherSupplier": "El abono del proveedor y el gasto deben tener el mismo proveedor.",
+    "voidPaymentFirstExpense": "Cancele primero el pago y luego elimine el gasto."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",
@@ -2607,7 +2594,8 @@
     "answerLost": "No llegó respuesta. Se recargó la página: compruebe los pagos y vuelva a intentarlo.",
     "cancelPaymentFirst": "Cancele primero el pago y luego la factura.",
     "cancelCreditFirst": "Cancele primero la nota de crédito y luego la factura. Una nota de crédito recibida de la autoridad fiscal se cancela en el programa que la emitió.",
-    "cancelAgainStated": "Una persona indicó que esta copia existe. Solo se puede cancelar en la administración tributaria."
+    "cancelAgainStated": "Una persona indicó que esta copia existe. Solo se puede cancelar en la administración tributaria.",
+    "voidBillPaymentConfirm": "¿Cancelar este pago? El gasto volverá a estar pendiente."
   },
   "vatExemption": {
     "label": "Motivo del IVA al 0%",

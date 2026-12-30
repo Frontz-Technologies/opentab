@@ -133,10 +133,7 @@ describe("the expense list", () => {
     expect(await idsOf({ q: "%" })).toEqual([]);
   });
 
-  it("limits by date and pages", async () => {
-    expect(await idsOf({ from: "2026-12-13", to: "2026-12-13" })).toEqual([
-      ids.part,
-    ]);
+  it("pages", async () => {
     const second = await page({ limit: 1, offset: 1 });
     expect([second.rows[0].id, second.total]).toEqual([ids.part, 4]);
   });

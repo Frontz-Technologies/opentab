@@ -38,8 +38,8 @@ async function writer() {
 
 /**
  * Stores the receipt of a new expense and reads it. The expense takes the file
- * in the transaction that makes it; one never saved leaves a file that the
- * cleanup of unused files removes.
+ * in the transaction that makes it; one never saved leaves a stored file, as
+ * nothing removes unused files yet.
  */
 export async function uploadReceipt(
   form: FormData,

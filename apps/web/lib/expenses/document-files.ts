@@ -250,7 +250,7 @@ export async function attachReceiptFile(
 /**
  * Adds a file to an expense: the type is read from the bytes, the size is
  * capped, and one receipt stays one record. A `file` row that ends up on no
- * document is left to the cleanup of unused files.
+ * document stays: nothing removes unused files yet.
  */
 export async function addDocumentFile(
   scope: FileScope,
@@ -272,7 +272,7 @@ export async function addDocumentFile(
 export type RemoveDocumentFileResult =
   "removed" | "notFound" | "sourceFileLocked" | "periodClosed";
 
-/** Takes a file off an expense. The stored object stays for the cleanup of unused files. */
+/** Takes a file off an expense. The stored object stays: nothing removes unused files yet. */
 export async function removeDocumentFile(
   scope: FileScope,
   orgId: string,
