@@ -265,40 +265,41 @@ function isReference(written: string, previous: string | undefined): boolean {
   return written.length === 4 && (marked || isWay(previous));
 }
 
+type Around = {
+  token: Token;
+  previous: Token["kind"] | undefined;
+  next: Token | undefined;
+  today: Date;
+};
+
+const isFour = (token: Token | undefined) =>
+  token?.kind === "num" && /^\d{4}$/.test(token.written);
+
 /** Some words and marks stand only before, or after, certain others. */
-function fits(tokens: Token[], at: number, today: Date): boolean {
-  const token = tokens[at];
-  const previous = tokens[at - 1]?.kind;
-  const next = tokens[at + 1];
-  switch (token.kind) {
-    case "unknown":
-      return false;
-    case "date":
-      return !isAhead(token.text, today);
-    case "onDate":
-      return next?.kind === "date";
-    case "withMethod":
-      return isWay(next?.kind);
-    case "ending":
-      return (
-        next?.kind === "mask" ||
-        (next?.kind === "num" && /^\d{4}$/.test(next.written))
-      );
-    case "mask":
-      return isWay(previous) || previous === "ending" || previous === "mask";
-    case "percent":
-      return previous === "ignored";
-    case "colon":
-      // After "paid:" comes how much, when or how: never nothing or a heading.
-      return (
-        previous !== "paid" ||
-        ["num", "date", "onDate", "withMethod"].includes(next?.kind ?? "") ||
-        isWay(next?.kind)
-      );
-    default:
-      return true;
-  }
-}
+const PLACES: Partial<Record<Token["kind"], (at: Around) => boolean>> = {
+  unknown: () => false,
+  date: ({ token, today }) =>
+    token.kind === "date" && !isAhead(token.text, today),
+  onDate: ({ next }) => next?.kind === "date",
+  withMethod: ({ next }) => isWay(next?.kind),
+  ending: ({ next }) => next?.kind === "mask" || isFour(next),
+  mask: ({ previous }) =>
+    isWay(previous) || previous === "ending" || previous === "mask",
+  percent: ({ previous }) => previous === "ignored",
+  // After "paid:" comes how much, when or how: never nothing or a heading.
+  colon: ({ previous, next }) =>
+    previous !== "paid" ||
+    ["num", "date", "onDate", "withMethod"].includes(next?.kind ?? "") ||
+    isWay(next?.kind),
+};
+
+const fits = (tokens: Token[], at: number, today: Date) =>
+  PLACES[tokens[at].kind]?.({
+    token: tokens[at],
+    previous: tokens[at - 1]?.kind,
+    next: tokens[at + 1],
+    today,
+  }) ?? true;
 
 type Reading = {
   labels: Label[];
@@ -449,6 +450,38 @@ type Paper = {
   today: Date;
 };
 
+/** The quote names a payment: it says so, or carries a tender or a card slip. */
+function namesPayment(proof: Reading, tender: number[]): boolean {
+  const stated = has(proof, "paid");
+  const slip = isSlip(proof, tender);
+  if (!stated && !slip && tender.length === 0) return false;
+  if (!oneAmountEach(proof.ways, stated || slip)) return false;
+  const amounts = Object.values(proof.amounts).flat();
+  return amounts.length > 0 || !proof.bareDigits;
+}
+
+/** Every amount of the quote and of the demand agrees with `due` cents. */
+function amountsAgree(
+  proof: Reading,
+  asked: Reading,
+  tender: number[],
+  due: number | null,
+): boolean {
+  const open = [...proof.amounts.open, ...asked.amounts.open];
+  if (open.some((a) => a !== 0)) return false;
+  const { paid, change, total } = proof.amounts;
+  const settled =
+    tender.length > 0 || isSlip(proof, tender) || paid.includes(due ?? -1);
+  const toPay = [...proof.amounts.due, ...asked.amounts.due];
+  if (toPay.some((a) => a !== 0 && (a !== due || !settled))) return false;
+  if (due === null) return !paid.includes(0);
+
+  const sums = [...paid, ...total, ...asked.amounts.total];
+  if (sums.some((amount) => amount !== due)) return false;
+  if (tender.length === 0) return change.length === 0;
+  return sum(tender) - sum(change) === due;
+}
+
 /**
  * True when the quote shows a payment of `total` and the words that ask for
  * money (`demand`, "" when there are none) are settled by it. With no total
@@ -468,25 +501,7 @@ export function quoteShowsPayment(
   if (!signs.every((sign) => CURRENCIES[sign].includes(booked))) return false;
 
   const tender = tenderOf(proof);
-  if (tender === null) return false;
-  const stated = has(proof, "paid");
-  const slip = isSlip(proof, tender);
-  if (!stated && !slip && tender.length === 0) return false;
-  if (!oneAmountEach(proof.ways, stated || slip)) return false;
-  const amounts = Object.values(proof.amounts).flat();
-  if (amounts.length === 0 && proof.bareDigits) return false;
-
-  const open = [...proof.amounts.open, ...asked.amounts.open];
-  if (open.some((a) => a !== 0)) return false;
+  if (tender === null || !namesPayment(proof, tender)) return false;
   const due = total === null ? null : Math.round(Number(total) * 100);
-  const { paid, change, total: totals } = proof.amounts;
-  const settled = tender.length > 0 || slip || paid.includes(due ?? -1);
-  const toPay = [...proof.amounts.due, ...asked.amounts.due];
-  if (toPay.some((a) => a !== 0 && (a !== due || !settled))) return false;
-  if (due === null) return !paid.includes(0);
-
-  const sums = [...paid, ...totals, ...asked.amounts.total];
-  if (sums.some((amount) => amount !== due)) return false;
-  if (tender.length === 0) return change.length === 0;
-  return sum(tender) - sum(change) === due;
+  return amountsAgree(proof, asked, tender, due);
 }
