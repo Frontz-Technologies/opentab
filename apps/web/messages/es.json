@@ -2465,6 +2465,8 @@
     "openCredit": "Abrir la nota de crédito"
   },
   "saleErrors": {
+    "recordedAmounts": "Escribe el importe neto y el IVA de cada línea tal como figuran en el documento.",
+    "statedTotal": "El total del documento no coincide con estos importes.",
     "changedElsewhere": "Este documento se modificó en otro lugar. Vuelva a cargar la página e inténtelo de nuevo.",
     "exceedsOpen": "Solo quedan pendientes {amount}.",
     "overCredit": "Solo se pueden acreditar {amount} más de esta factura.",

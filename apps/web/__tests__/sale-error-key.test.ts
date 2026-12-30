@@ -50,6 +50,7 @@ const REASONS: [string, string][] = [
   ["several_payments", "severalPayments"],
   ["amount_locked", "amountLocked"],
   ["source_file_locked", "sourceFileLocked"],
+  ["recorded_amounts", "recordedAmounts"],
   ["file_in_use", "fileInUse"],
 ];
 
@@ -183,6 +184,7 @@ describe("the texts of the sale errors", () => {
   const used = new Set([
     ...REASONS.map(([, key]) => key),
     "demo",
+    "statedTotal",
     "noPermission",
     "voidPaymentFirst",
     "voidCreditFirst",

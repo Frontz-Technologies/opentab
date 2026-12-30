@@ -2465,6 +2465,8 @@
     "openCredit": "Open the credit note"
   },
   "saleErrors": {
+    "recordedAmounts": "Enter the net amount and VAT of every line as the document states them.",
+    "statedTotal": "The total on the document does not match these amounts.",
     "demo": "The demo account can't do this.",
     "exemptionReason": "A line without VAT needs its exemption reason before the document is issued.",
     "quantityNotPositive": "Every line needs a quantity above 0.",

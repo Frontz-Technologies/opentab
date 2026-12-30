@@ -50,6 +50,7 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["amount_locked", "amountLocked"],
   ["source_file_locked", "sourceFileLocked"],
   ["file_in_use", "fileInUse"],
+  ["recorded_amounts", "recordedAmounts"],
 ]);
 
 /** What must be undone first, by the call a refusal offers; the first match wins. */

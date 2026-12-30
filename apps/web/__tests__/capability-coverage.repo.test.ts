@@ -41,6 +41,7 @@ vi.mock("@/lib/db", () => ({
 
 /** Document kinds: #817 moves them and deletes this list. */
 const PENDING_DOCUMENT_KIND = [
+  "app/(app)/expenses/bill-actions.ts",
   "app/(app)/invoices/sale-actions.ts",
   "app/(app)/invoices/sale-form-actions.ts",
   "app/(app)/quotes/actions.ts",

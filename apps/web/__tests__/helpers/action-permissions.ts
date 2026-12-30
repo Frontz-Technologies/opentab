@@ -197,6 +197,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/expenses/bill-actions.ts#createBillAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#updateBillAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
   "app/(app)/expenses/categories/actions.ts#deleteCategory": {
     capability: "delete_expense_category",
   },
