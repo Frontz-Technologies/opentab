@@ -133,7 +133,7 @@ describe("ingest of a myDATA record read again", () => {
     expect(flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toEqual(
       [],
     );
-    expect(stored.matchedExpenseId).not.toBeNull();
+    expect(stored.documentId).not.toBeNull();
   });
 
   it("refreshes the identity columns and the purchase counterparty of a stored row", async () => {

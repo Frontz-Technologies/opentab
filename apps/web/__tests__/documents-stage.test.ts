@@ -3,16 +3,15 @@ import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   files as fileRows,
   documentAttachments,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 const { dbHolder, files } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -109,7 +108,7 @@ describe("stage and complete a mailbox file", () => {
     return out.inboundDocumentId;
   }
   const expenseCount = async (org: string) =>
-    (await db().select().from(expenses).where(eq(expenses.orgId, org))).length;
+    (await purchasesOf(db(), org)).length;
 
   it("keeps an unread row with the file and the mail date", async () => {
     const buffer = pdf("one");
@@ -146,19 +145,26 @@ describe("stage and complete a mailbox file", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("answers duplicate for bytes held by an expense or an invoice attachment", async () => {
-    const expense = await seedExpense(db(), orgA);
+  it("answers duplicate for bytes held by a bill or an invoice attachment", async () => {
+    const bill = await seedBill(db(), orgA);
     const onExpense = pdf("on expense");
-    await db()
-      .insert(expenseAttachments)
+    const [billFile] = await db()
+      .insert(fileRows)
       .values({
-        expenseId: expense.id,
-        filePath: "x/e.pdf",
-        fileName: "e.pdf",
+        orgId: orgA,
+        storageKey: "x/e.pdf",
+        sha256: sha(onExpense),
         mimeType: "application/pdf",
-        fileSize: 10,
-        fileHash: sha(onExpense),
-      });
+        size: 10,
+        originalName: "e.pdf",
+      })
+      .returning();
+    await db().insert(documentAttachments).values({
+      orgId: orgA,
+      documentId: bill.id,
+      fileId: billFile.id,
+      provenance: "original",
+    });
     const invoice = await seedSaleDocument(db(), orgA, { number: "ST-1" });
     const onInvoice = pdf("on invoice");
     const [held] = await db()
@@ -245,7 +251,7 @@ describe("stage and complete a mailbox file", () => {
 
   it("links a stored row to an expense the user already entered", async () => {
     const orgE = await seedOrg(db(), "stage-link");
-    const expense = await seedExpense(db(), orgE);
+    const expense = await seedBill(db(), orgE);
     const id = await stage(orgE, "regenerated");
     const outcome = await completeSourceRecord(orgE, id, read());
     expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });

@@ -1,13 +1,16 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   activities,
+  documentAttachments,
   documentLines,
   documentLineTaxes,
   documents,
+  files,
   users,
 } from "@opentab/db/schema";
 import type { createTestDb } from "@opentab/db/test-utils";
-import { createBill, createDocument, Money } from "@/lib/books";
+import { createBill, createDocument, Money, voidBill } from "@/lib/books";
+import { updateRecordsAfterAct } from "@/lib/documents";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -161,5 +164,34 @@ export async function editedByPerson(
     entityId: documentId,
     userId,
     type: ACTIVITY_TYPE.DOCUMENT_UPDATED,
+  });
+}
+
+/** The files a purchase holds. */
+export async function purchaseFiles(db: TestDb, documentId: string) {
+  return db
+    .select({
+      storageKey: files.storageKey,
+      sha256: files.sha256,
+      provenance: documentAttachments.provenance,
+    })
+    .from(documentAttachments)
+    .innerJoin(files, eq(files.id, documentAttachments.fileId))
+    .where(eq(documentAttachments.documentId, documentId));
+}
+
+/** A person voids the bill, as the bill's own action does. */
+export async function voidedByPerson(
+  db: TestDb,
+  orgId: string,
+  documentId: string,
+) {
+  await db.transaction(async (tx) => {
+    await voidBill(tx as never, { orgId, documentId, withPayment: false });
+    await updateRecordsAfterAct(tx as never, orgId, {
+      documentId,
+      action: "void",
+      purchase: true,
+    });
   });
 }

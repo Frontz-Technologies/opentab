@@ -2,14 +2,10 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  expenseAttachments,
-  expenses,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-} from "@opentab/db/schema";
+import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 
+import { purchaseFiles, purchasesOf } from "./helpers/purchase-view";
 const { dbHolder, files } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -102,15 +98,9 @@ describe("the same bill from the tax office and by mail", () => {
   }
 
   async function state(orgId: string) {
-    const rows = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+    const rows = await purchasesOf(db(), orgId);
     const attachments = rows.length
-      ? await db()
-          .select()
-          .from(expenseAttachments)
-          .where(eq(expenseAttachments.expenseId, rows[0].id))
+      ? await purchaseFiles(db(), rows[0].id)
       : [];
     return { rows, attachments };
   }
@@ -129,10 +119,7 @@ describe("the same bill from the tax office and by mail", () => {
       expenseId: rows[0].id,
     });
     expect(attachments).toHaveLength(1);
-    expect(attachments[0]).toMatchObject({
-      fileHash: sha,
-      inboundDocumentId: id,
-    });
+    expect(attachments[0].sha256).toBe(sha);
     const [mailRow] = await db()
       .select()
       .from(inboundDocuments)
@@ -151,7 +138,7 @@ describe("the same bill from the tax office and by mail", () => {
     expect(rows).toHaveLength(1);
     expect(tax).toMatchObject({ kind: "linked", expenseId: rows[0].id });
     expect(attachments).toHaveLength(1);
-    expect(attachments[0].fileHash).toBe(sha);
+    expect(attachments[0].sha256).toBe(sha);
   });
 
   it("an incomplete reading stores the same number columns as a complete one", async () => {
