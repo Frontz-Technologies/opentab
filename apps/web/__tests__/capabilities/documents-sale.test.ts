@@ -300,7 +300,7 @@ describe("money", () => {
 
   it("a rate looked up before the organisation currency changed is refused", async () => {
     const { getFxRate } = await import("@/lib/fx");
-    vi.mocked(getFxRate).mockImplementationOnce(async () => {
+    vi.mocked(getFxRate).mockImplementationOnce((async () => {
       await asOwner(() =>
         db
           .update(organisations)
@@ -308,7 +308,7 @@ describe("money", () => {
           .where(eq(organisations.id, ORG)),
       );
       return { kind: "Hit", value: { rate: { toFixed: () => "0.92000000" } } };
-    });
+    }) as never);
     const before = await counts();
     try {
       const err = await refusal(
