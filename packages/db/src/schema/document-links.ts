@@ -48,8 +48,9 @@ export const documentLinks = pgTable(
       t.toDocumentId,
       t.type,
     ),
-    index("document_link_org_idx").on(t.orgId),
-    index("document_link_to_idx").on(t.toDocumentId),
+    // One index for both lookups: with a second one on org_id alone, a table without
+    // statistics is read through both, over all links of the org for every document.
+    index("document_link_org_to_idx").on(t.orgId, t.toDocumentId),
     check(
       "document_link_type_valid",
       sql`${t.type} in ('credits','debits','converted_from')`,
