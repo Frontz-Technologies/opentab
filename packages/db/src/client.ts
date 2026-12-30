@@ -11,7 +11,8 @@ import * as schema from "./schema/index";
 export function createDb(connectionString: string, options?: { max?: number }) {
   const client = postgres(connectionString, {
     ...options,
-    connection: { jit: false },
+    // A string: the driver leaves a false value out.
+    connection: { jit: "off" },
   });
   return drizzle(client, { schema });
 }

@@ -141,54 +141,6 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
       where cn.org_id = ${orgId} and cn.kind = 'credit_note'
     `);
 
-    // TEMPORARY diagnostics, removed before review.
-    const { PgDialect } = await import("drizzle-orm/pg-core");
-    const dialect = new PgDialect();
-    const raw = (await import("@opentab/db")).createDb(
-      process.env.DATABASE_URL!,
-    );
-    for (const analyzed of [false, true]) {
-      if (analyzed)
-        await db.execute(
-          sql`analyze document, document_link, document_line, document_line_tax, contact`,
-        );
-      for (const jit of ["on", "off"]) {
-        const explain = {
-          execute: (q: Parameters<typeof db.execute>[0]) =>
-            db.transaction(async (tx) => {
-              await tx.execute(sql.raw(`set local jit = ${jit}`));
-              const s = dialect.sqlToQuery(q as never);
-              const rows = (await raw.$client.begin(async (c) => {
-                await c.unsafe(`set local jit = ${jit}`);
-                return c.unsafe(
-                  "explain (analyze) " + s.sql,
-                  s.params as never[],
-                );
-              })) as unknown as Record<string, string>[];
-              const plan = rows.map((r) => r["QUERY PLAN"]);
-              const jitAt = plan.findIndex((l) => l.startsWith("JIT:"));
-              console.log(
-                [`DIAG analyzed=${analyzed} jit=${jit}`, plan[0]]
-                  .concat(plan.slice(jitAt < 0 ? -2 : jitAt))
-                  .join("\nDIAG "),
-              );
-              return tx.execute(q);
-            }),
-        };
-        for (const read of [
-          () =>
-            getRevenue(
-              orgId,
-              new Date("2026-01-01"),
-              new Date("2026-12-31"),
-              explain as never,
-            ),
-          () => getOutstanding(orgId, explain as never),
-        ])
-          await read();
-      }
-    }
-
     const today = "2026-12-30";
     const ctx = buildContext({
       principal: { orgId, userId: randomUUID(), role: "owner", demo: false },
@@ -266,8 +218,10 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
     );
     expect(unpaid.ms).toBeLessThan(2000);
 
-    // With statistics the estimated cost of the revenue query is large enough
-    // for PostgreSQL to compile it, which takes seconds: the app turns JIT off.
+    // With statistics the estimated cost of the revenue query is far over
+    // jit_above_cost, and compiling it takes seconds: the app turns JIT off.
+    const [{ jit }] = await db.execute<{ jit: string }>(sql`show jit`);
+    expect(jit).toBe("off");
     await db.execute(sql`analyze document, document_link`);
     const analyzed = await timed(() =>
       getRevenue(orgId, new Date("2026-01-01"), new Date("2026-12-31"), db),
