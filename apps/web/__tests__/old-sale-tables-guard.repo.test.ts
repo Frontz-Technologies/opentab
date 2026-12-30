@@ -156,7 +156,12 @@ describe("the scan of the old sale tables", () => {
 });
 
 describe("the real sources", () => {
-  const sources = oldTableSources(repoRoot);
+  // Scanned once, outside the tests: a scan of the whole tree inside each test
+  // can pass the time limit on a slow CI machine.
+  const sources = oldTableSources(repoRoot).map(({ path, text }) => ({
+    path,
+    ...scanSource(path, text),
+  }));
 
   it("reads more than 200 files, with none under __tests__ or the db schema", () => {
     const paths = sources.map((s) => s.path);
@@ -172,7 +177,7 @@ describe("the real sources", () => {
 
   it("matches the frozen users list exactly", () => {
     const users = sources
-      .filter(({ path, text }) => scanSource(path, text).uses)
+      .filter((s) => s.uses)
       .map((s) => s.path)
       .sort();
     expect(users, LIST_DRIFT).toEqual([...OLD_SALE_TABLE_USERS].sort());
@@ -180,7 +185,7 @@ describe("the real sources", () => {
 
   it("matches the frozen writers list exactly", () => {
     const writers = sources
-      .filter(({ path, text }) => scanSource(path, text).writes)
+      .filter((s) => s.writes)
       .map((s) => s.path)
       .sort();
     expect(writers, LIST_DRIFT).toEqual([...OLD_SALE_TABLE_WRITERS].sort());
@@ -188,7 +193,7 @@ describe("the real sources", () => {
 
   it("matches the frozen sequence list exactly", () => {
     const sequence = sources
-      .filter(({ path, text }) => scanSource(path, text).sequence)
+      .filter((s) => s.sequence)
       .map((s) => s.path)
       .sort();
     expect(sequence, LIST_DRIFT).toEqual(
@@ -197,9 +202,7 @@ describe("the real sources", () => {
   });
 
   it("keeps every writer a user", () => {
-    const users = sources
-      .filter(({ path, text }) => scanSource(path, text).uses)
-      .map((s) => s.path);
+    const users = sources.filter((s) => s.uses).map((s) => s.path);
     for (const writer of OLD_SALE_TABLE_WRITERS) {
       expect(users).toContain(writer);
     }
