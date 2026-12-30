@@ -995,7 +995,7 @@
   },
   "settingsPeriods": {
     "title": "Accounting periods",
-    "description": "Close a period once its books are final. Records dated in a closed period cannot be changed until you reopen it.",
+    "description": "Close a period once its books are final. Invoices, credit notes and their payments dated in a closed period cannot be changed until you reopen it. Expenses are not covered yet.",
     "closeSection": "Close a period",
     "startsOn": "From",
     "endsOn": "To",
@@ -1007,13 +1007,12 @@
     "reopen": "Reopen",
     "closeTitle": "Close this period?",
     "closeIntro": "From {start} to {end}, both days included, nobody in your organisation can:",
-    "lockedDocuments": "issue, void or change invoices, credit notes and bills dated in this period, including their files",
-    "lockedNewBills": "add a new bill dated in this period",
-    "lockedPayments": "record or undo a payment dated in this period",
-    "stillPossible": "Drafts can still be edited or deleted, but not issued with a date in this period. Synced records dated in it are not saved. Invoices of this period can still be paid or credited with a later date.",
+    "lockedDocuments": "issue, void or change invoices and credit notes dated in this period, or remove their files",
+    "lockedPayments": "record or undo a payment on an invoice or credit note dated in this period",
+    "stillPossible": "Files can still be added. Drafts can still be edited or deleted, but not issued with a date in this period. Synced invoices dated in it are not saved. Invoices of this period can still be paid or credited with a later date. Expenses are not covered yet.",
     "confirmClose": "Close period",
     "reopenTitle": "Reopen this period?",
-    "reopenIntro": "Records dated from {start} to {end} can be added, changed and voided again.",
+    "reopenIntro": "Invoices, credit notes and payments dated from {start} to {end} can be added, changed and voided again.",
     "confirmReopen": "Reopen period",
     "closedToast": "Period closed.",
     "reopenedToast": "Period reopened.",
@@ -1021,8 +1020,11 @@
       "period_range": "The end date cannot be before the start date.",
       "period_overlap": "These dates overlap a period that is already closed.",
       "period_open": "This period is already open.",
-      "period_not_found": "That period no longer exists."
-    }
+      "period_not_found": "That period no longer exists.",
+      "period_future": "The end date cannot be after today."
+    },
+    "statusReopenedBy": "Reopened by {name} on {date}",
+    "statusReopenedOn": "Reopened on {date}"
   },
   "settingsGeneral": {
     "title": "General",

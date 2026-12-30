@@ -249,14 +249,20 @@ describe("AC-2 fiscal period", () => {
     expect(res.rows[0].closed_by_user_id).toBeNull();
   });
 
-  it("rejects two periods with the same start", async () => {
-    const row = {
+  it("rejects two closed periods with the same start, not reopened ones", async () => {
+    const open = {
       org_id: orgId,
       starts_on: "2027-01-01",
       ends_on: "2027-03-31",
     };
-    await insert("fiscal_period", row);
-    await expectRejected("fiscal_period", row, "fiscal_period_org_starts_on");
+    await insert("fiscal_period", open);
+    const closed = { ...open, closed_at: "2027-04-01T00:00:00Z" };
+    await insert("fiscal_period", closed);
+    await expectRejected(
+      "fiscal_period",
+      closed,
+      "fiscal_period_org_starts_on",
+    );
   });
 });
 

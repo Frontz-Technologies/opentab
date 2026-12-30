@@ -12,7 +12,10 @@ import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 import { users } from "./users";
 
-/** A date range of an organisation; closing it stops writes dated inside it. */
+/**
+ * A date range of an organisation; closing it stops writes dated inside it.
+ * A reopen clears `closedAt` and keeps the row as history.
+ */
 export const fiscalPeriods = pgTable(
   "fiscal_period",
   {
@@ -27,12 +30,18 @@ export const fiscalPeriods = pgTable(
     closedByUserId: text("closed_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    reopenedAt: timestamp("reopened_at", { withTimezone: true }),
+    reopenedByUserId: text("reopened_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("fiscal_period_org_starts_on_idx").on(t.orgId, t.startsOn),
+    uniqueIndex("fiscal_period_org_starts_on_idx")
+      .on(t.orgId, t.startsOn)
+      .where(sql`${t.closedAt} is not null`),
     check("fiscal_period_range_valid", sql`${t.endsOn} >= ${t.startsOn}`),
     orgIsolation(t.orgId),
   ],

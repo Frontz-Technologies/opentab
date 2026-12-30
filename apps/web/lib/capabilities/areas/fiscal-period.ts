@@ -6,6 +6,7 @@ import {
   reopenPeriod,
 } from "@/lib/books";
 import { createFiscalPeriodSchema } from "@/lib/entities";
+import { todayFor } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
@@ -22,12 +23,14 @@ const periodOutput = z.object({
   startsOn: z.string(),
   endsOn: z.string(),
   closed: z.boolean(),
+  reopenedAt: z.string().nullable(),
+  reopenedBy: z.string().nullable(),
 });
 
 const SETTINGS_PAGE = "/settings/periods";
 
 function refusal(
-  code: "conflict" | "invalid_state" | "not_found",
+  code: "conflict" | "invalid_input" | "invalid_state" | "not_found",
   message: string,
   reason: string,
 ) {
@@ -59,7 +62,8 @@ const closeFiscalPeriod = defineCapability({
   operation: "create",
   effect: "write",
   title: "Close an accounting period",
-  description: "Stops changes to records dated inside the period.",
+  description:
+    "Stops changes to invoices and credit notes dated inside the period.",
   input: createFiscalPeriodSchema,
   output: periodOutput,
   risk: "R2",
@@ -67,6 +71,13 @@ const closeFiscalPeriod = defineCapability({
   surfaces: ["web"],
   revalidate: () => [SETTINGS_PAGE],
   handler: async (ctx, input) => {
+    if (input.endsOn > todayFor(ctx)) {
+      throw refusal(
+        "invalid_input",
+        "A period that ends after today cannot be closed",
+        "period_future",
+      );
+    }
     try {
       return await closePeriod(ctx.db, {
         orgId: ctx.principal.orgId,
@@ -90,7 +101,8 @@ const reopenFiscalPeriod = defineCapability({
   target: "record",
   effect: "write",
   title: "Reopen an accounting period",
-  description: "Allows changes to records dated inside the period again.",
+  description:
+    "Allows changes to invoices and credit notes dated inside it again.",
   input: z.object({ id: z.uuid() }),
   output: periodOutput,
   risk: "R3",
@@ -100,7 +112,9 @@ const reopenFiscalPeriod = defineCapability({
   handler: async (ctx, input) => {
     const period = await reopenPeriod(ctx.db, {
       orgId: ctx.principal.orgId,
+      userId: ctx.principal.userId ?? null,
       id: input.id,
+      now: ctx.now(),
     });
     if (period === "not_found") {
       throw refusal("not_found", "Period not found", "period_not_found");

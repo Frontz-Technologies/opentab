@@ -27,17 +27,34 @@ type Period = {
   startsOn: string;
   endsOn: string;
   closed: boolean;
+  reopenedAt: string | null;
+  reopenedBy: string | null;
 };
 
-const REASONS = ["period_overlap", "period_open", "period_not_found"];
+/** What the dialog asks about: new dates to close, or a period to reopen. */
+type Asked =
+  | { kind: "close"; startsOn: string; endsOn: string }
+  | { kind: "reopen"; period: Period };
+
+const REASONS = [
+  "period_overlap",
+  "period_open",
+  "period_not_found",
+  "period_future",
+];
 
 /** The close form, the periods, and the dialog that asks before either action. */
 export function PeriodList({
   periods,
   dateFormat,
+  timeZone,
+  today,
 }: {
   periods: Period[];
   dateFormat: UserFormatPrefs["dateFormat"];
+  timeZone: string;
+  /** YYYY-MM-DD in the organisation's time zone: the last day that can be closed. */
+  today: string;
 }) {
   const t = useTranslations("settingsPeriods");
   const tCommon = useTranslations("common");
@@ -45,8 +62,9 @@ export function PeriodList({
   const [pending, startTransition] = useTransition();
   const [startsOn, setStartsOn] = useState("");
   const [endsOn, setEndsOn] = useState("");
-  /** What the dialog asks about: a new period to close, or one to reopen. */
-  const [asking, setAsking] = useState<"close" | Period | null>(null);
+  // `asked` stays set while the dialog fades out, so its texts do not change.
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [open, setOpen] = useState(false);
 
   const day = (iso: string) =>
     formatUserDate(new Date(`${iso}T00:00:00Z`), {
@@ -57,7 +75,17 @@ export function PeriodList({
     start: day(p.startsOn),
     end: day(p.endsOn),
   });
-  const rangeWrong = !!startsOn && !!endsOn && endsOn < startsOn;
+  const rangeError =
+    endsOn && endsOn > today
+      ? "period_future"
+      : startsOn && endsOn && endsOn < startsOn
+        ? "period_range"
+        : null;
+
+  function ask(next: Asked) {
+    setAsked(next);
+    setOpen(true);
+  }
 
   function errorText(error: CapabilityErrorDto) {
     const reason = capabilityReason(error);
@@ -67,17 +95,19 @@ export function PeriodList({
   }
 
   function confirm() {
-    const asked = asking;
     if (!asked) return;
     startTransition(async () => {
       const result =
-        asked === "close"
-          ? await closeFiscalPeriod({ startsOn, endsOn })
-          : await reopenFiscalPeriod(asked.id);
-      setAsking(null);
+        asked.kind === "close"
+          ? await closeFiscalPeriod({
+              startsOn: asked.startsOn,
+              endsOn: asked.endsOn,
+            })
+          : await reopenFiscalPeriod(asked.period.id);
+      setOpen(false);
       if (!result.ok) {
         toast.error(errorText(result.error));
-      } else if (asked === "close") {
+      } else if (asked.kind === "close") {
         toast.success(t("closedToast"));
         setStartsOn("");
         setEndsOn("");
@@ -94,7 +124,7 @@ export function PeriodList({
         className="bg-surface-container-low rounded-2xl p-6 space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          setAsking("close");
+          ask({ kind: "close", startsOn, endsOn });
         }}
       >
         <h2 className="font-headline text-lg font-semibold text-on-surface">
@@ -117,19 +147,20 @@ export function PeriodList({
               type="date"
               required
               className="mt-1"
+              max={today}
               value={endsOn}
               onChange={(e) => setEndsOn(e.target.value)}
             />
           </label>
         </div>
-        {rangeWrong && (
+        {rangeError && (
           <p role="alert" className="text-sm text-error">
-            {t("errors.period_range")}
+            {t(`errors.${rangeError}`)}
           </p>
         )}
         <Button
           type="submit"
-          disabled={pending || !startsOn || !endsOn || rangeWrong}
+          disabled={pending || !startsOn || !endsOn || !!rangeError}
         >
           {t("close")}
         </Button>
@@ -149,7 +180,22 @@ export function PeriodList({
                   {t("range", range(period))}
                 </p>
                 <p className="text-xs text-on-surface-variant">
-                  {period.closed ? t("statusClosed") : t("statusOpen")}
+                  {period.closed
+                    ? t("statusClosed")
+                    : period.reopenedAt
+                      ? t(
+                          period.reopenedBy
+                            ? "statusReopenedBy"
+                            : "statusReopenedOn",
+                          {
+                            name: period.reopenedBy ?? "",
+                            date: formatUserDate(new Date(period.reopenedAt), {
+                              dateFormat,
+                              timeZone,
+                            }),
+                          },
+                        )
+                      : t("statusOpen")}
                 </p>
               </div>
               {period.closed && (
@@ -157,7 +203,7 @@ export function PeriodList({
                   variant="outline"
                   size="sm"
                   disabled={pending}
-                  onClick={() => setAsking(period)}
+                  onClick={() => ask({ kind: "reopen", period })}
                 >
                   {t("reopen")}
                 </Button>
@@ -168,33 +214,32 @@ export function PeriodList({
       )}
 
       <Dialog
-        open={asking !== null}
-        onOpenChange={(open) => {
-          if (!open && !pending) setAsking(null);
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && !pending) setOpen(false);
         }}
       >
         <DialogContent showCloseButton={false}>
-          {asking === "close" && (
+          {asked?.kind === "close" && (
             <>
               <DialogHeader>
                 <DialogTitle>{t("closeTitle")}</DialogTitle>
                 <DialogDescription>
-                  {t("closeIntro", range({ startsOn, endsOn }))}
+                  {t("closeIntro", range(asked))}
                 </DialogDescription>
               </DialogHeader>
               <ul className="list-disc space-y-1 pl-5">
                 <li>{t("lockedDocuments")}</li>
-                <li>{t("lockedNewBills")}</li>
                 <li>{t("lockedPayments")}</li>
               </ul>
               <p className="text-on-surface-variant">{t("stillPossible")}</p>
             </>
           )}
-          {asking !== null && asking !== "close" && (
+          {asked?.kind === "reopen" && (
             <DialogHeader>
               <DialogTitle>{t("reopenTitle")}</DialogTitle>
               <DialogDescription>
-                {t("reopenIntro", range(asking))}
+                {t("reopenIntro", range(asked.period))}
               </DialogDescription>
             </DialogHeader>
           )}
@@ -202,12 +247,12 @@ export function PeriodList({
             <Button
               variant="outline"
               disabled={pending}
-              onClick={() => setAsking(null)}
+              onClick={() => setOpen(false)}
             >
               {tCommon("cancel")}
             </Button>
             <Button disabled={pending} onClick={confirm}>
-              {asking === "close" ? t("confirmClose") : t("confirmReopen")}
+              {asked?.kind === "close" ? t("confirmClose") : t("confirmReopen")}
             </Button>
           </DialogFooter>
         </DialogContent>

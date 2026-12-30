@@ -51,6 +51,7 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
+import { paymentCapabilities } from "@/lib/capabilities/areas/documents/payments";
 import { fiscalPeriodArea } from "@/lib/capabilities/areas/fiscal-period";
 import type { Role } from "@/lib/permissions";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -63,6 +64,7 @@ const execute = createExecutor(
     ...fiscalPeriodArea.capabilities,
     ...documentKindCapabilities("bill", { surfaces: ["web"] }),
     ...documentKindCapabilities("invoice", { surfaces: ["web"] }),
+    ...paymentCapabilities({ surfaces: ["web"] }),
   ] as never),
 );
 
@@ -209,13 +211,60 @@ describe("closing and reopening a period", () => {
     expect(await listed()).toHaveLength(2);
   });
 
-  it("replaces a reopened period that the new one overlaps", async () => {
+  it("keeps a reopened period, with who reopened it, beside a new close", async () => {
     const period = await close();
     await ok("reopen_fiscal_period", { id: period.id });
-    await close({ startsOn: "2026-01-01", endsOn: "2026-03-31" });
+    await close();
     expect(await listed()).toMatchObject([
-      { startsOn: "2026-01-01", endsOn: "2026-03-31", closed: true },
+      { closed: true, reopenedAt: null },
+      {
+        id: period.id,
+        closed: false,
+        reopenedAt: "2026-07-15T12:00:00.000Z",
+        reopenedBy: "User",
+      },
     ]);
+  });
+
+  it("refuses a close over a reopened and a closed period, and keeps both", async () => {
+    const first = await close();
+    await ok("reopen_fiscal_period", { id: first.id });
+    await close({ startsOn: "2026-02-01", endsOn: "2026-02-28" });
+    expect(
+      await refusal("close_fiscal_period", {
+        startsOn: "2026-01-01",
+        endsOn: "2026-02-28",
+      }),
+    ).toMatchObject({ reason: "period_overlap" });
+    expect(await listed()).toMatchObject([
+      { startsOn: "2026-02-01", closed: true },
+      { id: first.id, closed: false },
+    ]);
+  });
+
+  it("refuses an end after today; today itself closes", async () => {
+    expect(
+      await refusal("close_fiscal_period", {
+        startsOn: "2026-07-01",
+        endsOn: "2026-07-16",
+      }),
+    ).toEqual({ code: "invalid_input", reason: "period_future" });
+    await close({ startsOn: "2026-07-01", endsOn: "2026-07-15" });
+  });
+
+  it("refuses to void a payment dated in the closed period", async () => {
+    const made = await ok("create_bill", bill("2026-01-10"));
+    await ok("record_payment_bill", {
+      id: made.id,
+      paidOn: "2026-01-20",
+      amount: "62.00",
+    });
+    const { items } = await ok("search_payments", {});
+    const january = (items as Out[]).find((p) => p.paidOn === "2026-01-20")!;
+    await close();
+    expect(await refusal("void_payment", { id: january.id })).toMatchObject({
+      reason: "period_closed",
+    });
   });
 
   it("refuses an end before the start", async () => {
@@ -246,7 +295,9 @@ describe("closing and reopening a period", () => {
         ["close_fiscal_period", january],
         ["reopen_fiscal_period", { id: period.id }],
       ] as const) {
-        expect((await run(name, input, { channel })).ok, channel).toBe(false);
+        expect(await refusal(name, input, { channel }), name).toMatchObject({
+          code: "unavailable",
+        });
       }
     }
     expect(await listed()).toMatchObject([{ closed: true }]);

@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { unwrapResult } from "@/components/forms/unwrap-result";
 import { runAction } from "@/lib/capabilities";
 import { can } from "@/lib/permissions";
+import { todayInZone } from "@/lib/reports";
 import { getSession } from "@/lib/session";
 import { getUserFormatPrefs } from "../../accountant/user-format-prefs";
 import { PeriodList } from "./period-list";
@@ -15,7 +16,7 @@ export default async function PeriodSettingsPage() {
 
   const t = await getTranslations("settingsPeriods");
   const tNav = await getTranslations("settingsNav");
-  const [periods, { dateFormat }] = await Promise.all([
+  const [periods, { dateFormat, timeZone }] = await Promise.all([
     runAction("search_fiscal_periods", {}),
     getUserFormatPrefs(session),
   ]);
@@ -35,6 +36,8 @@ export default async function PeriodSettingsPage() {
         <PeriodList
           periods={unwrapResult(periods).items}
           dateFormat={dateFormat}
+          timeZone={timeZone}
+          today={todayInZone(new Date(), timeZone)}
         />
       </main>
     </>
