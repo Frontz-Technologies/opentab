@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { DateField } from "@/components/forms/date-field";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { Input } from "@/components/ui/input";
 import { MoneyDisplay } from "@/components/ui/money-display";
+import { formatDecimal } from "@/lib/currency";
 import {
   Select,
   SelectContent,
@@ -62,6 +64,7 @@ export function SaleCreditDetails({
 }: SaleCreditDetailsProps) {
   const t = useTranslations("creditNotes");
   const tInv = useTranslations("invoices");
+  const numberFormat = useNumberFormat();
 
   return (
     <div className="bg-surface-container rounded-xl p-6 space-y-4">
@@ -97,7 +100,9 @@ export function SaleCreditDetails({
             <p className="text-sm font-label text-on-surface/60 mb-1">
               {t("invoiceRate")}
             </p>
-            <p className="text-sm text-on-surface">{invoice.exchangeRate}</p>
+            <p className="text-sm text-on-surface">
+              {formatDecimal(Number(invoice.exchangeRate), numberFormat)}
+            </p>
           </div>
         )}
         <div>

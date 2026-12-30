@@ -91,12 +91,15 @@ export async function SaleCreditPage({
   const today = todayFor(await contextForWeb());
 
   return (
-    <div className="p-6">
-      <SaleCreditForm
-        invoice={invoice}
-        start={creditFormStart(sale)}
-        today={today}
-      />
-    </div>
+    <>
+      {header}
+      <div className="p-6">
+        <SaleCreditForm
+          invoice={invoice}
+          start={creditFormStart(sale)}
+          today={today}
+        />
+      </div>
+    </>
   );
 }

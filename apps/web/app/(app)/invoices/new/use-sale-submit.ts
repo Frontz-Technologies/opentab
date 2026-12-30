@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   createAndPublishCredit,
@@ -30,12 +30,18 @@ export function useSaleSubmit(kind: SaleKind = "invoice") {
   const router = useRouter();
   const [outcome, setOutcome] = useState<SaleOutcome>(null);
   const [pending, start] = useTransition();
+  // The content of every send. A kept answer on a resend of the same content
+  // opens the document: nothing the user sees can have changed since.
+  const sent = useRef(new Set<string>());
   const save = (
     publish: boolean,
     values: SaleFormValues | CreditFormValues,
   ) => {
     setOutcome(null);
     start(async () => {
+      const key = JSON.stringify(values);
+      const repeat = sent.current.has(key);
+      sent.current.add(key);
       let r: SaleFormResult;
       try {
         r = await ACTION_PAIRS[kind](publish)(values);
@@ -43,7 +49,12 @@ export function useSaleSubmit(kind: SaleKind = "invoice") {
         setOutcome("lost");
         return;
       }
-      if (r.ok && !r.firstContentKept) {
+      // The card shows the new left to credit; what the user typed stays.
+      if (!r.ok && r.key === "overCredit") router.refresh();
+      if (
+        r.ok &&
+        (!r.firstContentKept || (repeat && sent.current.size === 1))
+      ) {
         router.push(`${SALE_SCREENS[kind].path}/${r.id}`);
         return;
       }

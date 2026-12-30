@@ -1478,7 +1478,8 @@
     "invoiceRate": "Tipo de cambio de la factura",
     "creditDraft": "Publica primero la factura. Un borrador no se puede acreditar.",
     "chooseInvoice": "Abre la factura que quieres acreditar y elige \"Emitir nota de crédito\".",
-    "openInvoices": "Ir a las facturas"
+    "openInvoices": "Ir a las facturas",
+    "notesHelp": "Visible en el PDF de la nota de crédito"
   },
   "quotes": {
     "title": "Cotizaciones",

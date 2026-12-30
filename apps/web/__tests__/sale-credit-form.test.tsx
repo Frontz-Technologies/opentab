@@ -45,22 +45,12 @@ vi.mock("@/components/ui/date-picker", async () => {
   };
 });
 
-vi.mock("@/components/invoicing/line-items-builder", async () => {
-  const { Fragment, useEffect } = await import("react");
+vi.mock("@/components/invoicing/line-items-builder", async (original) => {
+  const { Fragment } = await import("react");
   return {
-    useFocusFirstInvalid: (
-      root: { current: HTMLElement | null },
-      signal: number,
-    ) => {
-      useEffect(() => {
-        if (signal > 0)
-          root.current
-            ?.querySelector<HTMLElement>(
-              '[aria-invalid="true"], [data-invalid]',
-            )
-            ?.focus();
-      }, [root, signal]);
-    },
+    ...(await original<
+      typeof import("@/components/invoicing/line-items-builder")
+    >()),
     LineItemsBuilder: ({
       items,
       onChange,
@@ -310,7 +300,7 @@ describe("the cap of the invoice", () => {
     renderForm([invLine()], { left: "186.00" });
     expect(
       alerts().some((text) =>
-        text.includes("Only 186.00 more can be credited from this invoice."),
+        text.includes("Only €186,00 more can be credited from this invoice."),
       ),
     ).toBe(true);
     fireEvent.click(draftBtn());
@@ -336,7 +326,7 @@ describe("the cap of the invoice", () => {
     expect(h.publish).not.toHaveBeenCalled();
     expect(
       alerts().some((text) =>
-        text.includes("Only 12.43 more can be credited from this invoice."),
+        text.includes("Only €12,43 more can be credited from this invoice."),
       ),
     ).toBe(true);
     addLines(row({ quantity: "1", unitPrice: "10.02" }));
@@ -344,6 +334,20 @@ describe("the cap of the invoice", () => {
     await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
       timeout: 5_000,
     });
+  });
+
+  it("focuses the cap text when a save over the cap is refused", async () => {
+    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    renderForm([invLine()], { left: "186.00" });
+    fireEvent.click(publishBtn());
+    await vi.waitFor(
+      () =>
+        expect(document.activeElement?.textContent).toBe(
+          "Only €186,00 more can be credited from this invoice.",
+        ),
+      { timeout: 5_000 },
+    );
+    expect(h.publish).not.toHaveBeenCalled();
   });
 });
 
@@ -465,5 +469,56 @@ describe("saving", () => {
     expect(hint.getAttribute("role")).toBe("alert");
     expect(h.draft).not.toHaveBeenCalled();
     expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it("after a kept publish, shows only the notice when the page reloads with a smaller left", async () => {
+    const kept = { ok: true, id: "cn1", firstContentKept: true };
+    h.publish.mockResolvedValue(kept);
+    const start = creditFormStart({ lines: [invLine()] });
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleCreditForm
+          invoice={creditInvoice()}
+          start={start}
+          today="2026-12-01"
+        />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(publishBtn());
+    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
+    await vi.waitFor(
+      () =>
+        expect(alerts().some((text) => text.includes("already issued"))).toBe(
+          true,
+        ),
+      { timeout: 5_000 },
+    );
+    // The page reloads with the new, smaller left; the typed values stay.
+    rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleCreditForm
+          invoice={creditInvoice({ left: "62.00" })}
+          start={start}
+          today="2026-12-01"
+        />
+      </NextIntlClientProvider>,
+    );
+    // The copy now exceeds the cap, but nothing is marked after the success.
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toContain("already issued");
+    expect(
+      screen.getByRole("link", { name: "Open the credit note" }),
+    ).toBeTruthy();
+    fireEvent.click(publishBtn());
+    expect(h.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the credit note's notes help in the notes box", () => {
+    renderForm();
+    expect(
+      screen.getByPlaceholderText("Visible on the credit note PDF"),
+    ).toBeTruthy();
   });
 });

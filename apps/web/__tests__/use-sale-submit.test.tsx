@@ -8,8 +8,11 @@ const h = vi.hoisted(() => ({
   creditDraft: vi.fn(),
   creditPublish: vi.fn(),
   push: vi.fn(),
+  refresh: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: h.push, refresh: h.refresh }),
+}));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
   createSaleDraft: h.draft,
   createAndPublishSale: h.publish,
@@ -172,5 +175,117 @@ describe("useSaleSubmit", () => {
 
     expect(h.creditDraft).toHaveBeenCalledWith(values);
     expect(h.draft).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the page when the server refuses over the credit cap", async () => {
+    const refusal = { ok: false, key: "overCredit", amount: "62.00" };
+    h.creditPublish.mockResolvedValue(refusal);
+    const { result } = renderHook(() => useSaleSubmit("credit_note"));
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(() => expect(h.refresh).toHaveBeenCalledTimes(1), {
+      timeout: 1000,
+    });
+
+    expect(result.current.outcome).toEqual(refusal);
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("opens the invoice when the same content is resent after a kept answer", async () => {
+    const kept = { ok: true, id: "inv9", firstContentKept: true };
+    h.publish.mockResolvedValue(kept);
+    const { result } = renderHook(() => useSaleSubmit());
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(kept), {
+      timeout: 1000,
+    });
+    expect(h.push).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/invoices/inv9"),
+      { timeout: 1000 },
+    );
+  });
+
+  it("opens the credit note when the same content is resent after a kept answer", async () => {
+    const kept = { ok: true, id: "cn9", firstContentKept: true };
+    h.creditPublish.mockResolvedValue(kept);
+    const { result } = renderHook(() => useSaleSubmit("credit_note"));
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(kept), {
+      timeout: 1000,
+    });
+    expect(h.push).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/credit-notes/cn9"),
+      { timeout: 1000 },
+    );
+  });
+
+  it("keeps the notice when the resent content differs, for an invoice", async () => {
+    const kept = { ok: true, id: "inv9", firstContentKept: true };
+    let calls = 0;
+    h.publish.mockImplementation(async () => {
+      calls += 1;
+      return kept;
+    });
+    const { result } = renderHook(() => useSaleSubmit());
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(kept), {
+      timeout: 1000,
+    });
+
+    await act(async () => {
+      result.current.save(true, { contactId: "other" } as never);
+    });
+    await vi.waitFor(() => expect(calls).toBe(2), { timeout: 1000 });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(kept), {
+      timeout: 1000,
+    });
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the notice when the resent content differs, for a credit note", async () => {
+    const kept = { ok: true, id: "cn9", firstContentKept: true };
+    let calls = 0;
+    h.creditPublish.mockImplementation(async () => {
+      calls += 1;
+      return kept;
+    });
+    const { result } = renderHook(() => useSaleSubmit("credit_note"));
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(kept), {
+      timeout: 1000,
+    });
+
+    await act(async () => {
+      result.current.save(true, { contactId: "other" } as never);
+    });
+    await vi.waitFor(() => expect(calls).toBe(2), { timeout: 1000 });
+    await vi.waitFor(() => expect(result.current.outcome).toEqual(kept), {
+      timeout: 1000,
+    });
+    expect(h.push).not.toHaveBeenCalled();
   });
 });

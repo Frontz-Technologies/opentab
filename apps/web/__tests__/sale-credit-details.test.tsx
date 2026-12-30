@@ -80,6 +80,7 @@ const invoice = (over: Partial<CreditInvoice> = {}): CreditInvoice => ({
 
 function renderCard(
   props: Partial<React.ComponentProps<typeof SaleCreditDetails>> = {},
+  numberFormat: "us" | "eu" = "us",
 ) {
   const h = {
     onIssueDate: vi.fn(),
@@ -88,7 +89,7 @@ function renderCard(
   };
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <NumberFormatProvider value="us">
+      <NumberFormatProvider value={numberFormat}>
         <SaleCreditDetails
           invoice={invoice()}
           issueDate="2026-12-01"
@@ -132,6 +133,14 @@ describe("the fixed values of the credited invoice", () => {
     renderCard({ invoice: invoice({ foreign: true, exchangeRate: "0.92" }) });
     expect(screen.getByText(en.creditNotes.invoiceRate)).toBeTruthy();
     expect(screen.getByText("0.92")).toBeTruthy();
+  });
+
+  it("shows the exchange rate in the person's language", () => {
+    renderCard(
+      { invoice: invoice({ foreign: true, exchangeRate: "0.92" }) },
+      "eu",
+    );
+    expect(screen.getByText("0,92")).toBeTruthy();
   });
 });
 

@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFocusFirstInvalid } from "@/components/invoicing/line-items-builder";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
+import { formatMoney } from "@/lib/currency";
 import { randomUUID } from "@/lib/random-uuid";
 import type { CreditFormStart } from "@/lib/invoicing";
 import { SaleLinesCard } from "../../invoices/new/sale-lines-card";
@@ -30,6 +32,8 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
   const t = useTranslations("invoices");
   const tLine = useTranslations("lineItems");
   const te = useTranslations("saleErrors");
+  const tCredit = useTranslations("creditNotes");
+  const numberFormat = useNumberFormat();
 
   const [issueDate, setIssueDate] = useState(today);
   const [reason, setReason] = useState<CreditReason>("return");
@@ -64,6 +68,9 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
     Math.round(Number(figures.totals.total) * 100) >
     Math.round(Number(invoice.left) * 100);
   const invalid = items.length === 0 || !issueDate || !!lineErrors || overCap;
+  // After a save that went through, the page reloads with a smaller left; the
+  // user's mistake is no longer shown.
+  const succeeded = outcome !== null && outcome !== "lost" && outcome.ok;
 
   // a line keeps the invoice's unit code while its unit still reads as the stored word
   function sentLines() {
@@ -92,16 +99,24 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
 
   return (
     <div className="space-y-6 max-w-4xl" ref={root}>
-      {outcome && <SaleOutcomeNotice outcome={outcome} kind="credit_note" />}
-
-      {attempts > 0 && (invalid || (publishing && reasonMissing)) && (
-        <div
-          role="alert"
-          className="bg-error/10 text-error rounded-lg p-3 text-sm"
-        >
-          {tLine("fixHighlighted")}
-        </div>
+      {outcome && (
+        <SaleOutcomeNotice
+          outcome={outcome}
+          kind="credit_note"
+          currencyCode={invoice.currencyCode}
+        />
       )}
+
+      {attempts > 0 &&
+        !succeeded &&
+        (invalid || (publishing && reasonMissing)) && (
+          <div
+            role="alert"
+            className="bg-error/10 text-error rounded-lg p-3 text-sm"
+          >
+            {tLine("fixHighlighted")}
+          </div>
+        )}
 
       <SaleCreditDetails
         invoice={invoice}
@@ -111,7 +126,7 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
         onReason={setReason}
         reasonNote={reasonNote}
         onReasonNote={setReasonNote}
-        attempted={attempts > 0}
+        attempted={attempts > 0 && !succeeded}
       />
 
       <SaleLinesCard
@@ -122,16 +137,26 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
         inclusive={inclusive}
         currencyCode={invoice.currencyCode}
         totals={figures.totals}
-        lineErrors={attempts ? lineErrors : null}
-        attempted={attempts > 0}
+        lineErrors={attempts && !succeeded ? lineErrors : null}
+        attempted={attempts > 0 && !succeeded}
         exemptions={exemptions}
         onExemption={setExemption}
         publishAttempted={publishing}
       />
 
-      {overCap && (
-        <p role="alert" className="text-sm text-error">
-          {te("overCredit", { amount: invoice.left })}
+      {overCap && !succeeded && (
+        <p
+          role="alert"
+          tabIndex={-1}
+          aria-invalid="true"
+          data-invalid
+          className="text-sm text-error outline-none"
+        >
+          {te("overCredit", {
+            amount: formatMoney(Number(invoice.left), invoice.currencyCode, {
+              numberFormat,
+            }),
+          })}
         </p>
       )}
 
@@ -139,7 +164,7 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
         <LongText
           id="credit-notes"
           label={t("notes")}
-          placeholder={t("notesHelp")}
+          placeholder={tCredit("notesHelp")}
           value={notes}
           onChange={setNotes}
         />

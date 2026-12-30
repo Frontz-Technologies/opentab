@@ -76,10 +76,12 @@ vi.mock("@/lib/config", async (orig) => ({
 }));
 
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contacts,
   documentLinks,
+  documents,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";
@@ -102,6 +104,7 @@ import { SaleDetailPage } from "@/app/(app)/invoices/[id]/sale-detail-page";
 import { SaleDetailView } from "@/app/(app)/invoices/[id]/sale-detail-view";
 import { SaleCreditPage } from "@/app/(app)/credit-notes/new/sale-credit-page";
 import { SaleCreditForm } from "@/app/(app)/credit-notes/new/sale-credit-form";
+import { PageHeader } from "@/components/layout/page-header";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
@@ -467,6 +470,22 @@ describe("the new credit note page on the real capability", () => {
     };
     expect(form.invoice.id).toBe(id);
     expect(form.invoice.left).toBe("248.00");
+    const header = find(page, PageHeader) as { heading: string };
+    expect(header.heading).toBe("addCreditNote");
+  });
+
+  it("an invoice issued elsewhere gives the issued-elsewhere text and no form", async () => {
+    const id = await newInvoice("Elsewhere", "100");
+    await run("issue_invoice", { id });
+    await inOrg({ orgId: ORG } as never, (tx) =>
+      (tx as Db)
+        .update(documents)
+        .set({ issuer: "external", seriesId: null })
+        .where(eq(documents.id, id)),
+    );
+    const page = await pageOf(id);
+    expect(text(page)).toContain("issuedElsewhere");
+    expect(find(page, SaleCreditForm)).toBeUndefined();
   });
 
   it("case 24: a reader is redirected to /credit-notes", async () => {
