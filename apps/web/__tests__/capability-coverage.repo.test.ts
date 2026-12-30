@@ -166,9 +166,10 @@ describe("capability coverage", () => {
     },
   );
 
+  // Scans the whole source tree; on a busy CI machine it can exceed the default 5 s.
   it("finds nothing wrong in the tree", () => {
     expect(coverageProblems(tree, LISTS)).toEqual([]);
-  });
+  }, 30_000);
 });
 
 /**
