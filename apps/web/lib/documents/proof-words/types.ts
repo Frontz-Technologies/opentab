@@ -9,6 +9,8 @@ export type ProofWords = {
   paid: string[];
   /** A way of paying: proof only with its amount. */
   method: string[];
+  /** The cash or sum handed over, which may repeat the way of paying. */
+  given: string[];
   /** A card scheme: one payment names only one. */
   brand: string[];
   /** The generic word for a card, which may stand beside a scheme. */
@@ -20,9 +22,19 @@ export type ProofWords = {
   due: string[];
   /** What is still open: settled only when it is zero. */
   open: string[];
-  /** Marks of a card approval or a reference; a number may follow. */
-  approval: string[];
-  /** What stands before the last digits of a card. */
+  /** Net sums and taxes of a till: their amounts say nothing about payment. */
+  ignored: string[];
+  /** An approved transaction: with one amount it is a card slip. */
+  slip: string[];
+  /** Approved: with an approval code it is a card slip. */
+  approved: string[];
+  /** Introduce an approval code. */
+  authCode: string[];
+  /** Introduce any other reference number. */
+  reference: string[];
+  /** The response of a card terminal; only 00 may follow. */
+  response: string[];
+  /** What stands before the last four digits of a card. */
   ending: string[];
   /** Courtesy and till words that say nothing about the money. */
   neutral: string[];
@@ -30,5 +42,6 @@ export type ProofWords = {
   onDate: string[];
   /** Stands only before a way of paying. */
   withMethod: string[];
+  /** The twelve months, each with its short forms. */
   months: string[];
 };

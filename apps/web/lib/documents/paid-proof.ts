@@ -1,6 +1,6 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
 import type { Classification } from "./classify-extraction";
-import { quoteShowsPayment } from "./quote-rules";
+import { NUMERIC_DATE, quoteShowsPayment, TIME } from "./quote-rules";
 
 /** The proof column holds this much. */
 const MOST_CHARS = 200;
@@ -9,8 +9,10 @@ const FEWEST_CHARS = 2;
 const LONG_DIGITS =
   /\p{Nd}(?:(?:\p{Zs}?[\p{Pd}./]\p{Zs}?|\p{Zs})?\p{Nd}){7,}/gu;
 /** Dates, times and amounts with two decimals: set aside, so they are never taken for part of such a number. */
-const SET_ASIDE =
-  /((?<![\p{Nd}./-])(?:\p{Nd}{1,2}([./-])\p{Nd}{1,2}\2\p{Nd}{2,4}|\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2})(?![\p{Nd}./-])|\p{Nd}{1,2}:\p{Nd}{2}(?::\p{Nd}{2})?|\p{Nd}+(?:[.,]\p{Nd}{3})*[.,]\p{Nd}{2}(?![.,/]?\p{Nd}))/u;
+const SET_ASIDE = new RegExp(
+  String.raw`((?<![\p{Nd}./-])(?:${NUMERIC_DATE})(?![\p{Nd}./-])|${TIME}|\p{Nd}+(?:[.,]\p{Nd}{3})*[.,]\p{Nd}{2}(?![.,/]?\p{Nd}))`,
+  "u",
+);
 
 const lastFour = (run: string) => run.replace(/\P{Nd}/gu, "").slice(-4);
 
@@ -46,6 +48,7 @@ function cleanQuote(quote: string): string {
 export function proofQuoteOf(
   data: ExtractedExpenseData,
   total: string | null,
+  now: Date = new Date(),
 ): string | null {
   if (data.paymentStatus !== "paid_in_full") return null;
   if (data.documentType === "other" || data.documentType === "credit_note") {
@@ -56,15 +59,22 @@ export function proofQuoteOf(
   const length = [...quote].length;
   if (length < FEWEST_CHARS || length > MOST_CHARS) return null;
   const demand = cleanQuote(data.paymentDemand);
-  return quoteShowsPayment(quote, demand, total) ? quote : null;
+  const currency = data.currency?.trim().toUpperCase();
+  const paper = {
+    total,
+    currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null,
+    today: now,
+  };
+  return quoteShowsPayment(quote, demand, paper) ? quote : null;
 }
 
 /** The proof that pays a bill by itself: only a complete reading has one. */
 export function paidProofOf(
   data: ExtractedExpenseData,
   reading: Classification,
+  now?: Date,
 ): string | null {
   return reading.kind === "complete"
-    ? proofQuoteOf(data, reading.record.amount)
+    ? proofQuoteOf(data, reading.record.amount, now)
     : null;
 }

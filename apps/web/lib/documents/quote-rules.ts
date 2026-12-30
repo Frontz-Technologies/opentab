@@ -5,34 +5,36 @@ import { ES } from "./proof-words/es";
 import type { ProofWords } from "./proof-words/types";
 
 /**
- * The small grammar a proof quote must be written in. A statement ("paid") or
- * a way of paying with its amount shows a payment; anything the grammar does
- * not know makes it no proof. The safe side is always "not paid": a missed
- * proof costs one click, a wrong one hides a debt.
+ * The small grammar a proof quote must be written in. A statement ("paid"), a
+ * way of paying with its amount, or an approved card slip shows a payment;
+ * anything the grammar does not know makes it no proof. The safe side is always
+ * "not paid": a missed proof costs one click, a wrong one hides a debt.
  */
 
 const LANGUAGES = [EN, EL, ES, DE];
 
-type WordKind = Exclude<keyof ProofWords, "months">;
-type Token =
-  | { kind: WordKind | "date" | "mask" | "unknown" }
-  | { kind: "num"; written: string; money: boolean; negative: boolean };
-
 const KINDS = [
   "paid",
   "method",
+  "given",
   "brand",
   "card",
   "change",
   "total",
   "due",
   "open",
-  "approval",
+  "ignored",
+  "slip",
+  "approved",
+  "authCode",
+  "reference",
+  "response",
   "ending",
   "neutral",
   "onDate",
   "withMethod",
-] as const;
+] as const satisfies readonly Exclude<keyof ProofWords, "months">[];
+type WordKind = (typeof KINDS)[number];
 
 /** Longest first, so "balance due" is read before "balance". */
 const PHRASES = LANGUAGES.flatMap((language) =>
@@ -41,55 +43,82 @@ const PHRASES = LANGUAGES.flatMap((language) =>
   ),
 ).sort((a, b) => b.words.length - a.words.length);
 
-const MONTH = `(?:${LANGUAGES.flatMap((l) => l.months).join("|")})(?!\\p{L})`;
-const DATE = [
-  String.raw`\d{1,2}([./-])\d{1,2}\2\d{2,4}`,
-  String.raw`\d{4}-\d{2}-\d{2}`,
-  String.raw`\d{1,2}:\d{2}(?::\d{2})?`,
-  String.raw`\d{1,2}\.?\s+(?:de\s+)?${MONTH}(?:\s+(?:de\s+)?\d{4})?`,
-  String.raw`${MONTH}\s+\d{1,2}(?!\d),?(?:\s+\d{4})?`,
+const MONTH_NAMES = LANGUAGES.flatMap((language) => language.months);
+const MONTH = `(?:${MONTH_NAMES.join("|")})(?!\\p{L})`;
+
+/**
+ * A date written in figures, the same for reading a quote and for cleaning it.
+ * The named group is the separator, which both halves must share.
+ */
+export const NUMERIC_DATE = String.raw`\p{Nd}{1,2}(?<sep>[./-])\p{Nd}{1,2}\k<sep>\p{Nd}{2,4}|\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}`;
+export const TIME = String.raw`\p{Nd}{1,2}:\p{Nd}{2}(?::\p{Nd}{2})?`;
+const NAMED_DATE = [
+  String.raw`\d{1,2}\.?\s+(?:de\s+)?${MONTH}(?:\.?\s+(?:de\s+)?\d{4})?`,
+  String.raw`${MONTH}\.?\s+\d{1,2}(?!\d),?(?:\s+\d{4})?`,
 ].join("|");
 
-/** What a quote is made of. Whatever matches none of these is `other`. */
+/** What a quote is made of. Whatever matches none of these is unknown. */
 const LEXEME = new RegExp(
   [
-    String.raw`(?<date>(?<![\d./-])(?:${DATE})(?![\d/:-]))`,
+    String.raw`(?<date>(?<![\d./-])(?:${NUMERIC_DATE}|${TIME}|${NAMED_DATE})(?![\d/-]))`,
+    String.raw`(?<percent>\d+(?:[.,]\d+)?\s?%)`,
     String.raw`(?<number>\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,']\d+)*)`,
     String.raw`(?<sign>[€$£])`,
     String.raw`(?<mask>[*•#]+)`,
     String.raw`(?<word>\p{L}+)`,
-    String.raw`(?<gap>[\s.,:;!()[\]|/=+–—-]+)`,
+    String.raw`(?<colon>:)`,
+    // Brackets, bars and semicolons are not among them: they can mark a box.
+    String.raw`(?<gap>[\s.,!/=+\p{Pd}]+)`,
     String.raw`(?<other>.)`,
   ].join("|"),
   "gu",
 );
-const CURRENCY_WORD = /^(?:ευρω|euros?|eur|usd|gbp|chf)$/;
+
+/** The currencies a sign or word may stand for. */
+const CURRENCIES: Record<string, string[]> = {
+  "€": ["EUR"],
+  eur: ["EUR"],
+  euro: ["EUR"],
+  euros: ["EUR"],
+  ευρω: ["EUR"],
+  $: ["USD", "CAD", "AUD", "NZD", "SGD", "HKD", "MXN"],
+  usd: ["USD"],
+  "£": ["GBP"],
+  gbp: ["GBP"],
+  chf: ["CHF"],
+};
 
 /** Lower case, without accents. */
 const plain = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 type Lexeme =
-  | { type: "word"; text: string }
-  | { type: "sign" | "date" | "mask" | "other" }
+  | { type: "word" | "date" | "sign"; text: string }
+  | { type: "mask" | "colon" | "percent" | "other" }
   | { type: "num"; written: string; negative: boolean };
+
+/** A dash before or behind a number is money going back. */
+const DASH_BEFORE = /[\p{Pd}\u2212]\s?[€$£]?\s?$/u;
+const DASH_AFTER = /^\s?[€$£]?[\p{Pd}\u2212]/u;
 
 function lex(text: string): Lexeme[] {
   return [...text.matchAll(LEXEME)].flatMap((match): Lexeme[] => {
-    const { date, number, sign, mask, word, other } = match.groups!;
-    const end = match.index + match[0].length;
-    if (date) return [{ type: "date" }];
+    const { date, percent, number, sign, mask, word, colon, other } =
+      match.groups!;
+    if (date) return [{ type: "date", text: date }];
+    if (percent) return [{ type: "percent" }];
     if (number) {
-      // A minus sign, before or behind, is money going back.
       const negative =
-        /-\s?$/.test(text.slice(0, match.index)) || text[end] === "-";
+        DASH_BEFORE.test(text.slice(0, match.index)) ||
+        DASH_AFTER.test(text.slice(match.index + number.length));
       return [{ type: "num", written: number, negative }];
     }
-    if (word && CURRENCY_WORD.test(word)) return [{ type: "sign" }];
     if (word && /^x{2,}$/.test(word)) return [{ type: "mask" }];
+    if (word && word in CURRENCIES) return [{ type: "sign", text: word }];
     if (word) return [{ type: "word", text: word }];
-    if (sign) return [{ type: "sign" }];
+    if (sign) return [{ type: "sign", text: sign }];
     if (mask) return [{ type: "mask" }];
+    if (colon) return [{ type: "colon" }];
     return other ? [{ type: "other" }] : [];
   });
 }
@@ -119,6 +148,13 @@ function moneyAt(lexemes: Lexeme[]): Set<number> {
   return money;
 }
 
+type Token =
+  | {
+      kind: WordKind | "mask" | "colon" | "percent" | "unknown";
+    }
+  | { kind: "date"; text: string }
+  | { kind: "num"; written: string; money: boolean; negative: boolean };
+
 function phraseAt(lexemes: Lexeme[], at: number) {
   return PHRASES.find(({ words }) =>
     words.every((word, i) => {
@@ -128,10 +164,12 @@ function phraseAt(lexemes: Lexeme[], at: number) {
   );
 }
 
-function tokensOf(quote: string): Token[] {
+/** The quote as tokens, and the currencies it names. */
+function scan(quote: string) {
   const lexemes = lex(plain(quote));
   const money = moneyAt(lexemes);
   const tokens: Token[] = [];
+  const signs: string[] = [];
   for (let at = 0; at < lexemes.length; at++) {
     const lexeme = lexemes[at];
     if (lexeme.type === "num") {
@@ -141,13 +179,44 @@ function tokensOf(quote: string): Token[] {
       const phrase = phraseAt(lexemes, at);
       tokens.push({ kind: phrase?.kind ?? "unknown" });
       at += (phrase?.words.length ?? 1) - 1;
-    } else if (lexeme.type === "date" || lexeme.type === "mask") {
-      tokens.push({ kind: lexeme.type });
-    } else if (lexeme.type === "other") {
-      tokens.push({ kind: "unknown" });
+    } else if (lexeme.type === "date") {
+      tokens.push({ kind: "date", text: lexeme.text });
+    } else if (lexeme.type === "sign") {
+      signs.push(lexeme.text);
+    } else {
+      tokens.push({ kind: lexeme.type === "other" ? "unknown" : lexeme.type });
     }
   }
-  return tokens;
+  return { tokens, signs };
+}
+
+const MONTH_PATTERNS = MONTH_NAMES.map((names) => new RegExp(`^(?:${names})$`));
+
+/** Day, month and year of a date as written; a missing year is `year`. */
+function partsOf(date: string, year: number) {
+  const words = date.match(/\p{L}+/gu) ?? [];
+  const figures = (date.match(/\d+/g) ?? []).map(Number);
+  const name = words.find((word) => word !== "de");
+  if (name) {
+    const month = MONTH_PATTERNS.findIndex((pattern) => pattern.test(name));
+    const [day, written = year] = figures;
+    return { day, month: (month % 12) + 1, year: written };
+  }
+  if (/^\d{4}-/.test(date)) {
+    return { year: figures[0], month: figures[1], day: figures[2] };
+  }
+  const [first, second, last] = figures;
+  // Day first, unless only the other order makes a month.
+  const [day, month] = second > 12 ? [second, first] : [first, second];
+  return { day, month, year: last < 100 ? 2000 + last : last };
+}
+
+/** A time is no date. A date after the reading day cannot be a payment made. */
+function isAhead(date: string, today: Date): boolean {
+  if (date.includes(":")) return false;
+  const { day, month, year } = partsOf(date, today.getUTCFullYear());
+  if (month < 1 || month > 12 || day < 1 || day > 31) return true;
+  return Date.UTC(year, month - 1, day) > today.getTime();
 }
 
 /** The ways an amount is written that have one reading. */
@@ -167,103 +236,164 @@ function centsOf(written: string): number | null {
   return Number(whole) * 100 + Number(decimals.padEnd(2, "0"));
 }
 
-/** A kind of word that the amounts beside it belong to. */
+/** A kind of word that the amounts after it belong to. */
 const LABELS = [
   "paid",
   "method",
+  "given",
   "brand",
   "card",
   "change",
   "total",
   "due",
   "open",
+  "ignored",
 ] as const;
 type Label = (typeof LABELS)[number];
 const isLabel = (kind: string): kind is Label =>
   (LABELS as readonly string[]).includes(kind);
 const isWay = (kind: string | undefined) =>
-  kind === "method" || kind === "brand" || kind === "card";
+  kind === "method" || kind === "given" || kind === "brand" || kind === "card";
 
-type Reading = {
-  labels: Label[];
-  amounts: Record<Label, number[]>;
-  /** Digits taken for a reference without a mask: they need an amount beside them. */
-  bareDigits: boolean;
-};
-
-/**
- * True when a bare number can only be a reference: the last four of a card, or
- * an approval code of four digits or more.
- */
-function isReference(written: string, before: Token[]): boolean {
+/** A card number or approval code: four digits or more, after its mark. */
+function isReference(written: string, previous: string | undefined): boolean {
+  if (previous === "response") return written === "00";
   if (!/^\d{4,}$/.test(written)) return false;
-  const previous = before.at(-1)?.kind;
-  if (previous === "approval") return true;
+  if (previous === "authCode" || previous === "approved") return true;
+  if (previous === "reference") return true;
   const marked = previous === "mask" || previous === "ending";
   return written.length === 4 && (marked || isWay(previous));
 }
 
-/** A connector stands only before what it connects. */
-function connects(token: Token, next: Token | undefined): boolean {
-  if (token.kind === "onDate") return next?.kind === "date";
-  if (token.kind === "withMethod") return isWay(next?.kind);
-  return true;
+/** Some words and marks stand only before, or after, certain others. */
+function fits(tokens: Token[], at: number, today: Date): boolean {
+  const token = tokens[at];
+  const previous = tokens[at - 1]?.kind;
+  const next = tokens[at + 1];
+  switch (token.kind) {
+    case "unknown":
+      return false;
+    case "date":
+      return !isAhead(token.text, today);
+    case "onDate":
+      return next?.kind === "date";
+    case "withMethod":
+      return isWay(next?.kind);
+    case "ending":
+      return (
+        next?.kind === "mask" ||
+        (next?.kind === "num" && /^\d{4}$/.test(next.written))
+      );
+    case "mask":
+      return isWay(previous) || previous === "ending" || previous === "mask";
+    case "percent":
+      return previous === "ignored";
+    case "colon":
+      // After "paid:" comes how much, when or how: never nothing or a heading.
+      return (
+        previous !== "paid" ||
+        ["num", "date", "onDate", "withMethod"].includes(next?.kind ?? "") ||
+        isWay(next?.kind)
+      );
+    default:
+      return true;
+  }
+}
+
+type Reading = {
+  labels: Label[];
+  amounts: Record<Label, number[]>;
+  /** How many amounts each way of paying got, in the order named. */
+  ways: number[];
+  /** An amount before any word: it counts as a total. */
+  loose: boolean;
+  /** Digits taken for a reference without a mask: they need an amount beside them. */
+  bareDigits: boolean;
+  /** The words of an approved card transaction. */
+  slip: boolean;
+  signs: string[];
+};
+
+/** A card scheme and the word "card" name one way of paying. */
+const isPair = (a: string | null, b: string) =>
+  (a === "brand" && b === "card") || (a === "card" && b === "brand");
+
+function marksSlip(tokens: Token[]): boolean {
+  const kinds = tokens.map((token) => token.kind);
+  // A code is a number that is no money.
+  const coded = (before: WordKind) =>
+    tokens.some((token, at) => {
+      const next = tokens[at + 1];
+      return token.kind === before && next?.kind === "num" && !next.money;
+    });
+  return (
+    kinds.includes("slip") ||
+    coded("authCode") ||
+    coded("approved") ||
+    (kinds.includes("approved") && coded("reference"))
+  );
 }
 
 /** Every amount under its label, or null when the quote is outside the grammar. */
-function read(quote: string): Reading | null {
-  const tokens = tokensOf(quote);
+function read(quote: string, today: Date): Reading | null {
+  const { tokens, signs } = scan(quote);
   const reading: Reading = {
     labels: [],
     amounts: {
       paid: [],
       method: [],
+      given: [],
       brand: [],
       card: [],
       change: [],
       total: [],
       due: [],
       open: [],
+      ignored: [],
     },
+    ways: [],
+    loose: false,
     bareDigits: false,
+    slip: marksSlip(tokens),
+    signs,
   };
   /** Amounts written before the first label. */
   const leading: number[] = [];
+  let way: string | null = null;
+  const take = (label: Label, cents: number[]) => {
+    reading.amounts[label].push(...cents);
+    if (isWay(label)) reading.ways[reading.ways.length - 1] += cents.length;
+  };
+  const name = (label: Label) => {
+    reading.labels.push(label);
+    if (!isWay(label)) way = null;
+    else if (isPair(way, label)) way = null;
+    else {
+      way = label;
+      reading.ways.push(0);
+    }
+    take(label, leading.splice(0));
+  };
   for (const [at, token] of tokens.entries()) {
-    if (token.kind === "unknown" || !connects(token, tokens[at + 1])) {
-      return null;
+    if (!fits(tokens, at, today)) return null;
+    if (isLabel(token.kind)) name(token.kind);
+    if (token.kind !== "num") continue;
+    const previous = tokens[at - 1]?.kind;
+    if (!token.money) {
+      if (!isReference(token.written, previous)) return null;
+      const marked = previous === "mask" || previous === "ending";
+      reading.bareDigits ||= !marked && previous !== "response";
+      continue;
     }
-    if (isLabel(token.kind)) {
-      reading.labels.push(token.kind);
-      reading.amounts[token.kind].push(...leading.splice(0));
-    } else if (token.kind === "num") {
-      const before = tokens.slice(0, at);
-      if (!token.money) {
-        if (!isReference(token.written, before)) return null;
-        const previous = before.at(-1)?.kind;
-        reading.bareDigits ||= previous !== "mask" && previous !== "ending";
-        continue;
-      }
-      const cents = centsOf(token.written);
-      if (cents === null || token.negative) return null;
-      const label = reading.labels.at(-1);
-      (label ? reading.amounts[label] : leading).push(cents);
-    }
+    const cents = centsOf(token.written);
+    if (cents === null || token.negative) return null;
+    const label = reading.labels.at(-1);
+    if (label) take(label, [cents]);
+    else leading.push(cents);
   }
-  return leading.length ? null : reading;
-}
-
-/** Two card schemes, or two ways listed side by side, are a list of what is taken. */
-function listsWays(quote: string): boolean {
-  const kinds = tokensOf(quote)
-    .map((token) => token.kind)
-    .filter((kind) => isWay(kind) || isLabel(kind) || kind === "num");
-  return kinds.some((kind, at) => {
-    const next = kinds[at + 1];
-    if (!isWay(kind) || !isWay(next)) return false;
-    const pair = [kind, next].sort().join();
-    return pair !== "brand,card";
-  });
+  reading.loose = leading.length > 0;
+  reading.amounts.total.push(...leading);
+  return reading;
 }
 
 const sum = (amounts: number[]) => amounts.reduce((a, b) => a + b, 0);
@@ -271,19 +401,53 @@ const has = (reading: Reading, ...labels: Label[]) =>
   labels.some((label) => reading.labels.includes(label));
 
 /** A label that needs its figure has one. */
-const complete = (reading: Reading) =>
-  (["change", "due", "open"] as const).every(
+const complete = (reading: Reading, ...labels: Label[]) =>
+  labels.every(
     (label) => !has(reading, label) || reading.amounts[label].length > 0,
   );
 
-/** The amounts agree with a total of `due` cents. */
-function addsUp(reading: Reading, total: number): boolean {
-  const { paid, method, brand, card, change, total: totals } = reading.amounts;
-  const tender = [...method, ...brand, ...card];
-  if ([...paid, ...totals].some((amount) => amount !== total)) return false;
-  if (tender.length === 0) return change.length === 0;
-  return sum(tender) - sum(change) === total;
+/** A demand may only repeat the sum to pay, or say that nothing is open. */
+function isSettleable(asked: Reading, demand: string): boolean {
+  if (!demand) return true;
+  const { tokens } = scan(demand);
+  const allowed = ["due", "open", "total", "num", "colon"];
+  return (
+    asked.labels.length > 0 &&
+    !asked.loose &&
+    complete(asked, "due", "open", "total") &&
+    tokens.every((token) => allowed.includes(token.kind))
+  );
 }
+
+/** The ways of paying and their amounts say what was handed over. */
+function tenderOf({ amounts }: Reading): number[] | null {
+  const { method, given, brand, card, total } = amounts;
+  const ways = [...method, ...brand, ...card];
+  if (given.length === 0) return ways;
+  // What was given may repeat a way of paying: it is counted once.
+  const repeats = ways.every((a) => given.includes(a) || total.includes(a));
+  return repeats ? given : null;
+}
+
+/** An approved card transaction with its one amount and no card named to hold it. */
+const isSlip = (proof: Reading, tender: number[]) =>
+  proof.slip &&
+  tender.length === 0 &&
+  !has(proof, "paid", "change", "given") &&
+  proof.amounts.total.length === 1;
+
+/** One amount for each way of paying, or one way named beside "paid" or a slip. */
+const oneAmountEach = (ways: number[], mayBeBare: boolean) =>
+  ways.every((count) => count === 1) ||
+  (mayBeBare && ways.length === 1 && ways[0] === 0);
+
+type Paper = {
+  /** The total of the file, when it could be read. */
+  total: string | null;
+  currency: string | null;
+  /** The reading day. */
+  today: Date;
+};
 
 /**
  * True when the quote shows a payment of `total` and the words that ask for
@@ -293,32 +457,36 @@ function addsUp(reading: Reading, total: number): boolean {
 export function quoteShowsPayment(
   quote: string,
   demand: string,
-  total: string | null,
+  { total, currency, today }: Paper,
 ): boolean {
-  const proof = read(quote);
-  const asked = read(demand);
-  if (!proof || !asked || !complete(proof) || !complete(asked)) return false;
-  // A demand may only repeat the sum to pay, or say that nothing is open.
-  if (has(asked, "paid", "method", "brand", "card", "change")) return false;
+  const proof = read(quote, today);
+  const asked = read(demand, today);
+  if (!proof || !asked || !isSettleable(asked, demand)) return false;
+  if (!complete(proof, "change", "due", "open")) return false;
+  const booked = currency ?? "EUR";
+  const signs = [...proof.signs, ...asked.signs];
+  if (!signs.every((sign) => CURRENCIES[sign].includes(booked))) return false;
 
-  const tender = [
-    ...proof.amounts.method,
-    ...proof.amounts.brand,
-    ...proof.amounts.card,
-  ];
+  const tender = tenderOf(proof);
+  if (tender === null) return false;
   const stated = has(proof, "paid");
-  if (!stated && (tender.length === 0 || listsWays(quote))) return false;
+  const slip = isSlip(proof, tender);
+  if (!stated && !slip && tender.length === 0) return false;
+  if (!oneAmountEach(proof.ways, stated || slip)) return false;
   const amounts = Object.values(proof.amounts).flat();
   if (amounts.length === 0 && proof.bareDigits) return false;
 
-  if ([...proof.amounts.open, ...asked.amounts.open].some((a) => a !== 0)) {
-    return false;
-  }
+  const open = [...proof.amounts.open, ...asked.amounts.open];
+  if (open.some((a) => a !== 0)) return false;
   const due = total === null ? null : Math.round(Number(total) * 100);
+  const { paid, change, total: totals } = proof.amounts;
+  const settled = tender.length > 0 || slip || paid.includes(due ?? -1);
   const toPay = [...proof.amounts.due, ...asked.amounts.due];
-  if (toPay.some((a) => a !== 0 && (a !== due || tender.length === 0))) {
-    return false;
-  }
-  if (due === null) return !proof.amounts.paid.includes(0);
-  return addsUp(proof, due);
+  if (toPay.some((a) => a !== 0 && (a !== due || !settled))) return false;
+  if (due === null) return !paid.includes(0);
+
+  const sums = [...paid, ...totals, ...asked.amounts.total];
+  if (sums.some((amount) => amount !== due)) return false;
+  if (tender.length === 0) return change.length === 0;
+  return sum(tender) - sum(change) === due;
 }

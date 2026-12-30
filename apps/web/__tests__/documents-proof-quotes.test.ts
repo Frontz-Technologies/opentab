@@ -17,7 +17,7 @@ const PAID: string[] = [
   "Zahlung erfolgt",
   "Kreditkarte 124,00",
   "ΕΓΚΡΙΣΗ 123456 VISA 124,00",
-  "PAID Balance due $0.00",
+  "PAID Balance due 0.00 €",
   "Payment received",
   "Payment received. Please keep this receipt",
   "Paid on December 14, 2026",
@@ -83,6 +83,68 @@ const PAID: string[] = [
   "Summe 124,00 Gegeben 130,00 Rückgeld 6,00",
   "Mit Karte bezahlt",
   "124,00 € bezahlt",
+  // Card slips.
+  "SALE Visa 124.00",
+  "PURCHASE Visa 124.00 verified by PIN",
+  "TRANSACTION Debit Mastercard 124.00",
+  "DEBIT CARD 124.00 Response code 00",
+  "ΑΓΟΡΑ ΚΑΡΤΑ 124,00 ΕΓΚΡΙΘΗΚΕ",
+  "ΠΩΛΗΣΗ VISA 124,00 ΚΩΔ 123456",
+  "ΣΥΝΑΛΛΑΓΗ ΧΡΕΩΣΤΙΚΗ ΚΑΡΤΑ 124,00 ΕΓΚΕΚΡΙΜΕΝΗ POS",
+  "VENTA Tarjeta 124,00 OPERACIÓN ACEPTADA",
+  "COMPRA Visa débito 124,00 Operación aprobada Aut 123456",
+  "Kartenzahlung 124,00 Kundenbeleg",
+  "Kartenzahlung Visa 124,00 Genehmigungs-Nr. 123456",
+  "Autorisierungsnummer 123456 Girocard 124,00",
+  // Tills.
+  "Subtotal 100.00 VAT 24% 24.00 Total 124.00 Cash 124.00",
+  "Μερικό σύνολο 100,00 Φ.Π.Α. 24,00 Συνολικό ποσό 124,00 Μετρητά 124,00",
+  "Πληρωμή με κάρτα 124,00",
+  "Είσπραξη μετρητά 124,00",
+  "Base imponible 100,00 IVA 24,00 Total 124,00 Entrega 130,00 Cambio 6,00",
+  "Zwischensumme 100,00 MwSt 24,00 Bar erhalten 130,00 Zurück 6,00",
+  "CASH 130.00 TENDERED 130.00 CHANGE 6.00",
+  "TOTAL DUE 124.00 PAID 124.00",
+  // Whole phrases.
+  "Payment successful",
+  "Payment complete",
+  "We received your payment",
+  "Η πληρωμή ολοκληρώθηκε",
+  "Επιτυχής πληρωμή",
+  "Λάβαμε την πληρωμή σας",
+  "Pago realizado",
+  "Pago completado",
+  "Hemos recibido su pago",
+  "Zahlung erfolgreich",
+  // Courtesy words.
+  "Invoice paid",
+  "Τιμολόγιο εξοφλημένο",
+  "Factura pagada",
+  "Rechnung bereits bezahlt",
+  "Paid online via PayPal",
+  "Paid with Stripe",
+  // Short months.
+  "Paid on 14 Dec. 2026",
+  "Paid Dec 14, 2026",
+  "Εξοφλήθηκε στις 14 Δεκ 2026",
+  "Pagado el 14 dic 2026",
+  "Bezahlt am 14. Dez 2026",
+  "Paid: €124.00",
+  "Paid: 14/12/2026",
+  "Paid by Visa card ending in **** 4242",
+  // A card slip with no card name: one amount and an approved transaction.
+  "AMOUNT EUR 124.00 APPROVED  code 000000",
+  "--- CARD PAYMENT --- VISA **** **** **** 0000 AMOUNT EUR 124.00 APPROVED code 000000",
+  "CONTACTLESS EUR 124.00 TRANSACTION APPROVED",
+  "EUR 124.00 TRANSACTION APPROVED",
+  "124.00 approval code 123456",
+  "ΠΟΣΟ 124,00 ΕΓΚΡΙΣΗ 123456",
+  "ΠΟΣΟ 124,00 ΣΥΝΑΛΛΑΓΗ ΕΓΚΡΙΘΗΚΕ",
+  "ΑΝΕΠΑΦΗ ΣΥΝΑΛΛΑΓΗ 124,00 €",
+  "IMPORTE 124,00 OPERACIÓN ACEPTADA",
+  "IMPORTE 124,00 AUTORIZACIÓN 123456",
+  "Betrag 124,00 EUR Zahlung genehmigt",
+  "Betrag 124,00 kontaktlos",
 ];
 
 const NOT_PROOF: string[] = [
@@ -182,6 +244,57 @@ const NOT_PROOF: string[] = [
   "Teilweise bezahlt",
   "Storno Karte 124,00",
   "Karte",
+  // After "paid:" comes what was paid, when or how.
+  "Total 124.00 Paid:",
+  "Paid: Total: 124.00",
+  "[ ] Paid",
+  "(x) Paid",
+  "Paid | Unpaid",
+  "Paid; 124.00",
+  "PAID\u037e",
+  // Another currency.
+  "Cash $124.00",
+  "Paid 124.00 USD",
+  "Card £124.00",
+  // One amount for each way of paying.
+  "CARD 100.00 24.00",
+  "Cash 124.00 / Card",
+  "Visa 124.00 Mastercard",
+  "Paid / Visa Mastercard",
+  "Paid cash card",
+  // Dashes, brackets, marks and dates.
+  "Cash -124.00",
+  "Cash \u2013 124.00",
+  "Cash \u2212124.00",
+  "Cash 124.00-",
+  "Paid (124.00)",
+  "Card 124.00 ending 50",
+  "Card 124.00 \u03bb\u03ae\u03b3\u03b5\u03b9 \u03c3\u03b5 2030",
+  "Paid *5000",
+  "Paid on 31/12/2099",
+  "Paid 14 January 2027",
+  "Card 124.00 14/01/2027",
+  // Words that never pay by themselves.
+  "Payment",
+  "Πληρωμή",
+  "Sale 124.00",
+  "Debit 124.00",
+  "Invoice 124.00",
+  "PayPal 124.00",
+  "VAT 24% 124.00",
+  "Response code 05 Visa 124.00",
+  "Kartenzahlung",
+  "Entrega 124,00 pendiente 124,00",
+  "APPROVED EUR 124.00",
+  "AMOUNT EUR 124.00 APPROVED",
+  "124.00 ref 123456",
+  "CONTACTLESS",
+  "TRANSACTION APPROVED",
+  "TRANSACTION NOT APPROVED EUR 124.00",
+  "TRANSACTION APPROVED EUR 50.00",
+  "TRANSACTION APPROVED EUR 124.00 124.00",
+  "We accept contactless 124.00",
+  "Card payment 124.00",
 ];
 
 const answer = (over: Record<string, unknown>) => ({
@@ -198,7 +311,7 @@ const answer = (over: Record<string, unknown>) => ({
 const verdictOf = (over: Record<string, unknown>) => {
   const data = normalizeExtractedData(answer(over));
   const now = new Date("2026-12-20T12:00:00Z");
-  return paidProofOf(data, classifyExtraction(data, now)) === null
+  return paidProofOf(data, classifyExtraction(data, now), now) === null
     ? "not proof"
     : "paid";
 };
@@ -223,6 +336,12 @@ describe("the reader's own answer", () => {
     },
   );
 
+  it("reads a currency sign against the record's currency", () => {
+    const paymentProof = "PAID Balance due $0.00";
+    expect(verdictOf({ paymentProof, currency: "USD" })).toBe("paid");
+    expect(verdictOf({ paymentProof })).toBe("not proof");
+  });
+
   it("is not proof when left out", () => {
     expect(verdictOf({ paymentProof: "PAID", paymentStatus: undefined })).toBe(
       "not proof",
@@ -237,6 +356,14 @@ describe("the reader's own answer", () => {
     ["CASH 124.00", "Balance 74.00", "not proof"],
     ["CASH 124.00", "Due 13/01", "not proof"],
     ["CASH 124.00", "IBAN XX16 0110", "not proof"],
+    ["PAID", "14/01/2027", "not proof"],
+    ["CARD 124.00", "Amount due 124.00 14/01/2027", "not proof"],
+    ["PAID", "EUR", "not proof"],
+    ["PAID", "approved 123456", "not proof"],
+    ["PAID", "Total 124.00", "paid"],
+    ["PAID", "Total 74.00", "not proof"],
+    ["PAID", "Amount to pay 0.00 USD", "not proof"],
+    ["TOTAL DUE 124.00 PAID 124.00", "TOTAL DUE 124.00", "paid"],
   ])("%j with the demand %j is %s", (paymentProof, paymentDemand, want) => {
     expect(verdictOf({ paymentProof, paymentDemand })).toBe(want);
   });
