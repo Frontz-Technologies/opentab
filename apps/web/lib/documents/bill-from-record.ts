@@ -1,21 +1,16 @@
 import {
   INBOUND_DOCUMENT_SOURCE,
+  INBOUND_SOURCE_INTEGRATION,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { Money, type ContentInput, type NewDocument } from "@/lib/books";
 import { SOURCE_RECORD_KIND } from "./types";
 
-/** The integration that sent a record of each source; a mailed file has none. */
-const INTEGRATION_OF: Record<string, string> = {
-  [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: "mydata",
-  [INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED]: "mydata",
-};
-
 function originOf(source: string) {
   if (source === INBOUND_DOCUMENT_SOURCE.MAILBOX) {
     return { origin: "mailbox" as const };
   }
-  const integration = INTEGRATION_OF[source];
+  const integration = INBOUND_SOURCE_INTEGRATION[source];
   if (!integration) throw new Error(`No bill comes from source ${source}`);
   return { origin: "integration" as const, integration };
 }

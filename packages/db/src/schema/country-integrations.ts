@@ -71,6 +71,12 @@ export const INBOUND_DOCUMENT_SOURCE = {
   MAILBOX: "mailbox",
 } as const;
 
+/** The integration that sent a record of each source; a mailed file has none. */
+export const INBOUND_SOURCE_INTEGRATION: Record<string, string> = {
+  [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: "mydata",
+  [INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED]: "mydata",
+};
+
 /** Which side of the business a source record is on. */
 export const INBOUND_DOCUMENT_DIRECTION = {
   /** The business is the buyer: received documents, mail, and a supplier's issuer record. */
