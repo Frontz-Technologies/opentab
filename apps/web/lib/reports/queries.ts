@@ -262,6 +262,9 @@ export async function getCashFlowData(
   return { revenue, expenses };
 }
 
+// VAT per rate on the purchase side: the document rows read through the same
+// shared docLineVat lookup as getOutputVat (each document its own lines, each
+// line its own VAT row), merged with the expense side in input-vat.ts.
 export const getInputVat = (
   orgId: string,
   start: Date,
