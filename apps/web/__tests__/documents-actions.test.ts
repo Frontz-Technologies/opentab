@@ -174,6 +174,35 @@ describe("documents page actions", () => {
     expect(flags.map((f) => f.kind)).toEqual(["amount_mismatch"]);
   });
 
+  it("says why when more is withheld than the record is worth", async () => {
+    const org = await seedOrg(dbHolder.current, "pg-act-kept");
+    asRole("owner", org);
+    const [doc] = await dbHolder.current
+      .insert(inboundDocuments)
+      .values({
+        direction: "purchase",
+        orgId: org,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        externalRef: "400000000000045",
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        counterpartyName: "Supplier SA",
+        rawPayloadJson: invoice("400000000000045", {
+          date: "2026-03-10",
+          summary: { totalWithheldAmount: "124.01" },
+        }),
+      })
+      .returning();
+    expect(await createExpenseFromRecord(doc.id)).toEqual({
+      success: false,
+      error: "unsupported",
+      reason: "build_kept_back",
+    });
+  });
+
   it("throws without a session", async () => {
     getSessionMock.mockResolvedValue(null);
     await expect(keepMine(NIL_UUID)).rejects.toThrow("Unauthorized");

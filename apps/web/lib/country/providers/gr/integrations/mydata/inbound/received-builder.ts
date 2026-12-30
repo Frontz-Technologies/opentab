@@ -220,9 +220,17 @@ export async function prepareReceived(
   };
 }
 
+/** What a person is told for each way a stored record cannot be planned. */
+const REFUSED: Partial<Record<BuildError["code"], NotDraftableReason>> = {
+  totals_mismatch: "credit_totals",
+  kept_back_exceeds_total: "build_kept_back",
+  vat_without_rate: "build_vat_without_rate",
+  bad_payload: "incomplete",
+};
+
 /**
  * Plans a stored received record from its own payload, same write as a sync.
- * Unreadable payload or bad totals return refused with the person's reason.
+ * One that cannot be booked is refused with the reason for the person.
  */
 export async function prepareReceivedFromRow(
   row: InboundDocument,
@@ -235,15 +243,8 @@ export async function prepareReceivedFromRow(
     );
     return plan ?? { refused: "source_review" };
   } catch (err) {
-    if (err instanceof BuildError && err.code === "totals_mismatch") {
-      return { refused: "credit_totals" };
-    }
-    if (err instanceof BuildError && err.code === "vat_without_rate") {
-      return { refused: "build_vat_without_rate" };
-    }
-    if (err instanceof BuildError && err.code === "bad_payload") {
-      return { refused: "incomplete" };
-    }
+    const refused = err instanceof BuildError ? REFUSED[err.code] : undefined;
+    if (refused) return { refused };
     throw err;
   }
 }
