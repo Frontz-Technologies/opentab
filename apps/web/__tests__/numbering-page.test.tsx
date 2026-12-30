@@ -3,21 +3,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const state = vi.hoisted(() => ({
   series: null as Record<string, unknown> | null,
-  nextCounter: 1,
-  nextArgs: [] as unknown[][],
-  today: "2026-06-15",
+  first: { ok: true, data: { number: "INV-0001", counter: 1 } } as {
+    ok: boolean;
+    data?: { number: string; counter: number };
+  },
+  executeArgs: [] as unknown[][],
 }));
 
 vi.mock("@/lib/books", () => ({
   readSeries: async () => state.series,
-  nextNumber: async (...args: unknown[]) => {
-    state.nextArgs.push(args);
-    return state.nextCounter;
-  },
 }));
 vi.mock("@/lib/capabilities", () => ({
   contextForWeb: async () => ({}),
-  todayFor: () => state.today,
+  execute: async (...args: unknown[]) => {
+    state.executeArgs.push(args);
+    return state.first;
+  },
 }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/session", () => ({
@@ -47,11 +48,11 @@ const render = async () =>
 describe("settings/numbering page", () => {
   beforeEach(() => {
     state.series = null;
-    state.nextCounter = 1;
-    state.nextArgs.length = 0;
+    state.first = { ok: true, data: { number: "INV-0001", counter: 1 } };
+    state.executeArgs.length = 0;
   });
 
-  it("gives the form the values of document_series", async () => {
+  it("gives the form the values of document_series and the first answer", async () => {
     state.series = {
       prefix: "DOC-",
       digitCount: 3,
@@ -59,18 +60,18 @@ describe("settings/numbering page", () => {
       pattern: "{prefix}{counter:3}",
       nextNumber: 9,
     };
-    state.nextCounter = 9;
+    state.first = { ok: true, data: { number: "DOC-009", counter: 9 } };
     const html = await render();
     expect(html).toContain('"prefix":"DOC-"');
     expect(html).toContain('"digitCount":3');
     expect(html).toContain('"includeYear":false');
     expect(html).toContain('"pattern":"{prefix}{counter:3}"');
-    expect(html).toContain('"nextNumber":9');
-    expect(html).toContain('"storedCounter":9');
-    expect(state.nextArgs[0]?.[3]).toBe(state.today);
+    expect(html).toContain('"number":"DOC-009"');
+    expect(html).toContain('"counter":9');
+    expect(state.executeArgs[0]?.[0]).toBe("preview_invoice_numbering");
   });
 
-  it("shows the counter the next issue gets, past imported numbers", async () => {
+  it("passes the counter the next issue gets, past imported numbers", async () => {
     state.series = {
       prefix: "INV-",
       digitCount: 4,
@@ -78,11 +79,12 @@ describe("settings/numbering page", () => {
       pattern: null,
       nextNumber: 1,
     };
-    state.nextCounter = 58;
+    state.first = { ok: true, data: { number: "INV-0058", counter: 58 } };
     const html = await render();
-    expect(html).toContain('"nextNumber":58');
-    expect(html).toContain('"storedCounter":1');
-    expect(html).not.toContain('"nextNumber":1');
+    expect(html).toContain('"number":"INV-0058"');
+    expect(html).toContain('"counter":58');
+    expect(html).not.toContain("storedCounter");
+    expect(html).not.toContain('"year"');
   });
 
   it("with no series row gives the defaults", async () => {
@@ -91,7 +93,6 @@ describe("settings/numbering page", () => {
     expect(html).toContain('"digitCount":4');
     expect(html).toContain('"includeYear":false');
     expect(html).toContain('"pattern":null');
-    expect(html).toContain('"nextNumber":1');
-    expect(html).toContain('"storedCounter":1');
+    expect(html).toContain('"counter":1');
   });
 });

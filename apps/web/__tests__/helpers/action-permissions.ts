@@ -456,6 +456,9 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/numbering/actions.ts#updateInvoiceNumbering": {
     capability: "update_invoice_numbering",
   },
+  "app/(app)/settings/numbering/actions.ts#previewInvoiceNumbering": {
+    capability: "preview_invoice_numbering",
+  },
   "app/(app)/settings/organisation/actions.ts#updateCompanySettings": {
     capability: "update_organisation_settings",
   },

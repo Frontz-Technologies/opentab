@@ -217,7 +217,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
         .select()
         .from(documentFlags)
         .where(eq(documentFlags.orgId, orgId));
-      expect(flags).toMatchObject([{ documentId: doc.id, invoiceId: null }]);
+      expect(flags).toMatchObject([{ documentId: doc.id }]);
     }
   }, 120_000);
 

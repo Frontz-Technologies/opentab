@@ -4,6 +4,7 @@ import {
   OWED_KINDS,
   clientName,
   docGross,
+  docLineVat,
   docNet,
   docScope,
   noContact,
@@ -215,9 +216,7 @@ export async function docVat(side: Side, w: W): Promise<VatLineRow[]> {
         SUM(${signSql(orgId)} * COALESCE(t.base_amount, l.net_amount) * d.exchange_rate) AS taxable_base,
         SUM(${signSql(orgId)} * COALESCE(t.amount, 0) * d.exchange_rate) AS vat_amount
       FROM document d
-      JOIN document_line l ON l.org_id = d.org_id AND l.document_id = d.id
-      LEFT JOIN document_line_tax t ON t.org_id = l.org_id AND t.document_id = l.document_id
-        AND t.line_id = l.id AND t.tax_type = 'vat'
+      ${docLineVat}
       WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}
       GROUP BY 1 ORDER BY 1 DESC`),
   );

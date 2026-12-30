@@ -126,6 +126,7 @@ export type { SearchInput, SearchRow } from "./search";
 export { InvalidSearchError } from "./errors";
 
 // numbering series settings
-export { nextNumber } from "./numbering";
+export { DEFAULT_PREFIX, nextNumber } from "./numbering";
+export type { SeriesFormat } from "./numbering";
 export { readSeries, saveSeries } from "./series-settings";
 export type { SeriesFields } from "./series-settings";
