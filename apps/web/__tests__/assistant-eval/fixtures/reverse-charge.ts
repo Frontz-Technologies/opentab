@@ -1,11 +1,12 @@
 // Fictional data. The expected numbers are worked by hand in ../README.md.
 import {
   contacts,
+  documentLines,
+  documentLineTaxes,
+  documents,
   expenseCategories,
   expenseItems,
   expenses,
-  invoiceItems,
-  invoices,
   organisations,
 } from "@opentab/db/schema";
 import {
@@ -33,6 +34,7 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
   const money = (n: number) => n.toFixed(2);
   let seq = 0;
 
+  // Sent and paid are both issued; a paid sale is paid in full.
   const sale = async (
     client: string,
     issueDate: string,
@@ -46,29 +48,51 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
       .values({ orgId: ORG_REVERSE, displayName: client })
       .returning();
     const [inv] = await db
-      .insert(invoices)
+      .insert(documents)
       .values({
         orgId: ORG_REVERSE,
+        kind: "invoice",
+        direction: "sale",
+        typeCode: "380",
+        origin: "manual",
+        issuer: "opentab",
+        status: "issued",
+        number: `RC-${++seq}`,
         contactId: c.id,
-        contactName: client,
-        invoiceNumber: `RC-${++seq}`,
+        counterpartyName: client,
         issueDate,
-        status,
-        subtotal: money(net),
-        taxAmount: money(vat),
-        total: money(net + vat),
-        balance: money(net + vat),
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        amountsMode: "recorded",
+        lineNetTotal: money(net),
+        taxExclusiveTotal: money(net),
+        vatTotal: money(vat),
+        taxInclusiveTotal: money(net + vat),
+        payableTotal: money(net + vat),
+        paidTotal: status === S.PAID ? money(net + vat) : "0.00",
       })
       .returning();
-    await db.insert(invoiceItems).values({
-      invoiceId: inv.id,
-      sortOrder: 0,
-      name: "Service",
-      quantity: "1",
-      unitPrice: money(net),
-      taxRate: money(rate),
-      taxAmount: money(vat),
-      lineTotal: money(net + vat),
+    const [line] = await db
+      .insert(documentLines)
+      .values({
+        orgId: ORG_REVERSE,
+        documentId: inv.id,
+        position: 1,
+        name: "Service",
+        quantity: "1",
+        unitPrice: money(net),
+        netAmount: money(net),
+      })
+      .returning();
+    await db.insert(documentLineTaxes).values({
+      orgId: ORG_REVERSE,
+      documentId: inv.id,
+      lineId: line.id,
+      taxType: "vat",
+      categoryCode: rate > 0 ? "S" : "Z",
+      rate: rate.toFixed(4),
+      baseAmount: money(net),
+      amount: money(vat),
     });
   };
 

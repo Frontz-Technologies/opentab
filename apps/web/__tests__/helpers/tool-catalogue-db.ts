@@ -2,8 +2,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  invoices,
-  creditNotes,
+  documents,
+  documentLines,
+  documentLineTaxes,
   INVOICE_STATUS,
   CREDIT_NOTE_STATUS,
   CREDIT_NOTE_REASON,
@@ -125,6 +126,95 @@ export async function addContact(db: TestDb, orgId: string, name: string) {
 
 let seq = 0;
 
+const cents = (s: string) => Math.round(Number(s) * 100);
+const money = (c: number) => (c / 100).toFixed(2);
+
+/**
+ * One document with a single line and its VAT row. The old status numbers map
+ * to the record statuses: draft stays draft, cancelled becomes void, the rest
+ * are issued; what was paid is the gross `total` less the old open `balance`,
+ * and a paid invoice is paid in full whatever its balance said.
+ */
+async function addSaleDoc(
+  db: TestDb,
+  v: {
+    orgId: string;
+    contactId: string;
+    contactName?: string;
+    issueDate: string;
+    status: number;
+    total: string;
+    subtotal?: string;
+    taxAmount?: string;
+    balance?: string;
+    dueDate?: string | null;
+    currencyCode?: string;
+    exchangeRate?: string;
+    kind: "invoice" | "credit_note";
+    number: string;
+    reason?: string;
+    statusMapped: string;
+    paidTotal: string;
+  },
+) {
+  const vat = v.taxAmount ?? "0.00";
+  const exclusive = v.subtotal ?? money(cents(v.total) - cents(vat));
+  const [doc] = await db
+    .insert(documents)
+    .values({
+      orgId: v.orgId,
+      kind: v.kind,
+      direction: "sale",
+      typeCode: v.kind === "invoice" ? "380" : "381",
+      origin: "manual",
+      issuer: "opentab",
+      status: v.statusMapped,
+      number: v.number,
+      contactId: v.contactId,
+      counterpartyName: v.contactName ?? "Client",
+      issueDate: v.issueDate,
+      dueDate: v.kind === "invoice" ? (v.dueDate ?? null) : null,
+      currencyCode: v.currencyCode ?? "EUR",
+      exchangeRate: v.exchangeRate ?? "1.000000",
+      amountsMode: "recorded",
+      lineNetTotal: exclusive,
+      taxExclusiveTotal: exclusive,
+      vatTotal: vat,
+      taxInclusiveTotal: v.total,
+      payableTotal: v.total,
+      paidTotal: v.paidTotal,
+      reason: v.reason ?? null,
+    })
+    .returning();
+  const [line] = await db
+    .insert(documentLines)
+    .values({
+      orgId: v.orgId,
+      documentId: doc.id,
+      position: 1,
+      name: "Service",
+      quantity: "1",
+      unitPrice: exclusive,
+      netAmount: exclusive,
+    })
+    .returning();
+  const rate =
+    cents(exclusive) > 0
+      ? ((cents(vat) / cents(exclusive)) * 100).toFixed(4)
+      : "0.0000";
+  await db.insert(documentLineTaxes).values({
+    orgId: v.orgId,
+    documentId: doc.id,
+    lineId: line.id,
+    taxType: "vat",
+    categoryCode: cents(vat) > 0 ? "S" : "Z",
+    rate,
+    baseAmount: exclusive,
+    amount: vat,
+  });
+  return doc.id;
+}
+
 /** Invoice with gross `total`; `balance` defaults to the total. */
 export async function addInvoice(
   db: TestDb,
@@ -144,25 +234,21 @@ export async function addInvoice(
   },
 ) {
   seq += 1;
-  const [row] = await db
-    .insert(invoices)
-    .values({
-      orgId: v.orgId,
-      contactId: v.contactId,
-      contactName: v.contactName ?? "Client",
-      invoiceNumber: `T-${seq}`,
-      issueDate: v.issueDate,
-      dueDate: v.dueDate ?? null,
-      status: v.status,
-      currencyCode: v.currencyCode ?? "EUR",
-      exchangeRate: v.exchangeRate ?? "1.000000",
-      subtotal: v.subtotal ?? v.total,
-      taxAmount: v.taxAmount ?? "0.00",
-      total: v.total,
-      balance: v.balance ?? v.total,
-    })
-    .returning();
-  return row.id;
+  return addSaleDoc(db, {
+    ...v,
+    kind: "invoice",
+    number: `T-${seq}`,
+    statusMapped:
+      v.status === INVOICE_STATUS.DRAFT
+        ? "draft"
+        : v.status === INVOICE_STATUS.CANCELLED
+          ? "void"
+          : "issued",
+    paidTotal:
+      v.status === INVOICE_STATUS.PAID
+        ? v.total
+        : money(cents(v.total) - cents(v.balance ?? v.total)),
+  });
 }
 
 export async function addCreditNote(
@@ -178,17 +264,18 @@ export async function addCreditNote(
   },
 ) {
   seq += 1;
-  await db.insert(creditNotes).values({
-    orgId: v.orgId,
-    contactId: v.contactId,
-    contactName: v.contactName ?? "Client",
-    creditNoteNumber: `CN-T-${seq}`,
-    issueDate: v.issueDate,
-    status: v.status,
-    subtotal: v.total,
-    taxAmount: v.taxAmount ?? "0.00",
-    total: v.total,
+  await addSaleDoc(db, {
+    ...v,
+    kind: "credit_note",
+    number: `CN-T-${seq}`,
     reason: CREDIT_NOTE_REASON.RETURN,
+    statusMapped:
+      v.status === CREDIT_NOTE_STATUS.DRAFT
+        ? "draft"
+        : v.status === CREDIT_NOTE_STATUS.CANCELLED
+          ? "void"
+          : "issued",
+    paidTotal: "0.00",
   });
 }
 
