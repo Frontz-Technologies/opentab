@@ -6,7 +6,7 @@ import {
   READ_STATE,
   classifyExtraction,
   completeSourceRecord,
-  orgCurrencyOf,
+  fileCurrencyOf,
   paidProofOf,
   getStagedSource,
   isLegitimatelyUnmatched,
@@ -198,7 +198,7 @@ async function readAndSettle(
       orgId,
       id,
       verdict.record,
-      paidProofOf(data, verdict, new Date(), await orgCurrencyOf(orgId)),
+      paidProofOf(data, verdict, new Date(), await fileCurrencyOf(orgId)),
     );
   } catch (err) {
     // A reading the schema rejects never gets better: it becomes a to-do.

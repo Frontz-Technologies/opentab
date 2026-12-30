@@ -186,6 +186,14 @@ const PAID: string[] = [
   "Εξοφλήθη",
   "Εξοφλήθη μέσω POS",
   "Κάρτα 124,00 μέσω POS",
+  "VISA **** **** **** 0000\nAMOUNT EUR 124.00\nAPPROVED  code 000000",
+  "VISA **** 0000 EUR 124.00 APPROVED code 000000",
+  "APPROVED code 000000\nVISA **** 0000\nAMOUNT EUR 124.00",
+  "--- APPROVED code 000000\n--- VISA **** 0000\nAMOUNT EUR 124.00",
+  "VISA ending 0000 AMOUNT 124.00 authorised 123456",
+  "ΚΑΡΤΑ **** 0000\nΠΟΣΟ 124,00\nΕΓΚΡΙΣΗ 123456",
+  "TARJETA **** 0000\nIMPORTE 124,00\nAUTORIZACIÓN 123456",
+  "KARTE **** 0000\nBETRAG 124,00 EUR\nGENEHMIGUNGS-NR. 123456",
 ];
 
 const NOT_PROOF: string[] = [
@@ -390,6 +398,13 @@ const NOT_PROOF: string[] = [
   "Visa credit",
   "Credit 124.00",
   "Πληρωμή κάρτας",
+  "Invoice VISA **** 0000 AMOUNT 124.00 approved code 000000",
+  "VISA **** 0000 AMOUNT EUR 124.00",
+  "VISA **** 0000 AMOUNT EUR 124.00 APPROVED",
+  "VISA AMOUNT EUR 124.00 APPROVED code 000000",
+  "VISA **** 0000 ref 123456 AMOUNT EUR 124.00",
+  "VISA **** 0000 AMOUNT EUR 50.00 APPROVED code 000000",
+  "Visa Mastercard **** 0000 Total 124.00 approved code 000000",
 ];
 
 const answer = (over: Record<string, unknown>) => ({

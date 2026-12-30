@@ -166,13 +166,37 @@ const PAIRS = [
 const isPair = (a: string | null, b: string) =>
   a !== null && PAIRS.includes([a, b].sort().join(" "));
 
-/** An approval and a mark only a terminal prints, or an approved transaction. */
+/** A card named with its number masked, as only a terminal prints it. */
+const namesMaskedCard = (tokens: Token[]) =>
+  tokens.some((token, at) => {
+    const mask = tokens[at + 1]?.kind;
+    if (!isWay(token.kind) || (mask !== "mask" && mask !== "ending")) {
+      return false;
+    }
+    return isFour(tokens.slice(at + 2).find(({ kind }) => kind !== "mask"));
+  });
+
+/** An approval followed by its code: a number that is no money. */
+const hasApprovalCode = (tokens: Token[]) =>
+  tokens.some(({ kind }) => kind === "approved" || kind === "authCode") &&
+  tokens.some((token, at) => {
+    const next = tokens[at + 1];
+    const introduces = ["approved", "authCode", "reference"];
+    return (
+      introduces.includes(token.kind) && next?.kind === "num" && !next.money
+    );
+  });
+
+/**
+ * A card slip: an approved transaction, an approval and a mark only a terminal
+ * prints, or a masked card with an approval code.
+ */
 function marksSlip(tokens: Token[]): boolean {
-  const kinds = tokens.map((token) => token.kind);
   const has = (...wanted: Token["kind"][]) =>
-    wanted.some((kind) => kinds.includes(kind));
+    tokens.some(({ kind }) => wanted.includes(kind));
   if (has("invoice")) return false;
   if (has("slip")) return true;
+  if (namesMaskedCard(tokens) && hasApprovalCode(tokens)) return true;
   return (
     has("approved", "authCode") && has("terminal", "cardPayment", "response")
   );

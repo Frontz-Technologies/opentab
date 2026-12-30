@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import type { ReadRecord } from "./classify-extraction";
 import { settleStoredRow } from "./ingest";
 import { withOrgLock } from "./lock";
+import { orgCurrencyOf } from "./org-currency";
 import { documentTaxIdKey } from "./tax-id-key";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE } from "./read-state";
@@ -17,6 +18,9 @@ import { markSourceSettled, setReadStateSql } from "./staged";
 import { sourceRecordSchema, type IngestOutcome } from "./types";
 
 export type CompleteOutcome = IngestOutcome | { kind: "not_found" };
+
+/** The currency a file is taken to be in when none was read on it. */
+export const fileCurrencyOf = (orgId: string) => orgCurrencyOf(db, orgId);
 
 /**
  * Stores model-read content on an unread row, then links, flags or drafts.

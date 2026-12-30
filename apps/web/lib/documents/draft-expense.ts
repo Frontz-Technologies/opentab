@@ -29,7 +29,7 @@ export type DraftableRecord = {
 
 export async function baseCurrency(db: Db, orgId: string): Promise<string> {
   // Booking goes on in euros where the organisation names no currency.
-  return (await orgCurrencyOf(orgId, db)) ?? "EUR";
+  return (await orgCurrencyOf(db, orgId)) ?? "EUR";
 }
 
 /**

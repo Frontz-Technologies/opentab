@@ -316,8 +316,9 @@ letter in a VAT summary, goes on every line it covers.
 paymentStatus is what the document itself says about its payment: paid_in_full,
 partly_paid, to_pay, failed_or_refunded or not_stated. A list of accepted
 payment methods, a payment method alone, bank details, a due date, an empty
-"paid" field or an unticked box are not a payment. When unsure, answer
-not_stated.
+"paid" field or an unticked box are not a payment. A "paid" stamp or
+handwritten "paid" on the document is a statement: paid_in_full, and it is
+copied as paymentProof. When unsure, answer not_stated.
 
 paymentProof and paymentDemand are copied exactly as printed, and are never
 null: use "" when there is nothing to copy. Only words printed by the seller as

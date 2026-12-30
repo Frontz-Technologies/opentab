@@ -1,14 +1,13 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { organisations } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 
 /** The organisation's currency, or null when there is none to go by. */
 export async function orgCurrencyOf(
+  db: Db,
   orgId: string,
-  conn: Db = db,
 ): Promise<string | null> {
-  const [org] = await conn
+  const [org] = await db
     .select({ currency: organisations.defaultCurrency })
     .from(organisations)
     .where(eq(organisations.id, orgId));
