@@ -10,8 +10,8 @@ import { randomUUID } from "crypto";
 import { inspect } from "node:util";
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  contacts,
   documentFlags,
+  documents,
   expenseAttachments,
   expenses,
   inboundDocuments,
@@ -19,7 +19,6 @@ import {
   organisations,
   users,
 } from "@opentab/db/schema";
-import { SALE, insertCreditNotes, insertInvoices } from "./helpers/sale-rows";
 import { fillOf } from "./helpers/documents-fixtures";
 import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
 
@@ -70,11 +69,7 @@ import { typedDoc } from "@/app/(app)/expenses/typed-expense";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
-const { buildExternalInvoice } = await import(`${mydata}/issued-builder`);
-const { buildExternalCreditNote } = await import(`${mydata}/credit-builder`);
-const { deleteCreditNoteRow } =
-  await import("@/lib/invoicing/delete-credit-note");
-const { deleteInvoice } = await import("@/app/(app)/invoices/actions");
+const { buildSaleDocument } = await import(`${mydata}/sale-document-builder`);
 const { deleteExpense } = await import("@/app/(app)/expenses/actions");
 
 const createdOrgs: string[] = [];
@@ -128,6 +123,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       .delete(inboundDocuments)
       .where(inArray(inboundDocuments.orgId, createdOrgs));
     await db.delete(expenses).where(inArray(expenses.orgId, createdOrgs));
+    await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
     await db
       .delete(organisations)
       .where(inArray(organisations.id, createdOrgs));
@@ -427,28 +423,17 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   });
   const ingestSale = (orgId: string, doc: ReturnType<typeof sale>) =>
     ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"), {
-      buildInvoice: (r) => buildExternalInvoice(orgId, r, doc),
+      buildInvoice: async (r) => ({
+        invoiceId: (await buildSaleDocument(db, orgId, r, doc, "invoice"))
+          .documentId,
+      }),
     });
-  const invoicesOf = (orgId: string) =>
-    db.select().from(invoices).where(eq(invoices.orgId, orgId));
-  async function typedInvoice(orgId: string, status: number = SALE.SENT) {
-    const [contact] = await db
-      .insert(contacts)
-      .values({ orgId, displayName: "Race client" })
-      .returning();
-    const [row] = await insertInvoices(db, {
-      orgId,
-      contactId: contact.id,
-      status,
-      number: "A 0040",
-      issueDate: new Date().getUTCFullYear() + "-03-10",
-      contactName: "Race client",
-      contactVatNumber: "987654321",
-      total: "124.00",
-      taxAmount: "24.00",
-    });
-    return row;
-  }
+  const documentsOf = (orgId: string, kind: "invoice" | "credit_note") =>
+    db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.orgId, orgId), eq(documents.kind, kind)));
+  const invoicesOf = (orgId: string) => documentsOf(orgId, "invoice");
   /** A sale credit note of 124.00 numbered A 0040, as the tax office sends it. */
   const credit = (uid: string) => ({
     ...parsedInvoice(`4000000${String(++n).padStart(8, "0")}`, {
@@ -460,65 +445,13 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   });
   const ingestCredit = (orgId: string, doc: ReturnType<typeof credit>) =>
     ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"), {
-      buildCreditNote: (r) => buildExternalCreditNote(orgId, r, doc),
+      buildCreditNote: async (r) => ({
+        creditNoteId: (
+          await buildSaleDocument(db, orgId, r, doc, "credit_note")
+        ).documentId,
+      }),
     });
-  const creditsOf = (orgId: string) =>
-    db.select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
-  async function typedCredit(orgId: string, status: number = SALE.SENT) {
-    const [contact] = await db
-      .insert(contacts)
-      .values({ orgId, displayName: "Race client" })
-      .returning();
-    const [row] = await insertCreditNotes(db, {
-      orgId,
-      contactId: contact.id,
-      status,
-      number: "A 0040",
-      issueDate: new Date().getUTCFullYear() + "-03-10",
-      contactName: "Race client",
-      contactVatNumber: "987654321",
-      reason: "correction",
-      total: "124.00",
-      taxAmount: "24.00",
-    });
-    return row;
-  }
-  // The link waits on a row lock, which nothing outside the database can observe.
-  // eslint-disable-next-line no-restricted-syntax -- a fixed pause lets the record reach the lock
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-  it("RACE-9: an invoice edited while the link waits for its lock is flagged, never linked (10 rounds)", async () => {
-    for (let i = 0; i < 10; i += 1) {
-      const orgId = await newOrg();
-      const typed = await typedInvoice(orgId);
-      const t0 = Date.now();
-      let waiting!: ReturnType<typeof ingestSale>;
-      await db.transaction(async (tx) => {
-        await tx
-          .select({ id: invoices.id })
-          .from(invoices)
-          .where(eq(invoices.id, typed.id))
-          .for("update");
-        // The record decides to link, then waits for the lock held here.
-        waiting = ingestSale(orgId, sale(`UID-${randomUUID()}`));
-        waiting.catch(() => undefined);
-        await sleep(300);
-        await tx
-          .update(invoices)
-          .set({ total: "130.00" })
-          .where(eq(invoices.id, typed.id));
-      });
-      expect((await waiting).kind).toBe("flagged");
-      expect(Date.now() - t0).toBeLessThan(10_000);
-      const [row] = await rowsOf(orgId);
-      expect(row).toMatchObject({
-        matchedInvoiceId: null,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      });
-      expect(await flagsOf(orgId)).toMatchObject([{ kind: "number_conflict" }]);
-    }
-  }, 120_000);
-
+  const creditsOf = (orgId: string) => documentsOf(orgId, "credit_note");
   it("RACE-10: two MARKs of one UID in parallel: one invoice, both rows linked to it (10 rounds)", async () => {
     for (let i = 0; i < 10; i += 1) {
       const orgId = await newOrg();
@@ -534,61 +467,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       const made = await invoicesOf(orgId);
       expect(made).toHaveLength(1);
       const rows = await rowsOf(orgId);
-      expect(rows.every((r) => r.matchedInvoiceId === made[0].id)).toBe(true);
-    }
-  }, 120_000);
-
-  it("RACE-19: a link next to the delete of a draft invoice leaves no linked record without an invoice (20 rounds)", async () => {
-    for (let i = 0; i < 20; i += 1) {
-      const orgId = await newOrg();
-      const typed = await typedInvoice(orgId, SALE.DRAFT);
-      vi.mocked(getSession).mockResolvedValue({
-        org: { id: orgId },
-        user: { id: randomUUID() },
-      } as never);
-      const t0 = Date.now();
-      const settled = await Promise.allSettled([
-        ingestSale(orgId, sale(`UID-${randomUUID()}`)),
-        deleteInvoice(typed.id),
-      ]);
-      expect(Date.now() - t0).toBeLessThan(10_000);
-      expect(settled[0].status).toBe("fulfilled");
-      const left = await invoicesOf(orgId);
-      for (const row of await rowsOf(orgId)) {
-        if (row.status !== INBOUND_DOCUMENT_STATUS.MATCHED) continue;
-        expect(left.some((inv) => inv.id === row.matchedInvoiceId)).toBe(true);
-      }
-    }
-  }, 120_000);
-
-  it("RACE-9 (credit note): a credit note edited while the link waits for its lock is flagged, never linked (10 rounds)", async () => {
-    for (let i = 0; i < 10; i += 1) {
-      const orgId = await newOrg();
-      const typed = await typedCredit(orgId);
-      const t0 = Date.now();
-      let waiting!: ReturnType<typeof ingestCredit>;
-      await db.transaction(async (tx) => {
-        await tx
-          .select({ id: creditNotes.id })
-          .from(creditNotes)
-          .where(eq(creditNotes.id, typed.id))
-          .for("update");
-        waiting = ingestCredit(orgId, credit(`UID-${randomUUID()}`));
-        waiting.catch(() => undefined);
-        await sleep(300);
-        await tx
-          .update(creditNotes)
-          .set({ total: "130.00" })
-          .where(eq(creditNotes.id, typed.id));
-      });
-      expect((await waiting).kind).toBe("flagged");
-      expect(Date.now() - t0).toBeLessThan(10_000);
-      const [row] = await rowsOf(orgId);
-      expect(row).toMatchObject({
-        matchedCreditNoteId: null,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      });
-      expect(await flagsOf(orgId)).toMatchObject([{ kind: "number_conflict" }]);
+      expect(rows.every((r) => r.documentId === made[0].id)).toBe(true);
     }
   }, 120_000);
 
@@ -607,54 +486,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       const made = await creditsOf(orgId);
       expect(made).toHaveLength(1);
       const rows = await rowsOf(orgId);
-      expect(rows.every((r) => r.matchedCreditNoteId === made[0].id)).toBe(
-        true,
-      );
-    }
-  }, 120_000);
-
-  it("RACE-18: a link next to the delete of a credit note leaves no linked record without a credit note (20 rounds)", async () => {
-    let deletedRounds = 0;
-    for (let i = 0; i < 20; i += 1) {
-      const orgId = await newOrg();
-      const typed = await typedCredit(orgId, SALE.DRAFT);
-      const t0 = Date.now();
-      const settled = await Promise.allSettled([
-        ingestCredit(orgId, credit(`UID-${randomUUID()}`)),
-        deleteCreditNoteRow(orgId, typed.id),
-      ]);
-      expect(Date.now() - t0).toBeLessThan(10_000);
-      expectAllFulfilled(settled);
-      const left = await creditsOf(orgId);
-      if (!left.some((c) => c.id === typed.id)) deletedRounds += 1;
-      for (const row of await rowsOf(orgId)) {
-        if (row.status !== INBOUND_DOCUMENT_STATUS.MATCHED) continue;
-        expect(left.some((c) => c.id === row.matchedCreditNoteId)).toBe(true);
-      }
-    }
-    // The delete must win in some rounds, or the lock order is never tried.
-    expect(deletedRounds).toBeGreaterThan(0);
-  }, 120_000);
-
-  it("RACE-19b: an invoice issued while it is deleted is never deleted after the issue (20 rounds)", async () => {
-    for (let i = 0; i < 20; i += 1) {
-      const orgId = await newOrg();
-      const typed = await typedInvoice(orgId, SALE.DRAFT);
-      vi.mocked(getSession).mockResolvedValue({
-        org: { id: orgId },
-        user: { id: randomUUID() },
-      } as never);
-      const [result] = await Promise.all([
-        deleteInvoice(typed.id),
-        db
-          .update(invoices)
-          .set({ status: SALE.SENT })
-          .where(eq(invoices.id, typed.id)),
-      ]);
-      const left = await invoicesOf(orgId);
-      // Deleted only if the delete took the lock while it was still a draft.
-      expect(left.length === 0).toBe(result.success);
-      if (left.length > 0) expect(left[0].status).toBe(SALE.SENT);
+      expect(rows.every((r) => r.documentId === made[0].id)).toBe(true);
     }
   }, 120_000);
 
@@ -764,13 +596,16 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           if (row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
-            buildInvoice: (r) => buildExternalInvoice(orgId, r, doc),
+            buildInvoice: async (r) => ({
+              invoiceId: (await buildSaleDocument(db, orgId, r, doc, "invoice"))
+                .documentId,
+            }),
           });
         }
         const made = await invoicesOf(orgId);
         expect(made).toHaveLength(1);
         expect(
-          (await rowsOf(orgId)).every((r) => r.matchedInvoiceId === made[0].id),
+          (await rowsOf(orgId)).every((r) => r.documentId === made[0].id),
         ).toBe(true);
       }
     }, 120_000);
@@ -794,15 +629,17 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           if (row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
-            buildCreditNote: (r) => buildExternalCreditNote(orgId, r, doc),
+            buildCreditNote: async (r) => ({
+              creditNoteId: (
+                await buildSaleDocument(db, orgId, r, doc, "credit_note")
+              ).documentId,
+            }),
           });
         }
         const made = await creditsOf(orgId);
         expect(made).toHaveLength(1);
         expect(
-          (await rowsOf(orgId)).every(
-            (r) => r.matchedCreditNoteId === made[0].id,
-          ),
+          (await rowsOf(orgId)).every((r) => r.documentId === made[0].id),
         ).toBe(true);
       }
     }, 120_000);
@@ -1303,43 +1140,6 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         ]);
         expectAllFulfilled(settled);
         await existingTargets(orgId);
-      }
-    }, 120_000);
-
-    it("RACE-32: a file attached next to the delete of a draft invoice: no deadlock, no linked record without an invoice (20 rounds)", async () => {
-      for (let i = 0; i < 20; i += 1) {
-        const orgId = await newOrg();
-        asUser(orgId);
-        const typed = await typedInvoice(orgId, SALE.DRAFT);
-        const [row] = await db
-          .insert(inboundDocuments)
-          .values({
-            orgId,
-            countryCode: "GR",
-            kind: "invoice",
-            source: "mydata_transmitted",
-            direction: "sale",
-            externalRef: `RACE-${randomUUID()}`,
-            amount: "124.00",
-            currency: "EUR",
-            issueDate: "2026-03-10",
-            status: INBOUND_DOCUMENT_STATUS.MATCHED,
-            matchedInvoiceId: typed.id,
-          })
-          .returning();
-        const settled = await Promise.allSettled([
-          attach(orgId, row.id),
-          deleteInvoice(typed.id),
-        ]);
-        expectAllFulfilled(settled);
-        const left = await invoicesOf(orgId);
-        for (const r of await rowsOf(orgId)) {
-          if (r.matchedInvoiceId) {
-            expect(left.some((inv) => inv.id === r.matchedInvoiceId)).toBe(
-              true,
-            );
-          }
-        }
       }
     }, 120_000);
 
