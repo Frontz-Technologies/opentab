@@ -2,6 +2,7 @@ import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
 const noSharedDbImport = require("./eslint-rules/no-shared-db-import.cjs");
+const noCountryPackageImport = require("./eslint-rules/no-country-package-import.cjs");
 const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
 const boundaries = require("eslint-plugin-boundaries");
@@ -219,6 +220,18 @@ const eslintConfig = [
       "opentab-db": { rules: { "no-shared-db-import": noSharedDbImport } },
     },
     rules: { "opentab-db/no-shared-db-import": "error" },
+  },
+  // Country packages are only imported by the country provider files;
+  // core code goes through @/lib/country.
+  {
+    files: ["**/*.{ts,tsx}"],
+    plugins: {
+      "opentab-country": {
+        rules: { "no-country-package-import": noCountryPackageImport },
+      },
+    },
+    ignores: ["__tests__/**", "e2e/**"],
+    rules: { "opentab-country/no-country-package-import": "error" },
   },
   // Widgets show what the tool catalogue returns; they never compute a figure
   // from report queries themselves.
