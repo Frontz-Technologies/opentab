@@ -208,6 +208,17 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
     expect((await entryOf(id))?.source).toEqual({ kind: "unavailable" });
   });
 
+  it("lists an imported external document without a file as unavailable too", async () => {
+    const id = await seed(() =>
+      seedSaleDocument(db, a.orgId, {
+        number: "X 2",
+        issuer: "external",
+        origin: "import",
+      }),
+    );
+    expect((await entryOf(id))?.source).toEqual({ kind: "unavailable" });
+  });
+
   it("lists an issued credit note, rendered by us", async () => {
     const id = await seed(() =>
       seedSaleDocument(db, a.orgId, { kind: "credit_note", number: "CN 1" }),
