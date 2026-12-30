@@ -129,7 +129,7 @@ async function assertCurrencyMayChange(
     "invalid_input",
     "The company currency cannot change once the company has documents or expenses.",
     {
-      issues: [{ path: "defaultCurrency", message: "currency_locked" }],
+      issues: [{ path: "defaultCurrency", message: "company_currency_locked" }],
     },
   );
 }

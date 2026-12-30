@@ -14,7 +14,12 @@ vi.mock("@/lib/db", async () =>
 
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
-import { documents, expenses, organisations } from "@opentab/db/schema";
+import {
+  contacts,
+  documents,
+  expenses,
+  organisations,
+} from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
@@ -95,7 +100,9 @@ describe("default currency lock", () => {
       ok: false,
       error: {
         code: "invalid_input",
-        issues: [{ path: "defaultCurrency", message: "currency_locked" }],
+        issues: [
+          { path: "defaultCurrency", message: "company_currency_locked" },
+        ],
       },
     });
     expect(await row(ORG)).toMatchObject({
@@ -166,4 +173,46 @@ describe("default currency lock", () => {
     );
     expect(await db.select().from(expenses)).toHaveLength(0);
   });
+
+  it.each(["draft", "sent", "deleted"])(
+    "a quote alone locks the currency (%s)",
+    async (state) => {
+      const [client] = await db
+        .insert(contacts)
+        .values({ orgId: ORG, displayName: "Fictional Client" })
+        .returning();
+      const run = async (name: string, input: unknown) => {
+        const r = await execute(name, input, ctxFor(db));
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+        return (r as { data: { id: string } }).data;
+      };
+      const quote = await run("create_quote", {
+        issueDate: "2026-03-10",
+        validUntil: "2026-04-10",
+        currencyCode: "EUR",
+        // A typed rate: the lookup would open its own tenant scope.
+        exchangeRate: "1",
+        contactId: client.id,
+        lines: [{ name: "Work", quantity: "1", unitPrice: "100", taxes: [] }],
+      });
+      if (state === "sent") await run("send_quote", { id: quote.id });
+      if (state === "deleted") await run("delete_quote", { id: quote.id });
+
+      const [stored] = await db
+        .select()
+        .from(documents)
+        .where(eq(documents.id, quote.id));
+      expect(stored).toMatchObject({
+        kind: "quote",
+        status: state === "sent" ? "sent" : "draft",
+        deletedAt: state === "deleted" ? expect.any(Date) : null,
+      });
+      expect(await db.select().from(expenses)).toHaveLength(0);
+      expect(await save("USD")).toMatchObject({
+        ok: false,
+        error: { issues: [{ message: "company_currency_locked" }] },
+      });
+      expect((await row(ORG)).defaultCurrency).toBe("EUR");
+    },
+  );
 });
