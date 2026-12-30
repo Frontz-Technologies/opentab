@@ -3,12 +3,6 @@ export {
   DIRECT_SUBMISSION_DISABLED_CODE,
 } from "./direct-submission";
 export {
-  EXTERNAL_INVOICE_CODE,
-  EXTERNAL_CREDIT_NOTE_CODE,
-} from "./external-invoice-code";
-export { CREDIT_CHECK_CODE, isCreditCheckCode } from "./credit-check-codes";
-export type { CreditCheckCode } from "./credit-check-codes";
-export {
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
   DOCUMENT_NOT_FOUND_CODE,
   DOCUMENT_NOT_SENDABLE_CODE,

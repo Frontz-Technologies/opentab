@@ -101,7 +101,12 @@ export {
   paymentState,
   balanceOf,
 } from "./balance";
-export { COUNTED_STATUSES, PURCHASE_KINDS, REVENUE_KINDS } from "./basis";
+export {
+  BOOKED_KINDS,
+  COUNTED_STATUSES,
+  PURCHASE_KINDS,
+  REVENUE_KINDS,
+} from "./basis";
 export {
   DocumentConflictError,
   InvalidContentError,
@@ -126,6 +131,7 @@ export type { SearchInput, SearchRow } from "./search";
 export { InvalidSearchError } from "./errors";
 
 // numbering series settings
-export { nextNumber } from "./numbering";
+export { DEFAULT_PREFIX, nextNumber } from "./numbering";
+export type { SeriesFormat } from "./numbering";
 export { readSeries, saveSeries } from "./series-settings";
 export type { SeriesFields } from "./series-settings";

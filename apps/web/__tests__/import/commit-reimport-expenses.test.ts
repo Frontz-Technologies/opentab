@@ -1,22 +1,17 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { createTestDb } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
 import {
   organisations,
   contacts,
-  invoices,
-  invoiceItems,
-  creditNotes,
-  creditNoteItems,
   expenses,
   expenseCategories,
+  documents,
+  documentLines,
 } from "@opentab/db/schema";
+import { insertCreditNotes, insertInvoices } from "../helpers/sale-rows";
 
 // Commit regressions: the same invoice or credit-note file imported twice,
 // and the category and exchange rate of imported expenses.
@@ -37,6 +32,11 @@ vi.mock("next-intl/server", () => ({
 
 vi.mock("@/lib/db", () => ({
   get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -136,27 +136,27 @@ describe("commitImport: re-import, category and exchange rate", () => {
 
     const [header] = await dbHolder.current
       .select()
-      .from(invoices)
-      .where(eq(invoices.invoiceNumber, "INV-R1"));
+      .from(documents)
+      .where(eq(documents.number, "INV-R1"));
     const items = await dbHolder.current
       .select()
-      .from(invoiceItems)
-      .where(eq(invoiceItems.invoiceId, header.id));
+      .from(documentLines)
+      .where(eq(documentLines.documentId, header.id));
     expect(items).toHaveLength(2);
-    expect(header.taxAmount).toBe("30.00");
-    expect(header.subtotal).toBe("125.00");
+    expect(header.vatTotal).toBe("30.00");
+    expect(header.taxExclusiveTotal).toBe("125.00");
   });
 
-  it("skips an invoice whose number is already on a typed invoice instead of refusing it", async () => {
+  it("refuses an invoice whose number is already on a typed invoice", async () => {
     const [contact] = await dbHolder.current
       .select()
       .from(contacts)
       .where(eq(contacts.orgId, orgId));
-    await dbHolder.current.insert(invoices).values({
+    await insertInvoices(dbHolder.current, {
       orgId,
       contactId: contact.id,
       contactName: "Acme Co",
-      invoiceNumber: "TYPED-1",
+      number: "TYPED-1",
       issueDate: "2026-04-25",
     });
 
@@ -165,20 +165,22 @@ describe("commitImport: re-import, category and exchange rate", () => {
       lineRows({ invoiceNumber: "TYPED-1" }),
     );
 
-    expect(result).toMatchObject({ created: 0, failed: 0 });
-    expect((result as { skippedDup: number }).skippedDup).toBeGreaterThan(0);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect((result as { errorCsv: string }).errorCsv).toContain(
+      "errorNumberTaken",
+    );
   });
 
-  it("skips a credit note whose number is already on a typed credit note instead of refusing it", async () => {
+  it("refuses a credit note whose number is already on a typed credit note", async () => {
     const [contact] = await dbHolder.current
       .select()
       .from(contacts)
       .where(eq(contacts.orgId, orgId));
-    await dbHolder.current.insert(creditNotes).values({
+    await insertCreditNotes(dbHolder.current, {
       orgId,
       contactId: contact.id,
       contactName: "Acme Co",
-      creditNoteNumber: "TYPED-CN-1",
+      number: "TYPED-CN-1",
       reason: "return",
       issueDate: "2026-04-25",
     });
@@ -188,8 +190,10 @@ describe("commitImport: re-import, category and exchange rate", () => {
       lineRows({ creditNoteNumber: "TYPED-CN-1", reason: "return" }),
     );
 
-    expect(result).toMatchObject({ created: 0, failed: 0 });
-    expect((result as { skippedDup: number }).skippedDup).toBeGreaterThan(0);
+    expect(result).toMatchObject({ created: 0, failed: 2 });
+    expect((result as { errorCsv: string }).errorCsv).toContain(
+      "errorNumberTaken",
+    );
   });
 
   it("importing the same credit-note file twice keeps two lines and the same VAT", async () => {
@@ -199,14 +203,14 @@ describe("commitImport: re-import, category and exchange rate", () => {
 
     const [header] = await dbHolder.current
       .select()
-      .from(creditNotes)
-      .where(eq(creditNotes.creditNoteNumber, "CN-R1"));
+      .from(documents)
+      .where(eq(documents.number, "CN-R1"));
     const items = await dbHolder.current
       .select()
-      .from(creditNoteItems)
-      .where(eq(creditNoteItems.creditNoteId, header.id));
+      .from(documentLines)
+      .where(eq(documentLines.documentId, header.id));
     expect(items).toHaveLength(2);
-    expect(header.taxAmount).toBe("30.00");
+    expect(header.vatTotal).toBe("30.00");
   });
 
   const expenseRow = (extra: Record<string, string>) => ({

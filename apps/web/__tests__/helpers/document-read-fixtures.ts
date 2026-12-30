@@ -6,25 +6,17 @@ import {
   documentFlags,
   documentLines,
   documentLineTaxes,
-  expenseAttachments,
   expenseCategories,
-  expenseItems,
   files,
   inboundDocuments,
-  invoiceAttachments,
   organisations,
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_STATUS,
-  creditNotes,
-  CREDIT_NOTE_STATUS,
   documents,
-  expenses,
-  invoices,
-  INVOICE_STATUS,
 } from "@opentab/db/schema";
 import type { TestDatabase as TestDb } from "@opentab/db/test-utils";
 
-/** One business thing, written once to the old tables and once to `document` with the same id. */
+/** One business thing, written to `document` under its id. */
 export type Biz = {
   id: string;
   type: "invoice" | "bill" | "supplier_credit" | "credit_note";
@@ -178,135 +170,8 @@ async function inbound(
   return row.id;
 }
 
-const fileFields = (n: number) => ({
-  fileName: `f${n}.pdf`,
-  mimeType: "application/pdf",
-});
-
-/** Rows around an old expense or invoice, which `ids` names. */
-async function oldExtras(
-  db: TestDb,
-  orgId: string,
-  b: Biz,
-  link: { matchedExpenseId: string } | { matchedInvoiceId: string },
-): Promise<void> {
-  const { x } = b;
-  const purchase = "matchedExpenseId" in link;
-  if (x.inbound !== "none") await inbound(db, orgId, b, link, x.inbound);
-  if (x.file !== "none") {
-    const n = next();
-    const source =
-      x.file === "source" ? await inbound(db, orgId, b, link, "file") : null;
-    const row = {
-      ...fileFields(n),
-      filePath: `p/${n}`,
-      fileSize: 1,
-      fileHash: String(n).padStart(64, "0"),
-      inboundDocumentId: source,
-    };
-    if (purchase) {
-      await db
-        .insert(expenseAttachments)
-        .values({ ...row, expenseId: link.matchedExpenseId });
-    } else {
-      await db.insert(invoiceAttachments).values({
-        ...row,
-        invoiceId: (link as { matchedInvoiceId: string }).matchedInvoiceId,
-      });
-    }
-  }
-  if (!purchase) return;
-  if (x.lines !== "none") {
-    await db.insert(expenseItems).values({
-      expenseId: link.matchedExpenseId,
-      name: "L",
-      unitPrice: "10.00",
-      taxRate: x.lines === "vat" ? "24.00" : "0.00",
-      taxAmount: x.lines === "vat" ? "2.40" : "0.00",
-      lineTotal: "10.00",
-    });
-  }
-  if (x.confirmed) {
-    await db.insert(documentFlags).values({
-      orgId,
-      kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
-      expenseId: link.matchedExpenseId,
-    });
-  }
-}
-
-export async function seedOld(
-  db: TestDb,
-  orgId: string,
-  bs: Biz[],
-): Promise<void> {
-  const ctx = await context(db, orgId);
-  for (const b of bs) {
-    const amount = amountOf(b);
-    if (b.type === "invoice") {
-      if (b.state === "deleted") continue;
-      await db.insert(invoices).values({
-        orgId,
-        id: b.id,
-        contactId: ctx.contactId,
-        status:
-          b.state === "live"
-            ? INVOICE_STATUS.SENT
-            : b.state === "draft"
-              ? INVOICE_STATUS.DRAFT
-              : INVOICE_STATUS.CANCELLED,
-        invoiceNumber: b.number,
-        issueDate: b.date,
-        contactName: b.name,
-        contactVatNumber: b.taxId,
-        total: amount,
-        taxAmount: "0.00",
-        currencyCode: b.currency,
-        origin: b.origin === "integration" ? "external" : "opentab",
-      });
-      await oldExtras(db, orgId, b, { matchedInvoiceId: b.id });
-    } else if (b.type === "credit_note") {
-      if (b.state !== "live") continue;
-      await db.insert(creditNotes).values({
-        orgId,
-        id: b.id,
-        contactId: ctx.contactId,
-        status: CREDIT_NOTE_STATUS.SENT,
-        creditNoteNumber: b.number,
-        issueDate: b.date,
-        contactName: b.name,
-        contactVatNumber: b.taxId,
-        reason: "correction",
-        total: amount,
-        taxAmount: "0.00",
-        currencyCode: b.currency,
-      });
-    } else {
-      if (b.state === "void") continue;
-      const total = b.type === "supplier_credit" ? `-${amount}` : amount;
-      await db.insert(expenses).values({
-        orgId,
-        id: b.id,
-        expenseNumber: `E-${b.id}`,
-        supplierInvoiceNumber: b.number,
-        expenseDate: b.date,
-        contactName: b.name,
-        contactVatNumber: b.taxId,
-        contactId: ctx.contactByCountry[b.x.country ?? "none"],
-        categoryId: b.x.category ? ctx.categoryId : null,
-        total,
-        subtotal: total,
-        taxAmount: "0.00",
-        currencyCode: b.currency,
-        source: b.origin === "integration" ? "mydata" : b.origin,
-      });
-      await oldExtras(db, orgId, b, { matchedExpenseId: b.id });
-    }
-  }
-}
-
-/** The same extras on a `document` row. */
-async function newExtras(db: TestDb, orgId: string, b: Biz): Promise<void> {
+/** Rows around a `document` row. */
+async function extras(db: TestDb, orgId: string, b: Biz): Promise<void> {
   const { x } = b;
   const link = { documentId: b.id };
   if (x.inbound !== "none") await inbound(db, orgId, b, link, x.inbound);
@@ -366,7 +231,7 @@ async function newExtras(db: TestDb, orgId: string, b: Biz): Promise<void> {
   }
 }
 
-export async function seedNew(
+export async function seedBiz(
   db: TestDb,
   orgId: string,
   bs: Biz[],
@@ -405,7 +270,7 @@ export async function seedNew(
         origin: b.origin,
         integration: external ? "mydata" : null,
       });
-      if (b.state !== "deleted") await newExtras(db, orgId, b);
+      if (b.state !== "deleted") await extras(db, orgId, b);
     } else if (b.type === "credit_note") {
       await db.insert(documents).values({
         ...common,
@@ -433,7 +298,7 @@ export async function seedNew(
         origin: b.origin,
         integration: b.origin === "integration" ? "mydata" : null,
       });
-      if (b.state !== "void") await newExtras(db, orgId, b);
+      if (b.state !== "void") await extras(db, orgId, b);
     }
   }
 }

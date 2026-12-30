@@ -10,33 +10,17 @@ import {
   vi,
 } from "vitest";
 
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  contacts,
   countryIntegrationCredentials,
-  countryIntegrationSubmissions,
-  creditNoteItems,
-  creditNotes,
-  invoiceItems,
-  invoices,
   organisations,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  CREDIT_NOTE_STATUS,
-  INVOICE_STATUS,
 } from "@opentab/db/schema";
 import en from "../messages/en.json";
 
-// The four pages that touch sending to the tax system, rendered with direct
-// submission off (the default) and on. Off shows no sending control and no
-// status, but keeps the MARK the tax system already gave. Nothing is sent: no
-// button that sends is pressed, and no transport exists in this file.
+// The myDATA settings page with direct submission off (the default) and on.
+// Nothing is sent: no transport exists in this file.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -79,58 +63,13 @@ vi.mock("next-intl/server", () => ({
   },
   getLocale: async () => "en",
 }));
-vi.mock("@/app/(app)/documents/user-number-format", () => ({
-  getUserNumberFormat: async () => ({
-    dateFormat: "DD/MM/YYYY",
-    numberFormat: "eu",
-    timeZone: "UTC",
-  }),
-}));
-vi.mock("@/lib/capabilities", async (orig) => ({
-  ...(await orig<object>()),
-  contextForWeb: async () => ({ timeZone: "UTC" }),
-  todayFor: () => "2026-03-15",
-}));
 // Async client components cannot render here; they show no send control.
 vi.mock("@/app/(app)/settings/integrations/mydata/sync-status-card", () => ({
   SyncStatusCard: () => null,
 }));
-// Present once the credit note submission error is on the page (#954).
-vi.mock("@/app/(app)/credit-notes/[id]/submission-error", () => ({
-  SubmissionError: () => null,
-}));
-vi.mock("@/app/(app)/invoices/[id]/mydata-qr", () => ({
-  MydataQr: () => null,
-}));
-vi.mock("@/app/(app)/invoices/actions", () => ({
-  publishInvoice: vi.fn(),
-  sendInvoice: vi.fn(),
-  markAsPaid: vi.fn(),
-  cancelInvoice: vi.fn(),
-  deleteInvoice: vi.fn(),
-}));
-vi.mock("@/app/(app)/invoices/integration-actions", () => ({
-  retryIntegrationSubmission: vi.fn(),
-  cancelIntegrationSubmission: vi.fn(),
-}));
-vi.mock("@/app/(app)/credit-notes/actions", () => ({
-  publishCreditNote: vi.fn(),
-  sendCreditNote: vi.fn(),
-  cancelCreditNote: vi.fn(),
-  deleteCreditNote: vi.fn(),
-}));
-
-const InvoicePage = (await import("@/app/(app)/invoices/[id]/page")).default;
-const InvoiceListPage = (await import("@/app/(app)/invoices/page")).default;
-const CreditNotePage = (await import("@/app/(app)/credit-notes/[id]/page"))
-  .default;
 const SettingsPage = (
   await import("@/app/(app)/settings/integrations/mydata/page")
 ).default;
-
-const MARK = "400000000000042";
-const confirmMock = vi.fn(() => false);
-vi.stubGlobal("confirm", confirmMock);
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -160,93 +99,6 @@ function session(org: string) {
       isDemo: false,
     },
   };
-}
-
-async function seedInvoice(
-  status: number,
-  subStatus: number,
-  submission: Partial<typeof countryIntegrationSubmissions.$inferInsert> = {},
-) {
-  const [contact] = await db()
-    .insert(contacts)
-    .values({ orgId, displayName: "Client" })
-    .returning();
-  const [inv] = await db()
-    .insert(invoices)
-    .values({
-      orgId,
-      contactId: contact.id,
-      status,
-      invoiceNumber: `P-${++seq}`,
-      issueDate: "2026-03-10",
-      contactName: "Client",
-      subtotal: "100.00",
-      taxAmount: "24.00",
-      total: "124.00",
-      balance: "124.00",
-    })
-    .returning();
-  await db().insert(invoiceItems).values({
-    invoiceId: inv.id,
-    name: "Work",
-    quantity: "1",
-    unitPrice: "100.00",
-    taxRate: "24",
-    taxAmount: "24.00",
-    lineTotal: "124.00",
-  });
-  await db()
-    .insert(countryIntegrationSubmissions)
-    .values({
-      orgId,
-      countryCode: "GR",
-      kind: "mydata",
-      invoiceId: inv.id,
-      status: subStatus,
-      externalId: MARK,
-      attemptCount: 1,
-      ...submission,
-    });
-  return inv;
-}
-
-async function seedCreditNote(status: number) {
-  const inv = await seedInvoice(INVOICE_STATUS.SENT, STATUS.CONFIRMED);
-  const [cn] = await db()
-    .insert(creditNotes)
-    .values({
-      orgId,
-      contactId: inv.contactId,
-      invoiceId: inv.id,
-      status,
-      creditNoteNumber: `PCN-${++seq}`,
-      issueDate: "2026-03-11",
-      contactName: "Client",
-      reason: "correction",
-      subtotal: "10.00",
-      taxAmount: "2.40",
-      total: "12.40",
-    })
-    .returning();
-  await db().insert(creditNoteItems).values({
-    creditNoteId: cn.id,
-    name: "Refund",
-    quantity: "1",
-    unitPrice: "10.00",
-    taxRate: "24",
-    taxAmount: "2.40",
-    lineTotal: "12.40",
-  });
-  await db().insert(countryIntegrationSubmissions).values({
-    orgId,
-    countryCode: "GR",
-    kind: "mydata",
-    creditNoteId: cn.id,
-    status: STATUS.CONFIRMED,
-    externalId: MARK,
-    attemptCount: 1,
-  });
-  return cn;
 }
 
 const view = (node: React.ReactNode) =>
@@ -287,7 +139,6 @@ beforeEach(async () => {
     });
   getSessionMock.mockReset();
   getSessionMock.mockResolvedValue(session(orgId));
-  confirmMock.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -303,63 +154,6 @@ describe.each([
     else vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", value);
   });
 
-  it("invoice page: keeps the MARK, hides sending controls and status", async () => {
-    const inv = await seedInvoice(INVOICE_STATUS.SENT, STATUS.CONFIRMED);
-    view(await InvoicePage({ params: Promise.resolve({ id: inv.id }) }));
-    expect(text()).toContain(en.invoices.mydataReported);
-    expect(text()).toContain(MARK);
-    expect(screen.queryByText(en.invoices.mydataCancel)).toBeNull();
-    expect(screen.queryByText(en.invoices.mydataRetry)).toBeNull();
-    expect(screen.queryByAltText(en.invoices.mydataQrAlt)).toBeNull();
-  });
-
-  it("invoice page: cancel says the invoice stays valid at myDATA", async () => {
-    const inv = await seedInvoice(INVOICE_STATUS.SENT, STATUS.CONFIRMED);
-    view(await InvoicePage({ params: Promise.resolve({ id: inv.id }) }));
-    fireEvent.click(screen.getByText(en.invoices.cancel));
-    expect(confirmMock).toHaveBeenCalledWith(
-      en.invoices.cancelConfirmStaysAtMydata,
-    );
-  });
-
-  it("invoice page: a failed row shows nothing about the tax system", async () => {
-    const inv = await seedInvoice(INVOICE_STATUS.SENT, STATUS.FAILED);
-    view(await InvoicePage({ params: Promise.resolve({ id: inv.id }) }));
-    expect(screen.queryByText(en.invoices.mydataRetry)).toBeNull();
-    expect(screen.queryByText(en.invoices.mydataFailed)).toBeNull();
-    expect(text()).not.toContain(en.invoices.mydataReported);
-    fireEvent.click(screen.getByText(en.invoices.cancel));
-    expect(confirmMock).toHaveBeenCalledWith(en.invoices.cancelConfirm);
-  });
-
-  it("invoice page: a cancelled invoice with an unclear send keeps its warning", async () => {
-    const inv = await seedInvoice(INVOICE_STATUS.CANCELLED, STATUS.FAILED, {
-      externalId: null,
-      errorCode: "SEND_UNCLEAR",
-    });
-    view(await InvoicePage({ params: Promise.resolve({ id: inv.id }) }));
-    expect(text()).toContain(en.invoices.cancelledMaybeSent);
-  });
-
-  it("invoice list: no myDATA status", async () => {
-    await seedInvoice(INVOICE_STATUS.SENT, STATUS.CONFIRMED);
-    view(await InvoiceListPage({ searchParams: Promise.resolve({}) }));
-    expect(text()).not.toContain("myDATA");
-  });
-
-  it("credit note page: send says nothing about the tax authority, cancel says it stays valid", async () => {
-    const cn = await seedCreditNote(CREDIT_NOTE_STATUS.PUBLISHED);
-    view(await CreditNotePage({ params: Promise.resolve({ id: cn.id }) }));
-    expect(text()).toContain(en.creditNotes.mydataReported);
-    expect(text()).toContain(MARK);
-    fireEvent.click(screen.getByText(en.creditNotes.send));
-    expect(confirmMock).toHaveBeenLastCalledWith(en.creditNotes.sendConfirm);
-    fireEvent.click(screen.getByText(en.creditNotes.cancel));
-    expect(confirmMock).toHaveBeenLastCalledWith(
-      en.creditNotes.cancelConfirmStaysAtMydata,
-    );
-  });
-
   it("settings page: says sending is off and promises no sending", async () => {
     view(await SettingsPage());
     expect(text()).toContain(m.sendingOff);
@@ -371,30 +165,6 @@ describe.each([
 describe("direct submission on", () => {
   beforeEach(() => {
     vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
-  });
-
-  it("invoice page: shows status and controls, cancel goes to the tax authority", async () => {
-    const inv = await seedInvoice(INVOICE_STATUS.SENT, STATUS.CONFIRMED);
-    view(await InvoicePage({ params: Promise.resolve({ id: inv.id }) }));
-    expect(screen.getByText(en.invoices.mydataCancel)).toBeTruthy();
-    expect(text()).not.toContain(en.invoices.mydataReported);
-    fireEvent.click(screen.getByText(en.invoices.cancel));
-    expect(confirmMock).toHaveBeenCalledWith(en.invoices.cancelConfirmTax);
-  });
-
-  it("invoice list: shows the myDATA status", async () => {
-    await seedInvoice(INVOICE_STATUS.SENT, STATUS.CONFIRMED);
-    view(await InvoiceListPage({ searchParams: Promise.resolve({}) }));
-    expect(text()).toContain("myDATA");
-  });
-
-  it("credit note page: send says the document goes to the tax authority", async () => {
-    const cn = await seedCreditNote(CREDIT_NOTE_STATUS.PUBLISHED);
-    view(await CreditNotePage({ params: Promise.resolve({ id: cn.id }) }));
-    expect(text()).toContain(en.creditNotes.mydataReported);
-    expect(text()).toContain(MARK);
-    fireEvent.click(screen.getByText(en.creditNotes.send));
-    expect(confirmMock).toHaveBeenLastCalledWith(en.creditNotes.sendConfirmTax);
   });
 
   it("settings page: says documents are sent", async () => {

@@ -1,18 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { createTestDb } from "@opentab/db/test-utils";
 import { eq, sql } from "drizzle-orm";
-import {
-  organisations,
-  contacts,
-  invoices,
-  creditNotes,
-} from "@opentab/db/schema";
+import { organisations, contacts, documents } from "@opentab/db/schema";
 
 // Commit: currency and exchange rate of invoices and credit notes, and
 // numbered documents that are imported whole or not at all.
@@ -33,6 +22,12 @@ vi.mock("next-intl/server", () => ({
 
 vi.mock("@/lib/db", () => ({
   get db() {
+    return dbHolder.current;
+  },
+}));
+// inOrg opens its transaction on the app pool.
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -92,8 +87,8 @@ const line = (extra: Record<string, string>) => ({
   total: "100.00",
   itemName: "Hours",
   quantity: "1",
-  unitPrice: "100.00",
-  taxRate: "24",
+  unitPrice: extra.total ?? "100.00",
+  taxRate: "0",
   ...extra,
 });
 
@@ -101,9 +96,7 @@ describe("commitImport: invoice currency and whole documents", () => {
   let teardown: () => Promise<void>;
   const db = () => dbHolder.current;
   const invoiceByNumber = async (n: string) =>
-    (
-      await db().select().from(invoices).where(eq(invoices.invoiceNumber, n))
-    )[0];
+    (await db().select().from(documents).where(eq(documents.number, n)))[0];
   const contactCount = async (name: string) =>
     (await db().select().from(contacts).where(eq(contacts.displayName, name)))
       .length;
@@ -112,8 +105,8 @@ describe("commitImport: invoice currency and whole documents", () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
     for (const [table, column] of [
-      ["invoice", "contact_vat_number"],
-      ["credit_note", "contact_vat_number"],
+      ["document", "counterparty_tax_id"],
+      ["document_line", "name"],
       ["contact_identifier", "value"],
     ]) {
       await ctx.db.execute(
@@ -149,7 +142,7 @@ describe("commitImport: invoice currency and whole documents", () => {
     ]);
     expect(await invoiceByNumber("D-USD")).toMatchObject({
       currencyCode: "USD",
-      exchangeRate: "0.920000",
+      exchangeRate: "0.92000000",
     });
   });
 
@@ -159,7 +152,7 @@ describe("commitImport: invoice currency and whole documents", () => {
     ]);
     expect(await invoiceByNumber("D-EMPTY")).toMatchObject({
       currencyCode: "GBP",
-      exchangeRate: "1.000000",
+      exchangeRate: "1.00000000",
     });
   });
 
@@ -255,9 +248,12 @@ describe("commitImport: invoice currency and whole documents", () => {
     ]);
     const [cn] = await db()
       .select()
-      .from(creditNotes)
-      .where(eq(creditNotes.creditNoteNumber, "C-USD"));
-    expect(cn).toMatchObject({ currencyCode: "USD", exchangeRate: "0.920000" });
+      .from(documents)
+      .where(eq(documents.number, "C-USD"));
+    expect(cn).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.92000000",
+    });
   });
 
   it("rows without a number stand alone", async () => {
@@ -273,11 +269,19 @@ describe("commitImport: invoice currency and whole documents", () => {
   const longVat = "REFUSE-ME-1";
   it("a refused later row refuses the whole document: no header, no lines, row values kept", async () => {
     const result = await commit("invoices", [
-      line({ invoiceNumber: "R-LATER", itemName: "A", contactVatNumber: "" }),
       line({
+        total: "200.00",
+        unitPrice: "100.00",
         invoiceNumber: "R-LATER",
-        itemName: "B",
-        contactVatNumber: longVat,
+        itemName: "A",
+        contactVatNumber: "",
+      }),
+      line({
+        total: "200.00",
+        unitPrice: "100.00",
+        invoiceNumber: "R-LATER",
+        itemName: longVat,
+        contactVatNumber: "",
       }),
     ]);
     expect(result).toMatchObject({ created: 0, failed: 2 });
@@ -292,17 +296,29 @@ describe("commitImport: invoice currency and whole documents", () => {
     );
 
   it("a document at the end of a full batch is refused whole, bad row first or last", async () => {
-    for (const [name, vats] of [
-      ["R-SPLIT-A", [longVat, ""]],
-      ["R-SPLIT-B", ["", longVat]],
+    for (const [name, items] of [
+      ["R-SPLIT-A", [longVat, "A"]],
+      ["R-SPLIT-B", ["A", longVat]],
     ] as const) {
       const result = await commit("invoices", [
         ...fillers().map((r, i) => ({
           ...r,
           invoiceNumber: `${name}-${i}`,
         })),
-        line({ invoiceNumber: name, itemName: "A", contactVatNumber: vats[0] }),
-        line({ invoiceNumber: name, itemName: "B", contactVatNumber: vats[1] }),
+        line({
+          total: "200.00",
+          unitPrice: "100.00",
+          invoiceNumber: name,
+          itemName: items[0],
+          contactVatNumber: "",
+        }),
+        line({
+          total: "200.00",
+          unitPrice: "100.00",
+          invoiceNumber: name,
+          itemName: items[1],
+          contactVatNumber: "",
+        }),
       ]);
       expect(result).toMatchObject({ created: 99, failed: 2 });
       expect(await invoiceByNumber(name)).toBeUndefined();
@@ -332,23 +348,27 @@ describe("commitImport: invoice currency and whole documents", () => {
   it("credit notes: a refused later row refuses the whole document", async () => {
     const result = await commit("credit-notes", [
       line({
+        total: "200.00",
+        unitPrice: "100.00",
         creditNoteNumber: "RC-1",
         reason: "return",
         itemName: "A",
         contactVatNumber: "",
       }),
       line({
+        total: "200.00",
+        unitPrice: "100.00",
         creditNoteNumber: "RC-1",
         reason: "return",
-        itemName: "B",
-        contactVatNumber: longVat,
+        itemName: longVat,
+        contactVatNumber: "",
       }),
     ]);
     expect(result).toMatchObject({ created: 0, failed: 2 });
     expect(result.errorCsv).toContain("errorRowRefused");
   });
 
-  it("a new contact the database refuses fails only its documents; the rest import", async () => {
+  it("a document the database refuses leaves no new contact; the rest import", async () => {
     const result = await commit("invoices", [
       line({
         invoiceNumber: "S-BAD",
@@ -362,7 +382,7 @@ describe("commitImport: invoice currency and whole documents", () => {
       }),
     ]);
     expect(result).toMatchObject({ created: 1, failed: 1 });
-    expect(result.errorCsv).toContain("errorContactNotCreated");
+    expect(result.errorCsv).toContain("errorRowRefused");
     expect(result.errorCsv).toContain(longVat);
     expect(await invoiceByNumber("S-BAD")).toBeUndefined();
     expect(await invoiceByNumber("S-GOOD")).toBeDefined();

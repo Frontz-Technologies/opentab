@@ -76,14 +76,12 @@ const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
 let orgId: string;
 let slug = 0;
-const BOTH = ["invoice", "credit_note"] as ("invoice" | "credit_note")[];
 const ctx = () => ({
   orgId,
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
   counts: emptyCounts(),
-  documentKinds: BOTH,
 });
 const sale = (n: number, spec: InvoiceSpec = {}) =>
   invoice(`400000000${String(n).padStart(6, "0")}`, {
@@ -118,16 +116,12 @@ const reopen = () =>
   db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
 
 // The switch is on: the readers of the sync read `document` too.
-const readKinds = (await import("@/lib/documents/read-kinds"))
-  .DOCUMENT_READ_KINDS as ("invoice" | "credit_note")[];
 beforeAll(async () => {
-  readKinds.push("invoice", "credit_note");
   const c = await createTestDb();
   dbHolder.current = c.db;
   teardown = c.teardown;
 });
 afterAll(async () => {
-  readKinds.length = 0;
   await teardown();
 });
 beforeEach(async () => {

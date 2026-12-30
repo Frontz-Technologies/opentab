@@ -1,6 +1,5 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { and, desc, eq } from "drizzle-orm";
 import {
   CREDENTIALS_UNREADABLE_MESSAGE,
   MISSING_PARENT_MARK_MESSAGE,
@@ -14,11 +13,6 @@ import {
   type IntegrationSubmitResult,
   type IntegrationValidateResult,
 } from "@opentab/country-kit";
-import { db } from "@/lib/db";
-import {
-  countryIntegrationSubmissions,
-  COUNTRY_INTEGRATION_SUBMISSION_STATUS,
-} from "@opentab/db/schema";
 import { sentNumber } from "./sent-number";
 import { escapeHtml } from "@/components/invoicing/sale-pdf-parts";
 import { mydataTransport } from "./transport";
@@ -69,37 +63,6 @@ export { listBatchInvoices, listBulkBatches } from "./inbound/bulk-history";
 export type { BatchInvoice } from "./inbound/bulk-history";
 
 const log = createLogger("mydata");
-
-async function findParentMark(
-  orgId: string,
-  parentInvoiceId: string,
-): Promise<string | null> {
-  const [row] = await db
-    .select({ externalId: countryIntegrationSubmissions.externalId })
-    .from(countryIntegrationSubmissions)
-    .where(
-      and(
-        eq(countryIntegrationSubmissions.orgId, orgId),
-        eq(countryIntegrationSubmissions.invoiceId, parentInvoiceId),
-        eq(countryIntegrationSubmissions.kind, "mydata"),
-        eq(
-          countryIntegrationSubmissions.status,
-          COUNTRY_INTEGRATION_SUBMISSION_STATUS.CONFIRMED,
-        ),
-      ),
-    )
-    .orderBy(desc(countryIntegrationSubmissions.submittedAt))
-    .limit(1);
-  return row?.externalId ?? null;
-}
-
-/** The parent's MARK: the one core read from the confirmed attempt, else the old lookup. */
-async function parentMarkOf(
-  orgId: string,
-  parent: { id: string; externalId?: string | null },
-): Promise<string | null> {
-  return parent.externalId ?? findParentMark(orgId, parent.id);
-}
 
 /**
  * Shared by invoices and credit notes; the only place a line becomes a myDATA
@@ -548,7 +511,7 @@ export const MydataIntegration: Integration = {
 
     let parentMark: string | null = null;
     if (input.parentInvoice && documentType === "5.1") {
-      parentMark = await parentMarkOf(input.orgId, input.parentInvoice);
+      parentMark = input.parentInvoice.externalId ?? null;
       if (!parentMark) {
         log.warn("submitCreditNote: parent has no confirmed MARK", {
           orgId: input.orgId,

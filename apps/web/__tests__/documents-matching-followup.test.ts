@@ -32,12 +32,10 @@ import { claimAndFill } from "@/lib/documents/claim";
 import { billReplay } from "@/lib/documents/bill-candidates";
 import { createFlag } from "@/lib/documents/create-flag";
 import { identityFromFields } from "@/lib/documents/identity";
-import { linkDocumentToInvoice } from "@/lib/documents/link";
+import { linkRowToSaleDocument } from "@/lib/documents/link";
 import { reconcileDocument } from "@/lib/documents/reconcile";
 import { raiseSuggestion } from "@/lib/documents/suggest";
 
-const OPEN = ["bill", "supplier_credit"] as const;
-const SALES = ["invoice", "credit_note"] as const;
 let db: TestDatabase;
 let teardown: () => Promise<void>;
 let n = 0;
@@ -74,10 +72,7 @@ describe("O-5: claimRow on bills", () => {
     const flag = await seedFlag(db, a, { inboundDocumentId: row.id });
     const run = (closeFlagId?: string) =>
       asApp(db, a, (tx) =>
-        claimAndFill(tx, a, row, id, "number_amount", {
-          documentKinds: OPEN,
-          closeFlagId,
-        }),
+        claimAndFill(tx, a, row, id, "number_amount", { closeFlagId }),
       );
     expect(await run()).toBe("lost");
     expect((await rowOf(row.id)).documentId).toBeNull();
@@ -98,7 +93,7 @@ describe("O-5: claimRow on bills", () => {
       amount: "50.00",
     });
     const result = await asApp(db, a, (tx) =>
-      claimAndFill(tx, a, row, id, "number_amount", { documentKinds: OPEN }),
+      claimAndFill(tx, a, row, id, "number_amount"),
     );
     expect(result).toBe("linked");
     expect((await rowOf(row.id)).documentId).toBe(id);
@@ -121,7 +116,7 @@ describe("O-5: replay by row", () => {
     });
     const replay = (rowId: string, org = a) =>
       asApp(db, org, (tx) =>
-        billReplay(tx, org, "replay-key", identity(rowId), OPEN),
+        billReplay(tx, org, "replay-key", identity(rowId)),
       );
     expect(await replay(row.id)).toBeNull();
     await db
@@ -147,9 +142,7 @@ const saleIdentity = (over: Record<string, unknown> = {}) =>
     ...over,
   });
 const reconcileSale = (org: string, identity = saleIdentity()) =>
-  asApp(db, org, (tx) =>
-    reconcileDocument(tx, org, identity, { documentKinds: SALES as never }),
-  );
+  asApp(db, org, (tx) => reconcileDocument(tx, org, identity));
 
 describe("O-5: a sale candidate with withholding", () => {
   it("links by its gross total, before withholding", async () => {
@@ -200,9 +193,7 @@ describe("O-5: siblings of a UID booked to a document", () => {
       sourceUid: "UID-V",
     });
     const seen = JSON.stringify(
-      await asApp(db, a, (tx) =>
-        reconcileDocument(tx, a, identity, { documentKinds: OPEN as never }),
-      ),
+      await asApp(db, a, (tx) => reconcileDocument(tx, a, identity)),
     );
     expect(seen).not.toContain(voided);
     expect(seen).not.toContain(live);
@@ -234,7 +225,7 @@ describe("O-5: siblings of a UID booked to a document", () => {
 });
 
 describe("O-5: loadWaiting and documentId", () => {
-  it("a record already on a bill is not waiting for one, while the gate is open", async () => {
+  it("a record already on a bill is not waiting for one", async () => {
     const { a, b } = await twoOrgs();
     const id = await bill(a);
     const waiting = await storedRecord(db, a, {
@@ -264,17 +255,11 @@ describe("O-5: loadWaiting and documentId", () => {
         bookedVat: "0.00",
       }),
     };
-    const seen = async (kinds: readonly string[]) =>
-      JSON.stringify(
-        await asApp(db, a, (tx) =>
-          reconcileDocument(tx, a, arriving, { documentKinds: kinds as never }),
-        ),
-      );
-    const open = await seen(OPEN);
+    const open = JSON.stringify(
+      await asApp(db, a, (tx) => reconcileDocument(tx, a, arriving)),
+    );
     expect(open).toContain(waiting.id);
     expect(open).not.toContain(onBill.id);
-    // Gate shut: the column is not read, as on main.
-    expect(await seen([])).toContain(onBill.id);
   });
 });
 
@@ -346,15 +331,12 @@ describe("O-5: a deleted sale at link", () => {
     await seedSaleDocument(db, b);
     const row = await storedRecord(db, a, { direction: "sale" });
     const result = await asApp(db, a, (tx) =>
-      linkDocumentToInvoice(
-        tx,
-        a,
-        row.id,
-        id,
-        "number_amount",
-        undefined,
-        SALES,
-      ),
+      linkRowToSaleDocument(tx, a, {
+        kind: "invoice",
+        rowId: row.id,
+        documentId: id,
+        method: "number_amount",
+      }),
     );
     expect(result).toBe("lost");
     expect(await rowOf(row.id)).toMatchObject({

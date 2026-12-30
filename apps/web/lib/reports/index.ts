@@ -22,11 +22,7 @@ export {
   OUTSTANDING_BASIS,
   expenseBasis,
   describeBasis,
-  REVENUE_INVOICE_STATUSES,
-  REVENUE_CREDIT_NOTE_STATUSES,
-  OUTSTANDING_INVOICE_STATUSES,
 } from "./basis";
-export { openBalance, creditedAmount, FULL_CREDIT_TOLERANCE } from "./sql";
 export { resolveReclaimsVat } from "./vat-status";
 export { percentChange } from "./percent-change";
 export {

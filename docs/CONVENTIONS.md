@@ -42,28 +42,28 @@ All components are Server Components unless they need interactivity. Do not add 
 **Pattern: push `"use client"` to the leaves.** Keep the data-fetching logic in a Server Component parent, pass data as props to a small `"use client"` interactive leaf.
 
 ```tsx
-// app/invoices/page.tsx — Server Component (no directive)
-import { InvoiceList } from "@/components/invoice-list";
-import { getInvoices } from "@/lib/invoices";
+// app/contacts/page.tsx — Server Component (no directive)
+import { ContactList } from "@/components/contact-list";
+import { getContacts } from "@/lib/contacts";
 
-export default async function InvoicesPage() {
-  const invoices = await getInvoices();
-  return <InvoiceList invoices={invoices} />;
+export default async function ContactsPage() {
+  const contacts = await getContacts();
+  return <ContactList contacts={contacts} />;
 }
 
-// components/invoice-list.tsx — Client Component (needs onClick)
+// components/contact-list.tsx — Client Component (needs onClick)
 "use client";
-export function InvoiceList({ invoices }: InvoiceListProps) { ... }
+export function ContactList({ contacts }: ContactListProps) { ... }
 ```
 
 ### Server Actions
 
-Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `lib/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createInvoice`, `deleteClient`, `updateOrganisation`.
+Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `lib/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createContact`, `deleteProduct`, `updateOrganisation`.
 
 ```typescript
-// app/(app)/invoices/actions.ts
+// app/(app)/contacts/actions.ts
 "use server";
-export async function createInvoice(data: CreateInvoiceInput) { ... }
+export async function createContact(formData: FormData) { ... }
 ```
 
 ---
@@ -83,8 +83,8 @@ their WHERE clause by `orgId` even when a preceding SELECT was scoped
 (defence-in-depth — closes the TOCTOU window).
 
 **Org-owned tables** (non-exhaustive): `expenses`, `expense_attachment`,
-`expense_category`, `invoices`, `invoice_item`, `quotes`, `quote_item`,
-`credit_notes`, `credit_note_item`, `contacts`, `products`,
+`expense_category`, `documents`, `document_line`, `quotes`, `quote_item`,
+`contacts`, `products`,
 `country_integration_credential`,
 `country_integration_submission`, `ai_settings`. Per-user tables like
 `user_preferences` filter by `userId`; the user belonging to the right
@@ -96,7 +96,7 @@ org is implied by `getSession()`.
 (uses `orgId` as a key by design).
 
 **Foreign-key same-org validation:** Cross-table FKs (`*.contactId`,
-`*.categoryId`, `*.invoiceId`, `*.productId`) MUST be validated as
+`*.categoryId`, `*.documentId`, `*.productId`) MUST be validated as
 same-org on insert / update. The audit at #274 fixed read-path leaks
 caused by this gap; the write-side validation tracks separately.
 

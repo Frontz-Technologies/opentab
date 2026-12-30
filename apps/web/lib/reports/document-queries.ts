@@ -4,6 +4,7 @@ import {
   OWED_KINDS,
   clientName,
   docGross,
+  docLineVat,
   docNet,
   docScope,
   noContact,
@@ -22,7 +23,7 @@ import type {
   VatLineRow,
 } from "./types";
 
-// The `document` branch of every report reader, in the row shapes of queries.ts.
+// The `document` side of every report reader, in the row shapes of queries.ts.
 
 type Side = "sale" | "purchase";
 export type W = { orgId: string; start: Date; end: Date; db: DbInstance };
@@ -34,7 +35,7 @@ const bucketRows = (rows: Record<string, unknown>[]): TimeBucketRow[] =>
   }));
 
 /** Sum and count of one side. Revenue counts invoices only; purchases count every row. */
-async function docTotal(side: Side, w: W, amount: SQL) {
+export async function docTotal(side: Side, w: W, amount: SQL) {
   const { orgId, start, end, db } = w;
   const counts = side === "sale" ? revenueCounts(orgId) : purchaseCounts;
   const counted = side === "sale" ? sql`${signSql(orgId)} > 0` : sql`true`;
@@ -48,15 +49,18 @@ async function docTotal(side: Side, w: W, amount: SQL) {
   return { total: Number(r?.total ?? 0), count: Number(r?.count ?? 0) };
 }
 
-/** The old sum and count plus the document ones of one side. */
+/** The expense-table sum and count plus the document ones of one side. */
 export async function addTotal(
   side: Side,
   w: W,
   amount: SQL,
-  old: { total: number; count: number },
+  expenses: { total: number; count: number },
 ) {
   const docs = await docTotal(side, w, amount);
-  return { total: old.total + docs.total, count: old.count + docs.count };
+  return {
+    total: expenses.total + docs.total,
+    count: expenses.count + docs.count,
+  };
 }
 
 export async function docRevenueByClient(w: W): Promise<RevenueByCientRow[]> {
@@ -94,7 +98,7 @@ export async function docPeriod(
           SUM(${signSql(orgId)} * ${amount}) AS total
         FROM document d
         WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}
-        GROUP BY 1`),
+        GROUP BY 1 ORDER BY 1`),
     ),
   );
 }
@@ -153,37 +157,6 @@ export async function docOutstandingAgeing(
   }));
 }
 
-type Owed = {
-  total: number;
-  count: number;
-  overdueTotal: number;
-  overdueCount: number;
-};
-
-/** The old owed totals plus the document ones, from the ageing buckets. */
-export function addOwed(buckets: AgeingBucketRow[], old: Owed): Owed {
-  const sum = (rows: AgeingBucketRow[], k: "total" | "count") =>
-    rows.reduce((n, r) => n + r[k], 0);
-  const late = buckets.filter((b) => b.bucket.startsWith("overdue"));
-  return {
-    total: old.total + sum(buckets, "total"),
-    count: old.count + sum(buckets, "count"),
-    overdueTotal: old.overdueTotal + sum(late, "total"),
-    overdueCount: old.overdueCount + sum(late, "count"),
-  };
-}
-
-/** The old ageing rows plus the document buckets, per bucket. */
-export const addAgeing = (old: AgeingBucketRow[], docs: AgeingBucketRow[]) =>
-  old.map((r) => {
-    const x = docs.find((d) => d.bucket === r.bucket);
-    return {
-      ...r,
-      total: r.total + (x?.total ?? 0),
-      count: r.count + (x?.count ?? 0),
-    };
-  });
-
 /** The oldest-due owed documents first; `total` is the count before limit and offset. */
 export async function docOutstandingList(
   orgId: string,
@@ -232,7 +205,7 @@ export async function docOutstandingList(
 
 /**
  * VAT per rate over line and VAT rows. A line without a VAT row counts at rate 0
- * with its net amount, like the old tables, which store a rate on every line.
+ * with its net amount.
  */
 export async function docVat(side: Side, w: W): Promise<VatLineRow[]> {
   const { orgId, start, end, db } = w;
@@ -243,9 +216,7 @@ export async function docVat(side: Side, w: W): Promise<VatLineRow[]> {
         SUM(${signSql(orgId)} * COALESCE(t.base_amount, l.net_amount) * d.exchange_rate) AS taxable_base,
         SUM(${signSql(orgId)} * COALESCE(t.amount, 0) * d.exchange_rate) AS vat_amount
       FROM document d
-      JOIN document_line l ON l.org_id = d.org_id AND l.document_id = d.id
-      LEFT JOIN document_line_tax t ON t.org_id = l.org_id AND t.document_id = l.document_id
-        AND t.line_id = l.id AND t.tax_type = 'vat'
+      ${docLineVat}
       WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}
       GROUP BY 1 ORDER BY 1 DESC`),
   );

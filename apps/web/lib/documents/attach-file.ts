@@ -2,21 +2,17 @@ import { createHash } from "crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentAttachments,
-  documents,
   expenseAttachments,
   expenses,
   inboundDocuments,
-  invoiceAttachments,
-  invoices,
   INBOUND_DOCUMENT_PDF_STATE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { attachFile, type Kind } from "@/lib/books";
+import { attachFile } from "@/lib/books";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import { isUuid } from "./ids";
 import { lockRecordAndTarget, storedFileId, type Tx } from "./link";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
@@ -35,7 +31,7 @@ interface FileFacts {
 }
 
 /**
- * Adds the `original` attachment to the expense, invoice or document the row
+ * Adds the `original` attachment to the expense or document the row
  * is linked to, unless the target already has any file. The caller holds the
  * target's lock.
  */
@@ -45,7 +41,6 @@ async function attachToTarget(
   doc: {
     id: string;
     expenseId: string | null;
-    invoiceId: string | null;
     documentId: string | null;
   },
   file: FileFacts,
@@ -93,21 +88,6 @@ async function attachToTarget(
     });
     return "attached";
   }
-  if (doc.invoiceId) {
-    const [any] = await tx
-      .select({ id: invoiceAttachments.id })
-      .from(invoiceAttachments)
-      .where(eq(invoiceAttachments.invoiceId, doc.invoiceId))
-      .limit(1);
-    if (any) return "skipped_user_file";
-    await tx.insert(invoiceAttachments).values({
-      invoiceId: doc.invoiceId,
-      ...file,
-      inboundDocumentId: doc.id,
-      provenance: "original",
-    });
-    return "attached";
-  }
   return "gone";
 }
 
@@ -125,7 +105,6 @@ export async function storeAndAttachFile(
   fileName: string,
   mimeType: string,
   markFetched = false,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<AttachResult> {
   if (!isUuid(docId)) return "gone";
   const sha256 = createHash("sha256").update(buffer).digest("hex");
@@ -144,7 +123,6 @@ export async function storeAndAttachFile(
     const [peek] = await tx
       .select({
         expenseId: inboundDocuments.matchedExpenseId,
-        invoiceId: inboundDocuments.matchedInvoiceId,
         documentId: inboundDocuments.documentId,
       })
       .from(inboundDocuments)
@@ -155,23 +133,7 @@ export async function storeAndAttachFile(
           inArray(inboundDocuments.status, LINKED),
         ),
       );
-    // Only a document of a kind the readers know is attached to.
-    const [target] =
-      peek?.documentId && documentKinds.length
-        ? await tx
-            .select({ kind: documents.kind })
-            .from(documents)
-            .where(
-              and(
-                eq(documents.orgId, orgId),
-                eq(documents.id, peek.documentId),
-              ),
-            )
-        : [];
-    const documentId =
-      target && documentKinds.includes(target.kind as Kind)
-        ? peek.documentId
-        : null;
+    const documentId = peek?.documentId ?? null;
     const locked = documentId
       ? await lockRecordAndTarget(tx, orgId, {
           rowId: docId,
@@ -182,24 +144,17 @@ export async function storeAndAttachFile(
             rowId: docId,
             target: { expenseId: peek.expenseId },
           })
-        : peek?.invoiceId
-          ? await lockRecordAndTarget(tx, orgId, {
-              rowId: docId,
-              target: { invoiceId: peek.invoiceId },
-            })
-          : null;
+        : null;
     if (!locked) return "gone";
     const doc = {
       id: locked.row.id,
       filePath: locked.row.filePath,
       expenseId: locked.row.matchedExpenseId,
-      invoiceId: locked.row.matchedInvoiceId,
-      documentId: documentId ? locked.row.documentId : null,
+      documentId: locked.row.documentId,
     };
     if (
       !(LINKED as number[]).includes(locked.row.status) ||
       doc.expenseId !== peek.expenseId ||
-      doc.invoiceId !== peek.invoiceId ||
       doc.documentId !== documentId
     ) {
       return "gone";
@@ -233,24 +188,22 @@ export async function storeAndAttachFile(
   });
 }
 
-/** True when the expense or invoice a source row is linked to already holds any file. */
+/** True when the expense or document a source row is linked to already holds any file. */
 export async function linkedTargetHasFile(
   orgId: string,
   docId: string,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<boolean> {
   if (!isUuid(docId)) return false;
   const [doc] = await db
     .select({
       documentId: inboundDocuments.documentId,
       expenseId: inboundDocuments.matchedExpenseId,
-      invoiceId: inboundDocuments.matchedInvoiceId,
     })
     .from(inboundDocuments)
     .where(
       and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
     );
-  if (doc?.documentId && documentKinds.length) {
+  if (doc?.documentId) {
     const [row] = await db
       .select({ id: documentAttachments.id })
       .from(documentAttachments)
@@ -272,20 +225,6 @@ export async function linkedTargetHasFile(
         and(
           eq(expenseAttachments.expenseId, doc.expenseId),
           eq(expenses.orgId, orgId),
-        ),
-      )
-      .limit(1);
-    return Boolean(row);
-  }
-  if (doc?.invoiceId) {
-    const [row] = await db
-      .select({ id: invoiceAttachments.id })
-      .from(invoiceAttachments)
-      .innerJoin(invoices, eq(invoices.id, invoiceAttachments.invoiceId))
-      .where(
-        and(
-          eq(invoiceAttachments.invoiceId, doc.invoiceId),
-          eq(invoices.orgId, orgId),
         ),
       )
       .limit(1);

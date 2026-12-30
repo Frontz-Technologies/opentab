@@ -24,7 +24,6 @@ import {
   failureCode,
   isWaiting,
   noteSourceFailure,
-  readKindsNow,
   settleOptionsFor,
   sourceForDirection,
 } from "./record-dispatch";
@@ -38,7 +37,7 @@ const REPAIR_BATCH = 500;
 /** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
 export const linkWaitingCredits = async (orgId: string) => {
   await linkStoredCredits(db, orgId);
-  await confirmSentAttempts(db, orgId, readKindsNow());
+  await confirmSentAttempts(db, orgId);
   await retryWaitingCancels(db, orgId);
 };
 

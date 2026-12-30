@@ -13,28 +13,23 @@ import {
   sql,
 } from "drizzle-orm";
 import {
-  creditNotes,
-  CREDIT_NOTE_STATUS,
   documents,
   expenses,
-  invoices,
-  INVOICE_STATUS,
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { PURCHASE_KINDS, type Kind } from "@/lib/books";
+import { PURCHASE_KINDS } from "@/lib/books";
 import { bookedVatAgrees } from "./booked-vat";
-import { billKinds, identityOfBill, loadBills } from "./bill-candidates";
+import { identityOfBill, loadBills } from "./bill-candidates";
 import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
 import { identityOfExpense, identityOfRow } from "./identity";
 import { canFillMissingVat } from "./missing-vat";
 import { hasTaxId, normalizeDocumentNumber } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { loadSaleCandidates } from "./sale-candidates";
 import { SOURCE_RECORD_KIND } from "./types";
 import { signedAmount } from "./signed-amount";
@@ -46,8 +41,6 @@ export interface ReconcileOptions {
   pending?: DocumentIdentity[];
   /** The total and VAT the provider would write on a fill (see `canFillMissingVat`). */
   fillProposal?: { total: string; taxAmount: string };
-  /** The kinds read from `document` too; defaults to `DOCUMENT_READ_KINDS`. */
-  documentKinds?: readonly Kind[];
 }
 
 type ExpenseRow = typeof expenses.$inferSelect;
@@ -100,7 +93,6 @@ async function loadWaiting(
   orgId: string,
   id: DocumentIdentity,
   countryCode: string | null,
-  kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   if (!range && !hasTaxId(id.partyTaxId)) return [];
@@ -113,11 +105,7 @@ async function loadWaiting(
         eq(inboundDocuments.direction, INBOUND_DOCUMENT_DIRECTION.PURCHASE),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
         isNull(inboundDocuments.matchedExpenseId),
-        isNull(inboundDocuments.matchedInvoiceId),
-        isNull(inboundDocuments.matchedCreditNoteId),
-        billKinds(kinds).length > 0
-          ? isNull(inboundDocuments.documentId)
-          : undefined,
+        isNull(inboundDocuments.documentId),
         // A flagged record waits for its card; claimRow refuses it as well.
         notExists(openFlagOn(db, orgId)),
         id.docType === "credit_note"
@@ -138,44 +126,6 @@ async function loadWaiting(
   }));
 }
 
-/** Ids among the rows' sale targets that are cancelled (an expense never is). */
-async function cancelledTargets(
-  db: Db,
-  orgId: string,
-  type: "expense" | "invoice" | "credit_note",
-  rows: InboundDocumentRow[],
-): Promise<Set<string>> {
-  if (type === "expense") return new Set();
-  const ids = rows.flatMap((r) => {
-    const id = type === "invoice" ? r.matchedInvoiceId : r.matchedCreditNoteId;
-    return id ? [id] : [];
-  });
-  if (ids.length === 0) return new Set();
-  const found =
-    type === "invoice"
-      ? await db
-          .select({ id: invoices.id })
-          .from(invoices)
-          .where(
-            and(
-              eq(invoices.orgId, orgId),
-              inArray(invoices.id, ids),
-              eq(invoices.status, INVOICE_STATUS.CANCELLED),
-            ),
-          )
-      : await db
-          .select({ id: creditNotes.id })
-          .from(creditNotes)
-          .where(
-            and(
-              eq(creditNotes.orgId, orgId),
-              inArray(creditNotes.id, ids),
-              eq(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
-            ),
-          );
-  return new Set(found.map((r) => r.id));
-}
-
 /**
  * Records with UID or MARK already booked as expense, invoice or credit note:
  * the target follows the arriving document, so a purchase never becomes an
@@ -185,7 +135,6 @@ async function loadBooked(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
-  kinds?: readonly Kind[],
 ): Promise<Candidate[]> {
   const same = [
     id.sourceUid ? eq(inboundDocuments.sourceUid, id.sourceUid) : undefined,
@@ -198,16 +147,13 @@ async function loadBooked(
       : id.docType === "credit_note"
         ? "credit_note"
         : "invoice";
-  const column = {
-    expense: inboundDocuments.matchedExpenseId,
-    invoice: inboundDocuments.matchedInvoiceId,
-    credit_note: inboundDocuments.matchedCreditNoteId,
-  }[type];
-  // A row may be linked to a document of `document` instead of the old table.
-  const onDocument =
+  const linked =
     type === "expense"
-      ? billKinds(kinds).length > 0
-      : (kinds ?? DOCUMENT_READ_KINDS).includes(type);
+      ? or(
+          isNotNull(inboundDocuments.matchedExpenseId),
+          isNotNull(inboundDocuments.documentId),
+        )
+      : isNotNull(inboundDocuments.documentId);
   const rows = await db
     .select()
     .from(inboundDocuments)
@@ -215,28 +161,18 @@ async function loadBooked(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.direction, id.direction),
-        onDocument
-          ? or(isNotNull(column), isNotNull(inboundDocuments.documentId))
-          : isNotNull(column),
+        linked,
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
         or(...same),
       ),
     )
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
-  const cancelled = await cancelledTargets(db, orgId, type, rows);
-  const onDoc = onDocument
-    ? await documentTargets(db, orgId, type, rows)
-    : new Map<string, boolean>();
-  for (const [id, voided] of onDoc) if (voided) cancelled.add(id);
+  const onDoc = await documentTargets(db, orgId, type, rows);
   return rows.flatMap((r) => {
-    const oldId =
-      type === "expense"
-        ? r.matchedExpenseId
-        : type === "invoice"
-          ? r.matchedInvoiceId
-          : r.matchedCreditNoteId;
-    const fromDocument = !oldId && !!r.documentId && onDoc.has(r.documentId);
-    const targetId = oldId ?? (fromDocument ? r.documentId : null);
+    const expenseId = type === "expense" ? r.matchedExpenseId : null;
+    const fromDocument =
+      !expenseId && !!r.documentId && onDoc.has(r.documentId);
+    const targetId = expenseId ?? (fromDocument ? r.documentId : null);
     return targetId
       ? [
           {
@@ -245,7 +181,7 @@ async function loadBooked(
               : { type, id: targetId },
             identity: {
               ...identityOfRow(r),
-              cancelled: cancelled.has(targetId),
+              cancelled: onDoc.get(targetId) ?? false,
             },
           },
         ]
@@ -344,23 +280,16 @@ export async function reconcileDocument(
   }));
   if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
     const [sales, booked] = await Promise.all([
-      loadSaleCandidates(
-        db,
-        orgId,
-        identity,
-        countryCode,
-        options.documentKinds,
-      ),
-      loadBooked(db, orgId, identity, options.documentKinds),
+      loadSaleCandidates(db, orgId, identity, countryCode),
+      loadBooked(db, orgId, identity),
     ]);
     return decide(identity, { booked, pool: [...sales, ...pending] });
   }
-  const kinds = options.documentKinds;
   const [rows, bills, waiting, booked] = await Promise.all([
     loadExpenses(db, orgId, identity, countryCode),
-    loadBills(db, orgId, identity, countryCode, kinds),
-    loadWaiting(db, orgId, identity, countryCode, kinds),
-    loadBooked(db, orgId, identity, kinds),
+    loadBills(db, orgId, identity, countryCode),
+    loadWaiting(db, orgId, identity, countryCode),
+    loadBooked(db, orgId, identity),
   ]);
   const pool: Candidate[] = [
     ...rows.map((e) => ({

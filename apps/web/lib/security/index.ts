@@ -5,7 +5,6 @@
 export {
   assertContactInOrg,
   assertExpenseCategoryInOrg,
-  assertInvoiceInOrg,
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
 } from "./assert-same-org";

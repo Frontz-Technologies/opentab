@@ -50,12 +50,6 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   dbInstance?: DbInstance;
 }
 
-export interface RunImportResult extends ImportRunResult {
-  // Idempotency keys of rows the database refused. Rows of one document
-  // share a key: the caller must not add line items for these.
-  refusedKeys: string[];
-}
-
 // Logs only code, constraint and column: message and detail hold row values.
 // Drizzle can wrap the pg error in cause; postgres-js names *_name fields.
 export function describeDbError(err: unknown): {
@@ -208,7 +202,7 @@ function makeInserter(
 
 export async function runImport<T extends Record<string, unknown>>(
   args: RunImportArgs<T>,
-): Promise<RunImportResult> {
+): Promise<ImportRunResult> {
   const { orgId, rows, skippedByUser, table, buildInsert } = args;
   const db = args.dbInstance ?? prodDb;
   const insertRows = makeInserter(args, db);
@@ -247,7 +241,6 @@ export async function runImport<T extends Record<string, unknown>>(
     });
   }
 
-  const refusedKeys = new Set<string>();
   const refuse = (rowNumber: number) => {
     errors.push({
       rowNumber,
@@ -286,7 +279,6 @@ export async function runImport<T extends Record<string, unknown>>(
       created += retried.created;
       skippedDup += retried.skippedDup;
       for (const group of retried.refused) {
-        refusedKeys.add(group[0].idempotencyKey);
         for (const g of group) refuse(g.rowNumber);
       }
     }
@@ -309,7 +301,6 @@ export async function runImport<T extends Record<string, unknown>>(
     skippedByUser: skippedByUserCount,
     failed,
     errorCsv,
-    refusedKeys: Array.from(refusedKeys),
   };
 }
 

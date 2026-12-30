@@ -24,29 +24,21 @@ import {
   INBOUND_DOCUMENT_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import type { Kind } from "@/lib/books";
+import { PURCHASE_KINDS } from "@/lib/books";
 import type { ExceptionPeriod } from "./exceptions";
 import type { ExpenseIssueKind } from "./expense-issues";
-import { listedKinds } from "./read-kinds";
 
 const qb = new QueryBuilder();
 
 /**
- * The purchase documents the old `expense` table held: bills and supplier
- * credits that are booked (a void one is a deleted expense) and not deleted.
- * Undefined when no purchase kind is enabled, so the caller skips the query.
+ * The purchase documents that count as expenses: bills and supplier credits
+ * that are booked (not void) and not deleted.
  */
-export function bookedPurchases(
-  orgId: string,
-  kinds?: readonly Kind[],
-  period?: ExceptionPeriod,
-): SQL | undefined {
-  const listed = listedKinds("expense", kinds);
-  if (listed.length === 0) return undefined;
+export function bookedPurchases(orgId: string, period?: ExceptionPeriod): SQL {
   return and(
     eq(documents.orgId, orgId),
     isNull(documents.deletedAt),
-    inArray(documents.kind, listed),
+    inArray(documents.kind, [...PURCHASE_KINDS]),
     ne(documents.status, "void"),
     period?.from ? gte(documents.issueDate, period.from) : undefined,
     period?.to ? lte(documents.issueDate, period.to) : undefined,
@@ -54,12 +46,7 @@ export function bookedPurchases(
 }
 
 /** An external invoice that was not issued here: the sale side of "missing PDF". */
-function externalInvoices(
-  orgId: string,
-  kinds?: readonly Kind[],
-  period?: ExceptionPeriod,
-): SQL | undefined {
-  if (listedKinds("invoice", kinds).length === 0) return undefined;
+function externalInvoices(orgId: string, period?: ExceptionPeriod): SQL {
   return and(
     eq(documents.orgId, orgId),
     isNull(documents.deletedAt),
@@ -74,7 +61,7 @@ function externalInvoices(
   ) as SQL;
 }
 
-/** No file attached: the same rule as the old receipt check, on the new attachment table. */
+/** No file attached to the document. */
 function withoutFile(orgId: string): SQL {
   return notExists(
     qb
@@ -149,7 +136,7 @@ function missingVat(orgId: string): SQL {
   ) as SQL;
 }
 
-/** One condition per fix on `document`, mirroring `issueConditions` of the old expenses. */
+/** One condition per fix on `document`, mirroring `issueConditions` of expenses. */
 export function documentIssueConditions(
   orgId: string,
 ): Record<ExpenseIssueKind, SQL> {
@@ -182,22 +169,19 @@ export async function documentIssueRows(
   db: Db,
   orgId: string,
   period: ExceptionPeriod | undefined,
-  kinds: readonly Kind[] | undefined,
 ): Promise<DocumentIssues> {
-  const purchases = bookedPurchases(orgId, kinds, period);
-  const sales = externalInvoices(orgId, kinds, period);
-  const pick = (where: SQL | undefined, extra: SQL) =>
-    where
-      ? db
-          .select({
-            id: documents.id,
-            date: documents.issueDate,
-            received: arrivedSql,
-          })
-          .from(documents)
-          .where(and(where, extra))
-          .orderBy(...newestFirstSql)
-      : Promise.resolve([] as IssueRow[]);
+  const purchases = bookedPurchases(orgId, period);
+  const sales = externalInvoices(orgId, period);
+  const pick = (where: SQL, extra: SQL): Promise<IssueRow[]> =>
+    db
+      .select({
+        id: documents.id,
+        date: documents.issueDate,
+        received: arrivedSql,
+      })
+      .from(documents)
+      .where(and(where, extra))
+      .orderBy(...newestFirstSql);
   const c = documentIssueConditions(orgId);
   const [receipt, category, vat, externalPdf] = await Promise.all([
     pick(purchases, c.receipt),

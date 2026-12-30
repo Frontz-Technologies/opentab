@@ -12,15 +12,13 @@ import { eq } from "drizzle-orm";
 import {
   organisations,
   contacts,
-  invoices,
   documents,
   documentLines,
   documentLinks,
 } from "@opentab/db/schema";
 import { creditedAmount } from "@/lib/books";
 
-// Commit through importSales: the documents table takes invoices and credit
-// notes once DOCUMENT_READ_KINDS names their kinds.
+// Commit through importSales: invoices and credit notes become documents.
 
 const {
   dbHolder,
@@ -89,10 +87,6 @@ vi.mock("@/lib/fx", () => ({
     throw new Error("no rate");
   }),
 }));
-vi.mock("@/lib/documents", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/documents")>();
-  return { ...actual, DOCUMENT_READ_KINDS: ["invoice", "credit_note"] };
-});
 
 import { commitImport } from "../../app/(app)/import/[entity]/actions";
 
@@ -217,7 +211,6 @@ describe("commitImport through importSales", () => {
     expect(await docByNumber("SA-OK")).toBeDefined();
     expect(await docByNumber("SA-BAD")).toBeUndefined();
     expect(await docCount()).toBe(1);
-    expect((await db().select().from(invoices)).length).toBe(0);
   });
 
   it('rows "INV-1 " and "INV-1" are one document with two lines', async () => {
@@ -425,7 +418,7 @@ describe("commitImport through importSales", () => {
     expect(result.errorCsv).toContain("errorCreditInvoice");
   });
 
-  it("a failing recordActivity is logged for sales and thrown for the old tables", async () => {
+  it("a failing recordActivity is logged for sales", async () => {
     recordActivityMock.mockRejectedValue(new Error("connection lost"));
     poolHolder.failAt = 2;
     const stopped = await commit("invoices", [

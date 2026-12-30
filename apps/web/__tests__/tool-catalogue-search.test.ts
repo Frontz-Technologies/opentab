@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { inArray, sql } from "drizzle-orm";
-import { expenses, inboundDocuments, INVOICE_STATUS } from "@opentab/db/schema";
+import { expenses, inboundDocuments } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import {
   setupToolDb,
   ctxFor,
@@ -96,7 +97,7 @@ describe("search_documents", () => {
       contactId: client,
       contactName: "Αθήνα Client",
       issueDate: "2026-03-02",
-      status: INVOICE_STATUS.SENT,
+      status: SALE.SENT,
       total: "50.00",
     });
     await ingestSourceRecord(

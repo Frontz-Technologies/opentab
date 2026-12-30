@@ -39,7 +39,6 @@ import { db as appDb } from "@/lib/db";
 import { storeAndAttachFile } from "@/lib/documents";
 
 const db = appDb as unknown as TestDatabase;
-const SALES = ["invoice", "credit_note"] as const;
 const BYTES = Buffer.from("%PDF-1.4 a sale, twice");
 const orgs: string[] = [];
 
@@ -60,15 +59,7 @@ const linkedRow = (org: string, documentId: string) =>
     filePath: null,
   });
 const store = (org: string, rowId: string) =>
-  storeAndAttachFile(
-    org,
-    rowId,
-    BYTES,
-    "a.pdf",
-    "application/pdf",
-    false,
-    SALES,
-  );
+  storeAndAttachFile(org, rowId, BYTES, "a.pdf", "application/pdf", false);
 const attachmentsOf = (org: string) =>
   db
     .select()

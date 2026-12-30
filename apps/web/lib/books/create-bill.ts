@@ -14,7 +14,7 @@ import type { Totals } from "./totals";
 
 /**
  * A repeat of a bill that was voided or deleted since is refused, not answered
- * with the old row. A repeat that asks for payment finds the bill paid, else
+ * with the row of the first. A repeat that asks for payment finds the bill paid, else
  * it is a conflict naming the bill and its state: never an answer that says ok.
  */
 async function assertStillAsAsked(

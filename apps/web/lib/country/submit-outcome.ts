@@ -14,7 +14,15 @@ import {
 } from "@/lib/config";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { NO_ERROR, requestWithIssuer, type SentIssuer } from "./retry-check";
-import type { SubmitInvoiceResult } from "./submit-invoice";
+
+export interface SubmitInvoiceResult {
+  kind: string;
+  ok: boolean;
+  submissionId?: string;
+  externalId?: string;
+  error?: string;
+  errorCode?: string;
+}
 
 /** An error from after the attempt row was written: a retry could send twice, so nothing may repeat the send. */
 export class AfterAttemptError extends Error {
@@ -116,7 +124,7 @@ export const voidedResult = (
 });
 
 /** Writes the end of an attempt (one call was made); false when the attempt is no longer the one this call opened. */
-export async function finish(
+async function finish(
   db: Db,
   orgId: string,
   { submissionId, token }: Pick<Attempt, "submissionId" | "token">,

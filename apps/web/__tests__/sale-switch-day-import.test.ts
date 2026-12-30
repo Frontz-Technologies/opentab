@@ -27,13 +27,7 @@ import {
   runCatalogueTool,
 } from "./helpers/tool-catalogue-db";
 import { ctxFor, ORG, USER, setupDb } from "./helpers/capability-fixtures";
-import {
-  END,
-  figures,
-  oldSaleTableCounts,
-  START,
-  TODAY,
-} from "./helpers/sale-day";
+import { END, figures, START, TODAY } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { asApp } from "./books/writer-fixtures";
 import { invoice as mydataInvoice } from "./helpers/mydata-sync-fixtures";
@@ -173,7 +167,6 @@ const syncCtx = () => ({
   startDate: "2000-01-01",
   dryRun: false,
   counts: emptyCounts(),
-  documentKinds: ["invoice", "credit_note"] as const,
 });
 const syncedDoc = async () => {
   const [row] = await db
@@ -423,15 +416,6 @@ describe("the second half of the day: an imported sale", () => {
     });
     const issued = await run("issue_invoice", { id: made.id });
     expect(issued.number).toBe("INV-0001");
-  });
-
-  it("the old tables hold no row of this organisation", async () => {
-    expect(await oldSaleTableCounts(db)).toMatchObject({
-      invoices: 0,
-      items: 0,
-      notes: 0,
-      note_items: 0,
-    });
   });
 
   it("the client's name stands unchanged in every reader at the end", async () => {

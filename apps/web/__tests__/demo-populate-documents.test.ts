@@ -2,11 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
-  creditNotes,
   documentLinks,
   documents,
   invoiceSequences,
-  invoices,
   organisations,
   payments,
 } from "@opentab/db/schema";
@@ -37,9 +35,9 @@ async function newOrg(slug: string) {
 }
 
 describe("populateOrgDemo on the document tables", () => {
-  it("writes 48 invoices and 3 linked credit notes, nothing to the old tables", async () => {
+  it("writes 48 invoices and 3 linked credit notes, no old number series", async () => {
     const orgId = await newOrg("demo-docs");
-    const result = await populateOrgDemo(db, orgId, 0xdeadbeef, ["invoice"]);
+    const result = await populateOrgDemo(db, orgId, 0xdeadbeef);
     expect(result).toMatchObject({ invoiceCount: 48, creditNoteCount: 3 });
     const docs = await db
       .select()
@@ -64,12 +62,6 @@ describe("populateOrgDemo on the document tables", () => {
         .length,
     ).toBeGreaterThan(0);
     expect(
-      await db.select().from(invoices).where(eq(invoices.orgId, orgId)),
-    ).toHaveLength(0);
-    expect(
-      await db.select().from(creditNotes).where(eq(creditNotes.orgId, orgId)),
-    ).toHaveLength(0);
-    expect(
       await db
         .select()
         .from(invoiceSequences)
@@ -79,31 +71,6 @@ describe("populateOrgDemo on the document tables", () => {
             inArray(invoiceSequences.type, ["invoice", "credit_note"]),
           ),
         ),
-    ).toHaveLength(0);
-  });
-
-  it("keeps the shape: the same seed gives the same draws as the old demo", async () => {
-    const a = await newOrg("demo-docs-a");
-    const b = await newOrg("demo-docs-b");
-    await populateOrgDemo(db, a, 7, ["invoice"]);
-    await populateOrgDemo(db, b, 7, []);
-    const issueDates = async (orgId: string, table: "doc" | "old") =>
-      (table === "doc"
-        ? (
-            await db
-              .select()
-              .from(documents)
-              .where(
-                and(eq(documents.orgId, orgId), eq(documents.kind, "invoice")),
-              )
-          ).map((d) => d.issueDate)
-        : (
-            await db.select().from(invoices).where(eq(invoices.orgId, orgId))
-          ).map((i) => i.issueDate)
-      ).sort();
-    expect(await issueDates(a, "doc")).toEqual(await issueDates(b, "old"));
-    expect(
-      await db.select().from(documents).where(eq(documents.orgId, b)),
     ).toHaveLength(0);
   });
 });

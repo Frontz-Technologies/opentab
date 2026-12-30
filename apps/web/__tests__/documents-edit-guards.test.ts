@@ -6,14 +6,11 @@ import {
   expenseCategories,
   expenses,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_STATUS,
-  INVOICE_STATUS,
 } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
-// Guards: source-linked amounts (gross total, currency, external invoice
-// values) are not editable; a drafted expense's VAT split stays editable.
+// Guards: source-linked amounts (gross total, currency) are not editable; a drafted expense's VAT split stays editable.
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -44,7 +41,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { updateExpense } from "@/app/(app)/expenses/actions";
-import { updateInvoice } from "@/app/(app)/invoices/actions";
 
 describe("edit guards for source amounts", () => {
   let teardown: () => Promise<void>;
@@ -133,52 +129,5 @@ describe("edit guards for source amounts", () => {
       expenseForm("200.00", "24.00"),
     );
     expect(result).toEqual({ success: true });
-  });
-
-  it("refuses to edit an external invoice", async () => {
-    const [contact] = await dbHolder.current
-      .insert(contacts)
-      .values({ orgId, displayName: "Client" })
-      .returning();
-    const [invoice] = await dbHolder.current
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Client",
-        status: INVOICE_STATUS.DRAFT,
-        issueDate: "2026-03-10",
-        origin: "external",
-        total: "100.00",
-      })
-      .returning();
-    const fd = new FormData();
-    fd.set("contactId", contact.id);
-    fd.set("issueDate", "2026-03-11");
-    fd.set("contactName", "Changed");
-    fd.set("currencyCode", "EUR");
-    fd.set(
-      "items",
-      JSON.stringify([
-        {
-          sortOrder: 0,
-          name: "Item",
-          quantity: "1",
-          unitPrice: "1.00",
-          taxRate: "0.00",
-        },
-      ]),
-    );
-    const result = await updateInvoice(invoice.id, fd);
-    expect(result).toEqual({
-      success: false,
-      error: { _: ["external_invoice"] },
-    });
-    const [row] = await dbHolder.current
-      .select()
-      .from(invoices)
-      .where(eq(invoices.id, invoice.id));
-    expect(row.contactName).toBe("Client");
-    expect(row.total).toBe("100.00");
   });
 });

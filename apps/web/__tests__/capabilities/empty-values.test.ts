@@ -168,7 +168,6 @@ const INVOICE = {
   items: [LINE],
 };
 const EXPENSE = { categoryId: "c", expenseDate: "2026-01-02", items: [LINE] };
-const CREDIT_NOTE = { ...INVOICE, reason: "return" };
 const CONTACT = { type: "client", classification: "business", company: "A" };
 const PRODUCT = {
   name: "Work",
@@ -203,15 +202,11 @@ const BASES: Record<string, unknown> = {
     security: "tls",
     username: "a@example.com",
   },
-  createInvoiceSchema: INVOICE,
-  updateInvoiceSchema: INVOICE,
   createQuoteSchema: INVOICE,
   updateQuoteSchema: INVOICE,
   createExpenseSchema: EXPENSE,
   updateExpenseSchema: EXPENSE,
   createExpenseFormSchema: { ...EXPENSE, attemptId: UUID },
-  createCreditNoteSchema: CREDIT_NOTE,
-  updateCreditNoteSchema: CREDIT_NOTE,
   createContactSchema: CONTACT,
   create_contact: CONTACT,
   createProductSchema: PRODUCT,

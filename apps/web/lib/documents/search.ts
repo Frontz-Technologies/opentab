@@ -5,9 +5,7 @@ import {
   documents,
   expenses,
   inboundDocuments,
-  invoices,
 } from "@opentab/db/schema";
-import type { Kind } from "@/lib/books";
 import { documentConditions } from "./list-filters";
 import type { Db } from "@opentab/db";
 import {
@@ -33,8 +31,6 @@ export type SearchOptions = {
   to?: string;
   limit?: number;
   cursor?: string;
-  /** Kinds read from `document`; default `DOCUMENT_READ_KINDS`. */
-  documentKinds?: readonly Kind[];
 };
 
 export type SearchResult =
@@ -87,11 +83,6 @@ function textMatch(pattern: string) {
       like(expenses.expenseNumber),
       like(expenses.contactVatNumber),
       like(expenses.description),
-    ),
-    invoice: or(
-      like(invoices.contactName),
-      like(invoices.invoiceNumber),
-      like(invoices.contactVatNumber),
     ),
     source: or(
       like(inboundDocuments.counterpartyName),
@@ -161,26 +152,19 @@ export async function searchDocuments(
     dateColumn: AnyPgColumn,
     idColumn: AnyPgColumn,
     side?: "documentExpense" | "documentInvoice",
-  ): SQL | undefined => {
-    // A document side is searched only when an enabled kind belongs to it.
-    const base = side
-      ? documentConditions(orgId, type as "expense" | "invoice", {
-          documentKinds: options.documentKinds,
-        })
-      : undefined;
-    if (side && !base) return undefined;
-    return and(
-      base,
+  ): SQL | undefined =>
+    and(
+      side
+        ? documentConditions(orgId, type as "expense" | "invoice", {})
+        : undefined,
       wanted && !wanted.has(type) ? sql`false` : undefined,
       options.from ? gte(dateColumn, options.from) : undefined,
       options.to ? lte(dateColumn, options.to) : undefined,
-      text?.[side ?? type],
+      text?.[side ?? (type as "expense" | "source")],
       cursor ? afterCursor(cursor, type, dateColumn, idColumn) : undefined,
     );
-  };
   const filters: BranchFilters = {
     expense: branch("expense", expenses.expenseDate, expenses.id),
-    invoice: branch("invoice", invoices.issueDate, invoices.id),
     source: branch("source", inboundDocuments.issueDate, inboundDocuments.id),
     documentExpense: branch(
       "expense",
@@ -198,12 +182,7 @@ export async function searchDocuments(
 
   const keys = await pageKeys(orgId, limit + 1, 0, filters, db);
   const pageOfKeys = keys.slice(0, limit);
-  const found = await documentsForKeys(
-    orgId,
-    pageOfKeys,
-    db,
-    options.documentKinds,
-  );
+  const found = await documentsForKeys(orgId, pageOfKeys, db);
   const last = found[found.length - 1];
   const hasMore = keys.length > limit && last !== undefined;
   return {

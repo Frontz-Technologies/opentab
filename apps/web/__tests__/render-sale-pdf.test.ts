@@ -15,8 +15,6 @@ import {
   documents,
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  invoiceItems,
-  invoices,
 } from "@opentab/db/schema";
 import { applyTransition, createSale, type NewDocument } from "@/lib/books";
 import { asApp, createOrg } from "./books/writer-fixtures";
@@ -183,41 +181,12 @@ async function creditNote(
 }
 
 describe("the PDF of a document", () => {
-  it("looks like the PDF of the same invoice in the old tables", async () => {
+  it("prints the client, the number and the amounts of the document", async () => {
     const made = await sale();
-    const [old] = await db
-      .insert(invoices)
-      .values({
-        orgId: orgA,
-        contactId: contactA,
-        contactName: "Müller & Söhne",
-        contactVatNumber: "123456789",
-        contactAddress: "Odos 1",
-        invoiceNumber: "OLD-1",
-        issueDate: "2026-04-25",
-        dueDate: "2026-05-25",
-        subtotal: "100.00",
-        taxAmount: "24.00",
-        total: "124.00",
-      })
-      .returning();
-    await db.insert(invoiceItems).values({
-      invoiceId: old.id,
-      name: "Consulting",
-      quantity: "2",
-      unit: "hour",
-      unitPrice: "50.00",
-      taxRate: "24.00",
-      taxAmount: "24.00",
-      lineTotal: "100.00",
-    });
-    await renderInvoicePdf(orgA, old.id, []);
-    await renderInvoicePdf(orgA, made.id, ["invoice"]);
-    const [oldHtml, newHtml] = generatePdfMock.mock.calls.map((c) =>
-      (c[0] as string).replaceAll("OLD-1", "N").replaceAll(made.number!, "N"),
-    );
-    expect(newHtml).toBe(oldHtml);
-    expect(newHtml).toContain("Müller &amp; Söhne");
+    await renderInvoicePdf(orgA, made.id);
+    expect(html()).toContain("Müller &amp; Söhne");
+    expect(html()).toContain(made.number!);
+    expect(html()).toContain("124.00");
   });
 
   it("a draft and a void invoice are marked, an issued one is not", async () => {
@@ -235,7 +204,7 @@ describe("the PDF of a document", () => {
     const marks: string[] = [];
     for (const { id } of [draft, issued, voided]) {
       generatePdfMock.mockClear();
-      await renderInvoicePdf(orgA, id, ["invoice"]);
+      await renderInvoicePdf(orgA, id);
       marks.push(
         ["DRAFT", "VOID"].filter((m) => html().includes(`>${m}<`)).join(),
       );
@@ -248,15 +217,15 @@ describe("the PDF of a document", () => {
     const mine = await sale();
     const other = await sale();
     await submission(other.id, STATUS.CONFIRMED);
-    await renderInvoicePdf(orgA, mine.id, ["invoice"]);
+    await renderInvoicePdf(orgA, mine.id);
     expect(html()).not.toContain("FOOTER-BLOCK");
     await submission(mine.id, STATUS.SUBMITTED);
     generatePdfMock.mockClear();
-    await renderInvoicePdf(orgA, mine.id, ["invoice"]);
+    await renderInvoicePdf(orgA, mine.id);
     expect(html()).not.toContain("FOOTER-BLOCK");
     await submission(mine.id, STATUS.CONFIRMED, 1);
     generatePdfMock.mockClear();
-    const result = await renderInvoicePdf(orgA, mine.id, ["invoice"]);
+    const result = await renderInvoicePdf(orgA, mine.id);
     expect(html()).toContain("FOOTER-BLOCK");
     expect(result!.meta.footerBlockCount).toBe(1);
     expect(renderOnPdf).toHaveBeenLastCalledWith({
@@ -276,7 +245,7 @@ describe("the PDF of a document", () => {
       externalId: '<img src=x onerror=1>"&',
       qrUrl: "javascript:alert(1)",
     });
-    await renderInvoicePdf(orgA, made.id, ["invoice"]);
+    await renderInvoicePdf(orgA, made.id);
     expect(renderOnPdf).toHaveBeenLastCalledWith({
       invoice: { invoiceNumber: made.number },
       submission: {
@@ -289,7 +258,7 @@ describe("the PDF of a document", () => {
   it("a cancelled copy says so and prints no MARK", async () => {
     const made = await sale();
     await submission(made.id, STATUS.CANCELLED);
-    await renderInvoicePdf(orgA, made.id, ["invoice"]);
+    await renderInvoicePdf(orgA, made.id);
     expect(html()).toContain(WORD);
     expect(renderOnPdf).not.toHaveBeenCalled();
   });
@@ -360,7 +329,7 @@ describe("the PDF of a document", () => {
       }
       generatePdfMock.mockClear();
       renderOnPdf.mockClear();
-      await renderInvoicePdf(orgA, made.id, ["invoice"]);
+      await renderInvoicePdf(orgA, made.id);
       expect(
         [html().includes(WORD), renderOnPdf.mock.calls.length > 0],
         name,
@@ -372,11 +341,11 @@ describe("the PDF of a document", () => {
     const inv = await sale();
     await submission(inv.id, STATUS.CONFIRMED);
     const credit = await creditNote([{ toDocumentId: inv.id }]);
-    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    await renderCreditNotePdf(orgA, credit.id);
     expect(html()).not.toContain("FOOTER-BLOCK");
     await submission(credit.id, STATUS.CONFIRMED);
     generatePdfMock.mockClear();
-    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    await renderCreditNotePdf(orgA, credit.id);
     expect(html()).toContain("FOOTER-BLOCK");
     expect(renderOnPdf).toHaveBeenLastCalledWith({
       invoice: { invoiceNumber: credit.number },
@@ -386,7 +355,7 @@ describe("the PDF of a document", () => {
 
   it("shows withholding and the amount payable only when there is withholding", async () => {
     const plain = await sale();
-    await renderInvoicePdf(orgA, plain.id, ["invoice"]);
+    await renderInvoicePdf(orgA, plain.id);
     expect(html()).not.toContain("Withholding");
     expect(html()).not.toContain("Amount payable");
     const held = await sale({
@@ -406,7 +375,7 @@ describe("the PDF of a document", () => {
       },
     });
     generatePdfMock.mockClear();
-    await renderInvoicePdf(orgA, held.id, ["invoice"]);
+    await renderInvoicePdf(orgA, held.id);
     expect(html()).toContain("<td>Withholding</td><td>-20.00</td>");
     expect(html()).toContain("<td>Amount payable</td><td>EUR 104.00</td>");
   });
@@ -432,7 +401,7 @@ describe("the PDF of a document", () => {
         ],
       },
     });
-    await renderInvoicePdf(orgA, made.id, ["invoice"]);
+    await renderInvoicePdf(orgA, made.id);
     expect(html()).toContain("<td>VAT 24.00% on 100.00</td><td>24.00</td>");
     expect(html()).toContain("<td>VAT 13.00% on 50.00</td><td>6.50</td>");
     expect(html()).toContain("ΑΦΟΙ ΠΑΠΑΔΟΠΟΥΛΟΥ\nsecond line");
@@ -465,7 +434,7 @@ describe("the PDF of a document", () => {
         ],
       },
     });
-    await renderInvoicePdf(orgA, made.id, ["invoice"]);
+    await renderInvoicePdf(orgA, made.id);
     expect(html()).toContain("Not subject to VAT on 100.00");
     expect(html()).not.toContain("VAT Not subject");
   });
@@ -473,12 +442,10 @@ describe("the PDF of a document", () => {
   it("another organisation, an unknown id and an invoice issued elsewhere give nothing", async () => {
     const made = await sale();
     const external = await sale({ issuer: "external", issue: false });
-    expect(await renderInvoicePdf(orgB, made.id, ["invoice"])).toBeNull();
-    expect(await renderInvoicePdf(orgA, external.id, ["invoice"])).toBeNull();
+    expect(await renderInvoicePdf(orgB, made.id)).toBeNull();
+    expect(await renderInvoicePdf(orgA, external.id)).toBeNull();
     expect(
-      await renderInvoicePdf(orgA, "00000000-0000-4000-8000-000000000000", [
-        "invoice",
-      ]),
+      await renderInvoicePdf(orgA, "00000000-0000-4000-8000-000000000000"),
     ).toBeNull();
     expect(generatePdfMock).not.toHaveBeenCalled();
   });
@@ -486,13 +453,11 @@ describe("the PDF of a document", () => {
   it("a credit note names its invoice and prints its total as a credit", async () => {
     const inv = await sale();
     const credit = await creditNote([{ toDocumentId: inv.id }]);
-    const result = await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    const result = await renderCreditNotePdf(orgA, credit.id);
     expect(html()).toContain(`Credits invoice: <strong>${inv.number}</strong>`);
     expect(html()).toContain("<td>Credit total</td><td>EUR -124.00</td>");
     expect(result!.filename).toBe(`${credit.number}.pdf`);
-    expect(
-      await renderCreditNotePdf(orgB, credit.id, ["credit_note"]),
-    ).toBeNull();
+    expect(await renderCreditNotePdf(orgB, credit.id)).toBeNull();
   });
 
   it("a credit note shows withholding and the amount payable with the sign of the credit", async () => {
@@ -501,7 +466,7 @@ describe("the PDF of a document", () => {
       [{ toDocumentId: inv.id }],
       [{ taxType: "withholding", rate: "20" }],
     );
-    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    await renderCreditNotePdf(orgA, credit.id);
     expect(html()).toContain("<td>Credit total</td><td>EUR -124.00</td>");
     expect(html()).toContain("<td>Withholding</td><td>+20.00</td>");
     expect(html()).toContain("<td>Amount payable</td><td>EUR -104.00</td>");
@@ -513,7 +478,7 @@ describe("the PDF of a document", () => {
       [{ toDocumentId: inv.id, amount: "124.00" }],
       [{ taxType: "stamp_duty", rate: "2" }],
     );
-    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    await renderCreditNotePdf(orgA, credit.id);
     expect(html()).toContain("<td>Other taxes</td><td>-2.00</td>");
   });
 
@@ -524,12 +489,12 @@ describe("the PDF of a document", () => {
       { toDocumentId: second.id, amount: "49.60" },
       { toDocumentId: first.id, amount: "74.40" },
     ]);
-    await renderCreditNotePdf(orgA, credit.id, ["credit_note"]);
+    await renderCreditNotePdf(orgA, credit.id);
     const numbers = [first.number, second.number].sort().join(", ");
     expect(html()).toContain(`Credits invoice: <strong>${numbers}</strong>`);
     // The credited invoice names no credit note.
     generatePdfMock.mockClear();
-    await renderInvoicePdf(orgA, first.id, ["invoice"]);
+    await renderInvoicePdf(orgA, first.id);
     expect(html()).not.toContain("Credits invoice");
   });
 
@@ -548,7 +513,7 @@ describe("the PDF of a document", () => {
         ],
       },
     });
-    await renderInvoicePdf(orgA, hours.id, ["invoice"]);
+    await renderInvoicePdf(orgA, hours.id);
     expect(html()).toContain("2.5000 hour");
     expect(html()).not.toContain("HUR");
   });
@@ -559,11 +524,6 @@ describe("the PDF of a document", () => {
       .update(documents)
       .set({ deletedAt: new Date() })
       .where(eq(documents.id, made.id));
-    expect(await renderInvoicePdf(orgA, made.id, ["invoice"])).toBeNull();
-  });
-
-  it("the gate decides: with no kind on, the old tables are read", async () => {
-    const made = await sale();
-    expect(await renderInvoicePdf(orgA, made.id, [])).toBeNull();
+    expect(await renderInvoicePdf(orgA, made.id)).toBeNull();
   });
 });

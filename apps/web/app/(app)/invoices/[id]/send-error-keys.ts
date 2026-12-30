@@ -1,13 +1,8 @@
-import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import {
-  CANCEL_IN_PROGRESS_CODE,
-  CANCEL_NOT_VOID_CODE,
-  CANCEL_UNSUPPORTED_CODE,
   DOCUMENT_KIND_NOT_SUPPORTED_CODE,
   DOCUMENT_NOT_FOUND_CODE,
   DIRECT_SUBMISSION_DISABLED_CODE,
   DOCUMENT_NOT_SENDABLE_CODE,
-  NO_CREDENTIALS_CODE,
   PARENT_NOT_CONFIRMED_CODE,
   SEVERAL_PARENTS_NOT_SUPPORTED_CODE,
   TAXES_NOT_SUPPORTED_CODE,
@@ -17,24 +12,6 @@ import {
   SEND_IN_PROGRESS_CODE,
   SEND_NEEDS_CHECK_CODE,
 } from "@/lib/config";
-
-const CANCEL_ERROR_KEYS = {
-  [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",
-  [NO_CREDENTIALS_CODE]: "mydataCancelNoCredentials",
-  [CANCEL_UNSUPPORTED_CODE]: "mydataCancelNoCancel",
-  [CANCEL_NOT_VOID_CODE]: "mydataCancelNotVoid",
-  [CANCEL_IN_PROGRESS_CODE]: "mydataCancelInProgress",
-  [SEND_IN_PROGRESS_CODE]: "sendInProgress",
-  [SEND_UNCLEAR_CODE]: "sendUnclear",
-  [SEND_NEEDS_CHECK_CODE]: "sendNeedsCheck",
-} as const;
-
-/** Message key for a failed cancel at the tax system that has its own translated text. */
-export function cancelErrorKey(code: string | undefined) {
-  return code && Object.hasOwn(CANCEL_ERROR_KEYS, code)
-    ? CANCEL_ERROR_KEYS[code as keyof typeof CANCEL_ERROR_KEYS]
-    : null;
-}
 
 const RETRY_ERROR_KEYS = {
   [DIRECT_SUBMISSION_DISABLED_CODE]: "directSubmissionOff",

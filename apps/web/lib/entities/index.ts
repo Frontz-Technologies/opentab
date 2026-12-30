@@ -1,4 +1,3 @@
-export * from "./invoice";
 export * from "./quote";
 export * from "./document-line";
 export * from "./number-input";
@@ -7,7 +6,6 @@ export * from "./contact";
 export * from "./product";
 export * from "./activity";
 export * from "./invoice-sequence";
-export * from "./credit-note";
 export * from "./ai-thread";
 export * from "./ai-settings";
 export * from "./mailbox";

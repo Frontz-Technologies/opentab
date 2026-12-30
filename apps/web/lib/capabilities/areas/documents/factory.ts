@@ -21,7 +21,7 @@ import {
   type HeaderChanges,
   type Kind,
 } from "@/lib/books";
-import { isAmountLocked, markSourceRecordsDeleted } from "@/lib/documents";
+import { isAmountLocked, updateRecordsAfterAct } from "@/lib/documents";
 import {
   createDocumentSchema,
   documentActSchema,
@@ -81,7 +81,7 @@ const keepStatedAmounts =
     ) {
       return;
     }
-    if (await isAmountLocked(orgId, { expenseId: id }, db, PURCHASE_KINDS)) {
+    if (await isAmountLocked(orgId, { expenseId: id }, db)) {
       throw new InvalidContentError(
         "amount_locked",
         "The amounts come from a linked record and cannot be changed here",
@@ -387,11 +387,11 @@ function actCap(k: Kit, action: string) {
             now: ctx.now(),
           });
         }
-        if (action === "void" && PURCHASE_KINDS.includes(kind)) {
-          await markSourceRecordsDeleted(ctx.db, orgId, {
-            documentId: input.id,
-          });
-        }
+        await updateRecordsAfterAct(ctx.db, orgId, {
+          documentId: input.id,
+          action,
+          purchase: PURCHASE_KINDS.includes(kind),
+        });
         await recordDocumentActivity(ctx, {
           kind,
           id: input.id,

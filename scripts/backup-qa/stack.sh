@@ -100,10 +100,10 @@ select 'defacl '||pg_get_userbyid(defaclrole)||' '||defaclobjtype::text||' '||de
 SQL
 }
 
-# The app role sees its own organisation's invoice and document, not the other org's.
+# The app role sees its own organisation's document, not the other org's.
 app_reads() { # project
   local t got
-  for t in invoice document; do
+  for t in document; do
     got=$(sqlin "$1" <<SQL | tail -n 1
 set role opentab_app;
 select set_config('app.org_id', '$ORG1', false);
@@ -129,8 +129,6 @@ check_rights() {
     || fail "missing grant: public.contact opentab_backup=r/"
   grep -Eq '^rel public\.job_outbox .*opentab_system=rwd/' "$f" \
     || fail "missing grant: public.job_outbox opentab_system=rwd/"
-  grep -Eq '^rel public\.invoice .*opentab_app=arwd/' "$f" \
-    || fail "missing grant: public.invoice opentab_app=arwd/"
   grep -Eq '^rel public\.document .*opentab_app=arwd/' "$f" \
     || fail "missing grant: public.document opentab_app=arwd/"
 }
@@ -154,8 +152,6 @@ say "seed two organisations"
 sqlin stka <<'SQL'
 insert into organisation (name, slug) values ('Org One', 'stack-one'), ('Org Two', 'stack-two');
 insert into contact (org_id, display_name) select id, 'Customer of '||slug from organisation;
-insert into invoice (org_id, contact_id, invoice_number, issue_date, contact_name)
-  select org_id, id, 'STACK-'||display_name, current_date, display_name from contact;
 insert into document (org_id, contact_id, kind, direction, type_code, origin, issuer, status, number, counterparty_name, issue_date, currency_code, exchange_rate, amounts_mode, line_net_total, tax_exclusive_total, vat_total, tax_inclusive_total, payable_total)
   select org_id, id, 'invoice', 'sale', '380', 'manual', 'opentab', 'issued', 'STACK-DOC-'||display_name, display_name, current_date, 'EUR', 1, 'recorded', '20.00', '20.00', '4.80', '24.80', '24.80' from contact;
 SQL
@@ -172,7 +168,6 @@ test -s "$work/dump"
 dc stka stop web worker
 counts stka >"$work/a.counts"
 rights stka >"$work/a.rights"
-grep -q '^public.invoice 2$' "$work/a.counts" || fail "seed missing: $(cat "$work/a.counts")"
 grep -q '^public.document 2$' "$work/a.counts" || fail "seed missing: $(cat "$work/a.counts")"
 check_rights "$work/a.rights"
 

@@ -68,19 +68,13 @@ import {
   isAmountLocked,
   hasOpenAmountMismatch,
 } from "@/lib/documents/amount-lock";
-import {
-  linkDocumentToCreditNote,
-  linkDocumentToInvoice,
-} from "@/lib/documents/link";
+import { linkRowToSaleDocument } from "@/lib/documents/link";
 import { flagDocumentSlots } from "@/lib/documents/flag-documents";
 import { findSubmittedInvoice } from "@/lib/documents/match";
 import { identityOfRow } from "@/lib/documents/identity";
 import { loadSaleCandidates } from "@/lib/documents/sale-candidates";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 import { settleSale } from "@/lib/documents/settle-sale";
 
-const SALES: Kind[] = ["invoice", "credit_note"];
-const ALL: Kind[] = ["invoice", "credit_note", "bill", "supplier_credit"];
 const MARK = "400001234567890";
 
 let db: TestDatabase;
@@ -161,129 +155,25 @@ type CapError = {
 const errorOf = (r: Awaited<ReturnType<typeof runCap>>): CapError =>
   (r as { error: CapError }).error;
 
-describe("sales on document: the gate", () => {
-  it("invoices and credit notes are on, purchases are off", () => {
-    expect(DOCUMENT_READ_KINDS).toEqual(["invoice", "credit_note"]);
-  });
-
-  it("closed: a sale only in document is no candidate, no submission, no lock, no label", async () => {
-    const { a, b } = await twoOrgs();
-    const id = await seedSaleDocument(db, a, {
-      issuer: "external",
-      origin: "integration",
-      integration: "mydata",
-    });
-    await submit(a, { documentId: id });
-    const row = await saleRow(db, a);
-    await inOrg(a, async (tx) => {
-      expect(
-        await loadSaleCandidates(tx, a, identityOfRow(row), "GR", []),
-      ).toEqual([]);
-      expect(await findSubmittedInvoice(tx, a, MARK, [])).toBeNull();
-      expect(await isAmountLocked(a, { invoiceId: id }, tx, [])).toBe(false);
-      expect(
-        await linkDocumentToInvoice(
-          tx,
-          a,
-          row.id,
-          id,
-          "number_amount",
-          undefined,
-          [],
-        ),
-      ).toBe("lost");
-    });
-    // Nothing was linked.
-    const [after] = await db
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
-    expect(after).toMatchObject({ documentId: null, status: 1 });
-  });
-
-  it("closed: only the old tables answer, though a matching document exists", async () => {
-    const { a } = await twoOrgs();
-    const inv = await seedInvoice(db, a);
-    await seedCreditNote(db, a, { creditNoteNumber: "A 0041" });
-    await seedSaleDocument(db, a, {
-      number: "A 0040",
-      issueDate: "2026-03-11",
-    });
-    await seedSaleDocument(db, a, { kind: "credit_note", number: "A 0041" });
-    await submit(a, { invoiceId: inv.id });
-    const row = await saleRow(db, a);
-    const credit = await saleRow(db, a, {
-      kind: "credit_note",
-      documentNumber: "A 0041",
-      documentNumberNormalized: "A41",
-      bareNumber: "0041",
-    });
-    await inOrg(a, async (tx) => {
-      for (const r of [row, credit]) {
-        const closed = await loadSaleCandidates(
-          tx,
-          a,
-          identityOfRow(r),
-          "GR",
-          [],
-        );
-        expect(closed).toHaveLength(1);
-        expect(closed.some((c) => "document" in c.target)).toBe(false);
-        expect(
-          await loadSaleCandidates(tx, a, identityOfRow(r), "GR", []),
-        ).toEqual(closed);
-        const open = await loadSaleCandidates(
-          tx,
-          a,
-          identityOfRow(r),
-          "GR",
-          SALES,
-        );
-        expect(open).toHaveLength(2);
-        expect(open.filter((c) => "document" in c.target)).toHaveLength(1);
-      }
-      expect(await findSubmittedInvoice(tx, a, MARK, [])).toBe(inv.id);
-      expect(await findSubmittedInvoice(tx, a, MARK, SALES)).toBe(inv.id);
-      expect(
-        await loadSaleCandidates(tx, a, identityOfRow(row), "GR", []),
-      ).toHaveLength(1);
-    });
-  });
-});
-
 describe("sales on document: the same business gives the same answers", () => {
   it("candidates: same identity, number match, client within the window", async () => {
     const { a, b } = await twoOrgs();
-    await seedInvoice(db, a);
-    await seedInvoice(db, a, { invoiceNumber: null, issueDate: "2026-03-12" });
     await seedSaleDocument(db, b);
     const row = await saleRow(db, a);
-    const oldOnes = await inOrg(a, (tx) =>
-      loadSaleCandidates(tx, a, identityOfRow(row), "GR", []),
-    );
-    const [orgDoc] = await twoOrgs().then(async ({ a: c }) => {
-      await seedSaleDocument(db, c);
-      await seedSaleDocument(db, c, {
-        number: null,
-        status: "draft",
-        issueDate: "2026-03-12",
-      });
-      const r = await saleRow(db, c);
-      return [
-        await inOrg(c, (tx) =>
-          loadSaleCandidates(tx, c, identityOfRow(r), "GR", SALES),
-        ),
-      ];
+    await seedSaleDocument(db, a);
+    await seedSaleDocument(db, a, {
+      number: null,
+      status: "draft",
+      issueDate: "2026-03-12",
     });
-    expect(oldOnes).toHaveLength(2);
-    expect(orgDoc.map((c) => c.identity)).toEqual(
-      oldOnes.map((c) => c.identity),
+    const found = await inOrg(a, (tx) =>
+      loadSaleCandidates(tx, a, identityOfRow(row), "GR"),
     );
-    expect(orgDoc.every((c) => "document" in c.target)).toBe(true);
+    expect(found.every((c) => "document" in c.target)).toBe(true);
     // Another organisation's document is never a candidate.
     expect(
       await inOrg(a, (tx) =>
-        loadSaleCandidates(tx, a, identityOfRow(row), "GR", SALES),
+        loadSaleCandidates(tx, a, identityOfRow(row), "GR"),
       ),
     ).toHaveLength(2);
   });
@@ -307,12 +197,12 @@ describe("sales on document: the same business gives the same answers", () => {
     const inv = await saleRow(db, a);
     const cn = await saleRow(db, a, { kind: "credit_note" });
     const found = await inOrg(a, (tx) =>
-      loadSaleCandidates(tx, a, identityOfRow(inv), "GR", SALES),
+      loadSaleCandidates(tx, a, identityOfRow(inv), "GR"),
     );
     expect(found.map((c) => c.identity.cancelled)).toEqual([true]);
     expect(
       await inOrg(a, (tx) =>
-        loadSaleCandidates(tx, a, identityOfRow(cn), "GR", SALES),
+        loadSaleCandidates(tx, a, identityOfRow(cn), "GR"),
       ),
     ).toEqual([]);
   });
@@ -329,21 +219,15 @@ describe("sales on document: the same business gives the same answers", () => {
     await submit(a, { documentId: credit }, "400000000000001");
     await submit(b, { documentId: other }, "400000000000002");
     await inOrg(a, async (tx) => {
-      expect(await findSubmittedInvoice(tx, a, MARK, SALES)).toBe(id);
-      expect(
-        await findSubmittedInvoice(tx, a, "400000000000001", SALES),
-      ).toBeNull();
-      expect(
-        await findSubmittedInvoice(tx, a, "400000000000002", SALES),
-      ).toBeNull();
-      expect(await findSubmittedInvoice(tx, a, null, SALES)).toBeNull();
-      expect(await findSubmittedInvoice(tx, a, MARK, [])).toBeNull();
+      expect(await findSubmittedInvoice(tx, a, MARK)).toBe(id);
+      expect(await findSubmittedInvoice(tx, a, "400000000000001")).toBeNull();
+      expect(await findSubmittedInvoice(tx, a, "400000000000002")).toBeNull();
+      expect(await findSubmittedInvoice(tx, a, null)).toBeNull();
     });
   });
 
-  it("link: old and new agree on linked, repeat, lost, differs and cancelled", async () => {
+  it("link: linked, repeat, lost, differs and cancelled", async () => {
     const { a, b } = await twoOrgs();
-    const inv = await seedInvoice(db, a);
     const doc = await seedSaleDocument(db, a);
     const foreign = await seedSaleDocument(db, b);
     const voided = await seedSaleDocument(db, a, {
@@ -352,26 +236,19 @@ describe("sales on document: the same business gives the same answers", () => {
     });
     const link = (
       rowId: string,
-      id: string,
+      documentId: string,
       agrees?: (s: { total: string; cancelled: boolean }) => boolean,
-      kinds: readonly Kind[] = SALES,
     ) =>
       inOrg(a, (tx) =>
-        linkDocumentToInvoice(
-          tx,
-          a,
+        linkRowToSaleDocument(tx, a, {
+          kind: "invoice",
           rowId,
-          id,
-          "number_amount",
-          agrees as never,
-          kinds,
-        ),
+          documentId,
+          method: "number_amount",
+          agrees: agrees as never,
+        }),
       );
-    const [r1, r2, r3, r4] = await Promise.all(
-      [0, 1, 2, 3].map(() => saleRow(db, a)),
-    );
-    // Same answers from old and new.
-    expect(await link(r1.id, inv.id, undefined, [])).toBe("linked");
+    const [r2, r3, r4] = await Promise.all([0, 1, 2].map(() => saleRow(db, a)));
     expect(await link(r2.id, doc)).toBe("linked");
     const [linkedRow] = await db
       .select()
@@ -379,7 +256,6 @@ describe("sales on document: the same business gives the same answers", () => {
       .where(eq(inboundDocuments.id, r2.id));
     expect(linkedRow).toMatchObject({
       documentId: doc,
-      matchedInvoiceId: null,
       status: 2,
       linkMethod: "number_amount",
     });
@@ -407,9 +283,14 @@ describe("sales on document: the same business gives the same answers", () => {
     const cn = await seedSaleDocument(db, a, { kind: "credit_note" });
     const inv = await seedSaleDocument(db, a);
     const row = await saleRow(db, a, { kind: "credit_note" });
-    const go = (id: string) =>
+    const go = (documentId: string) =>
       inOrg(a, (tx) =>
-        linkDocumentToCreditNote(tx, a, row.id, id, "mark", undefined, SALES),
+        linkRowToSaleDocument(tx, a, {
+          kind: "credit_note",
+          rowId: row.id,
+          documentId,
+          method: "mark",
+        }),
       );
     expect(await go(inv)).toBe("lost");
     expect(await go(cn)).toBe("linked");
@@ -429,14 +310,9 @@ describe("sales on document: the same business gives the same answers", () => {
       integration: "mydata",
     });
     await inOrg(a, async (tx) => {
-      expect(await isAmountLocked(a, { invoiceId: ext }, tx, SALES)).toBe(true);
-      expect(await isAmountLocked(a, { invoiceId: own }, tx, SALES)).toBe(
-        false,
-      );
-      expect(await isAmountLocked(a, { invoiceId: foreign }, tx, SALES)).toBe(
-        false,
-      );
-      expect(await isAmountLocked(a, { invoiceId: ext }, tx, [])).toBe(false);
+      expect(await isAmountLocked(a, { invoiceId: ext }, tx)).toBe(true);
+      expect(await isAmountLocked(a, { invoiceId: own }, tx)).toBe(false);
+      expect(await isAmountLocked(a, { invoiceId: foreign }, tx)).toBe(false);
     });
   });
 
@@ -456,25 +332,19 @@ describe("sales on document: the same business gives the same answers", () => {
       linkMethod: "mark",
     });
     await inOrg(a, async (tx) => {
-      expect(await isAmountLocked(a, { expenseId: bill }, tx, ALL)).toBe(true);
-      expect(await isAmountLocked(a, { expenseId: bill }, tx, [])).toBe(false);
-      expect(await isAmountLocked(a, { expenseId: credit }, tx, ALL)).toBe(
-        false,
-      );
-      expect(await isAmountLocked(a, { expenseId: foreign }, tx, ALL)).toBe(
-        false,
-      );
-      expect(await hasOpenAmountMismatch(a, bill, tx, ALL)).toBe(false);
+      expect(await isAmountLocked(a, { expenseId: bill }, tx)).toBe(true);
+      expect(await isAmountLocked(a, { expenseId: credit }, tx)).toBe(false);
+      expect(await isAmountLocked(a, { expenseId: foreign }, tx)).toBe(false);
+      expect(await hasOpenAmountMismatch(a, bill, tx)).toBe(false);
       const targets = [bill, credit, foreign].map((id) => ({
         type: "expense" as const,
         id,
       }));
-      const labels = await labelTargets(a, targets, ALL, tx);
+      const labels = await labelTargets(a, targets, tx);
       expect(labels.map((l) => [l.id, l.amount, l.party])).toEqual([
         [bill, "50.00", "Supplier SA"],
         [credit, "-20.00", null],
       ]);
-      expect(await labelTargets(a, targets, [], tx)).toEqual([]);
     });
     await seedFlag(db, a, {
       kind: "amount_mismatch",
@@ -482,15 +352,14 @@ describe("sales on document: the same business gives the same answers", () => {
       inboundDocumentId: row.id,
     });
     await inOrg(a, async (tx) => {
-      expect(await hasOpenAmountMismatch(a, bill, tx, ALL)).toBe(true);
-      expect(await hasOpenAmountMismatch(a, bill, tx, [])).toBe(false);
+      expect(await hasOpenAmountMismatch(a, bill, tx)).toBe(true);
     });
     await db
       .update(inboundDocuments)
       .set({ linkMethod: "entered" })
       .where(eq(inboundDocuments.id, row.id));
     await inOrg(a, async (tx) => {
-      expect(await isAmountLocked(a, { expenseId: bill }, tx, ALL)).toBe(false);
+      expect(await isAmountLocked(a, { expenseId: bill }, tx)).toBe(false);
     });
   });
 });
@@ -514,31 +383,21 @@ describe("sales on document: the code itself scopes by organisation", () => {
         a,
         identityOfRow(row),
         "GR",
-        SALES,
       ),
     ).toEqual([]);
+    expect(await findSubmittedInvoice(db as unknown as Db, a, MARK)).toBeNull();
     expect(
-      await findSubmittedInvoice(db as unknown as Db, a, MARK, SALES),
-    ).toBeNull();
-    expect(
-      await linkDocumentToInvoice(
-        db as unknown as Db,
-        a,
-        row.id,
-        foreign,
-        "mark",
-        undefined,
-        SALES,
-      ),
+      await linkRowToSaleDocument(db as unknown as Db, a, {
+        kind: "invoice",
+        rowId: row.id,
+        documentId: foreign,
+        method: "mark",
+      }),
     ).toBe("lost");
-    expect(await isAmountLocked(a, { invoiceId: foreign }, db, SALES)).toBe(
-      false,
-    );
-    expect(await isAmountLocked(a, { expenseId: foreignBill }, db, ALL)).toBe(
-      false,
-    );
+    expect(await isAmountLocked(a, { invoiceId: foreign }, db)).toBe(false);
+    expect(await isAmountLocked(a, { expenseId: foreignBill }, db)).toBe(false);
     expect(
-      await labelTargets(a, [{ type: "expense", id: foreignBill }], ALL, db),
+      await labelTargets(a, [{ type: "expense", id: foreignBill }], db),
     ).toEqual([]);
     const [after] = await db
       .select()
@@ -552,11 +411,10 @@ describe("sales on document: the code itself scopes by organisation", () => {
       documentId: own,
       relatedDocumentId: await createDocument(db, a, "bill"),
     });
-    const slots = (ids: string[], kinds: Kind[]) =>
-      flagDocumentSlots(db as unknown as Db, a, ids, kinds);
-    expect((await slots([foreignFlag.id], SALES)).size).toBe(0);
-    expect((await slots([ownFlag.id], [])).size).toBe(0);
-    expect((await slots([ownFlag.id], SALES)).get(ownFlag.id)).toMatchObject({
+    const slots = (ids: string[]) =>
+      flagDocumentSlots(db as unknown as Db, a, ids);
+    expect((await slots([foreignFlag.id])).size).toBe(0);
+    expect((await slots([ownFlag.id])).get(ownFlag.id)).toMatchObject({
       invoiceId: own,
     });
   });
@@ -578,69 +436,12 @@ describe("cards over document", () => {
     await seedFlag(db, a, { documentId: inv, inboundDocumentId: rowA.id });
     await seedFlag(db, a, { documentId: cn, inboundDocumentId: rowB.id });
     const cards = await inOrg(a, async (tx) =>
-      describeExceptions(
-        a,
-        await listExceptions(a, { documentKinds: SALES }, tx),
-        undefined,
-        SALES,
-      ),
+      describeExceptions(a, await listExceptions(a, {}, tx)),
     );
     const by = (id: string) =>
       cards.find((c) => c.invoiceId === id || c.creditNoteId === id)?.amount;
     expect(by(inv)).toBe("124.00");
     expect(by(cn)).toBe("124.00");
-  });
-
-  it("a flag on a document gives the same card as a flag on an old invoice", async () => {
-    const { a, b } = await twoOrgs();
-    const inv = await seedInvoice(db, a);
-    const doc = await seedSaleDocument(db, a);
-    const rowOld = await saleRow(db, a);
-    const rowNew = await saleRow(db, a, { documentNumber: "A 0041" });
-    await seedFlag(db, a, { invoiceId: inv.id, inboundDocumentId: rowOld.id });
-    await seedFlag(db, a, { documentId: doc, inboundDocumentId: rowNew.id });
-    // Another organisation's flag on its own document is not shown to org a.
-    const foreign = await seedSaleDocument(db, b);
-    const rowB = await saleRow(db, b);
-    await seedFlag(db, b, { documentId: foreign, inboundDocumentId: rowB.id });
-    const cards = await inOrg(a, async (tx) => {
-      const rows = await listExceptions(a, { documentKinds: SALES }, tx);
-      return describeExceptions(a, rows, undefined, SALES);
-    });
-    const flags = cards.filter((c) => c.kind === "open_flag");
-    expect(flags).toHaveLength(2);
-    const [x, y] = flags.sort((p, q) =>
-      p.invoiceId === inv.id ? -1 : q.invoiceId === inv.id ? 1 : 0,
-    );
-    const shape = (c: typeof x) => [
-      c.number,
-      c.counterparty,
-      c.amount,
-      c.currency,
-      c.target.invoiceId !== null,
-    ];
-    expect(shape(y)).toEqual(shape(x));
-    expect(shape(x)).toEqual([
-      "A 0040",
-      "Fictional Client",
-      "124.00",
-      "EUR",
-      true,
-    ]);
-    expect(y.invoiceId).toBe(doc);
-    // Closed: the document flag has no invoice to describe.
-    const closed = await inOrg(a, async (tx) =>
-      describeExceptions(
-        a,
-        await listExceptions(a, { documentKinds: [] }, tx),
-        undefined,
-        [],
-      ),
-    );
-    expect(closed.find((c) => c.invoiceId === doc)).toBeUndefined();
-    expect(
-      await db.select().from(documentFlags).where(eq(documentFlags.orgId, b)),
-    ).toHaveLength(1);
   });
 
   it("mark as done on a sale's card closes the flag and leaves the record matched", async () => {
@@ -726,17 +527,9 @@ describe("settleSale on a document", () => {
     await seedSaleDocument(db, b);
     const row = await saleRow(db, a);
     const build = vi.fn(async () => ({ invoiceId: "built" }));
-    const outcome = await inOrg(a, async () => {
-      // The links in settleSale read the gate through its default; open it for this run.
-      const read = await import("@/lib/documents/read-kinds");
-      const kinds = read.DOCUMENT_READ_KINDS as Kind[];
-      kinds.push("invoice", "credit_note");
-      try {
-        return await settleSale(a, row, { buildInvoice: build });
-      } finally {
-        kinds.length = 0;
-      }
-    });
+    const outcome = await inOrg(a, () =>
+      settleSale(a, row, { buildInvoice: build }),
+    );
     expect(outcome).toEqual({
       kind: "linked",
       inboundDocumentId: row.id,
@@ -749,7 +542,6 @@ describe("settleSale on a document", () => {
       .where(eq(inboundDocuments.id, row.id));
     expect(after).toMatchObject({
       documentId: doc,
-      matchedInvoiceId: null,
       status: 2,
     });
   });
@@ -758,42 +550,25 @@ describe("settleSale on a document", () => {
     const { a } = await twoOrgs();
     const doc = await seedSaleDocument(db, a);
     const row = await saleRow(db, a, { amount: "130.00" });
-    const kinds = (await import("@/lib/documents/read-kinds"))
-      .DOCUMENT_READ_KINDS as Kind[];
-    kinds.push("invoice", "credit_note");
-    try {
-      const outcome = await inOrg(a, () => settleSale(a, row, {}));
-      expect(outcome.kind).toBe("flagged");
-    } finally {
-      kinds.length = 0;
-    }
+    const outcome = await inOrg(a, () => settleSale(a, row, {}));
+    expect(outcome.kind).toBe("flagged");
     const [flag] = await db
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, a));
     expect(flag).toMatchObject({
       documentId: doc,
-      invoiceId: null,
       inboundDocumentId: row.id,
     });
   });
 });
 
 describe("N-5: siblings of a record booked to a sale document", () => {
-  const settleOpen = async (
+  const settleOpen = (
     a: string,
     row: Awaited<ReturnType<typeof saleRow>>,
     build: () => Promise<{ invoiceId: string }>,
-  ) => {
-    const kinds = (await import("@/lib/documents/read-kinds"))
-      .DOCUMENT_READ_KINDS as Kind[];
-    kinds.push("invoice", "credit_note");
-    try {
-      return await inOrg(a, () => settleSale(a, row, { buildInvoice: build }));
-    } finally {
-      kinds.length = 0;
-    }
-  };
+  ) => inOrg(a, () => settleSale(a, row, { buildInvoice: build }));
   const bookTo = (rowId: string, documentId: string) =>
     db
       .update(inboundDocuments)
@@ -819,7 +594,7 @@ describe("N-5: siblings of a record booked to a sale document", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, a));
-    expect(flag).toMatchObject({ documentId: doc, invoiceId: null });
+    expect(flag).toMatchObject({ documentId: doc });
     expect(
       await db.select().from(documentFlags).where(eq(documentFlags.orgId, b)),
     ).toHaveLength(0);
@@ -850,17 +625,6 @@ describe("N-5: siblings of a record booked to a sale document", () => {
 });
 
 describe("N-2: the client's tax ID carries its country", () => {
-  const open = async <T>(fn: () => Promise<T>) => {
-    const kinds = (await import("@/lib/documents/read-kinds"))
-      .DOCUMENT_READ_KINDS as Kind[];
-    kinds.push("invoice", "credit_note");
-    try {
-      return await fn();
-    } finally {
-      kinds.length = 0;
-    }
-  };
-
   it("a German 987654321 never links to a Greek 987654321, DE987654321 does", async () => {
     const { a, b } = await twoOrgs();
     const doc = await seedSaleDocument(db, a, { counterpartyCountry: "DE" });
@@ -868,8 +632,8 @@ describe("N-2: the client's tax ID carries its country", () => {
     await seedSaleDocument(db, b);
     const bare = await saleRow(db, a);
     const build = vi.fn(async () => ({ invoiceId: "built" }));
-    const first = await open(() =>
-      inOrg(a, () => settleSale(a, bare, { buildInvoice: build })),
+    const first = await inOrg(a, () =>
+      settleSale(a, bare, { buildInvoice: build }),
     );
     expect(first.kind).not.toBe("linked");
     const [untouched] = await db
@@ -881,8 +645,8 @@ describe("N-2: the client's tax ID carries its country", () => {
       counterpartyTaxId: "DE987654321",
       documentNumber: "A 0040",
     });
-    const second = await open(() =>
-      inOrg(a, () => settleSale(a, prefixed, { buildInvoice: build })),
+    const second = await inOrg(a, () =>
+      settleSale(a, prefixed, { buildInvoice: build }),
     );
     expect(second).toMatchObject({ kind: "linked", invoiceId: doc });
   });
@@ -906,7 +670,7 @@ describe("N-2: the client's tax ID carries its country", () => {
     const ids = async (taxId: string) => {
       const identity = identityOfRow(await row(taxId));
       const found = await inOrg(a, (tx) =>
-        loadSaleCandidates(tx, a, identity, "GR", SALES),
+        loadSaleCandidates(tx, a, identity, "GR"),
       );
       return found.flatMap((c) =>
         c.target.type === "pending" ? [] : [c.target.id],
@@ -937,7 +701,6 @@ describe("N-8: a card shows a bill's gross, signed", () => {
           { type: "expense", id: bill },
           { type: "expense", id: credit },
         ],
-        ALL,
         tx,
       ),
     );

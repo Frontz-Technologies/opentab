@@ -5,8 +5,6 @@ import {
   expenses,
   files as storedFiles,
   inboundDocuments,
-  invoiceAttachments,
-  invoices,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
@@ -243,14 +241,6 @@ async function pathStillUsed(orgId: string, path: string): Promise<boolean> {
       and(eq(expenseAttachments.filePath, path), eq(expenses.orgId, orgId)),
     )
     .limit(1);
-  const [onInvoice] = await db
-    .select({ id: invoiceAttachments.id })
-    .from(invoiceAttachments)
-    .innerJoin(invoices, eq(invoices.id, invoiceAttachments.invoiceId))
-    .where(
-      and(eq(invoiceAttachments.filePath, path), eq(invoices.orgId, orgId)),
-    )
-    .limit(1);
   const [onDocument] = await db
     .select({ id: inboundDocuments.id })
     .from(inboundDocuments)
@@ -267,7 +257,7 @@ async function pathStillUsed(orgId: string, path: string): Promise<boolean> {
     .from(storedFiles)
     .where(and(eq(storedFiles.orgId, orgId), eq(storedFiles.storageKey, path)))
     .limit(1);
-  return Boolean(onExpense || onInvoice || onDocument || onFile);
+  return Boolean(onExpense || onDocument || onFile);
 }
 
 /**

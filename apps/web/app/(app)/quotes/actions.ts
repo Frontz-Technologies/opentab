@@ -3,13 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { authorize, FORBIDDEN, authorizeSession } from "@/lib/permissions";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
-import {
-  quotes,
-  quoteItems,
-  invoices,
-  invoiceItems,
-  QUOTE_STATUS,
-} from "@opentab/db/schema";
+import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { nextSequenceNumbers } from "@/lib/sequences";
@@ -24,7 +18,6 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { convertQuoteToSale } from "@/lib/invoicing";
 import { DocumentConflictError, InvalidContentError } from "@/lib/books";
 import { createQuoteSchema, updateQuoteSchema } from "@/lib/entities";
@@ -343,117 +336,44 @@ export async function convertToInvoice(id: string) {
   const session = await authorizeSession("books.write");
   if (!session) return { success: false as const, error: FORBIDDEN };
 
-  if (DOCUMENT_READ_KINDS.includes("invoice")) {
-    const issueDate = todayFor(await contextForWeb());
-    let made;
-    try {
-      made = await convertQuoteToSale(db, {
-        orgId: session.org.id,
-        quoteId: id,
-        issueDate,
-      });
-    } catch (e) {
-      if (e instanceof InvalidContentError) {
-        return {
-          success: false as const,
-          error: e.message,
-          messageKey: CONVERT_REFUSALS.includes(e.code) ? e.code : "refused",
-          line: e.line,
-        };
-      }
-      if (e instanceof DocumentConflictError) {
-        return {
-          success: false as const,
-          error: e.message,
-          messageKey: "refused",
-        };
-      }
-      throw e;
-    }
-    if (!made.ok) {
+  const issueDate = todayFor(await contextForWeb());
+  let made;
+  try {
+    made = await convertQuoteToSale(db, {
+      orgId: session.org.id,
+      quoteId: id,
+      issueDate,
+    });
+  } catch (e) {
+    if (e instanceof InvalidContentError) {
       return {
-        success: false,
-        error:
-          made.error === "not_found"
-            ? "Quote not found"
-            : "Only accepted quotes can be converted",
+        success: false as const,
+        error: e.message,
+        messageKey: CONVERT_REFUSALS.includes(e.code) ? e.code : "refused",
+        line: e.line,
       };
     }
-    revalidatePath("/quotes");
-    revalidatePath("/invoices");
-    return { success: true, invoiceId: made.invoiceId };
+    if (e instanceof DocumentConflictError) {
+      return {
+        success: false as const,
+        error: e.message,
+        messageKey: "refused",
+      };
+    }
+    throw e;
   }
-
-  const [quote] = await db
-    .select()
-    .from(quotes)
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
-
-  if (!quote) return { success: false, error: "Quote not found" };
-  if (quote.status !== QUOTE_STATUS.ACCEPTED) {
-    return { success: false, error: "Only accepted quotes can be converted" };
+  if (!made.ok) {
+    return {
+      success: false,
+      error:
+        made.error === "not_found"
+          ? "Quote not found"
+          : "Only accepted quotes can be converted",
+    };
   }
-
-  const items = await db
-    .select()
-    .from(quoteItems)
-    .where(eq(quoteItems.quoteId, id));
-
-  // Quote → invoice conversion creates a DRAFT invoice — no number
-  // is allocated until the user publishes/sends it.
-  const [invoice] = await db
-    .insert(invoices)
-    .values({
-      orgId: session.org.id,
-      contactId: quote.contactId,
-      invoiceNumber: null,
-      issueDate: todayFor(await contextForWeb()),
-      currencyCode: quote.currencyCode,
-      exchangeRate: quote.exchangeRate,
-      usesInclusiveTax: quote.usesInclusiveTax,
-      subtotal: quote.subtotal,
-      taxAmount: quote.taxAmount,
-      total: quote.total,
-      balance: quote.total,
-      contactName: quote.contactName,
-      contactEmail: quote.contactEmail,
-      contactVatNumber: quote.contactVatNumber,
-      contactAddress: quote.contactAddress,
-      notes: quote.notes,
-      terms: quote.terms,
-      quoteId: quote.id,
-    })
-    .returning();
-
-  for (const item of items) {
-    await db.insert(invoiceItems).values({
-      invoiceId: invoice.id,
-      productId: item.productId,
-      sortOrder: item.sortOrder,
-      name: item.name,
-      description: item.description,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit,
-      taxCategory: item.taxCategory,
-      taxRate: item.taxRate,
-      taxAmount: item.taxAmount,
-      lineTotal: item.lineTotal,
-    });
-  }
-
-  await db
-    .update(quotes)
-    .set({
-      status: QUOTE_STATUS.CONVERTED,
-      invoiceId: invoice.id,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(quotes.id, id), eq(quotes.orgId, session.org.id)));
-
   revalidatePath("/quotes");
   revalidatePath("/invoices");
-  return { success: true, invoiceId: invoice.id };
+  return { success: true, invoiceId: made.invoiceId };
 }
 
 export async function deleteQuote(id: string) {

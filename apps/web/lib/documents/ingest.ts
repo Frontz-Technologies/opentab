@@ -11,15 +11,13 @@ import {
   DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
-import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
 import { ignoreStillUnmatched } from "./ignore-row";
-import { linkDocumentToInvoice } from "./link";
+import { linkRowToSaleDocument } from "./link";
 import { withOrgLock } from "./lock";
 import { findSubmittedInvoice } from "./match";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
@@ -115,18 +113,14 @@ async function linkSubmitted(
   orgId: string,
   row: StoredRow,
   invoiceId: string,
-  documentKinds: readonly Kind[],
 ): Promise<IngestOutcome | null> {
   const linked = await db.transaction((tx) =>
-    linkDocumentToInvoice(
-      tx,
-      orgId,
-      row.id,
-      invoiceId,
-      INBOUND_DOCUMENT_LINK_METHOD.MARK,
-      undefined,
-      documentKinds,
-    ),
+    linkRowToSaleDocument(tx, orgId, {
+      kind: "invoice",
+      rowId: row.id,
+      documentId: invoiceId,
+      method: INBOUND_DOCUMENT_LINK_METHOD.MARK,
+    }),
   );
   return linked === "linked"
     ? { kind: "linked", inboundDocumentId: row.id, invoiceId }
@@ -154,8 +148,6 @@ export interface IngestOptions {
    * in what the expense lacks.
    */
   afterLink?: AfterLink;
-  /** Kinds stored in `document`; default `DOCUMENT_READ_KINDS`. */
-  documentKinds?: readonly Kind[];
   /** Match and link as usual, but never draft. */
   manualOnly?: boolean;
   /** Store the row as IGNORED with this reason. */
@@ -297,15 +289,9 @@ export async function settleStoredRow(
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
   // The tax office returns an invoice OpenTab sent: link it, not a new document.
   if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
-    const documentKinds = options.documentKinds ?? DOCUMENT_READ_KINDS;
-    const invoiceId = await findSubmittedInvoice(
-      db,
-      orgId,
-      row.externalRef,
-      documentKinds,
-    );
+    const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
     if (invoiceId) {
-      const outcome = await linkSubmitted(orgId, row, invoiceId, documentKinds);
+      const outcome = await linkSubmitted(orgId, row, invoiceId);
       if (outcome) return outcome;
     }
   }
@@ -346,8 +332,6 @@ async function resumeLocked(
     !row ||
     row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
     row.matchedExpenseId ||
-    row.matchedInvoiceId ||
-    row.matchedCreditNoteId ||
     row.documentId
   ) {
     return null;

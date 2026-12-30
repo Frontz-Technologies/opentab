@@ -349,7 +349,6 @@ describe("SaleDetailView", () => {
     );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByText(en.invoices.maybeValidAtAuthority)).toBeTruthy();
-    expect(screen.queryByText(en.invoices.cancelledMaybeSent)).toBeNull();
     expect(en.invoices.maybeValidAtAuthority).toMatch(
       /before you issue a new one/,
     );

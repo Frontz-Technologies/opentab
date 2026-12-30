@@ -3,13 +3,16 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  invoices,
-  invoiceItems,
-  creditNotes,
   expenses,
   expenseItems,
   expenseCategories,
+  documents,
 } from "@opentab/db/schema";
+import {
+  insertCreditNotes,
+  insertInvoices,
+  insertSaleLines,
+} from "./helpers/sale-rows";
 import {
   getRevenue,
   getRevenueByClient,
@@ -17,6 +20,7 @@ import {
   getExpenseTotal,
   getExpensesByCategory,
   getOutstanding,
+  listOutstandingInvoices,
   getOutputVat,
   getInputVat,
   getExpensesByPeriod,
@@ -66,22 +70,20 @@ describe("reports/queries — exchange_rate conversion", () => {
 
   beforeEach(async () => {
     // Wipe per-period data so each test sees a clean slate.
-    await db.delete(invoiceItems);
     await db.delete(expenseItems);
-    await db.delete(invoices);
-    await db.delete(creditNotes);
+    await db.delete(documents);
     await db.delete(expenses);
   });
 
   it("getRevenue: sums invoices in base currency using exchange_rate", async () => {
-    await db.insert(invoices).values([
+    await insertInvoices(db, [
       {
         orgId: ORG_ID,
         contactId: CONTACT_ID,
         contactName: "Foreign Customer",
-        invoiceNumber: "INV-001",
+        number: "INV-001",
         issueDate: "2026-04-15",
-        status: 4, // PAID
+        status: "paid", // PAID
         currencyCode: "EUR",
         exchangeRate: "1.000000",
         total: "100.00",
@@ -91,9 +93,9 @@ describe("reports/queries — exchange_rate conversion", () => {
         orgId: ORG_ID,
         contactId: CONTACT_ID,
         contactName: "Foreign Customer",
-        invoiceNumber: "INV-002",
+        number: "INV-002",
         issueDate: "2026-04-16",
-        status: 2, // SENT
+        status: "issued", // SENT
         currencyCode: "USD",
         exchangeRate: "0.920000",
         total: "100.00", // USD
@@ -114,25 +116,25 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getRevenue: subtracts credit notes converted to base currency", async () => {
-    await db.insert(invoices).values({
+    await insertInvoices(db, {
       orgId: ORG_ID,
       contactId: CONTACT_ID,
       contactName: "Foreign Customer",
-      invoiceNumber: "INV-100",
+      number: "INV-100",
       issueDate: "2026-04-10",
-      status: 4,
+      status: "paid",
       currencyCode: "EUR",
       exchangeRate: "1.000000",
       total: "500.00",
       balance: "0.00",
     });
-    await db.insert(creditNotes).values({
+    await insertCreditNotes(db, {
       orgId: ORG_ID,
       contactId: CONTACT_ID,
       contactName: "Foreign Customer",
-      creditNoteNumber: "CN-001",
+      number: "CN-001",
       issueDate: "2026-04-12",
-      status: 2,
+      status: "issued",
       currencyCode: "USD",
       exchangeRate: "0.920000",
       total: "100.00", // USD 100 * 0.92 = 92 EUR
@@ -152,13 +154,13 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getRevenueByClient: ranks foreign-currency totals after conversion", async () => {
-    await db.insert(invoices).values({
+    await insertInvoices(db, {
       orgId: ORG_ID,
       contactId: CONTACT_ID,
       contactName: "Foreign Customer",
-      invoiceNumber: "INV-200",
+      number: "INV-200",
       issueDate: "2026-04-15",
-      status: 2,
+      status: "issued",
       currencyCode: "USD",
       exchangeRate: "0.500000",
       total: "1000.00", // USD 1000 * 0.5 = 500 EUR
@@ -176,14 +178,14 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getRevenueByPeriod: bucket totals are converted to base", async () => {
-    await db.insert(invoices).values([
+    await insertInvoices(db, [
       {
         orgId: ORG_ID,
         contactId: CONTACT_ID,
         contactName: "Foreign Customer",
-        invoiceNumber: "INV-300",
+        number: "INV-300",
         issueDate: "2026-04-10",
-        status: 4,
+        status: "paid",
         currencyCode: "EUR",
         exchangeRate: "1.000000",
         total: "100.00",
@@ -193,9 +195,9 @@ describe("reports/queries — exchange_rate conversion", () => {
         orgId: ORG_ID,
         contactId: CONTACT_ID,
         contactName: "Foreign Customer",
-        invoiceNumber: "INV-301",
+        number: "INV-301",
         issueDate: "2026-04-10",
-        status: 4,
+        status: "paid",
         currencyCode: "USD",
         exchangeRate: "0.500000",
         total: "200.00", // 200 * 0.5 = 100 EUR
@@ -270,15 +272,15 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getOutstanding: outstanding balance is converted to base", async () => {
-    await db.insert(invoices).values([
+    await insertInvoices(db, [
       {
         orgId: ORG_ID,
         contactId: CONTACT_ID,
         contactName: "Foreign Customer",
-        invoiceNumber: "INV-400",
+        number: "INV-400",
         issueDate: "2026-04-10",
         dueDate: "2030-12-31", // future, not overdue
-        status: 2,
+        status: "issued",
         currencyCode: "USD",
         exchangeRate: "0.500000",
         total: "200.00",
@@ -292,27 +294,68 @@ describe("reports/queries — exchange_rate conversion", () => {
     expect(result.overdueCount).toBe(0);
   });
 
-  it("getOutputVat: VAT lines convert taxable_base and vat_amount", async () => {
-    const [inv] = await db
-      .insert(invoices)
-      .values({
-        orgId: ORG_ID,
-        contactId: CONTACT_ID,
-        contactName: "Foreign Customer",
-        invoiceNumber: "INV-500",
-        issueDate: "2026-04-10",
-        status: 2,
-        currencyCode: "USD",
-        exchangeRate: "0.500000",
-        subtotal: "100.00",
-        taxAmount: "24.00",
-        total: "124.00",
-        balance: "124.00",
-      })
-      .returning();
+  it("open balance: each foreign-currency invoice at its own rate, the paid part left out", async () => {
+    const usd = (number: string, over: Record<string, string>) => ({
+      orgId: ORG_ID,
+      contactId: CONTACT_ID,
+      contactName: "Foreign Customer",
+      number,
+      issueDate: "2026-04-10",
+      status: "issued" as const,
+      currencyCode: "USD",
+      total: "200.00",
+      dueDate: "2026-05-01",
+      balance: "200.00",
+      exchangeRate: "1",
+      ...over,
+    });
+    await insertInvoices(db, [
+      // 150 USD open at 0.5 = 75
+      usd("INV-500", { balance: "150.00", exchangeRate: "0.500000" }),
+      // 60 USD open at 0.8 = 48
+      usd("INV-501", {
+        balance: "60.00",
+        exchangeRate: "0.800000",
+        dueDate: "2026-05-02",
+      }),
+    ]);
 
-    await db.insert(invoiceItems).values({
-      invoiceId: inv!.id,
+    const result = await getOutstanding(ORG_ID, db, { today: "2026-06-01" });
+    expect(result).toMatchObject({
+      total: 123,
+      overdueTotal: 123,
+      count: 2,
+      overdueCount: 2,
+    });
+    const list = await listOutstandingInvoices(
+      ORG_ID,
+      { today: "2026-06-01", filter: "all", limit: 10, offset: 0 },
+      db,
+    );
+    expect(list.rows.map((r) => [r.balanceOriginal, r.balance])).toEqual([
+      [150, 75],
+      [60, 48],
+    ]);
+  });
+
+  it("getOutputVat: VAT lines convert taxable_base and vat_amount", async () => {
+    const [inv] = await insertInvoices(db, {
+      orgId: ORG_ID,
+      contactId: CONTACT_ID,
+      contactName: "Foreign Customer",
+      number: "INV-500",
+      issueDate: "2026-04-10",
+      status: "issued",
+      currencyCode: "USD",
+      exchangeRate: "0.500000",
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      total: "124.00",
+      balance: "124.00",
+    });
+
+    await insertSaleLines(db, {
+      saleId: inv!.id,
       name: "Service",
       quantity: "1",
       unitPrice: "100.00", // base 100 USD * 0.5 = 50 EUR
@@ -403,14 +446,14 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("legacy single-currency math (rate=1) still produces correct totals", async () => {
-    await db.insert(invoices).values([
+    await insertInvoices(db, [
       {
         orgId: ORG_ID,
         contactId: CONTACT_ID,
         contactName: "Foreign Customer",
-        invoiceNumber: "INV-LEGACY-1",
+        number: "INV-LEGACY-1",
         issueDate: "2026-04-10",
-        status: 4,
+        status: "paid",
         currencyCode: "EUR",
         exchangeRate: "1.000000",
         total: "150.00",
@@ -420,9 +463,9 @@ describe("reports/queries — exchange_rate conversion", () => {
         orgId: ORG_ID,
         contactId: CONTACT_ID,
         contactName: "Foreign Customer",
-        invoiceNumber: "INV-LEGACY-2",
+        number: "INV-LEGACY-2",
         issueDate: "2026-04-15",
-        status: 2,
+        status: "issued",
         currencyCode: "EUR",
         exchangeRate: "1.000000",
         total: "250.00",

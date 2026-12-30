@@ -18,7 +18,7 @@ import {
   SAME_UID_AS_IGNORED,
 } from "./ignore-row";
 import { isEuroOrUnstated, type IngestOptions } from "./ingest";
-import { linkDocumentToCreditNote, linkDocumentToInvoice } from "./link";
+import { linkRowToSaleDocument } from "./link";
 import { methodOfVia } from "./link-method";
 import { documentTaxIdKey } from "./tax-id-key";
 import { withOrgLock } from "./lock";
@@ -54,11 +54,7 @@ async function raiseSaleFlag(
     orgId,
     saleFlagKind(decision),
     found?.type === "invoice" || found?.type === "credit_note"
-      ? {
-          type: found.type,
-          id: found.id,
-          ...("document" in found && { document: true as const }),
-        }
+      ? { type: found.type, id: found.id }
       : null,
     {
       id: row.id,
@@ -112,9 +108,13 @@ async function linkSaleRow(
   };
   const method = methodOfVia(decision.via);
   const linked = await db.transaction((tx) =>
-    docType === "invoice"
-      ? linkDocumentToInvoice(tx, orgId, row.id, target.id, method, agrees)
-      : linkDocumentToCreditNote(tx, orgId, row.id, target.id, method, agrees),
+    linkRowToSaleDocument(tx, orgId, {
+      kind: docType,
+      rowId: row.id,
+      documentId: target.id,
+      method,
+      agrees,
+    }),
   );
   if (linked === "lost") return null;
   if (linked === "differs") {

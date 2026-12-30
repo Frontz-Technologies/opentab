@@ -6,13 +6,12 @@ import {
   lineErrorsOf,
   NAME_INVALID_MESSAGE,
 } from "@/lib/entities/document-line";
-import { createInvoiceSchema } from "@/lib/entities/invoice";
 import { createExpenseSchema } from "@/lib/entities/expense";
 import {
   NUMBER_INVALID_MESSAGE,
   NUMBER_OUT_OF_RANGE_MESSAGE,
 } from "@/lib/entities/number-input";
-import { invoiceItems, expenseItems } from "@opentab/db/schema";
+import { expenseItems } from "@opentab/db/schema";
 
 type PgNumeric = { precision: number; scale: number };
 
@@ -39,11 +38,6 @@ const BAD: Array<[string, unknown]> = [
   ['"-5"', "-5"],
 ];
 
-const invoice = {
-  contactId: "11111111-1111-4111-8111-111111111111",
-  issueDate: "2026-03-10",
-  contactName: "Acme",
-};
 const expense = {
   categoryId: "c",
   expenseDate: "2026-03-10",
@@ -97,19 +91,6 @@ describe.each([
 });
 
 describe("the documents use the same line check", () => {
-  it("createInvoiceSchema refuses an empty rate, accepts a 0 rate", () => {
-    const make = (taxRate: unknown) =>
-      createInvoiceSchema.safeParse({
-        ...invoice,
-        items: [{ ...line, taxRate }],
-      });
-    expect(make("").success).toBe(false);
-    expect(make(undefined).success).toBe(false);
-    const zero = make("0");
-    expect(zero.success).toBe(true);
-    if (zero.success) expect(zero.data.items[0].taxRate).toBe("0");
-  });
-
   it("createExpenseSchema refuses an empty price, accepts a 0 price", () => {
     const make = (unitPrice: unknown) =>
       createExpenseSchema.safeParse({
@@ -198,22 +179,19 @@ describe("the limits of the columns", () => {
     }
   });
 
-  it("a rate of 1000 is a wrong rate at its line, in both documents", () => {
+  it("a rate of 1000 is a wrong rate at its line", () => {
     expect(lineErrorsOf([line, { ...line, taxRate: "1000" }])).toEqual([
       [],
       ["taxRate"],
     ]);
     const bad = [{ ...line, taxRate: 1000 }];
     expect(
-      createInvoiceSchema.safeParse({ ...invoice, items: bad }).success,
-    ).toBe(false);
-    expect(
       createExpenseSchema.safeParse({ ...expense, items: bad }).success,
     ).toBe(false);
   });
 
   it("the limits fit the database columns", () => {
-    for (const table of [invoiceItems, expenseItems]) {
+    for (const table of [expenseItems]) {
       for (const [field, top] of LIMITS) {
         if (field === "taxRate") continue;
         const col = (table as never as Record<string, PgNumeric>)[field];

@@ -1,58 +1,8 @@
-import {
-  INVOICE_STATUS,
-  CREDIT_NOTE_STATUS,
-  UNPAID_INVOICE_STATUSES,
-} from "@opentab/db/schema";
-
 /**
- * What the report queries count. queries.ts and the tool catalogue read these,
- * so change "revenue" or "unpaid" here. sql.ts: a cancelled invoice counts only
- * if fully credited; otherwise it and its credit notes count as nothing.
+ * What the report queries count. The tool catalogue reads these; the rules
+ * themselves are in document-sql.ts: a void invoice counts only if credits
+ * cover it in full, else it and its credit notes count as nothing.
  */
-
-/** Invoice statuses counted as revenue (database values). */
-export const REVENUE_INVOICE_STATUSES = [
-  INVOICE_STATUS.SENT,
-  INVOICE_STATUS.PAID,
-  INVOICE_STATUS.PUBLISHED,
-] as const;
-
-/** Credit note statuses subtracted from revenue (database values). */
-export const REVENUE_CREDIT_NOTE_STATUSES = [
-  CREDIT_NOTE_STATUS.PUBLISHED,
-  CREDIT_NOTE_STATUS.SENT,
-] as const;
-
-/** Invoice statuses counted as unpaid, together with an open balance above zero. */
-export const OUTSTANDING_INVOICE_STATUSES = UNPAID_INVOICE_STATUSES;
-
-const INVOICE_STATUS_NAMES = {
-  [INVOICE_STATUS.DRAFT]: "draft",
-  [INVOICE_STATUS.SENT]: "sent",
-  [INVOICE_STATUS.PAID]: "paid",
-  [INVOICE_STATUS.CANCELLED]: "cancelled",
-  [INVOICE_STATUS.PUBLISHED]: "published",
-} as const;
-
-const CREDIT_NOTE_STATUS_NAMES = {
-  [CREDIT_NOTE_STATUS.DRAFT]: "draft",
-  [CREDIT_NOTE_STATUS.PUBLISHED]: "published",
-  [CREDIT_NOTE_STATUS.SENT]: "sent",
-  [CREDIT_NOTE_STATUS.CANCELLED]: "cancelled",
-} as const;
-
-function invoiceStatusNames(ids: readonly number[]): string[] {
-  return ids.map(
-    (id) => INVOICE_STATUS_NAMES[id as keyof typeof INVOICE_STATUS_NAMES],
-  );
-}
-
-function creditNoteStatusNames(ids: readonly number[]): string[] {
-  return ids.map(
-    (id) =>
-      CREDIT_NOTE_STATUS_NAMES[id as keyof typeof CREDIT_NOTE_STATUS_NAMES],
-  );
-}
 
 export type ReportBasis = {
   /** Column that decides which period a document falls in. */
@@ -83,9 +33,9 @@ export type ReportBasis = {
 export const REVENUE_BASIS: ReportBasis = {
   dateField: "issue_date",
   amounts: "net_excl_vat",
-  statuses: invoiceStatusNames(REVENUE_INVOICE_STATUSES),
+  statuses: ["sent", "paid", "published"],
   creditNotes: "netted",
-  creditNoteStatuses: creditNoteStatusNames(REVENUE_CREDIT_NOTE_STATUSES),
+  creditNoteStatuses: ["published", "sent"],
   conversion: "exchange_rate_stored_on_each_document",
 };
 
@@ -96,9 +46,9 @@ export const REVENUE_BASIS: ReportBasis = {
 export const OUTSTANDING_BASIS: ReportBasis = {
   dateField: "due_date",
   amounts: "gross_incl_vat",
-  statuses: invoiceStatusNames(OUTSTANDING_INVOICE_STATUSES),
+  statuses: ["sent", "published"],
   creditNotes: "reduce_balance",
-  creditNoteStatuses: creditNoteStatusNames(REVENUE_CREDIT_NOTE_STATUSES),
+  creditNoteStatuses: ["published", "sent"],
   conversion: "exchange_rate_stored_on_each_document",
 };
 

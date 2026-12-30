@@ -5,13 +5,10 @@ import { addContactTaxFields } from "@/lib/contacts";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { enqueueInTx } from "@/lib/jobs";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
-import type { Kind } from "@/lib/books";
 import { createRng, type Rng } from "./rng";
 import {
   seedDocumentCreditNotes,
   seedDocumentInvoice,
-  writesDocuments,
 } from "./populate-documents";
 import {
   DEMO_ORG,
@@ -29,29 +26,15 @@ import {
 const {
   contacts,
   products,
-  invoices,
-  invoiceItems,
-  creditNotes,
-  creditNoteItems,
   expenses,
   expenseItems,
   expenseCategories,
   invoiceSequences,
-  activities,
-  users,
 } = schema;
 
 // Seed credit notes on a few PAID/SENT invoices so the P&L subtracts them.
 // Three exercises list, detail, and CSV without negative-revenue noise.
 const CREDIT_NOTE_COUNT = 3;
-
-// Inline to keep populate.ts db-only, not coupled to @/lib/entities/activity.
-const ACTIVITY = {
-  CREATED: "invoice.created",
-  SENT: "invoice.sent",
-  PAID: "invoice.paid",
-  CANCELLED: "invoice.cancelled",
-} as const;
 
 // GR VAT rates, local to the demo: the real runtime derives them per country
 // provider.
@@ -127,7 +110,6 @@ export async function populateOrgDemo(
   db: Db,
   orgId: string,
   seed = 0xdeadbeef,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<PopulateResult> {
   const rng = createRng(seed);
   const today = new Date();
@@ -153,17 +135,14 @@ export async function populateOrgDemo(
     insertedProducts,
     rng,
     today,
-    documentKinds,
   );
-  const creditNoteCount = writesDocuments(documentKinds)
-    ? await seedDocumentCreditNotes(
-        db,
-        orgId,
-        rng,
-        CREDIT_NOTE_COUNT,
-        CREDIT_NOTE_REASONS,
-      )
-    : await seedCreditNotes(db, orgId, rng);
+  const creditNoteCount = await seedDocumentCreditNotes(
+    db,
+    orgId,
+    rng,
+    CREDIT_NOTE_COUNT,
+    CREDIT_NOTE_REASONS,
+  );
   await seedExpenses(
     db,
     orgId,
@@ -182,13 +161,10 @@ export async function populateOrgDemo(
     expenseCount: EXPENSE_COUNT,
   };
 
-  await assertPopulateResult(
-    db,
-    orgId,
-    result,
-    [...insertedContacts.clients, ...insertedContacts.suppliers],
-    documentKinds,
-  );
+  await assertPopulateResult(db, orgId, result, [
+    ...insertedContacts.clients,
+    ...insertedContacts.suppliers,
+  ]);
 
   return result;
 }
@@ -349,19 +325,10 @@ async function seedInvoices(
   productRows: InsertedProduct[],
   rng: Rng,
   today: Date,
-  documentKinds: readonly Kind[],
 ): Promise<void> {
   if (clients.length === 0) {
     throw new Error("The demo needs clients before it can seed invoices");
   }
-
-  // Attribute activities to the demo user; null means isSystem=true. Seed vs
-  // user-creation order on first run isn't guaranteed.
-  const [demoUser] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, "demo@opentab.dev"));
-  const seedUserId: string | null = demoUser?.id ?? null;
 
   // Largest-remainder split of INVOICE_COUNT by REVENUE_CURVE weights:
   // Math.round drifts ±1 and the postcondition catches it.
@@ -377,9 +344,6 @@ async function seedInvoices(
     perMonth[i]++;
     remaining--;
   }
-
-  let number = 1;
-  const year = today.getFullYear();
 
   for (let m = 0; m < perMonth.length; m++) {
     const monthDate = new Date(
@@ -433,175 +397,49 @@ async function seedInvoices(
         };
       });
 
-      const subtotal = sumStr(itemsInput.map((it) => it.netAmount));
-      const tax = sumStr(itemsInput.map((it) => it.taxAmount));
-      const total = sumStr(itemsInput.map((it) => it.lineTotal));
-
       // Status distribution skewed by recency: older → more likely paid.
       const monthsOld = 7 - m;
       const statusRoll = rng.next();
       let status: 1 | 2 | 4 | 5;
-      let amountPaid: string;
+      let partPaid = false;
       let sentAt: Date | null = null;
       let paidAt: Date | null = null;
       if (monthsOld >= 3) {
         if (statusRoll < 0.75) {
           status = 4; // paid
-          amountPaid = total;
           sentAt = issueDate;
           paidAt = dueDate;
         } else if (statusRoll < 0.9) {
           status = 2; // sent, part paid
-          amountPaid = (parseFloat(total) * 0.4).toFixed(2);
+          partPaid = true;
           sentAt = issueDate;
         } else {
           status = 5; // cancelled
-          amountPaid = "0.00";
         }
       } else {
         if (statusRoll < 0.35) {
           status = 2; // sent
-          amountPaid = "0.00";
           sentAt = issueDate;
         } else if (statusRoll < 0.6) {
           status = 4; // paid (quick)
-          amountPaid = total;
           sentAt = issueDate;
           paidAt = issueDate;
         } else {
           status = 1; // draft
-          amountPaid = "0.00";
         }
       }
-      if (writesDocuments(documentKinds)) {
-        await seedDocumentInvoice(db, orgId, {
-          contactId: client.id,
-          lines: itemsInput,
-          issueDate,
-          dueDate,
-          status,
-          partPaid: status === 2 && amountPaid !== "0.00",
-          sentAt,
-          paidAt,
-        });
-        continue;
-      }
-      const balance = (parseFloat(total) - parseFloat(amountPaid)).toFixed(2);
-
-      // Drafts (status=1) hold a row but reserve no number until published.
-      const seededNumber =
-        status === 1 ? null : `INV-${year}-${String(number).padStart(4, "0")}`;
-      const [inv] = await db
-        .insert(invoices)
-        .values({
-          orgId,
-          contactId: client.id,
-          status,
-          invoiceNumber: seededNumber,
-          issueDate: toDateStr(issueDate),
-          dueDate: toDateStr(dueDate),
-          currencyCode: "EUR",
-          subtotal,
-          taxAmount: tax,
-          total,
-          amountPaid,
-          balance,
-          contactName: client.displayName,
-          contactEmail: client.email,
-          contactVatNumber: client.vat,
-          contactAddress:
-            [client.addressLine1, client.postalCode, client.city]
-              .filter(Boolean)
-              .join(", ") || null,
-          sentAt,
-          paidAt,
-        })
-        .returning();
-
-      await db.insert(invoiceItems).values(
-        itemsInput.map((it, idx) => ({
-          invoiceId: inv.id,
-          productId: it.productId,
-          sortOrder: idx,
-          name: it.name,
-          description: it.description,
-          quantity: it.quantity,
-          unitPrice: it.unitPrice,
-          unit: it.unit,
-          taxCategory: it.taxCategory,
-          taxRate: it.taxRate,
-          taxAmount: it.taxAmount,
-          lineTotal: it.lineTotal,
-        })),
-      );
-
-      // Audit trail matching terminal status, anchored to issueDate/paidAt.
-      // Status codes: 1=DRAFT, 2=SENT, 4=PAID, 5=CANCELLED.
-      const activityRows: Array<typeof activities.$inferInsert> = [];
-      const createdAt = new Date(issueDate.getTime() - 60_000); // ~1 min before issue
-      activityRows.push({
-        orgId,
-        entityType: "invoice",
-        entityId: inv.id,
-        userId: seedUserId,
-        type: ACTIVITY.CREATED,
-        payload: { status: 1, total, currency: "EUR" },
-        isSystem: seedUserId === null,
-        createdAt,
+      await seedDocumentInvoice(db, orgId, {
+        contactId: client.id,
+        lines: itemsInput,
+        issueDate,
+        dueDate,
+        status,
+        partPaid,
+        sentAt,
+        paidAt,
       });
-      if (sentAt && status !== 1) {
-        activityRows.push({
-          orgId,
-          entityType: "invoice",
-          entityId: inv.id,
-          userId: seedUserId,
-          type: ACTIVITY.SENT,
-          payload: { from: 1, to: 2, recipientEmail: client.email },
-          isSystem: seedUserId === null,
-          createdAt: sentAt,
-        });
-      }
-      if (status === 4 && paidAt) {
-        activityRows.push({
-          orgId,
-          entityType: "invoice",
-          entityId: inv.id,
-          userId: seedUserId,
-          type: ACTIVITY.PAID,
-          payload: { from: 2, to: 4, amount: total, currency: "EUR" },
-          isSystem: seedUserId === null,
-          createdAt: paidAt,
-        });
-      }
-      if (status === 5) {
-        // Demo doesn't track the pre-cancel state; anchor the cancel after
-        // issueDate.
-        activityRows.push({
-          orgId,
-          entityType: "invoice",
-          entityId: inv.id,
-          userId: seedUserId,
-          type: ACTIVITY.CANCELLED,
-          payload: { from: sentAt ? 2 : 1, to: 5 },
-          isSystem: seedUserId === null,
-          createdAt: new Date(issueDate.getTime() + 24 * 60 * 60 * 1000),
-        });
-      }
-      await db.insert(activities).values(activityRows);
-
-      if (status !== 1) number++;
     }
   }
-
-  // The series of the document tables is made by the first number taken.
-  if (writesDocuments(documentKinds)) return;
-
-  // Seed the next-number row so creation after a clear resumes cleanly. Quotes
-  // and expenses are out of demo scope.
-  await db
-    .insert(invoiceSequences)
-    .values({ orgId, type: "invoice", nextNumber: number, prefix: "INV-" })
-    .onConflictDoNothing();
 }
 
 const CREDIT_NOTE_REASONS = [
@@ -610,147 +448,6 @@ const CREDIT_NOTE_REASONS = [
   "discount",
   "other",
 ] as const;
-
-// Issue SENT credit notes for up to CREDIT_NOTE_COUNT PAID/SENT invoices. Each
-// refunds one random line, so net revenue stays positive.
-async function seedCreditNotes(
-  db: Db,
-  orgId: string,
-  rng: Rng,
-): Promise<number> {
-  const candidates = await db
-    .select({
-      id: invoices.id,
-      contactId: invoices.contactId,
-      contactName: invoices.contactName,
-      contactEmail: invoices.contactEmail,
-      contactVatNumber: invoices.contactVatNumber,
-      issueDate: invoices.issueDate,
-      currencyCode: invoices.currencyCode,
-    })
-    .from(invoices)
-    .where(eq(invoices.orgId, orgId));
-
-  // Take only invoices in a refundable status (SENT=2, PAID=4).
-  // status filter happens in JS to avoid pulling drizzle-pg `inArray`.
-  const refundable = candidates;
-  if (refundable.length === 0) return 0;
-
-  // Shuffle & take CREDIT_NOTE_COUNT distinct invoices
-  const shuffled = refundable
-    .map((row) => ({ row, sort: rng.next() }))
-    .sort((a, b) => a.sort - b.sort)
-    .map(({ row }) => row);
-  const picked = shuffled.slice(
-    0,
-    Math.min(CREDIT_NOTE_COUNT, shuffled.length),
-  );
-
-  let seq = 1;
-  for (const inv of picked) {
-    // Refund a single line — pick the largest one so the credit shows
-    // as a meaningful number on the dashboard.
-    const lines = await db
-      .select({
-        name: invoiceItems.name,
-        unit: invoiceItems.unit,
-        unitPrice: invoiceItems.unitPrice,
-        quantity: invoiceItems.quantity,
-        taxRate: invoiceItems.taxRate,
-        taxCategory: invoiceItems.taxCategory,
-      })
-      .from(invoiceItems)
-      .where(eq(invoiceItems.invoiceId, inv.id));
-    if (lines.length === 0) continue;
-    const line = lines.reduce((a, b) =>
-      Number(a.unitPrice) * Number(a.quantity) >
-      Number(b.unitPrice) * Number(b.quantity)
-        ? a
-        : b,
-    );
-
-    const refundCalc = calculateLineTotal({
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      taxRate: line.taxRate,
-      usesInclusiveTax: false,
-    });
-
-    const issueDate = new Date(inv.issueDate);
-    issueDate.setDate(issueDate.getDate() + rng.int(3, 21));
-    const issueDateStr = toDateStr(issueDate);
-
-    const reason = rng.pick([...CREDIT_NOTE_REASONS]);
-    const number = `CN-${String(seq).padStart(4, "0")}`;
-
-    const [cn] = await db
-      .insert(creditNotes)
-      .values({
-        orgId,
-        contactId: inv.contactId,
-        invoiceId: inv.id,
-        creditNoteNumber: number,
-        status: 3, // SENT
-        issueDate: issueDateStr,
-        currencyCode: inv.currencyCode,
-        usesInclusiveTax: false,
-        subtotal: refundCalc.netAmount,
-        taxAmount: refundCalc.taxAmount,
-        total: refundCalc.lineTotal,
-        contactName: inv.contactName,
-        contactEmail: inv.contactEmail,
-        contactVatNumber: inv.contactVatNumber,
-        reason,
-        sentAt: new Date(issueDate.getTime() + 60 * 60 * 1000),
-      })
-      .returning({ id: creditNotes.id });
-
-    await db.insert(creditNoteItems).values({
-      creditNoteId: cn.id,
-      sortOrder: 0,
-      name: line.name,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      unit: line.unit,
-      taxCategory: line.taxCategory,
-      taxRate: line.taxRate,
-      taxAmount: refundCalc.taxAmount,
-      lineTotal: refundCalc.lineTotal,
-    });
-
-    await db.insert(activities).values([
-      {
-        orgId,
-        entityType: "credit_note",
-        entityId: cn.id,
-        userId: null,
-        type: "credit_note.created",
-        payload: { status: 1, total: refundCalc.lineTotal, currency: "EUR" },
-        isSystem: true,
-        createdAt: issueDate,
-      },
-      {
-        orgId,
-        entityType: "credit_note",
-        entityId: cn.id,
-        userId: null,
-        type: "credit_note.sent",
-        payload: { from: 2, to: 3, recipientEmail: inv.contactEmail ?? null },
-        isSystem: true,
-        createdAt: new Date(issueDate.getTime() + 60 * 60 * 1000),
-      },
-    ]);
-
-    seq++;
-  }
-
-  await db
-    .insert(invoiceSequences)
-    .values({ orgId, type: "credit_note", nextNumber: seq, prefix: "CN-" })
-    .onConflictDoNothing();
-
-  return seq - 1;
-}
 
 async function seedExpenses(
   db: Db,
@@ -830,11 +527,6 @@ async function seedExpenses(
     .onConflictDoNothing();
 }
 
-function sumStr(values: string[]): string {
-  const sum = values.reduce((a, b) => a + parseFloat(b), 0);
-  return sum.toFixed(2);
-}
-
 function toDateStr(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -846,9 +538,7 @@ async function assertPopulateResult(
   orgId: string,
   expected: PopulateResult,
   seededContacts: { id: string }[],
-  documentKinds: readonly Kind[],
 ): Promise<void> {
-  const onDocuments = writesDocuments(documentKinds);
   const countKind = async (kind: string) =>
     (
       await db
@@ -875,14 +565,6 @@ async function assertPopulateResult(
     .select({ n: sql<number>`count(*)::int` })
     .from(products)
     .where(eq(products.orgId, orgId));
-  const [invoiceRow] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(invoices)
-    .where(eq(invoices.orgId, orgId));
-  const [creditNoteRow] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(creditNotes)
-    .where(eq(creditNotes.orgId, orgId));
   const [expenseRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(expenses)
@@ -897,10 +579,8 @@ async function assertPopulateResult(
     diffs.push(
       `products: expected=${expected.productCount} actual=${productRow.n}`,
     );
-  const invoiceN = onDocuments ? await countKind("invoice") : invoiceRow.n;
-  const creditN = onDocuments
-    ? await countKind("credit_note")
-    : creditNoteRow.n;
+  const invoiceN = await countKind("invoice");
+  const creditN = await countKind("credit_note");
   if (invoiceN !== expected.invoiceCount)
     diffs.push(
       `invoices: expected=${expected.invoiceCount} actual=${invoiceN}`,
@@ -944,15 +624,11 @@ export async function clearOrgData(
   // what visitors did: the next visitor sees only the sample's own history
   await db.delete(schema.activities).where(eq(schema.activities.orgId, orgId));
 
-  // source records and their dependents (flags and invoice attachments
-  // reference invoices, expenses and inbound documents, so they go first)
+  // source records and their dependents (flags reference expenses, documents
+  // and inbound documents, so they go first)
   await db
     .delete(schema.documentFlags)
     .where(eq(schema.documentFlags.orgId, orgId));
-  await db.execute(sql`
-    DELETE FROM ${schema.invoiceAttachments}
-    WHERE invoice_id IN (SELECT id FROM ${schema.invoices} WHERE org_id = ${orgId})
-  `);
   await db
     .delete(schema.inboundDocuments)
     .where(eq(schema.inboundDocuments.orgId, orgId));
@@ -976,27 +652,6 @@ export async function clearOrgData(
     .delete(schema.expenses)
     .where(eq(schema.expenses.orgId, orgId));
   counts.expenses = (deletedExp as { rowCount?: number }).rowCount ?? 0;
-
-  // Delete credit note items before invoices to keep the audit trail tidy; the
-  // FK is ON DELETE SET NULL.
-  await db.execute(sql`
-    DELETE FROM ${schema.creditNoteItems}
-    WHERE credit_note_id IN (SELECT id FROM ${schema.creditNotes} WHERE org_id = ${orgId})
-  `);
-  const deletedCn = await db
-    .delete(schema.creditNotes)
-    .where(eq(schema.creditNotes.orgId, orgId));
-  counts.creditNotes = (deletedCn as { rowCount?: number }).rowCount ?? 0;
-
-  // invoices + line items
-  await db.execute(sql`
-    DELETE FROM ${schema.invoiceItems}
-    WHERE invoice_id IN (SELECT id FROM ${schema.invoices} WHERE org_id = ${orgId})
-  `);
-  const deletedInv = await db
-    .delete(schema.invoices)
-    .where(eq(schema.invoices.orgId, orgId));
-  counts.invoices = (deletedInv as { rowCount?: number }).rowCount ?? 0;
 
   // Payments and their allocations, and attachments, name documents and files:
   // they go first. Fiscal periods and contact identifiers name nothing that stays.
@@ -1026,7 +681,10 @@ export async function clearOrgData(
   await db
     .delete(schema.documentLines)
     .where(eq(schema.documentLines.orgId, orgId));
-  await db.delete(schema.documents).where(eq(schema.documents.orgId, orgId));
+  const deletedDocuments = await db
+    .delete(schema.documents)
+    .where(eq(schema.documents.orgId, orgId));
+  counts.documents = (deletedDocuments as { rowCount?: number }).rowCount ?? 0;
   await db
     .delete(schema.documentSeries)
     .where(eq(schema.documentSeries.orgId, orgId));
@@ -1038,7 +696,7 @@ export async function clearOrgData(
   `);
   await db.delete(schema.quotes).where(eq(schema.quotes.orgId, orgId));
 
-  // Products and contacts (leaf rows now that invoices/expenses are gone).
+  // Products and contacts (leaf rows now that documents and expenses are gone).
   const deletedProducts = await db
     .delete(schema.products)
     .where(eq(schema.products.orgId, orgId));
@@ -1084,17 +742,6 @@ async function queueAttachmentFiles(db: Db, orgId: string): Promise<void> {
       eq(schema.expenses.id, schema.expenseAttachments.expenseId),
     )
     .where(eq(schema.expenses.orgId, orgId));
-  const invoiceFiles = await db
-    .select({
-      owner: schema.invoiceAttachments.invoiceId,
-      path: schema.invoiceAttachments.filePath,
-    })
-    .from(schema.invoiceAttachments)
-    .innerJoin(
-      schema.invoices,
-      eq(schema.invoices.id, schema.invoiceAttachments.invoiceId),
-    )
-    .where(eq(schema.invoices.orgId, orgId));
   const packageFiles = await db
     .select({
       owner: schema.accountantPackages.id,
@@ -1106,12 +753,7 @@ async function queueAttachmentFiles(db: Db, orgId: string): Promise<void> {
     .select({ owner: schema.files.id, path: schema.files.storageKey })
     .from(schema.files)
     .where(eq(schema.files.orgId, orgId));
-  for (const row of [
-    ...expenseFiles,
-    ...invoiceFiles,
-    ...packageFiles,
-    ...storedFiles,
-  ]) {
+  for (const row of [...expenseFiles, ...packageFiles, ...storedFiles]) {
     add(row.owner, row.path);
   }
   for (const [owner, filePaths] of byOwner) {

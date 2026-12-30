@@ -10,12 +10,9 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  CREDIT_NOTE_STATUS,
-  creditNotes,
   DOCUMENT_FLAG_KIND,
   documentFlags,
   inboundDocuments,
-  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -106,8 +103,8 @@ const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
     bookedVat: "9.68",
     ...over,
   });
-const fifty = (over: Partial<typeof creditNotes.$inferInsert> = {}) =>
-  seedCreditNote(db(), orgId, { total: "50.00", taxAmount: "9.68", ...over });
+const fifty = (over: Parameters<typeof seedCreditNote>[2] = {}) =>
+  seedCreditNote(db(), orgId, { total: "50.00", vat: "9.68", ...over });
 
 const fmt = { numberFormat: undefined, day: (d: string | null) => d };
 /** The lines of the card, one per fact, as the page prints them. */
@@ -146,7 +143,7 @@ describe("the card of a sale credit note review", () => {
   });
 
   it("shows another VAT", async () => {
-    await fifty({ taxAmount: "0.00" });
+    await fifty({ vat: "0.00" });
     await settle(await credit());
     expect(await cardOfOne()).toContain("VAT: yours");
   });
@@ -162,7 +159,7 @@ describe("the card of a sale credit note review", () => {
 
   it("says that several documents fit", async () => {
     await fifty({ total: "60.00" });
-    await fifty({ total: "70.00", creditNoteNumber: "A-0040" });
+    await fifty({ total: "70.00", number: "A-0040" });
     await settle(await credit());
     const [first, ...candidates] = (await cardOfOne()).split("\n");
     expect(first).toBe(sentence("several"));
@@ -172,7 +169,7 @@ describe("the card of a sale credit note review", () => {
 
   it("F8: a cancelled credit note is cancelled, and the date that differs is shown", async () => {
     await fifty({
-      status: CREDIT_NOTE_STATUS.CANCELLED,
+      status: "void",
       issueDate: "2026-03-12",
     });
     await settle(await credit());
@@ -201,7 +198,7 @@ describe("the card of a sale credit note review", () => {
 describe("the card of a sale invoice review", () => {
   it.each([
     ["another amount", { total: "130.00" }, "Yours: "],
-    ["another VAT", { taxAmount: "0.00" }, "VAT:"],
+    ["another VAT", { vat: "0.00" }, "VAT:"],
   ])("%s says the reason and the difference", async (_n, over, label) => {
     await seedInvoice(db(), orgId, over);
     await settle(await saleRow(db(), orgId));
@@ -212,7 +209,7 @@ describe("the card of a sale invoice review", () => {
 
   it("F8: a cancelled invoice is cancelled, and the date that differs is shown", async () => {
     await seedInvoice(db(), orgId, {
-      status: INVOICE_STATUS.CANCELLED,
+      status: "void",
       issueDate: "2026-03-12",
     });
     await settle(await saleRow(db(), orgId));
@@ -222,8 +219,8 @@ describe("the card of a sale invoice review", () => {
   });
 
   it("F9: two typed invoices of one number say that several fit", async () => {
-    await seedInvoice(db(), orgId, { invoiceNumber: "A 901" });
-    await seedInvoice(db(), orgId, { invoiceNumber: "A-901" });
+    await seedInvoice(db(), orgId, { number: "A 901" });
+    await seedInvoice(db(), orgId, { number: "A-901" });
     await settle(
       await saleRow(db(), orgId, {
         documentNumber: "A 901",
@@ -267,9 +264,12 @@ describe("CT-6 the cancelled card", () => {
         inboundDocumentId: row.id,
         expenseId:
           target === "expense" ? (await seedExpense(db(), orgId)).id : null,
-        invoiceId:
-          target === "invoice" ? (await seedInvoice(db(), orgId)).id : null,
-        creditNoteId: target === "credit_note" ? (await fifty()).id : null,
+        documentId:
+          target === "invoice"
+            ? (await seedInvoice(db(), orgId)).id
+            : target === "credit_note"
+              ? (await fifty()).id
+              : null,
       });
       const view = (await views()).find(
         (v) => v.flagKind === "cancelled_in_source",
@@ -324,7 +324,7 @@ describe("every flag kind, reason and target has a card text", () => {
               target === "invoice"
                 ? (
                     await seedInvoice(db(), orgId, {
-                      invoiceNumber: `T${wanted.size}`,
+                      number: `T${wanted.size}`,
                     })
                   ).id
                 : null;
@@ -334,7 +334,7 @@ describe("every flag kind, reason and target has a card text", () => {
               target === "credit_note"
                 ? (
                     await seedCreditNote(db(), orgId, {
-                      creditNoteNumber: `C${wanted.size}`,
+                      number: `C${wanted.size}`,
                     })
                   ).id
                 : null;
@@ -343,9 +343,8 @@ describe("every flag kind, reason and target has a card text", () => {
               .values({
                 orgId,
                 kind,
-                invoiceId,
+                documentId: invoiceId ?? creditNoteId,
                 expenseId,
-                creditNoteId,
                 inboundDocumentId: row.id,
                 detailJson: {
                   documentAmount: "124.00",

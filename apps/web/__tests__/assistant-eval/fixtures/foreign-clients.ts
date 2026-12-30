@@ -6,6 +6,7 @@ import {
   INVOICE_STATUS as S,
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
+import type { SaleStatus } from "../../helpers/sale-rows";
 
 export const ORG_FOREIGN = "44444444-4444-4444-8444-444444444444";
 
@@ -25,7 +26,7 @@ export async function seedForeignClients(db: TestDb): Promise<void> {
   const inv = (
     client: string,
     issueDate: string,
-    status: number,
+    status: SaleStatus,
     total: string,
     balance: string,
     dueDate: string,

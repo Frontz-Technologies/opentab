@@ -212,7 +212,7 @@ expect_failure() {
   rclone copyto "test:legacy-bucket/db/$object" "$scratch/legacy.age"
   age --decrypt -i "$BACKUP_AGE_IDENTITY_FILE" -o "$scratch/legacy.dump" "$scratch/legacy.age"
   pg_restore --list "$scratch/legacy.dump" >"$scratch/legacy-toc"
-  grep -F 'TABLE public invoice ' "$scratch/legacy-toc"
+  grep -F 'TABLE public document ' "$scratch/legacy-toc"
 )
 
 (

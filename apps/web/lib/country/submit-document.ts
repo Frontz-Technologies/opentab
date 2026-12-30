@@ -60,7 +60,7 @@ import {
   voidedResult,
   type Attempt,
 } from "./submit-outcome";
-import type { SubmitInvoiceResult } from "./submit-invoice";
+import type { SubmitInvoiceResult } from "./submit-outcome";
 
 const log = createLogger("country-submit-document");
 

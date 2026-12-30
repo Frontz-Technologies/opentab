@@ -16,7 +16,6 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import type { Kind } from "@/lib/books";
 import { insertDraftExpense, lockExpense } from "@/lib/expenses";
 import { isBill } from "./bill-candidates";
 import { signedBillTotal } from "./bill-total";
@@ -55,8 +54,6 @@ export interface ClaimOptions {
    * reading has been saved since: the caller worked from a stale row.
    */
   wasUnread?: boolean;
-  /** The kinds whose rows live in `document`; defaults to `DOCUMENT_READ_KINDS`. */
-  documentKinds?: readonly Kind[];
 }
 
 /**
@@ -221,7 +218,7 @@ export async function claimAndFill(
     amount = signedAmount(row.kind, row.amount),
     ...claim
   } = options;
-  if (await isBill(tx, orgId, expenseId, claim.documentKinds)) {
+  if (await isBill(tx, orgId, expenseId)) {
     return claimAndFillBill(tx, orgId, row, expenseId, method, claim, amount);
   }
   // The expense first, then the record: the order of every other writer.

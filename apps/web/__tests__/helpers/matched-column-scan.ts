@@ -2,32 +2,21 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Kind } from "@/lib/books";
 
-/** The old id columns of a source record and the kinds of `document` that replace each. */
+/** The expense id of a source record, and the kinds of `document` that replace it. */
 export const OLD_COLUMNS: Record<string, { pattern: RegExp; kinds: Kind[] }> = {
   matched_expense_id: {
     pattern: /matchedExpenseId|matched_expense_id/,
     kinds: ["bill", "supplier_credit"],
   },
-  matched_invoice_id: {
-    pattern: /matchedInvoiceId|matched_invoice_id/,
-    kinds: ["invoice"],
-  },
-  matched_credit_note_id: {
-    pattern: /matchedCreditNoteId|matched_credit_note_id/,
-    kinds: ["credit_note"],
-  },
 };
 
 /**
- * Readers the text scan cannot see, because they hold the old target in a
- * flag or card (`expenseId`, `invoiceId`) or are written in another form. Each
- * entry is a duty of the step that opens the kind; an entry leaves the list in
- * the PR that converts it.
+ * Readers the text scan cannot see, because they hold the expense in a flag or
+ * card (`expenseId`) or are written in another form. Each entry is a duty of
+ * the step that offers the kind; an entry leaves the list in the PR that
+ * converts it.
  */
 export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
-  // The duties of sales are done; their tests are in documents-sale-document.test.ts, documents-sale-attach.pg.test.ts and the myDATA sale document tests.
-  invoice: [],
-  credit_note: [],
   bill: [
     "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
@@ -75,11 +64,9 @@ export function readersWithoutDocumentId(
 }
 
 /**
- * Readers of each old column that have no `document_id` beside them today.
- * Each is a duty of the step that opens the kinds of that column: it converts
- * the reader, or decides in its PR that the old column is right there, and
- * moves the entry to `OLD_COLUMN_IS_RIGHT` with its reason. The list only
- * shrinks: `documents-read-gate-guard.repo.test.ts` fails for a new reader and
+ * Readers of the old column that have no `document_id` beside them today. Each
+ * is a duty of the step that offers the kinds of that column. The list only
+ * shrinks: `documents-surface-guard.repo.test.ts` fails for a new reader and
  * for an entry that is no longer one.
  */
 export const UNCONVERTED_READERS: Record<string, string[]> = {
@@ -87,46 +74,14 @@ export const UNCONVERTED_READERS: Record<string, string[]> = {
     "lib/documents/amount-lock.ts",
     "lib/documents/apply-source.ts",
     "lib/documents/apply.ts",
-    "lib/documents/card-target.ts",
     "lib/documents/describe-exceptions.ts",
     "lib/documents/flags.ts",
     "lib/documents/link.ts",
-    "lib/documents/reconcile.ts",
     "lib/documents/source-overwrite.ts",
     "lib/documents/suggest.ts",
     "lib/documents/vat-stated.ts",
     "lib/expenses/expense-files.ts",
   ],
-  matched_invoice_id: [],
-  matched_credit_note_id: [],
-};
-
-/** Readers of an old column, without `document_id` beside it, where that is right: column, file, why. */
-export const OLD_COLUMN_IS_RIGHT: Record<string, Record<string, string>> = {
-  matched_invoice_id: {
-    "lib/country/providers/gr/integrations/mydata/inbound/credit-builder.ts":
-      "old path only, record-dispatch.ts does not call it for a kind in the gate",
-    "lib/documents/card-target.ts":
-      "linkedToDocuments fills the slot from document_id first",
-    "lib/documents/describe-exceptions.ts":
-      "linkedToDocuments fills the slot from document_id first",
-    "lib/documents/flags.ts": "the buttons use only direction and expense",
-    "lib/documents/link.ts":
-      "old path; linkRowToSaleDocument writes document_id",
-    "lib/documents/reconcile.ts":
-      "loadBooked and documentTargets read document_id; cancelledTargets reads only the old column",
-  },
-  matched_credit_note_id: {
-    "lib/documents/card-target.ts":
-      "linkedToDocuments fills the slot from document_id first",
-    "lib/documents/describe-exceptions.ts":
-      "linkedToDocuments fills the slot from document_id first",
-    "lib/documents/flags.ts": "the buttons use only direction and expense",
-    "lib/documents/link.ts":
-      "old path; linkRowToSaleDocument writes document_id",
-    "lib/documents/reconcile.ts":
-      "loadBooked and documentTargets read document_id; cancelledTargets reads only the old column",
-  },
 };
 
 /** Every non-test source file under `roots` (relative to apps/web), with its text. */

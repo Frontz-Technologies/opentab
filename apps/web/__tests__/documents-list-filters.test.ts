@@ -4,9 +4,9 @@ import {
   contacts,
   expenseAttachments,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -62,20 +62,20 @@ describe("listDocuments filters, count and badges", () => {
       fileSize: 10,
       fileHash: "h1",
     });
-    await db.insert(invoices).values([
+    await insertInvoices(db, [
       {
         orgId,
         contactId: contact.id,
         contactName: "Client",
         issueDate: "2026-03-05",
-        origin: "opentab",
+        external: false,
       },
       {
         orgId,
         contactId: contact.id,
         contactName: "Client",
         issueDate: "2026-01-05",
-        origin: "external",
+        external: true,
       },
     ]);
     const base = { countryCode: "GR", kind: "invoice", amount: "10.00" };

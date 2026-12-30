@@ -121,7 +121,7 @@ describe("documents — cross-org isolation", () => {
       orgId: orgBId,
       countryCode: "GR",
       kind: "mydata",
-      invoiceId: invoiceB.id,
+      documentId: invoiceB.id,
       externalId: "400001234567891",
     });
 

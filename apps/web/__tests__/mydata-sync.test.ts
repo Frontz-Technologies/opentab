@@ -11,15 +11,13 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
-  contacts,
   countryIntegrationSubmissions,
-  creditNotes,
   documentFlags,
   expenseItems,
   expenses,
   inboundDocuments,
-  CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedOrg, seedExpense } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -287,27 +285,19 @@ describe("runMydataSync", () => {
   });
 
   it("AC-6: a credit note that is one of our own submissions is ignored as issued here", async () => {
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Client" })
-      .returning();
-    const [cn] = await db()
-      .insert(creditNotes)
-      .values({
-        orgId,
-        contactId: contact.id,
-        issueDate: `${YEAR}-04-01`,
-        contactName: "Client",
-        reason: CREDIT_NOTE_REASON.RETURN,
-      })
-      .returning();
+    const cn = await seedSaleDocument(db(), orgId, {
+      kind: "credit_note",
+      number: null,
+      status: "draft",
+      issueDate: `${YEAR}-04-01`,
+    });
     await db()
       .insert(countryIntegrationSubmissions)
       .values({
         orgId,
         countryCode: "GR",
         kind: "mydata",
-        creditNoteId: cn.id,
+        documentId: cn,
         externalId: mark(7),
       });
     const ctx = {

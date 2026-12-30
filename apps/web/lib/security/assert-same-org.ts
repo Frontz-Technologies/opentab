@@ -1,10 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import {
-  contacts,
-  expenseCategories,
-  invoices,
-  products,
-} from "@opentab/db/schema";
+import { contacts, expenseCategories, products } from "@opentab/db/schema";
 import { db as defaultDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 
@@ -40,19 +35,6 @@ export async function assertExpenseCategoryInOrg(
     .where(
       and(eq(expenseCategories.id, id), eq(expenseCategories.orgId, orgId)),
     )
-    .limit(1);
-  if (!row) throw new Error(CROSS_ORG);
-}
-
-export async function assertInvoiceInOrg(
-  db: Db,
-  id: string,
-  orgId: string,
-): Promise<void> {
-  const [row] = await db
-    .select({ id: invoices.id })
-    .from(invoices)
-    .where(and(eq(invoices.id, id), eq(invoices.orgId, orgId)))
     .limit(1);
   if (!row) throw new Error(CROSS_ORG);
 }

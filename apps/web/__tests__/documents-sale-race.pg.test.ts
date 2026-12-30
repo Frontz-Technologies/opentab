@@ -14,7 +14,6 @@ import {
   documentFlags,
   documents,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_STATUS,
   organisations,
   payments,
@@ -38,9 +37,8 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import { db } from "@/lib/db";
-import { applyTransition } from "@/lib/books";
-import { ingestSourceRecord } from "@/lib/documents";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
+import { applyTransition, softDeleteDocument } from "@/lib/books";
+import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/documents";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
@@ -60,8 +58,8 @@ async function newOrg() {
   return org.id;
 }
 
-/** An invoice the app issued: A 0040, 124.00 with VAT 24.00, client 987654321. */
-async function sentDocument(orgId: string) {
+/** An invoice of the app: A 0040, 124.00 with VAT 24.00, client 987654321; issued unless said otherwise. */
+async function sentDocument(orgId: string, status = "issued") {
   const [contact] = await db
     .insert(contacts)
     .values({ orgId, displayName: "Race client" })
@@ -75,7 +73,7 @@ async function sentDocument(orgId: string) {
       typeCode: "380",
       origin: "manual",
       issuer: "opentab",
-      status: "issued",
+      status,
       number: "A 0040",
       contactId: contact.id,
       counterpartyName: "Race client",
@@ -115,12 +113,7 @@ const rowsOf = (orgId: string) =>
   db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 
 describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
-  const open = DOCUMENT_READ_KINDS as unknown as string[];
-  beforeAll(() => {
-    open.push("invoice", "credit_note");
-  });
   afterAll(async () => {
-    open.length = 0;
     if (createdOrgs.length === 0) return;
     await db
       .delete(documentFlags)
@@ -133,7 +126,6 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       .where(inArray(inboundDocuments.orgId, createdOrgs));
     await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
-    await db.delete(invoices).where(inArray(invoices.orgId, createdOrgs));
     await db
       .delete(organisations)
       .where(inArray(organisations.id, createdOrgs));
@@ -160,7 +152,6 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       const [row] = await rowsOf(orgId);
       expect(row).toMatchObject({
         documentId: doc.id,
-        matchedInvoiceId: null,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
       });
       const all = await db
@@ -226,7 +217,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
         .select()
         .from(documentFlags)
         .where(eq(documentFlags.orgId, orgId));
-      expect(flags).toMatchObject([{ documentId: doc.id, invoiceId: null }]);
+      expect(flags).toMatchObject([{ documentId: doc.id }]);
     }
   }, 120_000);
 
@@ -294,6 +285,102 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       expect(
         await db.select().from(payments).where(eq(payments.orgId, orgId)),
       ).toHaveLength(1);
+    }
+  }, 120_000);
+
+  const remove = (orgId: string, documentId: string, tx: unknown) =>
+    softDeleteDocument(tx as never, { orgId, documentId });
+
+  it("SALE-6: the draft is deleted while the sync waits to link the sale to it: never linked (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      built.mockClear();
+      const orgId = await newOrg();
+      const draft = await sentDocument(orgId, "draft");
+      let waiting!: ReturnType<typeof ingest>;
+      const t0 = Date.now();
+      await db.transaction(async (tx) => {
+        await remove(orgId, draft.id, tx);
+        const holderPid = await backendPid(tx as never);
+        waiting = ingest(orgId, sale(`UID-${randomUUID()}`));
+        waiting.catch(() => undefined);
+        await waitUntilBlockedBy(db as never, holderPid);
+      });
+      await waiting;
+      expect(Date.now() - t0).toBeLessThan(10_000);
+      const [row] = await rowsOf(orgId);
+      expect(row.documentId).toBeNull();
+      // The sale is not lost with the draft: it becomes its own invoice.
+      expect(built).toHaveBeenCalledTimes(1);
+    }
+  }, 120_000);
+
+  it("SALE-7: a free race of the sale and the delete of its draft: both finish, no deadlock (20 rounds)", async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const orgId = await newOrg();
+      const draft = await sentDocument(orgId, "draft");
+      const t0 = Date.now();
+      const settled = await Promise.allSettled([
+        ingest(orgId, sale(`UID-${randomUUID()}`)),
+        db.transaction((tx) => remove(orgId, draft.id, tx)),
+      ]);
+      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
+      const [row] = await rowsOf(orgId);
+      expect([null, draft.id]).toContain(row.documentId);
+    }
+  }, 120_000);
+
+  it("SALE-8: a draft issued while it is deleted is never left issued and deleted (20 rounds)", async () => {
+    for (let i = 0; i < 20; i += 1) {
+      const orgId = await newOrg();
+      const draft = await sentDocument(orgId, "draft");
+      const [issued, removed] = await Promise.allSettled([
+        db.transaction((tx) =>
+          applyTransition(tx, {
+            orgId,
+            documentId: draft.id,
+            action: "issue",
+          }),
+        ),
+        db.transaction((tx) => remove(orgId, draft.id, tx)),
+      ]);
+      const [after] = await db
+        .select()
+        .from(documents)
+        .where(eq(documents.id, draft.id));
+      // Exactly one of the two wins.
+      expect([issued.status, removed.status].sort()).toEqual([
+        "fulfilled",
+        "rejected",
+      ]);
+      expect(after.status).toBe(
+        issued.status === "fulfilled" ? "issued" : "draft",
+      );
+      expect(after.deletedAt === null).toBe(removed.status === "rejected");
+    }
+  }, 120_000);
+
+  it("SALE-9: a file meets the delete of the record's draft: the draft is not taken as a target (10 rounds)", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const orgId = await newOrg();
+      const draft = await sentDocument(orgId, "draft");
+      await ingest(orgId, sale(`UID-${randomUUID()}`));
+      const [row] = await rowsOf(orgId);
+      expect(row.documentId).toBe(draft.id);
+      let waiting!: Promise<unknown>;
+      await db.transaction(async (tx) => {
+        await remove(orgId, draft.id, tx);
+        const holderPid = await backendPid(tx as never);
+        waiting = db.transaction((other) =>
+          lockRecordAndTarget(other, orgId, {
+            rowId: row.id,
+            target: { documentId: draft.id },
+          }),
+        );
+        waiting.catch(() => undefined);
+        await waitUntilBlockedBy(db as never, holderPid);
+      });
+      expect(await waiting).toBeNull();
     }
   }, 120_000);
 });

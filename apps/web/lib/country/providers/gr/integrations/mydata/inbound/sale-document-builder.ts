@@ -10,10 +10,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createDocumentOnce, recordPayment } from "@/lib/books";
-import {
-  linkDocumentToCreditNote,
-  linkDocumentToInvoice,
-} from "@/lib/documents";
+import { linkRowToSaleDocument } from "@/lib/documents";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { clientContactFor } from "./contacts";
 import { invoicesOfMarks, linkCredit } from "./credit-links";
@@ -23,7 +20,7 @@ import {
   invoiceIdempotencyKey,
   isPaidOnSpot,
   plusDays,
-} from "./issued-builder";
+} from "./sale-build-helpers";
 import { toCents, ZERO } from "./money-cents";
 import { BuildError } from "./received-builder";
 import { saleDocumentInput } from "./sale-document-input";
@@ -55,7 +52,7 @@ export async function buildSaleDocument(
   ) {
     throw new BuildError("currency_not_eur");
   }
-  await assertEuroOrganisation(orgId);
+  await assertEuroOrganisation(db, orgId);
   const contact = await clientContactFor(
     orgId,
     invoice.counterpart,
@@ -107,17 +104,12 @@ export async function buildSaleDocument(
           new Set(marks).size,
         );
       }
-      const link =
-        kind === "invoice" ? linkDocumentToInvoice : linkDocumentToCreditNote;
-      const linked = await link(
-        tx,
-        orgId,
-        row.id,
-        made.id,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
-        undefined,
-        [kind],
-      );
+      const linked = await linkRowToSaleDocument(tx, orgId, {
+        kind,
+        rowId: row.id,
+        documentId: made.id,
+        method: INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      });
       if (linked !== "linked") throw new BuildError("link_failed");
       return { documentId: made.id };
     });
