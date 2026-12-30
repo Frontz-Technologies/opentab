@@ -46,21 +46,21 @@ async function seedOrg(label: string): Promise<SeededOrg> {
   await db.execute(
     sql`insert into org_membership (user_id, org_id) values (${userId}, ${orgId})`,
   );
-  const contact = await db.execute(
-    sql`insert into contact (org_id, display_name) values (${orgId}, ${`Contact ${label}`}) returning id`,
+  await db.execute(
+    sql`insert into contact (org_id, display_name) values (${orgId}, ${`Contact ${label}`})`,
   );
   await db.execute(
-    sql`insert into quote (org_id, contact_id, quote_number, issue_date, contact_name) values (${orgId}, ${contact.rows[0]!.id as string}, ${`Q-${label}`}, '2026-01-01', ${`Contact ${label}`})`,
+    sql`insert into expense (org_id, expense_number, expense_date) values (${orgId}, ${`E-${label}`}, '2026-01-01')`,
   );
   return { orgId, userId, label };
 }
 
 async function itemFor(org: SeededOrg) {
   const { rows } = await db.execute(
-    sql`select id from quote where org_id = ${org.orgId}`,
+    sql`select id from expense where org_id = ${org.orgId}`,
   );
   await db.execute(
-    sql`insert into quote_item (quote_id, name) values (${rows[0]!.id as string}, ${`Item ${org.label}`})`,
+    sql`insert into expense_item (expense_id, name) values (${rows[0]!.id as string}, ${`Item ${org.label}`})`,
   );
 }
 
@@ -143,7 +143,7 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
   it("shows each organisation only its own rows, line tables included", async () => {
     const own = await asApp(a.orgId, async (tx) => {
       const contacts = await tx.execute(sql`select org_id from contact`);
-      const items = await tx.execute(sql`select name from quote_item`);
+      const items = await tx.execute(sql`select name from expense_item`);
       return { contacts: contacts.rows, items: items.rows };
     });
     expect(own.contacts).toEqual([{ org_id: a.orgId }]);

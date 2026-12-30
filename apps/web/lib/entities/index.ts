@@ -1,4 +1,3 @@
-export * from "./quote";
 export * from "./document-line";
 export * from "./number-input";
 export * from "./expense";

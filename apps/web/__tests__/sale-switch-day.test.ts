@@ -1,22 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import {
-  contacts,
-  organisations,
-  quotes,
-  quoteItems,
-  QUOTE_STATUS,
-} from "@opentab/db/schema";
+import { contacts, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
-import { convertToInvoice } from "@/app/(app)/quotes/actions";
 import { createDocument } from "./books/writer-fixtures";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
 import { figures, TODAY } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
-const { getSessionMock } = vi.hoisted(() => ({ getSessionMock: vi.fn() }));
 
 // The connection mocks only: the test database stands in for the pool, and the
 // tenant scope runs on it. Nothing else is mocked — the capabilities, the
@@ -42,8 +34,6 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-// The quote action reads the session; the day itself runs on ctxFor.
-vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 
 let db: Db;
 let teardown: () => Promise<void>;
@@ -203,43 +193,23 @@ describe("a day in the books", () => {
   });
 
   it("7. an accepted quote converts and issues as INV-0002", async () => {
-    const [quote] = await db
-      .insert(quotes)
-      .values({
-        orgId: ORG,
-        contactId,
-        quoteNumber: "QTE-0001",
-        status: QUOTE_STATUS.ACCEPTED,
-        issueDate: "2026-12-01",
-        currencyCode: "EUR",
-        contactName: "Client A",
-      })
-      .returning({ id: quotes.id });
-    await db.insert(quoteItems).values({
-      quoteId: quote.id,
-      sortOrder: 1,
-      name: "Work",
-      quantity: "2",
-      unitPrice: "10.10",
-      taxCategory: "standard",
-      taxRate: "24.00",
-      taxAmount: "4.85",
-      lineTotal: "25.05",
+    const quote = await run("create_quote", {
+      contactId,
+      issueDate: TODAY,
+      validUntil: "2027-01-29",
+      currencyCode: "EUR",
+      lines: [line("2", "10.10")],
     });
-    getSessionMock.mockResolvedValue({
-      user: { id: randomUUID(), email: "u@e.test", name: "User", locale: "en" },
-      role: "owner",
-      org: {
-        id: ORG,
-        name: "Org",
-        slug: "org",
-        countryCode: "GR",
-        defaultCurrency: "EUR",
-      },
-    });
-    const converted = await convertToInvoice(quote.id);
-    expect(converted.success).toBe(true);
-    inv2 = (converted as { invoiceId: string }).invoiceId;
+    await run("send_quote", { id: quote.id });
+    await run("accept_quote", { id: quote.id });
+    // The draft is dated the context's day, so it has to be the day of this file.
+    const converted = await execute(
+      "convert_quote",
+      { id: quote.id },
+      ctxFor(db, { now: () => new Date() }),
+    );
+    if (!converted.ok) throw new Error("convert was refused");
+    inv2 = (converted.data as { invoiceId: string }).invoiceId;
     const issued = await run("issue_invoice", { id: inv2 });
     expect(issued.number).toBe("INV-0002");
     expect(await figures(db)).toEqual({

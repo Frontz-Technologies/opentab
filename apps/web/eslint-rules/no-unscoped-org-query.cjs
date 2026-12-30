@@ -37,7 +37,6 @@ const ORG_OWNED_TABLES = new Set([
   "payments",
   "products",
   "proposals",
-  "quotes",
 ]);
 
 /** @type {import("eslint").Rule.RuleModule} */

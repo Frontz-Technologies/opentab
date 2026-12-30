@@ -357,41 +357,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/products/actions.ts#deleteProduct": {
     capability: "delete_product",
   },
-  "app/(app)/quotes/actions.ts#createQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/quotes/actions.ts#updateQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/quotes/actions.ts#sendQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/quotes/actions.ts#acceptQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/quotes/actions.ts#rejectQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/quotes/actions.ts#convertToInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/quotes/actions.ts#deleteQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
   "app/(app)/reports/actions.ts#resolveReportPeriod": {
     capability: "resolve_report_period",
   },

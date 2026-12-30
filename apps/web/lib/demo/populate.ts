@@ -689,13 +689,6 @@ export async function clearOrgData(
     .delete(schema.documentSeries)
     .where(eq(schema.documentSeries.orgId, orgId));
 
-  // Quotes name a contact, so they go before the contacts.
-  await db.execute(sql`
-    DELETE FROM ${schema.quoteItems}
-    WHERE quote_id IN (SELECT id FROM ${schema.quotes} WHERE org_id = ${orgId})
-  `);
-  await db.delete(schema.quotes).where(eq(schema.quotes.orgId, orgId));
-
   // Products and contacts (leaf rows now that documents and expenses are gone).
   const deletedProducts = await db
     .delete(schema.products)
