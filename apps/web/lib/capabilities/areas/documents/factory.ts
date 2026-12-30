@@ -21,7 +21,11 @@ import {
   type HeaderChanges,
   type Kind,
 } from "@/lib/books";
-import { isAmountLocked, markSourceRecordsDeleted } from "@/lib/documents";
+import {
+  isAmountLocked,
+  markSourceRecordsDeleted,
+  releaseSourceRecords,
+} from "@/lib/documents";
 import {
   createDocumentSchema,
   documentActSchema,
@@ -391,6 +395,10 @@ function actCap(k: Kit, action: string) {
           await markSourceRecordsDeleted(ctx.db, orgId, {
             documentId: input.id,
           });
+        }
+        // The sale took place: its record is free again, so the next sync books it.
+        if (isDelete && !PURCHASE_KINDS.includes(kind)) {
+          await releaseSourceRecords(ctx.db, orgId, { documentId: input.id });
         }
         await recordDocumentActivity(ctx, {
           kind,

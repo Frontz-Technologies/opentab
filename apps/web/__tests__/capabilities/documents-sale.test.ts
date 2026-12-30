@@ -49,12 +49,14 @@ vi.mock("@/lib/fx", () => ({
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { and, asc, eq } from "drizzle-orm";
 import {
+  INBOUND_DOCUMENT_STATUS,
   activities,
   contactIdentifiers,
   contacts,
   documentLinks,
   documentSeries,
   documents,
+  inboundDocuments,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";
@@ -687,6 +689,54 @@ describe("versions on acts", () => {
         version: got.version,
       });
       expect(done.version).not.toBe(got.version);
+    },
+  );
+});
+
+describe("a synced record linked to a draft", () => {
+  it.each(["invoice", "credit_note"])(
+    "deleting the %s draft frees its record, and leaves every other record",
+    async (kind) => {
+      const draft = async () =>
+        kind === "invoice"
+          ? ok("create_invoice", sale())
+          : ok("create_credit_note", creditNote());
+      const [gone, kept] = [await draft(), await draft()];
+      const record = (documentId: string) =>
+        asOwner(async () => {
+          const [row] = await db
+            .insert(inboundDocuments)
+            .values({
+              orgId: ORG,
+              countryCode: "GR",
+              kind,
+              direction: "sale",
+              documentId,
+              status: INBOUND_DOCUMENT_STATUS.MATCHED,
+            })
+            .returning();
+          return row.id;
+        });
+      const [freed, linked] = [await record(gone.id), await record(kept.id)];
+      await ok(`delete_${kind}`, { id: gone.id });
+      const state = (id: string) =>
+        asOwner(async () => {
+          const [row] = await db
+            .select()
+            .from(inboundDocuments)
+            .where(eq(inboundDocuments.id, id));
+          return [row.status, row.documentId, row.ignoreReason];
+        });
+      expect(await state(freed)).toEqual([
+        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        null,
+        null,
+      ]);
+      expect(await state(linked)).toEqual([
+        INBOUND_DOCUMENT_STATUS.MATCHED,
+        kept.id,
+        null,
+      ]);
     },
   );
 });
