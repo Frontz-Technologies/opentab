@@ -2,7 +2,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { expect, test } from "./fixtures";
 import { insertSale } from "./sale-document-rows";
-import { CARD_NUMBERS } from "./credit-note-cards-rows";
+
+const CARD_NUMBERS = {
+  creditNote: "CN-CARD-1",
+  cancelledRecord: "CANCEL-CARD-1",
+};
 
 // Inbox cards of sale credit notes: the number conflict links to its credit
 // note, and a cancelled record with no target says what happened.

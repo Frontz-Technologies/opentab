@@ -17,7 +17,7 @@ function databaseUrl(): string {
 }
 
 /** One priced line of the document. */
-export type SaleLineRow = {
+type SaleLineRow = {
   description: string;
   quantity: string;
   unitPrice: string;
