@@ -37,6 +37,8 @@ import { prepareLineReplacement } from "@/lib/expenses";
 import {
   confirmNoVat,
   ingestSourceRecord,
+  listExceptions,
+  lockingSource,
   prepareBillOfRow,
   resolveFlag,
   type AfterLink,
@@ -474,5 +476,24 @@ describe("a card on a bill", () => {
     const out = await ingest(org, sync(), { afterLink: fill });
     expect(out.kind).toBe("flagged");
     expect((await billsOf(org))[0].vatTotal).toBe("0.00");
+  });
+});
+
+describe("what the screens ask about a bill", () => {
+  it("names the tax record that locks the total, and no lock for a mailed one", async () => {
+    const { org, bill } = await booked("be-lock");
+    expect(await lockingSource(org, bill.id)).toBeNull();
+    await ingest(org, sync(), { afterLink: fill });
+    expect(await lockingSource(org, bill.id)).toBe("mydata_received");
+  });
+
+  it("gives the document id on a to-do row of a bill", async () => {
+    const { org, bill } = await booked("be-todo");
+    const rows = await listExceptions(org);
+    const category = rows.find((r) => r.kind === "expense_missing_category");
+    expect(category).toMatchObject({
+      expenseId: bill.id,
+      documentId: bill.id,
+    });
   });
 });

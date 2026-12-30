@@ -40,6 +40,12 @@ import {
   type IssueRow,
 } from "./document-issues";
 
+/** Marks the rows of `ids` that came from `document`. */
+const ofDocument = (ids: IssueRow[] | undefined) => {
+  const found = new Set(ids?.map((i) => i.id));
+  return (id: string) => (found.has(id) ? { documentId: id } : {});
+};
+
 /** Merges two lists that are each newest first (then id) into one, as one query would. */
 function mergeNewest<T extends { id: string; date: string | null }>(
   a: T[],
@@ -164,11 +170,13 @@ async function expenseExceptions(
     })),
     fromDocument?.receipt ?? [],
   );
+  const fileOn = ofDocument(fromDocument?.receipt);
   for (const e of receipts) {
     rows.push(
       row(e.received ? "received_missing_pdf" : "expense_missing_receipt", {
         expenseId: e.id,
         date: e.date,
+        ...fileOn(e.id),
       }),
     );
   }
@@ -178,9 +186,14 @@ async function expenseExceptions(
     .from(expenses)
     .where(and(expenseRange(orgId, period), isNull(expenses.categoryId)))
     .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
+  const categoryOn = ofDocument(fromDocument?.category);
   for (const e of mergeNewest(missingCategory, fromDocument?.category ?? [])) {
     rows.push(
-      row("expense_missing_category", { expenseId: e.id, date: e.date }),
+      row("expense_missing_category", {
+        expenseId: e.id,
+        date: e.date,
+        ...categoryOn(e.id),
+      }),
     );
   }
 
@@ -198,8 +211,13 @@ async function missingVatExceptions(
     .from(expenses)
     .where(and(expenseRange(orgId, period), missingVatCondition(orgId)))
     .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
+  const vatOn = ofDocument(fromDocument);
   return mergeNewest(missing, fromDocument).map((c) =>
-    row("expense_missing_vat", { expenseId: c.id, date: c.date }),
+    row("expense_missing_vat", {
+      expenseId: c.id,
+      date: c.date,
+      ...vatOn(c.id),
+    }),
   );
 }
 

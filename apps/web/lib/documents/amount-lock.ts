@@ -40,7 +40,7 @@ export async function isAmountLocked(
     if (!PURCHASE_KINDS.includes(doc.kind as Kind)) {
       return doc.issuer === "external";
     }
-    return hasTaxRecord(orgId, id, reader);
+    return (await lockingSource(orgId, id, reader)) !== null;
   }
   if ("invoiceId" in target) return false;
   const [link] = await reader
@@ -68,14 +68,19 @@ const TAX_RECORD_SOURCES = [
   INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
 ];
 
-/** True when a tax record that is not ignored and not typed by hand is linked to the document. */
-async function hasTaxRecord(
+/**
+ * The tax authority's record that locks a purchase's total: its source, or null.
+ * A record only read from a mail or an upload locks nothing, nor does one typed
+ * by hand or ignored.
+ */
+export async function lockingSource(
   orgId: string,
   documentId: string,
-  reader: Reader,
-): Promise<boolean> {
+  reader: Reader = db,
+): Promise<(typeof TAX_RECORD_SOURCES)[number] | null> {
+  if (!isUuid(documentId)) return null;
   const [link] = await reader
-    .select({ id: inboundDocuments.id })
+    .select({ source: inboundDocuments.source })
     .from(inboundDocuments)
     .where(
       and(
@@ -90,7 +95,7 @@ async function hasTaxRecord(
       ),
     )
     .limit(1);
-  return Boolean(link);
+  return TAX_RECORD_SOURCES.find((s) => s === link?.source) ?? null;
 }
 
 /**

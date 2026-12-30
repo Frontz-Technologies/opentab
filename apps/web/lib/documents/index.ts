@@ -106,6 +106,7 @@ export {
   hasOpenAmountMismatch,
   isAmountEditBlocked,
   isAmountLocked,
+  lockingSource,
 } from "./amount-lock";
 export {
   createExpenseFromSourceRecord,

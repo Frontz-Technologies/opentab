@@ -221,6 +221,11 @@ export type FlagDetail = {
 export type ExceptionRow = {
   kind: ExceptionKind;
   expenseId: string | null;
+  /**
+   * The `document` a fix row is about (the same id as `expenseId`). Absent for a
+   * row of the old expense table, which takes no file or category on a document.
+   */
+  documentId?: string;
   /** `suggested_match` only: the older expense the draft may be. */
   relatedExpenseId: string | null;
   invoiceId: string | null;
