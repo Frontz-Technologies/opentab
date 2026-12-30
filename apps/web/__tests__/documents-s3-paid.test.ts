@@ -100,6 +100,8 @@ const { processSourceRecord } =
   await import("@/lib/jobs/processors/process-source-record");
 const {
   claimUnsettledSources,
+  completeSourceRecord,
+  isLegitimatelyUnmatched,
   describeExceptions,
   listExceptions,
   resolveFlag,
@@ -368,6 +370,42 @@ describe("a mailed file with proof of payment", () => {
       { finalAttempt: false },
     );
     expect(await only()).toMatchObject({ paidTotal: "124.00" });
+  });
+
+  const reasons = async () =>
+    (await describeExceptions(orgId, await listExceptions(orgId))).map(
+      (v) => v.draftBlockedBy,
+    );
+
+  it("B32: a mail bill of a closed period says so on its card", async () => {
+    await closePeriod(db(), orgId, `${year}-03-01`, `${year}-03-31`);
+    await mail();
+    expect(await reasons()).toEqual(["build_period_closed"]);
+  });
+
+  it("an unpaid bill that names nobody says so on its card", async () => {
+    const out = await stageSourceFile(orgId, {
+      buffer: Buffer.from("%PDF-1.7 nameless"),
+      name: "bill.pdf",
+      mimeType: "application/pdf",
+      externalRef: "nameless",
+      mailDate: DAY,
+    });
+    if (out.kind !== "staged") throw new Error("expected staged");
+    await completeSourceRecord(orgId, out.inboundDocumentId, {
+      kind: "invoice",
+      amount: "124.00",
+      currency: "EUR",
+      issueDate: DAY,
+      documentNumber: null,
+      counterpartyName: null,
+      counterpartyTaxId: null,
+    });
+    expect(await billsOf()).toEqual([]);
+    expect(await isLegitimatelyUnmatched(orgId, out.inboundDocumentId)).toBe(
+      true,
+    );
+    expect(await reasons()).toEqual(["supplier_required"]);
   });
 
   it("the same mail twice makes one bill and one payment", async () => {

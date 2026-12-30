@@ -217,12 +217,15 @@ export async function isLegitimatelyUnmatched(
       currency: inboundDocuments.currency,
       issueDate: inboundDocuments.issueDate,
       rawPayloadJson: inboundDocuments.rawPayloadJson,
+      buildFailure: inboundDocuments.buildFailure,
     })
     .from(inboundDocuments)
     .where(
       and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
     );
   if (!row) return true;
+  // Only a person can name who is owed.
+  if (row.buildFailure === "supplier_required") return true;
   // Waits for a person to reopen the month; the sweep takes it up afterwards.
   if (row.issueDate && (await inClosedPeriod(orgId, row.issueDate))) {
     return true;

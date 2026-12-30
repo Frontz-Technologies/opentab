@@ -52,6 +52,7 @@ export const INBOUND_BUILD_FAILURE_CODES = [
   "number_conflict",
   "totals_mismatch",
   "vat_without_rate",
+  "supplier_required",
 ] as const;
 export type InboundBuildFailure = (typeof INBOUND_BUILD_FAILURE_CODES)[number];
 

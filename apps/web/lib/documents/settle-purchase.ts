@@ -409,23 +409,24 @@ async function settleLocked(
 }
 
 /**
- * A bill the books refuse stays in the inbox: one dated in a closed period,
- * which the row then says, or an unpaid one that names nobody to owe.
+ * A bill the books refuse stays in the inbox, and the row says why: dated in a
+ * closed period, or unpaid and naming nobody to owe.
  */
 async function keptInInbox(
   error: unknown,
   row: InboundDocument,
 ): Promise<null> {
-  if (
-    error instanceof InvalidContentError &&
-    error.code === "supplier_required"
-  ) {
-    return null;
-  }
-  if (!(error instanceof PeriodClosedError)) throw error;
+  const buildFailure =
+    error instanceof PeriodClosedError
+      ? "period_closed"
+      : error instanceof InvalidContentError &&
+          error.code === "supplier_required"
+        ? "supplier_required"
+        : null;
+  if (!buildFailure) throw error;
   await db
     .update(inboundDocuments)
-    .set({ buildFailure: "period_closed", updatedAt: new Date() })
+    .set({ buildFailure, updatedAt: new Date() })
     .where(
       and(
         eq(inboundDocuments.id, row.id),
