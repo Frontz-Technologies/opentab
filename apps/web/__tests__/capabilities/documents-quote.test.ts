@@ -48,7 +48,13 @@ vi.mock("@/lib/fx", () => ({
 
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { and, eq, inArray } from "drizzle-orm";
-import { activities, contacts, documents } from "@opentab/db/schema";
+import {
+  activities,
+  contacts,
+  documents,
+  jobOutbox,
+  organisations,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { KINDS, applyTransition } from "@/lib/books";
 import { inOrg } from "@/lib/tenancy";
@@ -71,9 +77,12 @@ const execute = createExecutor(
   defineRegistry(documentArea.entities, caps as never),
 );
 
+const OTHER = "33333333-3333-4333-8333-333333333333";
+
 let db: Db;
 let teardown: () => Promise<void>;
 let contact: string;
+let otherContact: string;
 
 beforeAll(async () => {
   ({ db, teardown } = await setupDb());
@@ -85,20 +94,38 @@ beforeAll(async () => {
       .values({ orgId: ORG, displayName: "Client A" })
       .returning()
   ).map((r) => r.id);
+  await db.insert(organisations).values({
+    id: OTHER,
+    name: "Other",
+    slug: "other-quote",
+    defaultCurrency: "EUR",
+  });
+  [otherContact] = (
+    await db
+      .insert(contacts)
+      .values({ orgId: OTHER, displayName: "Foreign client" })
+      .returning()
+  ).map((r) => r.id);
 });
 afterAll(() => teardown());
 beforeEach(() => asRole(db as unknown as TestDatabase, "opentab_app"));
 afterEach(() => resetRole(db as unknown as TestDatabase));
 
-const run = (name: string, input: unknown) => execute(name, input, ctxFor(db));
+const run = (name: string, input: unknown, org = ORG) => {
+  const base = ctxFor(db);
+  return execute(name, input, {
+    ...base,
+    principal: { ...base.principal, orgId: org },
+  });
+};
 type Out = Record<string, any>;
-async function ok(name: string, input: unknown): Promise<Out> {
-  const r = await run(name, input);
+async function ok(name: string, input: unknown, org = ORG): Promise<Out> {
+  const r = await run(name, input, org);
   expect(r.ok, JSON.stringify(r)).toBe(true);
   return (r as { data: Out }).data;
 }
-async function refusal(name: string, input: unknown) {
-  const r = await run(name, input);
+async function refusal(name: string, input: unknown, org = ORG) {
+  const r = await run(name, input, org);
   expect(r.ok, name).toBe(false);
   return (
     r as {
@@ -207,5 +234,153 @@ describe("convert_quote", () => {
     expect(err.message).toContain("draft");
     expect(await invoiceCount()).toBe(invoices);
     expect(await rows(q.id)).toHaveLength(before.length);
+  });
+});
+
+const why = (e: Awaited<ReturnType<typeof refusal>>) =>
+  e.issues?.find((i) => i.path === "reason")?.message;
+const quoteRows = () =>
+  asOwner(
+    async () =>
+      (
+        await db
+          .select({ id: documents.id })
+          .from(documents)
+          .where(and(eq(documents.orgId, ORG), eq(documents.kind, "quote")))
+      ).length,
+  );
+const outboxRows = () =>
+  asOwner(
+    async () =>
+      (
+        await db
+          .select({ id: jobOutbox.id })
+          .from(jobOutbox)
+          .where(eq(jobOutbox.orgId, ORG))
+      ).length,
+  );
+const bigLine = (quantity: string, unitPrice: string) => ({
+  name: "Work",
+  quantity,
+  unitPrice,
+  taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+});
+
+describe("send_quote", () => {
+  it("marks the quote sent and queues no delivery", async () => {
+    const q = await quote();
+    const sent = await ok("send_quote", { id: q.id });
+    expect(sent.status).toBe("sent");
+    expect(await outboxRows()).toBe(0);
+  });
+
+  it("accept on a draft, a second send and reject on an accepted quote are refused with no change", async () => {
+    const q = await quote();
+    const first = await refusal("accept_quote", { id: q.id });
+    expect(first.code).toBe("invalid_state");
+    expect((await ok("get_quote", { id: q.id })).status).toBe("draft");
+    await ok("send_quote", { id: q.id });
+    const second = await refusal("send_quote", { id: q.id });
+    expect(second.code).toBe("invalid_state");
+    expect((await ok("get_quote", { id: q.id })).status).toBe("sent");
+    await ok("accept_quote", { id: q.id });
+    const third = await refusal("reject_quote", { id: q.id });
+    expect(third.code).toBe("invalid_state");
+    expect((await ok("get_quote", { id: q.id })).status).toBe("accepted");
+  });
+
+  it("send with a version then accept with the old one is changed_elsewhere; read again it works", async () => {
+    const q = await quote();
+    const read = await ok("get_quote", { id: q.id });
+    await ok("send_quote", { id: q.id, version: read.version });
+    const stale = await refusal("accept_quote", {
+      id: q.id,
+      version: read.version,
+    });
+    expect(stale.code).toBe("conflict");
+    expect(why(stale)).toBe("changed_elsewhere");
+    const fresh = await ok("get_quote", { id: q.id });
+    const done = await ok("accept_quote", {
+      id: q.id,
+      version: fresh.version,
+    });
+    expect(done.status).toBe("accepted");
+  });
+});
+
+describe("create_quote inputs and isolation", () => {
+  it("an attempt used twice gives one document, one number and the replay", async () => {
+    const input = {
+      issueDate: "2026-03-10",
+      validUntil: "2026-04-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      attemptId: "6d0f3a52-6f2b-4b43-9c3e-1d2f4a6b8c41",
+      lines: [bigLine("1", "100")],
+    };
+    const before = await quoteRows();
+    const one = await ok("create_quote", input);
+    const two = await ok("create_quote", input);
+    expect(await quoteRows()).toBe(before + 1);
+    expect([one.replayed, two.replayed]).toEqual([false, true]);
+    expect(two.id).toBe(one.id);
+    expect(two.number).toBe(one.number);
+  });
+
+  it("a line whose net does not fit is refused with invalid_value and stores nothing", async () => {
+    const before = await quoteRows();
+    const err = await refusal("create_quote", {
+      issueDate: "2026-03-10",
+      validUntil: "2026-04-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      lines: [bigLine("99999999.9999", "9999999999.99")],
+    });
+    expect(err.code).toBe("invalid_input");
+    expect(why(err)).toBe("invalid_value");
+    expect(await quoteRows()).toBe(before);
+  });
+
+  it("99999999.9999 at 1.00 with 24% is stored as 100000000.00, 24000000.00, 124000000.00", async () => {
+    const made = await quote({ lines: [bigLine("99999999.9999", "1.00")] });
+    expect(made.totals).toMatchObject({
+      lineNetTotal: "100000000.00",
+      vatTotal: "24000000.00",
+      payableTotal: "124000000.00",
+    });
+  });
+
+  it("another organisation finds no trace of the quote and has its own QTE-0001", async () => {
+    const q = await quote();
+    for (const name of ["get_quote", "send_quote", "convert_quote"]) {
+      const err = await refusal(name, { id: q.id }, OTHER);
+      expect(err.code, name).toBe("not_found");
+    }
+    const theirs = await ok(
+      "create_quote",
+      {
+        issueDate: "2026-03-10",
+        validUntil: "2026-04-10",
+        currencyCode: "EUR",
+        contactId: otherContact,
+        lines: [bigLine("1", "100")],
+      },
+      OTHER,
+    );
+    expect(theirs.number).toBe("QTE-0001");
+  });
+
+  it("validUntil before issueDate is refused with valid_until_before_issue", async () => {
+    const before = await quoteRows();
+    const err = await refusal("create_quote", {
+      issueDate: "2026-03-10",
+      validUntil: "2026-03-09",
+      currencyCode: "EUR",
+      contactId: contact,
+      lines: [bigLine("1", "100")],
+    });
+    expect(err.code).toBe("invalid_input");
+    expect(why(err)).toBe("valid_until_before_issue");
+    expect(await quoteRows()).toBe(before);
   });
 });
