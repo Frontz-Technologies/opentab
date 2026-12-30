@@ -18,6 +18,8 @@ export function saleButtons(sale: SaleDetail, canWrite: boolean) {
   const allowed = new Set(sale.allowedActions);
   const can = (action: string) => canWrite && allowed.has(action);
   const own = canWrite && sale.issuer !== "external";
+  const voidable =
+    canWrite && (sale.issuer !== "external" || sale.origin === "import");
   const issued = sale.status === "issued";
   const paid = sale.payments.some((p) => !p.voidedAt);
   return {
@@ -25,8 +27,8 @@ export function saleButtons(sale: SaleDetail, canWrite: boolean) {
     delete: can("delete"),
     send: own && can("send") && issued && sendable(sale),
     pay: can("record_payment"),
-    cancel: own && can("void"),
-    cancelPaymentFirst: own && issued && paid && !allowed.has("void"),
+    cancel: voidable && can("void"),
+    cancelPaymentFirst: voidable && issued && paid && !allowed.has("void"),
     credit:
       own && issued && Number(sale.credited) < Number(sale.totals.payableTotal),
   };
