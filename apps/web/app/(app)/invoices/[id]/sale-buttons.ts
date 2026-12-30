@@ -28,12 +28,7 @@ export function saleButtons(sale: SaleDetail, canWrite: boolean) {
     cancel: own && can("void"),
     cancelPaymentFirst: own && issued && paid && !allowed.has("void"),
     cancelCreditFirst:
-      own &&
-      sale.kind === "invoice" &&
-      issued &&
-      !paid &&
-      Number(sale.credited) > 0 &&
-      !allowed.has("void"),
+      own && sale.kind === "invoice" && issued && !paid && !allowed.has("void"),
     credit:
       own && issued && Number(sale.credited) < Number(sale.totals.payableTotal),
   };

@@ -25,6 +25,16 @@ export function creditedSql(alias = "document"): SQL {
         where cr.org_id = cl.org_id and cr.id = cl.from_document_id) in (${recordStatuses})), 0)`;
 }
 
+/** SQL: a counted credit is linked to the document `alias`, with or without an amount. */
+export function hasCreditSql(alias = "document"): SQL<boolean> {
+  if (!ALIAS.test(alias)) throw new Error("Invalid alias");
+  const a = sql.raw(alias);
+  return sql<boolean>`exists (select 1 from document_link cl
+    where cl.org_id = ${a}.org_id and cl.to_document_id = ${a}.id and cl.type = 'credits'
+      and (select cr.status from document cr
+        where cr.org_id = cl.org_id and cr.id = cl.from_document_id) in (${recordStatuses}))`;
+}
+
 /** Reports treat a document as settled by credits that reach its payable total less this amount (rounding in the source). */
 const FULL_CREDIT_TOLERANCE = "0.05";
 

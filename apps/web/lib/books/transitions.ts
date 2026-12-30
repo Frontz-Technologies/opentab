@@ -6,7 +6,8 @@ export type DocState = {
   status: string;
   issuer: "opentab" | "external";
   paidTotal: string;
-  credited: string;
+  /** An issued credit note is linked to it. */
+  credited: boolean;
   openBalance: string;
   deletedAt: Date | null;
 };
@@ -31,7 +32,7 @@ export const KIND_STATUSES: Record<Kind, readonly string[]> = {
 
 const noPayments = (d: DocState): boolean => new Money(d.paidTotal).isZero();
 const noPaymentsOrCredits = (d: DocState): boolean =>
-  noPayments(d) && (d.issuer === "external" || new Money(d.credited).isZero());
+  noPayments(d) && (d.issuer === "external" || !d.credited);
 const hasOpenBalance = (d: DocState): boolean => new Money(d.openBalance).gt(0);
 const voidBlockedHint = (d: DocState): string =>
   noPayments(d) ? "void_credit_note" : "void_payment";

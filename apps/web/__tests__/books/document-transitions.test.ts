@@ -14,7 +14,7 @@ function doc(over: Partial<DocState>): DocState {
     status: "draft",
     issuer: "opentab",
     paidTotal: "0.00",
-    credited: "0.00",
+    credited: false,
     openBalance: "0.00",
     deletedAt: null,
     ...over,
@@ -159,7 +159,7 @@ describe("allowedActions", () => {
     const d = doc({
       status: "issued",
       openBalance: "62.00",
-      credited: "62.00",
+      credited: true,
     });
     expect(resolveAction(d, "void")).toEqual({
       ok: false,
@@ -168,7 +168,7 @@ describe("allowedActions", () => {
   });
 
   it("invoice issued fully credited -> void names void_credit_note", () => {
-    const d = doc({ status: "issued", credited: "248.00" });
+    const d = doc({ status: "issued", credited: true });
     expect(resolveAction(d, "void")).toEqual({
       ok: false,
       allowed: ["send", "void_credit_note"],
@@ -179,7 +179,7 @@ describe("allowedActions", () => {
     const d = doc({
       status: "issued",
       paidTotal: "100.00",
-      credited: "62.00",
+      credited: true,
       openBalance: "86.00",
     });
     expect(resolveAction(d, "void")).toEqual({
@@ -194,7 +194,7 @@ describe("allowedActions", () => {
         doc({
           status: "issued",
           issuer: "external",
-          credited: "62.00",
+          credited: true,
           openBalance: "186.00",
         }),
       ),
@@ -206,7 +206,7 @@ describe("allowedActions", () => {
       kind: "debit_note",
       status: "issued",
       openBalance: "62.00",
-      credited: "62.00",
+      credited: true,
     });
     expect(resolveAction(d, "void")).toEqual({
       ok: false,
