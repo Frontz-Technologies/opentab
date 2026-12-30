@@ -58,7 +58,6 @@
   "lib/country/providers/gr/integrations/mydata/inbound/repair.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/status.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/sync-state.ts",
-  "lib/country/providers/gr/integrations/mydata/index.ts",
   "lib/document-fetch/coverage.ts",
   "lib/document-fetch/fetch-document.ts",
   "lib/document-fetch/states.ts",

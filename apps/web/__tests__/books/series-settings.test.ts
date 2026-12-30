@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentSeries } from "@opentab/db/schema";
-import { applyTransition } from "@/lib/books";
+import { applyTransition, type SeriesFormat } from "@/lib/books";
 import { nextNumber } from "@/lib/books/numbering";
 import { readSeries, saveSeries } from "@/lib/books/series-settings";
 import { addLine, asApp, createDocument, createOrg } from "./writer-fixtures";
@@ -70,6 +70,30 @@ describe("saveSeries and readSeries", () => {
     expect(credit).toMatchObject({ prefix: "CN-", nextNumber: 2 });
   });
 
+  it("an issued invoice and an issued credit note use the saved number pattern", async () => {
+    const org = await createOrg(db);
+    await save(org, "invoice", {
+      prefix: "A-",
+      pattern: "{prefix}{year}/{month}-{counter:5}",
+    });
+    await save(org, "credit_note", {
+      prefix: "C-",
+      pattern: "{year}.{prefix}{counter:3}",
+    });
+    expect((await issue(org, await draftInvoice(org))).number).toBe(
+      "A-2026/02-00001",
+    );
+    expect((await issue(org, await draftInvoice(org))).number).toBe(
+      "A-2026/02-00002",
+    );
+    const creditId = await createDocument(db, org, "credit_note", {
+      status: "draft",
+      number: null,
+    });
+    await addLine(db, org, creditId);
+    expect((await issue(org, creditId)).number).toBe("2026.C-001");
+  });
+
   it("sends only what is given: the rest keeps its stored value", async () => {
     const org = await createOrg(db);
     await save(org, "invoice", { prefix: "X-" });
@@ -127,8 +151,8 @@ const imported = (org: string, numbers: string[], over = {}) =>
   );
 
 describe("nextNumber", () => {
-  const peek = (orgId: string, date?: string) =>
-    asApp(db, orgId, (tx) => nextNumber(tx, orgId, "invoice", date));
+  const peek = (orgId: string, date?: string, format?: SeriesFormat) =>
+    asApp(db, orgId, (tx) => nextNumber(tx, orgId, "invoice", date, format));
 
   it("is 1 when nothing is issued", async () => {
     const org = await createOrg(db);
@@ -171,5 +195,73 @@ describe("nextNumber", () => {
     const shown = await peek(org, "2026-02-10");
     const got = await issue(org, await draftInvoice(org));
     expect(got.number).toBe(`INV-${String(shown).padStart(4, "0")}`);
+  });
+});
+
+/** 57 numbers imported, INV-0001 to INV-0057, the series counter still 1. */
+const INV57 = Array.from(
+  { length: 57 },
+  (_, i) => `INV-${String(i + 1).padStart(4, "0")}`,
+);
+
+describe("nextNumber for a typed format", () => {
+  const peek = (orgId: string, format: SeriesFormat) =>
+    asApp(db, orgId, (tx) =>
+      nextNumber(tx, orgId, "invoice", undefined, format),
+    );
+  const trailing = (number: string) => Number(/(\d+)$/.exec(number)?.[1]);
+
+  it("counts the imported numbers under a typed prefix, as the next issue does", async () => {
+    const cases: { numbers: string[]; format: SeriesFormat }[] = [
+      {
+        numbers: INV57,
+        format: {
+          prefix: "INV",
+          digitCount: 4,
+          includeYear: false,
+          pattern: null,
+        },
+      },
+      {
+        numbers: INV57,
+        format: {
+          prefix: "A-",
+          digitCount: 4,
+          includeYear: false,
+          pattern: null,
+        },
+      },
+      {
+        numbers: Array.from({ length: 57 }, (_, i) => String(i + 1)),
+        format: {
+          prefix: "A-",
+          digitCount: 4,
+          includeYear: false,
+          pattern: null,
+        },
+      },
+    ];
+    for (const { numbers, format } of cases) {
+      const org = await createOrg(db);
+      await imported(org, numbers);
+      const shown = await peek(org, format);
+      await save(org, "invoice", format);
+      const got = await issue(org, await draftInvoice(org));
+      expect(trailing(got.number ?? "")).toBe(shown);
+    }
+  });
+
+  it("does not count another organisation's numbers under a typed prefix", async () => {
+    const mine = await createOrg(db);
+    const other = await createOrg(db);
+    await imported(other, INV57);
+    expect(
+      await peek(mine, {
+        prefix: "INV",
+        digitCount: 4,
+        includeYear: false,
+        pattern: null,
+      }),
+    ).toBe(1);
   });
 });

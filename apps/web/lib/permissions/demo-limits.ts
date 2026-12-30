@@ -92,6 +92,7 @@ export const DEMO_LIMITS = {
       "set_expense_category_active",
       "delete_expense_category",
       "update_invoice_numbering",
+      "preview_invoice_numbering",
       "get_user_preferences",
       "update_user_preferences",
       "reset_demo_organisation",

@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
@@ -31,8 +37,10 @@ vi.mock("@/components/ui/select", () => ({
   ),
 }));
 
+const previewInvoiceNumbering = vi.hoisted(() => vi.fn());
 vi.mock("../app/(app)/settings/numbering/actions", () => ({
   updateInvoiceNumbering: vi.fn(),
+  previewInvoiceNumbering,
 }));
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -40,20 +48,23 @@ vi.mock("sonner", () => ({
 
 import { NumberingForm } from "../app/(app)/settings/numbering/numbering-form";
 
-// Stored INV-, the next issue would get 58, the series counter is 1.
+// The stored format, and the first answer the page got for it.
 const initial = {
   prefix: "INV-",
   digitCount: 4,
   includeYear: false,
   pattern: null,
-  nextNumber: 58,
-  storedCounter: 1,
-  year: 2026,
+  number: "INV-0058",
+  counter: 58,
 };
+
+const answer = (number: string, counter: number) => ({
+  ok: true as const,
+  data: { number, counter },
+});
 
 const preview = () => screen.getByTestId("numbering-preview").textContent;
 const prefixInput = () => screen.getByDisplayValue("INV-");
-const yearBox = () => screen.getByRole("checkbox");
 
 function form() {
   render(
@@ -63,34 +74,88 @@ function form() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  previewInvoiceNumbering.mockReset();
+});
 
 describe("the numbering form preview", () => {
-  it("shows the stored-format counter while the format is unchanged", () => {
+  it("shows the first answer the page passed, and asks nothing on its own", async () => {
+    vi.useFakeTimers();
     form();
     expect(preview()).toBe("INV-0058");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(previewInvoiceNumbering).not.toHaveBeenCalled();
   });
 
-  it("shows the series counter while a different prefix is typed, and back", () => {
+  it("asks 300 ms after the last change, keeps the last answer while waiting, then shows the answer", async () => {
+    vi.useFakeTimers();
+    previewInvoiceNumbering.mockResolvedValue(answer("A-0001", 1));
+    form();
+    const input = prefixInput();
+    fireEvent.change(input, { target: { value: "A" } });
+    fireEvent.change(input, { target: { value: "A-" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(299);
+    });
+    expect(previewInvoiceNumbering).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(previewInvoiceNumbering).toHaveBeenCalledTimes(1);
+    expect(preview()).toBe("A-0001");
+  });
+
+  it("ignores an answer that arrives out of order", async () => {
+    vi.useFakeTimers();
+    let resolveFirst: (v: unknown) => void = () => {};
+    let resolveSecond: (v: unknown) => void = () => {};
+    previewInvoiceNumbering
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            resolveFirst = r;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            resolveSecond = r;
+          }),
+      );
     form();
     const input = prefixInput();
     fireEvent.change(input, { target: { value: "A-" } });
-    expect(preview()).toBe("A-0001");
-    fireEvent.change(input, { target: { value: "INV-" } });
-    expect(preview()).toBe("INV-0058");
-  });
-
-  it("keeps the stored-format counter when only the digit count changes", () => {
-    form();
-    fireEvent.change(screen.getByLabelText("digitCount"), {
-      target: { value: "5" },
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
     });
-    expect(preview()).toBe("INV-00058");
+    fireEvent.change(input, { target: { value: "B-" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(previewInvoiceNumbering).toHaveBeenCalledTimes(2);
+    // The second answer lands first, then the stale first one.
+    await act(async () => {
+      resolveSecond(answer("B-0001", 1));
+    });
+    await act(async () => {
+      resolveFirst(answer("A-0001", 1));
+    });
+    expect(preview()).toBe("B-0001");
   });
 
-  it("shows the series counter when the year switch leaves the stored format", () => {
+  it("shows no number for a format the schema refuses", async () => {
+    vi.useFakeTimers();
+    previewInvoiceNumbering.mockResolvedValue(answer("A-0001", 1));
     form();
-    fireEvent.click(yearBox());
-    expect(preview()).toBe("INV-2026-0001");
+    fireEvent.change(prefixInput(), { target: { value: "" } });
+    expect(preview()).toBe("");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(previewInvoiceNumbering).not.toHaveBeenCalled();
   });
 });

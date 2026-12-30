@@ -10,9 +10,6 @@ import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
-/** Days from the issue date to the due date: AADE has none. */
-const DUE_DAYS = 30;
-
 /** One key per organisation, source and MARK. */
 export function invoiceIdempotencyKey(
   orgId: string,

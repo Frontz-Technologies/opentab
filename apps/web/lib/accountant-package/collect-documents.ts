@@ -9,7 +9,12 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { PURCHASE_KINDS, searchDocuments, type Kind } from "@/lib/books";
+import {
+  BOOKED_KINDS,
+  PURCHASE_KINDS,
+  searchDocuments,
+  type Kind,
+} from "@/lib/books";
 import { db as sharedDb } from "@/lib/db";
 import { sourceDateSql } from "@/lib/documents";
 import { monthRange } from "./period";
@@ -72,8 +77,6 @@ const PACKAGE_TYPE: Partial<Record<Kind, DocumentType>> = {
   supplier_credit: "expense",
 };
 
-export const PACKAGE_KINDS = Object.keys(PACKAGE_TYPE) as Kind[];
-
 /** Pages of the books' search until none follows. */
 async function issuedDocuments(
   db: Db,
@@ -82,7 +85,7 @@ async function issuedDocuments(
 ): Promise<Document[]> {
   const { from, to } = monthRange(period);
   const found: Document[] = [];
-  for (const kind of PACKAGE_KINDS) {
+  for (const kind of BOOKED_KINDS) {
     const status = PURCHASE_KINDS.includes(kind) ? "booked" : "issued";
     let cursor: string | undefined;
     do {

@@ -1,6 +1,6 @@
 import type { SaleRow, SaleState } from "@/lib/invoicing";
 
-/** Same chips and tokens as the old list. A plain file: the list (client) and the page (server) both read it. */
+/** The colour of each state chip. A plain file: the list (client) and the page (server) both read it. */
 export const SALE_COLORS: Record<SaleState | "overdue", string> = {
   draft: "bg-surface-container-highest text-on-surface-variant",
   published: "bg-secondary-container text-on-secondary-container",

@@ -22,7 +22,7 @@ interface TakenNumber {
   issuer: string;
 }
 
-type SeriesFormat = Pick<
+export type SeriesFormat = Pick<
   typeof documentSeries.$inferSelect,
   "prefix" | "digitCount" | "includeYear" | "pattern"
 >;
@@ -188,13 +188,15 @@ async function pickSeries(
  * allocateNumber does, over the numbers already stored, without locking or
  * moving the series counter. The issue would format it with the series' format
  * and the issue date's year and month. With no series yet, the counter starts
- * at 1.
+ * at 1. `format` previews a format that is not stored yet, in place of the
+ * series' own; the counter still starts where the series stands.
  */
 export async function nextNumber(
   db: Db,
   orgId: string,
   kind: Kind,
   issueDate?: string,
+  format?: SeriesFormat,
 ): Promise<number> {
   const all = await db
     .select({
@@ -214,13 +216,14 @@ export async function nextNumber(
   const [year, month] = issueDate ? issueDate.split("-").map(Number) : [];
   // Loaded here: documents imports books, so a top-level import is a cycle.
   const { normalizeDocumentNumber } = await import("@/lib/documents");
-  const format = row ?? {
-    prefix: DEFAULT_PREFIX[kind] ?? "",
-    digitCount: 4,
-    includeYear: false,
-    pattern: null,
-  };
-  const read = counterReader(normalizeDocumentNumber, format, year, month);
+  const base = format ??
+    row ?? {
+      prefix: DEFAULT_PREFIX[kind] ?? "",
+      digitCount: 4,
+      includeYear: false,
+      pattern: null,
+    };
+  const read = counterReader(normalizeDocumentNumber, base, year, month);
   return firstFreeCounter(db, orgId, kind, read, row?.nextNumber ?? 1);
 }
 
