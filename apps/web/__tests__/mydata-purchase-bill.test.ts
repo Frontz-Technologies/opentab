@@ -251,18 +251,25 @@ describe("a received record becomes a bill", () => {
     });
   });
 
-  it("B19: the same records again make nothing new", async () => {
-    received(bought(1));
-    await sync();
-    const first = await only();
-    received(bought(1));
-    await sync();
-    expect((await only()).id).toBe(first.id);
-    expect((await only()).updatedAt).toEqual(first.updatedAt);
-    expect(
-      await db().select().from(payments).where(eq(payments.orgId, orgId)),
-    ).toHaveLength(Number(first.paidTotal) > 0 ? 1 : 0);
-  });
+  it.each([
+    ["on credit", ["5"], "0.00", 0],
+    ["by card", ["7"], "124.00", 1],
+  ])(
+    "B19: the same record %s again makes nothing new",
+    async (_, paymentTypes, paid, count) => {
+      received(bought(1, { paymentTypes }));
+      await sync();
+      const first = await only();
+      expect(first).toMatchObject({ paidTotal: paid });
+      received(bought(1, { paymentTypes }));
+      await sync();
+      expect((await only()).id).toBe(first.id);
+      expect((await only()).updatedAt).toEqual(first.updatedAt);
+      expect(
+        await db().select().from(payments).where(eq(payments.orgId, orgId)),
+      ).toHaveLength(count);
+    },
+  );
 
   it("B32: a record of a closed period stays in the inbox and says so", async () => {
     await closePeriod(db(), orgId, `${year}-03-01`, `${year}-03-31`);
