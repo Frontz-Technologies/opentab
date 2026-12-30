@@ -141,6 +141,51 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
       where cn.org_id = ${orgId} and cn.kind = 'credit_note'
     `);
 
+    // TEMPORARY diagnostics, removed before review.
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const dialect = new PgDialect();
+    for (const analyzed of [false, true]) {
+      if (analyzed)
+        await db.execute(
+          sql`analyze document, document_link, document_line, document_line_tax, contact`,
+        );
+      for (const jit of ["on", "off"]) {
+        const explain = {
+          execute: (q: Parameters<typeof db.execute>[0]) =>
+            db.transaction(async (tx) => {
+              await tx.execute(sql.raw(`set local jit = ${jit}`));
+              const s = dialect.sqlToQuery(q as never);
+              const rows = (await db.$client.begin(async (c) => {
+                await c.unsafe(`set local jit = ${jit}`);
+                return c.unsafe(
+                  "explain (analyze) " + s.sql,
+                  s.params as never[],
+                );
+              })) as unknown as Record<string, string>[];
+              const plan = rows.map((r) => r["QUERY PLAN"]);
+              const jitAt = plan.findIndex((l) => l.startsWith("JIT:"));
+              console.log(
+                [`DIAG analyzed=${analyzed} jit=${jit}`, plan[0]]
+                  .concat(plan.slice(jitAt < 0 ? -2 : jitAt))
+                  .join("\nDIAG "),
+              );
+              return tx.execute(q);
+            }),
+        };
+        for (const read of [
+          () =>
+            getRevenue(
+              orgId,
+              new Date("2026-01-01"),
+              new Date("2026-12-31"),
+              explain as never,
+            ),
+          () => getOutstanding(orgId, explain as never),
+        ])
+          await read();
+      }
+    }
+
     const today = "2026-12-30";
     const ctx = buildContext({
       principal: { orgId, userId: randomUUID(), role: "owner", demo: false },
