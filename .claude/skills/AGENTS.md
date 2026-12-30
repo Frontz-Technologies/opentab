@@ -44,10 +44,10 @@ For full guidance on writing effective skills, see the official [Agent Skills be
 
 ## Keeping skills correct
 
-`apps/web/__tests__/docs-references.test.ts` fails if a skill names a path, `@/` import or `pnpm` script that doesn't exist. Run it after editing:
+`apps/web/__tests__/docs-references.repo.test.ts` fails if a skill names a path, `@/` import or `pnpm` script that doesn't exist. Run it after editing:
 
 ```
-cd apps/web && npx vitest run __tests__/docs-references.test.ts
+cd apps/web && npx vitest run __tests__/docs-references.repo.test.ts
 ```
 
 Update a skill in the same PR as the code change that makes it wrong.

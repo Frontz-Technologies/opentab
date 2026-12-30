@@ -1,9 +1,20 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     globals: true,
     environment: "node",
+    // Inputs that no import shows: a change here runs every test with --changed.
+    forceRerunTriggers: [
+      ...configDefaults.forceRerunTriggers,
+      "**/pnpm-lock.yaml",
+      "**/pnpm-workspace.yaml",
+      "**/tsconfig*.json",
+      "**/patches/**",
+      "**/packages/db/migrations/**",
+      "**/packages/db/src/test-utils.ts",
+      "**/packages/db/drizzle.config.ts",
+    ],
     include: ["src/**/*.test.ts"],
     // Off by default; CI runs `pnpm test -- --coverage`. Functions stay low
     // because Drizzle `relations()` callbacks only run when queried.

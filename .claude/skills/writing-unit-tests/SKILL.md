@@ -27,9 +27,9 @@ When code reads a value from outside (a Zod input schema, an API or a model answ
 - Db package tests go in `packages/db/src/__tests__/`, one file per entity (`products.test.ts`), plus `schema.test.ts` for structural checks.
 - Import app code with the `@/` alias. Import db helpers from `@opentab/db/test-utils` and `@opentab/db/schema`. Vitest globals are on, but existing tests import `describe`, `it`, `expect` and `vi` from `"vitest"`. Do the same.
 - Repo-guard tests check docs, config and code against the repo. Read the one that fails before you edit it, and never loosen it to get green. Read them before adding a new guard.
-  - `docs-references.test.ts`: files and pnpm scripts named in the docs and skills exist.
-  - `env-samples.test.ts`: every env var allow-listed in `turbo.json` is in a sample env file.
-  - `route-literals-exist.test.ts`: every literal path in `revalidatePath` or `redirect` has a page.
+  - `docs-references.repo.test.ts`: files and pnpm scripts named in the docs and skills exist.
+  - `env-samples.repo.test.ts`: every env var allow-listed in `turbo.json` is in a sample env file.
+  - `route-literals-exist.repo.test.ts`: every literal path in `revalidatePath` or `redirect` has a page.
   - `turbo-env`, `compose-env`, `e2e-port`, `workflows-concurrency`, `workflows-merge-group`: env, compose, port and workflow files agree with each other.
   - `e2e-controls-hydrated.test.tsx` and `pr-evidence.test.ts` are unit tests of `e2e/hydration.ts` and `scripts/pr-evidence-lib.mjs`, not repo scans.
 

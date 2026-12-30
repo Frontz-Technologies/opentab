@@ -5,7 +5,7 @@ import { PURCHASE_KINDS, type Kind } from "@/lib/books";
  * A kind is added only once the screens that act on its rows exist; empty
  * means the readers read only the old tables.
  *
- * `documents-read-gate-guard.test.ts` reads this constant: for each kind in it,
+ * `documents-read-gate-guard.repo.test.ts` reads this constant: for each kind in it,
  * no file may read the kind's old `matched_*_id` column without `document_id`,
  * and its list of duties (readers the scan cannot see) must be empty.
  *
