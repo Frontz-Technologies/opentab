@@ -7,8 +7,13 @@ import {
   execute,
   type ExecutionContext,
 } from "@/lib/capabilities";
-import { saleFormSchema } from "@/lib/entities";
-import { saleErrorKey, saleFormRefusal, toSaleInput } from "@/lib/invoicing";
+import { creditFormSchema, saleFormSchema } from "@/lib/entities";
+import {
+  saleErrorKey,
+  saleFormRefusal,
+  toCreditInput,
+  toSaleInput,
+} from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
 import { inOrg } from "@/lib/tenancy";
 import { SALE_SCREENS, type SaleKind } from "./sale-screen";
@@ -135,4 +140,44 @@ export async function createSaleDraft(raw: unknown) {
 
 export async function createAndPublishSale(raw: unknown) {
   return save(raw, true);
+}
+
+/** A new credit note: read the invoice it copies, then save through the same path as a sale. The cap and the status of the invoice are left to lib/books. */
+async function saveCredit(
+  raw: unknown,
+  publish: boolean,
+): Promise<SaleFormResult> {
+  const session = await authorizeSession("books.write");
+  if (!session) return refused("noPermission");
+  const parsed = creditFormSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, ...saleFormRefusal(parsed.error.issues) };
+  }
+
+  const ctx = await contextForWeb();
+  const read = await execute("get_invoice", { id: parsed.data.invoiceId }, ctx);
+  if (!read.ok) return { ok: false, ...saleErrorKey(read.error) };
+  if (read.data.deletedAt) return { ok: false, key: "notFound" };
+  if (!read.data.contactId) return { ok: false, key: "referenceGone" };
+
+  const input = toCreditInput(
+    parsed.data,
+    {
+      invoiceId: read.data.id,
+      contactId: read.data.contactId,
+      currencyCode: read.data.currencyCode,
+      exchangeRate: read.data.exchangeRate,
+      pricesIncludeTax: read.data.pricesIncludeTax,
+    },
+    session.org.defaultCurrency,
+  );
+  return saveSale("credit_note", input, publish, ctx);
+}
+
+export async function createCreditDraft(raw: unknown) {
+  return saveCredit(raw, false);
+}
+
+export async function createAndPublishCredit(raw: unknown) {
+  return saveCredit(raw, true);
 }
