@@ -13,9 +13,9 @@ export type SaleInput = {
 /** Waits for the saved document the app opens after a save and returns its id. */
 export async function savedSale(
   page: Page,
-  kind: "invoices" | "credit-notes" = "invoices",
+  kind: "invoices" | "credit-notes" | "quotes" = "invoices",
 ): Promise<string> {
-  // After a save the app opens /invoices/<uuid> (or /credit-notes/<uuid>), not the list.
+  // After a save the app opens the document (/invoices/<uuid> and so on), not the list.
   await page.waitForURL(new RegExp(`/${kind}/[0-9a-f-]{36}`), {
     timeout: 15000,
   });

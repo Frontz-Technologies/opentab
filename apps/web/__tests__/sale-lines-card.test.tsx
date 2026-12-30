@@ -31,7 +31,6 @@ function renderCard(props: {
         attempted={false}
         exemptions={{}}
         onExemption={vi.fn()}
-        publishAttempted={false}
       />
     </NextIntlClientProvider>,
   );

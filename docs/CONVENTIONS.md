@@ -83,8 +83,7 @@ their WHERE clause by `orgId` even when a preceding SELECT was scoped
 (defence-in-depth — closes the TOCTOU window).
 
 **Org-owned tables** (non-exhaustive): `expenses`, `expense_attachment`,
-`expense_category`, `documents`, `document_line`, `quotes`, `quote_item`,
-`contacts`, `products`,
+`expense_category`, `documents`, `document_line`, `contacts`, `products`,
 `country_integration_credential`,
 `country_integration_submission`, `ai_settings`. Per-user tables like
 `user_preferences` filter by `userId`; the user belonging to the right

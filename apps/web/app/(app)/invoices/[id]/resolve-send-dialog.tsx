@@ -41,7 +41,14 @@ export function ResolveSendDialog(p: {
         ...(!absent && { externalId: mark }),
       });
       if (r.ok) p.onClose();
-      else setProblem(te(r.key, { amount: r.amount ?? "" }));
+      else
+        setProblem(
+          te(r.key, {
+            amount: r.amount ?? "",
+            start: r.start ?? "",
+            end: r.end ?? "",
+          }),
+        );
     } catch {
       setProblem(te("generic"));
       router.refresh();

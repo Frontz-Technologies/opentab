@@ -51,7 +51,6 @@ interface SaleLinesCardProps {
   attempted: boolean;
   exemptions: Record<string, ExemptionChoice>;
   onExemption: (id: string, choice: ExemptionChoice) => void;
-  publishAttempted: boolean;
 }
 
 /** The card with the line items of the sale form: the title, the hint when there is no line, the tax-included toggle and the builder. */
@@ -68,7 +67,6 @@ export function SaleLinesCard({
   attempted,
   exemptions,
   onExemption,
-  publishAttempted,
 }: SaleLinesCardProps) {
   const t = useTranslations("invoices");
 
@@ -114,7 +112,7 @@ export function SaleLinesCard({
               line={index + 1}
               value={exemptionOf(item, exemptions)}
               locked={item.taxCategory === "reverse_charge"}
-              attempted={publishAttempted}
+              attempted={attempted}
               onChange={(choice) => onExemption(item.id, choice)}
             />
           ) : null

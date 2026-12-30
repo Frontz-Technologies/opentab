@@ -223,10 +223,16 @@ describe("AC-2 fiscal period", () => {
       org_id: orgId,
       starts_on: "2026-01-01",
       ends_on: "2026-01-01",
+      closed_at: "2030-01-01T00:00:00Z",
     });
     await expectRejected(
       "fiscal_period",
-      { org_id: orgId, starts_on: "2026-02-01", ends_on: "2026-01-31" },
+      {
+        org_id: orgId,
+        starts_on: "2026-02-01",
+        ends_on: "2026-01-31",
+        closed_at: "2030-01-01T00:00:00Z",
+      },
       "fiscal_period_range_valid",
     );
   });
@@ -239,6 +245,7 @@ describe("AC-2 fiscal period", () => {
       org_id: orgId,
       starts_on: "2028-01-01",
       ends_on: "2028-03-31",
+      closed_at: "2030-01-01T00:00:00Z",
       closed_by_user_id: "u-closer",
     });
     await db.execute(sql`delete from "user" where id = 'u-closer'`);
@@ -249,14 +256,22 @@ describe("AC-2 fiscal period", () => {
     expect(res.rows[0].closed_by_user_id).toBeNull();
   });
 
-  it("rejects two periods with the same start", async () => {
-    const row = {
+  it("rejects two closed periods with the same start, not reopened ones", async () => {
+    const closed = {
       org_id: orgId,
       starts_on: "2027-01-01",
       ends_on: "2027-03-31",
+      closed_at: "2027-04-01T00:00:00Z",
     };
-    await insert("fiscal_period", row);
-    await expectRejected("fiscal_period", row, "fiscal_period_org_starts_on");
+    const reopened = { ...closed, reopened_at: "2027-04-02T00:00:00Z" };
+    await insert("fiscal_period", reopened);
+    await insert("fiscal_period", reopened);
+    await insert("fiscal_period", closed);
+    await expectRejected(
+      "fiscal_period",
+      closed,
+      "fiscal_period_org_starts_on",
+    );
   });
 });
 

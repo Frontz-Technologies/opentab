@@ -1,7 +1,13 @@
 import { and, asc, eq } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { applyTransition, createSale, recordPayment } from "@/lib/books";
+import {
+  applyTransition,
+  contentOf,
+  createDocument,
+  createSale,
+  recordPayment,
+} from "@/lib/books";
 import { toDocumentLines, type FormLine } from "@/lib/invoicing";
 import type { Rng } from "./rng";
 
@@ -153,4 +159,54 @@ export async function seedDocumentCreditNotes(
     made++;
   }
   return made;
+}
+
+const quoteLine = (quantity: string, unitPrice: string, rate = "24") => ({
+  name: "Consulting",
+  quantity,
+  unitPrice,
+  taxes: [{ taxType: "vat" as const, categoryCode: "S" as const, rate }],
+});
+
+/** The sample quotes: a draft of 124.00, a sent one of 180.50, an accepted one of 123.99. */
+const DEMO_QUOTES = [
+  { steps: [], lines: [quoteLine("1", "100.00")] },
+  {
+    steps: ["send"],
+    lines: [quoteLine("1", "100.00"), quoteLine("1", "50.00", "13")],
+  },
+  {
+    steps: ["send", "accept"],
+    lines: Array.from({ length: 3 }, () => quoteLine("1", "33.33")),
+  },
+] as const;
+
+/** One quote per state a visitor can act on; returns how many were made. */
+export async function seedDocumentQuotes(
+  db: Db,
+  orgId: string,
+  clients: readonly { id: string }[],
+  today: Date,
+): Promise<number> {
+  if (clients.length === 0) {
+    throw new Error("The demo needs clients before it can seed quotes");
+  }
+  const validUntil = new Date(today);
+  validUntil.setDate(validUntil.getDate() + 30);
+  for (const [i, quote] of DEMO_QUOTES.entries()) {
+    const { id: documentId } = await createDocument(db, {
+      orgId,
+      kind: "quote",
+      origin: "manual",
+      contactId: clients[i % clients.length].id,
+      issueDate: day(today),
+      validUntil: day(validUntil),
+      currencyCode: "EUR",
+      content: contentOf("computed", [...quote.lines]),
+    });
+    for (const action of quote.steps) {
+      await applyTransition(db, { orgId, documentId, action, now: today });
+    }
+  }
+  return DEMO_QUOTES.length;
 }

@@ -8,6 +8,7 @@ import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
 import { connectedAppArea } from "./areas/connected-app";
+import { fiscalPeriodArea } from "./areas/fiscal-period";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
@@ -20,6 +21,7 @@ import { insightCapabilities, insightEntity } from "./areas/insights";
 import { documentArea } from "./areas/documents/factory";
 import { DOCUMENT_SURFACES } from "./areas/documents/surfaces";
 import { submissionCapabilities } from "./areas/documents/submissions";
+import { convertCapabilities } from "./areas/documents/convert";
 import type {
   DocumentCapabilityName,
   DocumentCapabilityOutput,
@@ -32,6 +34,7 @@ const capabilities = [
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
+  ...fiscalPeriodArea.capabilities,
   ...userPreferencesArea.capabilities,
   ...accountArea.capabilities,
   ...organisationArea.capabilities,
@@ -54,6 +57,7 @@ export const registry = defineRegistry(
     ...productArea.entities,
     ...expenseCategoryArea.entities,
     ...invoiceNumberingArea.entities,
+    ...fiscalPeriodArea.entities,
     ...userPreferencesArea.entities,
     ...accountArea.entities,
     ...organisationArea.entities,
@@ -73,6 +77,7 @@ export const registry = defineRegistry(
     ...documentArea.capabilities,
     // Where invoices are offered, on the web only.
     ...submissionCapabilities(DOCUMENT_SURFACES.invoice ?? []),
+    ...convertCapabilities(DOCUMENT_SURFACES.quote ?? []),
   ],
 );
 

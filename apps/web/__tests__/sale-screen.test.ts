@@ -26,11 +26,29 @@ describe("SALE_SCREENS", () => {
       "void",
     ]);
   });
+
+  it("has the quote screen paths, texts and chips", () => {
+    expect(SALE_SCREENS.quote.path).toBe("/quotes");
+    expect(SALE_SCREENS.quote.api).toBe("/api/quotes");
+    expect(SALE_SCREENS.quote.texts).toBe("quotes");
+    expect(SALE_SCREENS.quote.chips).toEqual([
+      "all",
+      "draft",
+      "sent",
+      "accepted",
+      "rejected",
+      "converted",
+    ]);
+  });
 });
 
 describe("saleKindOf", () => {
   it("maps credit_note to credit_note", () => {
     expect(saleKindOf("credit_note")).toBe("credit_note");
+  });
+
+  it("maps quote to quote", () => {
+    expect(saleKindOf("quote")).toBe("quote");
   });
 
   it("maps invoice to invoice", () => {

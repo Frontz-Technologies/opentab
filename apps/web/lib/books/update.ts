@@ -61,7 +61,7 @@ export type HeaderChanges = Partial<
 >;
 
 /** Lines as the computed mode takes them: fixed-amount rows (no rate, not VAT) go back to document taxes. */
-async function storedContent(
+export async function storedContent(
   db: Db,
   orgId: string,
   documentId: string,

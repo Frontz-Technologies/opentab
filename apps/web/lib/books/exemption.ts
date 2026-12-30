@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { documentLines, documentLineTaxes } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { lacksExemptionReason } from "@/lib/entities";
 import type { ContentInput } from "./content";
 import { InvalidContentError } from "./errors";
 
@@ -12,36 +13,19 @@ const refuse = (line: number) =>
     line,
   );
 
-type Reason = {
-  taxType: string;
-  categoryCode?: string | null;
-  exemptionReasonCode?: string | null;
-  exemptionReasonText?: string | null;
-};
+type Reason = Parameters<typeof lacksExemptionReason>[0];
 
-/** The VAT categories that carry a reason (EN 16931: E, O, AE, K, G). */
-const NEEDS_REASON = ["E", "O", "AE", "K", "G"];
-
-/** The one rule: a VAT line of one of them with neither a code nor a text has no reason. */
 function assertReasons(lines: { line: number; taxes: Reason[] }[]): void {
-  const missing = lines.find((l) =>
-    l.taxes.some(
-      (t) =>
-        t.taxType === "vat" &&
-        NEEDS_REASON.includes(t.categoryCode ?? "") &&
-        !t.exemptionReasonCode?.trim() &&
-        !t.exemptionReasonText?.trim(),
-    ),
-  );
+  const missing = lines.find((l) => l.taxes.some(lacksExemptionReason));
   if (missing) throw refuse(missing.line);
 }
 
-/** A line may wait for its reason in a draft; a sale that OpenTab issues names it (BR-E-10, BR-O-10, BR-AE-10, BR-IC-10, BR-G-10). */
+/** A line may wait for its reason in a draft; a sale that OpenTab issues, or a quote it sends, names it (BR-E-10, BR-O-10, BR-AE-10, BR-IC-10, BR-G-10). */
 export function assertExemptionReasons(content: ContentInput): void {
   assertReasons(content.lines.map((l, i) => ({ line: i + 1, taxes: l.taxes })));
 }
 
-/** The same rule on the lines a draft holds, in the transaction that issues it. */
+/** The same rule on the lines a draft holds, in the transaction that issues or sends it. */
 export async function assertStoredExemptionReasons(
   db: Db,
   orgId: string,

@@ -11,13 +11,33 @@ type Params = Record<string, string | string[] | undefined>;
 const MAX_PAGE = 100_000;
 
 export type SaleChip =
-  "all" | "draft" | "open" | "paid" | "overdue" | "issued" | "void";
+  | "all"
+  | "draft"
+  | "open"
+  | "paid"
+  | "overdue"
+  | "issued"
+  | "void"
+  | "sent"
+  | "accepted"
+  | "rejected"
+  | "converted";
 
 const text = (v: string | string[] | undefined) =>
   typeof v === "string" ? v : undefined;
 
-/** The chip a URL stands for; the old `?status=sent` means open. A credit note keeps only its own statuses. */
+/** The chip a URL stands for; the old `?status=sent` means open. A credit note keeps only its own statuses. A quote keeps its own. */
 export function saleChip(params: Params, kind: SaleKind = "invoice"): SaleChip {
+  if (kind === "quote") {
+    const status = text(params.status);
+    return status === "draft" ||
+      status === "sent" ||
+      status === "accepted" ||
+      status === "rejected" ||
+      status === "converted"
+      ? status
+      : "all";
+  }
   if (kind === "credit_note") {
     const status = text(params.status);
     return status === "draft" || status === "issued" || status === "void"
@@ -32,7 +52,7 @@ export function saleChip(params: Params, kind: SaleKind = "invoice"): SaleChip {
     : "all";
 }
 
-/** The input of `search_invoices` or `search_credit_notes` for a list URL: one page of the whole list. A credit note sends `status`, never `view`. */
+/** The input of `search_invoices` or `search_credit_notes` for a list URL: one page of the whole list. A credit note or a quote sends `status`, never `view`. */
 export function saleSearchInput(
   params: Params,
   today: string,
@@ -41,7 +61,7 @@ export function saleSearchInput(
   const chip = saleChip(params, kind);
   const query = text(params.q)?.slice(0, 100);
   const filter =
-    kind === "credit_note"
+    kind !== "invoice"
       ? chip === "all"
         ? {}
         : { status: chip }

@@ -23,7 +23,6 @@ describe.skipIf(!enabled)(
   { timeout: 60_000 },
   () => {
     let owner: Sql;
-    let quoteId: string;
     let expenseId: string;
 
     /** Runs `text` in a scope of org A as opentab_app and returns its plan, executed. */
@@ -44,26 +43,18 @@ describe.skipIf(!enabled)(
       ] as const) {
         await owner`insert into organisation (id, name, slug) values (${org}, 'Lines', ${`lines-${org}`}::text)`;
         await owner`insert into contact (id, org_id, display_name) values (${org}, ${org}, 'c')`;
-        await owner`insert into quote (org_id, contact_id, issue_date, contact_name, quote_number)
-        select ${org}::uuid, ${org}::uuid, date '2026-01-01' + (g % 360), 'c', 'Q-' || g || '-' || ${org.slice(0, 8)}::text
-        from generate_series(1, ${n}::int) g`;
-        await owner`insert into quote_item (quote_id, name, sort_order, tax_rate, line_total)
-        select i.id, 'l' || k, k, (k % 3) * 6, k * 10 from quote i, generate_series(1, 5) k where i.org_id = ${org}`;
         await owner`insert into expense (org_id, expense_number, expense_date)
         select ${org}::uuid, 'E-' || g || '-' || ${org.slice(0, 8)}::text, date '2026-01-01' + (g % 360)
         from generate_series(1, ${n}::int) g`;
         await owner`insert into expense_item (expense_id, name, sort_order, tax_rate, line_total)
         select e.id, 'l' || k, k, (k % 3) * 6, k * 10 from expense e, generate_series(1, 5) k where e.org_id = ${org}`;
       }
-      await owner.unsafe("analyze quote, quote_item, expense, expense_item");
-      [{ id: quoteId }] =
-        await owner`select id from quote where org_id = ${A} offset 777 limit 1`;
+      await owner.unsafe("analyze expense, expense_item");
       [{ id: expenseId }] =
         await owner`select id from expense where org_id = ${A} offset 777 limit 1`;
     }, 240_000);
 
     afterAll(async () => {
-      await owner`delete from quote where org_id in (${A}, ${B})`;
       await owner`delete from expense where org_id in (${A}, ${B})`;
       await owner`delete from contact where org_id in (${A}, ${B})`;
       await owner`delete from organisation where id in (${A}, ${B})`;
@@ -72,7 +63,6 @@ describe.skipIf(!enabled)(
 
     it("lists the lines of one document through the foreign-key index", async () => {
       for (const [table, fk, id] of [
-        ["quote_item", "quote_id", () => quoteId],
         ["expense_item", "expense_id", () => expenseId],
       ] as const) {
         const plan = await explain(
@@ -89,16 +79,13 @@ describe.skipIf(!enabled)(
       const [{ n }] = await owner.begin(async (tx) => {
         await tx`select set_config('app.org_id', ${A}, true)`;
         await tx.unsafe("set local role opentab_app");
-        return tx.unsafe("select count(*)::int as n from quote_item");
+        return tx.unsafe("select count(*)::int as n from expense_item");
       });
       expect(n).toBe(DOCS * 5);
     });
 
     it("logs the plans of the report queries", async () => {
       for (const text of [
-        "select ii.tax_rate, sum(ii.line_total) from quote i join quote_item ii on ii.quote_id = i.id where i.org_id = '" +
-          A +
-          "' and i.issue_date between '2026-01-01' and '2026-03-31' group by ii.tax_rate",
         "select ei.tax_rate, sum(ei.line_total) from expense e join expense_item ei on ei.expense_id = e.id where e.org_id = '" +
           A +
           "' group by ei.tax_rate",

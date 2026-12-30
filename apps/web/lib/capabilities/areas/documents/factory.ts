@@ -49,6 +49,7 @@ import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
+import { PURCHASE_TEXTS, actDescription } from "./texts";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
 
@@ -59,10 +60,6 @@ const compact = <T extends object>(input: T): T =>
   ) as T;
 
 const R2 = ["issue", "send", "void", "delete"];
-
-/** What a purchase caller must know about the two text fields (the old expense form called them the other way round). */
-const PURCHASE_TEXTS =
-  " `notes` is the description printed with the document; `internalNotes` stays inside.";
 
 /**
  * The amounts of a purchase document that a linked source record stated stay
@@ -343,12 +340,7 @@ function actCap(k: Kit, action: string) {
     surfaces:
       action === "send" ? surfaces.filter((s) => s !== "mcp") : surfaces,
     title: `${action.replace(/_/g, " ")} ${noun}`,
-    description:
-      action === "send"
-        ? `Sends a ${noun} outside OpenTab: the status changes and the delivery is queued in the same transaction.`
-        : kind === "bill" && action === "void"
-          ? `Voids a bill. A paid bill is refused unless \`withPayment\` is true: then its one whole payment is voided with it, and a linked record is ignored as deleted by the user.`
-          : `Does "${action}" on a ${noun} when its status allows it.`,
+    description: actDescription(kind, noun, action),
     input:
       action !== "void"
         ? documentActSchema
@@ -415,6 +407,7 @@ function actCap(k: Kit, action: string) {
         }
         if (
           action === "send" &&
+          kind !== "quote" &&
           !(await waiting(ctx.db, orgId, input.id, "send"))
         ) {
           await enqueueInTx(ctx.db, orgId, QUEUE.SEND_DOCUMENT, {

@@ -66,10 +66,19 @@ export {
   DocumentNotFoundError,
   InvalidTransitionError,
   PeriodClosedError,
+  PeriodOverlapError,
 } from "./errors";
-export { assertPeriodOpen, closedPeriodsOn } from "./period";
+export {
+  assertPeriodOpen,
+  closedPeriodsOn,
+  closePeriod,
+  listPeriods,
+  reopenPeriod,
+  type Period,
+} from "./period";
 export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
+export { convertQuote } from "./convert-quote";
 export { assertVersion, nextUpdatedAt, versionOf } from "./version";
 export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
 export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";

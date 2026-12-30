@@ -401,3 +401,21 @@ describe("the payment dialog", () => {
     expect(field("Payment date").value).toBe("2026-12-26");
   });
 });
+
+describe("a cancel refused because the invoice changed elsewhere", () => {
+  it("closes the dialog", async () => {
+    h.cancel.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+    bar(sale());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel Invoice" }));
+    const dialog = screen.getByRole("dialog");
+    await act(async () => {
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Cancel Invoice" }),
+      );
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith(
+      en.saleErrors.changedElsewhereShown,
+    );
+  });
+});

@@ -41,6 +41,8 @@ const summary = z.object({
   counterpartyName: nullableText,
   issueDate: z.string(),
   dueDate: nullableText,
+  /** A quote: the last day it can be accepted. */
+  validUntil: nullableText,
   currencyCode: z.string(),
   exchangeRate: z.string(),
   issuer: z.string(),
@@ -89,7 +91,6 @@ export const detail = summary.extend({
     .nullable(),
   /** The part of the payable total that issued credits take off. */
   credited: z.string(),
-  validUntil: nullableText,
   pricesIncludeTax: z.boolean(),
   amountsMode: z.string(),
   /** A bill: the day of its one whole payment; null while it is unpaid, partly paid, has several payments or shares one with other documents. */

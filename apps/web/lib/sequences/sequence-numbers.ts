@@ -5,10 +5,9 @@ import { formatInvoiceNumber } from "./number-format";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-export type SequenceType = "quote" | "expense";
+export type SequenceType = "expense";
 
 const DEFAULT_PREFIX: Record<SequenceType, string> = {
-  quote: "QTE-",
   expense: "EXP-",
 };
 

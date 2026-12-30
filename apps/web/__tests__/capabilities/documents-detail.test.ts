@@ -1118,6 +1118,7 @@ describe("AA-2 get carries the data the pages, the PDF and the tax mapping read"
       taxInclusiveTotal: "124.00",
       payableTotal: "124.00",
       currencyCode: "EUR",
+      deletedAt: null,
     });
     expect(asInvoice.links).toContainEqual(
       expect.objectContaining({

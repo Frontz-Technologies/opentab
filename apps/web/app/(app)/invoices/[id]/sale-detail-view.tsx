@@ -19,6 +19,7 @@ import {
   SalePayments,
 } from "./sale-detail-parts";
 import { CreditSource } from "../../credit-notes/[id]/credit-source";
+import { QuoteActionsBar } from "../../quotes/[id]/quote-actions-bar";
 
 /** The notice text of each notice the detail names; a word not here is not shown. */
 export const NOTICE_KEYS = {
@@ -38,16 +39,21 @@ const ADDRESS_FIELDS = [
   "region",
 ] as const;
 
-/** The client and the dates; a draft shows the contact as it is today, an issued sale what it was issued to. */
+/** The client and the dates; a draft shows the contact as it is today, an issued sale what it was issued to. A quote shows its valid-until day where an invoice shows its due date. */
 function SaleParties({ sale }: { sale: SaleDetail }) {
   const t = useTranslations("invoices");
+  const tQuotes = useTranslations("quotes");
   const draft = sale.status === "draft";
   const preview = sale.contactPreview;
   const taxId = preview?.counterpartyTaxId ?? sale.counterpartyTaxId;
   const details = preview?.counterpartyDetails ?? sale.counterpartyDetails;
+  const quote = sale.kind === "quote";
   const dates = [
     [t("issueDate"), sale.issueDate],
-    [t("dueDate"), sale.dueDate],
+    [
+      quote ? tQuotes("validUntil") : t("dueDate"),
+      quote ? sale.validUntil : sale.dueDate,
+    ],
     [t("currency"), sale.currencyCode],
   ] as const;
   return (
@@ -117,6 +123,7 @@ export function SaleDetailView({
   const screen = SALE_SCREENS[saleKindOf(sale.kind)];
   const tk = useTranslations(screen.texts);
   const external = sale.issuer === "external";
+  const quote = sale.kind === "quote";
   const state = saleState(sale);
   const link = buttonVariants({ variant: "outline", size: "sm" });
   const notices = sale.notices.flatMap((n) =>
@@ -150,33 +157,39 @@ export function SaleDetailView({
           </Badge>
         </div>
         <div className="flex flex-wrap gap-2">
-          <SaleActionsBar
-            sale={sale}
-            canWrite={canWrite}
-            baseCurrency={baseCurrency}
-            today={today}
-            sendsToTaxAuthority={sendsToTaxAuthority}
-          />
-          {(!external || sale.origin === "import") && (
-            <a
-              href={`${screen.api}/${sale.id}/pdf`}
-              target="_blank"
-              rel="noreferrer"
-              className={link}
-            >
-              <Download className="h-4 w-4 mr-1" />
-              {t("downloadPdf")}
-            </a>
+          {quote ? (
+            <QuoteActionsBar sale={sale} canWrite={canWrite} />
+          ) : (
+            <>
+              <SaleActionsBar
+                sale={sale}
+                canWrite={canWrite}
+                baseCurrency={baseCurrency}
+                today={today}
+                sendsToTaxAuthority={sendsToTaxAuthority}
+              />
+              {(!external || sale.origin === "import") && (
+                <a
+                  href={`${screen.api}/${sale.id}/pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={link}
+                >
+                  <Download className="h-4 w-4 mr-1" />
+                  {t("downloadPdf")}
+                </a>
+              )}
+              <a
+                href={`${screen.api}/${sale.id}/activity.csv`}
+                target="_blank"
+                rel="noreferrer"
+                className={link}
+              >
+                <History className="h-4 w-4 mr-1" />
+                {t("downloadActivityCsv")}
+              </a>
+            </>
           )}
-          <a
-            href={`${screen.api}/${sale.id}/activity.csv`}
-            target="_blank"
-            rel="noreferrer"
-            className={link}
-          >
-            <History className="h-4 w-4 mr-1" />
-            {t("downloadActivityCsv")}
-          </a>
         </div>
       </div>
 
@@ -197,8 +210,8 @@ export function SaleDetailView({
       <SaleParties sale={sale} />
       {sale.kind === "credit_note" && <CreditSource sale={sale} />}
       <SaleLines sale={sale} baseCurrency={baseCurrency} />
-      <SalePayments sale={sale} canWrite={canWrite} />
-      <SaleCreditSection sale={sale} />
+      {!quote && <SalePayments sale={sale} canWrite={canWrite} />}
+      {!quote && <SaleCreditSection sale={sale} />}
 
       {(sale.notes || sale.terms) && (
         <div className={`${CARD} space-y-4`}>
@@ -218,8 +231,14 @@ export function SaleDetailView({
         </div>
       )}
 
-      <SaleCopy sale={sale} sendsToTaxAuthority={sendsToTaxAuthority} qr={qr} />
-      {canWrite && <SaleCopyActions sale={sale} />}
+      {!quote && (
+        <SaleCopy
+          sale={sale}
+          sendsToTaxAuthority={sendsToTaxAuthority}
+          qr={qr}
+        />
+      )}
+      {!quote && canWrite && <SaleCopyActions sale={sale} />}
     </div>
   );
 }

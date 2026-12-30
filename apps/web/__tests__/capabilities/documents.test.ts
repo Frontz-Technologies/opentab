@@ -374,6 +374,15 @@ describe("acts that change the status", () => {
     ).toContain("issue");
   });
 
+  it("says a document that is not deleted is already restored", async () => {
+    const made = await create("invoice");
+    const err = await refusal("restore_invoice", { id: made.id });
+    expect(err).toMatchObject({
+      code: "invalid_state",
+      issues: [{ path: "reason", message: "already_restored_invoice" }],
+    });
+  });
+
   it("does not act on a document of another kind", async () => {
     const made = await create("invoice");
     for (const name of ["issue_credit_note", "delete_proforma", "void_bill"]) {
@@ -500,13 +509,21 @@ describe("create", () => {
     });
     expect(closed).toMatchObject({
       code: "invalid_state",
-      issues: [{ message: "period_closed" }],
+      issues: [
+        { message: "period_closed" },
+        { path: "periodStart", message: "2020-01-01" },
+        { path: "periodEnd", message: "2020-12-31" },
+      ],
     });
     const draft = await create("invoice", { issueDate: "2020-06-01" });
     const issue = await refusal("issue_invoice", { id: draft.id });
     expect(issue).toMatchObject({
       code: "invalid_state",
-      issues: [{ message: "period_closed" }],
+      issues: [
+        { message: "period_closed" },
+        { path: "periodStart", message: "2020-01-01" },
+        { path: "periodEnd", message: "2020-12-31" },
+      ],
     });
   });
 
@@ -555,19 +572,18 @@ describe("registry", () => {
     (KINDS as readonly string[]).includes(c.entity),
   );
 
-  it("offers sales and payments to the web only", () => {
-    // The kinds' own capabilities, and the three answers about a send (invoice, credit note).
-    expect(docs.length).toBe(caps.length + 3);
+  it("offers sales, quotes and payments to the web only", () => {
+    // The kinds' own capabilities, the three answers about a send (invoice, credit note) and the quote conversion.
+    expect(docs.length).toBe(caps.length + 4);
     const capsOf = (entity: string) =>
       registry.capabilities.filter((c) => c.entity === entity);
-    for (const entity of ["invoice", "credit_note", "payment"]) {
+    const offered = ["invoice", "credit_note", "quote"];
+    for (const entity of [...offered, "payment"]) {
       for (const c of capsOf(entity)) {
         expect(c.surfaces, c.name).toEqual(["web"]);
       }
     }
-    for (const kind of KINDS.filter(
-      (k) => k !== "invoice" && k !== "credit_note",
-    )) {
+    for (const kind of KINDS.filter((k) => !offered.includes(k))) {
       for (const c of capsOf(kind)) {
         expect(c.surfaces, c.name).toEqual([]);
       }
