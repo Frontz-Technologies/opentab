@@ -2,7 +2,7 @@
 
 /**
  * Org-owned tables — every entry below has an `orgId` column in
- * `packages/db/src/schema`. Items / line tables (e.g. `invoiceItems`,
+ * `packages/db/src/schema`. Items / line tables (e.g. `quoteItems`,
  * `expenseItems`) inherit scope through their parent FK and are NOT in
  * this list — they have no `orgId` of their own.
  */
