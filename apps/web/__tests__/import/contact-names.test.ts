@@ -5,7 +5,7 @@ describe("contactNameKey", () => {
   it.each([
     ["Acme Co", "ACME CO"],
     ["Acme Co", "  acme   co "],
-    ["Café", "Café"],
+    ["Café", "Café"],
     ["Café", "Cafe"],
     ["Καφές", "ΚΑΦΕΣ"],
     ["Οδυσσεύς", "ΟΔΥΣΣΕΥΣ"],
