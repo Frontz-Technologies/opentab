@@ -1008,7 +1008,7 @@
     "closeTitle": "¿Cerrar este periodo?",
     "closeIntro": "Del {start} al {end}, ambos incluidos, nadie de tu organización podrá:",
     "lockedDocuments": "emitir, anular o cambiar facturas y notas de crédito con fecha en este periodo, ni quitar sus archivos",
-    "lockedPayments": "registrar o deshacer un pago de una factura o nota de crédito con fecha en este periodo",
+    "lockedPayments": "registrar o deshacer un pago con fecha en este periodo, en una factura o nota de crédito",
     "stillPossible": "Se pueden seguir añadiendo archivos. Los borradores se pueden seguir editando o eliminando, pero no emitir con fecha en este periodo. Las facturas sincronizadas con fecha en él no se guardan. Las facturas de este periodo aún se pueden cobrar o rectificar con una fecha posterior. Los gastos aún no están incluidos.",
     "confirmClose": "Cerrar periodo",
     "reopenTitle": "¿Reabrir este periodo?",

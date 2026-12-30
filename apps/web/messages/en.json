@@ -1008,7 +1008,7 @@
     "closeTitle": "Close this period?",
     "closeIntro": "From {start} to {end}, both days included, nobody in your organisation can:",
     "lockedDocuments": "issue, void or change invoices and credit notes dated in this period, or remove their files",
-    "lockedPayments": "record or undo a payment on an invoice or credit note dated in this period",
+    "lockedPayments": "record or undo a payment dated in this period on an invoice or credit note",
     "stillPossible": "Files can still be added. Drafts can still be edited or deleted, but not issued with a date in this period. Synced invoices dated in it are not saved. Invoices of this period can still be paid or credited with a later date. Expenses are not covered yet.",
     "confirmClose": "Close period",
     "reopenTitle": "Reopen this period?",
