@@ -117,3 +117,24 @@ export function saleDocument(args: {
     },
   };
 }
+
+// Control characters the database refuses or must not store; tab and line
+// breaks are allowed because a quoted CSV cell may hold them.
+const UNSTOREABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+/**
+ * The name of the first field of any line whose string value holds a control
+ * character the database refuses; null when every cell is storable. The
+ * database refuses a NUL byte, so the row is refused with a readable text
+ * before any query.
+ */
+export function unreadableField(group: SaleGroup): string | null {
+  for (const line of group.lines) {
+    for (const [field, value] of Object.entries(line)) {
+      if (typeof value === "string" && UNSTOREABLE.test(value)) {
+        return field;
+      }
+    }
+  }
+  return null;
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { saleAmounts } from "@/lib/import/sales/amounts";
 import { groupSaleRows, type SaleGroup } from "@/lib/import/sales/group";
 import { saleDocument, saleImportKey } from "@/lib/import/sales/input";
+import { unreadableField } from "@/lib/import/sales/input";
 
 const ORG = "org-1";
 
@@ -277,5 +278,54 @@ describe("saleImportKey", () => {
     expect(key(unnumbered({ contactName: "ACME  Ltd" }))).toBe(
       key(unnumbered({ contactName: "Acme Ltd" })),
     );
+  });
+});
+
+describe("unreadableField", () => {
+  it("names the field whose value holds a control character", () => {
+    const group = rowsOf([
+      {
+        ...HEAD,
+        invoiceNumber: "INV-4",
+        total: "12.40",
+        itemName: "a\u0000b",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "24",
+      },
+    ])[0];
+    expect(unreadableField(group)).toBe("itemName");
+  });
+
+  it("names a header-only field carried on a line", () => {
+    const group = rowsOf([
+      {
+        ...HEAD,
+        invoiceNumber: "INV-5",
+        total: "12.40",
+        itemName: "Work",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "24",
+        contactName: "ACME\u0007",
+      },
+    ])[0];
+    expect(unreadableField(group)).toBe("contactName");
+  });
+
+  it("accepts tab and line breaks", () => {
+    const group = rowsOf([
+      {
+        ...HEAD,
+        invoiceNumber: "INV-6",
+        total: "12.40",
+        itemName: "Work",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "24",
+        reasonNote: "line 1\r\nline 2\ttab",
+      },
+    ])[0];
+    expect(unreadableField(group)).toBeNull();
   });
 });
