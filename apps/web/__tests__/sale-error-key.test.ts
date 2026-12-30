@@ -13,6 +13,7 @@ const REASONS: [string, string][] = [
   ["target_state", "changedElsewhere"],
   ["exceeds_open_balance", "exceedsOpen"],
   ["over_credit", "overCredit"],
+  ["credit_empty", "creditEmpty"],
   ["void_document", "creditTargetVoid"],
   ["external_target", "issuedElsewhere"],
   ["external_document", "issuedElsewhere"],

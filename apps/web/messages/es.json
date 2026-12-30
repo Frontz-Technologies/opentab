@@ -2496,6 +2496,7 @@
     "changedElsewhere": "Este documento se modificó en otro lugar. Vuelva a cargar la página e inténtelo de nuevo.",
     "exceedsOpen": "Solo quedan pendientes {amount}.",
     "overCredit": "Solo se pueden acreditar {amount} más de esta factura.",
+    "creditEmpty": "Una nota de crédito necesita un importe mayor que cero.",
     "creditTargetVoid": "Esta factura está cancelada, así que no se puede acreditar.",
     "issuedElsewhere": "Este documento se emitió en otro lugar y no se puede modificar aquí.",
 

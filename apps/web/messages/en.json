@@ -2515,6 +2515,7 @@
     "changedElsewhere": "This document was changed elsewhere. Reload the page and try again.",
     "exceedsOpen": "Only {amount} is still open.",
     "overCredit": "Only {amount} more can be credited from this invoice.",
+    "creditEmpty": "A credit note needs an amount above zero.",
     "creditTargetVoid": "This invoice is cancelled, so it can't be credited.",
     "issuedElsewhere": "This document was issued elsewhere and can't be changed here.",
 
