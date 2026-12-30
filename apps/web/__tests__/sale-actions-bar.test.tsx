@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { toast } from "sonner";
 import en from "../messages/en.json";
 
 const h = vi.hoisted(() => ({
@@ -36,6 +38,7 @@ vi.mock("@/app/(app)/invoices/sale-actions", () => ({
 }));
 
 import { SaleActionsBar } from "@/app/(app)/invoices/[id]/sale-actions-bar";
+import { restoreSale } from "@/app/(app)/invoices/sale-actions";
 import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 
 beforeEach(() => vi.stubGlobal("confirm", () => true));
@@ -274,6 +277,44 @@ describe("the buttons of a credit note", () => {
     await vi.waitFor(() =>
       expect(h.push).toHaveBeenCalledWith("/credit-notes"),
     );
+  });
+
+  it("sends an issued one with its kind and its own queued text", async () => {
+    h.send.mockResolvedValue({ ok: true });
+    bar(credit({ allowedActions: ["send", "void"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(h.send).toHaveBeenCalledWith({
+      id: ID,
+      version: "4",
+      kind: "credit_note",
+    });
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(en.creditNotes.sendQueued),
+    );
+  });
+
+  it("deletes a draft with the credit note text and undoes it with its kind", async () => {
+    h.del.mockResolvedValue({ ok: true });
+    vi.mocked(restoreSale).mockResolvedValue({ ok: true });
+    bar(credit({ status: "draft", allowedActions: ["delete"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(en.creditNotes.deleted, {
+        action: { label: en.saleActions.undo, onClick: expect.any(Function) },
+      }),
+    );
+    const calls = vi.mocked(toast.success).mock.calls;
+    const options = calls.at(-1)![1] as unknown as {
+      action: { onClick: () => void };
+    };
+    act(() => options.action.onClick());
+    await vi.waitFor(() =>
+      expect(restoreSale).toHaveBeenCalledWith({
+        id: ID,
+        kind: "credit_note",
+      }),
+    );
+    expect(h.push).toHaveBeenCalledWith(`/credit-notes/${ID}`);
   });
 
   it("keeps a confirmed copy at myDATA and offers no credit note instead", () => {

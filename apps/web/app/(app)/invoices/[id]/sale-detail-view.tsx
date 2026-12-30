@@ -113,6 +113,7 @@ export function SaleDetailView({
   today?: string;
 }) {
   const t = useTranslations("invoices");
+  const tSaleErrors = useTranslations("saleErrors");
   const screen = SALE_SCREENS[saleKindOf(sale.kind)];
   const tk = useTranslations(screen.texts);
   const external = sale.issuer === "external";
@@ -180,7 +181,11 @@ export function SaleDetailView({
       </div>
 
       {external && (
-        <p className="text-sm text-on-surface/60">{t("issuedElsewhereNote")}</p>
+        <p className="text-sm text-on-surface/60">
+          {sale.kind === "credit_note"
+            ? tSaleErrors("issuedElsewhere")
+            : t("issuedElsewhereNote")}
+        </p>
       )}
       {notices.map(noTaxId).map((key) => (
         <div key={key} role="alert" className={ALERT}>

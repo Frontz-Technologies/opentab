@@ -64,6 +64,7 @@ vi.mock("@/lib/capabilities", async (original) => ({
 }));
 
 import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -256,6 +257,21 @@ describe("cancel, take back, delete", () => {
     expect((await read(id)).status).toBe("void");
   });
 
+  it("revalidates the invoice list and the invoice, and no layout, after a cancel", async () => {
+    const id = await invoice(true);
+    const seen = await read(id);
+    vi.mocked(revalidatePath).mockClear();
+    expect(await cancelSale({ id, version: seen.version })).toEqual({
+      ok: true,
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/invoices");
+    expect(revalidatePath).toHaveBeenCalledWith(`/invoices/${id}`);
+    expect(revalidatePath).not.toHaveBeenCalledWith(
+      expect.any(String),
+      "layout",
+    );
+  });
+
   it("deletes a draft softly and brings it back", async () => {
     const id = await invoice();
     expect(await deleteSale({ id, version: (await read(id)).version })).toEqual(
@@ -355,6 +371,19 @@ describe("credit notes", () => {
     expect(after.status).toBe("void");
     expect(after.number).not.toBeNull();
     expect((await read(inv)).openBalance).toBe("248.00");
+  });
+
+  it("revalidates the credit note list, the note itself and the invoice layout after a cancel", async () => {
+    const inv = await bigInvoice();
+    const cn = await credit62(inv);
+    const seen = await readCN(cn);
+    vi.mocked(revalidatePath).mockClear();
+    expect(
+      await cancelSale({ id: cn, version: seen.version, kind: "credit_note" }),
+    ).toEqual({ ok: true });
+    expect(revalidatePath).toHaveBeenCalledWith("/credit-notes");
+    expect(revalidatePath).toHaveBeenCalledWith(`/credit-notes/${cn}`);
+    expect(revalidatePath).toHaveBeenCalledWith("/invoices", "layout");
   });
 
   it("refuses a second tab's cancel at the old version", async () => {

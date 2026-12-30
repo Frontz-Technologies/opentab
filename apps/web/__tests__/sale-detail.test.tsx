@@ -734,5 +734,31 @@ describe("SaleDetailView", () => {
       expect(screen.queryByText(en.creditNotes.reason)).toBeNull();
       expect(screen.queryByText(en.creditNotes.reasonNote)).toBeNull();
     });
+
+    it("links the activity CSV of the credit note itself", () => {
+      view(cnSale());
+      expect(
+        screen
+          .getByRole("link", { name: en.invoices.downloadActivityCsv })
+          .getAttribute("href"),
+      ).toBe(`/api/credit-notes/${ID}/activity.csv`);
+    });
+
+    it("names a draft with the credit note draft text, not the invoice one", () => {
+      view(cnSale({ status: "draft", number: null }));
+      expect(screen.getByText(en.creditNotes.draftHeading)).toBeTruthy();
+      expect(screen.queryByText(en.invoices.draftHeading)).toBeNull();
+    });
+
+    it("says a credit note issued elsewhere cannot be changed here, and shows no payment text", () => {
+      view(cnSale({ issuer: "external" }));
+      expect(screen.getByText(en.saleErrors.issuedElsewhere)).toBeTruthy();
+      expect(screen.queryByText(/payments/i)).toBeNull();
+    });
+
+    it("still says an invoice issued elsewhere can take payments here", () => {
+      view(sale({ issuer: "external" }));
+      expect(screen.getByText(en.invoices.issuedElsewhereNote)).toBeTruthy();
+    });
   });
 });
