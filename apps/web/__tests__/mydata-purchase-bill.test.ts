@@ -18,7 +18,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   payments,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -76,6 +76,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
+const { ingestSourceRecord } = await import("@/lib/documents");
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -257,6 +258,25 @@ describe("a received record becomes a bill", () => {
         ],
       }),
     );
+    await sync();
+    expect((await only()).status).toBe("booked");
+    expect(await flagsOf()).toMatchObject([
+      { kind: "cancelled_in_source", documentId: bill.id, expenseId: null },
+    ]);
+  });
+
+  it("B43: a record cancelled on arrival that matches a bill gives its to-do", async () => {
+    await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mailbox",
+        counterpartyTaxId: "123456789",
+        documentNumber: "A-1",
+        issueDate: `${year}-03-10`,
+      }),
+    );
+    const bill = await only();
+    received(bought(1, { cancelledByMark: mark(98) }));
     await sync();
     expect((await only()).status).toBe("booked");
     expect(await flagsOf()).toMatchObject([

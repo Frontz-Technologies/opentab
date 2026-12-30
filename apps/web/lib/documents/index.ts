@@ -35,6 +35,7 @@ export {
 } from "./bill-inbox";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
+export { isBill } from "./bill-candidates";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
 export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
