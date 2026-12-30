@@ -161,7 +161,24 @@ describe("the buttons of an invoice", () => {
     );
     expect(labels()).not.toContain("Cancel Invoice");
     expect(
-      screen.getByText("Cancel the credit note first, then the invoice."),
+      screen.getByText(
+        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says to cancel the credit note first with no credited amount and no Cancel button", () => {
+    bar(
+      sale({
+        credited: "0.00",
+        allowedActions: ["send", "record_payment"],
+      }),
+    );
+    expect(labels()).not.toContain("Cancel Invoice");
+    expect(
+      screen.getByText(
+        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
+      ),
     ).toBeTruthy();
   });
 
@@ -178,7 +195,9 @@ describe("the buttons of an invoice", () => {
       screen.getByText("Cancel the payment first, then the invoice."),
     ).toBeTruthy();
     expect(
-      screen.queryByText("Cancel the credit note first, then the invoice."),
+      screen.queryByText(
+        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
+      ),
     ).toBeNull();
   });
 
@@ -194,7 +213,9 @@ describe("the buttons of an invoice", () => {
       screen.queryByText("Cancel the payment first, then the invoice."),
     ).toBeNull();
     expect(
-      screen.queryByText("Cancel the credit note first, then the invoice."),
+      screen.queryByText(
+        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
+      ),
     ).toBeNull();
   });
 
