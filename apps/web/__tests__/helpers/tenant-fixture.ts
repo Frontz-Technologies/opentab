@@ -46,9 +46,6 @@ export async function seedOrg(
     sql`insert into expense_category (org_id, group_code, code, name) values (${orgId}, 'rent', ${`rent-${label}`}, ${`Rent ${label}`})`,
   );
   await db.execute(
-    sql`insert into quote (org_id, contact_id, quote_number, issue_date, contact_name) values (${orgId}, ${contactId}, ${`Q-${label}`}, ${day}, ${name})`,
-  );
-  await db.execute(
     sql`insert into expense (org_id, expense_number, expense_date) values (${orgId}, ${`E-${label}`}, ${day})`,
   );
   await db.execute(

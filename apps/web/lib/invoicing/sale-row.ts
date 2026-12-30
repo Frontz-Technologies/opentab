@@ -1,4 +1,12 @@
-export type SaleState = "draft" | "published" | "sent" | "paid" | "cancelled";
+export type SaleState =
+  | "draft"
+  | "published"
+  | "sent"
+  | "paid"
+  | "cancelled"
+  | "accepted"
+  | "rejected"
+  | "converted";
 
 /** Maps a document summary to its display state. */
 export function saleState(d: {
@@ -6,6 +14,9 @@ export function saleState(d: {
   sentAt: string | null;
   paymentState: string | null;
 }): SaleState {
+  // These are the statuses of a quote.
+  if (["sent", "accepted", "rejected", "converted"].includes(d.status))
+    return d.status as SaleState;
   if (d.status === "draft") {
     return "draft";
   }
@@ -33,6 +44,7 @@ type SaleSummary = {
   contactName: string | null;
   issueDate: string | null;
   dueDate: string | null;
+  validUntil: string | null;
   currencyCode: string;
   exchangeRate: string | null;
   totals: { taxInclusiveTotal: string };
@@ -47,6 +59,7 @@ export type SaleRow = {
   name: string;
   issueDate: string | null;
   dueDate: string | null;
+  validUntil: string | null;
   total: string;
   openBalance: string;
   currencyCode: string;
@@ -63,6 +76,7 @@ export function toSaleRow(d: SaleSummary): SaleRow {
     name: d.counterpartyName ?? d.contactName ?? "",
     issueDate: d.issueDate,
     dueDate: d.dueDate,
+    validUntil: d.validUntil,
     total: d.totals.taxInclusiveTotal,
     openBalance: d.openBalance ?? "0.00",
     currencyCode: d.currencyCode,

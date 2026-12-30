@@ -6,7 +6,10 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { SaleResult } from "./sale-actions";
 
-/** Runs one sale action: the refusal is shown in words, a lost answer reloads the page. */
+/**
+ * Runs one sale action. A refusal is shown in words. A refusal and a lost
+ * answer both reload the page: another tab may have changed the document.
+ */
 export function useSaleRun() {
   const t = useTranslations("saleErrors");
   const tForm = useTranslations("saleForm");
@@ -30,6 +33,7 @@ export function useSaleRun() {
             ? tForm("onLine", { line: result.line, message })
             : message,
         );
+        router.refresh();
       }
     });
   return { run, pending };

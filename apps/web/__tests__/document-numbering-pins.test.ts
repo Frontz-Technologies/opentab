@@ -1,38 +1,49 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { organisations, contacts, invoiceSequences } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import {
+  organisations,
+  contacts,
+  documentSeries,
+  users,
+} from "@opentab/db/schema";
 
 // Exact numbers quotes get for each numbering setup.
 // Pins output so allocation changes cannot alter them.
 
-const { dbHolder, getSessionMock } = vi.hoisted(() => ({
-  dbHolder: {
-    current: null as unknown as Awaited<
-      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
-    >["db"],
-  },
-  getSessionMock: vi.fn(),
-}));
+import { buildContext, execute } from "@/lib/capabilities";
+import { USER } from "./helpers/capability-fixtures";
+import { setSharedDb } from "./helpers/shared-db-mock";
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
-vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-
-import { createQuote } from "@/app/(app)/quotes/actions";
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
+// The activity log opens its own organisation scope; it runs on the test database.
+const h = vi.hoisted(() => ({ db: undefined as unknown }));
+vi.mock("@/lib/tenancy", async (original) => {
+  const { sql } = await import("drizzle-orm");
+  return {
+    ...(await original<typeof import("@/lib/tenancy")>()),
+    inOrg: (id: { orgId: string }, fn: (tx: unknown) => Promise<unknown>) =>
+      (h.db as Db).transaction(async (tx) => {
+        await tx.execute(
+          sql`select set_config('app.org_id', ${id.orgId}, true)`,
+        );
+        return fn(tx);
+      }),
+  };
+});
 
 type SeqType = "quote";
 type Setup = {
   name: string;
-  row: Partial<typeof invoiceSequences.$inferInsert> | null;
+  row: Partial<typeof documentSeries.$inferInsert> | null;
   expected: (year: number) => [string, string];
 };
 
-const year = new Date().getFullYear();
+// The year of a number is the issue date's.
+const year = 2026;
 
 const SETUPS: Record<SeqType, Setup[]> = {
   quote: [
@@ -65,18 +76,24 @@ const SETUPS: Record<SeqType, Setup[]> = {
 };
 
 describe("document numbers by numbering setup", () => {
+  let db: Db;
   let teardown: () => Promise<void>;
   let n = 0;
 
   beforeAll(async () => {
-    const ctx = await createTestDb();
-    dbHolder.current = ctx.db;
-    teardown = ctx.teardown;
+    const test = await createTestDb();
+    db = test.db as unknown as Db;
+    teardown = test.teardown;
+    setSharedDb(db);
+    h.db = db;
+    // The history entry names its user by foreign key.
+    await db
+      .insert(users)
+      .values({ id: USER, email: "user@example.test", name: "User" });
   });
   afterAll(async () => teardown());
 
   async function newOrg(type: SeqType, row: Setup["row"]) {
-    const db = dbHolder.current;
     n += 1;
     const [org] = await db
       .insert(organisations)
@@ -87,48 +104,48 @@ describe("document numbers by numbering setup", () => {
       .values({ orgId: org.id, displayName: "Client" })
       .returning();
     if (row) {
-      await db
-        .insert(invoiceSequences)
-        .values({ orgId: org.id, type, prefix: "", ...row });
+      await db.insert(documentSeries).values({
+        orgId: org.id,
+        kind: type,
+        prefix: "",
+        isDefault: true,
+        ...row,
+      });
     }
     return { orgId: org.id, contactId: contact.id };
   }
 
+  // A quote takes its number when it is created.
   async function nextQuote(orgId: string, contactId: string) {
-    getSessionMock.mockResolvedValue({
-      user: { id: "u1", email: "u1@e", name: "User", locale: "en" },
-      role: "owner",
-      org: {
-        id: orgId,
-        name: "Org",
-        slug: "org",
-        countryCode: "GR",
-        defaultCurrency: "EUR",
-        fiscalYearStart: 1,
-        setupCompletedSteps: [],
-        isDemo: false,
-      },
+    const ctx = buildContext({
+      principal: { orgId, userId: USER, role: "owner", demo: false },
+      countryCode: "GR",
+      baseCurrency: "EUR",
+      locale: "en",
+      timeZone: "UTC",
+      now: () => new Date("2026-04-01T12:00:00Z"),
+      db,
     });
-    const fd = new FormData();
-    fd.set("contactId", contactId);
-    fd.set("issueDate", "2026-04-01");
-    fd.set("currencyCode", "EUR");
-    fd.set("contactName", "Client");
-    fd.set(
-      "items",
-      JSON.stringify([
-        {
-          sortOrder: 0,
-          name: "Item",
-          quantity: "1",
-          unitPrice: "10.00",
-          taxRate: "0.00",
-        },
-      ]),
+    const made = await execute(
+      "create_quote",
+      {
+        contactId,
+        issueDate: "2026-04-01",
+        validUntil: "2026-05-01",
+        currencyCode: "EUR",
+        lines: [
+          {
+            name: "Item",
+            quantity: "1",
+            unitPrice: "10.00",
+            taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+          },
+        ],
+      },
+      ctx,
     );
-    const result = await createQuote(fd);
-    if (!result.success || !result.quote) throw new Error("create failed");
-    return result.quote.quoteNumber;
+    if (!made.ok) throw new Error(JSON.stringify(made.error));
+    return (made.data as { number: string }).number;
   }
 
   const allocators = { quote: nextQuote } as const;
@@ -142,13 +159,13 @@ describe("document numbers by numbering setup", () => {
           const first = await alloc(orgId, contactId);
           const second = await alloc(orgId, contactId);
           expect([first, second]).toEqual(setup.expected(year));
-          const [seq] = await dbHolder.current
+          const [seq] = await db
             .select()
-            .from(invoiceSequences)
+            .from(documentSeries)
             .where(
               and(
-                eq(invoiceSequences.orgId, orgId),
-                eq(invoiceSequences.type, type),
+                eq(documentSeries.orgId, orgId),
+                eq(documentSeries.kind, type),
               ),
             );
           expect(seq.nextNumber).toBe((setup.row?.nextNumber ?? 1) + 2);

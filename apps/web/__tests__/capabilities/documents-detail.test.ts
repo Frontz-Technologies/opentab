@@ -1112,6 +1112,7 @@ describe("AA-2 get carries the data the pages, the PDF and the tax mapping read"
       documentId: note.id,
       kind: "credit_note",
       number: noteNo,
+      deletedAt: null,
       amount: "30.00",
       status: "issued",
       issueDate: "2026-03-10",

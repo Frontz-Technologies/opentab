@@ -5,12 +5,10 @@
 export { renderInvoicePdf } from "./render-invoice-pdf";
 export type { RenderedPdf } from "./render-invoice-pdf";
 export { renderCreditNotePdf } from "./render-credit-note-pdf";
-export { convertQuoteToSale } from "./convert-quote";
-export type { ConvertQuoteResult } from "./convert-quote";
 export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";
 export { saleErrorKey } from "./sale-error-key";
-export { saleFormRefusal, toSaleInput } from "./sale-form-input";
+export { saleFormRefusal, toSaleInput, toQuoteInput } from "./sale-form-input";
 export {
   billFormAmounts,
   statedTotalFits,

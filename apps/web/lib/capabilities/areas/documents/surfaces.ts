@@ -7,6 +7,7 @@ export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {
   credit_note: ["web"],
   bill: ["web"],
   supplier_credit: ["web"],
+  quote: ["web"],
 };
 
 export const PAYMENT_SURFACES: readonly Surface[] = ["web"];

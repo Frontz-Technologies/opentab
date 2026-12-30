@@ -7,6 +7,9 @@ export const SALE_COLORS: Record<SaleState | "overdue", string> = {
   sent: "bg-secondary-container text-on-secondary-container",
   paid: "bg-primary-container/20 text-primary",
   cancelled: "bg-tertiary-container/20 text-tertiary",
+  accepted: "bg-primary-container/20 text-primary",
+  rejected: "bg-tertiary-container/20 text-tertiary",
+  converted: "bg-secondary-container text-on-secondary-container",
   overdue: "bg-tertiary-container/20 text-tertiary-container",
 };
 
@@ -17,10 +20,13 @@ export const STATE_KEYS = {
   sent: "statusSent",
   paid: "statusPaid",
   cancelled: "statusCancelled",
+  accepted: "statusAccepted",
+  rejected: "statusRejected",
+  converted: "statusConverted",
   overdue: "statusOverdue",
 } as const;
 
-/** Unpaid, with something open, and due before today (a due date of today is not late). */
+/** Unpaid, with something open, and due before today (a due date of today is not late). A quote has no due date, so a sent quote is never overdue. */
 export function saleBadge(
   row: Pick<SaleRow, "state" | "openBalance" | "dueDate">,
   today: string,

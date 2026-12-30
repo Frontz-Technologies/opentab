@@ -157,6 +157,12 @@ describe("what the demo account cannot do", () => {
       });
     });
 
+    it("lets the demo mark a quote as sent: nothing leaves the app", () => {
+      expect(allowed).toContain("send_quote");
+      expect(refused).not.toContain("send_quote");
+      expect(refused).toContain("send_invoice");
+    });
+
     it.each(refused)("does not refuse %s for another owner", async (name) => {
       const result = await createExecutor(registry)(name, {}, ctxFor(db));
       expect(result.ok === false && result.error.code).not.toBe("forbidden");

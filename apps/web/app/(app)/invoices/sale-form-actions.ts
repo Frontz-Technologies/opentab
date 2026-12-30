@@ -7,11 +7,16 @@ import {
   execute,
   type ExecutionContext,
 } from "@/lib/capabilities";
-import { creditFormSchema, saleFormSchema } from "@/lib/entities";
+import {
+  creditFormSchema,
+  quoteFormSchema,
+  saleFormSchema,
+} from "@/lib/entities";
 import {
   saleErrorKey,
   saleFormRefusal,
   toCreditInput,
+  toQuoteInput,
   toSaleInput,
 } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
@@ -47,8 +52,9 @@ type CreateName =
   | "create_invoice"
   | "create_issued_invoice"
   | "create_credit_note"
-  | "create_issued_credit_note";
-type UpdateName = "update_invoice" | "update_credit_note";
+  | "create_issued_credit_note"
+  | "create_quote";
+type UpdateName = "update_invoice" | "update_credit_note" | "update_quote";
 
 const CREATE_NAMES: Record<
   SaleKind,
@@ -59,10 +65,12 @@ const CREATE_NAMES: Record<
     draft: "create_credit_note",
     issued: "create_issued_credit_note",
   },
+  quote: { draft: "create_quote", issued: "create_quote" },
 };
 const UPDATE_NAMES: Record<SaleKind, UpdateName> = {
   invoice: "update_invoice",
   credit_note: "update_credit_note",
+  quote: "update_quote",
 };
 
 /**
@@ -115,7 +123,7 @@ async function saveSale(
       revalidatePath("/credit-notes", "layout");
       revalidatePath("/invoices", "layout");
     } else {
-      revalidatePath(SALE_SCREENS.invoice.path);
+      revalidatePath(SALE_SCREENS[kind].path);
     }
   }
   return {
@@ -144,6 +152,20 @@ export async function createSaleDraft(raw: unknown) {
 
 export async function createAndPublishSale(raw: unknown) {
   return save(raw, true);
+}
+
+/** A new quote draft. A quote never is issued, so there is no publish twin. */
+export async function createQuote(raw: unknown): Promise<SaleFormResult> {
+  const session = await authorizeSession("books.write");
+  if (!session) return refused("noPermission");
+  const parsed = quoteFormSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, ...saleFormRefusal(parsed.error.issues) };
+  }
+
+  const input = toQuoteInput(parsed.data, session.org.defaultCurrency);
+  const ctx = await contextForWeb();
+  return saveSale("quote", input, false, ctx);
 }
 
 /** A new credit note: read the invoice it copies, then save through the same path as a sale. The cap and the status of the invoice are left to lib/books. */

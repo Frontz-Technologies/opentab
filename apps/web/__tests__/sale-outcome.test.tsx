@@ -125,6 +125,46 @@ describe("SaleOutcomeNotice", () => {
     expect(link.getAttribute("href")).toBe("/credit-notes/cn1");
   });
 
+  it("shows the quote lost answer text", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleOutcomeNotice outcome="lost" kind="quote" />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No answer came back. Press the button again: it will not make a second quote.",
+    );
+  });
+
+  it("links to the quote when the first content was kept", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleOutcomeNotice
+          outcome={{ ok: true, id: "q1", firstContentKept: true }}
+          kind="quote"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "This quote was already saved and sent on with what you saved first. What you changed since was not saved, and no second quote was made.",
+    );
+    const link = screen.getByRole("link", { name: "Open the quote" });
+    expect(link.getAttribute("href")).toBe("/quotes/q1");
+  });
+
+  it("links a quote draft refusal to the quote", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleOutcomeNotice
+          outcome={{ ok: false, key: "savedAsDraft", documentId: "d3" }}
+          kind="quote"
+        />
+      </NextIntlClientProvider>,
+    );
+    const link = screen.getByRole("link", { name: "Open the draft" });
+    expect(link.getAttribute("href")).toBe("/quotes/d3");
+  });
+
   it("links a credit draft refusal to the credit note", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>

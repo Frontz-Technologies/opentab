@@ -83,6 +83,32 @@ const CHIP_LABELS: Record<SaleChip, string> = {
   overdue: "filterOverdue",
   issued: "filterIssued",
   void: "filterVoid",
+  sent: "filterSent",
+  accepted: "filterAccepted",
+  rejected: "filterRejected",
+  converted: "filterConverted",
+};
+
+/** The empty-state text keys of each kind, in the messages group of that kind. */
+const EMPTY_TEXTS: Record<
+  SaleKind,
+  { title: string; description: string; add: string }
+> = {
+  invoice: {
+    title: "noInvoices",
+    description: "noInvoicesDescription",
+    add: "addInvoice",
+  },
+  credit_note: {
+    title: "noCreditNotes",
+    description: "noCreditNotesDescription",
+    add: "addCreditNote",
+  },
+  quote: {
+    title: "noQuotes",
+    description: "noQuotesDescription",
+    add: "addQuote",
+  },
 };
 
 function StateBadge({
@@ -154,7 +180,6 @@ function EmptyList({
   canWrite: boolean;
 }) {
   const tk = useTranslations(SALE_SCREENS[kind].texts);
-  const ti = useTranslations("invoices");
   if (filtered) {
     return (
       <div className="text-center py-12 text-on-surface-variant">
@@ -163,15 +188,15 @@ function EmptyList({
       </div>
     );
   }
-  const invoice = kind === "invoice";
+  const empty = EMPTY_TEXTS[kind];
   return (
     <div className="flex flex-col items-center text-center py-16 px-6">
       <ReceiptText className="h-12 w-12 text-on-surface-variant mb-4" />
       <h3 className="font-headline text-xl font-semibold text-on-surface mb-2">
-        {invoice ? ti("noInvoices") : tk("noCreditNotes")}
+        {tk(empty.title)}
       </h3>
       <p className="text-sm text-on-surface-variant max-w-sm mb-6">
-        {invoice ? ti("noInvoicesDescription") : tk("noCreditNotesDescription")}
+        {tk(empty.description)}
       </p>
       {canWrite && (
         <Link
@@ -179,7 +204,7 @@ function EmptyList({
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 font-label text-sm font-medium text-on-primary transition-colors hover:bg-primary/90"
         >
           <Plus className="h-[18px] w-[18px]" />
-          {invoice ? ti("addInvoice") : tk("addCreditNote")}
+          {tk(empty.add)}
         </Link>
       )}
     </div>
@@ -221,6 +246,8 @@ export function SaleList({
   }));
   const href = (r: SaleRow) => `${screen.path}/${r.id}`;
   const isCredit = kind === "credit_note";
+  const plain = kind !== "invoice";
+  const quote = kind === "quote";
   const th = "px-4 py-3 font-label text-sm text-on-surface/60";
 
   return (
@@ -264,8 +291,11 @@ export function SaleList({
                     <th className={`text-left ${th}`}>{ti("number")}</th>
                     <th className={`text-left ${th}`}>{ti("client")}</th>
                     <th className={`text-left ${th}`}>{ti("issueDate")}</th>
-                    {!isCredit && (
+                    {!plain && (
                       <th className={`text-left ${th}`}>{ti("dueDate")}</th>
+                    )}
+                    {quote && (
+                      <th className={`text-left ${th}`}>{tk("validUntil")}</th>
                     )}
                     <th className={`text-right ${th}`}>{ti("total")}</th>
                     <th className={`text-left ${th}`}>{ti("status")}</th>
@@ -295,9 +325,14 @@ export function SaleList({
                       <td className="px-4 py-3 text-on-surface/60 text-sm">
                         {r.issueDate}
                       </td>
-                      {!isCredit && (
+                      {!plain && (
                         <td className="px-4 py-3 text-on-surface/60 text-sm">
                           {r.dueDate || "—"}
+                        </td>
+                      )}
+                      {quote && (
+                        <td className="px-4 py-3 text-on-surface/60 text-sm">
+                          {r.validUntil || "—"}
                         </td>
                       )}
                       <td className="px-4 py-3 text-on-surface text-sm text-right font-mono">
@@ -308,7 +343,7 @@ export function SaleList({
                           baseCurrency={baseCurrency}
                           negate={isCredit}
                         />
-                        {!isCredit && (
+                        {!plain && (
                           <OpenAmount row={r} baseCurrency={baseCurrency} />
                         )}
                       </td>
@@ -367,9 +402,12 @@ export function SaleList({
                     />
                   </span>
                 </div>
-                {!isCredit && (
-                  <OpenAmount row={r} baseCurrency={baseCurrency} />
+                {quote && r.validUntil && (
+                  <p className="mt-1 text-xs text-on-surface-variant">
+                    {tk("validUntil")}: {r.validUntil}
+                  </p>
                 )}
+                {!plain && <OpenAmount row={r} baseCurrency={baseCurrency} />}
               </Link>
             ))}
           </div>

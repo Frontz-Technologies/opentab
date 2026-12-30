@@ -62,6 +62,7 @@ describe("document tables foreign keys", () => {
     expect(targets(payments)).toEqual([
       ["org_id", "organisation"],
       ["org_id+contact_id", "contact"],
+      ["org_id+auto_document_id", "document"],
     ]);
     expect(targets(paymentAllocations)).toEqual([
       ["org_id", "organisation"],

@@ -40,15 +40,6 @@ export {
   type NewInvoiceSequence,
 } from "./invoice-sequences";
 export {
-  quotes,
-  quoteItems,
-  QUOTE_STATUS,
-  type Quote,
-  type NewQuote,
-  type QuoteItem,
-  type NewQuoteItem,
-} from "./quotes";
-export {
   expenseGroups,
   expenseGroupTypeEnum,
   type ExpenseGroup,

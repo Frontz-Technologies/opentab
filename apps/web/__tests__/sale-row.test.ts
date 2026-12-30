@@ -25,6 +25,15 @@ describe("saleState", () => {
       saleState({ status: "booked", sentAt: null, paymentState: null }),
     ).toThrow("unknown sale status: booked");
   });
+
+  it.each(["sent", "accepted", "rejected", "converted"])(
+    "keeps the quote status %s",
+    (status) => {
+      expect(saleState({ status, sentAt: null, paymentState: null })).toBe(
+        status,
+      );
+    },
+  );
 });
 
 describe("toSaleRow", () => {
@@ -37,6 +46,7 @@ describe("toSaleRow", () => {
     contactName: "Jane Roe",
     issueDate: "2026-12-01",
     dueDate: "2026-12-15",
+    validUntil: null,
     currencyCode: "EUR",
     exchangeRate: "1.000000",
     totals: { taxInclusiveTotal: "1190.00" },
@@ -52,6 +62,7 @@ describe("toSaleRow", () => {
       name: "Acme GmbH",
       issueDate: "2026-12-01",
       dueDate: "2026-12-15",
+      validUntil: null,
       total: "1190.00",
       openBalance: "1190.00",
       currencyCode: "EUR",

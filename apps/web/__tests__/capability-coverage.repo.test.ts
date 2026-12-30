@@ -44,7 +44,6 @@ const PENDING_DOCUMENT_KIND = [
   "app/(app)/expenses/bill-actions.ts",
   "app/(app)/invoices/sale-actions.ts",
   "app/(app)/invoices/sale-form-actions.ts",
-  "app/(app)/quotes/actions.ts",
   "app/(app)/expenses/actions.ts",
   "app/(app)/expenses/edit-actions.ts",
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts",

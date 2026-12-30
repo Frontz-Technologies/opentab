@@ -555,18 +555,24 @@ describe("registry", () => {
     (KINDS as readonly string[]).includes(c.entity),
   );
 
-  it("offers sales, purchases and payments to the web only", () => {
-    // The kinds' own capabilities, and the three answers about a send (invoice, credit note).
-    expect(docs.length).toBe(caps.length + 3);
+  it("offers sales, quotes, purchases and payments to the web only", () => {
+    // The kinds' own capabilities, the three answers about a send (invoice, credit note) and the quote conversion.
+    expect(docs.length).toBe(caps.length + 4);
     const capsOf = (entity: string) =>
       registry.capabilities.filter((c) => c.entity === entity);
-    const shown = ["invoice", "credit_note", "bill", "supplier_credit"];
-    for (const entity of [...shown, "payment"]) {
+    const offered = [
+      "invoice",
+      "credit_note",
+      "quote",
+      "bill",
+      "supplier_credit",
+    ];
+    for (const entity of [...offered, "payment"]) {
       for (const c of capsOf(entity)) {
         expect(c.surfaces, c.name).toEqual(["web"]);
       }
     }
-    for (const kind of KINDS.filter((k) => !shown.includes(k))) {
+    for (const kind of KINDS.filter((k) => !offered.includes(k))) {
       for (const c of capsOf(kind)) {
         expect(c.surfaces, c.name).toEqual([]);
       }

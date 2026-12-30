@@ -23,6 +23,7 @@ vi.mock("@/lib/tenancy", () => ({
 
 import {
   createAndPublishSale,
+  createQuote,
   createSaleDraft,
 } from "@/app/(app)/invoices/sale-form-actions";
 
@@ -43,6 +44,7 @@ const form = {
     },
   ],
 };
+const quoteForm = { ...form, validUntil: "2026-12-31" };
 const made = (over = {}) => ({
   ok: true,
   data: { id: ID, status: "draft", version: "3", replayed: false, ...over },
@@ -144,6 +146,40 @@ describe("sale form actions", () => {
       key: "exemptionReason",
       line: 2,
     });
+  });
+
+  it("saves a quote draft with its validity and no due date", async () => {
+    h.execute.mockResolvedValue(made());
+    expect(await createQuote(quoteForm)).toEqual({ ok: true, id: ID });
+    const [name, input] = h.execute.mock.calls[0];
+    expect(name).toBe("create_quote");
+    expect(input.validUntil).toBe(quoteForm.validUntil);
+    expect(input).not.toHaveProperty("dueDate");
+    expect(h.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a reader on a quote", async () => {
+    h.session = null;
+    expect(await createQuote(quoteForm)).toEqual({
+      ok: false,
+      key: "noPermission",
+      code: "forbidden",
+    });
+    expect(h.execute).not.toHaveBeenCalled();
+  });
+
+  it("brings a replayed quote draft to the new content with update_quote", async () => {
+    h.execute
+      .mockResolvedValueOnce(made({ replayed: true }))
+      .mockResolvedValueOnce(made());
+    expect(await createQuote(quoteForm)).toEqual({ ok: true, id: ID });
+    expect(h.execute).toHaveBeenCalledTimes(2);
+    const [name, input] = h.execute.mock.calls[1];
+    expect(name).toBe("update_quote");
+    expect(input.validUntil).toBe(quoteForm.validUntil);
+    expect(input.id).toBe(ID);
+    expect(input.version).toBe("3");
+    expect(input).not.toHaveProperty("attemptId");
   });
 
   it("sends no rate for the own currency and keeps one for another", async () => {

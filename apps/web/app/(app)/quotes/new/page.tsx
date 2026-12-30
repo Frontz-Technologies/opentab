@@ -1,22 +1,25 @@
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
-import { db } from "@/lib/db";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { can } from "@/lib/permissions";
 import { QuoteForm } from "./quote-form";
 
 export default async function NewQuotePage() {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Someone who may only read does not make quotes.
+  if (!can(session.role, "books.write")) redirect("/quotes");
 
   const t = await getTranslations("quotes");
+  const ctx = await contextForWeb();
 
   const clientContacts = await selectContactsWithVat(
-    db,
+    ctx.db,
     session.org.countryCode,
   )
     .where(
@@ -28,7 +31,7 @@ export default async function NewQuotePage() {
     .orderBy(desc(contacts.createdAt))
     .then((rows) => rows.map(withVatNumber));
 
-  const activeProducts = await db
+  const activeProducts = await ctx.db
     .select()
     .from(products)
     .where(and(eq(products.orgId, session.org.id), eq(products.active, true)))
@@ -36,7 +39,7 @@ export default async function NewQuotePage() {
 
   const provider = getCountryProvider(session.org.countryCode ?? null);
   const defaultTaxRate = String(provider.getDefaultVatRate());
-  const today = todayFor(await contextForWeb());
+  const today = todayFor(ctx);
 
   return (
     <div className="p-6 space-y-6">
@@ -44,9 +47,14 @@ export default async function NewQuotePage() {
         {t("addQuote")}
       </h1>
       <QuoteForm
-        contacts={clientContacts}
+        contacts={clientContacts.map((c) => ({
+          id: c.id,
+          displayName: c.displayName,
+          defaultCurrency: c.defaultCurrency,
+          defaultPaymentTerms: c.defaultPaymentTerms,
+        }))}
         products={activeProducts}
-        defaultCurrency={session.org.defaultCurrency}
+        baseCurrency={session.org.defaultCurrency}
         defaultTaxRate={defaultTaxRate}
         today={today}
       />
