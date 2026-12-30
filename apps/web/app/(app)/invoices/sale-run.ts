@@ -24,7 +24,11 @@ export function useSaleRun() {
       }
       if (result.ok) done?.();
       else {
-        const message = t(result.key, { amount: result.amount ?? "" });
+        const message = t(result.key, {
+          amount: result.amount ?? "",
+          start: result.start ?? "",
+          end: result.end ?? "",
+        });
         toast.error(
           result.line !== undefined
             ? tForm("onLine", { line: result.line, message })

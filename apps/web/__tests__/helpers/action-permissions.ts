@@ -456,6 +456,12 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/numbering/actions.ts#updateInvoiceNumbering": {
     capability: "update_invoice_numbering",
   },
+  "app/(app)/settings/periods/actions.ts#closeFiscalPeriod": {
+    capability: "close_fiscal_period",
+  },
+  "app/(app)/settings/periods/actions.ts#reopenFiscalPeriod": {
+    capability: "reopen_fiscal_period",
+  },
   "app/(app)/settings/numbering/actions.ts#previewInvoiceNumbering": {
     capability: "preview_invoice_numbering",
   },

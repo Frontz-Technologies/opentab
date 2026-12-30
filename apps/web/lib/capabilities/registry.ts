@@ -8,6 +8,7 @@ import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
 import { connectedAppArea } from "./areas/connected-app";
+import { fiscalPeriodArea } from "./areas/fiscal-period";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
 import { organisationArea } from "./areas/organisation";
@@ -32,6 +33,7 @@ const capabilities = [
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
+  ...fiscalPeriodArea.capabilities,
   ...userPreferencesArea.capabilities,
   ...accountArea.capabilities,
   ...organisationArea.capabilities,
@@ -54,6 +56,7 @@ export const registry = defineRegistry(
     ...productArea.entities,
     ...expenseCategoryArea.entities,
     ...invoiceNumberingArea.entities,
+    ...fiscalPeriodArea.entities,
     ...userPreferencesArea.entities,
     ...accountArea.entities,
     ...organisationArea.entities,

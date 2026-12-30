@@ -134,6 +134,13 @@
       "when": 1798642885350,
       "tag": "20261230150125_low_galactus",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798650153561,
+      "tag": "20261230170233_typical_ghost_rider",
+      "breakpoints": true
     }
   ]
 }
