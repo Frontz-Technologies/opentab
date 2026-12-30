@@ -1,10 +1,14 @@
 import { z } from "zod";
-import { ReplayedDocumentError, convertQuote } from "@/lib/books";
+import {
+  InvalidContentError,
+  ReplayedDocumentError,
+  convertQuote,
+} from "@/lib/books";
 import { ACTIVITY_TYPE, documentActSchema } from "@/lib/entities";
 import { defineCapability, type Capability } from "../../core/define";
 import { todayFor } from "../../core/context";
 import { recordDocumentActivity } from "./activity";
-import { translate } from "./errors";
+import { refuse, translate } from "./errors";
 import { previewOf } from "./facts";
 
 function convertQuoteCapability(surfaces: Capability["surfaces"]) {
@@ -48,6 +52,14 @@ function convertQuoteCapability(surfaces: Capability["surfaces"]) {
         }
         return { invoiceId, created };
       } catch (e) {
+        // The quote's rate is from before the company's currency changed, and
+        // a quote cannot be edited: the way out is a new quote.
+        if (
+          e instanceof InvalidContentError &&
+          e.code === "exchange_rate_invalid"
+        ) {
+          throw refuse("quote_rate_outdated");
+        }
         // The deleted document is the invoice, so the next action is restore_invoice.
         throw translate(
           e,

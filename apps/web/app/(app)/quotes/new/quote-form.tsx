@@ -170,6 +170,7 @@ export function QuoteForm({
         onRateType={onRateType}
         attempted={attempts > 0}
         secondDateLabel={t("validUntil")}
+        secondDateRequired
         secondDateError={
           validEmpty
             ? t("validUntilRequired")

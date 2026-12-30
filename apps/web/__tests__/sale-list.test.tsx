@@ -23,6 +23,7 @@ const row = (over: Partial<SaleRow>): SaleRow => ({
   name: "Acme Ltd",
   issueDate: "2026-11-01",
   dueDate: "2026-11-30",
+  validUntil: null,
   total: "124.00",
   openBalance: "124.00",
   currencyCode: "EUR",
@@ -434,4 +435,23 @@ describe("saleBadge of a quote", () => {
       ).toBe(state);
     },
   );
+
+  it("shows a quote's valid-until day in its own column and on the card", () => {
+    renderList(
+      [row({ dueDate: null, validUntil: "2026-11-30", state: "sent" })],
+      { kind: "quote" },
+    );
+    expect(
+      screen.getByRole("columnheader", { name: en.quotes.validUntil }),
+    ).toBeTruthy();
+    // Once in the table and once on the phone card.
+    expect(screen.getAllByText(/2026-11-30/)).toHaveLength(2);
+  });
+
+  it("has no valid-until column for invoices", () => {
+    renderList([row({})]);
+    expect(
+      screen.queryByRole("columnheader", { name: en.quotes.validUntil }),
+    ).toBeNull();
+  });
 });

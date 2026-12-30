@@ -60,7 +60,7 @@
     "more": "Más",
     "organisation": "Organización",
     "products": "Productos",
-    "quotes": "Presupuestos",
+    "quotes": "Cotizaciones",
     "records": "Registros",
     "reports": "Informes",
     "sales": "Ventas",
@@ -1431,17 +1431,12 @@
   "quotes": {
     "title": "Cotizaciones",
     "addQuote": "Nueva cotización",
-    "editQuote": "Editar cotización",
     "noQuotes": "Aún no hay cotizaciones",
-    "noQuotesDescription": "Cree su primera cotización para enviar presupuestos a clientes.",
+    "noQuotesDescription": "Cree su primera cotización para enviarla a sus clientes.",
     "noResultsMatch": "Ninguna cotización coincide con su búsqueda o filtro.",
     "draftHeading": "Borrador de cotización",
-    "number": "Número",
     "client": "Cliente",
-    "issueDate": "Fecha de emisión",
     "validUntil": "Válida hasta",
-    "total": "Total",
-    "status": "Estado",
     "statusDraft": "Borrador",
     "statusSent": "Enviada",
     "statusAccepted": "Aceptada",
@@ -1467,22 +1462,9 @@
     "delete": "Eliminar",
     "deleteConfirm": "¿Está seguro de que desea eliminar esta cotización?",
     "convertConfirm": "¿Convertir esta cotización en factura?",
-    "convertRefused": {
-      "quantity_not_positive": "La línea {line} necesita una cantidad mayor que 0. Edite la cotización e inténtelo de nuevo.",
-      "exchange_rate_invalid": "El tipo de cambio de la cotización no coincide con la moneda de su empresa. Edite la cotización e inténtelo de nuevo.",
-      "refused": "La cotización no se puede convertir tal como está. Revise sus líneas e inténtelo de nuevo."
-    },
-    "saved": "Cotización guardada exitosamente",
-    "sent": "Cotización enviada",
-    "accepted": "Cotización aceptada",
-    "rejected": "Cotización rechazada",
-    "converted": "Cotización convertida a factura",
     "deleted": "Cotización eliminada",
     "selectClient": "Seleccionar un cliente",
-    "noClientsYet": "Aún no hay clientes. Cree uno para enviar una cotización.",
-    "createContact": "Crear contacto",
-    "lineItems": "Partidas",
-    "itemRequired": "Se requiere al menos un artículo"
+    "restoreInvoice": "Restaurar la factura"
   },
   "expenseGroups": {
     "rent": "Alquiler y arrendamiento",
@@ -2471,9 +2453,9 @@
     "firstContentKeptCredit": "Esta nota de crédito ya se emitió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda.",
     "lostAnswerCredit": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda nota de crédito.",
     "openCredit": "Abrir la nota de crédito",
-    "firstContentKeptQuote": "Esta oferta ya se guardó y se envió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda oferta.",
-    "lostAnswerQuote": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda oferta.",
-    "openQuote": "Abrir la oferta"
+    "firstContentKeptQuote": "Esta cotización ya se guardó y se envió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda cotización.",
+    "lostAnswerQuote": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda cotización.",
+    "openQuote": "Abrir la cotización"
   },
   "saleErrors": {
     "changedElsewhere": "Este documento se modificó en otro lugar. Vuelva a cargar la página e inténtelo de nuevo.",
@@ -2515,7 +2497,8 @@
     "notAtAuthority": "La administración tributaria no tiene ningún documento con este MARK.",
     "lookupFailed": "La administración tributaria no respondió. Inténtelo más tarde.",
     "noCredentials": "Conecte primero su cuenta de la administración tributaria en los ajustes.",
-    "noPermission": "No tiene permiso para hacer esto."
+    "noPermission": "No tiene permiso para hacer esto.",
+    "quoteRateOutdated": "El tipo de cambio de esta cotización ya no es válido para la moneda de tu empresa. Crea una cotización nueva."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

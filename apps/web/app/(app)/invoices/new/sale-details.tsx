@@ -28,6 +28,8 @@ interface SaleDetailsProps {
   attempted: boolean;
   /** label of the second date when the form means something else than the due date */
   secondDateLabel?: string;
+  /** the second date must be filled: the label carries the required mark */
+  secondDateRequired?: boolean;
   /** error of the second date; replaces the due date error */
   secondDateError?: string;
 }
@@ -49,6 +51,7 @@ export function SaleDetails({
   onRateType,
   attempted,
   secondDateLabel,
+  secondDateRequired,
   secondDateError,
 }: SaleDetailsProps) {
   const t = useTranslations("invoices");
@@ -79,6 +82,7 @@ export function SaleDetails({
         <div>
           <label className="block text-sm font-label text-on-surface/60 mb-1">
             {secondLabel}
+            {secondDateRequired && <span className="text-tertiary"> *</span>}
           </label>
           <DatePicker
             value={dueDate ? parseISO(dueDate) : undefined}

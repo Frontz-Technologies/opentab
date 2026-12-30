@@ -41,6 +41,10 @@ const submissionCapabilities = [
   "cancel_copy_invoice",
 ];
 
+/** A send emails or files the document. A quote send only marks it sent: nothing leaves the app. */
+const leavesTheApp = (name: string) =>
+  name.startsWith("send_") && name !== "send_quote";
+
 export const DEMO_LIMITS = {
   capabilities: {
     refused: [
@@ -63,7 +67,7 @@ export const DEMO_LIMITS = {
       "get_ai_thread",
       // Visitors share one user: one could approve what another's app asked for.
       "list_proposals",
-      ...documentCapabilities.filter((n) => n.startsWith("send_")),
+      ...documentCapabilities.filter(leavesTheApp),
       ...submissionCapabilities,
     ],
     allowed: [
@@ -120,7 +124,7 @@ export const DEMO_LIMITS = {
       "get_pnl_report",
       "export_pnl_csv",
       "get_vat_report",
-      ...documentCapabilities.filter((n) => !n.startsWith("send_")),
+      ...documentCapabilities.filter((n) => !leavesTheApp(n)),
       "get_dashboard_data",
       "has_any_data",
     ],

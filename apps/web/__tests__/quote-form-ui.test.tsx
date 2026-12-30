@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
@@ -259,6 +265,13 @@ afterEach(() => {
 });
 
 describe("the valid-until date", () => {
+  it("is marked as required, like the issue date", () => {
+    renderForm();
+    const label = (name: string) =>
+      screen.getByText(name, { selector: "label", exact: false }).textContent;
+    expect(label(en.quotes.validUntil)).toBe(`${en.quotes.validUntil} *`);
+  });
+
   it("is filled 30 days after today", () => {
     renderForm();
     expect(validUntil()).toBe("2026-12-31");
@@ -293,6 +306,23 @@ describe("the valid-until date", () => {
 });
 
 describe("saving", () => {
+  it("refuses a foreign currency without a rate and marks the rate field", async () => {
+    h.rate.mockResolvedValue({ ok: false });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "currency" }), {
+      target: { value: "USD" },
+    });
+    addLines(item("1", "100.00", "24"));
+    fireEvent.click(draftBtn());
+    await waitFor(() => expect(alerts()).toContain(en.saleErrors.rateRequired));
+    // The field itself is the marked one.
+    expect(
+      document.getElementById("sale-rate")?.getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(h.quote).not.toHaveBeenCalled();
+  });
+
   const ready = () => {
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));

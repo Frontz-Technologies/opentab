@@ -247,6 +247,7 @@ export function SaleList({
   const href = (r: SaleRow) => `${screen.path}/${r.id}`;
   const isCredit = kind === "credit_note";
   const plain = kind !== "invoice";
+  const quote = kind === "quote";
   const th = "px-4 py-3 font-label text-sm text-on-surface/60";
 
   return (
@@ -293,6 +294,9 @@ export function SaleList({
                     {!plain && (
                       <th className={`text-left ${th}`}>{ti("dueDate")}</th>
                     )}
+                    {quote && (
+                      <th className={`text-left ${th}`}>{tk("validUntil")}</th>
+                    )}
                     <th className={`text-right ${th}`}>{ti("total")}</th>
                     <th className={`text-left ${th}`}>{ti("status")}</th>
                     {showMyData && (
@@ -324,6 +328,11 @@ export function SaleList({
                       {!plain && (
                         <td className="px-4 py-3 text-on-surface/60 text-sm">
                           {r.dueDate || "—"}
+                        </td>
+                      )}
+                      {quote && (
+                        <td className="px-4 py-3 text-on-surface/60 text-sm">
+                          {r.validUntil || "—"}
                         </td>
                       )}
                       <td className="px-4 py-3 text-on-surface text-sm text-right font-mono">
@@ -393,6 +402,11 @@ export function SaleList({
                     />
                   </span>
                 </div>
+                {quote && r.validUntil && (
+                  <p className="mt-1 text-xs text-on-surface-variant">
+                    {tk("validUntil")}: {r.validUntil}
+                  </p>
+                )}
                 {!plain && <OpenAmount row={r} baseCurrency={baseCurrency} />}
               </Link>
             ))}

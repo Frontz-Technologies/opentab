@@ -26,6 +26,7 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["period_closed", "periodClosed"],
   ["exemption_reason_required", "exemptionReason"],
   ["quantity_not_positive", "quantityNotPositive"],
+  ["quote_rate_outdated", "quoteRateOutdated"],
   ["replayed_draft", "savedAsDraft"],
   ["replayed_void", "alreadySavedGone"],
   ["replayed_deleted", "alreadySavedGone"],

@@ -193,7 +193,74 @@ const rows = (...ids: string[]) =>
       .where(and(eq(activities.orgId, ORG), inArray(activities.entityId, ids))),
   );
 
+describe("create_quote", () => {
+  it("leaves no gap in the numbers after a refused save", async () => {
+    const counterOf = (q: Out) => Number(/\d+$/.exec(q.number)?.[0]);
+    const first = await quote();
+    // Refused by the database, after the number was claimed.
+    const error = await refusal("create_quote", {
+      issueDate: "2026-03-10",
+      validUntil: "2026-04-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      lines: [
+        {
+          name: "Work",
+          quantity: "99999999.9999",
+          unitPrice: "9999999999.99",
+          taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+        },
+      ],
+    });
+    expect(error.issues).toContainEqual({
+      path: "reason",
+      message: "invalid_value",
+    });
+    expect(counterOf(await quote())).toBe(counterOf(first) + 1);
+  });
+});
+
 describe("convert_quote", () => {
+  it("says to make a new quote when the company's currency has changed", async () => {
+    const q = await quote({ currencyCode: "USD", exchangeRate: "0.92" });
+    await accept(q);
+    const setBase = (defaultCurrency: string) =>
+      asOwner(async () => {
+        await db
+          .update(organisations)
+          .set({ defaultCurrency })
+          .where(eq(organisations.id, ORG));
+      });
+    await setBase("USD");
+    const before = await invoiceCount();
+    try {
+      const error = await refusal("convert_quote", { id: q.id });
+      expect(error.issues).toContainEqual({
+        path: "reason",
+        message: "quote_rate_outdated",
+      });
+      expect(await invoiceCount()).toBe(before);
+    } finally {
+      await setBase("EUR");
+    }
+  });
+
+  it("dates the invoice with the organisation's day, just after its midnight", async () => {
+    const q = await quote();
+    await accept(q);
+    const base = ctxFor(db, {
+      timeZone: "Europe/Athens",
+      // 00:30 on 1 January in Athens, still the year before in UTC.
+      now: () => new Date("2026-12-31T22:30:00Z"),
+    });
+    const made = await execute("convert_quote", { id: q.id }, base);
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    const { invoiceId } = (made as { data: Out }).data;
+    expect((await ok("get_invoice", { id: invoiceId })).issueDate).toBe(
+      "2027-01-01",
+    );
+  });
+
   it("makes one draft invoice from an accepted quote and marks it converted", async () => {
     const q = await quote();
     await accept(q);

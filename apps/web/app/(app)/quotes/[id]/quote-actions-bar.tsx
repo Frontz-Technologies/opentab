@@ -48,6 +48,12 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
     router.push("/quotes");
   };
 
+  const restore = (invoiceId: string) =>
+    run(
+      () => restoreSale({ id: invoiceId, kind: "invoice" }),
+      () => router.push(`/invoices/${invoiceId}`),
+    );
+
   // The convert answers the first invoice, so its id is kept for the redirect;
   // an already saved and deleted one is offered for restore, never linked.
   const convert = () => {
@@ -64,11 +70,7 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
         toast.error(te("alreadySavedGone"), {
           action: {
             label: ta("restore"),
-            onClick: () =>
-              run(
-                () => restoreSale({ id: gone, kind: "invoice" }),
-                () => router.push(`/invoices/${gone}`),
-              ),
+            onClick: () => restore(gone),
           },
         });
         // Said above, with the way out: no second error toast.
@@ -126,7 +128,12 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
         () =>
           confirm(t("deleteConfirm")) && run(() => deleteQuote(act), deleted),
       )}
-      {sale.status === "converted" && invoice && (
+      {sale.status === "converted" &&
+        invoice?.deletedAt &&
+        button(p.canWrite, t("restoreInvoice"), null, () =>
+          restore(invoice.documentId),
+        )}
+      {sale.status === "converted" && invoice && !invoice.deletedAt && (
         <Link
           href={`/invoices/${invoice.documentId}`}
           className="text-sm text-primary hover:underline self-center"

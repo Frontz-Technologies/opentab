@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   reject: vi.fn(),
   del: vi.fn(),
   convert: vi.fn(),
+  restore: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: h.push, refresh: vi.fn() }),
@@ -30,7 +31,7 @@ vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   deleteQuote: h.del,
   convertQuoteToInvoice: h.convert,
   restoreQuote: vi.fn(),
-  restoreSale: vi.fn(),
+  restoreSale: h.restore,
 }));
 
 import { QuoteActionsBar } from "@/app/(app)/quotes/[id]/quote-actions-bar";
@@ -101,7 +102,7 @@ describe("the buttons of a quote", () => {
     );
   });
 
-  it("offers restore when the first invoice was deleted, and never links it", async () => {
+  it("offers restore on a page read before the invoice was made and deleted", async () => {
     h.convert.mockResolvedValue({
       ok: false,
       key: "alreadySavedGone",
@@ -133,6 +134,47 @@ describe("the buttons of a quote", () => {
     );
     const link = screen.getByRole("link", { name: en.saleForm.openInvoice });
     expect(link.getAttribute("href")).toBe(`/invoices/${INV}`);
+    expect(labels()).toEqual([]);
+  });
+
+  it("offers to restore the deleted invoice of a converted quote, not a link", async () => {
+    h.restore.mockResolvedValue({ ok: true });
+    bar(
+      quote({
+        status: "converted",
+        allowedActions: [],
+        links: [
+          {
+            type: "converted_from",
+            direction: "to",
+            documentId: INV,
+            deletedAt: "2026-03-12T10:00:00.000Z",
+          },
+        ],
+      }),
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: en.quotes.restoreInvoice }),
+    );
+    expect(h.restore).toHaveBeenCalledWith({ id: INV, kind: "invoice" });
+    await vi.waitFor(() =>
+      expect(h.push).toHaveBeenCalledWith(`/invoices/${INV}`),
+    );
+  });
+
+  it("offers a reader neither the link nor the restore of a deleted invoice", () => {
+    const link = {
+      type: "converted_from",
+      direction: "to",
+      documentId: INV,
+      deletedAt: "2026-03-12T10:00:00.000Z",
+    };
+    bar(
+      quote({ status: "converted", allowedActions: [], links: [link] }),
+      false,
+    );
+    expect(screen.queryByRole("link")).toBeNull();
     expect(labels()).toEqual([]);
   });
 });

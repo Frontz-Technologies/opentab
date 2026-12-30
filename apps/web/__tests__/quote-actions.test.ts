@@ -76,7 +76,10 @@ import { convertCapabilities } from "@/lib/capabilities/areas/documents/convert"
 import {
   acceptQuote,
   convertQuoteToInvoice,
+  deleteQuote,
   deleteSale,
+  rejectQuote,
+  restoreQuote,
   restoreSale,
   sendQuote,
 } from "@/app/(app)/invoices/sale-actions";
@@ -212,6 +215,14 @@ describe("the quote buttons", () => {
       }),
     ).toEqual({ ok: true });
     expect((await readInvoice(invoiceId)).deletedAt).not.toBeNull();
+    // What the quote page reads: converted, and its invoice is deleted.
+    const invoiceLink = async () =>
+      (
+        (await readQuote(id)) as unknown as {
+          links: { documentId: string; deletedAt: string | null }[];
+        }
+      ).links.find((l) => l.documentId === invoiceId);
+    expect((await invoiceLink())?.deletedAt).toEqual(expect.any(String));
     expect(await convert(id)).toEqual({
       ok: false,
       key: "alreadySavedGone",
@@ -234,8 +245,31 @@ describe("the quote buttons", () => {
     expect(linked).toHaveLength(1);
     expect(await restoreSale({ id: invoiceId })).toEqual({ ok: true });
     expect((await readInvoice(invoiceId)).deletedAt).toBeNull();
+    expect((await invoiceLink())?.deletedAt).toBeNull();
     const again = await convert(id);
     if (!again.ok) throw new Error(`convert refused: ${again.key}`);
     expect(again.invoiceId).toBe(invoiceId);
+  });
+
+  it("refuses a reader every quote action and runs no capability", async () => {
+    const id = await quote();
+    const { version } = await readQuote(id);
+    h.role = "viewer";
+    h.calls = 0;
+    const acts = {
+      sendQuote: () => sendQuote({ id, version }),
+      acceptQuote: () => acceptQuote({ id, version }),
+      rejectQuote: () => rejectQuote({ id, version }),
+      deleteQuote: () => deleteQuote({ id, version }),
+      restoreQuote: () => restoreQuote({ id }),
+      convertQuoteToInvoice: () => convertQuoteToInvoice({ id, version }),
+    };
+    for (const [name, act] of Object.entries(acts)) {
+      expect(await act(), name).toMatchObject({
+        ok: false,
+        key: "noPermission",
+      });
+    }
+    expect(h.calls).toBe(0);
   });
 });
