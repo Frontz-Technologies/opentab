@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
-import { createContact, pickClient, fillLineItem } from "./helpers";
+import { createContact } from "./helpers";
+import { draftSale, publishDraft } from "./sale-form";
 
 // Smoke test: change the prefix in Settings, then create + publish
 // an invoice, and assert the assigned number reflects the new
@@ -48,28 +49,15 @@ test.describe("Invoice numbering settings", () => {
       email: "numbering-client@test.com",
     });
 
-    await goReady(page, "/invoices/new");
-    await pickClient(page, "Numbering Test Client");
-    await page.getByRole("button", { name: "Add item" }).click();
-    await fillLineItem(page, {
+    await draftSale(page, {
+      client: "Numbering Test Client",
       name: "Numbering smoke item",
-      qty: "1",
       price: "60",
     });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
 
-    await page.getByText("Numbering Test Client").first().click();
-    await page.waitForURL(/\/invoices\/[a-z0-9-]+/i, { timeout: 10000 });
-
-    // Wait for Publish with the default timeout: `isVisible()` ignores its
-    // timeout argument and returns at once, so a slow render skipped the publish.
-    const publishBtn = page.getByRole("button", { name: /^Publish/i });
-    await expect(publishBtn).toBeVisible();
-    page.once("dialog", (d) => d.accept());
-    await publishBtn.click();
-    // The button disappears once the invoice leaves draft.
-    await expect(publishBtn).toBeHidden();
+    // Publish from the invoice's detail page: the confirm dialog and the
+    // heading flip are handled by publishDraft.
+    await publishDraft(page);
 
     // The list should now show a number starting with ACME-.
     await goReady(page, "/invoices");

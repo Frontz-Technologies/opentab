@@ -3,28 +3,19 @@
 // sent. The server answers from a scripted mock model, so no key is real.
 import type { Account } from "./fixtures";
 import { expect, goReady, reloadHydrated, test } from "./fixtures";
-import {
-  chooseSelectOption,
-  createContact,
-  fillLineItem,
-  pickClient,
-  saveDummyAiKey,
-} from "./helpers";
+import { chooseSelectOption, createContact, saveDummyAiKey } from "./helpers";
+import { publishSale } from "./sale-form";
 import type { Page } from "@playwright/test";
 
 const CLIENT = "Widget Client";
 
-// The test's own signed-in account gets one published invoice of 200.
+// The test's own signed-in account gets one published invoice: 1 x 200 net plus
+// 24% VAT (48) is 248 gross, so revenue and outstanding read 248.00.
 async function setUp(page: Page, account: Account) {
   expect(account.email).toContain("@");
   await saveDummyAiKey(page);
   await createContact(page, { company: CLIENT });
-  await goReady(page, "/invoices/new");
-  await pickClient(page, CLIENT);
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await fillLineItem(page, { name: "Consulting", qty: "1", price: "200" });
-  await page.getByRole("button", { name: /^Publish$/ }).click();
-  await page.waitForURL("**/invoices", { timeout: 15000 });
+  await publishSale(page, { client: CLIENT, name: "Consulting", price: "200" });
 }
 
 test("the dashboard shows the revenue and unpaid widgets with their basis", async ({

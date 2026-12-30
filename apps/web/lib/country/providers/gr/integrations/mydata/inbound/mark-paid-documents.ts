@@ -4,7 +4,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, eq, isNull, lt, not, sql } from "drizzle-orm";
-import { documents } from "@opentab/db/schema";
+import { documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
 import {
@@ -19,12 +19,19 @@ import type { MarkPaidPreview, MarkPaidResult } from "./mark-paid";
 
 const open = openBalanceSql("document");
 
-/** The one rule for preview and change. An invoice whose cancellation waits is left out: it is about to be voided. */
+/**
+ * The one rule for preview and change. An invoice whose cancellation waits is
+ * left out: it is about to be voided. Only sales synced from the tax authority
+ * (origin `integration` of `mydata`): CSV imports are also issuer `external`
+ * but were never sent, so they stay out of this set.
+ */
 const scope = (db: Pick<Db, "select">, orgId: string, cutoff: string) =>
   and(
     eq(documents.orgId, orgId),
     eq(documents.kind, "invoice"),
     eq(documents.issuer, "external"),
+    eq(documents.origin, "integration"),
+    eq(documents.integration, "mydata"),
     eq(documents.status, "issued"),
     isNull(documents.deletedAt),
     lt(documents.issueDate, cutoff),
@@ -119,7 +126,7 @@ export async function confirmMarkPaidDocuments(
       }
       const batchId = randomUUID();
       for (const r of rows) {
-        await recordPayment(tx, {
+        const { paymentId } = await recordPayment(tx, {
           orgId,
           direction: "in",
           paidOn: today,
@@ -138,19 +145,31 @@ export async function confirmMarkPaidDocuments(
           payload: {
             kind: "invoice",
             amount: r.open,
+            currency: r.currencyCode,
+            paymentId,
             batchId,
             cutoff,
             bulk: true,
           },
         });
       }
+      const [org] = await tx
+        .select({ currency: organisations.defaultCurrency })
+        .from(organisations)
+        .where(eq(organisations.id, orgId));
       await recordActivityInTx(tx, {
         orgId,
         entityType: ENTITY_TYPE.IMPORT,
         entityId: batchId,
         userId,
         type: ACTIVITY_TYPE.MYDATA_BULK_PAID,
-        payload: { count: current.count, total: current.total, cutoff },
+        payload: {
+          count: current.count,
+          total: current.total,
+          // `total` is in the organisation currency of today; keep which.
+          currency: org?.currency ?? null,
+          cutoff,
+        },
       });
       return { status: "done", batchId, ...current } as const;
     });

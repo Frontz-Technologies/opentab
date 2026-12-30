@@ -2,8 +2,8 @@ import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 
 /**
  * Kinds whose rows in `document` the list, search and to-do readers return.
- * A kind is added only once the screens that act on its rows exist; empty
- * means the readers read only the old tables.
+ * A kind is added only once the screens that act on its rows exist; the
+ * readers use the old tables for every other kind.
  *
  * `documents-read-gate-guard.repo.test.ts` reads this constant: for each kind in it,
  * no file may read the kind's old `matched_*_id` column without `document_id`,
@@ -15,9 +15,9 @@ import { PURCHASE_KINDS, type Kind } from "@/lib/books";
  * (old expenses only), the matching engine candidates and links, and the
  * missing-VAT fill after a link.
  */
-export const DOCUMENT_READ_KINDS: readonly Kind[] = [];
+export const DOCUMENT_READ_KINDS: readonly Kind[] = ["invoice", "credit_note"];
 
-/** Sale kinds the list shows. Credit and debit notes stay off until they have detail pages. */
+/** Sale kinds the documents list shows. Credit and debit notes have their own list. */
 const LISTED_SALE_KINDS: readonly Kind[] = ["invoice"];
 
 /** The side of the list a `document` row lands on: sales (`invoice`) or purchases (`expense`). */

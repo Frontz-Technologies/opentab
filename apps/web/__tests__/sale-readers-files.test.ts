@@ -17,6 +17,7 @@ import {
   documentFlags,
   files,
   inboundDocuments,
+  organisations,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { ACTIVITY_TYPE } from "@/lib/entities";
@@ -73,7 +74,14 @@ import {
 } from "@/lib/documents";
 import { resolveFlag } from "@/lib/documents/flags";
 import { deleteUnusedFiles } from "@/lib/expenses/expense-files";
-import { listBatchInvoices } from "@/lib/country/providers/gr/integrations/mydata/inbound/bulk-history";
+import {
+  listBatchInvoices,
+  listBulkBatches,
+} from "@/lib/country/providers/gr/integrations/mydata/inbound/bulk-history";
+import {
+  confirmMarkPaid,
+  previewMarkPaid,
+} from "@/lib/country/providers/gr/integrations/mydata/inbound/mark-paid";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { attachFile } from "@/lib/books";
 
@@ -369,36 +377,66 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
   });
 
   describe("the history of a bulk mark as paid", () => {
-    const batchOf = (ids: string[], batchId: string, orgId = a.orgId) =>
+    const CUTOFF = "2026-04-01";
+    const TODAY = "2026-12-25";
+    const batchOf = (
+      ids: string[],
+      batchId: string,
+      orgId = a.orgId,
+      type: string = ACTIVITY_TYPE.INVOICE_PAID,
+    ) =>
       seed(() =>
         db.insert(activities).values(
           ids.map((entityId) => ({
             orgId,
             entityType: "invoice",
             entityId,
-            type: ACTIVITY_TYPE.INVOICE_PAID,
+            type,
             payload: { batchId },
           })),
         ),
       );
+    /** A real batch: the preview and confirm the action calls, over external sales in `document`. */
+    const markPaid = (orgId: string, userId: string) =>
+      seed(async () => {
+        const preview = await previewMarkPaid(orgId, CUTOFF, ["invoice"]);
+        const result = await confirmMarkPaid(orgId, userId, CUTOFF, preview, {
+          today: TODAY,
+          kinds: ["invoice"],
+        });
+        if (result.status !== "done") throw new Error("batch not written");
+        return result.batchId;
+      });
 
     it("lists the documents of a batch with stored number, name, total and currency", async () => {
       const ids = await seed(async () => [
         await seedSaleDocument(db, a.orgId, {
           number: `H2 ${who}`,
+          issuer: "external",
+          origin: "integration",
+          integration: "mydata",
           counterpartyName: "Ελληνικά Έργα",
         }),
         await seedSaleDocument(db, a.orgId, {
           number: `H1 ${who}`,
+          issuer: "external",
+          origin: "integration",
+          integration: "mydata",
           counterpartyName: "Beta",
           currencyCode: "USD",
           exchangeRate: "0.92",
         }),
       ]);
-      await batchOf(ids, `batch-${who}`);
-      const page = await listBatchInvoices(a.orgId, `batch-${who}`, 1, [
-        "invoice",
-      ]);
+      const batchId = await markPaid(a.orgId, a.userId);
+      const [batch] = await listBulkBatches(a.orgId);
+      expect(batch).toMatchObject({
+        batchId,
+        cutoff: CUTOFF,
+        count: 2,
+        total: "238.08",
+        currency: "EUR",
+      });
+      const page = await listBatchInvoices(a.orgId, batchId, 1, ["invoice"]);
       expect(page.total).toBe(2);
       expect(page.invoices).toEqual([
         {
@@ -418,21 +456,56 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       ]);
     });
 
-    it("shows nothing of a batch of another organisation", async () => {
-      const foreign = await seed(() =>
-        seedSaleDocument(db, b.orgId, { number: `H3 ${who}` }),
+    it("keeps the currency of the batch after the organisation changes it", async () => {
+      await seed(() =>
+        seedSaleDocument(db, a.orgId, {
+          number: `H6 ${who}`,
+          issuer: "external",
+          origin: "integration",
+          integration: "mydata",
+        }),
       );
-      await batchOf([foreign], `foreign-${who}`, b.orgId);
+      const batchId = await markPaid(a.orgId, a.userId);
+      await seed(() =>
+        db
+          .update(organisations)
+          .set({ defaultCurrency: "USD" })
+          .where(eq(organisations.id, a.orgId)),
+      );
+      const batch = (await listBulkBatches(a.orgId)).find(
+        (x) => x.batchId === batchId,
+      );
+      expect(batch).toMatchObject({ currency: "EUR" });
+    });
+
+    it("shows neither the batch nor its documents to another organisation", async () => {
+      await seed(() =>
+        seedSaleDocument(db, b.orgId, {
+          number: `H3 ${who}`,
+          issuer: "external",
+          origin: "integration",
+          integration: "mydata",
+        }),
+      );
+      const foreign = await markPaid(b.orgId, b.userId);
       expect(
-        await listBatchInvoices(a.orgId, `foreign-${who}`, 1, ["invoice"]),
-      ).toEqual({ invoices: [], total: 0 });
+        (await listBulkBatches(a.orgId)).map((x) => x.batchId),
+      ).not.toContain(foreign);
+      expect(await listBatchInvoices(a.orgId, foreign, 1, ["invoice"])).toEqual(
+        { invoices: [], total: 0 },
+      );
     });
 
     it("shows no document of another organisation that an activity names", async () => {
       const foreign = await seed(() =>
         seedSaleDocument(db, b.orgId, { number: `H5 ${who}` }),
       );
-      await batchOf([foreign], `named-${who}`);
+      await batchOf(
+        [foreign],
+        `named-${who}`,
+        a.orgId,
+        ACTIVITY_TYPE.DOCUMENT_PAID,
+      );
       const page = await listBatchInvoices(a.orgId, `named-${who}`, 1, [
         "invoice",
       ]);

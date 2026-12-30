@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
-import { createContact, fillLineItem } from "./helpers";
+import { createContact, fillLineItem, pickClient } from "./helpers";
+import { fillVat, savedSale } from "./sale-form";
 
 test.describe.configure({ mode: "serial" });
 
@@ -14,7 +15,16 @@ test.describe("Credit note line check", () => {
       company: "Credit Test Client",
       email: "credit-client@test.com",
     });
-    await goReady(page, "/credit-notes/new");
+    // A credit note starts from an issued invoice: issue one, then open the
+    // credit note form over it, so its lines come from the invoice.
+    await goReady(page, "/invoices/new");
+    await pickClient(page, "Credit Test Client");
+    await page.getByRole("button", { name: "Add item" }).click();
+    await fillLineItem(page, { name: "Refund", qty: "2", price: "100" });
+    await fillVat(page, "24");
+    await page.getByRole("button", { name: /^Publish$/ }).click();
+    const invoiceId = await savedSale(page);
+    await goReady(page, `/credit-notes/new?invoiceId=${invoiceId}`);
   });
 
   test.afterAll(async () => {
@@ -22,10 +32,9 @@ test.describe("Credit note line check", () => {
   });
 
   test("a line with an empty rate is refused at the line", async () => {
-    await fillLineItem(page, { name: "Refund", qty: "2", price: "100" });
-    await page.getByLabel("Tax %", { exact: true }).last().fill("");
+    await fillVat(page, "");
 
-    await page.getByRole("button", { name: "Save credit note" }).click();
+    await page.getByRole("button", { name: "Save draft" }).click();
 
     const rate = page.getByLabel("Tax %", { exact: true }).last();
     await expect(rate).toHaveAttribute("aria-invalid", "true");
@@ -35,14 +44,12 @@ test.describe("Credit note line check", () => {
   });
 
   test("the total on the screen is the saved total", async () => {
-    await page.getByLabel("Tax %", { exact: true }).last().fill("20");
+    await fillVat(page, "20");
     // 2 x 100 plus 20% VAT.
-    await expect(page.getByText(/240[.,]00/).last()).toBeVisible();
+    await expect(page.getByText(/240[,.]00/).last()).toBeVisible();
 
-    await page.getByRole("button", { name: "Save credit note" }).click();
-    await page.waitForURL(/\/credit-notes\/(?!new)[a-z0-9-]+/i, {
-      timeout: 15000,
-    });
-    await expect(page.getByText(/240[.,]00/).first()).toBeVisible();
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await savedSale(page, "credit-notes");
+    await expect(page.getByText(/240[,.]00/).first()).toBeVisible();
   });
 });

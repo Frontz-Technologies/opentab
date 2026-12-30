@@ -2555,7 +2555,7 @@
     "nothingToCancel": "There is nothing left to cancel at the tax authority.",
     "nothingToDecide": "This send already has a clear result. Reload the page.",
     "voidPaymentFirst": "Cancel the payment first, then the invoice.",
-    "voidCreditFirst": "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
+    "voidCreditFirst": "Cancel the credit note first, then the invoice. A credit note received from the tax authority is cancelled in the program that issued it.",
     "notFound": "This document was not found.",
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this."
@@ -2587,7 +2587,7 @@
     "amountZero": "The amount must be above 0.",
     "answerLost": "No answer came back. The page was reloaded: check the payments, then try again.",
     "cancelPaymentFirst": "Cancel the payment first, then the invoice.",
-    "cancelCreditFirst": "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
+    "cancelCreditFirst": "Cancel the credit note first, then the invoice. A credit note received from the tax authority is cancelled in the program that issued it.",
     "cancelAgainStated": "A person stated that this copy exists. It can only be cancelled at the tax authority."
   },
   "vatExemption": {

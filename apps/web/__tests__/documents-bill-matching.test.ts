@@ -74,8 +74,8 @@ const rowOf = async (id: string) =>
   )[0];
 
 describe("purchase candidates on document", () => {
-  it("is off by default and the old SQL path answers as before", async () => {
-    expect(DOCUMENT_READ_KINDS).toEqual([]);
+  it("invoices and credit notes are on, purchases are off, and the old SQL path answers as before", async () => {
+    expect(DOCUMENT_READ_KINDS).toEqual(["invoice", "credit_note"]);
     const id = await bill(orgA);
     const gated = await asApp(db, orgA, (tx) =>
       reconcileDocument(tx, orgA, ARRIVING),

@@ -7,26 +7,28 @@ import {
   chooseSelectOption,
   createContact,
   fillLineItem,
-  pickClient,
   pickFirstCategory,
   pickSupplier,
   saveDummyAiKey,
 } from "./helpers";
+import { publishSale } from "./sale-form";
 
 const CLIENT = "Chat Cards Client";
 const SUPPLIER = "Chat Cards Supplier";
 
 // One large published invoice dated today, so the clients and unpaid cards
-// have a row.
+// have a row. The line carries 24% VAT: a fresh account has no country, so
+// the line defaults to 0%, and a 0% line cannot be published without a
+// reason. Revenue is the net price, so the quoted figures do not change.
 async function seedInvoice(page: Page) {
   await goReady(page, "/invoices");
   await createContact(page, { company: CLIENT });
-  await goReady(page, "/invoices/new");
-  await pickClient(page, CLIENT);
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await fillLineItem(page, { name: "Consulting", qty: "1", price: "1000000" });
-  await page.getByRole("button", { name: /^Publish$/ }).click();
-  await page.waitForURL("**/invoices", { timeout: 15000 });
+  await publishSale(page, {
+    client: CLIENT,
+    name: "Consulting",
+    price: "1000000",
+    vat: "24",
+  });
 }
 
 // One categorised expense, so the breakdown card has a row on a phone.

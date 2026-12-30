@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  activities,
   documents,
   documentFlags,
   fiscalPeriods,
@@ -17,6 +18,7 @@ import {
   payments,
 } from "@opentab/db/schema";
 import { seedInvoice, seedOrg } from "./helpers/documents-fixtures";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
 // "Mark all as paid" over sales issued elsewhere that are stored in `document`.
@@ -150,6 +152,19 @@ describe("mark all as paid over documents issued elsewhere", () => {
     expect((await docs()).map((d) => d.paidTotal)).toEqual([
       "124.00",
       "124.00",
+    ]);
+    const acts = await db()
+      .select()
+      .from(activities)
+      .where(eq(activities.orgId, orgId));
+    expect(acts).toHaveLength(3);
+    expect(
+      acts
+        .filter((a) => a.type === "document.paid")
+        .map((a) => [a.payload?.currency, a.payload?.paymentId]),
+    ).toEqual([
+      ["EUR", p[0].id],
+      ["EUR", p[1].id],
     ]);
   });
 
@@ -330,6 +345,20 @@ describe("mark all as paid over documents issued elsewhere", () => {
       lockHook.dropFirst = false;
     }
     expect(await pays()).toHaveLength(0);
+  });
+
+  it("59: an external invoice imported from a CSV is left out", async () => {
+    const imported = await seedSaleDocument(db(), orgId, {
+      issuer: "external",
+      origin: "import",
+      integration: null,
+    });
+    expect(await preview()).toMatchObject({ count: 0, total: "0.00" });
+    await confirm({ count: 0, total: "0.00" });
+    expect(await pays()).toHaveLength(0);
+    expect((await docs()).find((d) => d.id === imported)!.paidTotal).toBe(
+      "0.00",
+    );
   });
 
   it("58: the total is in the organisation currency", async () => {

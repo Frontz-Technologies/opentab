@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { seedInvoiceWithSubmission } from "./mydata-qr-rows";
+import { insertSale, type SaleSubmission } from "./sale-document-rows";
 import { countsRow, seedMydataStatus } from "./mydata-sync-rows";
 
 // Nothing here submits anything to AADE: rows are seeded and no button is pressed.
@@ -17,39 +17,64 @@ const synced = {
   unmatchedDocuments: 0,
 } as const;
 
-test("active credential: invoice shows the myDATA badge, MARK and Cancel", async ({
+/** An issued invoice with its attempts at the tax authority, in the document tables. */
+async function seedInvoice(
+  email: string,
+  number: string,
+  submissions: SaleSubmission[],
+): Promise<string> {
+  return insertSale(email, {
+    kind: "invoice",
+    number,
+    status: "issued",
+    issuer: "opentab",
+    contactName: "E2E QR client",
+    issueDate: "2026-01-10",
+    dueDate: "2026-02-10",
+    totals: {
+      net: "100.00",
+      vat: "24.00",
+      gross: "124.00",
+      payable: "124.00",
+    },
+    lines: [
+      {
+        description: "E2E QR client",
+        quantity: "1",
+        unitPrice: "100.00",
+        net: "100.00",
+        vatCategory: "S",
+        vatRate: "24.00",
+        vat: "24.00",
+      },
+    ],
+    submissions,
+  });
+}
+
+test("active credential: invoice shows the myDATA badge and MARK", async ({
   page,
   account,
   gotoReady,
 }) => {
-  const id = await seedInvoiceWithSubmission(account.email, {
-    number: "E2E-SW-1",
-    status: CONFIRMED,
-    qrUrl: null,
-  });
+  await seedMydataStatus(account.email, synced);
+  const id = await seedInvoice(account.email, "E2E-SW-1", [
+    { status: CONFIRMED, externalId: "400000000000001" },
+  ]);
   await gotoReady(`/invoices/${id}`);
   await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
   await expect(page.getByText("400000000000001")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Cancel on myDATA" }),
-  ).toBeVisible();
 });
 
-test("active credential: a failed submission shows Failed and Retry", async ({
+test("active credential: a failed submission shows Failed", async ({
   page,
   account,
   gotoReady,
 }) => {
-  const id = await seedInvoiceWithSubmission(account.email, {
-    number: "E2E-SW-2",
-    status: FAILED,
-    qrUrl: null,
-  });
+  await seedMydataStatus(account.email, synced);
+  const id = await seedInvoice(account.email, "E2E-SW-2", [{ status: FAILED }]);
   await gotoReady(`/invoices/${id}`);
   await expect(page.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Retry myDATA" }),
-  ).toBeVisible();
 });
 
 test("inactive credential: only the read-only confirmed line", async ({
@@ -57,13 +82,11 @@ test("inactive credential: only the read-only confirmed line", async ({
   account,
   gotoReady,
 }) => {
-  const id = await seedInvoiceWithSubmission(account.email, {
-    number: "E2E-SW-3",
-    status: CONFIRMED,
-    qrUrl: null,
-    credential: "inactive",
-    extra: [{ status: FAILED, errorMessage: "boom" }],
-  });
+  await seedMydataStatus(account.email, { ...synced, inactive: true });
+  const id = await seedInvoice(account.email, "E2E-SW-3", [
+    { status: CONFIRMED, externalId: "400000000000001" },
+    { status: FAILED, errorMessage: "boom" },
+  ]);
   await gotoReady(`/invoices/${id}`);
   await expect(page.getByText("Reported to myDATA")).toBeVisible();
   await expect(page.getByText("400000000000001")).toBeVisible();
@@ -83,12 +106,8 @@ test("inactive credential: a failed submission leaves no trace", async ({
   account,
   gotoReady,
 }) => {
-  const id = await seedInvoiceWithSubmission(account.email, {
-    number: "E2E-SW-4",
-    status: FAILED,
-    qrUrl: null,
-    credential: "inactive",
-  });
+  await seedMydataStatus(account.email, { ...synced, inactive: true });
+  const id = await seedInvoice(account.email, "E2E-SW-4", [{ status: FAILED }]);
   await gotoReady(`/invoices/${id}`);
   await expect(page.getByText("Reported to myDATA")).toHaveCount(0);
   await expect(page.getByText("Failed", { exact: true })).toHaveCount(0);

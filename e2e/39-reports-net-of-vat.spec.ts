@@ -1,11 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
-import {
-  chooseSelectOption,
-  createContact,
-  fillLineItem,
-  pickClient,
-} from "./helpers";
+import { chooseSelectOption, createContact } from "./helpers";
+import { publishSale } from "./sale-form";
 
 let page: Page;
 
@@ -23,15 +19,17 @@ test.afterAll(async () => {
 });
 
 test("a published invoice counts and the dashboard says amounts exclude VAT", async () => {
-  await goReady(page, "/invoices/new");
-  await pickClient(page, "Net Basis Client");
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await fillLineItem(page, { name: "Consulting", qty: "1", price: "100" });
-  // A line with VAT, so a fresh organisation counts as VAT registered.
-  await page.getByLabel("Tax %", { exact: true }).last().fill("24");
-  await page.getByRole("button", { name: /^Publish$/ }).click();
-  // The form returns to the list. "/invoices(/|$)" would also match /invoices/new.
-  await page.waitForURL("**/invoices", { timeout: 15000 });
+  // A line with VAT, so a fresh organisation counts as VAT registered. A
+  // fresh account has no country, so the line defaults to 0%, and a 0% line
+  // cannot be published without a reason.
+  await publishSale(page, {
+    client: "Net Basis Client",
+    name: "Consulting",
+    price: "100",
+    vat: "24",
+  });
+  // publishSale leaves the app on the saved invoice; the next test's report
+  // needs this one published.
 
   // Published, not sent: it is already revenue and outstanding.
   await goReady(page, "/dashboard");

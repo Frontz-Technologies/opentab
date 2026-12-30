@@ -30,13 +30,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
   contacts,
+  documentSeries,
+  documents,
   expenseCategories,
-  invoices,
-  invoiceSequences,
   organisations,
   userPreferences,
   users,
@@ -88,7 +88,7 @@ beforeEach(async () => {
   cookieSet.mockReset();
   cookieGet.mockReset();
   await db.delete(expenseCategories);
-  await db.delete(invoiceSequences);
+  await db.delete(documentSeries);
   await db.delete(userPreferences);
   await db.delete(contacts);
 });
@@ -116,8 +116,14 @@ const seqRow = async () =>
   (
     await db
       .select()
-      .from(invoiceSequences)
-      .where(eq(invoiceSequences.orgId, ORG))
+      .from(documentSeries)
+      .where(
+        and(
+          eq(documentSeries.orgId, ORG),
+          eq(documentSeries.kind, "invoice"),
+          eq(documentSeries.isDefault, true),
+        ),
+      )
   )[0];
 const prefRow = async (userId = USER) =>
   (
@@ -227,6 +233,17 @@ describe("update_invoice_numbering", () => {
       includeYear: true,
       pattern: "{prefix}{year}-{counter:4}",
     });
+  });
+
+  it("writes no row to the old invoice_number_sequence table", async () => {
+    await execute("update_invoice_numbering", valid, ctxFor(db));
+    const result = (await db.execute(
+      sql`select count(*)::int as n from invoice_number_sequence`,
+    )) as unknown;
+    const rows = Array.isArray(result)
+      ? result
+      : ((result as { rows: unknown[] }).rows as unknown[]);
+    expect(rows[0]).toMatchObject({ n: 0 });
   });
 
   it("a patch keeps the fields it does not send", async () => {
@@ -473,8 +490,12 @@ describe("reset_demo_organisation", () => {
       expect(own.length).toBeGreaterThan(0);
       expect(own.map((c) => c.displayName)).not.toContain("Own marker");
       expect(
-        (await db.select().from(invoices).where(eq(invoices.orgId, ORG)))
-          .length,
+        (
+          await db
+            .select()
+            .from(documents)
+            .where(and(eq(documents.orgId, ORG), eq(documents.kind, "invoice")))
+        ).length,
       ).toBeGreaterThan(0);
       const other = await db
         .select()

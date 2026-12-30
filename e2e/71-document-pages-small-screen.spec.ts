@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures";
-import { seedSentCreditNote } from "./credit-rows";
+import { insertSale } from "./sale-document-rows";
+import { savedSale } from "./sale-form";
 import {
   createContact,
   expectNoHorizontalOverflow,
@@ -21,9 +22,8 @@ test.describe("Document and import pages on a small screen", () => {
     // Whole numbers: the form reads "." as a thousands separator in the default format.
     await fillLineItem(page, { name: "Large job", qty: "1", price: "12345" });
     await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-    await page.getByText("Small Screen Client").first().click();
-    await page.waitForURL("**/invoices/**");
+    // The app opens the saved invoice, not the list.
+    await savedSale(page);
     await page.setViewportSize({ width: 375, height: 700 });
 
     // AC-1: the line follows the default (European) format like the totals.
@@ -96,18 +96,59 @@ test.describe("Document and import pages on a small screen", () => {
     account,
     gotoReady,
   }) => {
-    void account;
-    await createContact(page, { company: "Credit Small Client" });
-    await gotoReady("/invoices/new");
-    await pickClient(page, "Credit Small Client");
-    await page.getByRole("button", { name: "Add item" }).click();
-    await fillLineItem(page, { name: "Big job", qty: "1", price: "2000000" });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-    await page.getByText("Credit Small Client").first().click();
-    await page.waitForURL(/\/invoices\/([a-z0-9-]+)/i);
-    const invoiceId = page.url().match(/\/invoices\/([a-z0-9-]+)/i)![1];
-    await seedSentCreditNote(invoiceId, "1234567.00", "CN-SMALL-1");
+    // The invoice and its credit note are seeded as finished sales; the old
+    // invoice and credit-note tables they used to write no longer exist.
+    const invoiceId = await insertSale(account.email, {
+      kind: "invoice",
+      number: "INV-SMALL-1",
+      status: "issued",
+      issuer: "opentab",
+      contactName: "Credit Small Client",
+      issueDate: "2026-01-10",
+      totals: {
+        net: "2000000.00",
+        vat: "0.00",
+        gross: "2000000.00",
+        payable: "2000000.00",
+      },
+      lines: [
+        {
+          description: "Big job",
+          quantity: "1",
+          unitPrice: "2000000.00",
+          net: "2000000.00",
+          vatCategory: "Z",
+          vatRate: "0",
+          vat: "0.00",
+        },
+      ],
+    });
+    await insertSale(account.email, {
+      kind: "credit_note",
+      number: "CN-SMALL-1",
+      status: "issued",
+      issuer: "opentab",
+      contactName: "Credit Small Client",
+      issueDate: "2026-01-15",
+      totals: {
+        net: "1234567.00",
+        vat: "0.00",
+        gross: "1234567.00",
+        payable: "1234567.00",
+      },
+      lines: [
+        {
+          description: "Big job",
+          quantity: "1",
+          unitPrice: "1234567.00",
+          net: "1234567.00",
+          vatCategory: "Z",
+          vatRate: "0",
+          vat: "0.00",
+        },
+      ],
+      creditOf: invoiceId,
+    });
     await gotoReady(`/invoices/${invoiceId}`);
     await page.getByRole("link", { name: "CN-SMALL-1" }).click();
     await page.waitForURL(/\/credit-notes\/[a-z0-9-]+/i);
