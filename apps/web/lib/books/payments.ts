@@ -1,5 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   documents,
   organisations,
   paymentAllocations,
@@ -287,6 +290,22 @@ async function voidPaymentRows(
     .update(payments)
     .set({ voidedAt: input.now ?? new Date() })
     .where(and(eq(payments.orgId, orgId), eq(payments.id, paymentId)));
+  // A doubt asks about this payment; with it undone there is nothing to ask.
+  // After the documents are locked, so a link raising one has committed.
+  await db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        inArray(
+          documentFlags.documentId,
+          rows.map((r) => r.id),
+        ),
+      ),
+    );
 }
 
 /** Records a payment; a refusal of the database is a DocumentConflictError, never raw SQL. */

@@ -675,6 +675,23 @@ describe("a later copy that speaks against the proof", () => {
     expect(await cancelledCards()).toEqual([]);
   });
 
+  const flagStatuses = async () =>
+    (
+      await db()
+        .select({ kind: documentFlags.kind, status: documentFlags.status })
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, orgId))
+    )
+      .filter((f) => f.kind === "payment_doubted")
+      .map((f) => f.status);
+
+  it("Undo closes the doubt with the payment", async () => {
+    await mail();
+    await mail(asksToPay);
+    await undo();
+    expect(await flagStatuses()).toEqual(["resolved"]);
+  });
+
   it("a payment the record made is not doubted by a file that asks to pay", async () => {
     await sync(bought(1, card));
     await mail(asksToPay);
