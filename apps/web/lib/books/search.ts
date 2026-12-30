@@ -207,6 +207,7 @@ export async function searchDocuments(
           status: r.doc.status,
           issuer: r.doc.issuer as "opentab" | "external",
           paidTotal: r.doc.paidTotal,
+          credited: String(r.credited),
           openBalance: balance?.openBalance ?? "0.00",
           deletedAt: r.doc.deletedAt,
         }),

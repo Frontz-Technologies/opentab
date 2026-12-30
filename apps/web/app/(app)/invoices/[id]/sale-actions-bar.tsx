@@ -103,6 +103,11 @@ export function SaleActionsBar(p: {
           {ta("cancelPaymentFirst")}
         </span>
       )}
+      {show.cancelCreditFirst && (
+        <span className="text-sm text-on-surface/60">
+          {ta("cancelCreditFirst")}
+        </span>
+      )}
       {button(
         show.credit,
         t("issueCreditNote"),

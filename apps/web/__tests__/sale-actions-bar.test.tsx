@@ -46,6 +46,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const sale = (over: Record<string, unknown> = {}) =>
   ({
     id: ID,
+    kind: "invoice",
     status: "issued",
     issuer: "opentab",
     sentAt: null,
@@ -142,6 +143,53 @@ describe("the buttons of an invoice", () => {
     expect(
       screen.getByText("Cancel the payment first, then the invoice."),
     ).toBeTruthy();
+  });
+
+  it("says to cancel the credit note first and hides Cancel", () => {
+    bar(
+      sale({
+        credited: "62.00",
+        openBalance: "62.00",
+        allowedActions: ["send", "record_payment"],
+      }),
+    );
+    expect(labels()).not.toContain("Cancel Invoice");
+    expect(
+      screen.getByText("Cancel the credit note first, then the invoice."),
+    ).toBeTruthy();
+  });
+
+  it("prefers the payment text over the credit note text", () => {
+    bar(
+      sale({
+        credited: "62.00",
+        openBalance: "62.00",
+        allowedActions: ["send", "record_payment"],
+        payments: [{ paymentId: "p1", voidedAt: null }],
+      }),
+    );
+    expect(
+      screen.getByText("Cancel the payment first, then the invoice."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Cancel the credit note first, then the invoice."),
+    ).toBeNull();
+  });
+
+  it("says nothing when a credit does not block the cancel", () => {
+    bar(
+      sale({
+        credited: "0.00",
+        allowedActions: ["send", "record_payment", "void"],
+      }),
+    );
+    expect(labels()).toContain("Cancel Invoice");
+    expect(
+      screen.queryByText("Cancel the payment first, then the invoice."),
+    ).toBeNull();
+    expect(
+      screen.queryByText("Cancel the credit note first, then the invoice."),
+    ).toBeNull();
   });
 
   it("offers a credit note instead when the authority holds a valid copy", () => {

@@ -100,6 +100,7 @@ async function stateOf(db: Db, row: Document): Promise<DocState> {
     status: row.status,
     issuer: row.issuer as DocState["issuer"],
     paidTotal: row.paidTotal,
+    credited,
     openBalance: openBalance({
       payableTotal: row.payableTotal,
       paidTotal: row.paidTotal,
