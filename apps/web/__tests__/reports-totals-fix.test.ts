@@ -3,16 +3,16 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  invoices,
-  invoiceItems,
-  creditNotes,
-  creditNoteItems,
   expenses,
   expenseItems,
-  INVOICE_STATUS as S,
-  CREDIT_NOTE_STATUS as CN,
-  CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
+import {
+  SALE,
+  insertCreditNotes,
+  insertInvoices,
+  insertSaleLines,
+  type SaleStatus,
+} from "./helpers/sale-rows";
 import {
   getOutputVat,
   getInputVat,
@@ -36,25 +36,22 @@ describe("credit notes of cancelled invoices (report totals)", () => {
   let seq = 0;
 
   // One line at 24%: `net` is the base, VAT is 24% of it, total is both.
-  async function invoice(status: number, net: number) {
+  async function invoice(status: SaleStatus, net: number) {
     const tax = net * 0.24;
-    const [inv] = await db
-      .insert(invoices)
-      .values({
-        orgId: ORG,
-        contactId,
-        contactName: "C",
-        invoiceNumber: `I-${++seq}`,
-        issueDate: "2026-04-02",
-        status,
-        subtotal: net.toFixed(2),
-        taxAmount: tax.toFixed(2),
-        total: (net + tax).toFixed(2),
-        balance: (net + tax).toFixed(2),
-      })
-      .returning();
-    await db.insert(invoiceItems).values({
-      invoiceId: inv.id,
+    const [inv] = await insertInvoices(db, {
+      orgId: ORG,
+      contactId,
+      contactName: "C",
+      number: `I-${++seq}`,
+      issueDate: "2026-04-02",
+      status,
+      subtotal: net.toFixed(2),
+      taxAmount: tax.toFixed(2),
+      total: (net + tax).toFixed(2),
+      balance: (net + tax).toFixed(2),
+    });
+    await insertSaleLines(db, {
+      saleId: inv.id,
       name: "L",
       quantity: "1",
       unitPrice: net.toFixed(2),
@@ -67,24 +64,21 @@ describe("credit notes of cancelled invoices (report totals)", () => {
 
   async function creditNote(net: number, invoiceId: string | null) {
     const tax = net * 0.24;
-    const [cn] = await db
-      .insert(creditNotes)
-      .values({
-        orgId: ORG,
-        contactId,
-        contactName: "C",
-        creditNoteNumber: `CN-${++seq}`,
-        invoiceId,
-        issueDate: "2026-04-20",
-        status: CN.PUBLISHED,
-        subtotal: net.toFixed(2),
-        taxAmount: tax.toFixed(2),
-        total: (net + tax).toFixed(2),
-        reason: CREDIT_NOTE_REASON.RETURN,
-      })
-      .returning();
-    await db.insert(creditNoteItems).values({
-      creditNoteId: cn.id,
+    const [cn] = await insertCreditNotes(db, {
+      orgId: ORG,
+      contactId,
+      contactName: "C",
+      number: `CN-${++seq}`,
+      invoiceId,
+      issueDate: "2026-04-20",
+      status: SALE.PUBLISHED,
+      subtotal: net.toFixed(2),
+      taxAmount: tax.toFixed(2),
+      total: (net + tax).toFixed(2),
+      reason: "return",
+    });
+    await insertSaleLines(db, {
+      saleId: cn.id,
       name: "L",
       quantity: "1",
       unitPrice: net.toFixed(2),
@@ -111,8 +105,8 @@ describe("credit notes of cancelled invoices (report totals)", () => {
   });
 
   it("skips a credit note whose invoice is cancelled, in every revenue and VAT query", async () => {
-    const live = await invoice(S.SENT, 100); // counted: base 100, VAT 24
-    const cancelled = await invoice(S.CANCELLED, 200); // not counted
+    const live = await invoice(SALE.SENT, 100); // counted: base 100, VAT 24
+    const cancelled = await invoice(SALE.CANCELLED, 200); // not counted
     await creditNote(50, live); // subtracted: base 50, VAT 12
     await creditNote(25, null); // standalone, subtracted: base 25, VAT 6
     // Cancelled invoice credited in part (net 100 of 200): both count as nothing.

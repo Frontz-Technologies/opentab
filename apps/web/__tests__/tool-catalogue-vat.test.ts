@@ -1,23 +1,23 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   contacts,
-  creditNoteItems,
-  creditNotes,
   documentFlags,
   expenseItems,
   expenses,
   inboundDocuments,
-  invoiceItems,
-  invoices,
   organisations,
-  CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
+import {
+  SALE,
+  insertCreditNotes,
+  insertInvoices,
+  insertSaleLines,
+  type SaleStatus,
+} from "./helpers/sale-rows";
 import {
   setupToolDb,
   ctxFor,
-  INVOICE_STATUS as S,
-  CREDIT_NOTE_STATUS as CN,
   ORG_A,
   ORG_B,
   type TestDb,
@@ -55,6 +55,7 @@ describe("get_vat_position", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
   let contactId: string;
+  let contactB: string;
   let seq = 0;
   const ids: Record<string, string> = {};
   const run = (input: unknown = {}, org = ORG_A, now?: string) =>
@@ -75,33 +76,31 @@ describe("get_vat_position", () => {
   });
   async function invoice(
     orgId: string,
-    status: number,
+    status: SaleStatus,
     date: string,
     lines: Line[],
     extra: { currency?: string; rate?: string } = {},
   ) {
     const total = lines.reduce((s, l) => s + Number(l.total), 0);
     const tax = lines.reduce((s, l) => s + Number(l.tax), 0);
-    const [inv] = await db
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId,
-        contactName: "C",
-        invoiceNumber: `V-${++seq}`,
-        issueDate: date,
-        status,
-        currencyCode: extra.currency ?? "EUR",
-        exchangeRate: extra.rate ?? "1.000000",
-        subtotal: (total - tax).toFixed(2),
-        taxAmount: tax.toFixed(2),
-        total: total.toFixed(2),
-        balance: total.toFixed(2),
-      })
-      .returning();
-    await db.insert(invoiceItems).values(
+    const [inv] = await insertInvoices(db, {
+      orgId,
+      contactId: orgId === ORG_B ? contactB : contactId,
+      contactName: "C",
+      number: `V-${++seq}`,
+      issueDate: date,
+      status,
+      currencyCode: extra.currency ?? "EUR",
+      exchangeRate: extra.rate ?? "1.000000",
+      subtotal: (total - tax).toFixed(2),
+      taxAmount: tax.toFixed(2),
+      total: total.toFixed(2),
+      balance: total.toFixed(2),
+    });
+    await insertSaleLines(
+      db,
       lines.map((l, i) => ({
-        invoiceId: inv.id,
+        saleId: inv.id,
         sortOrder: i,
         name: "Line",
         quantity: "1",
@@ -158,48 +157,45 @@ describe("get_vat_position", () => {
       .values({ orgId: ORG_B, displayName: "B" })
       .returning();
 
-    ids.q2Invoice = await invoice(ORG_A, S.SENT, "2026-04-10", [
+    ids.q2Invoice = await invoice(ORG_A, SALE.SENT, "2026-04-10", [
       line("24.00", "240.00", "1000.00"),
     ]);
-    await invoice(ORG_A, S.PAID, "2026-05-02", [
+    await invoice(ORG_A, SALE.PAID, "2026-05-02", [
       line("13.00", "65.00", "500.00"),
     ]);
-    await invoice(ORG_A, S.SENT, "2026-05-20", [
+    await invoice(ORG_A, SALE.SENT, "2026-05-20", [
       line("0.00", "0.00", "200.00"),
     ]);
     await invoice(
       ORG_A,
-      S.PUBLISHED,
+      SALE.PUBLISHED,
       "2026-06-30",
       [line("24.00", "24.00", "100.00")],
       { currency: "USD", rate: "0.920000" },
     );
-    await invoice(ORG_A, S.DRAFT, "2026-04-11", [
+    await invoice(ORG_A, SALE.DRAFT, "2026-04-11", [
       line("24.00", "999.00", "1.00"),
     ]);
-    await invoice(ORG_A, S.SENT, "2026-03-31", [
+    await invoice(ORG_A, SALE.SENT, "2026-03-31", [
       line("24.00", "777.00", "1.00"),
     ]);
-    ids.q3Invoice = await invoice(ORG_A, S.SENT, "2026-07-01", [
+    ids.q3Invoice = await invoice(ORG_A, SALE.SENT, "2026-07-01", [
       line("24.00", "50.00", "200.00"),
     ]);
-    const [cn] = await db
-      .insert(creditNotes)
-      .values({
-        orgId: ORG_A,
-        contactId,
-        contactName: "C",
-        creditNoteNumber: "VCN-1",
-        issueDate: "2026-06-01",
-        status: CN.PUBLISHED,
-        subtotal: "100.00",
-        taxAmount: "24.00",
-        total: "124.00",
-        reason: CREDIT_NOTE_REASON.RETURN,
-      })
-      .returning();
-    await db.insert(creditNoteItems).values({
-      creditNoteId: cn.id,
+    const [cn] = await insertCreditNotes(db, {
+      orgId: ORG_A,
+      contactId,
+      contactName: "C",
+      number: "VCN-1",
+      issueDate: "2026-06-01",
+      status: SALE.PUBLISHED,
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      total: "124.00",
+      reason: "return",
+    });
+    await insertSaleLines(db, {
+      saleId: cn.id,
       sortOrder: 0,
       name: "Line",
       quantity: "1",
@@ -224,10 +220,10 @@ describe("get_vat_position", () => {
       externalRef: "UNPROC-1",
       issueDate: "2026-05-05",
     });
-    await invoice(ORG_B, S.SENT, "2026-04-10", [
+    contactB = cb.id;
+    await invoice(ORG_B, SALE.SENT, "2026-04-10", [
       line("24.00", "9999.00", "1.00"),
     ]);
-    void cb;
   }, 60_000);
 
   afterAll(async () => {
@@ -364,11 +360,11 @@ describe("get_vat_position", () => {
     await db.insert(documentFlags).values([
       open({ expenseId: ids.q2Expense }),
       open({ kind: "amount_mismatch", expenseId: ids.q2Expense }),
-      open({ invoiceId: ids.q2Invoice }),
+      open({ documentId: ids.q2Invoice }),
       open({ inboundDocumentId: inbound.id }),
       // Dated outside the quarter, or no longer open: not counted.
       open({ expenseId: ids.q1Expense }),
-      open({ invoiceId: ids.q3Invoice }),
+      open({ documentId: ids.q3Invoice }),
       open({ expenseId: ids.q2Expense, status: "resolved" }),
     ]);
     try {
@@ -419,19 +415,13 @@ describe("get_vat_position", () => {
 
     // Unset and no invoice with VAT (organisation B has only a 24% one that
     // we make 0%): detected as not registered.
-    await db
-      .update(invoices)
-      .set({ taxAmount: "0.00" })
-      .where(eq(invoices.orgId, ORG_B));
-    for (const inv of await db
-      .select({ id: invoices.id })
-      .from(invoices)
-      .where(eq(invoices.orgId, ORG_B))) {
-      await db
-        .update(invoiceItems)
-        .set({ taxAmount: "0.00", taxRate: "0.00" })
-        .where(eq(invoiceItems.invoiceId, inv.id));
-    }
+    await db.execute(sql`
+      update document_line_tax set amount = 0, rate = 0, category_code = 'Z'
+      where org_id = ${ORG_B}`);
+    await db.execute(sql`
+      update document set vat_total = 0, line_net_total = tax_inclusive_total,
+        tax_exclusive_total = tax_inclusive_total
+      where org_id = ${ORG_B} and direction = 'sale'`);
     const none = await run({ which: "previous" }, ORG_B);
     expect(none).toMatchObject({
       status: "not_vat_registered",

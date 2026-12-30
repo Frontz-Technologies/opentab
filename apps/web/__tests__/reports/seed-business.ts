@@ -1,8 +1,5 @@
 import {
   contacts,
-  creditNoteItems,
-  creditNotes,
-  CREDIT_NOTE_STATUS as CN,
   documentLines,
   documentLineTaxes,
   documentLinks,
@@ -10,11 +7,14 @@ import {
   expenseCategories,
   expenseItems,
   expenses,
-  INVOICE_STATUS as S,
-  invoiceItems,
-  invoices,
   organisations,
 } from "@opentab/db/schema";
+import {
+  SALE,
+  insertCreditNotes,
+  insertInvoices,
+  insertSaleLines,
+} from "../helpers/sale-rows";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { totals, vatCents, type Business, type Line } from "./business-gen";
 
@@ -90,31 +90,29 @@ export async function seedBusiness(
     const contactId = o.contactIds[inv.contact];
     if (place("inv", inv.key) === "old") {
       if (inv.deleted) continue;
-      const [row] = await db
-        .insert(invoices)
-        .values({
-          orgId: o.orgId,
-          contactId,
-          contactName: name,
-          invoiceNumber: `INV-${inv.key}`,
-          issueDate: inv.date,
-          dueDate: inv.due,
-          status: { draft: S.DRAFT, issued: S.SENT, void: S.CANCELLED }[
-            inv.status
-          ],
-          currencyCode: inv.currency,
-          exchangeRate: rateOf(inv.currency),
-          subtotal: money(t.net),
-          taxAmount: money(t.vat),
-          total: money(t.gross),
-          amountPaid: money(inv.paidCents),
-          balance: money(t.gross - inv.withholdingCents - inv.paidCents),
-        })
-        .returning();
+      const [row] = await insertInvoices(db, {
+        orgId: o.orgId,
+        contactId,
+        contactName: name,
+        number: `INV-${inv.key}`,
+        issueDate: inv.date,
+        dueDate: inv.due,
+        status: { draft: SALE.DRAFT, issued: SALE.SENT, void: SALE.CANCELLED }[
+          inv.status
+        ],
+        currencyCode: inv.currency,
+        exchangeRate: rateOf(inv.currency),
+        subtotal: money(t.net),
+        taxAmount: money(t.vat),
+        total: money(t.gross),
+        amountPaid: money(inv.paidCents),
+        balance: money(t.gross - inv.withholdingCents - inv.paidCents),
+      });
       oldIds.set(inv.key, row.id);
-      await db.insert(invoiceItems).values(
+      await insertSaleLines(
+        db,
         inv.lines.map((l, i) => ({
-          invoiceId: row.id,
+          saleId: row.id,
           sortOrder: i,
           name: "L",
           quantity: "1",
@@ -149,29 +147,29 @@ export async function seedBusiness(
     const contact = inv?.contact ?? 0;
     const target = inv ? place("inv", inv.key) : place("credit", c.key);
     if (target === "old") {
-      const [row] = await db
-        .insert(creditNotes)
-        .values({
-          orgId: o.orgId,
-          contactId: o.contactIds[contact],
-          contactName: `C${contact}`,
-          creditNoteNumber: `CN-${c.key}`,
-          invoiceId: inv ? (oldIds.get(inv.key) ?? null) : null,
-          status: { draft: CN.DRAFT, issued: CN.PUBLISHED, void: CN.CANCELLED }[
-            c.status
-          ],
-          issueDate: c.date,
-          currencyCode: currency,
-          exchangeRate: rateOf(currency),
-          subtotal: money(t.net),
-          taxAmount: money(t.vat),
-          total: money(t.gross),
-          reason: "return",
-        })
-        .returning();
-      await db.insert(creditNoteItems).values(
+      const [row] = await insertCreditNotes(db, {
+        orgId: o.orgId,
+        contactId: o.contactIds[contact],
+        contactName: `C${contact}`,
+        number: `CN-${c.key}`,
+        invoiceId: inv ? (oldIds.get(inv.key) ?? null) : null,
+        status: {
+          draft: SALE.DRAFT,
+          issued: SALE.PUBLISHED,
+          void: SALE.CANCELLED,
+        }[c.status],
+        issueDate: c.date,
+        currencyCode: currency,
+        exchangeRate: rateOf(currency),
+        subtotal: money(t.net),
+        taxAmount: money(t.vat),
+        total: money(t.gross),
+        reason: "return",
+      });
+      await insertSaleLines(
+        db,
         c.lines.map((l, i) => ({
-          creditNoteId: row.id,
+          saleId: row.id,
           sortOrder: i,
           name: "L",
           quantity: "1",

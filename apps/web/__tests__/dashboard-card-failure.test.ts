@@ -8,13 +8,8 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  users,
-  contacts,
-  invoices,
-  INVOICE_STATUS as S,
-} from "@opentab/db/schema";
+import { organisations, users, contacts } from "@opentab/db/schema";
+import { SALE, insertInvoices } from "./helpers/sale-rows";
 
 const { dbHolder, failing, revenueCalls, logError } = vi.hoisted(() => ({
   logError: vi.fn(),
@@ -100,18 +95,18 @@ describe("dashboard data when a card's query fails", () => {
       .returning();
     contactId = c.id;
     const today = new Date().toISOString().slice(0, 10);
-    await created.db.insert(invoices).values({
+    await insertInvoices(created.db, {
       orgId: ORG,
       contactId: c.id,
       contactName: "Client",
-      invoiceNumber: "INV-1",
+      number: "INV-1",
       currencyCode: "EUR",
       exchangeRate: "1.000000",
       subtotal: "100.00",
       taxAmount: "0.00",
       total: "100.00",
       balance: "100.00",
-      status: S.SENT,
+      status: SALE.SENT,
       issueDate: today,
       dueDate: today,
     });
@@ -171,18 +166,18 @@ describe("dashboard data when a card's query fails", () => {
     // Last year's same dates had revenue; the current figure did not load.
     const lastYear = new Date();
     lastYear.setUTCFullYear(lastYear.getUTCFullYear() - 1);
-    await (dbHolder.current as TestDb).insert(invoices).values({
+    await insertInvoices(dbHolder.current as TestDb, {
       orgId: ORG,
       contactId,
       contactName: "Client",
-      invoiceNumber: "INV-OLD",
+      number: "INV-OLD",
       currencyCode: "EUR",
       exchangeRate: "1.000000",
       subtotal: "100.00",
       taxAmount: "0.00",
       total: "100.00",
       balance: "0.00",
-      status: S.PAID,
+      status: SALE.PAID,
       issueDate: lastYear.toISOString().slice(0, 10),
     });
     failing.add("revenue-current");

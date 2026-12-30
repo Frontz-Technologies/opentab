@@ -3,12 +3,12 @@ import { z } from "zod";
 import { asSchema } from "ai";
 import { count, max } from "drizzle-orm";
 import {
-  invoices,
-  creditNotes,
   contacts,
   activities,
   connectorSyncStates,
+  documents,
 } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import {
   catalogueTools,
   agentTools,
@@ -30,7 +30,6 @@ import {
   ctxFor,
   addContact,
   addInvoice,
-  INVOICE_STATUS as S,
   ORG_A,
   ORG_B,
   type TestDb,
@@ -56,7 +55,7 @@ describe("tool catalogue", () => {
       contactName: "Alpha Secret",
       issueDate: "2026-07-01",
       dueDate: "2026-07-02",
-      status: S.SENT,
+      status: SALE.SENT,
       total: "123.00",
     });
   }, 60_000);
@@ -100,10 +99,9 @@ describe("tool catalogue", () => {
 
   it("does not write to the database", async () => {
     const snapshot = async () => ({
-      inv: await db
-        .select({ n: count(), u: max(invoices.updatedAt) })
-        .from(invoices),
-      cn: await db.select({ n: count() }).from(creditNotes),
+      doc: await db
+        .select({ n: count(), u: max(documents.updatedAt) })
+        .from(documents),
       co: await db
         .select({ n: count(), u: max(contacts.updatedAt) })
         .from(contacts),

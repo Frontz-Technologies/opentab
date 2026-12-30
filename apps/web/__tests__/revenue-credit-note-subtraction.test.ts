@@ -1,14 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  contacts,
-  invoices,
-  creditNotes,
-  INVOICE_STATUS,
-  CREDIT_NOTE_STATUS,
-  CREDIT_NOTE_REASON,
-} from "@opentab/db/schema";
+import { organisations, contacts } from "@opentab/db/schema";
+import { SALE, insertCreditNotes, insertInvoices } from "./helpers/sale-rows";
 import { getRevenue } from "../lib/reports/queries";
 
 // Revenue must subtract published+sent credit notes from the same
@@ -41,12 +34,12 @@ describe("getRevenue", () => {
     contactId = contact.id;
 
     // Two SENT invoices totalling 1500
-    await db.insert(invoices).values([
+    await insertInvoices(db, [
       {
         orgId,
         contactId,
-        status: INVOICE_STATUS.SENT,
-        invoiceNumber: "INV-0001",
+        status: SALE.SENT,
+        number: "INV-0001",
         issueDate: "2026-04-01",
         contactName: "Test Client",
         subtotal: "1000.00",
@@ -56,8 +49,8 @@ describe("getRevenue", () => {
       {
         orgId,
         contactId,
-        status: INVOICE_STATUS.PAID,
-        invoiceNumber: "INV-0002",
+        status: SALE.PAID,
+        number: "INV-0002",
         issueDate: "2026-04-15",
         contactName: "Test Client",
         subtotal: "500.00",
@@ -68,54 +61,54 @@ describe("getRevenue", () => {
 
     // Only PUBLISHED and SENT credit notes subtract; CANCELLED and DRAFT must
     // not.
-    await db.insert(creditNotes).values([
+    await insertCreditNotes(db, [
       {
         orgId,
         contactId,
-        status: CREDIT_NOTE_STATUS.PUBLISHED,
-        creditNoteNumber: "CN-0001",
+        status: SALE.PUBLISHED,
+        number: "CN-0001",
         issueDate: "2026-04-10",
         contactName: "Test Client",
         subtotal: "200.00",
         taxAmount: "0.00",
         total: "200.00",
-        reason: CREDIT_NOTE_REASON.RETURN,
+        reason: "return",
       },
       {
         orgId,
         contactId,
-        status: CREDIT_NOTE_STATUS.SENT,
-        creditNoteNumber: "CN-0002",
+        status: SALE.SENT,
+        number: "CN-0002",
         issueDate: "2026-04-20",
         contactName: "Test Client",
         subtotal: "100.00",
         taxAmount: "0.00",
         total: "100.00",
-        reason: CREDIT_NOTE_REASON.CORRECTION,
+        reason: "correction",
       },
       {
         orgId,
         contactId,
-        status: CREDIT_NOTE_STATUS.CANCELLED,
-        creditNoteNumber: "CN-0003",
+        status: SALE.CANCELLED,
+        number: "CN-0003",
         issueDate: "2026-04-22",
         contactName: "Test Client",
         subtotal: "999.00",
         taxAmount: "0.00",
         total: "999.00",
-        reason: CREDIT_NOTE_REASON.OTHER,
+        reason: "other",
       },
       {
         orgId,
         contactId,
-        status: CREDIT_NOTE_STATUS.DRAFT,
-        creditNoteNumber: null,
+        status: SALE.DRAFT,
+        number: null,
         issueDate: "2026-04-23",
         contactName: "Test Client",
         subtotal: "999.00",
         taxAmount: "0.00",
         total: "999.00",
-        reason: CREDIT_NOTE_REASON.OTHER,
+        reason: "other",
       },
     ]);
   });

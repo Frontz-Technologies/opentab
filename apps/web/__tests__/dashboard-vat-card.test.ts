@@ -11,16 +11,14 @@ import { eq } from "drizzle-orm";
 import {
   expenseItems,
   expenses,
-  invoiceItems,
-  invoices,
   organisations,
   users,
 } from "@opentab/db/schema";
+import { SALE, insertInvoices, insertSaleLines } from "./helpers/sale-rows";
 import {
   setupToolDb,
   addContact,
   ctxFor,
-  INVOICE_STATUS as S,
   ORG_A,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
@@ -89,25 +87,22 @@ describe("the dashboard's VAT card", () => {
     (await getVatReport(from, to)).netPayable;
 
   async function sale(date: string, tax: string, contactId: string) {
-    const [inv] = await db
-      .insert(invoices)
-      .values({
-        orgId: ORG_A,
-        contactId,
-        contactName: "C",
-        invoiceNumber: `D-${date}`,
-        issueDate: date,
-        status: S.SENT,
-        currencyCode: "EUR",
-        exchangeRate: "1.000000",
-        subtotal: "100.00",
-        taxAmount: tax,
-        total: (100 + Number(tax)).toFixed(2),
-        balance: "0.00",
-      })
-      .returning();
-    await db.insert(invoiceItems).values({
-      invoiceId: inv.id,
+    const [inv] = await insertInvoices(db, {
+      orgId: ORG_A,
+      contactId,
+      contactName: "C",
+      number: `D-${date}`,
+      issueDate: date,
+      status: SALE.SENT,
+      currencyCode: "EUR",
+      exchangeRate: "1.000000",
+      subtotal: "100.00",
+      taxAmount: tax,
+      total: (100 + Number(tax)).toFixed(2),
+      balance: "0.00",
+    });
+    await insertSaleLines(db, {
+      saleId: inv.id,
       sortOrder: 0,
       name: "Line",
       quantity: "1",

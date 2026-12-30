@@ -5,10 +5,8 @@ import {
   documents,
   documentLines,
   documentLineTaxes,
-  INVOICE_STATUS,
-  CREDIT_NOTE_STATUS,
-  CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
+import { SALE, type SaleStatus } from "./sale-rows";
 import type { Db } from "@opentab/db";
 import {
   buildContext,
@@ -142,7 +140,7 @@ async function addSaleDoc(
     contactId: string;
     contactName?: string;
     issueDate: string;
-    status: number;
+    status: SaleStatus;
     total: string;
     subtotal?: string;
     taxAmount?: string;
@@ -223,7 +221,7 @@ export async function addInvoice(
     contactId: string;
     contactName?: string;
     issueDate: string;
-    status: number;
+    status: SaleStatus;
     total: string;
     subtotal?: string;
     taxAmount?: string;
@@ -239,13 +237,13 @@ export async function addInvoice(
     kind: "invoice",
     number: `T-${seq}`,
     statusMapped:
-      v.status === INVOICE_STATUS.DRAFT
+      v.status === SALE.DRAFT
         ? "draft"
-        : v.status === INVOICE_STATUS.CANCELLED
+        : v.status === SALE.CANCELLED
           ? "void"
           : "issued",
     paidTotal:
-      v.status === INVOICE_STATUS.PAID
+      v.status === SALE.PAID
         ? v.total
         : money(cents(v.total) - cents(v.balance ?? v.total)),
   });
@@ -257,7 +255,7 @@ export async function addCreditNote(
     orgId: string;
     contactId: string;
     issueDate: string;
-    status: number;
+    status: SaleStatus;
     total: string;
     taxAmount?: string;
     contactName?: string;
@@ -268,15 +266,15 @@ export async function addCreditNote(
     ...v,
     kind: "credit_note",
     number: `CN-T-${seq}`,
-    reason: CREDIT_NOTE_REASON.RETURN,
+    reason: "return",
     statusMapped:
-      v.status === CREDIT_NOTE_STATUS.DRAFT
+      v.status === SALE.DRAFT
         ? "draft"
-        : v.status === CREDIT_NOTE_STATUS.CANCELLED
+        : v.status === SALE.CANCELLED
           ? "void"
           : "issued",
     paidTotal: "0.00",
   });
 }
 
-export { INVOICE_STATUS, CREDIT_NOTE_STATUS };
+export { SALE as INVOICE_STATUS, SALE as CREDIT_NOTE_STATUS };

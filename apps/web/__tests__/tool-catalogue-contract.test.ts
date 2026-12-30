@@ -4,8 +4,8 @@ import {
   connectorSyncStates,
   countryIntegrationCredentials,
   organisations,
-  INVOICE_STATUS,
 } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import {
   setupToolDb,
   ctxFor,
@@ -113,7 +113,7 @@ describe("tool catalogue contract", () => {
         contactName: `${marker} Client`,
         issueDate: "2026-07-01",
         dueDate: "2026-07-10",
-        status: INVOICE_STATUS.SENT,
+        status: SALE.SENT,
         total: "124.00",
         subtotal: "100.00",
         taxAmount: "24.00",
@@ -142,7 +142,7 @@ describe("tool catalogue contract", () => {
         issueDate: "2026-07-03",
       }),
     );
-    for (const t of ["invoice", "expense", "contact", "inbound_document"]) {
+    for (const t of ["document", "expense", "contact", "inbound_document"]) {
       const r = await db.execute(
         sql.raw(`select id from "${t}" where org_id = '${orgId}'`),
       );
