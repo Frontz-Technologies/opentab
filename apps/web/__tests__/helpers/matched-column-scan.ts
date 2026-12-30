@@ -86,8 +86,9 @@ export function readersWithoutDocumentId(
  * Readers of each old column that have no `document_id` beside them today.
  * Each is a duty of the step that opens the kinds of that column: it converts
  * the reader, or decides in its PR that the old column is right there, and
- * removes the entry. The list only shrinks: `documents-read-gate-guard.test.ts`
- * fails for a new reader and for an entry that is no longer one.
+ * moves the entry to `OLD_COLUMN_IS_RIGHT` with its reason. The list only
+ * shrinks: `documents-read-gate-guard.test.ts` fails for a new reader and for
+ * an entry that is no longer one.
  */
 export const UNCONVERTED_READERS: Record<string, string[]> = {
   matched_expense_id: [
@@ -104,21 +105,36 @@ export const UNCONVERTED_READERS: Record<string, string[]> = {
     "lib/documents/vat-stated.ts",
     "lib/expenses/expense-files.ts",
   ],
-  matched_invoice_id: [
-    "lib/country/providers/gr/integrations/mydata/inbound/credit-builder.ts",
-    "lib/documents/card-target.ts",
-    "lib/documents/describe-exceptions.ts",
-    "lib/documents/flags.ts",
-    "lib/documents/link.ts",
-    "lib/documents/reconcile.ts",
-  ],
-  matched_credit_note_id: [
-    "lib/documents/card-target.ts",
-    "lib/documents/describe-exceptions.ts",
-    "lib/documents/flags.ts",
-    "lib/documents/link.ts",
-    "lib/documents/reconcile.ts",
-  ],
+  matched_invoice_id: [],
+  matched_credit_note_id: [],
+};
+
+/** Readers of an old column, without `document_id` beside it, where that is right: column, file, why. */
+export const OLD_COLUMN_IS_RIGHT: Record<string, Record<string, string>> = {
+  matched_invoice_id: {
+    "lib/country/providers/gr/integrations/mydata/inbound/credit-builder.ts":
+      "old path only, record-dispatch.ts does not call it for a kind in the gate",
+    "lib/documents/card-target.ts":
+      "linkedToDocuments fills the slot from document_id first",
+    "lib/documents/describe-exceptions.ts":
+      "linkedToDocuments fills the slot from document_id first",
+    "lib/documents/flags.ts": "the buttons use only direction and expense",
+    "lib/documents/link.ts":
+      "old path; linkRowToSaleDocument writes document_id",
+    "lib/documents/reconcile.ts":
+      "cancelledTargets and sourceIds read document_id in the same function chain",
+  },
+  matched_credit_note_id: {
+    "lib/documents/card-target.ts":
+      "linkedToDocuments fills the slot from document_id first",
+    "lib/documents/describe-exceptions.ts":
+      "linkedToDocuments fills the slot from document_id first",
+    "lib/documents/flags.ts": "the buttons use only direction and expense",
+    "lib/documents/link.ts":
+      "old path; linkRowToSaleDocument writes document_id",
+    "lib/documents/reconcile.ts":
+      "cancelledTargets and sourceIds read document_id in the same function chain",
+  },
 };
 
 /** Every non-test source file under `roots` (relative to apps/web), with its text. */
