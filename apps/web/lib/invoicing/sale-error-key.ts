@@ -15,6 +15,7 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["void_document", "creditTargetVoid"],
   ["external_target", "issuedElsewhere"],
   ["external_document", "issuedElsewhere"],
+  ["has_credits", "voidCreditsFirst"],
   ["contact_mismatch", "creditOtherClient"],
   ["exchange_rate_required", "rateRequired"],
   ["exchange_rate_invalid", "rateRequired"],
