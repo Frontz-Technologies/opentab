@@ -2,12 +2,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { expenses, inboundDocuments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
-import { issueDatesOf } from "@/lib/books";
+import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
 import { listExceptions, sourceDateSql } from "@/lib/documents";
 import type { ExceptionRow } from "@/lib/documents";
 import {
   collectPackageDocuments,
-  PACKAGE_KINDS,
   type DocumentType,
   type PackageSection,
 } from "./collect-documents";
@@ -91,7 +90,7 @@ async function flagsInMonth(
               inArray(inboundDocuments.id, sourceIds),
             ),
           ),
-    issueDatesOf(db, orgId, documentIds, PACKAGE_KINDS),
+    issueDatesOf(db, orgId, documentIds, BOOKED_KINDS),
   ]);
   const dateOf = (list: { id: string; date: string }[]) =>
     new Map(list.map((d) => [d.id, d.date]));

@@ -1,17 +1,9 @@
 import type { Db } from "@opentab/db";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { expenses, inboundDocuments } from "@opentab/db/schema";
-import { issueDatesOf, type Kind } from "@/lib/books";
+import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
 import type { ExceptionRow } from "@/lib/documents";
 import type { ExecutionContext } from "../../core/context";
-
-/** The kinds of `document` a flag can sit on. */
-const FLAGGED_KINDS: readonly Kind[] = [
-  "invoice",
-  "credit_note",
-  "bill",
-  "supplier_credit",
-];
 
 /** Record ids per query, so one statement never carries thousands of binds. */
 const ID_CHUNK = 1000;
@@ -53,7 +45,7 @@ export async function countOpenFlagsInPeriod(
         ...idsOf("creditNoteId"),
       ]),
     ],
-    FLAGGED_KINDS,
+    BOOKED_KINDS,
   );
   const documentIds = new Set(
     [...documentDates]

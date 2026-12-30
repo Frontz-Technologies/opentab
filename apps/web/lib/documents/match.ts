@@ -8,8 +8,8 @@ import type { Db } from "@opentab/db";
 
 export type MatchTarget =
   | { type: "expense"; id: string; document?: true }
-  | { type: "invoice"; id: string; document?: true }
-  | { type: "credit_note"; id: string; document?: true };
+  | { type: "invoice"; id: string }
+  | { type: "credit_note"; id: string };
 
 /** The invoice OpenTab sent under this MARK, if any. Scoped to orgId. */
 export async function findSubmittedInvoice(

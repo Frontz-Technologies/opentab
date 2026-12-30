@@ -101,7 +101,12 @@ export {
   paymentState,
   balanceOf,
 } from "./balance";
-export { COUNTED_STATUSES, PURCHASE_KINDS, REVENUE_KINDS } from "./basis";
+export {
+  BOOKED_KINDS,
+  COUNTED_STATUSES,
+  PURCHASE_KINDS,
+  REVENUE_KINDS,
+} from "./basis";
 export {
   DocumentConflictError,
   InvalidContentError,

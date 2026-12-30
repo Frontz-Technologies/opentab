@@ -46,7 +46,7 @@ Full rules: [docs/CONVENTIONS.md](../../../docs/CONVENTIONS.md) section "Cross-o
 
 - Register the new table name in the `ORG_OWNED_TABLES` set in `apps/web/eslint-rules/no-unscoped-org-query.cjs`. The set is a hardcoded list; the rule (`cross-org-scope/no-unscoped-org-query`, error level in `apps/web/eslint.config.mjs`) only checks tables named there. It only catches one shape: a `.from/.update/.delete(<table>)` chain whose `.where(...)` matches `eq(<table>.id, ...)` without referencing `<table>.orgId`. Queries with no `.where` or without an id lookup are not checked, so scoping the rest is on you. It skips `__tests__/`.
 - Every query against the table filters by `eq(<table>.orgId, session.org.id)`, including UPDATE/DELETE.
-- New cross-table FKs accepted from user input must be checked as same-org before the write. Helpers live in `apps/web/lib/security/assert-same-org.ts` (`assertContactInOrg`, `assertInvoiceInOrg`, ...), exported through `apps/web/lib/security/index.ts`. Add a sibling helper for a new FK target and call it in the create/update actions.
+- New cross-table FKs accepted from user input must be checked as same-org before the write. Helpers live in `apps/web/lib/security/assert-same-org.ts` (`assertContactInOrg`, `assertProductsInOrg`, ...), exported through `apps/web/lib/security/index.ts`. Add a sibling helper for a new FK target and call it in the create/update actions.
 
 ## 5. Demo data and seeds
 

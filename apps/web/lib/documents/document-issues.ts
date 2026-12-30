@@ -31,8 +31,8 @@ import type { ExpenseIssueKind } from "./expense-issues";
 const qb = new QueryBuilder();
 
 /**
- * The purchase documents the old `expense` table held: bills and supplier
- * credits that are booked (a void one is a deleted expense) and not deleted.
+ * The purchase documents that count as expenses: bills and supplier credits
+ * that are booked (not void) and not deleted.
  */
 export function bookedPurchases(orgId: string, period?: ExceptionPeriod): SQL {
   return and(
@@ -61,7 +61,7 @@ function externalInvoices(orgId: string, period?: ExceptionPeriod): SQL {
   ) as SQL;
 }
 
-/** No file attached: the same rule as the old receipt check, on the new attachment table. */
+/** No file attached to the document. */
 function withoutFile(orgId: string): SQL {
   return notExists(
     qb
@@ -136,7 +136,7 @@ function missingVat(orgId: string): SQL {
   ) as SQL;
 }
 
-/** One condition per fix on `document`, mirroring `issueConditions` of the old expenses. */
+/** One condition per fix on `document`, mirroring `issueConditions` of expenses. */
 export function documentIssueConditions(
   orgId: string,
 ): Record<ExpenseIssueKind, SQL> {

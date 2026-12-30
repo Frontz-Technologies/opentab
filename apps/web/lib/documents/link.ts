@@ -36,7 +36,7 @@ async function lockLiveDocument(tx: Tx, orgId: string, id: string) {
 /**
  * The lock order for writers holding a record and its linked target: target
  * (expense or invoice) first, then the record, then any flag. deleteExpense,
- * deleteInvoice and the link functions follow it, so no two writers wait on
+ * the document delete and the link functions follow it, so no two writers wait on
  * each other. Returns null when the target or record is not in the org.
  */
 export async function lockRecordAndTarget(
