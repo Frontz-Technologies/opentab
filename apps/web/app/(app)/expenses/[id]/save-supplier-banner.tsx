@@ -6,17 +6,19 @@ import { useTranslations } from "next-intl";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { createContact } from "../../contacts/actions";
+import { saveSupplierContact } from "../bill-supplier-actions";
 
 interface SaveSupplierBannerProps {
-  expenseId: string;
-  supplierName: string | null;
-  supplierVat: string | null;
+  documentId: string;
+  supplierName: string;
+  supplierTaxId: string | null;
 }
 
+/** An expense that only names its supplier: offers to keep them as a contact. */
 export function SaveSupplierBanner({
+  documentId,
   supplierName,
-  supplierVat,
+  supplierTaxId,
 }: SaveSupplierBannerProps) {
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
@@ -25,29 +27,23 @@ export function SaveSupplierBanner({
   const [isPending, startTransition] = useTransition();
   const [dismissed, setDismissed] = useState(false);
 
-  if (dismissed || !supplierName) return null;
+  if (dismissed) return null;
 
   function handleSave() {
-    const formData = new FormData();
-    formData.set("type", "supplier");
-    formData.set("classification", "business");
-    formData.set("company", supplierName!);
-    if (supplierVat) formData.set("vatNumber", supplierVat);
     startTransition(async () => {
-      const result = await createContact(formData);
-      if (result.ok) {
-        router.refresh();
-        setDismissed(true);
-      } else if (result.error.code === "forbidden") {
+      const result = await saveSupplierContact({ documentId });
+      if (result.ok) setDismissed(true);
+      else if (result.key === "noPermission") {
         toast.error(tCommon("noPermission"));
-      } else if (result.error.code === "invalid_input") {
+      } else if (result.key === "taxId") {
         toast.error(tContacts("taxIdUnreadable"));
-      }
+      } else toast.error(t("needs.error"));
+      router.refresh();
     });
   }
 
   return (
-    <div className="bg-secondary-container/30 border border-on-secondary-container/20 rounded-xl p-4 flex items-center justify-between">
+    <div className="bg-secondary-container/30 border border-on-secondary-container/20 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <UserPlus className="h-5 w-5 text-on-secondary-container" />
         <div>
@@ -56,7 +52,7 @@ export function SaveSupplierBanner({
           </p>
           <p className="text-xs text-on-surface/60">
             {supplierName}
-            {supplierVat ? `, ${supplierVat}` : ""}
+            {supplierTaxId ? `, ${supplierTaxId}` : ""}
           </p>
         </div>
       </div>

@@ -156,9 +156,11 @@ const struck = (p: { voidedAt: string | null }) =>
 export function SalePayments({
   sale,
   canWrite = false,
+  kind,
 }: {
   sale: SaleDetail;
   canWrite?: boolean;
+  kind?: "bill";
 }) {
   const t = useTranslations("invoices");
   if (sale.payments.length === 0) return null;
@@ -188,7 +190,8 @@ export function SalePayments({
                   : canWrite && (
                       <VoidPaymentButton
                         paymentId={p.paymentId}
-                        invoiceId={sale.id}
+                        documentId={sale.id}
+                        kind={kind}
                       />
                     )}
               </td>

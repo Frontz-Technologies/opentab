@@ -2,17 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
-import { expenses } from "@opentab/db/schema";
-import { db } from "@/lib/db";
-import { authorize } from "@/lib/permissions";
-import { assertExpenseCategoryInOrg } from "@/lib/security";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
+import { PURCHASE_KINDS } from "@/lib/books";
+import { contextForWeb, execute } from "@/lib/capabilities";
 import {
-  addFileToExpense,
-  removeFileFromExpense,
-  lockExpense,
-  MAX_RECEIPT_BYTES,
-} from "@/lib/expenses";
+  addDocumentFile,
+  removeDocumentFile,
+  type FileScope,
+} from "@/lib/expenses/document-files";
+import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
+import { authorizeSession } from "@/lib/permissions";
+import { inOrg } from "@/lib/tenancy";
 
 /** Error codes the file buttons turn into translated text. */
 export type ExpenseFileError =
@@ -25,6 +26,8 @@ export type ExpenseFileError =
   | "alreadyAttached"
   | "usedElsewhere"
   | "demoStorage"
+  | "sourceFileLocked"
+  | "periodClosed"
   | "failed";
 
 export type ExpenseFileResult =
@@ -33,108 +36,121 @@ export type ExpenseFileResult =
       success: false;
       error: ExpenseFileError;
       /** With `usedElsewhere`: the expense of the caller's org that holds the file. */
-      expenseId?: string;
+      documentId?: string;
     };
 
-const uuid = z.string().uuid();
+const uuid = z.uuid();
+const failed = (error: ExpenseFileError) => ({
+  success: false as const,
+  error,
+});
 
-function refresh(expenseId: string) {
-  revalidatePath(`/expenses/${expenseId}`);
+function refresh(documentId: string) {
+  revalidatePath(`/expenses/${documentId}`);
   revalidatePath("/inbox");
   revalidatePath("/expenses");
 }
 
-/** The org id of a user who may change expenses, or null when the role may not write. */
-async function writerOrgId(): Promise<string | null> {
-  const principal = await authorize("books.write");
-  return principal?.orgId ?? null;
+/** The organisation's scope of a user who may change expenses, or null. */
+async function writer(): Promise<{ orgId: string; scope: FileScope } | null> {
+  const session = await authorizeSession("books.write");
+  if (!session) return null;
+  const tenant = { orgId: session.org.id, userId: session.user.id };
+  return { orgId: tenant.orgId, scope: (fn) => inOrg(tenant, fn) };
 }
 
 /** Adds the file in the form field `file` to an expense of the caller's org. */
 export async function addExpenseFile(
-  expenseId: string,
+  documentId: string,
   formData: FormData,
 ): Promise<ExpenseFileResult> {
-  const orgId = await writerOrgId();
-  if (!orgId) return { success: false, error: "forbidden" };
-  if (!uuid.safeParse(expenseId).success) {
-    return { success: false, error: "notFound" };
-  }
+  const who = await writer();
+  if (!who) return failed("forbidden");
+  if (!uuid.safeParse(documentId).success) return failed("notFound");
   const file = formData.get("file");
-  if (!(file instanceof File)) return { success: false, error: "empty" };
+  if (!(file instanceof File)) return failed("empty");
   // Refuse before the bytes are read into memory.
-  if (file.size > MAX_RECEIPT_BYTES) {
-    return { success: false, error: "tooLarge" };
-  }
+  if (file.size > MAX_RECEIPT_BYTES) return failed("tooLarge");
 
-  const result = await addFileToExpense(orgId, expenseId, {
+  const result = await addDocumentFile(who.scope, who.orgId, documentId, {
     bytes: Buffer.from(await file.arrayBuffer()),
     name: file.name,
   });
   if (result.kind === "refused") {
     return {
-      success: false,
-      error: result.code,
-      ...(result.expenseId && { expenseId: result.expenseId }),
+      ...failed(result.code),
+      ...(result.documentId && { documentId: result.documentId }),
     };
   }
-  refresh(expenseId);
-  return { success: true };
-}
-
-/**
- * Sets the category of an expense of the caller's org, for the To do row
- * "missing category". Changes nothing else.
- */
-export async function setExpenseCategory(
-  expenseId: string,
-  categoryId: string,
-): Promise<
-  { success: true } | { success: false; error: "forbidden" | "notFound" }
-> {
-  const orgId = await writerOrgId();
-  if (!orgId) return { success: false, error: "forbidden" };
-  if (
-    !uuid.safeParse(expenseId).success ||
-    !uuid.safeParse(categoryId).success
-  ) {
-    return { success: false, error: "notFound" };
-  }
-  try {
-    await assertExpenseCategoryInOrg(db, categoryId, orgId);
-  } catch {
-    return { success: false, error: "notFound" };
-  }
-  const saved = await db.transaction(async (tx) => {
-    if (!(await lockExpense(tx, orgId, expenseId))) return false;
-    await tx
-      .update(expenses)
-      .set({ categoryId, updatedAt: new Date() })
-      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-    return true;
-  });
-  if (!saved) return { success: false, error: "notFound" };
-  refresh(expenseId);
-  revalidatePath("/reports");
-  revalidatePath("/dashboard");
+  refresh(documentId);
   return { success: true };
 }
 
 /** Removes one file from an expense of the caller's org. */
 export async function removeExpenseFile(
-  expenseId: string,
-  attachmentId: string,
+  documentId: string,
+  fileId: string,
 ): Promise<ExpenseFileResult> {
-  const orgId = await writerOrgId();
-  if (!orgId) return { success: false, error: "forbidden" };
-  if (
-    !uuid.safeParse(expenseId).success ||
-    !uuid.safeParse(attachmentId).success
-  ) {
-    return { success: false, error: "notFound" };
+  const who = await writer();
+  if (!who) return failed("forbidden");
+  if (!uuid.safeParse(documentId).success || !uuid.safeParse(fileId).success) {
+    return failed("notFound");
   }
-  const removed = await removeFileFromExpense(orgId, expenseId, attachmentId);
-  if (!removed) return { success: false, error: "notFound" };
-  refresh(expenseId);
+  const result = await removeDocumentFile(
+    who.scope,
+    who.orgId,
+    documentId,
+    fileId,
+  );
+  if (result !== "removed") return failed(result);
+  refresh(documentId);
+  return { success: true };
+}
+
+/** Which of the two expense kinds this is, or null when it is not the organisation's. */
+async function kindOf(scope: FileScope, orgId: string, documentId: string) {
+  const [doc] = await scope((db) =>
+    db
+      .select({ kind: documents.kind })
+      .from(documents)
+      .where(
+        and(
+          eq(documents.orgId, orgId),
+          eq(documents.id, documentId),
+          isNull(documents.deletedAt),
+          inArray(documents.kind, [...PURCHASE_KINDS]),
+        ),
+      ),
+  );
+  return (doc?.kind ?? null) as "bill" | "supplier_credit" | null;
+}
+
+/** Sets the category of an expense of the caller's org and changes nothing else. */
+export async function setExpenseCategory(
+  documentId: string,
+  categoryId: string,
+): Promise<
+  { success: true } | { success: false; error: "forbidden" | "notFound" }
+> {
+  const who = await writer();
+  if (!who) return { success: false, error: "forbidden" };
+  const notFound = { success: false as const, error: "notFound" as const };
+  if (
+    !uuid.safeParse(documentId).success ||
+    !uuid.safeParse(categoryId).success
+  ) {
+    return notFound;
+  }
+  const kind = await kindOf(who.scope, who.orgId, documentId);
+  if (!kind) return notFound;
+  const saved = await execute(
+    `update_${kind}`,
+    { id: documentId, categoryId },
+    await contextForWeb(),
+  );
+  if (!saved.ok) return notFound;
+  refresh(documentId);
+  revalidatePath("/reports");
+  revalidatePath("/dashboard");
   return { success: true };
 }

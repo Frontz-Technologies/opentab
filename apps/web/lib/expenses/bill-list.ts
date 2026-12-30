@@ -17,13 +17,12 @@ import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS, openBalanceSql } from "@/lib/books";
 import { documentIssueConditions } from "@/lib/documents";
 import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
-
-export const BILL_CHIPS = ["all", "unpaid", "paid", "void"] as const;
-export type BillChip = (typeof BILL_CHIPS)[number];
-
-const NEED_KINDS = ["receipt", "category", "vat"] as const;
-export type BillNeed = (typeof NEED_KINDS)[number];
-export type BillNeedFilter = BillNeed | "any";
+import {
+  NEED_KINDS,
+  type BillChip,
+  type BillNeed,
+  type BillNeedFilter,
+} from "./bill-chips";
 
 export type BillState = "unpaid" | "partly_paid" | "paid" | "credit" | "void";
 

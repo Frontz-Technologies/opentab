@@ -1854,7 +1854,44 @@
       "alreadyAttached": "This file is already attached to this expense.",
       "usedElsewhere": "This file is already attached to another expense or document.",
       "demoStorage": "The demo has no room for more files.",
-      "failed": "Could not change the file. Try again."
+      "failed": "Could not change the file. Try again.",
+      "sourceFileLocked": "This is the received original of the expense. It cannot be removed.",
+      "periodClosed": "The period of this expense is closed. Its files cannot be removed."
+    },
+    "filter": {
+      "all": "All",
+      "unpaid": "Unpaid",
+      "paid": "Paid",
+      "void": "Deleted"
+    },
+    "state": {
+      "unpaid": "Unpaid",
+      "partly_paid": "Partly paid",
+      "paid": "Paid",
+      "credit": "Supplier credit",
+      "void": "Deleted"
+    },
+    "openAmount": "Open",
+    "noSupplier": "No supplier",
+    "supplierCredit": "Supplier credit",
+    "origin": {
+      "manual": "Added by hand",
+      "mailbox": "Email",
+      "integration": "Connected service",
+      "import": "Import"
+    },
+    "deletePaidConfirm": "This expense is paid. Delete it and void the payment too?",
+    "totalLocked": "The total and currency come from a received record and cannot be changed. The category and your notes can.",
+    "toComeBack": "<amount></amount> is to come back from the supplier.",
+    "voidedNote": "This expense was deleted. It is kept here to read and counts in no totals.",
+    "creditsTitle": "Supplier credits",
+    "creditedTitle": "This credit is for",
+    "notice": {
+      "supplier_missing": "No supplier is named. Add one to keep track of who is owed.",
+      "credit_amount_unknown": "A credit is linked without an amount, so it lowers nothing.",
+      "credit_partly_unlinked": "Part of this credit is not set against any expense.",
+      "valid_at_tax_authority": "The tax authority still holds a valid copy of this deleted document.",
+      "maybe_valid_at_tax_authority": "The tax authority may still hold a copy of this deleted document."
     }
   },
   "reports": {

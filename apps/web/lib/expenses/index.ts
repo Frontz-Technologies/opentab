@@ -39,7 +39,6 @@ export {
   attachStoredFile,
   deleteUnusedFiles,
   moveFilesToExpense,
-  removeFileFromExpense,
 } from "./expense-files";
 export type { AddFileResult } from "./expense-files";
 export { MAX_RECEIPT_BYTES, checkReceiptFile } from "./file-checks";

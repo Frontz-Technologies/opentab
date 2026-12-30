@@ -261,35 +261,6 @@ async function pathStillUsed(orgId: string, path: string): Promise<boolean> {
 }
 
 /**
- * Removes one file from an expense of orgId; false if absent or already gone.
- * Deletes the bytes after commit only when no other row holds the path. Never
- * deletes under sources/; received documents keep their file.
- */
-export async function removeFileFromExpense(
-  orgId: string,
-  expenseId: string,
-  attachmentId: string,
-): Promise<boolean> {
-  const removed = await db.transaction(async (tx) => {
-    if (!(await lockExpense(tx, orgId, expenseId))) return null;
-    const [row] = await tx
-      .delete(expenseAttachments)
-      .where(
-        and(
-          eq(expenseAttachments.id, attachmentId),
-          eq(expenseAttachments.expenseId, expenseId),
-        ),
-      )
-      .returning({ filePath: expenseAttachments.filePath });
-    return row ?? null;
-  });
-  if (!removed) return false;
-
-  await deleteUnusedFiles(orgId, [removed.filePath]);
-  return true;
-}
-
-/**
  * Deletes the stored bytes of each path no other row holds. Never deletes under
  * sources/; received documents keep their file.
  */

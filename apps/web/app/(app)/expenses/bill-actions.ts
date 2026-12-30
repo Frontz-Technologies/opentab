@@ -108,3 +108,76 @@ export async function updateBillAction(
   refresh(id);
   return { ok: true, id };
 }
+
+const paymentSchema = z.strictObject({
+  id: z.uuid(),
+  attemptKey: z.string().regex(/^[A-Za-z0-9._:-]{1,255}$/),
+  paidOn: z.iso.date(),
+  amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  exchangeRate: z
+    .string()
+    .regex(/^\d{1,6}(\.\d{1,8})?$/)
+    .optional(),
+});
+
+/** One call for a button of the expense page, then the list and the page are read again. */
+async function act(
+  name: Parameters<typeof execute>[0],
+  input: unknown,
+  documentId: string,
+  attemptKey?: string,
+): Promise<BillSaveResult> {
+  const ctx = await contextForWeb();
+  const result = await execute(
+    name,
+    input,
+    attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
+  );
+  if (!result.ok) return { ok: false, ...saleErrorKey(result.error) };
+  refresh(documentId);
+  revalidatePath("/dashboard");
+  revalidatePath("/reports");
+  return { ok: true, id: documentId };
+}
+
+/** The first checked input of a button, for a role that may change expenses. */
+async function checked<T>(
+  schema: z.ZodType<T>,
+  raw: unknown,
+  run: (input: T) => Promise<BillSaveResult>,
+): Promise<BillSaveResult> {
+  if (!(await authorizeSession("books.write"))) return refused("noPermission");
+  const parsed = schema.safeParse(raw);
+  return parsed.success ? run(parsed.data) : refused("generic");
+}
+
+/** One payment per `attemptKey`: the dialog sends the same key for the same attempt. */
+export async function recordBillPayment(raw: unknown) {
+  return checked(paymentSchema, raw, ({ attemptKey, ...input }) =>
+    act("record_payment_bill", input, input.id, attemptKey),
+  );
+}
+
+export async function voidBillPayment(raw: unknown) {
+  const schema = z.strictObject({ id: z.uuid(), documentId: z.uuid() });
+  return checked(schema, raw, ({ id, documentId }) =>
+    act("void_payment", { id }, documentId),
+  );
+}
+
+/**
+ * "Delete" of the expense page: the document is voided and stays readable.
+ * `withPayment`: its one whole payment is voided with it.
+ */
+export async function deleteExpenseDocument(raw: unknown) {
+  const schema = z.strictObject({
+    id: z.uuid(),
+    kind: z.enum(["bill", "supplier_credit"]),
+    withPayment: z.boolean(),
+  });
+  return checked(schema, raw, ({ id, kind, withPayment }) =>
+    kind === "bill"
+      ? act("void_bill", { id, withPayment }, id)
+      : act("void_supplier_credit", { id }, id),
+  );
+}

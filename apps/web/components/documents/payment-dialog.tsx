@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { recordBillPayment } from "@/app/(app)/expenses/bill-actions";
 import { recordSalePayment, saleRate } from "@/app/(app)/invoices/sale-actions";
 import { checkAmount } from "@/app/(app)/invoices/sale-payment-check";
 
@@ -23,6 +24,8 @@ type Props = {
   currencyCode: string;
   baseCurrency: string;
   today: string;
+  /** A bill's payment is recorded from the expense page. */
+  kind?: "bill";
   onClose: () => void;
 };
 
@@ -78,7 +81,8 @@ export function PaymentDialog(p: Props) {
     }
     setBusy(true);
     try {
-      const r = await recordSalePayment({
+      const record = p.kind === "bill" ? recordBillPayment : recordSalePayment;
+      const r = await record({
         id: p.id,
         attemptKey: attempt,
         paidOn: date,

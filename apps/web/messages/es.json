@@ -1854,7 +1854,44 @@
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
       "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
-      "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
+      "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo.",
+      "sourceFileLocked": "Es el original recibido de este gasto. No se puede quitar.",
+      "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar."
+    },
+    "filter": {
+      "all": "Todos",
+      "unpaid": "Sin pagar",
+      "paid": "Pagados",
+      "void": "Eliminados"
+    },
+    "state": {
+      "unpaid": "Sin pagar",
+      "partly_paid": "Pagado en parte",
+      "paid": "Pagado",
+      "credit": "Abono de proveedor",
+      "void": "Eliminado"
+    },
+    "openAmount": "Pendiente",
+    "noSupplier": "Sin proveedor",
+    "supplierCredit": "Abono de proveedor",
+    "origin": {
+      "manual": "Añadido a mano",
+      "mailbox": "Correo",
+      "integration": "Servicio conectado",
+      "import": "Importación"
+    },
+    "deletePaidConfirm": "Este gasto está pagado. ¿Eliminarlo y anular también el pago?",
+    "totalLocked": "El total y la moneda vienen de un registro recibido y no se pueden cambiar. La categoría y sus notas sí.",
+    "toComeBack": "El proveedor debe devolver <amount></amount>.",
+    "voidedNote": "Este gasto se eliminó. Se conserva aquí para consulta y no cuenta en ningún total.",
+    "creditsTitle": "Abonos del proveedor",
+    "creditedTitle": "Este abono corresponde a",
+    "notice": {
+      "supplier_missing": "No se ha indicado proveedor. Añada uno para saber a quién se debe.",
+      "credit_amount_unknown": "Hay un abono vinculado sin importe, así que no resta nada.",
+      "credit_partly_unlinked": "Parte de este abono no está aplicada a ningún gasto.",
+      "valid_at_tax_authority": "La autoridad fiscal aún tiene una copia válida de este documento eliminado.",
+      "maybe_valid_at_tax_authority": "La autoridad fiscal puede tener aún una copia de este documento eliminado."
     }
   },
   "reports": {

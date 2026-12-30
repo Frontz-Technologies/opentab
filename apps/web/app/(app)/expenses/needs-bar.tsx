@@ -1,56 +1,35 @@
 import { getTranslations } from "next-intl/server";
-import type { ExpenseIssueFilter } from "@/lib/documents";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
-
-export const NEEDS_FILTERS: readonly ExpenseIssueFilter[] = [
-  "any",
-  "receipt",
-  "category",
-  "vat",
-];
+import type { BillNeedFilter } from "@/lib/expenses/bill-chips";
+import { billHref, NEEDS_FILTERS, type BillListParams } from "./bill-params";
 
 interface NeedsBarProps {
-  /** The chosen filter, or null for the plain list. */
-  active: ExpenseIssueFilter | null;
-  counts: Record<ExpenseIssueFilter, number>;
-  /** Other list filters to keep when a chip is picked. */
-  carry: { from?: string; to?: string };
+  params: BillListParams;
+  counts: Record<BillNeedFilter, number>;
 }
 
-/** Filter chips for expenses that still need a receipt, category or VAT. */
-export async function NeedsBar({ active, counts, carry }: NeedsBarProps) {
-  const t = await getTranslations("expenses.needs");
+const LABELS: Record<BillNeedFilter, string> = {
+  any: "label",
+  receipt: "receipt",
+  category: "category",
+  vat: "vat",
+};
 
-  const href = (needs?: ExpenseIssueFilter) => {
-    const query = new URLSearchParams();
-    if (needs) query.set("needs", needs);
-    if (carry.from) query.set("from", carry.from);
-    if (carry.to) query.set("to", carry.to);
-    const qs = query.toString();
-    return qs ? `/expenses?${qs}` : "/expenses";
-  };
+/** Filter chips for expenses that still need a receipt, category or VAT. */
+export async function NeedsBar({ params, counts }: NeedsBarProps) {
+  const t = await getTranslations("expenses.needs");
+  const { page: _page, needs: active, ...rest } = params;
   const items = [
-    { value: "none", label: t("all"), href: href() },
-    {
-      value: "any",
-      label: `${t("label")} (${counts.any})`,
-      href: href("any"),
-    },
-    {
-      value: "receipt",
-      label: `${t("receipt")} (${counts.receipt})`,
-      href: href("receipt"),
-    },
-    {
-      value: "category",
-      label: `${t("category")} (${counts.category})`,
-      href: href("category"),
-    },
-    { value: "vat", label: `${t("vat")} (${counts.vat})`, href: href("vat") },
+    { value: "none", label: t("all"), href: billHref(rest) },
+    ...NEEDS_FILTERS.map((needs) => ({
+      value: needs,
+      label: `${t(LABELS[needs])} (${counts[needs]})`,
+      href: billHref({ ...rest, needs }),
+    })),
   ];
 
   return (
-    <div className="mb-6">
+    <div className="mb-4">
       <AnimatedFilterBar
         items={items}
         value={active ?? "none"}

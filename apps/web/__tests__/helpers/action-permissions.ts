@@ -207,6 +207,26 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#voidBillPayment": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#deleteExpenseDocument": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#saveSupplierContact": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
   "app/(app)/expenses/categories/actions.ts#deleteCategory": {
     capability: "delete_expense_category",
   },
