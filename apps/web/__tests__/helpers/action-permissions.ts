@@ -328,6 +328,16 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/invoices/sale-form-actions.ts#createCreditDraft": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-form-actions.ts#createAndPublishCredit": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
   "app/(app)/invoices/sale-actions.ts#issueSale": {
     permission: "books.write",
     kind: "write",

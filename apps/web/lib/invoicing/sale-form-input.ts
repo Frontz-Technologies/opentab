@@ -7,13 +7,13 @@ import {
 import { saleErrorKey } from "./sale-error-key";
 import { toDocumentLines } from "./sale-lines";
 
-function textOrBlank(text: string | null | undefined): string | null {
+export function textOrBlank(text: string | null | undefined): string | null {
   if (text == null || text.trim() === "") return null;
   return text;
 }
 
 /** A rate typed as 0 on any line but a zero rated or reverse charge product is an exemption that needs its reason. */
-function withExemption(line: SaleFormLine): SaleFormLine {
+export function withExemption(line: SaleFormLine): SaleFormLine {
   return asksExemptionReason(line.taxCategory, line.taxRate) &&
     line.taxCategory !== "reverse_charge"
     ? { ...line, taxCategory: "exempt" }
@@ -22,6 +22,7 @@ function withExemption(line: SaleFormLine): SaleFormLine {
 
 const FIELD_REASONS = new Map([
   ["name", "text_invalid"],
+  ["reasonNote", "text_invalid"],
   ["description", "text_invalid"],
   ["exemptionReasonText", "text_invalid"],
   ["notes", "text_invalid"],
