@@ -760,4 +760,76 @@ describe("SaleDetailView", () => {
       expect(screen.getByText(en.invoices.issuedElsewhereNote)).toBeTruthy();
     });
   });
+
+  describe("the quote detail", () => {
+    const quote = (over: Record<string, unknown> = {}) =>
+      sale({
+        kind: "quote",
+        status: "sent",
+        number: "Q-0001",
+        dueDate: null,
+        openBalance: null,
+        validUntil: "2026-11-30",
+        ...over,
+      });
+
+    it("shows the valid-until day, the lines and the totals", () => {
+      view(quote());
+      expect(screen.getByText(new RegExp(en.quotes.validUntil))).toBeTruthy();
+      expect(screen.getByText("2026-11-30")).toBeTruthy();
+      expect(screen.getByText("Work")).toBeTruthy();
+      expect(
+        screen
+          .getAllByText(en.invoices.totalAmount)
+          .some((el) => /124/.test(el.parentElement?.textContent ?? "")),
+      ).toBe(true);
+    });
+
+    it("names a draft with the quote draft text", () => {
+      view(quote({ status: "draft", number: null }));
+      expect(screen.getByText(en.quotes.draftHeading)).toBeTruthy();
+    });
+
+    it("has no PDF link, no payments card and no myDATA", () => {
+      view(
+        quote({
+          payments: [
+            {
+              paymentId: ID,
+              paidOn: "2026-11-05",
+              amount: "50.00",
+              paymentAmount: "50.00",
+              currencyCode: "EUR",
+              meansCode: null,
+              reference: null,
+              voidedAt: null,
+            },
+          ],
+          submissions: [
+            {
+              integration: "mydata",
+              status: "confirmed",
+              externalId: "400001",
+              qrUrl: null,
+              errorCode: null,
+              refusal: null,
+              unclear: false,
+              current: true,
+              submittedAt: "2026-11-02T00:00:00.000Z",
+            },
+          ],
+        }),
+        { sendsToTaxAuthority: true },
+      );
+      expect(
+        screen.queryByRole("link", { name: en.invoices.downloadPdf }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: en.invoices.downloadActivityCsv }),
+      ).toBeNull();
+      expect(screen.queryByText(en.invoices.paymentsTitle)).toBeNull();
+      expect(screen.queryByText(en.invoices.mydataConfirmed)).toBeNull();
+      expect(screen.queryByText("400001")).toBeNull();
+    });
+  });
 });
