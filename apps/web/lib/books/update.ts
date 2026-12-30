@@ -158,8 +158,11 @@ export async function updateDocumentWith(
     /** A rule of another module that looks at the document before and after the write, under the lock; a throw rolls the write back. */
     check?: (before: Document, after: Document) => Promise<void>;
   },
-  /** Internal: updateBill applies the supplier rule on the result itself. */
-  opts: { supplierOptional?: boolean },
+  /**
+   * Internal, both for updateBill only: it applies the supplier rule on the
+   * result itself, and moves the bill's payment with its amounts.
+   */
+  opts: { supplierOptional?: boolean; billAmounts?: boolean },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content, credits } = input;
   assertKnownFields(input.changes ?? {}, HEADER_FIELDS);
@@ -177,6 +180,7 @@ export async function updateDocumentWith(
   );
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
+  if (!opts.billAmounts) assertNoBillAmounts(doc, changes, content);
   Object.assign(changes, await counterpartyChanges(db, orgId, doc, changes));
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
@@ -307,6 +311,28 @@ async function assertClientKept(
     throw new InvalidLinkError(
       "contact_mismatch",
       "A credit note and its invoice belong to one client",
+    );
+  }
+}
+
+/**
+ * A bill's amounts may carry an automatic payment that has to follow them, so
+ * only updateBill writes them.
+ */
+function assertNoBillAmounts(
+  doc: Document,
+  changes: HeaderChanges,
+  content?: ContentInput,
+) {
+  const moves =
+    content !== undefined ||
+    (["currencyCode", "exchangeRate", "pricesIncludeTax"] as const).some(
+      (key) => changes[key] !== undefined && changes[key] !== doc[key],
+    );
+  if (doc.kind === "bill" && moves) {
+    throw new InvalidContentError(
+      "invalid_status",
+      "A bill's amounts are edited with its payment (updateBill)",
     );
   }
 }

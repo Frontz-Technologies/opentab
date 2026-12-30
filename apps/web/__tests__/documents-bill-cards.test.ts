@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  documentLinks,
   expenseCategories,
   documents,
   expenses,
@@ -13,9 +12,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { PeriodClosedError, recordPayment } from "@/lib/books";
-import type { Db } from "@opentab/db";
-import { asApp, closePeriod, createDocument } from "./books/writer-fixtures";
+import { asApp, createDocument } from "./books/writer-fixtures";
 import { identityFromFields } from "@/lib/documents/identity";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -225,15 +222,20 @@ describe("N-3: a bill compares payable plus withholding", () => {
   });
 });
 
-describe("N-4: the fill pays the open balance", () => {
-  const fill = (
-    org: string,
-    id: string,
-    fill: { paymentDate?: string; categoryId?: string } = {
-      paymentDate: "2026-03-12",
-    },
-  ) =>
-    asApp(db, org, (tx) =>
+describe("N-4: a fill never pays a bill", () => {
+  it("sets the empty category and records no payment", async () => {
+    const org = await seedOrg(db, "bc-no-pay");
+    const id = await bill(org, { payable: "100.00" });
+    const [cat] = await db
+      .insert(expenseCategories)
+      .values({
+        orgId: org,
+        groupCode: "other",
+        code: "travel",
+        name: "Travel",
+      })
+      .returning();
+    await asApp(db, org, (tx) =>
       applyReconciled(
         tx,
         org,
@@ -245,84 +247,18 @@ describe("N-4: the fill pays the open balance", () => {
         {
           idempotencyKey: `k-${id}`,
           resolve: { kind: "link", target: { type: "expense", id } },
-          fill,
+          fill: { categoryId: cat.id, paymentDate: "2026-03-12" },
         },
       ),
     );
-  const paidOf = async (id: string) =>
-    (await db.select().from(documents).where(eq(documents.id, id)))[0]
-      .paidTotal;
-  const allocationsOf = async (org: string) =>
-    db.select().from(payments).where(eq(payments.orgId, org));
-
-  it("pays only what is left of a part-paid bill", async () => {
-    const org = await seedOrg(db, "bc-pay-part");
-    const id = await bill(org, { payable: "100.00" });
-    await asApp(db, org, (tx) =>
-      recordPayment(tx as Db, {
-        orgId: org,
-        direction: "out",
-        paidOn: "2026-03-11",
-        amount: "40.00",
-        currencyCode: "EUR",
-        exchangeRate: "1",
-        allocations: [{ documentId: id, amount: "40.00" }],
-      }),
-    );
-    await fill(org, id);
-    expect(await paidOf(id)).toBe("100.00");
-  });
-
-  it("pays only what a supplier credit left open", async () => {
-    const org = await seedOrg(db, "bc-pay-credit");
-    const id = await bill(org, { payable: "100.00" });
-    const credit = await bill(org, {
-      kind: "supplier_credit",
-      payable: "30.00",
-    });
-    await db.insert(documentLinks).values({
-      orgId: org,
-      fromDocumentId: credit,
-      toDocumentId: id,
-      type: "credits",
-      amount: "30.00",
-    });
-    await fill(org, id);
-    expect(await paidOf(id)).toBe("70.00");
-  });
-
-  it("makes no payment when nothing is open", async () => {
-    const org = await seedOrg(db, "bc-pay-none");
-    const id = await bill(org, { payable: "100.00", paidTotal: "100.00" });
-    await fill(org, id);
-    expect(await allocationsOf(org)).toHaveLength(0);
-    expect(await paidOf(id)).toBe("100.00");
-    expect(await allocationsOf(orgB)).toHaveLength(0);
-  });
-
-  it("a refused payment fails the whole fill loudly, the category stays unset", async () => {
-    const org = await seedOrg(db, "bc-pay-closed");
-    await closePeriod(db, org, "2025-01-01", "2025-12-31");
-    const id = await bill(org, { payable: "100.00" });
-    const [cat] = await db
-      .insert(expenseCategories)
-      .values({
-        orgId: org,
-        groupCode: "other",
-        code: "travel",
-        name: "Travel",
-      })
-      .returning();
-    await expect(
-      fill(org, id, { categoryId: cat.id, paymentDate: "2025-06-01" }),
-    ).rejects.toBeInstanceOf(PeriodClosedError);
     const [after] = await db
       .select()
       .from(documents)
       .where(eq(documents.id, id));
-    expect(after.categoryId).toBeNull();
-    expect(await paidOf(id)).toBe("0.00");
-    expect(await allocationsOf(org)).toHaveLength(0);
+    expect(after).toMatchObject({ categoryId: cat.id, paidTotal: "0.00" });
+    expect(
+      await db.select().from(payments).where(eq(payments.orgId, org)),
+    ).toHaveLength(0);
   });
 });
 

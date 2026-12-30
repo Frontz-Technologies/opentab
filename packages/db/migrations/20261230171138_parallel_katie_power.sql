@@ -1,0 +1,1 @@
+ALTER TABLE "inbound_document" ADD COLUMN "counterparty_country" char(2);

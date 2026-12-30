@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import {
   documents,
   expenses,
@@ -8,13 +8,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import {
-  Money,
-  openBalanceSql,
-  recordPayment,
-  updateDocumentHeader,
-  type HeaderChanges,
-} from "@/lib/books";
+import { updateDocumentHeader, type HeaderChanges } from "@/lib/books";
 import { lockExpense, nextVersion } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
 import {
@@ -78,18 +72,10 @@ async function writeInTx(
   return outcome;
 }
 
-/** The open balance of a document: payable less payments and issued credits, never below zero. */
-async function openOf(tx: Tx, orgId: string, id: string): Promise<string> {
-  const [row] = await tx
-    .select({ open: sql<string>`${openBalanceSql("document")}` })
-    .from(documents)
-    .where(and(eq(documents.orgId, orgId), eq(documents.id, id)));
-  return row?.open ?? "0.00";
-}
-
 /**
  * The bill's twin of `fillExpense`: only empty fields are set, through the
- * books' header writer and `recordPayment`, which refuse a closed period.
+ * books' header writer, which refuses a closed period. A bill is never paid
+ * here: a payment needs a person or a proof.
  */
 async function fillBill(
   tx: Tx,
@@ -105,23 +91,6 @@ async function fillBill(
   if (fill?.description && !bill.notes) changes.notes = fill.description;
   if (Object.keys(changes).length > 0) {
     await updateDocumentHeader(tx, { orgId, documentId: billId, changes });
-  }
-  // Pays what is open (after payments and credits), never the whole total;
-  // a payment the books refuse fails the fill, rolled back and thrown.
-  const open =
-    fill?.paymentDate &&
-    bill.kind === "bill" &&
-    (await openOf(tx, orgId, billId));
-  if (fill?.paymentDate && open && new Money(open).gt(0)) {
-    await recordPayment(tx, {
-      orgId,
-      direction: "out",
-      paidOn: fill.paymentDate,
-      amount: open,
-      currencyCode: bill.currencyCode,
-      exchangeRate: bill.exchangeRate,
-      allocations: [{ documentId: billId, amount: open }],
-    });
   }
   return billId;
 }

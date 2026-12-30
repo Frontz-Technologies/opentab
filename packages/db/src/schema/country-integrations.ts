@@ -1,4 +1,5 @@
 import {
+  char,
   pgTable,
   uuid,
   varchar,
@@ -176,6 +177,8 @@ export const inboundDocuments = pgTable(
     kind: varchar("kind", { length: 50 }).notNull(),
     counterpartyTaxId: varchar("counterparty_tax_id", { length: 50 }),
     counterpartyName: varchar("counterparty_name", { length: 255 }),
+    // ISO 3166-1 alpha-2 as the source states it; null when it does not.
+    counterpartyCountry: char("counterparty_country", { length: 2 }),
     amount: numeric("amount", { precision: 12, scale: 2 }),
     // Total as printed on the source record: display and audit, never matching.
     // Null means not stated (mailbox rows keep their printed total in `amount`).

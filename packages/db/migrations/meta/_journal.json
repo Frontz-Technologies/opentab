@@ -141,6 +141,13 @@
       "when": 1798643704383,
       "tag": "20261230151504_sparkling_zeigeist",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798650698185,
+      "tag": "20261230171138_parallel_katie_power",
+      "breakpoints": true
     }
   ]
 }

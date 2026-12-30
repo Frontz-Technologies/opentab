@@ -43,6 +43,7 @@ type RefreshRecord = Pick<
   | "withheldAmount"
   | "counterpartyName"
   | "counterpartyTaxId"
+  | "counterpartyCountry"
 >;
 
 const isUnlinked = (row: InboundDocument) =>
@@ -65,6 +66,7 @@ function sourceDiffers(
     row.bareNumber !== identity.bareNumber ||
     row.direction !== identity.direction ||
     row.counterpartyName !== identity.counterpartyName ||
+    row.counterpartyCountry !== identity.counterpartyCountry ||
     row.counterpartyTaxId !== identity.counterpartyTaxId
   );
 }

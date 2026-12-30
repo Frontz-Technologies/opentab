@@ -23,6 +23,8 @@ export interface MydataSourceRecord {
   kind: "invoice" | "receipt" | "credit_note";
   counterpartyTaxId: string | null;
   counterpartyName: string | null;
+  /** ISO 3166-1 alpha-2 of the other party; null when it is not sent. */
+  counterpartyCountry: string | null;
   /**
    * Document cost: totalGrossValue plus withheld tax, never negative. Withheld
    * tax goes to the tax office, so it does not lower the cost. With
@@ -128,6 +130,9 @@ export function toSourceRecord(
     kind: CREDIT_NOTE_TYPES.has(header.invoiceType) ? "credit_note" : "invoice",
     counterpartyTaxId: taxId === "" ? null : taxId,
     counterpartyName: name === "" ? null : name,
+    counterpartyCountry: /^[A-Z]{2}$/.test(party?.country ?? "")
+      ? party!.country
+      : null,
     ...readAmounts(invoice, direction),
     currency: header.currency ?? "EUR",
     issueDate: header.issueDate,
