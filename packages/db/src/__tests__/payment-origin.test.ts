@@ -69,7 +69,10 @@ const broken = async (insert: PromiseLike<unknown>) => {
 
 describe("the origin of a payment", () => {
   it("is manual, record or file", async () => {
-    expect(await broken(pay({ origin: "typed" }))).toBeDefined();
+    const autoDocumentId = await newBill();
+    expect(await broken(pay({ origin: "typed", autoDocumentId }))).toBe(
+      "payment_origin_valid",
+    );
   });
 
   it("names a document exactly when the payment is automatic", async () => {
