@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import {
   documentFlags,
   documents,
@@ -6,6 +6,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -19,7 +20,9 @@ type Reader = Pick<typeof db, "select">;
  * True when amounts come from a source and must not be edited in the app.
  * Expenses lock via a non-ignored source row unless the link method is
  * `entered`. A target may also be a `document`: a sale locks when issued
- * elsewhere, a purchase when a source row is linked to it by `document_id`.
+ * elsewhere, a purchase when a tax authority's record is linked to it by
+ * `document_id`: what was declared is a fact, while a mailed or uploaded file
+ * was only read and a person may correct what was read.
  * Every query is scoped to orgId.
  */
 export async function isAmountLocked(
@@ -37,7 +40,7 @@ export async function isAmountLocked(
     if (!PURCHASE_KINDS.includes(doc.kind as Kind)) {
       return doc.issuer === "external";
     }
-    return hasLinkedSource(orgId, id, reader);
+    return hasTaxRecord(orgId, id, reader);
   }
   if ("invoiceId" in target) return false;
   const [link] = await reader
@@ -59,8 +62,14 @@ export async function isAmountLocked(
   return Boolean(link);
 }
 
-/** True when a source row that is not ignored and not typed by hand is linked to the document. */
-async function hasLinkedSource(
+/** The sources whose records a tax authority holds. */
+const TAX_RECORD_SOURCES = [
+  INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
+  INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+];
+
+/** True when a tax record that is not ignored and not typed by hand is linked to the document. */
+async function hasTaxRecord(
   orgId: string,
   documentId: string,
   reader: Reader,
@@ -72,6 +81,7 @@ async function hasLinkedSource(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.documentId, documentId),
+        inArray(inboundDocuments.source, TAX_RECORD_SOURCES),
         ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
         or(
           isNull(inboundDocuments.linkMethod),

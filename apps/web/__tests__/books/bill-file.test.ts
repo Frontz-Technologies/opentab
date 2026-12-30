@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documentAttachments, documents, files } from "@opentab/db/schema";
+import { assertFileFree } from "@/lib/books/attachments";
 import { createBill, type NewDocument } from "@/lib/books";
 import { asApp, closePeriod, createOrg } from "./writer-fixtures";
 
@@ -69,6 +70,17 @@ describe("createBill with a file (D18)", () => {
     expect(await filesOf(made.id)).toMatchObject([
       { fileId, provenance: "manual" },
     ]);
+  });
+
+  it("takes the file's lock with the rights of the app role", async () => {
+    const fileId = await storedFile(org);
+    const role = await asApp(db, org, async (tx) => {
+      await assertFileFree(tx, { orgId: org, documentId: org, fileId });
+      return (await tx.execute(sql`select current_user as name`)) as {
+        rows: unknown[];
+      };
+    });
+    expect(role.rows).toEqual([{ name: "opentab_app" }]);
   });
 
   it("leaves no bill when the file is not the organisation's", async () => {

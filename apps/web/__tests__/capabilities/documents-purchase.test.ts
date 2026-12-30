@@ -62,6 +62,7 @@ import {
   fiscalPeriods,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   organisations,
   payments,
@@ -833,6 +834,27 @@ describe("update_bill", () => {
       lines: [vatLine("60")],
     });
     expect(free.totals.payableTotal).toBe("74.40");
+  });
+
+  it("B65 the total of a bill read from a mailed file can be corrected", async () => {
+    const made = await ok("create_bill", bill());
+    await asOwner(() =>
+      db.insert(inboundDocuments).values({
+        orgId: ORG,
+        countryCode: "GR",
+        kind: "invoice",
+        direction: "purchase",
+        source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
+        documentId: made.id,
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      }),
+    );
+    const out = await ok("update_bill", {
+      id: made.id,
+      lines: [vatLine("60")],
+    });
+    expect(out.totals.payableTotal).toBe("74.40");
   });
 
   it("a currency change on a locked bill is amount_locked too", async () => {
