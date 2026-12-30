@@ -1,24 +1,17 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   isMicrosoftHost,
   MAILBOX_ERROR_CODES,
   mailboxErrorKey,
 } from "@/app/(app)/settings/integrations/mailbox/error-message";
-
-type Tree = { settings: { mailbox: { errors: Record<string, string> } } };
+import el from "../messages/el.json";
+import en from "../messages/en.json";
+import es from "../messages/es.json";
 
 describe("mailbox error words", () => {
   it("has a text in every language for every code", () => {
-    for (const locale of ["en", "el", "es"]) {
-      const tree = JSON.parse(
-        fs.readFileSync(
-          path.resolve(__dirname, `../messages/${locale}.json`),
-          "utf8",
-        ),
-      ) as Tree;
-      const errors = tree.settings.mailbox.errors;
+    for (const [locale, tree] of Object.entries({ en, el, es })) {
+      const errors: Record<string, string> = tree.settings.mailbox.errors;
       for (const code of MAILBOX_ERROR_CODES) {
         expect(errors[code], `${locale} ${code}`).toBeTruthy();
       }

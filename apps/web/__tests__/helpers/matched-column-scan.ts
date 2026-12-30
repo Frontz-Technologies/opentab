@@ -86,7 +86,7 @@ export function readersWithoutDocumentId(
  * Readers of each old column that have no `document_id` beside them today.
  * Each is a duty of the step that opens the kinds of that column: it converts
  * the reader, or decides in its PR that the old column is right there, and
- * removes the entry. The list only shrinks: `documents-read-gate-guard.test.ts`
+ * removes the entry. The list only shrinks: `documents-read-gate-guard.repo.test.ts`
  * fails for a new reader and for an entry that is no longer one.
  */
 export const UNCONVERTED_READERS: Record<string, string[]> = {

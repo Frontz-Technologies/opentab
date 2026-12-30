@@ -15,7 +15,7 @@ const SAMPLE_FILES = [
 // Read only to warn that they are no longer used.
 const DEPRECATED = new Set(["OPENROUTER_MODEL"]);
 // Test-only switches that must stay out of sample files, so nobody copies them
-// into a real deployment (turbo-env.test.ts checks they stay out).
+// into a real deployment (turbo-env.repo.test.ts checks they stay out).
 const TEST_ONLY = new Set(["OPENTAB_E2E_MOCK_MODEL"]);
 
 function documentedVars(): Set<string> {

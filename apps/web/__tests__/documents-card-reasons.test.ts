@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import enMessages from "../messages/en.json";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, type InboundDocument } from "@opentab/db/schema";
@@ -57,8 +57,7 @@ import {
 import { cardLines } from "@/app/(app)/documents/todo-list";
 
 type Messages = Record<string, unknown>;
-const en = JSON.parse(readFileSync("messages/en.json", "utf8"))
-  .documents as Messages;
+const en = enMessages.documents as Messages;
 const lookup = (key: string) =>
   key.split(".").reduce<unknown>((o, k) => (o as Messages)?.[k], en);
 const t = ((key: string, vars: Record<string, string | number> = {}) => {

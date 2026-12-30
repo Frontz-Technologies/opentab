@@ -1,6 +1,6 @@
 import { vi, describe, it, expect } from "vitest";
 import { createFormatter } from "use-intl";
-import { readFileSync } from "node:fs";
+import enMessages from "../messages/en.json";
 
 vi.mock("next-intl/server", () => ({
   getLocale: vi.fn(),
@@ -17,8 +17,7 @@ import { formatDay } from "@/app/(app)/documents/format-day";
 import type { ExceptionView } from "@/lib/documents";
 
 type Messages = Record<string, unknown>;
-const en = JSON.parse(readFileSync("messages/en.json", "utf8"))
-  .documents as Messages;
+const en = enMessages.documents as Messages;
 const lookup = (key: string) =>
   key.split(".").reduce<unknown>((o, k) => (o as Messages)?.[k], en) as string;
 const t = ((key: string, vars: Record<string, unknown> = {}) => {
