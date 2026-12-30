@@ -72,6 +72,7 @@ async function writeOne(
   input: SalesImport,
   index: ContactIndex,
   numbers: NumberIndex,
+  invoices: NumberIndex,
   group: SaleGroup,
   key: string,
   errors: ErrorRow[],
@@ -87,6 +88,7 @@ async function writeOne(
       createContacts: input.createContacts,
       index,
       numbers,
+      invoices,
     });
   const refuseGroup = (message: string): "refused" => {
     for (const rowNumber of group.rowNumbers)
@@ -166,9 +168,14 @@ export async function importSales(
       errors.push({ rowNumber, messages, raw });
     } else kept.push(row);
   }
-  const { index, numbers } = await work(async (db) => ({
+  const noInvoices: NumberIndex = new Map();
+  const { index, numbers, invoices } = await work(async (db) => ({
     index: await loadContactIndex(db, orgId),
     numbers: await loadNumberIndex(db, orgId, kind),
+    invoices:
+      kind === "credit_note"
+        ? await loadNumberIndex(db, orgId, "invoice")
+        : noInvoices,
   }));
   const clients = kept.map((row) => ({
     name: String(row.data.contactName),
@@ -194,6 +201,7 @@ export async function importSales(
       input,
       index,
       numbers,
+      invoices,
       group,
       key,
       errors,

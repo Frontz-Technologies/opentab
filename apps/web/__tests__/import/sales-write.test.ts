@@ -77,6 +77,7 @@ async function run(rows: Row[], options: RunOptions = {}) {
       createContacts: options.createContacts ?? true,
       index,
       numbers,
+      invoices: new Map(),
     }),
   );
 }
@@ -399,7 +400,10 @@ describe("writeSale saves an imported sale document", () => {
         ],
         { createContacts: false },
       ),
-    ).rejects.toMatchObject({ key: "errorContactNotCreated" });
+    ).rejects.toMatchObject({
+      key: "errorContactUnknown",
+      values: { name },
+    });
     expect(await docByNumber(orgId, "T6-1")).toBeUndefined();
   });
 

@@ -55,10 +55,12 @@ import {
   resolveExpenseRows,
   resolveRates,
 } from "@/lib/import";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { commitSales, SALE_KINDS } from "./import-sales";
 
 import { nextSequenceNumbers } from "@/lib/sequences";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
-import type { RowResult } from "@/lib/import/core/types";
+import type { ImportRunResult, RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { StorageLimitError } from "@/lib/storage";
 
@@ -70,7 +72,15 @@ interface CommitArgs {
   mapping: Record<string, string | null>;
   skippedByUser: number[];
   autoCreateToggles: Record<string, boolean>;
+  pricesIncludeTax?: boolean;
 }
+
+// What a commit returns; the sales run also reports where it stopped and the
+// rows of drafts that already existed.
+type CommitOutcome = ImportRunResult & {
+  stoppedAtRow?: number | null;
+  existingDraftRows?: number[];
+};
 
 export interface ParsedSummary {
   importId: string;
@@ -388,10 +398,83 @@ export async function commitImport(args: CommitArgs) {
   const settled = settle(validated);
   const unticked = validated.length - settled.length;
 
+  const kind = SALE_KINDS[args.entityKey];
+  const sales = kind !== undefined && DOCUMENT_READ_KINDS.includes(kind);
+  const result: CommitOutcome = sales
+    ? await commitSales({
+        orgId,
+        userId: principal.userId,
+        kind,
+        rows: settled,
+        fileRows: parsed.rows,
+        settle,
+        t,
+        createContacts: args.autoCreateToggles.contact !== false,
+        pricesIncludeTax: args.pricesIncludeTax === true,
+      })
+    : await commitRows(args, orgId, parsed.rows, settled, settle, t);
+  result.skippedByUser += unticked;
+
+  try {
+    await recordActivity({
+      orgId,
+      entityType: ENTITY_TYPE.IMPORT,
+      entityId: orgId,
+      userId: principal.userId,
+      type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
+      payload: {
+        entity: args.entityKey,
+        created: result.created,
+        skippedDup: result.skippedDup,
+        skippedByUser: result.skippedByUser,
+        failed: result.failed,
+      },
+    });
+  } catch (err) {
+    // The sales documents are saved already; the counts matter more.
+    if (!sales) throw err;
+    log.error("import activity not recorded", {
+      orgId,
+      entityKey: args.entityKey,
+    });
+  }
+
+  // Counters only: refused rows carry names and tax IDs.
+  log.info("import committed", {
+    orgId,
+    entityKey: args.entityKey,
+    created: result.created,
+    skippedDup: result.skippedDup,
+    skippedByUser: result.skippedByUser,
+    failed: result.failed,
+  });
+
+  if (sales) {
+    // A credit note changes the open amount of the invoice it names.
+    revalidatePath("/invoices", "layout");
+    revalidatePath("/credit-notes", "layout");
+  } else {
+    revalidatePath(`/${args.entityKey}`);
+  }
+  // Delete only on success so a thrown error leaves the CSV for retry; the 24h
+  // TTL sweep catches files the user never retries.
+  await deleteTempFile(storageKey);
+  return { success: true, ...result };
+}
+
+// The old tables: resolve the rows, write the headers and their lines.
+async function commitRows(
+  args: CommitArgs,
+  orgId: string,
+  fileRows: Record<string, string>[],
+  settled: CommitRows,
+  settle: (rows: CommitRows) => CommitRows,
+  t: Awaited<ReturnType<typeof getTranslations<"import">>>,
+): Promise<CommitOutcome> {
   const resolved = await resolveCommitRows(
     args,
     orgId,
-    parsed.rows,
+    fileRows,
     settled,
     settle,
     (currency, base, date) => t("errorNoRate", { currency, base, date }),
@@ -401,7 +484,7 @@ export async function commitImport(args: CommitArgs) {
   const orgCountryCode = await organisationCountry(db, orgId);
   const { refusedKeys, ...result } = await runImport({
     orgId,
-    descriptor: importer,
+    descriptor: getImporter(args.entityKey),
     rows: resolved,
     skippedByUser: new Set<number>(),
     table: TABLE_BY_ENTITY[args.entityKey],
@@ -420,42 +503,11 @@ export async function commitImport(args: CommitArgs) {
             addImportedTaxFields(exec, orgId, orgCountryCode, landed, values)
         : undefined,
     rowRefusedMessage: t("errorRowRefused"),
-    fileRows: parsed.rows,
+    fileRows,
   });
-  result.skippedByUser += unticked;
 
   await addDocumentLines(args.entityKey, orgId, resolved, refusedKeys);
-
-  await recordActivity({
-    orgId,
-    entityType: ENTITY_TYPE.IMPORT,
-    entityId: orgId,
-    userId: principal.userId,
-    type: ACTIVITY_TYPE.IMPORT_RUN_COMPLETED,
-    payload: {
-      entity: args.entityKey,
-      created: result.created,
-      skippedDup: result.skippedDup,
-      skippedByUser: result.skippedByUser,
-      failed: result.failed,
-    },
-  });
-
-  // Counters only: refused rows carry names and tax IDs.
-  log.info("import committed", {
-    orgId,
-    entityKey: args.entityKey,
-    created: result.created,
-    skippedDup: result.skippedDup,
-    skippedByUser: result.skippedByUser,
-    failed: result.failed,
-  });
-
-  revalidatePath(`/${args.entityKey}`);
-  // Delete only on success so a thrown error leaves the CSV for retry; the 24h
-  // TTL sweep catches files the user never retries.
-  await deleteTempFile(storageKey);
-  return { success: true, ...result };
+  return result;
 }
 
 // The runner saves headers only: the dedup on a shared key swallows later
