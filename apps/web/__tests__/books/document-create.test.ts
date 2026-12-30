@@ -7,7 +7,6 @@ import {
   DocumentConflictError,
   MAX_LINES,
   PeriodClosedError,
-  saveDocumentContent,
   type NewDocument,
 } from "@/lib/books";
 import {
@@ -15,6 +14,7 @@ import {
   closePeriod,
   createContact,
   createOrg,
+  editDocument,
 } from "./writer-fixtures";
 
 let db: TestDatabase;
@@ -143,7 +143,7 @@ describe("createDocument", () => {
     const draft = await make(base());
     expect((await rowOf(draft.id)).amountsMode).toBe("computed");
     await asApp(db, orgA, (tx) =>
-      saveDocumentContent(tx, {
+      editDocument(tx, {
         orgId: orgA,
         documentId: manualBill.id,
         content: { mode: "computed", lines: computed.lines },

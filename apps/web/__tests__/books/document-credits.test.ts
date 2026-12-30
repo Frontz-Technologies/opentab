@@ -17,7 +17,13 @@ import {
 } from "@/lib/books";
 import { creditedAmount } from "@/lib/books/credits";
 import { lockWithLinks } from "@/lib/books/state";
-import { asApp, addLine, createDocument, createOrg } from "./writer-fixtures";
+import {
+  asApp,
+  addLine,
+  createDocument,
+  createOrg,
+  editDocument,
+} from "./writer-fixtures";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -58,7 +64,7 @@ const draftCredit = async (payable = "100.00") => {
 };
 const save = (documentId: string, price: string) =>
   run((tx) =>
-    saveDocumentContent(tx, {
+    editDocument(tx, {
       orgId: org,
       documentId,
       content: {

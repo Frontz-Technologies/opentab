@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
 import {
   contacts,
   documentLines,
@@ -9,6 +8,8 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import type { TestDatabase } from "@opentab/db/test-utils";
+import { eq, sql } from "drizzle-orm";
+import { updateBill, updateDocument } from "@/lib/books";
 
 /** Runs `fn` in one transaction as opentab_app inside the organisation, like a request does. */
 export function asApp<T>(
@@ -163,4 +164,21 @@ export async function addLine(
     unitPrice: "10",
     netAmount: "10.00",
   });
+}
+
+/**
+ * An edit as the app makes it: a bill's amounts change only with its payment
+ * (updateBill), every other kind goes through updateDocument.
+ */
+export async function editDocument(
+  tx: Db,
+  input: Parameters<typeof updateDocument>[1],
+) {
+  const [doc] = await tx
+    .select({ kind: documents.kind })
+    .from(documents)
+    .where(eq(documents.id, input.documentId));
+  return doc?.kind === "bill"
+    ? updateBill(tx, input)
+    : updateDocument(tx, input);
 }
