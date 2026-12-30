@@ -1,6 +1,7 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
 import type { Classification } from "./classify-extraction";
-import { coversTotal, saysPaid } from "./quote-rules";
+import { quoteShowsPayment } from "./quote-rules";
+import { NUMERIC_DATE, TIME } from "./quote-tokens";
 
 /** The proof column holds this much. */
 const MOST_CHARS = 200;
@@ -9,8 +10,10 @@ const FEWEST_CHARS = 2;
 const LONG_DIGITS =
   /\p{Nd}(?:(?:\p{Zs}?[\p{Pd}./]\p{Zs}?|\p{Zs})?\p{Nd}){7,}/gu;
 /** Dates, times and amounts with two decimals: set aside, so they are never taken for part of such a number. */
-const SET_ASIDE =
-  /((?<![\p{Nd}./-])(?:\p{Nd}{1,2}([./-])\p{Nd}{1,2}\2\p{Nd}{2,4}|\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2})(?![\p{Nd}./-])|\p{Nd}{1,2}:\p{Nd}{2}(?::\p{Nd}{2})?|\p{Nd}+(?:[.,]\p{Nd}{3})*[.,]\p{Nd}{2}(?![.,/]?\p{Nd}))/u;
+const SET_ASIDE = new RegExp(
+  String.raw`((?<![\p{Nd}./-])(?:${NUMERIC_DATE})(?![\p{Nd}./-])|${TIME}|\p{Nd}+(?:[.,]\p{Nd}{3})*[.,]\p{Nd}{2}(?![.,/]?\p{Nd}))`,
+  "u",
+);
 
 const lastFour = (run: string) => run.replace(/\P{Nd}/gu, "").slice(-4);
 
@@ -37,32 +40,45 @@ function cleanQuote(quote: string): string {
 
 /**
  * The words of a file that show its money was paid, fit to store and show, or
- * null. The words themselves must say so (`saysPaid`) and, with a total, every
- * amount in them must fit it (`coversTotal`). There must be no demand for
- * payment: an answer that leaves the demand
- * out is not one that says there is none. `total` is the file's total when it
- * could be read. This alone never pays anything: see `paidProofOf`.
+ * null. Two things must agree: the reader answers that the document says paid
+ * in full, and its copied words pass the grammar (`quoteShowsPayment`). A
+ * demand left out is not one that says there is none. `total` is the file's
+ * total when it could be read; `orgCurrency` stands in for one not read.
+ * This alone never pays anything: see
+ * `paidProofOf`.
  */
 export function proofQuoteOf(
   data: ExtractedExpenseData,
   total: string | null,
+  now: Date = new Date(),
+  orgCurrency: string | null = null,
 ): string | null {
-  if (data.paymentDemand !== "" || data.documentType === "other") return null;
-  if (data.documentType === "credit_note") return null;
+  if (data.paymentStatus !== "paid_in_full") return null;
+  if (data.documentType === "other" || data.documentType === "credit_note") {
+    return null;
+  }
+  if (typeof data.paymentDemand !== "string") return null;
   const quote = cleanQuote(data.paymentProof ?? "");
   const length = [...quote].length;
   if (length < FEWEST_CHARS || length > MOST_CHARS) return null;
-  if (!saysPaid(quote)) return null;
-  if (total !== null && !coversTotal(quote, total)) return null;
-  return quote;
+  const demand = cleanQuote(data.paymentDemand);
+  const currency = data.currency?.trim().toUpperCase();
+  const paper = {
+    total,
+    currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : orgCurrency,
+    today: now,
+  };
+  return quoteShowsPayment(quote, demand, paper) ? quote : null;
 }
 
 /** The proof that pays a bill by itself: only a complete reading has one. */
 export function paidProofOf(
   data: ExtractedExpenseData,
   reading: Classification,
+  now?: Date,
+  orgCurrency?: string | null,
 ): string | null {
   return reading.kind === "complete"
-    ? proofQuoteOf(data, reading.record.amount)
+    ? proofQuoteOf(data, reading.record.amount, now, orgCurrency)
     : null;
 }

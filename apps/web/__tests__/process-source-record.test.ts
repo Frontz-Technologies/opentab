@@ -199,9 +199,13 @@ describe("process-source-record", () => {
       expect(await run(orgA, id)).toEqual({ status: "done" });
       return savedPaidProof((await getStagedSource(orgA, id))?.rawPayloadJson);
     };
-    const paid = { paymentProof: "CASH 130.00", paymentDemand: "" };
+    const paid = {
+      paymentStatus: "paid_in_full",
+      paymentProof: "CASH 124.00",
+      paymentDemand: "",
+    };
     expect(await proofAfter({ ...paid, documentNumber: "P-1" })).toBe(
-      "CASH 130.00",
+      "CASH 124.00",
     );
     expect(
       await proofAfter({
@@ -219,14 +223,15 @@ describe("process-source-record", () => {
         documentType: "receipt",
         totalAmount: null,
         documentNumber: "P-3",
-        paymentProof: "APPROVED",
+        paymentStatus: "paid_in_full",
+        paymentProof: "PAID",
         paymentDemand: "",
       }),
     );
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
     const row = await getStagedSource(orgA, id);
     expect(row?.kind).toBe("receipt");
-    expect(savedPaymentQuote(row?.rawPayloadJson)).toBe("APPROVED");
+    expect(savedPaymentQuote(row?.rawPayloadJson)).toBe("PAID");
     expect(savedPaidProof(row?.rawPayloadJson)).toBeNull();
   });
 
