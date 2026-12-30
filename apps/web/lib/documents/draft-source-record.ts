@@ -60,6 +60,7 @@ export type NotDraftableReason =
   | "build_org_currency"
   | "build_number_conflict"
   | "build_totals"
+  | "build_vat_without_rate"
   | "duplicate_found"
   | "amount_mismatch"
   /** "Same document" found the new expense edited: it stays, and the person decides. */

@@ -110,7 +110,7 @@ function blockedBy(
     return why ? `credit_${why}` : (failedBuildReason(doc) ?? "credit_note");
   }
   const failed = failedBuildReason(doc);
-  if (failed && !canBecomeExpense(doc.source) && !isPurchase) return failed;
+  if (failed) return failed;
   if (!canBecomeExpense(doc.source) && !isPurchase) return "issued";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.

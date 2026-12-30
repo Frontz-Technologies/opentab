@@ -137,7 +137,7 @@ export async function followOnBill(
       );
     const fill = vatChanged ? afterLink?.prepare?.(row) : null;
     if (fill) {
-      await tryFillBillVat(tx, orgId, bill.id, row, fill.replacement);
+      await tryFillBillVat(tx, orgId, bill.id, row, fill);
     }
     return null;
   }

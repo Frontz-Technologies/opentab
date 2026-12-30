@@ -386,6 +386,77 @@ describe("commitImport: re-import, category and exchange rate", () => {
     expect(await billByNumber("X-NET-4")).toBeUndefined();
   });
 
+  it.each([
+    ["124.01", "100.01"],
+    ["123.98", "99.98"],
+  ])(
+    "books the file's total %s, the cents going to the net",
+    async (total, net) => {
+      const number = `X-CENT-${total}`;
+      await commit("expenses", [
+        expenseRow({
+          supplierInvoiceNumber: number,
+          total,
+          taxAmount: "24.00",
+          subtotal: "100.00",
+        }),
+      ]);
+      expect(await billByNumber(number)).toMatchObject({
+        payableTotal: total,
+        taxExclusiveTotal: net,
+        vatTotal: "24.00",
+      });
+    },
+  );
+
+  it("refuses a row three cents off its net and tax", async () => {
+    const result = await commit("expenses", [
+      expenseRow({
+        supplierInvoiceNumber: "X-CENT-3",
+        total: "124.03",
+        taxAmount: "24.00",
+        subtotal: "100.00",
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect((result as { errorCsv: string }).errorCsv).toContain(
+      "errorTotalDiffers",
+    );
+  });
+
+  it("skips a row whose supplier and number already have a bill", async () => {
+    const synced = {
+      supplierInvoiceNumber: "DUP-1",
+      supplierName: "Synced SA",
+      supplierVat: "123456789",
+      total: "124.00",
+    };
+    await commit("expenses", [expenseRow(synced)]);
+    // The same invoice written another way: another file row, not a replay.
+    const again = await commit("expenses", [
+      expenseRow({
+        ...synced,
+        supplierInvoiceNumber: "dup-1",
+        supplierName: "SYNCED SA",
+        supplierVat: "EL123456789",
+        expenseDate: "2026-04-26",
+      }),
+    ]);
+    expect(again).toMatchObject({ created: 0, failed: 1 });
+    expect((again as { errorCsv: string }).errorCsv).toContain(
+      "errorBillThere",
+    );
+
+    const other = await commit("expenses", [
+      expenseRow({
+        ...synced,
+        supplierName: "Other",
+        supplierVat: "999999999",
+      }),
+    ]);
+    expect(other).toMatchObject({ created: 1, failed: 0 });
+  });
+
   it("refuses a row whose net and tax do not add up to the total", async () => {
     const result = await commit("expenses", [
       expenseRow({

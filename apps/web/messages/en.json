@@ -1618,7 +1618,8 @@
         "other_flag": "Needs review",
         "number_conflict": "Number used twice",
         "cancelled_in_source": "Cancelled at the source",
-        "suggested_match": "Possibly the same document"
+        "suggested_match": "Possibly the same document",
+        "payment_doubted": "Paid, but a later copy disagrees"
       },
       "hint": {
         "expense_missing_receipt": "Attach the receipt to this expense.",
@@ -1633,8 +1634,10 @@
         "other_flag": "Open the document to review it.",
         "number_conflict": "Two documents carry the same number.",
         "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there.",
-        "suggested_match": "A new expense looks like one you already have. Keep both, or say they are the same document."
+        "suggested_match": "A new expense looks like one you already have. Keep both, or say they are the same document.",
+        "payment_doubted": "A file paid this bill. A later copy asks for payment, or names another way of paying. Check the bill: undo the payment there, or mark this done to keep it."
       },
+      "paymentQuote": "The file said: \"{quote}\"",
       "sourceAmount": "Source: {amount}",
       "vatLine": "VAT: yours {yours}, source {source}",
       "noExpenseVat": "No expense was made. The source states VAT {source}.",
@@ -1728,7 +1731,8 @@
       "build_currency": "This record is not in euro, so OpenTab cannot save it.",
       "build_org_currency": "OpenTab saves these records only for organisations that use euro, so this one was not saved.",
       "build_number_conflict": "This number is already used by another document, so the record was not saved. Free the number, then use Sync now to try again.",
-      "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it."
+      "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it.",
+      "build_vat_without_rate": "A line carries VAT at a rate OpenTab does not know, so this record was not saved. Enter it by hand."
     },
     "result": {
       "done": "Done.",
@@ -2300,6 +2304,7 @@
     "errorTotalFitsWithVat": "{number}: the total fits only if the prices include VAT. Change that choice and import again.",
     "errorTotalFitsWithoutVat": "The total of {number} fits only if the prices do not include VAT. Change that choice and import again.",
     "errorHeaderDiffers": "{number}: the rows do not agree on {field}",
+    "errorBillThere": "{number}: a bill of this supplier with this number is already there, so the row was skipped",
     "errorNumberTaken": "{number} already exists with date {date} and total {total}",
     "errorContactAmbiguous": "\"{name}\" matches several contacts: {contacts}. Rename one of them, or give the row the tax ID of one of them.",
     "errorContactTaxIdDiffers": "\"{name}\" is the contact \"{contact}\", but with another tax ID, so the row was not imported. If these are two customers, create the second contact with its tax ID and import again.",

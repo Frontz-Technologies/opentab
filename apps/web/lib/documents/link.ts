@@ -19,6 +19,7 @@ import {
 } from "@/lib/books";
 import { lockExpense } from "@/lib/expenses";
 import type { SaleFields } from "./identity-sale";
+import { raisePaymentDoubt } from "./payment-doubt";
 
 export type Tx = Db;
 
@@ -335,5 +336,6 @@ export async function linkDocumentToBill(
       provenance: "original",
     });
   }
+  await raisePaymentDoubt(tx, orgId, doc.id, billId);
   return true;
 }

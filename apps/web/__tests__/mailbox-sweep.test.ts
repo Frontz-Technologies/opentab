@@ -11,7 +11,6 @@ import { systemRoleDb } from "./helpers/system-role-db";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   mailboxAccounts,
@@ -97,13 +96,13 @@ import {
   processMailboxTick,
   removeExpiredNotInvoiceFiles,
 } from "@/lib/mailbox";
+import { purchasesOf, voidedByPerson } from "./helpers/purchase-view";
 import { saveMailbox } from "./helpers/mailbox-save";
 import {
   completeSourceRecord,
   ignoreStagedSource,
   importNotInvoice,
   listNotInvoiceSources,
-  markSourceRecordsDeleted,
   NOT_INVOICE_REASON,
   stageSourceFile,
 } from "@/lib/documents";
@@ -192,9 +191,8 @@ describe("mailbox sweep", () => {
       .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
       .where(eq(inboundDocuments.orgId, orgId));
 
-  const expenseCount = async () =>
-    (await db().select().from(expenses).where(eq(expenses.orgId, orgId)))
-      .length;
+  const billCount = async () =>
+    (await purchasesOf(db(), orgId)).filter((b) => b.status !== "void").length;
 
   const rowOf = async (id: string) =>
     (
@@ -204,17 +202,9 @@ describe("mailbox sweep", () => {
         .where(eq(inboundDocuments.id, id))
     )[0];
 
-  /** What the user's delete does: mark the source row, then remove the row. */
-  async function userDeletes(expenseId: string) {
-    await db().transaction(async (tx) => {
-      await markSourceRecordsDeleted(
-        tx as unknown as Parameters<typeof markSourceRecordsDeleted>[0],
-        orgId,
-        { expenseId },
-      );
-      await tx.delete(expenses).where(eq(expenses.id, expenseId));
-    });
-  }
+  /** A person removes the bill: it is voided and its source row closed. */
+  const userDeletes = (documentId: string) =>
+    voidedByPerson(db(), orgId, documentId);
 
   describe("after settling", () => {
     it("does not bring back a draft the user deleted", async () => {
@@ -231,7 +221,7 @@ describe("mailbox sweep", () => {
       await age();
       await processMailboxPoll({ orgId });
       expect(queued).not.toContain(id);
-      expect(await expenseCount()).toBe(0);
+      expect(await billCount()).toBe(0);
     });
 
     it("does not bring back a flagged file whose other expense was deleted", async () => {

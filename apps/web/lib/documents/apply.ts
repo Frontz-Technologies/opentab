@@ -56,7 +56,7 @@ export interface ApplyOptions {
   /** The person's choice, applied without deciding again (after checking `expect`). */
   resolve?: { kind: "new" } | { kind: "link"; target: Target };
   idempotencyKey: string;
-  fill?: { categoryId?: string; description?: string; paymentDate?: string };
+  fill?: { categoryId?: string; description?: string };
   reconcile?: ReconcileOptions;
 }
 
@@ -116,9 +116,6 @@ async function fillExpense(
   if (fill?.categoryId && !expense.categoryId) set.categoryId = fill.categoryId;
   if (fill?.description && !expense.description) {
     set.description = fill.description;
-  }
-  if (fill?.paymentDate && !expense.paymentDate) {
-    set.paymentDate = fill.paymentDate;
   }
   if (Object.keys(set).length > 0) {
     await tx

@@ -106,7 +106,7 @@ const fill = (org: string, id: string) =>
     {
       idempotencyKey: `k-${randomUUID()}`,
       resolve: { kind: "link", target: { type: "expense", id } },
-      fill: { paymentDate: "2026-03-12" },
+      fill: {},
     },
   );
 const paymentsOf = (org: string) =>

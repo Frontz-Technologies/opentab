@@ -216,7 +216,7 @@ describe("link, claim and apply on a bill", () => {
         applyReconciled(tx, org, doc, {
           idempotencyKey: "k-1",
           resolve: { kind: "link", target: { type: "expense", id } },
-          fill: { description: "new text", paymentDate: "2026-03-12" },
+          fill: { description: "new text" },
         }),
       );
     expect(await run()).toMatchObject({ kind: "linked", id });

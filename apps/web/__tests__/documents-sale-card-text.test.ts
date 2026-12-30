@@ -304,7 +304,9 @@ describe("every flag kind, reason and target has a card text", () => {
   const FLAG_KINDS = Object.values(DOCUMENT_FLAG_KIND).filter(
     (k) =>
       k !== DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED &&
-      k !== DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
+      k !== DOCUMENT_FLAG_KIND.SUGGESTED_MATCH &&
+      // Shown only for a bill a file paid: documents-s3-paid covers it.
+      k !== DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED,
   );
   const targets = ["none", "invoice", "expense", "credit_note"] as const;
   const withDiffs = [false, true];

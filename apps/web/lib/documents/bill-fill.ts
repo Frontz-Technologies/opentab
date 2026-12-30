@@ -16,9 +16,8 @@ import {
   type ContentInput,
   type HeaderChanges,
 } from "@/lib/books";
-import type { PreparedLineReplacement } from "@/lib/expenses";
-import { withWithholding } from "./bill-from-record";
 import { lockBill, type Tx } from "./link";
+import type { PreparedVatFill } from "./missing-vat";
 import { amountsEditedByPerson } from "./person-edit";
 
 /**
@@ -67,37 +66,19 @@ export async function canFillBillVat(
   return !confirmed;
 }
 
-/**
- * The record's lines (positive, VAT apart) as stated amounts of a bill, with
- * what the record says is withheld.
- */
-export function recordedContent(
-  replacement: PreparedLineReplacement,
-  withheld: string | null,
-): ContentInput {
-  const content: Extract<ContentInput, { mode: "recorded" }> = {
-    mode: "recorded",
-    lines: replacement.items.map((item, i) => {
-      const { netAmount, taxAmount } = replacement.lines[i];
-      return {
-        name: item.name,
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        netAmount,
-        taxes: [
-          {
-            taxType: "vat",
-            categoryCode: new Money(item.taxRate).isZero() ? "Z" : "S",
-            rate: item.taxRate,
-            baseAmount: netAmount,
-            amount: taxAmount,
-          },
-        ],
-      };
-    }),
-  };
-  return withWithholding(content, withheld);
+/** What stated lines leave owed: VAT and charges added, withholding off. */
+function owedBy({
+  lines,
+}: PreparedVatFill["content"]): InstanceType<typeof Money> {
+  return lines.reduce(
+    (sum, line) =>
+      line.taxes.reduce(
+        (s, t) =>
+          t.taxType === "withholding" ? s.minus(t.amount) : s.plus(t.amount),
+        sum.plus(line.netAmount),
+      ),
+    new Money(0),
+  );
 }
 
 /** Writes new lines on a bill or a supplier credit, a payment following. */
@@ -124,7 +105,7 @@ export async function fillBillVat(
   orgId: string,
   billId: string,
   row: Pick<InboundDocument, "currency" | "withheldAmount">,
-  replacement: PreparedLineReplacement,
+  fill: Pick<PreparedVatFill, "content">,
 ): Promise<boolean> {
   const bill = await lockBill(tx, orgId, billId);
   const withheld = row.withheldAmount;
@@ -132,10 +113,8 @@ export async function fillBillVat(
   if (row.currency && row.currency.toUpperCase() !== bill.currencyCode) {
     return false;
   }
-  const owed = new Money(replacement.total).minus(withheld ?? 0);
-  if (!owed.eq(bill.payableTotal)) return false;
-  const content = recordedContent(replacement, withheld);
-  await writeBillContent(tx, orgId, bill, content);
+  if (!owedBy(fill.content).eq(bill.payableTotal)) return false;
+  await writeBillContent(tx, orgId, bill, fill.content);
   return true;
 }
 

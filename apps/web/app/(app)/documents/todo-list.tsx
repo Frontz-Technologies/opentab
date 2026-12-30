@@ -180,6 +180,25 @@ function candidateLines(
     : lines;
 }
 
+/** The older record a new one looks like, when the organisation still has it. */
+function suggestedLines(
+  t: Translate,
+  { related }: ExceptionView,
+  fmt: CardFormat,
+): string[] {
+  if (!related) return [];
+  const { number, day, amount, currency } = related;
+  return [
+    t("todo.suggested", {
+      number: number ?? "-",
+      day: fmt.day(day ?? null) ?? "-",
+      amount: amount
+        ? formatAmount(amount, currency ?? null, fmt.numberFormat)
+        : "-",
+    }),
+  ];
+}
+
 /**
  * Card lines: reason, difference, amounts, then one per candidate of a
  * `several` card. Amounts and VAT stay out of the difference when the amounts
@@ -197,25 +216,11 @@ export function cardLines(
     const hasTarget = expenseId || invoiceId || creditNoteId;
     return [t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
   }
-  if (groupKey === "suggested_match") {
-    const { related } = row;
-    return related
-      ? [
-          t("todo.suggested", {
-            number: related.number ?? "-",
-            day: fmt.day(related.day ?? null) ?? "-",
-            amount: related.amount
-              ? formatAmount(
-                  related.amount,
-                  related.currency ?? null,
-                  fmt.numberFormat,
-                )
-              : "-",
-          }),
-        ]
-      : [];
-  }
+  if (groupKey === "suggested_match") return suggestedLines(t, row, fmt);
   if (!flag) return [];
+  if (groupKey === "payment_doubted") {
+    return [t("todo.paymentQuote", { quote: row.flagDetail?.quote ?? "-" })];
+  }
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason

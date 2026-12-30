@@ -235,7 +235,7 @@ describe("every code has a card text in en, el and es", () => {
   it.each(INBOUND_BUILD_FAILURE_CODES)("%s", async (code) => {
     const row = await saleRow(db(), orgId, { buildFailure: code });
     const reason = await reasonOf(orgId, row.id);
-    expect(reason).toMatch(/^build_/);
+    expect(reason).toMatch(/^(build_|supplier_required$)/);
     for (const locale of ["en", "el", "es"]) {
       expect(notDraftable(locale)[reason as string]).toEqual(
         expect.stringMatching(/\S{3}/),

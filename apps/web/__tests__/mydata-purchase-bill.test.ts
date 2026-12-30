@@ -251,18 +251,25 @@ describe("a received record becomes a bill", () => {
     });
   });
 
-  it("B19: the same records again make nothing new", async () => {
-    received(bought(1));
-    await sync();
-    const first = await only();
-    received(bought(1));
-    await sync();
-    expect((await only()).id).toBe(first.id);
-    expect((await only()).updatedAt).toEqual(first.updatedAt);
-    expect(
-      await db().select().from(payments).where(eq(payments.orgId, orgId)),
-    ).toHaveLength(Number(first.paidTotal) > 0 ? 1 : 0);
-  });
+  it.each([
+    ["on credit", ["5"], "0.00", 0],
+    ["by card", ["7"], "124.00", 1],
+  ])(
+    "B19: the same record %s again makes nothing new",
+    async (_, paymentTypes, paid, count) => {
+      received(bought(1, { paymentTypes }));
+      await sync();
+      const first = await only();
+      expect(first).toMatchObject({ paidTotal: paid });
+      received(bought(1, { paymentTypes }));
+      await sync();
+      expect((await only()).id).toBe(first.id);
+      expect((await only()).updatedAt).toEqual(first.updatedAt);
+      expect(
+        await db().select().from(payments).where(eq(payments.orgId, orgId)),
+      ).toHaveLength(count);
+    },
+  );
 
   it("B32: a record of a closed period stays in the inbox and says so", async () => {
     await closePeriod(db(), orgId, `${year}-03-01`, `${year}-03-31`);
@@ -316,5 +323,46 @@ describe("a received record becomes a bill", () => {
     expect(await flagsOf()).toMatchObject([
       { kind: "cancelled_in_source", documentId: bill.id, expenseId: null },
     ]);
+  });
+});
+
+describe("the rounding cent of VAT goes on a rate that carries VAT", () => {
+  const twoRates = (vat: string, gross: string) =>
+    bought(1, {
+      lines: [
+        { net: "500.00", vat: "0.00", cat: "7" },
+        { net: "33.33", vat: "8.00", cat: "1" },
+      ],
+      vat,
+      gross,
+    });
+
+  it.each([
+    ["8.01", "541.34"],
+    ["7.99", "541.32"],
+  ])(
+    "500.00 at no VAT beside 33.33, stated VAT %s, gross %s",
+    async (vat, gross) => {
+      received(twoRates(vat, gross));
+      await sync();
+      expect(await only()).toMatchObject({
+        vatTotal: vat,
+        payableTotal: gross,
+        taxExclusiveTotal: "533.33",
+      });
+      expect(
+        (await taxRows()).map((t) => [t.categoryCode, t.amount]).sort(),
+      ).toEqual([
+        ["S", vat],
+        ["Z", "0.00"],
+      ]);
+    },
+  );
+
+  it("VAT on a category with no known rate is refused with its code", async () => {
+    received(bought(1, { lines: [{ net: "100.00", vat: "5.00", cat: "8" }] }));
+    await sync();
+    expect(await billsOf()).toEqual([]);
+    expect((await rowsOf())[0].buildFailure).toBe("vat_without_rate");
   });
 });
