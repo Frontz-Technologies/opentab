@@ -55,8 +55,8 @@ const linkSql = (org: string, from: string, to: string, type = "credits") =>
   `insert into document_link (org_id, from_document_id, to_document_id, type) values ('${org}', '${from}', '${to}', '${type}')`;
 
 const paymentSql = (org: string, contact: string | null = null) =>
-  `insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate, contact_id)
-   values ('${org}', 'in', '2026-01-02', 10, 'EUR', 1, ${contact ? `'${contact}'` : "null"})`;
+  `insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate, contact_id, origin)
+   values ('${org}', 'in', '2026-01-02', 10, 'EUR', 1, ${contact ? `'${contact}'` : "null"}, 'manual')`;
 const allocationSql = (org: string, payment: string, document: string) =>
   `insert into payment_allocation (org_id, payment_id, document_id, amount) values ('${org}', '${payment}', '${document}', 1)`;
 const attachmentSql = (org: string, document: string, file: string) =>
