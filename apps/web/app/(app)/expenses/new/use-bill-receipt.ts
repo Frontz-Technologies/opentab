@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -224,34 +230,44 @@ interface Options {
   onError: (text: string | null) => void;
 }
 
-/** The receipt of a new expense: upload, reading, the preview of what was filled in, and removal. */
-export function useBillReceipt({
-  fields,
-  setFields,
-  touched,
-  attemptId,
-  baseCurrency,
-  onError,
-}: Options) {
+/** The toast or the form error for a file the server refused. */
+function useRefusal(onError: (text: string | null) => void) {
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
   const router = useRouter();
-  const [file, setFile] = useState<UploadedReceipt | null>(null);
-  const [uploading, setUploading] = useState(false);
+  return function refused(code: string, documentId?: string) {
+    if (code === "usedElsewhere" && documentId) {
+      toast.error(t("duplicateReceiptTitle"), {
+        action: {
+          label: t("duplicateReceiptOpen"),
+          onClick: () => router.push(`/expenses/${documentId}`),
+        },
+      });
+    } else if (code === "forbidden") {
+      toast.error(tCommon("noPermission"));
+    } else {
+      onError(t(`fileError.${code}` as "fileError.failed"));
+    }
+  };
+}
+
+/** Fills the form from a read receipt and keeps what it wrote apart from what was typed. */
+function useReceiptFill({
+  fields,
+  setFields,
+  touched,
+  baseCurrency,
+}: Pick<Options, "fields" | "setFields" | "touched" | "baseCurrency">) {
   const [prompt, setPrompt] = useState(false);
-  const [noData, setNoData] = useState(false);
   const [printed, setPrinted] = useState<Printed | null>(null);
   const preview = usePreview(fields, setFields);
   const [origin, setOrigin] = useState(emptyReceiptOrigin);
-  // The receipt matches an expense the user has: shown before the form is filled.
-  const [match, setMatch] = useState<{ view: MatchView; form: string } | null>(
-    null,
-  );
-
   // The read takes seconds: the form is taken as it is when it ends, not as it
   // was when the file was picked.
   const latest = useRef({ fields, touched });
-  latest.current = { fields, touched };
+  useEffect(() => {
+    latest.current = { fields, touched };
+  });
 
   function fill(result: UploadedReceipt): BillFields | null {
     const { fields: cur, touched: set } = latest.current;
@@ -292,20 +308,106 @@ export function useBillReceipt({
     return filled;
   }
 
-  function refused(code: string, documentId?: string) {
-    if (code === "usedElsewhere" && documentId) {
-      toast.error(t("duplicateReceiptTitle"), {
-        action: {
-          label: t("duplicateReceiptOpen"),
-          onClick: () => router.push(`/expenses/${documentId}`),
-        },
-      });
-    } else if (code === "forbidden") {
-      toast.error(tCommon("noPermission"));
-    } else {
-      onError(t(`fileError.${code}` as "fileError.failed"));
-    }
+  function discard() {
+    const result = discardPreview({
+      state: fields,
+      previewFields: preview.previewFields,
+      previewLineItems: preview.previewLines,
+      snapshot: preview.snapshot,
+      inclusiveTouched: touched.inclusive,
+    });
+    setFields((cur) => ({ ...cur, ...result.nextState }));
+    preview.clear();
+    setPrinted(null);
+    setPrompt(false);
   }
+
+  /** Fills the form; answers what was filled, only when it is what was checked. */
+  function fillChecked(
+    result: UploadedReceipt,
+    checked: string | undefined,
+  ): BillFields | null {
+    const { fields: cur, touched: set } = latest.current;
+    const plan = planAutofill(result, cur, set, baseCurrency);
+    const unchanged =
+      !!plan && identityOfFields({ ...cur, ...plan.nextState }) === checked;
+    const filled = fillAndAsk(result);
+    // A form that changed while the panel was open was not checked.
+    return unchanged ? filled : null;
+  }
+
+  function apply() {
+    preview.clear();
+    setPrompt(false);
+  }
+
+  function applyAlways() {
+    localStorage.setItem("receiptAutofillPreference", "always");
+    apply();
+  }
+
+  function clear() {
+    preview.clear();
+    setOrigin(emptyReceiptOrigin());
+    setPrinted(null);
+    setPrompt(false);
+  }
+
+  return {
+    preview,
+    latest,
+    fillAndAsk,
+    fillChecked,
+    discard,
+    apply,
+    applyAlways,
+    clear,
+    prompt,
+    setPrompt,
+    printed,
+    setPrinted,
+    origin,
+    setOrigin,
+  };
+}
+
+/** The receipt of a new expense: upload, reading, the preview of what was filled in, and removal. */
+export function useBillReceipt({
+  fields,
+  setFields,
+  touched,
+  attemptId,
+  baseCurrency,
+  onError,
+}: Options) {
+  const t = useTranslations("expenses");
+  const refused = useRefusal(onError);
+  const [file, setFile] = useState<UploadedReceipt | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [noData, setNoData] = useState(false);
+  const filling = useReceiptFill({
+    fields,
+    setFields,
+    touched,
+    baseCurrency,
+  });
+  const {
+    preview,
+    latest,
+    fillAndAsk,
+    fillChecked,
+    discard,
+    prompt,
+    setPrompt,
+    printed,
+    setPrinted,
+    origin,
+    setOrigin,
+  } = filling;
+  // The receipt matches an expense the user has: shown before the form is filled.
+  const [match, setMatch] = useState<{ view: MatchView; form: string } | null>(
+    null,
+  );
 
   async function upload(picked: File) {
     onError(null);
@@ -359,27 +461,10 @@ export function useBillReceipt({
   }
 
   function reset() {
-    preview.clear();
-    setOrigin(emptyReceiptOrigin());
-    setPrinted(null);
+    filling.clear();
     setMatch(null);
     setFile(null);
-    setPrompt(false);
     setNoData(false);
-  }
-
-  function discard() {
-    const result = discardPreview({
-      state: fields,
-      previewFields: preview.previewFields,
-      previewLineItems: preview.previewLines,
-      snapshot: preview.snapshot,
-      inclusiveTouched: touched.inclusive,
-    });
-    setFields((cur) => ({ ...cur, ...result.nextState }));
-    preview.clear();
-    setPrinted(null);
-    setPrompt(false);
   }
 
   return {
@@ -398,15 +483,8 @@ export function useBillReceipt({
     remove,
     reset,
     discard,
-    apply() {
-      preview.clear();
-      setPrompt(false);
-    },
-    applyAlways() {
-      localStorage.setItem("receiptAutofillPreference", "always");
-      preview.clear();
-      setPrompt(false);
-    },
+    apply: filling.apply,
+    applyAlways: filling.applyAlways,
     closeNoData: () => setNoData(false),
     /** A saved contact was found by the tax ID the receipt gave. */
     vatMatched: (input: Parameters<typeof recordVatMatch>[1]) =>
@@ -416,15 +494,9 @@ export function useBillReceipt({
     /** "Use it as a new expense": the form is filled; answers what was filled, when unchanged. */
     useAsNew(): BillFields | null {
       if (!file) return null;
-      const { fields: cur, touched: set } = latest.current;
-      const plan = planAutofill(file, cur, set, baseCurrency);
-      const unchanged =
-        !!plan &&
-        identityOfFields({ ...cur, ...plan.nextState }) === match?.form;
+      const checked = match?.form;
       setMatch(null);
-      const filled = fillAndAsk(file);
-      // A form that changed while the panel was open was not checked.
-      return unchanged ? filled : null;
+      return fillChecked(file, checked);
     },
   };
 }
