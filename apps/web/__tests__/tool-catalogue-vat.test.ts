@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import {
   contacts,
   documentFlags,
+  documents,
   expenseItems,
   expenses,
   inboundDocuments,
@@ -23,6 +24,7 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
+import { seedBill } from "./helpers/purchase-view";
 
 // `getVatReport` (the VAT page action) and `listExceptions` read the global
 // db and the session; both are pointed at the same PGlite database.
@@ -208,7 +210,12 @@ describe("get_vat_position", () => {
       line("24.00", "24.00", "100.00"),
     ]);
     await expense("2026-06-30", [line("13.00", "6.50", "50.00")]);
-    await expense("2026-04-20", [line("0.00", "0.00", "100.00")]);
+    // The one purchase with no VAT is a bill: to-dos are read from documents.
+    await seedBill(db, ORG_A, {
+      expenseDate: "2026-04-20",
+      total: "100.00",
+      taxAmount: "0.00",
+    });
     ids.q1Expense = await expense("2026-03-30", [
       line("24.00", "500.00", "1.00"),
     ]);
@@ -352,20 +359,30 @@ describe("get_vat_position", () => {
         issueDate: "2026-05-06",
       })
       .returning();
+    // Flags of purchases sit on bills; these two add to no total of later tests.
+    const bill = async (expenseDate: string) =>
+      (
+        await seedBill(db, ORG_A, {
+          expenseDate,
+          supplierInvoiceNumber: `FLAG-${expenseDate}`,
+        })
+      ).id;
+    const q2Bill = await bill("2026-04-15");
+    const q1Bill = await bill("2026-03-30");
     const open = (v: Partial<typeof documentFlags.$inferInsert>) => ({
       orgId: ORG_A,
       kind: "possible_duplicate",
       ...v,
     });
     await db.insert(documentFlags).values([
-      open({ expenseId: ids.q2Expense }),
-      open({ kind: "amount_mismatch", expenseId: ids.q2Expense }),
+      open({ documentId: q2Bill }),
+      open({ kind: "amount_mismatch", documentId: q2Bill }),
       open({ documentId: ids.q2Invoice }),
       open({ inboundDocumentId: inbound.id }),
       // Dated outside the quarter, or no longer open: not counted.
-      open({ expenseId: ids.q1Expense }),
+      open({ documentId: q1Bill }),
       open({ documentId: ids.q3Invoice }),
-      open({ expenseId: ids.q2Expense, status: "resolved" }),
+      open({ documentId: q2Bill, status: "resolved" }),
     ]);
     try {
       const q2 = await run({ which: "previous" });
@@ -374,6 +391,9 @@ describe("get_vat_position", () => {
       expect(q3.dataGaps.openFlags).toBe(1);
     } finally {
       await db.delete(documentFlags).where(eq(documentFlags.orgId, ORG_A));
+      for (const id of [q2Bill, q1Bill]) {
+        await db.delete(documents).where(eq(documents.id, id));
+      }
       await db
         .delete(inboundDocuments)
         .where(eq(inboundDocuments.id, inbound.id));

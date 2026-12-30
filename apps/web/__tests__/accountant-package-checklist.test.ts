@@ -24,6 +24,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { getMonthChecklist } from "@/lib/accountant-package";
+import { seedBill } from "./helpers/purchase-view";
 
 const PERIOD = "2026-03";
 
@@ -55,7 +56,11 @@ describe("getMonthChecklist", () => {
       contactName: "Has file",
     });
     await attachToExpense(db, received.id, `${org.orgId}/expenses/x.pdf`);
-    await seedReceived(db, org.orgId, { contactName: "No receipt" });
+    // A bill: the to-dos of purchases are read from documents.
+    await seedBill(db, org.orgId, {
+      contactName: "No receipt",
+      expenseDate: "2026-03-15",
+    });
 
     await seedInvoice(db, other, {
       issuer: "external",
