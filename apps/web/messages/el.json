@@ -1465,6 +1465,7 @@
     "filterRejected": "Απορρίφθηκαν",
     "filterConverted": "Μετατράπηκαν",
     "searchPlaceholder": "Αναζήτηση προσφορών...",
+    "validUntilRequired": "Εισαγάγετε την ημερομηνία ισχύος έως.",
     "saveAsDraft": "Αποθήκευση πρόχειρου",
     "saving": "Αποθήκευση...",
     "send": "Αποστολή Προσφοράς",

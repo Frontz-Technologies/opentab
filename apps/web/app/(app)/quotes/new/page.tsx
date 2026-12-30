@@ -7,11 +7,14 @@ import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { can } from "@/lib/permissions";
 import { QuoteForm } from "./quote-form";
 
 export default async function NewQuotePage() {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Someone who may only read does not make quotes.
+  if (!can(session.role, "books.write")) redirect("/quotes");
 
   const t = await getTranslations("quotes");
 
@@ -44,9 +47,14 @@ export default async function NewQuotePage() {
         {t("addQuote")}
       </h1>
       <QuoteForm
-        contacts={clientContacts}
+        contacts={clientContacts.map((c) => ({
+          id: c.id,
+          displayName: c.displayName,
+          defaultCurrency: c.defaultCurrency,
+          defaultPaymentTerms: c.defaultPaymentTerms,
+        }))}
         products={activeProducts}
-        defaultCurrency={session.org.defaultCurrency}
+        baseCurrency={session.org.defaultCurrency}
         defaultTaxRate={defaultTaxRate}
         today={today}
       />

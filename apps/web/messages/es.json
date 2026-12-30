@@ -1465,6 +1465,7 @@
     "filterRejected": "Rechazada",
     "filterConverted": "Convertida",
     "searchPlaceholder": "Buscar cotizaciones...",
+    "validUntilRequired": "Introduzca la fecha de validez.",
     "saveAsDraft": "Guardar borrador",
     "saving": "Guardando...",
     "send": "Enviar cotización",

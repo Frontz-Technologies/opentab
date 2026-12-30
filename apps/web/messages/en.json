@@ -1465,6 +1465,7 @@
     "filterRejected": "Rejected",
     "filterConverted": "Converted",
     "searchPlaceholder": "Search quotes...",
+    "validUntilRequired": "Enter the valid-until date.",
     "saveAsDraft": "Save draft",
     "saving": "Saving...",
     "send": "Send Quote",
