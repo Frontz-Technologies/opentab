@@ -127,6 +127,13 @@
       "when": 1798635054747,
       "tag": "20261230125054_aromatic_forge",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798642885350,
+      "tag": "20261230150125_low_galactus",
+      "breakpoints": true
     }
   ]
 }
