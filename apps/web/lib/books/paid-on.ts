@@ -39,9 +39,9 @@ function assertBill(doc: Document): void {
   if (doc.kind !== "bill") throw new DocumentNotFoundError();
 }
 
-type Held = { payment: Payment; amount: string };
+export type Held = { payment: Payment; amount: string };
 
-const activePayments = (db: Db, orgId: string, documentId: string) =>
+export const activePayments = (db: Db, orgId: string, documentId: string) =>
   db
     .select({ payment: payments, amount: paymentAllocations.amount })
     .from(paymentAllocations)

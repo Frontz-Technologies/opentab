@@ -124,6 +124,7 @@ export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";
 export { createBill } from "./create-bill";
+export { mergeBills } from "./merge-bills";
 export { recordAutomaticPayment } from "./automatic-payment";
 export type { AutoProof, PaymentChange } from "./automatic-payment";
 export { FileInUseError } from "./errors";
