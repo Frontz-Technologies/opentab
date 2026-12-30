@@ -1,6 +1,7 @@
 import type { BillFormValues } from "@/lib/entities";
 import { textOrBlank } from "./sale-form-input";
 import { toDocumentLines } from "./sale-lines";
+import { Money, totalsFromRows } from "@/lib/books";
 
 /** The form's texts under the names the capabilities use; blank is null. */
 function headerOf(form: BillFormValues) {
@@ -19,6 +20,130 @@ function headerOf(form: BillFormValues) {
   };
 }
 
+/** The lines as the capabilities take them: the form's own tax rows go back as they came. */
+function linesOf(form: BillFormValues) {
+  const lines = toDocumentLines(form.lines);
+  const recorded = form.amountsMode === "recorded";
+  return lines.map((line, i) => {
+    const { netAmount, vatAmount, vatBase, otherTaxes = [] } = form.lines[i];
+    const vat = !recorded
+      ? line.taxes
+      : vatAmount === undefined
+        ? []
+        : line.taxes.map((t) => ({
+            ...t,
+            amount: vatAmount,
+            baseAmount: vatBase ?? netAmount,
+          }));
+    const whole = i === 0 ? (form.documentTaxes ?? []) : [];
+    return {
+      ...line,
+      ...(recorded && { netAmount }),
+      taxes: [...vat, ...otherTaxes, ...whole],
+    };
+  });
+}
+
+/** How far the printed total may be from the typed amounts: 0.02, and 0.005 for each unit of quantity. */
+export function statedTotalFits(form: BillFormValues): boolean {
+  if (form.amountsMode !== "recorded" || !form.totalAsPrinted) return true;
+  const rows = linesOf(form).map((l, i) => ({
+    position: i + 1,
+    netAmount: l.netAmount ?? "0",
+    taxes: l.taxes.map((t) => ({
+      taxType: t.taxType,
+      categoryCode: t.categoryCode,
+      rate: t.rate,
+      baseAmount: ("baseAmount" in t && t.baseAmount) || "0",
+      amount: ("amount" in t && t.amount) || "0",
+    })),
+  }));
+  const quantity = form.lines.reduce(
+    (sum, l) => sum.plus(l.quantity),
+    new Money(0),
+  );
+  const off = new Money(totalsFromRows(rows as never).payableTotal)
+    .minus(form.totalAsPrinted)
+    .abs();
+  return off.lte(quantity.times("0.005").plus("0.02"));
+}
+
+/** The amounts of a stored bill as the form holds them; `lines` are those of `get`. */
+export function billFormAmounts(
+  lines: {
+    name: string;
+    description: string | null;
+    productId: string | null;
+    unitCode: string | null;
+    quantity: string;
+    unitPrice: string;
+    netAmount: string;
+    taxes: {
+      taxType: string;
+      categoryCode: string | null;
+      rate: string | null;
+      exemptionReasonCode: string | null;
+      exemptionReasonText: string | null;
+      baseAmount: string;
+      amount: string;
+    }[];
+  }[],
+  amountsMode: string,
+): Pick<BillFormValues, "amountsMode" | "documentTaxes" | "lines"> {
+  const recorded = amountsMode === "recorded";
+  // On a computed bill a fixed amount that is not VAT belongs to the whole bill.
+  const isWhole = (t: { taxType: string; rate: string | null }) =>
+    !recorded && t.taxType !== "vat" && t.rate === null;
+  const documentTaxes = lines.flatMap((l) => l.taxes.filter(isWhole));
+  return {
+    amountsMode: recorded ? "recorded" : "computed",
+    ...(documentTaxes.length > 0 && {
+      documentTaxes: documentTaxes.map(({ baseAmount: _base, ...t }) => t),
+    }),
+    lines: lines.map((line) => {
+      const vat = line.taxes.find((t) => t.taxType === "vat");
+      const others = line.taxes.filter((t) => t !== vat && !isWhole(t));
+      return {
+        productId: line.productId,
+        name: line.name,
+        description: line.description,
+        quantity: new Money(line.quantity).toFixed(),
+        unitPrice: new Money(line.unitPrice).toFixed(),
+        unitCode: line.unitCode,
+        taxCategory: FORM_CATEGORY[vat?.categoryCode ?? "Z"] ?? "standard",
+        taxRate: new Money(vat?.rate ?? 0).toFixed(),
+        exemptionReasonCode: vat?.exemptionReasonCode,
+        exemptionReasonText: vat?.exemptionReasonText,
+        ...(recorded && {
+          netAmount: line.netAmount,
+          ...(vat && { vatAmount: vat.amount }),
+          ...(vat &&
+            vat.baseAmount !== line.netAmount && { vatBase: vat.baseAmount }),
+        }),
+        ...(others.length > 0 && {
+          otherTaxes: others.map(({ baseAmount, amount, ...t }) => ({
+            ...t,
+            ...(recorded && { baseAmount, amount }),
+          })),
+        }),
+      };
+    }),
+  };
+}
+
+const FORM_CATEGORY: Record<
+  string,
+  BillFormValues["lines"][number]["taxCategory"]
+> = {
+  S: "standard",
+  Z: "zero_rated",
+  AE: "reverse_charge",
+  E: "exempt",
+  G: "exempt",
+  K: "exempt",
+  O: "exempt",
+};
+
 const filled = <T extends object>(input: T) =>
   Object.fromEntries(
     Object.entries(input).filter(([, v]) => v !== null),
@@ -29,12 +154,13 @@ export function toBillInput(form: BillFormValues, baseCurrency: string) {
   return {
     ...filled(headerOf(form)),
     attemptId: form.attemptId,
+    ...(form.amountsMode === "recorded" && { amountsMode: form.amountsMode }),
     ...(form.fileId && { fileId: form.fileId }),
     ...(form.exchangeRate &&
       form.currencyCode !== baseCurrency && {
         exchangeRate: form.exchangeRate,
       }),
-    lines: toDocumentLines(form.lines),
+    lines: linesOf(form),
   };
 }
 
@@ -60,10 +186,10 @@ export function toBillChanges(
       form.currencyCode !== opened.currencyCode)
       ? form.exchangeRate
       : undefined;
-  const lines = toDocumentLines(form.lines);
+  const lines = linesOf(form);
   const linesChanged =
     form.pricesIncludeTax !== opened.pricesIncludeTax ||
-    JSON.stringify(lines) !== JSON.stringify(toDocumentLines(opened.lines));
+    JSON.stringify(lines) !== JSON.stringify(linesOf(opened));
   const out = {
     ...changed,
     ...(rate && { exchangeRate: rate }),

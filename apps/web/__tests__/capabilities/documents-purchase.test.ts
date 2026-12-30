@@ -4,6 +4,7 @@
  * void with its payment, credits, the contact's country. Every figure is
  * worked out by hand: net 50.00 at 24% is VAT 12.00, payable 62.00.
  */
+import { randomUUID } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -66,7 +67,14 @@ import {
   payments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { createBill, KINDS, recordPayment } from "@/lib/books";
+import {
+  createBill,
+  KINDS,
+  recordPayment,
+  type NewDocument,
+} from "@/lib/books";
+import { billFormSchema, type BillFormValues } from "@/lib/entities";
+import { billFormAmounts, toBillChanges } from "@/lib/invoicing";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   documentArea,
@@ -622,8 +630,124 @@ describe("update_bill", () => {
     });
     const cleared = await ok("update_bill", { id: paid.id, contactId: null });
     expect(cleared.notices).toContain("supplier_missing");
-    const unpay = await refusal("update_bill", { id: paid.id, paidOn: null });
-    expect(why(unpay)).toBe("supplier_required");
+    // Taking the payment back stays possible: the bill then asks for a supplier.
+    const unpaid = await ok("update_bill", { id: paid.id, paidOn: null });
+    expect(unpaid.openBalance).toBe("62.00");
+    expect(unpaid.notices).toContain("supplier_missing");
+    const noted = await ok("update_bill", { id: paid.id, notes: "n" });
+    expect(noted.notes).toBe("n");
+  });
+
+  it("an undone payment leaves a bill without a supplier that can still be edited", async () => {
+    const made = await ok(
+      "create_bill",
+      bill({ counterpartyName: undefined, paidOn: "2026-03-12" }),
+    );
+    const [payment] = await activePayments(made.id);
+    await ok("void_payment", { id: payment.id });
+    const saved = await ok("update_bill", { id: made.id, notes: "n" });
+    expect(saved.openBalance).toBe("62.00");
+  });
+
+  /** The form as it opens on a stored bill. */
+  const formOf = (view: Out): BillFormValues => ({
+    contactId: view.contactId,
+    supplierName: view.counterpartyName ?? "",
+    supplierTaxId: view.counterpartyTaxId ?? "",
+    number: view.number ?? "",
+    issueDate: view.issueDate,
+    currencyCode: view.currencyCode,
+    pricesIncludeTax: view.pricesIncludeTax,
+    categoryId: view.categoryId,
+    notes: view.notes ?? "",
+    internalNotes: view.internalNotes ?? "",
+    paidOn: view.paidOn,
+    attemptId: randomUUID(),
+    ...billFormAmounts(view.lines, view.amountsMode),
+  });
+  const save = async (
+    id: string,
+    change: (form: BillFormValues) => BillFormValues,
+  ) => {
+    const opened = formOf(await get(id));
+    const form = billFormSchema.parse(change(opened));
+    const changes = toBillChanges(form, opened, "EUR");
+    return ok("update_bill", { id, ...changes });
+  };
+  const booked = (content: NewDocument["content"]) =>
+    asOwner(() =>
+      createBill(db, {
+        document: {
+          orgId: ORG,
+          kind: "bill",
+          origin: "integration",
+          integration: "mydata",
+          counterpartyName: "Supplier",
+          issueDate: "2026-03-12",
+          currencyCode: "EUR",
+          content,
+        },
+        paid: { origin: "record" },
+      }),
+    );
+
+  it("B65: the amounts of a recorded bill are corrected as typed, and the payment follows", async () => {
+    const made = await booked({
+      mode: "recorded",
+      lines: [
+        {
+          name: "Goods",
+          quantity: "1",
+          unitPrice: "100",
+          netAmount: "100.00",
+          taxes: [
+            {
+              taxType: "vat",
+              categoryCode: "S",
+              rate: "24",
+              baseAmount: "100.00",
+              amount: "24.00",
+            },
+          ],
+        },
+      ],
+    });
+    const saved = await save(made.id, (f) => ({
+      ...f,
+      lines: [{ ...f.lines[0], netAmount: "92.00", vatAmount: "22.00" }],
+      totalAsPrinted: "114.00",
+    }));
+    expect(saved.amountsMode).toBe("recorded");
+    expect(saved.totals.payableTotal).toBe("114.00");
+    expect(saved.openBalance).toBe("0.00");
+    expect((await activePayments(made.id)).map((p) => p.amount)).toEqual([
+      "114.00",
+    ]);
+  });
+
+  it("an edit of a line keeps the withheld tax and the fee of the bill", async () => {
+    const made = await booked({
+      mode: "computed",
+      lines: [
+        {
+          name: "Work",
+          quantity: "1",
+          unitPrice: "1000",
+          taxes: [
+            { taxType: "vat", categoryCode: "S", rate: "24" },
+            { taxType: "withholding", categoryCode: "A", rate: "20" },
+          ],
+        },
+      ],
+      documentTaxes: [{ taxType: "fee", categoryCode: "A", amount: "5.00" }],
+    });
+    const saved = await save(made.id, (f) => ({
+      ...f,
+      lines: [{ ...f.lines[0], unitPrice: "1100" }],
+    }));
+    // 1100.00 + 264.00 VAT - 220.00 withheld at 20% + 5.00 fee.
+    expect(saved.totals.payableTotal).toBe("1149.00");
+    expect(saved.openBalance).toBe("0.00");
   });
 
   it("a bill moved to another supplier shows the party fields of a bill made for that supplier", async () => {

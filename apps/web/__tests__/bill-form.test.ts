@@ -5,7 +5,7 @@ import {
   updateDocumentSchema,
   type BillFormValues,
 } from "@/lib/entities";
-import { toBillChanges, toBillInput } from "@/lib/invoicing";
+import { statedTotalFits, toBillChanges, toBillInput } from "@/lib/invoicing";
 
 const CONTACT = "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11";
 const form = (over: Partial<BillFormValues> = {}): BillFormValues => ({
@@ -76,6 +76,54 @@ describe("toBillInput", () => {
       exchangeRate: "0.92",
     });
     expect(input).not.toHaveProperty("contactId");
+  });
+});
+
+describe("a recorded bill in the form (D10)", () => {
+  const [line] = form().lines;
+  const recorded = (over: Partial<BillFormValues> = {}) =>
+    form({
+      amountsMode: "recorded",
+      lines: [{ ...line, netAmount: "100.00", vatAmount: "23.99" }],
+      ...over,
+    });
+
+  it("sends the stated amounts as they are, the VAT base with them", () => {
+    const input = toBillInput(recorded(), "EUR");
+    expect(createDocumentSchema("bill").safeParse(input).success).toBe(true);
+    expect(input).toMatchObject({
+      amountsMode: "recorded",
+      lines: [
+        {
+          netAmount: "100.00",
+          taxes: [{ baseAmount: "100.00", amount: "23.99" }],
+        },
+      ],
+    });
+  });
+
+  it("sends no lines when no amount changed", () => {
+    const opened = recorded();
+    expect(
+      toBillChanges({ ...opened, notes: "n" }, opened, "EUR"),
+    ).not.toHaveProperty("lines");
+  });
+
+  it("needs the net of every line, and a printed total that the lines add up to", () => {
+    expect(billFormSchema.safeParse(recorded({ lines: [line] })).success).toBe(
+      false,
+    );
+    for (const [printed, fits] of [
+      ["123.99", true],
+      ["124.01", true],
+      ["124.02", false],
+    ] as const) {
+      const parsed = billFormSchema.safeParse(
+        recorded({ totalAsPrinted: printed }),
+      );
+      expect(statedTotalFits(recorded({ totalAsPrinted: printed }))).toBe(fits);
+      expect(parsed.success).toBe(true);
+    }
   });
 });
 

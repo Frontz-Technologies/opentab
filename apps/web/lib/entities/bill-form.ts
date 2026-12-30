@@ -1,8 +1,31 @@
 import { z } from "zod";
 import { saleFormLineSchema } from "./sale-form";
 
+const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
+
+/** A tax row of the stored bill that the form does not edit: it goes back as it came. */
+const keptTaxSchema = z.strictObject({
+  taxType: z.string(),
+  categoryCode: z.string().nullable(),
+  rate: z.string().nullable(),
+  exemptionReasonCode: z.string().nullable().optional(),
+  exemptionReasonText: z.string().nullable().optional(),
+  amount: z.string().optional(),
+  baseAmount: z.string().optional(),
+});
+
+export const billFormLineSchema = saleFormLineSchema.extend({
+  /** Recorded bills only: the amounts as the document states them. */
+  netAmount: money.optional(),
+  /** Absent: the line has no VAT row. */
+  vatAmount: money.optional(),
+  /** Only when the VAT is not on the whole net. */
+  vatBase: money.optional(),
+  otherTaxes: z.array(keptTaxSchema).optional(),
+});
+
 /** What the form of a supplier bill holds. Who must be named and what may change is the server's to say. */
-export const billFormSchema = z.strictObject({
+const fields = z.strictObject({
   contactId: z.uuid().nullable(),
   /** The supplier when there is no contact. */
   supplierName: z.string().max(255),
@@ -25,7 +48,25 @@ export const billFormSchema = z.strictObject({
   fileId: z.uuid().optional(),
   /** Made once per open form; saving twice with it gives one bill. */
   attemptId: z.uuid(),
-  lines: z.array(saleFormLineSchema).min(1).max(1000),
+  /** `recorded`: the amounts are typed as printed, never computed. Absent: computed. */
+  amountsMode: z.enum(["computed", "recorded"]).optional(),
+  /** Taxes on the whole of a computed bill, such as tax withheld. */
+  documentTaxes: z.array(keptTaxSchema).optional(),
+  /** The total on the paper, to check the typed amounts against. */
+  totalAsPrinted: money.optional(),
+  lines: z.array(billFormLineSchema).min(1).max(1000),
+});
+
+export const billFormSchema = fields.superRefine((form, ctx) => {
+  if (form.amountsMode !== "recorded") return;
+  form.lines.forEach((line, i) => {
+    if (line.netAmount !== undefined) return;
+    ctx.addIssue({
+      code: "custom",
+      path: ["lines", i, "netAmount"],
+      message: "recorded_amounts",
+    });
+  });
 });
 
 export type BillFormValues = z.infer<typeof billFormSchema>;
