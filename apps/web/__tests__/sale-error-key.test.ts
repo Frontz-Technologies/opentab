@@ -189,6 +189,7 @@ describe("the texts of the sale errors", () => {
     ...REASONS.map(([, key]) => key),
     "demo",
     "statedTotal",
+    "zeroTotal",
     "noPermission",
     "voidPaymentFirst",
     "voidCreditFirst",
