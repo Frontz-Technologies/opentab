@@ -66,6 +66,7 @@ export {
   normalizeTaxId,
   contactNameKey,
 } from "./normalize-number";
+export { documentTaxIdKey } from "./tax-id-key";
 export { listExceptions, listInbox } from "./exceptions";
 export {
   countExpenseIssues,

@@ -1,59 +1,33 @@
 import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { createContact, fillLineItem, pickClient } from "./helpers";
+import { fillVat, savedSale } from "./sale-form";
+import { insertSale } from "./sale-document-rows";
 
 const CLIENT = "Single Number Client";
 
 let page: Page;
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-/** Opens the "Due date" calendar and picks the day `daysAgo` days back. */
-async function pickDueDate(daysAgo: number) {
-  const now = new Date();
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+/** The date `daysAgo` days back, as YYYY-MM-DD in the local zone. */
+function daysAgo(daysAgo: number): string {
+  const day = new Date();
   day.setDate(day.getDate() - daysAgo);
-  const monthsBack =
-    (now.getFullYear() - day.getFullYear()) * 12 +
-    (now.getMonth() - day.getMonth());
-
-  await page.getByRole("button", { name: "Due date" }).click();
-  for (let i = 0; i < monthsBack; i++) {
-    await page
-      .getByRole("button", { name: "Go to the Previous Month" })
-      .click();
-  }
-  // "Friday, November 13th, 2026"
-  await page
-    .getByRole("button", {
-      name: new RegExp(
-        `${MONTHS[day.getMonth()]} ${day.getDate()}(st|nd|rd|th), ${day.getFullYear()}`,
-      ),
-    })
-    .click();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
 
-async function publishInvoice(price: string, dueDaysAgo: number | null) {
+// Prices are net; at 24% VAT the gross is 100 -> 124.00, 250 -> 310.00,
+// 40 -> 49.60 (40 x 0.24 = 9.60).
+async function publishInvoice(price: string) {
   await goReady(page, "/invoices/new");
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price });
-  if (dueDaysAgo !== null) await pickDueDate(dueDaysAgo);
+  // A fresh account has no country, so the line defaults to 0% VAT, which cannot be published.
+  await fillVat(page, "24");
   await page.getByRole("button", { name: /^Publish$/ }).click();
-  await page.waitForURL("**/invoices", { timeout: 15000 });
+  // The app opens the saved invoice, not the list; the tests go to the list themselves.
+  await savedSale(page);
 }
 
 // One per invoice of this spec's client: a table row on desktop, a card on
@@ -68,12 +42,42 @@ test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     baseURL,
     viewport: testInfo.project.use.viewport,
   });
-  await signUp(page);
+  const account = await signUp(page);
   await createContact(page, { company: CLIENT });
-  // Two invoices past their due date, one with no due date.
-  await publishInvoice("100", 45);
-  await publishInvoice("250", 20);
-  await publishInvoice("40", null);
+  // Two invoices past their due date are seeded directly: the form refuses
+  // a due date before the issue date, so they cannot be typed with today's
+  // issue date. One has no due date and stays typed through the form.
+  const overdue = (
+    number: string,
+    net: string,
+    vat: string,
+    gross: string,
+    dueDaysAgo: number,
+  ) =>
+    insertSale(account.email, {
+      kind: "invoice",
+      number,
+      status: "issued",
+      issuer: "opentab",
+      contactName: CLIENT,
+      issueDate: daysAgo(60),
+      dueDate: daysAgo(dueDaysAgo),
+      totals: { net, vat, gross, payable: gross },
+      lines: [
+        {
+          description: "Consulting",
+          quantity: "1",
+          unitPrice: net,
+          net,
+          vatCategory: "S",
+          vatRate: "24.00",
+          vat,
+        },
+      ],
+    });
+  await overdue("INV-OD-1", "100.00", "24.00", "124.00", 45);
+  await overdue("INV-OD-2", "250.00", "60.00", "310.00", 20);
+  await publishInvoice("40");
 });
 
 test.afterAll(async () => {
@@ -110,7 +114,15 @@ test("the Overdue chip opens the same filtered list and All brings the rest back
 test("a chip clicked on the Overdue list is the one applied, also after reload and back", async () => {
   const chip = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  for (const name of ["Paid", "Draft", "Sent"]) {
+  // Paid 0 and Draft 0: no invoice of this client is paid or draft. Open 1:
+  // the open view (lib/books/search.ts) excludes overdue rows, leaving only
+  // the published, not-overdue invoice.
+  const counts: [string, number][] = [
+    ["Paid", 0],
+    ["Draft", 0],
+    ["Open", 1],
+  ];
+  for (const [name, count] of counts) {
     await goReady(page, "/invoices?filter=overdue");
     await expect(rows()).toHaveCount(2, { timeout: 15000 });
 
@@ -118,8 +130,7 @@ test("a chip clicked on the Overdue list is the one applied, also after reload a
     await page.waitForURL(`**/invoices?status=${name.toLowerCase()}`);
     await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
     await expect(chip("All")).toHaveAttribute("aria-pressed", "false");
-    // None of the three invoices is paid, draft or sent-and-not-overdue.
-    await expect(rows()).toHaveCount(0);
+    await expect(rows()).toHaveCount(count);
 
     await reloadHydrated(page);
     await expect(chip(name)).toHaveAttribute("aria-pressed", "true");

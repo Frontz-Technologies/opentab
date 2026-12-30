@@ -62,6 +62,39 @@ const WEB_ONLY: Record<string, string> = {
 };
 
 /**
+ * later #820: opens to the agent with the approval cards. The list only shrinks.
+ */
+const DOCUMENTS_LATER: string[] = [
+  "cancel_copy_invoice",
+  "create_credit_note",
+  "create_invoice",
+  "create_issued_credit_note",
+  "create_issued_invoice",
+  "delete_credit_note",
+  "delete_invoice",
+  "get_credit_note",
+  "get_invoice",
+  "get_payment",
+  "issue_credit_note",
+  "issue_invoice",
+  "record_payment_invoice",
+  "resolve_send_credit_note",
+  "resolve_send_invoice",
+  "restore_credit_note",
+  "restore_invoice",
+  "search_credit_notes",
+  "search_invoices",
+  "search_payments",
+  "send_credit_note",
+  "send_invoice",
+  "update_credit_note",
+  "update_invoice",
+  "void_credit_note",
+  "void_invoice",
+  "void_payment",
+];
+
+/**
  * Document kinds and payments without a surface: nobody reaches them until #817 builds
  * their screens. A kind with any surface leaves this rule and needs a reason.
  */
@@ -103,7 +136,9 @@ describe("agent tool coverage (AC-1)", () => {
       .map((c) => c.name)
       .sort();
     // A write without a diff is not offered yet; its own list only shrinks.
-    expect(rest).toEqual([...Object.keys(WEB_ONLY), ...FACTS_LATER].sort());
+    expect(rest).toEqual(
+      [...Object.keys(WEB_ONLY), ...FACTS_LATER, ...DOCUMENTS_LATER].sort(),
+    );
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }

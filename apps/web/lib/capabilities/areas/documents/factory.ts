@@ -48,6 +48,7 @@ import { refuseExternalVoid, translate } from "./errors";
 import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
+import { DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
 
@@ -499,9 +500,6 @@ export function documentKindCapabilities(
   return caps;
 }
 
-/** Where each kind is offered; the PR with its screens adds it (`invoice: ["web", "agent", "mcp"]`). */
-export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
-
 export const documentArea = {
   entities: [
     ...KINDS.map((kind) =>
@@ -520,6 +518,6 @@ export const documentArea = {
         surfaces: DOCUMENT_SURFACES[kind] ?? [],
       }),
     ),
-    ...(paymentCapabilities({ surfaces: [] }) as Capability[]),
+    ...(paymentCapabilities({ surfaces: PAYMENT_SURFACES }) as Capability[]),
   ],
 };

@@ -1,0 +1,10 @@
+import type { Kind } from "@/lib/books";
+import type { Surface } from "../../core/define";
+
+/** Where each kind is offered; the PR with its screens adds it (`invoice: ["web", "agent", "mcp"]`). */
+export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {
+  invoice: ["web"],
+  credit_note: ["web"],
+};
+
+export const PAYMENT_SURFACES: readonly Surface[] = ["web"];

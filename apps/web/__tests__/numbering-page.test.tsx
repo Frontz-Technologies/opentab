@@ -6,11 +6,22 @@ const state = vi.hoisted(() => ({
   gate: [] as string[],
   seqRows: [] as Record<string, unknown>[],
   series: null as Record<string, unknown> | null,
+  nextCounter: 1,
+  nextArgs: [] as unknown[][],
+  today: "2026-06-15",
 }));
 
 vi.mock("@/lib/documents", () => ({ DOCUMENT_READ_KINDS: state.gate }));
 vi.mock("@/lib/books", () => ({
   readSeries: async () => state.series,
+  nextNumber: async (...args: unknown[]) => {
+    state.nextArgs.push(args);
+    return state.nextCounter;
+  },
+}));
+vi.mock("@/lib/capabilities", () => ({
+  contextForWeb: async () => ({}),
+  todayFor: () => state.today,
 }));
 vi.mock("@/lib/db", () => ({
   db: {
@@ -46,6 +57,8 @@ describe("settings/numbering page", () => {
     state.gate.length = 0;
     state.seqRows.length = 0;
     state.series = null;
+    state.nextCounter = 1;
+    state.nextArgs.length = 0;
   });
 
   it("with the gate off gives the form the values of invoice_number_sequence", async () => {
@@ -61,6 +74,8 @@ describe("settings/numbering page", () => {
     expect(html).toContain('"digitCount":5');
     expect(html).toContain('"includeYear":true');
     expect(html).toContain('"nextNumber":7');
+    expect(html).toContain('"storedCounter":7');
+    expect(html).toContain('"year":2026');
   });
 
   it("with the gate on gives the form the values of document_series", async () => {
@@ -73,13 +88,32 @@ describe("settings/numbering page", () => {
       pattern: "{prefix}{counter:3}",
       nextNumber: 9,
     };
+    state.nextCounter = 9;
     const html = await render();
     expect(html).toContain('"prefix":"DOC-"');
     expect(html).toContain('"digitCount":3');
     expect(html).toContain('"includeYear":false');
     expect(html).toContain('"pattern":"{prefix}{counter:3}"');
     expect(html).toContain('"nextNumber":9');
+    expect(html).toContain('"storedCounter":9');
     expect(html).not.toContain("OLD-");
+    expect(state.nextArgs[0]?.[3]).toBe(state.today);
+  });
+
+  it("with the gate on shows the counter the next issue gets, past imported numbers", async () => {
+    state.gate.push("invoice");
+    state.series = {
+      prefix: "INV-",
+      digitCount: 4,
+      includeYear: false,
+      pattern: null,
+      nextNumber: 1,
+    };
+    state.nextCounter = 58;
+    const html = await render();
+    expect(html).toContain('"nextNumber":58');
+    expect(html).toContain('"storedCounter":1');
+    expect(html).not.toContain('"nextNumber":1');
   });
 
   it("with the gate on and no series row gives the defaults", async () => {
@@ -90,5 +124,6 @@ describe("settings/numbering page", () => {
     expect(html).toContain('"includeYear":false');
     expect(html).toContain('"pattern":null');
     expect(html).toContain('"nextNumber":1');
+    expect(html).toContain('"storedCounter":1');
   });
 });

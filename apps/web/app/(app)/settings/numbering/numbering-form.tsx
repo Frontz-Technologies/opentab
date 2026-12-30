@@ -22,6 +22,8 @@ interface InitialState {
   includeYear: boolean;
   pattern: string | null;
   nextNumber: number;
+  storedCounter: number;
+  year: number;
 }
 
 export function NumberingForm({ initial }: { initial: InitialState }) {
@@ -34,18 +36,29 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
   const [includeYear, setIncludeYear] = useState(initial.includeYear);
   const [pattern, setPattern] = useState(initial.pattern ?? "");
 
+  // nextNumber is only right for the stored format: saving a different one
+  // starts its counter at storedCounter, so the preview follows the typed
+  // format with the series counter until the format matches the stored one.
+  const counter =
+    prefix === initial.prefix &&
+    includeYear === initial.includeYear &&
+    pattern === (initial.pattern ?? "")
+      ? initial.nextNumber
+      : initial.storedCounter;
+
   // Live preview: same renderer the server uses, so what you see is
   // exactly what the next published invoice will get.
   const preview = pattern
     ? renderInvoiceNumberPattern({
         pattern,
         prefix,
-        nextNumber: initial.nextNumber,
+        nextNumber: counter,
+        year: initial.year,
       })
     : (() => {
-        const padded = String(initial.nextNumber).padStart(digitCount, "0");
+        const padded = String(counter).padStart(digitCount, "0");
         return includeYear
-          ? `${prefix}${new Date().getFullYear()}-${padded}`
+          ? `${prefix}${initial.year}-${padded}`
           : `${prefix}${padded}`;
       })();
 
@@ -131,8 +144,7 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
         </label>
 
         <p className="text-sm text-on-surface-variant">
-          {t("nextNumber")}:{" "}
-          <span className="font-mono">{initial.nextNumber}</span>
+          {t("nextNumber")}: <span className="font-mono">{counter}</span>
         </p>
       </section>
 

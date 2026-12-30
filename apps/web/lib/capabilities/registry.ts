@@ -18,7 +18,8 @@ import { recordNameArea } from "./areas/record-name";
 import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
-import { DOCUMENT_SURFACES, documentArea } from "./areas/documents/factory";
+import { documentArea } from "./areas/documents/factory";
+import { DOCUMENT_SURFACES } from "./areas/documents/surfaces";
 import { submissionCapabilities } from "./areas/documents/submissions";
 import type {
   DocumentCapabilityName,

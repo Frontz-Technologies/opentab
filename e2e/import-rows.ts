@@ -34,30 +34,47 @@ export async function seedUsdRate(date: string, rate: string): Promise<void> {
   }
 }
 
-/** The saved currency and rate of this user's organisation's invoices with these numbers. */
-export async function invoicesByNumber(
+/** One imported sale as the document table stores it. */
+export type ImportedSale = {
+  kind: string;
+  number: string;
+  currency: string;
+  rate: string;
+  payable: string;
+  status: string;
+};
+
+/** The imported sales of this user's organisation with these numbers, read from the document table. */
+export async function salesByNumber(
   email: string,
   numbers: string[],
-): Promise<{ number: string; currency: string; rate: string }[]> {
+): Promise<ImportedSale[]> {
   const postgres = loadPostgres();
   const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
   try {
     const rows = await sql`
-      select invoice_number, currency_code, exchange_rate from invoice
-      where invoice_number = any(${numbers})
+      select kind, number, currency_code, exchange_rate, payable_total, status
+      from document
+      where number = any(${numbers})
         and org_id in (
           select m.org_id from org_membership m
           join "user" u on u.id = m.user_id
           where u.email = ${email})`;
     return rows.map(
       (r: {
-        invoice_number: string;
+        kind: string;
+        number: string;
         currency_code: string;
         exchange_rate: string;
+        payable_total: string;
+        status: string;
       }) => ({
-        number: r.invoice_number,
+        kind: r.kind,
+        number: r.number,
         currency: r.currency_code,
         rate: r.exchange_rate,
+        payable: r.payable_total,
+        status: r.status,
       }),
     );
   } finally {

@@ -6,6 +6,7 @@ import {
   chooseSelectOption,
   fillLineItem,
 } from "./helpers";
+import { fillVat, publishDraft, savedSale } from "./sale-form";
 
 test.describe.configure({ mode: "serial" });
 
@@ -67,6 +68,7 @@ async function expectNoSidewaysScroll(page: Page, label: string) {
 test.describe("Phone and tablet layout", () => {
   let page: Page;
   let invoiceUrl: string;
+  let creditInvoiceId: string;
   let creditNoteUrl: string;
 
   test.beforeAll(async ({ browser }) => {
@@ -78,16 +80,22 @@ test.describe("Phone and tablet layout", () => {
     await pickClient(page, CLIENT);
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, { name: LONG_ITEM, qty: "1", price: "100" });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-    await page.getByText(CLIENT).first().click();
-    await page.waitForURL("**/invoices/**");
+    // A fresh account has no country, so the line defaults to 0% VAT, which
+    // cannot be published without a reason.
+    await fillVat(page, "24");
+    // Saving a draft opens the saved invoice, /invoices/<id>, not the list.
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    creditInvoiceId = await savedSale(page);
     invoiceUrl = page.url();
-    // A credit note for the same client (long email): the form picks the only contact.
-    await goReady(page, "/credit-notes/new");
-    await page.getByPlaceholder("Item", { exact: true }).fill("Phone credit");
-    await page.getByRole("button", { name: "Save credit note" }).click();
-    await page.waitForURL(/\/credit-notes\/[0-9a-f-]{36}/, { timeout: 15000 });
+    // A credit note starts from an issued invoice of the same client.
+    await publishDraft(page);
+    await page.getByRole("button", { name: "Issue Credit Note" }).click();
+    await page.waitForURL(
+      new RegExp(`/credit-notes/new\\?invoiceId=${creditInvoiceId}`),
+      { timeout: 10000 },
+    );
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await savedSale(page, "credit-notes");
     creditNoteUrl = page.url();
     // A Greek organisation with myDATA credentials: the VAT report and the
     // myDATA settings (with "Save date") exist only then.
@@ -173,9 +181,12 @@ test.describe("Phone and tablet layout", () => {
       test(`no sideways scroll on /credit-notes/new at ${width} px in ${locale}`, async () => {
         await setLocale(page, locale);
         await page.setViewportSize({ width, height: 812 });
-        await goReady(page, "/credit-notes/new");
-        await expect(page).toHaveURL("/credit-notes/new");
-        // The form starts with one line row: fill it as a user would.
+        // The credit form needs an issued invoice: it copies that invoice's line.
+        await goReady(page, `/credit-notes/new?invoiceId=${creditInvoiceId}`);
+        await expect(page).toHaveURL(
+          new RegExp(`/credit-notes/new\\?invoiceId=${creditInvoiceId}`),
+        );
+        // The form starts with the invoice's one line row: fill it as a user would.
         const label = LINE_LABELS[locale];
         await page
           .getByPlaceholder(label.item, { exact: true })
@@ -193,7 +204,7 @@ test.describe("Phone and tablet layout", () => {
   test("a credit note price is fully visible at 320 px in Greek", async () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 320, height: 640 });
-    await goReady(page, "/credit-notes/new");
+    await goReady(page, `/credit-notes/new?invoiceId=${creditInvoiceId}`);
     const price = page.getByLabel(LINE_LABELS.el.price, { exact: true });
     await price.fill("1250.50");
     await price.blur();
@@ -216,19 +227,38 @@ test.describe("Phone and tablet layout", () => {
     });
   }
 
-  test("the credit note list scrolls inside its card at 375 px in Greek", async () => {
-    await setLocale(page, "en");
-    await page.setViewportSize({ width: 375, height: 812 });
+  test("the credit note list shows cards, not a table, at 375 px in Greek", async () => {
     await setLocale(page, "el");
+    await page.setViewportSize({ width: 375, height: 812 });
     await goReady(page, "/credit-notes");
-    const card = page.locator("main table").first().locator("..");
-    await expect(card).toBeVisible();
-    // overflow-x auto: a wide table scrolls inside the card, not clipped.
-    expect(await card.evaluate((el) => getComputedStyle(el).overflowX)).toBe(
-      "auto",
-    );
+    // Below md the list is cards; the table wrapper is hidden md:block, so
+    // the hidden table row's link must not count: take the visible one only.
+    const card = page
+      .locator(`a[href="${new URL(creditNoteUrl).pathname}"]`)
+      .filter({ visible: true });
+    await expect(card).toHaveCount(1);
+    await expect(page.locator("main table")).toBeHidden();
     await expectNoSidewaysScroll(page, "/credit-notes el 375");
   });
+
+  for (const path of ["/invoices", "/credit-notes"]) {
+    test(`the sale table is not cut off at 768 px in Greek on ${path}`, async () => {
+      await setLocale(page, "el");
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await goReady(page, path);
+      const table = page.locator("main table").first();
+      await expect(table).toBeVisible();
+      // Not cut off: the table fits its card, or the card scrolls it.
+      const cut = await table.evaluate((el) => {
+        const parent = el.parentElement!;
+        return (
+          el.scrollWidth > parent.clientWidth &&
+          getComputedStyle(parent).overflowX !== "auto"
+        );
+      });
+      expect(cut, `${path}: the table is cut off inside its card`).toBe(false);
+    });
+  }
 
   for (const locale of ["en", "el", "es"]) {
     for (const width of [320, 360, 375]) {

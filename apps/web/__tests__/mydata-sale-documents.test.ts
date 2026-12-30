@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  documentFlags,
   documentLineTaxes,
   documentLinks,
   documents,
@@ -18,6 +19,7 @@ import {
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
 // Synced sales stored in `document`: amounts as recorded, no tax call.
@@ -73,6 +75,8 @@ const sale = (n: number, spec: InvoiceSpec = {}) =>
   });
 const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
+const rows = () =>
+  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const pays = () =>
   db().select().from(payments).where(eq(payments.orgId, orgId));
 
@@ -178,6 +182,35 @@ describe("an issued sale of the sync as a document", () => {
     expect(taxes).toMatchObject([
       { categoryCode: "E", exemptionReasonCode: null, amount: "0.00" },
     ]);
+  });
+
+  it("links a synced sale of a US client to the invoice typed for it, no card", async () => {
+    const typed = await seedSaleDocument(db(), orgId, {
+      number: "A 7",
+      counterpartyTaxId: "123456789",
+      counterpartyCountry: "US",
+    });
+    const kinds = (await import("@/lib/documents/read-kinds"))
+      .DOCUMENT_READ_KINDS as string[];
+    kinds.push("invoice", "credit_note");
+    try {
+      await dispatchInvoice(
+        ctx(BOTH),
+        sale(7, { counterpartVat: "123456789", counterpartCountry: "US" }),
+      );
+    } finally {
+      kinds.length = 0;
+    }
+    expect(await docs()).toHaveLength(1);
+    expect((await docs())[0].id).toBe(typed);
+    const [row] = await rows();
+    expect(row).toMatchObject({ documentId: typed, status: 2 });
+    expect(
+      await db()
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, orgId)),
+    ).toHaveLength(0);
   });
 
   it("with the kinds off the old invoice is built and no document", async () => {

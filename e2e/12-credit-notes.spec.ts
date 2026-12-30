@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact, pickClient, fillLineItem } from "./helpers";
-import { seedSentCreditNote } from "./credit-rows";
+import { fillVat, savedSale } from "./sale-form";
 
 // Happy-path coverage for credit notes.
 //
@@ -38,15 +38,12 @@ test.describe("Credit notes happy path", () => {
       qty: "1",
       price: "500",
     });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-
-    await page.getByText("Credit Note Client").first().click();
-    await page.waitForURL(/\/invoices\/[a-z0-9-]+/i, { timeout: 10000 });
-    const match = page.url().match(/\/invoices\/([a-z0-9-]+)/i);
-    if (!match)
-      throw new Error(`could not extract invoice id from ${page.url()}`);
-    invoiceId = match[1];
+    // A fresh account has no country, so the line defaults to 0% VAT, which
+    // cannot be published without a reason.
+    await fillVat(page, "24");
+    // Saving a draft opens the saved invoice, /invoices/<id>, not the list.
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    invoiceId = await savedSale(page);
 
     // Move the invoice to SENT so the "Issue Credit Note" button shows.
     page.once("dialog", (d) => d.accept());
@@ -124,11 +121,9 @@ test.describe("Credit notes happy path", () => {
       "timestamp_iso,actor_email,actor_kind,type,payload_json",
     );
     const dataLines = lines.slice(1);
-    expect(dataLines.some((l) => l.includes("credit_note.created"))).toBe(true);
-    expect(dataLines.some((l) => l.includes("credit_note.published"))).toBe(
-      true,
-    );
-    expect(dataLines.some((l) => l.includes("credit_note.sent"))).toBe(true);
+    expect(dataLines.some((l) => l.includes("document.created"))).toBe(true);
+    expect(dataLines.some((l) => l.includes("document.issued"))).toBe(true);
+    expect(dataLines.some((l) => l.includes("document.sent"))).toBe(true);
   });
 
   test("PDF endpoint returns 200 application/pdf", async () => {
@@ -144,7 +139,8 @@ test.describe("Credit notes happy path", () => {
     const section = page.getByRole("region", { name: "Credit notes" });
     await expect(section).toBeVisible();
     await expect(section.getByRole("link", { name: /CN-\d{4}/ })).toBeVisible();
-    await expect(section.getByText("Sent", { exact: true })).toBeVisible();
+    // The section shows the stored state: a sent credit note is issued.
+    await expect(section.getByText("Published", { exact: true })).toBeVisible();
     await expect(section.getByText("Credited")).toBeVisible();
     await expect(section.getByText("Open balance")).toBeVisible();
     // The open balance is below the invoice total once the credit counts.
@@ -178,22 +174,30 @@ test.describe("Credit notes happy path", () => {
     }
   });
 
-  test("over-credited invoice shows a warning and no way to credit more", async () => {
-    await seedSentCreditNote(invoiceId, "9999.00", "E2E-OVER-1");
-    await goReady(page, `/invoices/${invoiceId}`);
+  test("the credit form refuses more than is left and names the amount", async () => {
+    // 620.00 issued at 24% VAT, 124.00 already credited: 496.00 is left.
+    await goReady(page, `/credit-notes/new?invoiceId=${invoiceId}`);
+    await page.getByLabel("Unit price", { exact: true }).fill("900");
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    // The form stays on itself and names what is still left to credit.
+    expect(page.url()).toContain("/credit-notes/new");
     await expect(
-      page
-        .getByRole("alert")
-        .filter({ hasText: /more than the invoice total/ }),
+      page.getByRole("alert").filter({ hasText: /496[.,]00/ }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /Issue Credit Note/i }),
-    ).toHaveCount(0);
   });
 
   test("paid invoice with credit shows the net amount", async () => {
-    page.once("dialog", (d) => d.accept());
-    await page.getByRole("button", { name: /^Mark as Paid$/i }).click();
+    await goReady(page, `/invoices/${invoiceId}`);
+    // The payment is recorded in a dialog, with the open amount prefilled.
+    await page
+      .getByRole("button", { name: "Record payment", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("button", { name: "Record payment", exact: true })
+      .click();
+    await expect(page.getByText("Payment recorded")).toBeVisible();
+    await expect(dialog).toBeHidden();
     await expect(page.getByText("Paid", { exact: true }).first()).toBeVisible();
     const section = page.getByRole("region", { name: "Credit notes" });
     await expect(section.getByText("Net amount")).toBeVisible();

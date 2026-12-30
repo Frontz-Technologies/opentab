@@ -140,6 +140,64 @@ describe("toSourceRecord identity fields", () => {
     },
   );
 
+  it("sale to a US client: the document key keeps the country prefix", () => {
+    const record = toSourceRecord(
+      invoice("100000001", {
+        ...base,
+        counterpartCountry: "US",
+        counterpartVat: "123456789",
+      }),
+      "transmitted",
+    );
+    expect(record.counterpartyTaxId).toBe("US123456789");
+  });
+
+  it("sale to a German client: the prefix as before", () => {
+    const record = toSourceRecord(
+      invoice("100000001", {
+        ...base,
+        counterpartCountry: "DE",
+        counterpartVat: "987654321",
+      }),
+      "transmitted",
+    );
+    expect(record.counterpartyTaxId).toBe("DE987654321");
+  });
+
+  it("sale to a Greek client: the number as sent", () => {
+    const record = toSourceRecord(
+      invoice("100000001", { ...base, counterpartCountry: "GR" }),
+      "transmitted",
+    );
+    expect(record.counterpartyTaxId).toBe("987654321");
+  });
+
+  it("purchase from a US supplier: unchanged", () => {
+    const record = toSourceRecord(
+      invoice("100000001", {
+        ...base,
+        type: "13.1",
+        issuerCountry: "US",
+        issuerVat: "123456789",
+      }),
+      "transmitted",
+    );
+    expect(record.direction).toBe("purchase");
+    expect(record.counterpartyTaxId).toBe("123456789");
+  });
+
+  it("sale whose number cannot be read: unchanged", () => {
+    const record = toSourceRecord(
+      invoice("100000001", {
+        ...base,
+        counterpartCountry: "US",
+        counterpartVat: "not-a-tax-id",
+      }),
+      "transmitted",
+    );
+    expect(record.counterpartyTaxId).toBe("not-a-tax-id (US)");
+  });
+
   it("transmitted 11.1 without counterpart: sale with null tax id", () => {
     const record = toSourceRecord(
       invoice("100000001", { ...base, type: "11.1", counterpartVat: null }),

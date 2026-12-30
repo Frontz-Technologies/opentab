@@ -76,10 +76,12 @@ vi.mock("@/lib/config", async (orig) => ({
 }));
 
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contacts,
   documentLinks,
+  documents,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";
@@ -91,6 +93,8 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/session";
 import InvoicesPage from "@/app/(app)/invoices/page";
 import InvoiceDetailPage from "@/app/(app)/invoices/[id]/page";
 import CreditNoteDetailPage from "@/app/(app)/credit-notes/[id]/page";
@@ -98,6 +102,9 @@ import { SaleList } from "@/app/(app)/invoices/sale-list";
 import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
 import { SaleDetailPage } from "@/app/(app)/invoices/[id]/sale-detail-page";
 import { SaleDetailView } from "@/app/(app)/invoices/[id]/sale-detail-view";
+import { SaleCreditPage } from "@/app/(app)/credit-notes/new/sale-credit-page";
+import { SaleCreditForm } from "@/app/(app)/credit-notes/new/sale-credit-form";
+import { PageHeader } from "@/components/layout/page-header";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
@@ -375,5 +382,127 @@ describe("what the pages learn from the real capability", () => {
     );
     const notices = (await run("get_invoice", { id })).notices as string[];
     expect(notices).toContain("credit_amount_unknown");
+  });
+});
+
+describe("the new credit note page on the real capability", () => {
+  const run = async (name: string, input: unknown) => {
+    const r = (await as(ORG, name, input)) as {
+      ok: boolean;
+      data: Record<string, unknown> & { id: string };
+    };
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    return r.data;
+  };
+  const newInvoice = async (name: string, unitPrice: string) => {
+    const d = await run("create_invoice", {
+      contactId: contactA,
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      lines: [
+        {
+          name,
+          quantity: "1",
+          unitPrice,
+          taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+        },
+      ],
+    });
+    return d.id;
+  };
+  const pageOf = async (invoiceId?: string, role?: "accountant") => {
+    const s = await getSession();
+    if (!s) throw new Error("no session");
+    return SaleCreditPage({ session: role ? { ...s, role } : s, invoiceId });
+  };
+  /** Every string in the tree, so a message key can be looked for. */
+  const text = (node: unknown): string => {
+    if (node == null) return "";
+    if (typeof node === "string") return node;
+    if (Array.isArray(node)) return node.map(text).join("");
+    return text((node as { props?: { children?: unknown } }).props?.children);
+  };
+
+  it("case 10: a cancelled invoice gives the cancelled text and no form", async () => {
+    const id = await newInvoice("Cancelled", "100");
+    await run("issue_invoice", { id });
+    await run("void_invoice", { id });
+    const page = await pageOf(id);
+    expect(text(page)).toContain("creditTargetVoid");
+    expect(find(page, SaleCreditForm)).toBeUndefined();
+  });
+
+  it("case 11: a draft invoice gives the draft text", async () => {
+    const id = await newInvoice("Draft target", "100");
+    const page = await pageOf(id);
+    expect(text(page)).toContain("creditDraft");
+    expect(find(page, SaleCreditForm)).toBeUndefined();
+  });
+
+  it("case 11: a fully credited invoice gives the fully credited text", async () => {
+    const id = await newInvoice("Full target", "100");
+    await run("issue_invoice", { id });
+    const cn = await run("create_credit_note", {
+      ...draft(contactA, "Credit"),
+      reason: "return",
+    });
+    await run("issue_credit_note", { id: cn.id });
+    await inOrg({ orgId: ORG } as never, (tx) =>
+      (tx as Db).insert(documentLinks).values({
+        orgId: ORG,
+        type: "credits",
+        fromDocumentId: cn.id,
+        toDocumentId: id,
+        amount: "124.00",
+      }),
+    );
+    const page = await pageOf(id);
+    expect(text(page)).toContain("CREDIT_FULLY_CREDITED");
+    expect(find(page, SaleCreditForm)).toBeUndefined();
+  });
+
+  it("an issued invoice gives the form with what is left to credit", async () => {
+    const id = await newInvoice("Issued", "200");
+    await run("issue_invoice", { id });
+    const page = await pageOf(id);
+    const form = find(page, SaleCreditForm) as {
+      invoice: { id: string; left: string };
+    };
+    expect(form.invoice.id).toBe(id);
+    expect(form.invoice.left).toBe("248.00");
+    const header = find(page, PageHeader) as { heading: string };
+    expect(header.heading).toBe("addCreditNote");
+  });
+
+  it("an invoice issued elsewhere gives the issued-elsewhere text and no form", async () => {
+    const id = await newInvoice("Elsewhere", "100");
+    await run("issue_invoice", { id });
+    await inOrg({ orgId: ORG } as never, (tx) =>
+      (tx as Db)
+        .update(documents)
+        .set({ issuer: "external", seriesId: null })
+        .where(eq(documents.id, id)),
+    );
+    const page = await pageOf(id);
+    expect(text(page)).toContain("issuedElsewhere");
+    expect(find(page, SaleCreditForm)).toBeUndefined();
+  });
+
+  it("case 24: a reader is redirected to /credit-notes", async () => {
+    const redirectMock = vi.mocked(redirect);
+    redirectMock.mockClear();
+    await pageOf(undefined, "accountant");
+    expect(redirectMock).toHaveBeenCalledWith("/credit-notes");
+  });
+
+  it("case 25: another organisation's id and a malformed id give notFound", async () => {
+    for (const id of [theirs, "not-a-uuid"]) {
+      await expect(pageOf(id)).rejects.toThrow("NEXT_NOT_FOUND");
+    }
+  });
+
+  it("no invoiceId gives the choose-invoice text", async () => {
+    const page = await pageOf(undefined);
+    expect(text(page)).toContain("chooseInvoice");
   });
 });

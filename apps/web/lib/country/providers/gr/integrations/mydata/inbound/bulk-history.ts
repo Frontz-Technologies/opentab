@@ -71,7 +71,12 @@ export async function listBatchInvoices(
 ): Promise<{ invoices: BatchInvoice[]; total: number }> {
   const inBatch = and(
     eq(activities.orgId, orgId),
-    eq(activities.type, ACTIVITY_TYPE.INVOICE_PAID),
+    eq(
+      activities.type,
+      documentKinds.includes("invoice")
+        ? ACTIVITY_TYPE.DOCUMENT_PAID
+        : ACTIVITY_TYPE.INVOICE_PAID,
+    ),
     sql`${activities.payload}->>'batchId' = ${batchId}`,
   );
   const [{ total }] = await db
