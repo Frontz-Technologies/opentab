@@ -1,3 +1,4 @@
+import { purchasesOf } from "../helpers/purchase-view";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { insertContact } from "../helpers/contact-tax";
 import { eq } from "drizzle-orm";
@@ -5,14 +6,13 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   contacts,
-  expenses,
   inboundDocuments,
 } from "@opentab/db/schema";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { invoice, page } from "../helpers/mydata-sync-fixtures";
 
 // A sync for one organisation must never read or change another's rows,
-// state, contacts or expenses, even for the same MARK and the same supplier.
+// state, contacts or bills, even for the same MARK and the same supplier.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {
@@ -103,8 +103,7 @@ describe("mydata sync — cross-org", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.orgId, orgId));
-  const expensesOf = (orgId: string) =>
-    db().select().from(expenses).where(eq(expenses.orgId, orgId));
+  const billsOf = (orgId: string) => purchasesOf(db(), orgId);
 
   it("a run for org A writes only org A rows, state and contacts", async () => {
     const mark = "500000000000001";
@@ -118,11 +117,11 @@ describe("mydata sync — cross-org", () => {
     await runMydataSync(orgA, { trigger: "schedule" });
 
     expect(await rowsOf(orgA)).toHaveLength(1);
-    expect(await expensesOf(orgA)).toHaveLength(1);
+    expect(await billsOf(orgA)).toHaveLength(1);
     expect(await rowsOf(orgB)).toHaveLength(0);
-    expect(await expensesOf(orgB)).toHaveLength(0);
-    // The expense uses a contact of its own org, not B's supplier.
-    const [exp] = await expensesOf(orgA);
+    expect(await billsOf(orgB)).toHaveLength(0);
+    // The bill uses a contact of its own org, not B's supplier.
+    const [exp] = await billsOf(orgA);
     const [contact] = await db()
       .select()
       .from(contacts)
@@ -135,23 +134,28 @@ describe("mydata sync — cross-org", () => {
     expect(stateB).toHaveLength(0);
   });
 
-  it("the same MARK in two orgs gives each its own row and expense, and a repair for one leaves the other's half-finished row alone", async () => {
+  it("the same MARK in two orgs gives each its own row and bill, and a repair for one leaves the other's half-finished row alone", async () => {
     const mark = "500000000000002";
+    // Without a rate the dollar record waits.
     m.fx.mockRejectedValueOnce(new Error("down"));
-    m.requestPage.mockResolvedValueOnce(page([invoice(mark)]));
+    m.requestPage.mockResolvedValueOnce(
+      page([invoice(mark, { currency: "USD" })]),
+    );
     await runMydataSync(orgB, { trigger: "schedule" });
-    // Org B has a stored row with no expense.
+    // Org B has a stored row with no bill.
     const [pending] = await rowsOf(orgB);
-    expect(pending.matchedExpenseId).toBeNull();
+    expect(pending.documentId).toBeNull();
 
     // Org A syncs the same MARK and an empty follow-up page: B stays as it was.
-    m.requestPage.mockResolvedValueOnce(page([invoice(mark)]));
+    m.requestPage.mockResolvedValueOnce(
+      page([invoice(mark, { currency: "USD" })]),
+    );
     await runMydataSync(orgA, { trigger: "schedule" });
     m.requestPage.mockResolvedValueOnce(page([]));
     await runMydataSync(orgA, { trigger: "schedule" });
     const [stillPending] = await rowsOf(orgB);
-    expect(stillPending.matchedExpenseId).toBeNull();
-    expect(await expensesOf(orgB)).toHaveLength(0);
+    expect(stillPending.documentId).toBeNull();
+    expect(await billsOf(orgB)).toHaveLength(0);
     expect(
       (await rowsOf(orgA)).filter((r) => r.externalRef === mark),
     ).toHaveLength(1);
@@ -159,8 +163,8 @@ describe("mydata sync — cross-org", () => {
     // B's own next run completes it, once.
     m.requestPage.mockResolvedValueOnce(page([]));
     await runMydataSync(orgB, { trigger: "schedule" });
-    expect(await expensesOf(orgB)).toHaveLength(1);
-    const [exp] = await expensesOf(orgB);
+    expect(await billsOf(orgB)).toHaveLength(1);
+    const [exp] = await billsOf(orgB);
     expect(exp.orgId).toBe(orgB);
   });
 });
