@@ -370,6 +370,7 @@ export function LineItemsBuilder({
                     value={item.quantity}
                     onChange={(v) => updateItem(index, "quantity", v)}
                     decimalScale={4}
+                    readAs="number"
                     aria-label={t("quantity")}
                     {...mark("quantity")}
                   />

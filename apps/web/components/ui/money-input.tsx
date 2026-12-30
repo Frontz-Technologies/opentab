@@ -15,12 +15,15 @@ import {
   SEPARATORS,
   readMoneyText,
   type NumberFormat,
+  type TextReading,
 } from "@/lib/validation/money";
 
 type MoneyInputProps = {
   value: string;
   onChange: (next: string) => void;
   decimalScale?: 2 | 4 | 6;
+  /** "number" for a quantity or a rate, where "1.500" is 1.5 in any format. */
+  readAs?: TextReading;
   allowNegative?: boolean;
   placeholder?: string;
   disabled?: boolean;
@@ -42,10 +45,11 @@ function readDraft(
   text: string,
   format: NumberFormat,
   decimalScale: 2 | 4 | 6,
+  readAs: TextReading,
   allowNegative: boolean,
 ): string {
   const own = SEPARATORS[format].decimal;
-  const read = readMoneyText(text, format, decimalScale);
+  const read = readMoneyText(text, format, readAs);
   const negative = allowNegative && read.startsWith("-");
   const [whole = "", fraction] = read.replace("-", "").split(own);
   const digits = whole.replace(/^0+(?=\d)/, "");
@@ -68,9 +72,10 @@ function cutDraft(
   text: string,
   format: NumberFormat,
   decimalScale: 2 | 4 | 6,
+  readAs: TextReading,
 ): string {
   const own = SEPARATORS[format].decimal;
-  const fraction = readMoneyText(text, format, decimalScale).split(own)[1];
+  const fraction = readMoneyText(text, format, readAs).split(own)[1];
   const length = fraction?.length ?? 0;
   const trimmed = text.replace(/[.,]+$/, "");
   // With the decimals full, a further separator is dropped like a digit.
@@ -82,6 +87,7 @@ export function MoneyInput({
   value,
   onChange,
   decimalScale = 2,
+  readAs = "amount",
   allowNegative = false,
   placeholder,
   disabled,
@@ -119,7 +125,7 @@ export function MoneyInput({
 
   const shown =
     draft !== null &&
-    readDraft(draft, fmt, decimalScale, allowNegative) === value
+    readDraft(draft, fmt, decimalScale, readAs, allowNegative) === value
       ? draft
       : // No grouping while the field has focus: it would rewrite the text
         // under the cursor.
@@ -144,7 +150,7 @@ export function MoneyInput({
       onChange={(e) => {
         const input = e.target;
         const typed = cleanDraft(input.value, allowNegative);
-        const text = cutDraft(typed, fmt, decimalScale);
+        const text = cutDraft(typed, fmt, decimalScale, readAs);
         // Showing other text than was typed (a dropped character, a cut
         // decimal) moves the caret to the end: put it back, after the kept
         // characters that were left of it.
@@ -158,7 +164,7 @@ export function MoneyInput({
           rerender();
         }
         setDraft(text);
-        onChange(readDraft(text, fmt, decimalScale, allowNegative));
+        onChange(readDraft(text, fmt, decimalScale, readAs, allowNegative));
       }}
       onFocus={(e) => {
         const input = e.target;
