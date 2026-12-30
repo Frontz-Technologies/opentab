@@ -7,7 +7,7 @@ import {
   type NewDocument,
 } from "./create";
 import { recordAutomaticPayment, type AutoProof } from "./automatic-payment";
-import { attachFile } from "./attachments";
+import { assertFileFree, attachFile } from "./attachments";
 import { InvalidContentError, ReplayedDocumentError } from "./errors";
 import { hasSupplier } from "./input";
 import { Money } from "./money";
@@ -99,6 +99,11 @@ export async function createBill(
           created: true,
         };
     if (made.created && fileId) {
+      await assertFileFree(tx, {
+        orgId: document.orgId,
+        documentId: made.id,
+        fileId,
+      });
       await attachFile(tx, {
         orgId: document.orgId,
         documentId: made.id,

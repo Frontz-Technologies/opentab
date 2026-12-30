@@ -50,6 +50,7 @@ const REASONS: [string, string][] = [
   ["several_payments", "severalPayments"],
   ["amount_locked", "amountLocked"],
   ["source_file_locked", "sourceFileLocked"],
+  ["file_in_use", "fileInUse"],
 ];
 
 describe("saleErrorKey", () => {

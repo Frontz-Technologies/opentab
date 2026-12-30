@@ -2506,6 +2506,7 @@
     "amountLocked": "The amounts come from a source document and can't be changed here.",
     "sourceFileLocked": "This file comes from a source document and can't be removed.",
     "voidSupplierCreditFirst": "Cancel the supplier credit first, then the expense.",
+    "fileInUse": "This file is already on another expense.",
     "notFound": "This document was not found.",
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this."

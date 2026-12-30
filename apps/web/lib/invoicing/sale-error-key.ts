@@ -49,7 +49,16 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["several_payments", "severalPayments"],
   ["amount_locked", "amountLocked"],
   ["source_file_locked", "sourceFileLocked"],
+  ["file_in_use", "fileInUse"],
 ]);
+
+/** What must be undone first, by the call a refusal offers; the first match wins. */
+const FIRST_STEPS = [
+  ["void_payment", "voidPaymentFirst"],
+  ["void_payment_invoice", "voidPaymentFirst"],
+  ["void_credit_note", "voidCreditFirst"],
+  ["void_supplier_credit", "voidSupplierCreditFirst"],
+] as const;
 
 type Issues = SaleError["issues"];
 
@@ -80,20 +89,10 @@ function keyOf(e: SaleError, reason: string | undefined): string {
   }
   const fromSchema = reason === undefined ? schemaKey(e.issues) : undefined;
   if (fromSchema) return fromSchema;
-  if (
+  const first =
     e.code === "invalid_state" &&
-    (e.nextActions?.includes("void_payment") ||
-      e.nextActions?.includes("void_payment_invoice"))
-  ) {
-    return "voidPaymentFirst";
-  }
-  if (e.code === "invalid_state" && e.nextActions?.includes("void_credit_note"))
-    return "voidCreditFirst";
-  if (
-    e.code === "invalid_state" &&
-    e.nextActions?.includes("void_supplier_credit")
-  )
-    return "voidSupplierCreditFirst";
+    FIRST_STEPS.find(([action]) => e.nextActions?.includes(action));
+  if (first) return first[1];
   if (e.code === "not_found") return "notFound";
   if (e.code === "conflict" || e.code === "idempotency_mismatch") {
     return "changedElsewhere";

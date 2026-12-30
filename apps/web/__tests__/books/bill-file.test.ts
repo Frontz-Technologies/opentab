@@ -88,5 +88,23 @@ describe("createBill with a file (D18)", () => {
       /closed period/,
     );
     expect(await count()).toBe(before);
+    expect(
+      await db
+        .select()
+        .from(documentAttachments)
+        .where(eq(documentAttachments.fileId, fileId)),
+    ).toEqual([]);
+  });
+
+  it("B22: refuses a file that another bill has, and names that bill", async () => {
+    const fileId = await storedFile(org);
+    const first = await make({ fileId });
+    const before = await count();
+    await expect(make({ fileId, paidOn: "2026-12-14" })).rejects.toMatchObject({
+      code: "file_in_use",
+      documentId: first.id,
+    });
+    expect(await count()).toBe(before);
+    expect(await filesOf(first.id)).toHaveLength(1);
   });
 });
