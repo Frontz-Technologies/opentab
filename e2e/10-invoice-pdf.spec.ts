@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady } from "./fixtures";
-import { createContact, pickClient, fillLineItem } from "./helpers";
+import { test, expect, signUp } from "./fixtures";
+import { createContact } from "./helpers";
+import { draftSale } from "./sale-form";
 
 // Smoke test for /api/invoices/[id]/pdf — golden path through the
 // Gotenberg wrapper. Failure-surface coverage (timeout / retry /
@@ -55,19 +56,11 @@ test.describe("Invoice PDF route", () => {
       email: "pdf-client@test.com",
     });
 
-    await goReady(page, "/invoices/new");
-    await pickClient(page, "PDF Test Client");
-    await page.getByRole("button", { name: "Add item" }).click();
-    await fillLineItem(page, { name: "PDF smoke item", qty: "1", price: "42" });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-
-    await page.getByText("PDF Test Client").first().click();
-    await page.waitForURL(/\/invoices\/[a-z0-9-]+/i, { timeout: 10000 });
-    const match = page.url().match(/\/invoices\/([a-z0-9-]+)/i);
-    if (!match)
-      throw new Error(`could not extract invoice id from ${page.url()}`);
-    invoiceId = match[1];
+    invoiceId = await draftSale(page, {
+      client: "PDF Test Client",
+      name: "PDF smoke item",
+      price: "42",
+    });
   });
 
   test.afterAll(async () => {

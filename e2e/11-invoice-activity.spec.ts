@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { test, expect, signUp, goReady } from "./fixtures";
-import { createContact, pickClient, fillLineItem } from "./helpers";
+import { test, expect, signUp } from "./fixtures";
+import { createContact } from "./helpers";
+import { draftSale } from "./sale-form";
 
 // Smoke test for /api/invoices/[id]/activity.csv. Failure-surface
 // coverage (RFC-4180 quoting, system-row formatting, helper
@@ -27,25 +28,12 @@ test.describe("Invoice activity log CSV", () => {
       email: "activity-client@test.com",
     });
 
-    // Create a draft invoice with one line item.
-    await goReady(page, "/invoices/new");
-    await pickClient(page, "Activity Test Client");
-    await page.getByRole("button", { name: "Add item" }).click();
-    await fillLineItem(page, {
+    // Create a draft invoice with one line item; the app opens it after saving.
+    invoiceId = await draftSale(page, {
+      client: "Activity Test Client",
       name: "Activity smoke item",
-      qty: "1",
       price: "100",
     });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-
-    // Open the invoice detail to grab its id.
-    await page.getByText("Activity Test Client").first().click();
-    await page.waitForURL(/\/invoices\/[a-z0-9-]+/i, { timeout: 10000 });
-    const match = page.url().match(/\/invoices\/([a-z0-9-]+)/i);
-    if (!match)
-      throw new Error(`could not extract invoice id from ${page.url()}`);
-    invoiceId = match[1];
   });
 
   test.afterAll(async () => {

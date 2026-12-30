@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
-import { createContact, pickClient, fillLineItem } from "./helpers";
+import { createContact } from "./helpers";
+import { draftSale, publishDraft } from "./sale-form";
 
 // Smoke test for the invoice-number-deferred-to-publish behaviour.
 // Failure-surface coverage (idempotency + concurrent-publish race
@@ -25,25 +26,12 @@ test.describe("Invoice number deferral", () => {
       email: "deferral-client@test.com",
     });
 
-    // Create draft invoice.
-    await goReady(page, "/invoices/new");
-    await pickClient(page, "Deferral Test Client");
-    await page.getByRole("button", { name: "Add item" }).click();
-    await fillLineItem(page, {
+    // Create draft invoice; the app opens its detail page after saving.
+    invoiceId = await draftSale(page, {
+      client: "Deferral Test Client",
       name: "Deferral smoke item",
-      qty: "1",
       price: "75",
     });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-
-    // Open the invoice detail to grab its id.
-    await page.getByText("Deferral Test Client").first().click();
-    await page.waitForURL(/\/invoices\/[a-z0-9-]+/i, { timeout: 10000 });
-    const match = page.url().match(/\/invoices\/([a-z0-9-]+)/i);
-    if (!match)
-      throw new Error(`could not extract invoice id from ${page.url()}`);
-    invoiceId = match[1];
   });
 
   test.afterAll(async () => {
@@ -58,10 +46,7 @@ test.describe("Invoice number deferral", () => {
   });
 
   test("publish assigns a number atomically and flips the heading", async () => {
-    // confirm() dialog: register the handler before the click.
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: /Publish/i }).click();
-    await page.waitForLoadState("networkidle");
+    await publishDraft(page);
 
     // After publish: heading is the assigned number (matches INV-…
     // pattern) — no longer the draftHeading placeholder.
