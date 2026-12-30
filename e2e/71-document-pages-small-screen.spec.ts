@@ -82,9 +82,7 @@ test.describe("Document and import pages on a small screen", () => {
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, { name: "Big quote", qty: "1", price: "1234567" });
     await page.getByRole("button", { name: "Save draft" }).click();
-    await page.waitForURL("**/quotes", { timeout: 15000 });
-    await page.getByText("Quote Small Client").first().click();
-    await page.waitForURL(/\/quotes\/[a-z0-9-]+/i);
+    await savedSale(page, "quotes");
     await page.setViewportSize({ width: 375, height: 700 });
     const row = page.getByRole("row").filter({ hasText: "Big quote" });
     await expect(row).toContainText("1.234.567,00");
