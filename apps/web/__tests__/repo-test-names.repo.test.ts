@@ -25,8 +25,8 @@ function readsRepo(text: string): boolean {
 }
 
 // Exceptions, keyed by repository-root path. "Runs every test" comes from
-// forceRerunTriggers in the vitest configs: a change to those inputs reruns
-// every test with --changed, so the test is invisible to the diff.
+// forceRerunTriggers in the vitest configs: a change to those inputs selects
+// every test, so these tests run then too.
 const ALLOWED: Record<string, string> = {
   "apps/web/__tests__/demo-reset-every-table.test.ts":
     "reads the migrations; a change there runs every test",
