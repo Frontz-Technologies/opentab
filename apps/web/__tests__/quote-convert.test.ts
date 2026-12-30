@@ -15,10 +15,9 @@ import {
 import { convertQuoteToSale } from "@/lib/invoicing/convert-quote";
 import { asApp, createOrg } from "./books/writer-fixtures";
 
-const { dbHolder, getSessionMock, kinds } = vi.hoisted(() => ({
+const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
   getSessionMock: vi.fn(),
-  kinds: { current: [] as string[] },
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -147,7 +146,7 @@ describe("convertQuoteToSale", () => {
   });
 });
 
-describe("the switch", () => {
+describe("convertToInvoice", () => {
   const session = (orgId: string) =>
     getSessionMock.mockResolvedValue({
       user: { id: "u1", email: "u@e", name: "U", locale: "en" },
@@ -161,29 +160,12 @@ describe("the switch", () => {
       },
     });
 
-  it("off: the old invoice table gets the invoice", async () => {
-    kinds.current = [];
+  it("makes a draft invoice document", async () => {
     session(orgA);
     const id = await acceptedQuote(orgA);
     const before = (await docsOf(orgA)).length;
     const r = await convertToInvoice(id);
     expect(r.success).toBe(true);
-    expect(
-      await db.select().from(invoices).where(eq(invoices.quoteId, id)),
-    ).toHaveLength(1);
-    expect((await docsOf(orgA)).length).toBe(before);
-  });
-
-  it("on: the document table gets it and the old one nothing", async () => {
-    kinds.current = ["invoice"];
-    session(orgA);
-    const id = await acceptedQuote(orgA);
-    const before = (await docsOf(orgA)).length;
-    const r = await convertToInvoice(id);
-    expect(r.success).toBe(true);
-    expect(
-      await db.select().from(invoices).where(eq(invoices.quoteId, id)),
-    ).toHaveLength(0);
     expect((await docsOf(orgA)).length).toBe(before + 1);
   });
 });
@@ -300,7 +282,6 @@ describe("a refusal from the books reaches the page as a key", () => {
     });
 
   it("another organisation's quote is not found, and nothing is made", async () => {
-    kinds.current = ["invoice"];
     const id = await quoteWith(orgA, {}, [{}]);
     session(orgB);
     const before = (await docsOf(orgB)).length;
@@ -314,7 +295,6 @@ describe("a refusal from the books reaches the page as a key", () => {
   });
 
   it("quantity 0: the line number comes back, the quote stays accepted", async () => {
-    kinds.current = ["invoice"];
     const id = await quoteWith(orgA, {}, [{}, { quantity: "0" }]);
     session(orgA);
     expect(await convertToInvoice(id)).toMatchObject({
@@ -330,7 +310,6 @@ describe("a refusal from the books reaches the page as a key", () => {
   });
 
   it("a rate that no longer fits the organisation's currency", async () => {
-    kinds.current = ["invoice"];
     const org = await createOrg(db);
     const id = await quoteWith(
       org,

@@ -8,6 +8,7 @@ import {
   contacts,
   quotes,
   QUOTE_STATUS,
+  documents,
 } from "@opentab/db/schema";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -91,8 +92,8 @@ describe("convertToInvoice issue date", () => {
     expect(result.success).toBe(true);
     const [row] = await dbHolder.current
       .select()
-      .from(invoices)
-      .where(eq(invoices.quoteId, quote.id));
+      .from(documents)
+      .where(eq(documents.id, (result as { invoiceId: string }).invoiceId));
     expect(row.issueDate).toBe("2027-01-01");
   });
 });

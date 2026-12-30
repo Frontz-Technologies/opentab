@@ -63,41 +63,22 @@ const input = {
     },
   ],
 };
-const count = async () => ({
-  documents: (
-    await db.select().from(documents).where(eq(documents.orgId, orgId))
-  ).length,
-  invoices: (await db.select().from(invoices).where(eq(invoices.orgId, orgId)))
-    .length,
-});
+const count = async () =>
+  (await db.select().from(documents).where(eq(documents.orgId, orgId))).length;
 
-describe("createDraftInvoice and the switch", () => {
-  it("off: the old table, and the screens get the old row", async () => {
+describe("createDraftInvoice", () => {
+  it("a draft document, the card gets id, no number and 124.00", async () => {
     const before = await count();
     const { invoice } = await createDraftInvoice(orgId, {
       ...input,
       contactId,
     });
-    expect(invoice.total).toBe("124.00");
-    expect(await count()).toEqual({ ...before, invoices: before.invoices + 1 });
-  });
-
-  it("on: a draft document, the card gets id, no number and 124.00", async () => {
-    const before = await count();
-    const { invoice } = await createDraftInvoice(
-      orgId,
-      { ...input, contactId },
-      ["invoice"],
-    );
     expect(invoice).toEqual({
       id: expect.any(String),
       invoiceNumber: null,
       total: "124.00",
     });
-    expect(await count()).toEqual({
-      ...before,
-      documents: before.documents + 1,
-    });
+    expect(await count()).toBe(before + 1);
     const [doc] = await db
       .select()
       .from(documents)
@@ -111,12 +92,12 @@ describe("createDraftInvoice and the switch", () => {
     });
   });
 
-  it("on: a USD draft keeps the looked-up rate", async () => {
-    const { invoice } = await createDraftInvoice(
-      orgId,
-      { ...input, contactId, currencyCode: "USD" },
-      ["invoice"],
-    );
+  it("a USD draft keeps the looked-up rate", async () => {
+    const { invoice } = await createDraftInvoice(orgId, {
+      ...input,
+      contactId,
+      currencyCode: "USD",
+    });
     const [doc] = await db
       .select()
       .from(documents)
@@ -125,11 +106,5 @@ describe("createDraftInvoice and the switch", () => {
       currencyCode: "USD",
       exchangeRate: "1.10000000",
     });
-  });
-
-  it("an empty switch list is the old table", async () => {
-    const before = await count();
-    await createDraftInvoice(orgId, { ...input, contactId }, []);
-    expect((await count()).documents).toBe(before.documents);
   });
 });
