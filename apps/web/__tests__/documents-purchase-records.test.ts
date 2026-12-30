@@ -7,12 +7,9 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import {
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -116,8 +113,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     return row;
   }
 
-  const expensesOf = (orgId: string) =>
-    dbHolder.current.select().from(expenses).where(eq(expenses.orgId, orgId));
+  const expensesOf = (orgId: string) => purchasesOf(dbHolder.current, orgId);
   const flagsOf = (orgId: string) =>
     dbHolder.current
       .select()
@@ -135,9 +131,9 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       expect(result.kind).toBe("created");
       const [expense] = await expensesOf(org);
       expect(expense).toMatchObject({
-        contactName: "Fictional Supplies Ltd",
-        contactVatNumber: "099999999",
-        source: "mydata",
+        counterpartyName: "Fictional Supplies Ltd",
+        counterpartyTaxId: "099999999",
+        integration: "mydata",
       });
       const [stored] = await dbHolder.current
         .select()
@@ -157,7 +153,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       "created",
     );
     const [expense] = await expensesOf(org);
-    expect(expense.contactName).toBe("Fictional Corner Shop");
+    expect(expense.counterpartyName).toBe("Fictional Corner Shop");
     expect(expense.contactVatNumber ?? "").toBe("");
     expect(expense.contactId ?? null).toBeNull();
   });
@@ -196,7 +192,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
   it("flags, and drafts nothing, for the same bill typed in with no VAT number", async () => {
     const org = await seedOrg(dbHolder.current, "pur-same-bill");
-    const typed = await seedExpense(dbHolder.current, org, {
+    const typed = await seedBill(dbHolder.current, org, {
       contactVatNumber: null,
       contactName: "Someone Else",
       supplierInvoiceNumber: "BILL77",
@@ -210,13 +206,13 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const [flag] = await flagsOf(org);
     expect(flag).toMatchObject({
       kind: "possible_duplicate",
-      expenseId: typed.id,
+      documentId: typed.id,
     });
   });
 
   it("books beside a mailbox USD expense of the same supplier within a week, with a suggestion card", async () => {
     const org = await seedOrg(dbHolder.current, "pur-usd");
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactName: "Fictional Supplies Ltd",
       contactVatNumber: null,
       supplierInvoiceNumber: "",
@@ -239,7 +235,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
   it("books a second bill of the same VAT number with another number and total, with no flag", async () => {
     const org = await seedOrg(dbHolder.current, "pur-vat");
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactName: "Trading Name",
       contactVatNumber: "099999999",
       supplierInvoiceNumber: "OTHER1",
@@ -258,13 +254,13 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
   it("drafts when the same supplier's expense is more than a week away, or another organisation's", async () => {
     const org = await seedOrg(dbHolder.current, "pur-far");
     const other = await seedOrg(dbHolder.current, "pur-far-other");
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactName: "Fictional Supplies Ltd",
       contactVatNumber: null,
       supplierInvoiceNumber: "",
       expenseDate: "2026-03-01",
     });
-    await seedExpense(dbHolder.current, other, {
+    await seedBill(dbHolder.current, other, {
       contactName: "Fictional Supplies Ltd",
       contactVatNumber: null,
       supplierInvoiceNumber: "",
@@ -279,7 +275,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
   it("links to an expense with the issuer's VAT number, same number and total", async () => {
     const org = await seedOrg(dbHolder.current, "pur-exact");
-    const typed = await seedExpense(dbHolder.current, org, {
+    const typed = await seedBill(dbHolder.current, org, {
       contactVatNumber: "099999999",
       supplierInvoiceNumber: "BILL77",
     });
@@ -295,7 +291,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
   it("the sync links an exact match and leaves another bill of the supplier alone", async () => {
     const org = await seedOrg(dbHolder.current, "pur-ingest");
-    const exact = await seedExpense(dbHolder.current, org, {
+    const exact = await seedBill(dbHolder.current, org, {
       contactVatNumber: "099999999",
       supplierInvoiceNumber: "BILL77",
     });
@@ -355,7 +351,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
   it("still suggests when more than 500 other expenses are closer in date", async () => {
     const org = await seedOrg(dbHolder.current, "pur-many");
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactName: "Fictional Supplies Ltd",
       contactVatNumber: null,
       supplierInvoiceNumber: "",
@@ -402,7 +398,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
 
   it("suggests a same-supplier expense whose name differs only by dots", async () => {
     const org = await seedOrg(dbHolder.current, "pur-dots");
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactName: "Fictional Supplies S.A.",
       contactVatNumber: null,
       supplierInvoiceNumber: "",
