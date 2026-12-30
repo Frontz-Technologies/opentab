@@ -82,6 +82,8 @@ function keyOf(e: SaleError, reason: string | undefined): string {
   ) {
     return "voidPaymentFirst";
   }
+  if (e.code === "invalid_state" && e.nextActions?.includes("void_credit_note"))
+    return "voidCreditFirst";
   if (e.code === "not_found") return "notFound";
   if (e.code === "conflict" || e.code === "idempotency_mismatch") {
     return "changedElsewhere";

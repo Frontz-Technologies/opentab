@@ -11,6 +11,7 @@ import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 import {
   balanceOf,
   creditedSql,
+  hasCreditSql,
   isPayableKind,
   openBalanceSql,
 } from "./balance";
@@ -163,6 +164,7 @@ export function searchQuery(db: Db, input: SearchInput) {
       doc: documents,
       name: contacts.displayName,
       credited: creditedSql("document"),
+      hasCredit: hasCreditSql("document"),
       copy: copySql,
     })
     .from(documents)
@@ -207,6 +209,7 @@ export async function searchDocuments(
           status: r.doc.status,
           issuer: r.doc.issuer as "opentab" | "external",
           paidTotal: r.doc.paidTotal,
+          credited: r.hasCredit,
           openBalance: balance?.openBalance ?? "0.00",
           deletedAt: r.doc.deletedAt,
         }),

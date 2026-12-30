@@ -2481,6 +2481,7 @@
     "nothingToCancel": "Ya no queda nada que cancelar en la administración tributaria.",
     "nothingToDecide": "Este envío ya tiene un resultado claro. Vuelva a cargar la página.",
     "voidPaymentFirst": "Cancele primero el pago y luego la factura.",
+    "voidCreditFirst": "Cancele primero la nota de crédito y luego la factura. Una nota de crédito emitida en otro programa se cancela allí.",
     "notFound": "No se encontró este documento.",
     "generic": "Algo no funcionó. Inténtelo de nuevo.",
     "demo": "La cuenta de demostración no permite hacer esto.",
@@ -2530,6 +2531,7 @@
     "amountZero": "El importe debe ser mayor que 0.",
     "answerLost": "No llegó respuesta. Se recargó la página: compruebe los pagos y vuelva a intentarlo.",
     "cancelPaymentFirst": "Cancele primero el pago y luego la factura.",
+    "cancelCreditFirst": "Cancele primero la nota de crédito y luego la factura. Una nota de crédito emitida en otro programa se cancela allí.",
     "cancelAgainStated": "Una persona indicó que esta copia existe. Solo se puede cancelar en la administración tributaria."
   },
   "vatExemption": {
