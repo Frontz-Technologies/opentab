@@ -24,7 +24,7 @@ function lines(
   invoice: ParsedInvoice,
   reading: PurchaseReading | null,
   label: string,
-): Line[] {
+): Line[] | null {
   const own = reading?.expenseLines ?? invoice.invoiceDetails;
   // The rounding cent goes on only when the lines are the whole document.
   const groups =
@@ -32,6 +32,10 @@ function lines(
       ? adjustedGroups(invoice)
       : groupDetailsByVat(own);
   const toCost = reading !== null && reading.treatment !== "book";
+  // VAT that no known rate explains cannot be booked, nor dropped.
+  const unexplained = (g: (typeof groups)[number]) =>
+    !toCost && toCents(g.taxRate) === ZERO && toCents(g.vat) !== ZERO;
+  if (groups.some(unexplained)) return null;
   return groups.map((g) => {
     const net = toCost ? fromCents(toCents(g.net) + toCents(g.vat)) : g.net;
     const rate = toCost ? "0.00" : g.taxRate;
@@ -94,15 +98,19 @@ function extraRows(s: Summary, base: string): Line["taxes"] {
 
 /**
  * The lines, amounts and note of the bill. `mismatch` when the booked amounts
- * cannot be the printed total: a person checks. Null when more is withheld
- * than the document is worth.
+ * cannot be the printed total: a person checks. A code when the record cannot
+ * be booked at all.
  */
 export function receivedDocumentInput(
   invoice: ParsedInvoice,
   reading: PurchaseReading | null,
   label: string,
-): { content: Content; internalNotes: string; mismatch: boolean } | null {
+):
+  | { content: Content; internalNotes: string; mismatch: boolean }
+  | "vat_without_rate"
+  | "kept_back_exceeds_total" {
   const built = lines(invoice, reading, label.slice(0, 255));
+  if (!built) return "vat_without_rate";
   const extras = receivedExpenseExtras(invoice.invoiceSummary);
   built[0].taxes.push(...extraRows(invoice.invoiceSummary, built[0].netAmount));
   const owed = built.reduce(
@@ -116,7 +124,7 @@ export function receivedDocumentInput(
       ),
     ZERO,
   );
-  if (owed < ZERO) return null;
+  if (owed < ZERO) return "kept_back_exceeds_total";
   return {
     content: { mode: "recorded", lines: built },
     internalNotes: [`myDATA MARK ${invoice.mark}`, extras.note]

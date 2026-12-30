@@ -318,3 +318,44 @@ describe("a received record becomes a bill", () => {
     ]);
   });
 });
+
+describe("the rounding cent of VAT goes on a rate that carries VAT", () => {
+  const twoRates = (vat: string, gross: string) =>
+    bought(1, {
+      lines: [
+        { net: "500.00", vat: "0.00", cat: "7" },
+        { net: "33.33", vat: "8.00", cat: "1" },
+      ],
+      vat,
+      gross,
+    });
+
+  it.each([
+    ["8.01", "541.34"],
+    ["7.99", "541.32"],
+  ])(
+    "500.00 at no VAT beside 33.33, stated VAT %s, gross %s",
+    async (vat, gross) => {
+      received(twoRates(vat, gross));
+      await sync();
+      expect(await only()).toMatchObject({
+        vatTotal: vat,
+        payableTotal: gross,
+        taxExclusiveTotal: "533.33",
+      });
+      expect(
+        (await taxRows()).map((t) => [t.categoryCode, t.amount]).sort(),
+      ).toEqual([
+        ["S", vat],
+        ["Z", "0.00"],
+      ]);
+    },
+  );
+
+  it("VAT on a category with no known rate is refused with its code", async () => {
+    received(bought(1, { lines: [{ net: "100.00", vat: "5.00", cat: "8" }] }));
+    await sync();
+    expect(await billsOf()).toEqual([]);
+    expect((await rowsOf())[0].buildFailure).toBe("vat_without_rate");
+  });
+});

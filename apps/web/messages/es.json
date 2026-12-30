@@ -1668,7 +1668,8 @@
       "build_currency": "Este registro no está en euros, por lo que OpenTab no puede guardarlo.",
       "build_org_currency": "OpenTab guarda estos registros solo para organizaciones que usan euros, por lo que este no se guardó.",
       "build_number_conflict": "Este número ya lo usa otro documento, por lo que el registro no se guardó. Libera el número y luego usa Sincronizar ahora para intentarlo de nuevo.",
-      "build_totals": "Las líneas de este registro no suman sus totales, por lo que OpenTab no puede guardarlo."
+      "build_totals": "Las líneas de este registro no suman sus totales, por lo que OpenTab no puede guardarlo.",
+      "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano."
     },
     "result": {
       "done": "Hecho.",

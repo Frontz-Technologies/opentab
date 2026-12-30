@@ -194,7 +194,8 @@ export function receivedExpenseLines(
  * write. Returns null when a person must review. Books the document's own VAT,
  * so the link skips the VAT agreement check. Throws BuildError
  * ("totals_mismatch") when line sums differ by over a cent, and
- * ("kept_back_exceeds_total") when more is withheld than the document is worth.
+ * ("kept_back_exceeds_total") when more is withheld than the document is worth,
+ * and ("vat_without_rate") for VAT on a line with no rate.
  */
 export async function prepareReceived(
   orgId: string,
@@ -210,7 +211,7 @@ export async function prepareReceived(
     purchaseReading(row, invoice),
     supplierLabel(row),
   );
-  if (!input) throw new BuildError("kept_back_exceeds_total");
+  if (typeof input === "string") throw new BuildError(input);
 
   const contactId = await supplierContactId(
     orgId,
@@ -271,6 +272,9 @@ export async function prepareReceivedFromRow(
   } catch (err) {
     if (err instanceof BuildError && err.code === "totals_mismatch") {
       return { refused: "credit_totals" };
+    }
+    if (err instanceof BuildError && err.code === "vat_without_rate") {
+      return { refused: "build_vat_without_rate" };
     }
     if (err instanceof BuildError && err.code === "bad_payload") {
       return { refused: "incomplete" };

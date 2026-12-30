@@ -1668,7 +1668,8 @@
       "build_currency": "This record is not in euro, so OpenTab cannot save it.",
       "build_org_currency": "OpenTab saves these records only for organisations that use euro, so this one was not saved.",
       "build_number_conflict": "This number is already used by another document, so the record was not saved. Free the number, then use Sync now to try again.",
-      "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it."
+      "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it.",
+      "build_vat_without_rate": "A line carries VAT at a rate OpenTab does not know, so this record was not saved. Enter it by hand."
     },
     "result": {
       "done": "Done.",

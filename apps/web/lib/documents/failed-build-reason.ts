@@ -11,6 +11,7 @@ const BUILD_FAILURE_REASON: Record<InboundBuildFailure, NotDraftableReason> = {
   org_currency_not_eur: "build_org_currency",
   number_conflict: "build_number_conflict",
   totals_mismatch: "build_totals",
+  vat_without_rate: "build_vat_without_rate",
 };
 
 /** A credit note keeps its own texts for the two causes its row shows. */
