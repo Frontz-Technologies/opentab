@@ -2512,6 +2512,11 @@
     "nothingToDecide": "This send already has a clear result. Reload the page.",
     "voidPaymentFirst": "Cancel the payment first, then the invoice.",
     "voidCreditFirst": "Cancel the credit note first, then the invoice. A credit note received from the tax authority is cancelled in the program that issued it.",
+    "supplierRequired": "Name the supplier: somebody has to be owed.",
+    "severalPayments": "This expense has more than one payment or a partial one. Change the payments one by one.",
+    "amountLocked": "The amounts come from a source document and can't be changed here.",
+    "sourceFileLocked": "This file comes from a source document and can't be removed.",
+    "voidSupplierCreditFirst": "Cancel the supplier credit first, then the expense.",
     "notFound": "This document was not found.",
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this."

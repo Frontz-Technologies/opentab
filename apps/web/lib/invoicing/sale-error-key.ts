@@ -45,6 +45,10 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["too_many_decimals", "tooManyDecimals"],
   ["invalid_amount", "invalidAmount"],
   ["invalid_value", "invalidValue"],
+  ["supplier_required", "supplierRequired"],
+  ["several_payments", "severalPayments"],
+  ["amount_locked", "amountLocked"],
+  ["source_file_locked", "sourceFileLocked"],
 ]);
 
 type Issues = SaleError["issues"];
@@ -85,6 +89,11 @@ function keyOf(e: SaleError, reason: string | undefined): string {
   }
   if (e.code === "invalid_state" && e.nextActions?.includes("void_credit_note"))
     return "voidCreditFirst";
+  if (
+    e.code === "invalid_state" &&
+    e.nextActions?.includes("void_supplier_credit")
+  )
+    return "voidSupplierCreditFirst";
   if (e.code === "not_found") return "notFound";
   if (e.code === "conflict" || e.code === "idempotency_mismatch") {
     return "changedElsewhere";

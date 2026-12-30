@@ -46,6 +46,10 @@ const REASONS: [string, string][] = [
   ["too_many_decimals", "tooManyDecimals"],
   ["invalid_amount", "invalidAmount"],
   ["invalid_value", "invalidValue"],
+  ["supplier_required", "supplierRequired"],
+  ["several_payments", "severalPayments"],
+  ["amount_locked", "amountLocked"],
+  ["source_file_locked", "sourceFileLocked"],
 ];
 
 describe("saleErrorKey", () => {
@@ -121,6 +125,15 @@ describe("saleErrorKey", () => {
         nextActions: ["void_credit_note"],
       }),
     ).toEqual({ key: "voidCreditFirst" });
+  });
+
+  it("maps invalid_state with nextAction void_supplier_credit to voidSupplierCreditFirst", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        nextActions: ["void_supplier_credit"],
+      }),
+    ).toEqual({ key: "voidSupplierCreditFirst" });
   });
 
   it("prefers a known reason over nextActions", () => {
