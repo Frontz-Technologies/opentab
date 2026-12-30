@@ -152,15 +152,12 @@ describe("a number of only blanks", () => {
 
   it("gives one idempotency key to a number with a blank at the end", () => {
     const parts = (n: string) =>
-      creditNotesImporter.idempotencyKeyParts(
-        creditNoteRowSchema.parse({
-          ...base,
-          reason: "return",
-          creditNoteNumber: n,
-        }),
+      invoicesImporter.idempotencyKeyParts(
+        invoiceRowSchema.parse({ ...base, invoiceNumber: n }),
         "org-1",
       );
     expect(parts("INV-1 ")).toEqual(parts("INV-1"));
+    expect(parts("INV-1")).not.toEqual(parts("INV-2"));
   });
 
   it("reads a quoted blank credit note number the same way", () => {
