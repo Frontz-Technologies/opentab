@@ -162,8 +162,8 @@ const errorOf = (r: Awaited<ReturnType<typeof runCap>>): CapError =>
   (r as { error: CapError }).error;
 
 describe("sales on document: the gate", () => {
-  it("is closed by default", () => {
-    expect(DOCUMENT_READ_KINDS).toEqual([]);
+  it("invoices and credit notes are on, purchases are off", () => {
+    expect(DOCUMENT_READ_KINDS).toEqual(["invoice", "credit_note"]);
   });
 
   it("closed: a sale only in document is no candidate, no submission, no lock, no label", async () => {
@@ -176,13 +176,21 @@ describe("sales on document: the gate", () => {
     await submit(a, { documentId: id });
     const row = await saleRow(db, a);
     await inOrg(a, async (tx) => {
-      expect(await loadSaleCandidates(tx, a, identityOfRow(row), "GR")).toEqual(
-        [],
-      );
-      expect(await findSubmittedInvoice(tx, a, MARK)).toBeNull();
-      expect(await isAmountLocked(a, { invoiceId: id }, tx)).toBe(false);
       expect(
-        await linkDocumentToInvoice(tx, a, row.id, id, "number_amount"),
+        await loadSaleCandidates(tx, a, identityOfRow(row), "GR", []),
+      ).toEqual([]);
+      expect(await findSubmittedInvoice(tx, a, MARK, [])).toBeNull();
+      expect(await isAmountLocked(a, { invoiceId: id }, tx, [])).toBe(false);
+      expect(
+        await linkDocumentToInvoice(
+          tx,
+          a,
+          row.id,
+          id,
+          "number_amount",
+          undefined,
+          [],
+        ),
       ).toBe("lost");
     });
     // Nothing was linked.
@@ -212,7 +220,13 @@ describe("sales on document: the gate", () => {
     });
     await inOrg(a, async (tx) => {
       for (const r of [row, credit]) {
-        const closed = await loadSaleCandidates(tx, a, identityOfRow(r), "GR");
+        const closed = await loadSaleCandidates(
+          tx,
+          a,
+          identityOfRow(r),
+          "GR",
+          [],
+        );
         expect(closed).toHaveLength(1);
         expect(closed.some((c) => "document" in c.target)).toBe(false);
         expect(
@@ -231,7 +245,7 @@ describe("sales on document: the gate", () => {
       expect(await findSubmittedInvoice(tx, a, MARK, [])).toBe(inv.id);
       expect(await findSubmittedInvoice(tx, a, MARK, SALES)).toBe(inv.id);
       expect(
-        await loadSaleCandidates(tx, a, identityOfRow(row), "GR"),
+        await loadSaleCandidates(tx, a, identityOfRow(row), "GR", []),
       ).toHaveLength(1);
     });
   });
@@ -616,7 +630,12 @@ describe("cards over document", () => {
     expect(y.invoiceId).toBe(doc);
     // Closed: the document flag has no invoice to describe.
     const closed = await inOrg(a, async (tx) =>
-      describeExceptions(a, await listExceptions(a, {}, tx), undefined, []),
+      describeExceptions(
+        a,
+        await listExceptions(a, { documentKinds: [] }, tx),
+        undefined,
+        [],
+      ),
     );
     expect(closed.find((c) => c.invoiceId === doc)).toBeUndefined();
     expect(

@@ -555,10 +555,23 @@ describe("registry", () => {
     (KINDS as readonly string[]).includes(c.entity),
   );
 
-  it("registers every kind but offers nothing until its screens exist", () => {
+  it("offers sales and payments to the web only", () => {
     // The kinds' own capabilities, and the three answers about a send (invoice, credit note).
     expect(docs.length).toBe(caps.length + 3);
-    expect(docs.every((c) => c.surfaces.length === 0)).toBe(true);
+    const capsOf = (entity: string) =>
+      registry.capabilities.filter((c) => c.entity === entity);
+    for (const entity of ["invoice", "credit_note", "payment"]) {
+      for (const c of capsOf(entity)) {
+        expect(c.surfaces, c.name).toEqual(["web"]);
+      }
+    }
+    for (const kind of KINDS.filter(
+      (k) => k !== "invoice" && k !== "credit_note",
+    )) {
+      for (const c of capsOf(kind)) {
+        expect(c.surfaces, c.name).toEqual([]);
+      }
+    }
     expect(registry.entities.map((e) => e.name)).toEqual(
       expect.arrayContaining([...KINDS]),
     );

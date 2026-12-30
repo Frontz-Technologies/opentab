@@ -71,14 +71,16 @@ async function pages<T extends { id: string }>(
 }
 
 describe("the document branch of the list", () => {
-  it("is off by default, so nothing from document shows", async () => {
-    expect(DOCUMENT_READ_KINDS).toEqual([]);
+  it("invoices and credit notes are on, purchases are off", async () => {
+    expect(DOCUMENT_READ_KINDS).toEqual(["invoice", "credit_note"]);
     const rows = await asApp(db, orgNew, (tx) =>
-      listDocuments(orgNew, { limit: 200 }, tx),
+      listDocuments(orgNew, { limit: 200, documentKinds: [] }, tx),
     );
     expect(rows).toEqual([]);
     expect(
-      await asApp(db, orgNew, (tx) => countDocuments(orgNew, {}, tx)),
+      await asApp(db, orgNew, (tx) =>
+        countDocuments(orgNew, { documentKinds: [] }, tx),
+      ),
     ).toBe(0);
   });
 
@@ -222,7 +224,11 @@ describe("the document branch of the list", () => {
 });
 
 describe("search over document", () => {
-  const searchAll = async (org: string, query: string, kinds?: typeof ALL) => {
+  const searchAll = async (
+    org: string,
+    query: string,
+    kinds?: readonly (typeof ALL)[number][],
+  ) => {
     const out: string[][] = [];
     let cursor: string | undefined;
     for (;;) {
@@ -262,7 +268,7 @@ describe("search over document", () => {
   });
 
   it("shows nothing from document while gated", async () => {
-    expect(await searchAll(orgNew, "smith")).toEqual([[]]);
+    expect(await searchAll(orgNew, "smith", [])).toEqual([[]]);
   });
 });
 
@@ -280,7 +286,11 @@ describe("exceptions, issues and scorecard over document", () => {
     expect(b.map(key)).toEqual(a.map(key));
     expect(a.length).toBeGreaterThan(3);
     expect(
-      (await asApp(db, orgNew, (tx) => listExceptions(orgNew, {}, tx))).length,
+      (
+        await asApp(db, orgNew, (tx) =>
+          listExceptions(orgNew, { documentKinds: [] }, tx),
+        )
+      ).length,
     ).toBe(0);
   });
 
@@ -353,7 +363,7 @@ describe("the query plan", () => {
 
     const gated = documentKeys(
       org,
-      branchFilters(org, {}),
+      branchFilters(org, { documentKinds: [] }),
       db as unknown as Db,
     ).toSQL().sql;
     expect(gated).not.toContain('"document"');
