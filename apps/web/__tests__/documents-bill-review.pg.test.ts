@@ -4,7 +4,7 @@
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import {
   activities,
   contacts,
@@ -127,6 +127,42 @@ async function overlap<T>(
   return running;
 }
 
+/** Resolves once a call waits for its turn behind the organisation's lock. */
+const waitForQueuedTurn = (org: string) =>
+  vi.waitFor(
+    async () => {
+      const rows = (await db.execute(
+        sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted and ((classid::bigint << 32) | objid::bigint) = hashtextextended(${"documents:" + org}::text, 0)`,
+      )) as unknown as { n: number }[];
+      expect(rows[0].n).toBeGreaterThan(0);
+    },
+    { timeout: 10_000, interval: 20 },
+  );
+
+/**
+ * Two calls of one organisation that surely meet: `first` holds its turn,
+ * blocked on the row `lock` keeps, while `second` waits for that turn.
+ */
+async function queued<A, B>(
+  org: string,
+  lock: (tx: Db) => Promise<unknown>,
+  first: () => Promise<A>,
+  second: () => Promise<B>,
+): Promise<[A, B]> {
+  let later!: Promise<B>;
+  const earlier = await overlap(
+    org,
+    lock,
+    async () => {
+      later = second();
+      later.catch(() => undefined);
+      await waitForQueuedTurn(org);
+    },
+    first,
+  );
+  return [earlier, await later];
+}
+
 /** The first lock of an undo: the payment's own row. */
 const lockPayment = (id: string) => (tx: Db) =>
   tx.select().from(payments).where(eq(payments.id, id)).for("update");
@@ -167,13 +203,15 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
     for (let i = 0; i < 10; i += 1) {
       const org = await newOrg();
       const { older, newer, flagId } = await suggested(org);
-      const results = await Promise.all([
-        resolveFlag(org, flagId, "same_document"),
-        resolveFlag(org, flagId, "same_document"),
-      ]);
-      expect(results.map((r) => r.kind).sort()).toEqual([
-        "resolved",
-        "unsupported",
+      const results = await queued(
+        org,
+        (tx) => lockDocuments(tx, org, [older]),
+        () => resolveFlag(org, flagId, "same_document"),
+        () => resolveFlag(org, flagId, "same_document"),
+      );
+      expect(results).toEqual([
+        { kind: "resolved" },
+        { kind: "unsupported", reason: "already_settled" },
       ]);
       expect((await billOf(older)).status).toBe("booked");
       expect((await billOf(newer)).status).toBe("void");
@@ -263,7 +301,7 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
         })
         .returning();
 
-      const [saved] = await Promise.all([
+      const save = () =>
         saveBillForInboxItem(appDb, org, row.id, {
           attemptId: randomUUID(),
           total: "100.00",
@@ -287,9 +325,19 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
               ],
             },
           },
-        }),
-        resolveFlag(org, flag.id, "duplicate"),
-      ]);
+        });
+      const answer = () => resolveFlag(org, flag.id, "duplicate");
+      const holdItem = (tx: Db) =>
+        tx
+          .select()
+          .from(inboundDocuments)
+          .where(eq(inboundDocuments.id, row.id))
+          .for("update");
+      // Each takes the first turn in half of the rounds.
+      const saved =
+        i % 2 === 0
+          ? (await queued(org, holdItem, save, answer))[0]
+          : (await queued(org, holdItem, answer, save))[1];
 
       const bills = await db
         .select()

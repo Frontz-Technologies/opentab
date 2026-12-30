@@ -12,6 +12,7 @@ import { sameMoney } from "./draft-expense";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import type { Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
+import type { Difference } from "./reconcile-types";
 
 /**
  * Whether the record's figure is what the bill owes, before or after
@@ -36,6 +37,31 @@ const cardsOf = (orgId: string, rowId: string) =>
     eq(documentFlags.inboundDocumentId, rowId),
     eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
   );
+
+/**
+ * What is owed and withheld, the bill's against the record's: the gross figures
+ * of the two can agree while these do not. None when neither withholds.
+ */
+function withheldDifferences(
+  row: InboundDocument,
+  bill: Document,
+  amount: string,
+): Difference[] | undefined {
+  const theirs = new Money(row.withheldAmount ?? "0");
+  if (theirs.isZero() && new Money(bill.withholdingTotal).isZero()) return;
+  return [
+    {
+      field: "owed",
+      ours: bill.payableTotal,
+      theirs: new Money(amount).minus(theirs).toFixed(2),
+    },
+    {
+      field: "withheld",
+      ours: bill.withholdingTotal,
+      theirs: theirs.toFixed(2),
+    },
+  ];
+}
 
 /**
  * One card per new figure: a figure already asked about is not asked again.
@@ -69,6 +95,7 @@ async function askAbout(
     canonicalAmount: bill.payableTotal,
     documentVat: row.bookedVat,
     canonicalVat: bill.vatTotal,
+    differences: withheldDifferences(row, bill, amount),
     reason: "source_differs",
   });
   return id;

@@ -30,6 +30,25 @@ const detail = (over: Record<string, string | boolean | null>) => ({
   ...over,
 });
 
+describe("mismatchLine of a bill whose withheld tax changed", () => {
+  it("leaves the amounts to the owed and withheld differences", () => {
+    expect(
+      mismatchLine(
+        t,
+        row,
+        {
+          ...detail({ canonicalAmount: "1040.00", documentAmount: "1240.00" }),
+          differences: [
+            { field: "owed", ours: "1040.00", theirs: "1240.00" },
+            { field: "withheld", ours: "200.00", theirs: "0.00" },
+          ],
+        },
+        undefined,
+      ),
+    ).toBe("");
+  });
+});
+
 describe("mismatchLine of a cancelled match", () => {
   it("says the matching document is cancelled, whatever the amounts", () => {
     const cancelled = { ...row, reason: "cancelled" } as typeof row;
