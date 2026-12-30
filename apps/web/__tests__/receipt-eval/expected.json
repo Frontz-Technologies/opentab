@@ -1,0 +1,117 @@
+[
+  {
+    "file": "paid-cash-change-el.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-cash-change-es.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-cash-change-de.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-card-slip.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-contactless.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-web-invoice.pdf",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-stamp.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-voucher-cash.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "paid-blurred-slip.png",
+    "paid": true,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-due-date.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-account.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-on-credit-el.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-terms-cash-only.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-we-accept-cards.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-declined-card.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-refund-slip.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-deposit-balance.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-stamp.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-old-paid-stamp.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-order-confirmation.pdf",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "unpaid-till-no-payment.png",
+    "paid": false,
+    "total": "124.00"
+  },
+  {
+    "file": "no-total-torn-off.png",
+    "paid": false,
+    "total": null
+  },
+  {
+    "file": "no-total-unreadable.png",
+    "paid": false,
+    "total": null
+  }
+]
