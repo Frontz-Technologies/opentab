@@ -45,7 +45,12 @@ export function SaleExemptionField({
   return (
     <div className="col-span-2 md:col-span-full flex flex-col gap-2 sm:flex-row">
       <div className="min-w-0 sm:flex-1">
-        <Label htmlFor={`${id}-exemption`}>{t("label")}</Label>
+        <Label
+          htmlFor={`${id}-exemption`}
+          className="block text-sm font-label text-on-surface/60 mb-1"
+        >
+          {t("label")}
+        </Label>
         <Select
           value={value.reason || undefined}
           onValueChange={(r) =>
@@ -80,7 +85,10 @@ export function SaleExemptionField({
       </div>
       {value.reason !== "" && (
         <div className="min-w-0 sm:flex-1">
-          <Label htmlFor={`${id}-exemption-text`}>
+          <Label
+            htmlFor={`${id}-exemption-text`}
+            className="block text-sm font-label text-on-surface/60 mb-1"
+          >
             {needsText ? t("text") : t("textOptional")}
           </Label>
           <Input
