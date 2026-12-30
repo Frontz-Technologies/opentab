@@ -6,16 +6,17 @@ export type SaleDetail = CapabilityOutput<"get_invoice">;
 /** One page of the list, typed by the capability's own schema. */
 export type SalePage = CapabilityOutput<"search_invoices">;
 
-/** One page of the list the URL asks for; a failure is a bug, not an empty list. */
+/** One page of the list the URL asks for through `search_invoices` or `search_credit_notes`; a failure is a bug, not an empty list. */
 export async function loadSaleList(
   params: Record<string, string | string[] | undefined>,
   today: string,
+  kind: SaleKind = "invoice",
 ): Promise<SalePage> {
   const result = await runAction(
-    "search_invoices",
-    saleSearchInput(params, today),
+    `search_${kind}s`,
+    saleSearchInput(params, today, kind),
   );
-  if (!result.ok) throw new Error(`search_invoices: ${result.error.code}`);
+  if (!result.ok) throw new Error(`search_${kind}s: ${result.error.code}`);
   return result.data;
 }
 

@@ -70,6 +70,16 @@ describe("loaders", () => {
     });
   });
 
+  it("reads a credit note list through the credit note search capability", async () => {
+    runAction.mockResolvedValue({ ok: true, data: { items: [], total: 0 } });
+    await loadSaleList({}, "2026-12-10", "credit_note");
+    expect(runAction).toHaveBeenCalledWith("search_credit_notes", {
+      today: "2026-12-10",
+      limit: 25,
+      offset: 0,
+    });
+  });
+
   it("throws when the list cannot be read", async () => {
     runAction.mockResolvedValue({ ok: false, error: { code: "internal" } });
     await expect(loadSaleList({}, "2026-12-10")).rejects.toThrow();
