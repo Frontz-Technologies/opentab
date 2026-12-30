@@ -53,16 +53,13 @@ export function exemptionMissing(
   if (!asksExemptionReason(item.taxCategory, item.taxRate)) return false;
   const { reason, text } = exemptionOf(item, choices);
   const entry = VAT_EXEMPTIONS.find((e) => e.id === reason);
-  return (
-    lacksExemptionReason({
-      taxType: "vat",
-      // a line that asks is saved as exempt or reverse charge
-      categoryCode: entry?.categoryCode ?? "E",
-      exemptionReasonCode: entry?.code,
-      exemptionReasonText: text,
-    }) ||
-    (reason === "smallBusiness" && text.trim() === "")
-  );
+  return lacksExemptionReason({
+    taxType: "vat",
+    // a line that asks is saved as exempt or reverse charge
+    categoryCode: entry?.categoryCode ?? "E",
+    exemptionReasonCode: entry?.code,
+    exemptionReasonText: text,
+  });
 }
 
 /** One item turned into the save line: product fields, tax and the exemption reason when it asks for one. */
