@@ -68,4 +68,19 @@ describe("billFromRecord", () => {
     );
     expect(bill.counterpartyName).toBeNull();
   });
+
+  it.each(["", "  "])(
+    "reads a blank number or name %j as none, which the table accepts",
+    (blank) => {
+      const bill = billFromRecord(
+        "org",
+        record({ documentNumber: blank, counterpartyName: blank }),
+        facts,
+      );
+      expect(bill).toMatchObject({
+        number: null,
+        counterpartyName: "123456789",
+      });
+    },
+  );
 });

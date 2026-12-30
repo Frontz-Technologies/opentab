@@ -1,13 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import {
+  documentFlags,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedFlag, seedOrg } from "./helpers/documents-fixtures";
 import { storedRecord } from "./helpers/bill-matching-fixtures";
 import {
   markSourceRecordsDeleted,
   releaseSourceRecords,
+  updateRecordsAfterAct,
 } from "@/lib/documents/delete-hook";
 
 let db: TestDatabase;
@@ -65,5 +70,49 @@ describe("N-12: removing a document frees its source records", () => {
       linkMethod: null,
     });
     expect((await reread(theirs)).documentId).toBe(foreignBill);
+  });
+
+  it("takes the open cards of a voided bill with it, on either side of a pair", async () => {
+    const org = await seedOrg(db, "dh-cards");
+    const [bill, other, third] = [
+      await createDocument(db, org, "bill"),
+      await createDocument(db, org, "bill"),
+      await createDocument(db, org, "bill"),
+    ];
+    const card = async (over: Partial<typeof documentFlags.$inferInsert>) =>
+      (await seedFlag(db, org, over)).id;
+    const own = await card({ kind: "cancelled_in_source", documentId: bill });
+    const pair = await card({
+      kind: "suggested_match",
+      documentId: other,
+      relatedDocumentId: bill,
+    });
+    const handled = await card({
+      kind: "amount_mismatch",
+      documentId: bill,
+      status: "resolved",
+    });
+    const unrelated = await card({ documentId: third });
+
+    await asApp(db, org, (tx) =>
+      updateRecordsAfterAct(tx, org, {
+        documentId: bill,
+        action: "void",
+        purchase: true,
+      }),
+    );
+
+    const rows = await db
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, org));
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toStrictEqual(
+      {
+        [own]: "dismissed",
+        [pair]: "dismissed",
+        [handled]: "resolved",
+        [unrelated]: "open",
+      },
+    );
   });
 });

@@ -113,7 +113,11 @@ export function billFromRecord(
 ): NewDocument {
   const amount = facts.amount ?? record.amount;
   if (!amount) throw new Error("A bill needs the amount of its record");
-  const supplier = record.counterpartyName ?? record.counterpartyTaxId;
+  // A blank is no value: the table refuses an empty number.
+  const stated = (value: string | null) => value?.trim() || null;
+  const number = stated(record.documentNumber);
+  const taxId = stated(record.counterpartyTaxId);
+  const supplier = stated(record.counterpartyName) ?? taxId;
   return {
     orgId,
     kind:
@@ -123,16 +127,16 @@ export function billFromRecord(
     ...originOf(record.source),
     contactId: facts.contactId,
     counterpartyName: supplier,
-    counterpartyTaxId: record.counterpartyTaxId,
+    counterpartyTaxId: taxId,
     counterpartyCountry: record.counterpartyCountry,
-    number: record.documentNumber,
+    number,
     issueDate: facts.issueDate,
     currencyCode: facts.currencyCode,
     exchangeRate: facts.exchangeRate,
     content:
       facts.content ??
       withWithholding(
-        oneLine(supplier ?? record.documentNumber ?? record.kind, amount),
+        oneLine(supplier ?? number ?? record.kind, amount),
         // A total a person typed is what they say is owed.
         facts.amount ? null : record.withheldAmount,
       ),

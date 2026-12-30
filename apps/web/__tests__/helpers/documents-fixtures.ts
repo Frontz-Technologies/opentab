@@ -222,7 +222,7 @@ export async function planFor(
       source: "mydata_received",
       kind: Number(total) < 0 ? "credit_note" : "invoice",
       amount,
-      documentNumber: opts.number ?? "TPY 0012",
+      documentNumber: (opts.number ?? "TPY 0012") || null,
       counterpartyName: "Supplier SA",
       counterpartyTaxId: "123456789",
       counterpartyCountry: null,
