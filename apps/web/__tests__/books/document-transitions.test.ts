@@ -14,6 +14,7 @@ function doc(over: Partial<DocState>): DocState {
     status: "draft",
     issuer: "opentab",
     paidTotal: "0.00",
+    credited: false,
     openBalance: "0.00",
     deletedAt: null,
     ...over,
@@ -152,6 +153,65 @@ describe("allowedActions", () => {
         doc({ kind: "debit_note", status: "issued", openBalance: "5.00" }),
       ),
     ).toEqual(["send", "record_payment", "void"]);
+  });
+
+  it("invoice issued with an issued credit note -> no void, void_credit_note hint", () => {
+    const d = doc({
+      status: "issued",
+      openBalance: "62.00",
+      credited: true,
+    });
+    expect(resolveAction(d, "void")).toEqual({
+      ok: false,
+      allowed: ["send", "record_payment", "void_credit_note"],
+    });
+  });
+
+  it("invoice issued fully credited -> void names void_credit_note", () => {
+    const d = doc({ status: "issued", credited: true });
+    expect(resolveAction(d, "void")).toEqual({
+      ok: false,
+      allowed: ["send", "void_credit_note"],
+    });
+  });
+
+  it("invoice issued paid and credited -> void names void_payment first", () => {
+    const d = doc({
+      status: "issued",
+      paidTotal: "100.00",
+      credited: true,
+      openBalance: "86.00",
+    });
+    expect(resolveAction(d, "void")).toEqual({
+      ok: false,
+      allowed: ["send", "record_payment", "void_payment"],
+    });
+  });
+
+  it("invoice issued elsewhere with credits -> record_payment, void", () => {
+    expect(
+      allowedActions(
+        doc({
+          status: "issued",
+          issuer: "external",
+          credited: true,
+          openBalance: "186.00",
+        }),
+      ),
+    ).toEqual(["record_payment", "void"]);
+  });
+
+  it("debit_note issued with an issued credit note -> no void, void_credit_note hint", () => {
+    const d = doc({
+      kind: "debit_note",
+      status: "issued",
+      openBalance: "62.00",
+      credited: true,
+    });
+    expect(resolveAction(d, "void")).toEqual({
+      ok: false,
+      allowed: ["send", "record_payment", "void_credit_note"],
+    });
   });
 });
 

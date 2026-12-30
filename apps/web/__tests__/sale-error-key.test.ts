@@ -113,6 +113,15 @@ describe("saleErrorKey", () => {
     },
   );
 
+  it("maps invalid_state with nextAction void_credit_note to voidCreditFirst", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        nextActions: ["void_credit_note"],
+      }),
+    ).toEqual({ key: "voidCreditFirst" });
+  });
+
   it("prefers a known reason over nextActions", () => {
     expect(
       saleErrorKey({
@@ -161,6 +170,7 @@ describe("the texts of the sale errors", () => {
     "demo",
     "noPermission",
     "voidPaymentFirst",
+    "voidCreditFirst",
     "notFound",
     "generic",
   ]);

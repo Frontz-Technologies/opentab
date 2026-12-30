@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { openBalance } from "./balance";
+import { hasCreditSql, openBalance } from "./balance";
 import { creditedAmount } from "./credits";
 import {
   DocumentNotFoundError,
@@ -94,16 +94,21 @@ export async function lockWithLinks(
 
 /** The action map's view of a row, with what credits took off the balance. */
 async function stateOf(db: Db, row: Document): Promise<DocState> {
-  const credited = await creditedAmount(db, row.orgId, row.id);
+  const creditedSum = await creditedAmount(db, row.orgId, row.id);
+  const [{ hasCredit }] = await db
+    .select({ hasCredit: hasCreditSql("document") })
+    .from(documents)
+    .where(and(eq(documents.orgId, row.orgId), eq(documents.id, row.id)));
   return {
     kind: row.kind as Kind,
     status: row.status,
     issuer: row.issuer as DocState["issuer"],
     paidTotal: row.paidTotal,
+    credited: hasCredit,
     openBalance: openBalance({
       payableTotal: row.payableTotal,
       paidTotal: row.paidTotal,
-      credits: [credited],
+      credits: [creditedSum],
     }),
     deletedAt: row.deletedAt,
   };
