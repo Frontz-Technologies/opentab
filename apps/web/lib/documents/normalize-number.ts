@@ -43,14 +43,17 @@ import { readableTaxText } from "@/lib/contacts";
  * before separators: A-001/0002 becomes A12, not A10002.
  */
 export function normalizeDocumentNumber(raw: string): string {
-  return raw
-    .trim()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toUpperCase()
-    .replace(GREEK_LETTERS, (letter) => GREEK_TO_LATIN[letter])
-    .replace(/\d+/g, (run) => run.replace(/^0+/, ""))
-    .replace(/[\s\-/.]/g, "");
+  return (
+    raw
+      .trim()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toUpperCase()
+      .replace(GREEK_LETTERS, (letter) => GREEK_TO_LATIN[letter])
+      .replace(/\d+/g, (run) => run.replace(/^0+/, ""))
+      // Only letters, their marks and digits tell numbers apart.
+      .replace(/[^\p{L}\p{M}\p{N}]/gu, "")
+  );
 }
 
 /**

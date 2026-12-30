@@ -50,6 +50,11 @@ describe("normalizeDocumentNumber", () => {
     ["000", ""],
     ["  ", ""],
     ["INV.2026.0100", "INV2026100"],
+    ["INV:7", "INV7"],
+    ["2026(12)", "202612"],
+    ["2026/12", "202612"],
+    ["#0057", "57"],
+    ["INV_7", "INV7"],
   ])("%s -> %s", (raw, expected) => {
     expect(normalizeDocumentNumber(raw)).toBe(expected);
   });
@@ -58,6 +63,20 @@ describe("normalizeDocumentNumber", () => {
     expect(normalizeDocumentNumber("TPY 0012")).toBe(
       normalizeDocumentNumber("TPY12"),
     );
+  });
+});
+
+describe("normalizeDocumentNumber keeps different numbers apart", () => {
+  it.each([
+    ["INV:7", "INV:8"],
+    ["INV:7", "INX:7"],
+    ["2026(12)", "2026(21)"],
+    ["ΤΠΥ:12", "ΑΛΠ:12"],
+    // Letters and vowel signs of other scripts are part of the number.
+    ["Д-5", "5"],
+    ["\u0915\u093f 5", "\u0915\u0940 5"],
+  ])("%s is not %s", (a, b) => {
+    expect(normalizeDocumentNumber(a)).not.toBe(normalizeDocumentNumber(b));
   });
 });
 
