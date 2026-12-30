@@ -8,12 +8,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
-import {
-  InvalidContentError,
-  lockBillPayments,
-  Money,
-  PeriodClosedError,
-} from "@/lib/books";
+import { InvalidContentError, Money, PeriodClosedError } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import type { OverwriteContext } from "./apply-source";
 import { recordedContent, writeBillContent } from "./bill-fill";
@@ -75,7 +70,6 @@ async function overwrite(
   { userId, expected }: OverwriteContext,
 ): Promise<Outcome> {
   const billId = flag.documentId;
-  await lockBillPayments(tx, orgId, billId);
   const bill = await lockBill(tx, orgId, billId);
   const row = bill && (await lockRow(tx, orgId, flag.inboundDocumentId));
   if (!bill || !row) return { kind: "not_found" };
@@ -114,7 +108,8 @@ async function overwrite(
   ) {
     return { kind: "not_found" };
   }
-  await writeBillContent(tx, orgId, bill, recordedContent(fill.replacement));
+  const content = recordedContent(fill.replacement, row.withheldAmount);
+  await writeBillContent(tx, orgId, bill, content);
   await recordActivityInTx(tx, {
     orgId,
     entityType: ENTITY_TYPE.DOCUMENT,

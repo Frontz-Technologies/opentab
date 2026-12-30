@@ -14,6 +14,7 @@ import {
 import { seedOrg } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { closePeriod } from "./books/writer-fixtures";
+import { fill, fillOfLines, mail, sync } from "./helpers/bill-engine-fixtures";
 
 const { dbHolder, fx } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
@@ -33,7 +34,6 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 
 import { applyTransition, recordAutomaticPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { prepareLineReplacement } from "@/lib/expenses";
 import {
   confirmNoVat,
   ingestSourceRecord,
@@ -41,7 +41,6 @@ import {
   lockingSource,
   prepareBillOfRow,
   resolveFlag,
-  type AfterLink,
   type SourceRecordInput,
 } from "@/lib/documents";
 
@@ -54,54 +53,6 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await teardown();
-});
-
-let seq = 0;
-const mail = (over: Partial<SourceRecordInput> = {}): SourceRecordInput => ({
-  source: "mailbox",
-  externalRef: `msg-${(seq += 1)}`,
-  direction: "purchase",
-  kind: "receipt",
-  amount: "124.00",
-  currency: "EUR",
-  issueDate: "2026-12-14",
-  counterpartyName: "Acme",
-  counterpartyTaxId: "123456789",
-  documentNumber: "A-7",
-  ...over,
-});
-
-/** The tax authority's record of the same purchase: 100.00 + 24.00. */
-const sync = (over: Partial<SourceRecordInput> = {}) =>
-  mail({
-    source: "mydata_received",
-    externalRef: `mark-${(seq += 1)}`,
-    kind: "invoice",
-    bookedVat: "24.00",
-    ...over,
-  });
-
-/** What a provider hands the engine to split a bill into net and VAT. */
-const fill: AfterLink = Object.assign(async () => {}, {
-  prepare: () => {
-    const replacement = prepareLineReplacement([
-      {
-        sortOrder: 0,
-        name: "Acme",
-        description: "",
-        quantity: "1",
-        unitPrice: "100.00",
-        taxRate: "24.00",
-        taxAmount: "24.00",
-      },
-    ]);
-    return {
-      total: replacement.total,
-      taxAmount: replacement.taxAmount,
-      replacement,
-      apply: async () => false,
-    };
-  },
 });
 
 /** Ingest as a caller that books records as bills. */
@@ -281,29 +232,6 @@ describe("the tax record fills in the VAT of a mailed bill", () => {
     expect(waiting?.buildFailure).toBe("period_closed");
   });
 });
-
-/** What a provider's fill gives for a record of `net` + `vat`. */
-const fillOfLines = (net: string, vat: string): AfterLink => {
-  const replacement = prepareLineReplacement([
-    {
-      sortOrder: 0,
-      name: "Acme",
-      description: "",
-      quantity: "1",
-      unitPrice: net,
-      taxRate: "24.00",
-      taxAmount: vat,
-    },
-  ]);
-  return Object.assign(async () => {}, {
-    prepare: () => ({
-      total: replacement.total,
-      taxAmount: replacement.taxAmount,
-      replacement,
-      apply: async () => false,
-    }),
-  });
-};
 
 const person = async (org: string) => {
   const [user] = await db

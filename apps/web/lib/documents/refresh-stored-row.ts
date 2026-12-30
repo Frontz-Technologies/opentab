@@ -10,7 +10,6 @@ import {
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { lockBillPayments } from "@/lib/books";
 import { sameMoney } from "./draft-expense";
 import { settleStoredRow, type IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
@@ -111,7 +110,6 @@ async function lockBillOfRow(tx: Tx, orgId: string, id: string) {
     .from(inboundDocuments)
     .where(and(eq(inboundDocuments.orgId, orgId), eq(inboundDocuments.id, id)));
   if (!peek?.documentId) return null;
-  await lockBillPayments(tx, orgId, peek.documentId);
   return lockBill(tx, orgId, peek.documentId);
 }
 

@@ -8,7 +8,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { PeriodClosedError } from "@/lib/books";
+import { InvalidContentError, PeriodClosedError } from "@/lib/books";
 import { billHeldBy } from "./bill-draft";
 import { openFlagOn } from "./claim";
 import {
@@ -67,7 +67,11 @@ export type NotDraftableReason =
   /** The two bills cannot be merged: paid in parts, a payment that does not fit, another currency. */
   | "merge_refused"
   /** Payments or credits on the bill are above the total the record states. */
-  | "total_below_committed";
+  | "total_below_committed"
+  /** An unpaid bill, and nobody is named to owe. */
+  | "supplier_required"
+  /** The card was answered before. */
+  | "already_settled";
 
 /** The provider's plan for a stored record, or the reason it cannot be booked. */
 export type PrepareFromRow = (
@@ -351,11 +355,8 @@ async function writeChoice(
     key: draftKeyFor(row, { own: !!options.closeFlagId }),
     suggestion: d.suggestion,
   });
-  const result = await written.catch((e: unknown) => {
-    if (e instanceof PeriodClosedError) return null;
-    throw e;
-  });
-  if (!result) return unsupported("build_period_closed");
+  const result = await written.catch(refusedBooking);
+  if (typeof result === "string") return unsupported(result);
   if (result.kind === "changed") return { kind: "not_found" };
   if (result.kind === "review") return refuse(d, result.decision, plan);
   // The row was linked to its own key's expense meanwhile: nothing left to do.
@@ -364,6 +365,18 @@ async function writeChoice(
   return result.kind === "created"
     ? { kind: "created", expenseId: result.id }
     : { kind: "exists", expenseId: result.id };
+}
+
+/** Why the books refused a bill the row can still be booked as later, else thrown on. */
+function refusedBooking(error: unknown): NotDraftableReason {
+  if (error instanceof PeriodClosedError) return "build_period_closed";
+  if (
+    error instanceof InvalidContentError &&
+    error.code === "supplier_required"
+  ) {
+    return "supplier_required";
+  }
+  throw error;
 }
 
 /**

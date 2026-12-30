@@ -1,5 +1,10 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { documents } from "@opentab/db/schema";
+import { and, eq, inArray, type SQL } from "drizzle-orm";
+import {
+  documentFlags,
+  documents,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   createBill,
@@ -62,32 +67,68 @@ export async function prepareBillFromRecord(
   };
 }
 
-/**
- * The bill or supplier credit an earlier write made under this key; `gone`
- * when a person voided or deleted it, so the record is not booked again.
- */
-export async function billHeldBy(
-  db: Db,
-  orgId: string,
-  key: string,
-): Promise<{ id: string; gone: boolean } | null> {
-  const [held] = await db
+const stateOf = async (db: Db, orgId: string, where: SQL) => {
+  const [doc] = await db
     .select({
       id: documents.id,
       status: documents.status,
+      voidReason: documents.voidReason,
       deletedAt: documents.deletedAt,
     })
     .from(documents)
     .where(
       and(
         eq(documents.orgId, orgId),
-        eq(documents.importIdempotencyKey, key),
         inArray(documents.kind, [...PURCHASE_KINDS]),
+        where,
       ),
     );
-  return held
-    ? { id: held.id, gone: held.status === "void" || !!held.deletedAt }
-    : null;
+  return doc;
+};
+
+/** The bill that stayed when this one was merged away as a duplicate. */
+async function survivorOf(db: Db, orgId: string, documentId: string) {
+  const [merge] = await db
+    .select({ keptId: documentFlags.relatedDocumentId })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.documentId, documentId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.SUGGESTED_MATCH),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.RESOLVED),
+      ),
+    );
+  return merge?.keptId
+    ? stateOf(db, orgId, eq(documents.id, merge.keptId))
+    : undefined;
+}
+
+/**
+ * The bill or supplier credit an earlier write made under this key; `gone`
+ * when a person voided or deleted it, so the record is not booked again. A bill
+ * merged away as a duplicate is not gone: the key names the one that stayed
+ * (`merged`).
+ */
+export async function billHeldBy(
+  db: Db,
+  orgId: string,
+  key: string,
+): Promise<{ id: string; gone: boolean; merged?: true } | null> {
+  const held = await stateOf(
+    db,
+    orgId,
+    eq(documents.importIdempotencyKey, key),
+  );
+  if (!held) return null;
+  const duplicate = held.status === "void" && held.voidReason === "duplicate";
+  const kept = duplicate ? await survivorOf(db, orgId, held.id) : undefined;
+  const bill = kept ?? held;
+  return {
+    id: bill.id,
+    gone: bill.status === "void" || !!bill.deletedAt,
+    ...(kept && { merged: true as const }),
+  };
 }
 
 /** Writes the planned bill under its key, once. */
@@ -97,6 +138,9 @@ export async function insertBill(
   key: string,
 ): Promise<{ id: string; created: boolean }> {
   const { document, paid } = plan;
+  // A repeat of a merged bill is the bill that stayed: nothing new is written.
+  const held = await billHeldBy(db, document.orgId, key);
+  if (held?.merged && !held.gone) return { id: held.id, created: false };
   return document.kind === "bill"
     ? createBill(db, { document, paid, importIdempotencyKey: key })
     : createDocumentOnce(db, { ...document, importIdempotencyKey: key });
