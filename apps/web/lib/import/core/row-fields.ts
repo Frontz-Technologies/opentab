@@ -1,8 +1,20 @@
 import { z } from "zod";
 import { MONEY_MAX } from "@/lib/validation";
+import { cellText } from "./cell-text";
 
 // A calendar date as YYYY-MM-DD. "2026-02-31" is refused.
 export const importDate = z.iso.date();
+
+// A document number of a file, read the one way: "INV-1 " and "INV-1" are one
+// number and a cell of only blanks is no number. The row schema and the
+// grouping (documentNumbers) must read a number the same way, or a half
+// refused document is saved.
+export function documentNumber(max: number) {
+  return z.preprocess((value) => {
+    const text = cellText(value);
+    return text === "" ? undefined : text;
+  }, optionalText(max));
+}
 
 // Optional text. A blank cell counts as missing. Text longer than `max` is
 // refused, so the database column never has to.

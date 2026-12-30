@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { ImporterDescriptor } from "../core/types";
-import { importDate, optionalText, requiredText } from "../core/row-fields";
+import {
+  documentNumber,
+  importDate,
+  optionalText,
+  requiredText,
+} from "../core/row-fields";
 import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 
 // reason is required (enum CREDIT_NOTE_REASON); parentInvoiceNumber is an
@@ -8,7 +13,7 @@ import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
 // creditNoteNumber imports as DRAFT; opentab assigns the number on first
 // publish.
 export const creditNoteRowSchema = z.object({
-  creditNoteNumber: optionalText(50),
+  creditNoteNumber: documentNumber(50),
   issueDate: importDate,
   contactName: requiredText(255),
   contactVatNumber: optionalText(50),
@@ -20,7 +25,7 @@ export const creditNoteRowSchema = z.object({
     .optional()
     .or(z.literal(""))
     .transform((v) => v || undefined),
-  parentInvoiceNumber: optionalText(50),
+  parentInvoiceNumber: documentNumber(50),
   itemName: requiredText(255),
   quantity: z.string().regex(/^\d+(\.\d{1,4})?$/),
   unitPrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
