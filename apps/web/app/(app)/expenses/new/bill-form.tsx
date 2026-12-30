@@ -221,6 +221,7 @@ export function BillForm(props: BillFormProps) {
         contacts={contacts}
         receipt={receipt}
         orgCountryCode={props.orgCountryCode}
+        followCurrency={form.followCurrency}
         error={shown ? problems.supplier : undefined}
         hint={unnamed ? t(hint) : undefined}
       />

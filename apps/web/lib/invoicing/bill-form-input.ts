@@ -250,7 +250,9 @@ export function toBillChanges(
   const rate =
     form.currencyCode !== baseCurrency &&
     (form.exchangeRate !== opened.exchangeRate ||
-      form.currencyCode !== opened.currencyCode)
+      form.currencyCode !== opened.currencyCode ||
+      // The rate shown is the one booked, also when a new date has the same.
+      form.issueDate !== opened.issueDate)
       ? form.exchangeRate
       : undefined;
   const lines = linesOf(form);

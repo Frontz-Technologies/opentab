@@ -29,6 +29,8 @@ interface Props {
   contacts: Contact[];
   receipt: BillReceipt;
   orgCountryCode?: string | null;
+  /** The picked contact's own currency; a stored expense keeps the one it has. */
+  followCurrency: (currency: string | null | undefined) => void;
   /** Why the supplier is refused, after a save attempt. */
   error?: string;
   /** What a missing supplier means right now. */
@@ -36,24 +38,28 @@ interface Props {
 }
 
 /**
- * A typed tax ID that is a saved contact's picks that contact, also when the
- * receipt or a lookup wrote the number. Answers the name, for a short notice.
+ * A tax ID the person or a receipt wrote that is a saved contact's picks that
+ * contact; the one the form opened with is left as it is. Answers the name, for a short notice.
  */
 function useContactByVat({
   fields,
   patch,
   receipt,
-}: Pick<Props, "fields" | "patch" | "receipt">) {
+  followCurrency,
+}: Pick<Props, "fields" | "patch" | "receipt" | "followCurrency">) {
   const [checked, setChecked] = useState<string | null>(null);
   const [matched, setMatched] = useState<string | null>(null);
-  const latest = useRef({ fields, patch, receipt });
+  const latest = useRef({ fields, patch, receipt, followCurrency });
   useEffect(() => {
-    latest.current = { fields, patch, receipt };
+    latest.current = { fields, patch, receipt, followCurrency };
   });
+  const opened = useRef<string | null>(canonical(fields.supplierVat));
 
   useEffect(() => {
     const vat = canonical(fields.supplierVat);
-    if (!vat || fields.contactId || checked === vat) return;
+    if (vat !== opened.current) opened.current = null;
+    if (!vat || vat === opened.current) return;
+    if (fields.contactId || checked === vat) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       const found = await findContactByVat(vat);
@@ -74,13 +80,8 @@ function useContactByVat({
         },
         match: next,
       });
-      set({
-        ...next,
-        ...(found.defaultCurrency && {
-          currencyCode: found.defaultCurrency,
-          exchangeRate: "",
-        }),
-      });
+      set(next);
+      latest.current.followCurrency(found.defaultCurrency);
       setMatched(found.displayName ?? "");
       setTimeout(() => setMatched(null), 4000);
     }, 300);
@@ -200,7 +201,8 @@ export function SupplierCard(props: Props) {
   const { fields, patch, contacts, receipt, error, hint } = props;
   const t = useTranslations("expenses");
   const [creating, setCreating] = useState(false);
-  const found = useContactByVat({ fields, patch, receipt });
+  const { followCurrency } = props;
+  const found = useContactByVat({ fields, patch, receipt, followCurrency });
   const contact = contacts.find((c) => c.id === fields.contactId);
   const vat = canonical(fields.supplierVat);
 
@@ -248,11 +250,8 @@ export function SupplierCard(props: Props) {
                     contactId: c.id,
                     supplierName: c.displayName,
                     supplierVat: c.vatNumber ?? "",
-                    ...(currency && {
-                      currencyCode: currency,
-                      exchangeRate: "",
-                    }),
                   });
+                  followCurrency(currency);
                 }}
                 contacts={contacts}
                 placeholder={t("selectOrTypeSupplier")}

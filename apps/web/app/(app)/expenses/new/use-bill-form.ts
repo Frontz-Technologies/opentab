@@ -60,7 +60,9 @@ export function useBillForm(
   // a second expense.
   const [attemptId] = useState(() => randomUUID());
   const [billId, setBillId] = useState(credit?.billId);
+  // A rate that is there, stored or typed, is not looked up again.
   const [rateTouched, setRateTouched] = useState(!!initial.exchangeRate);
+  const [rateTyped, setRateTyped] = useState(false);
   // Date, currency and the tax switch start with a value: only a change by the
   // person marks them as theirs.
   const [touched, setTouched] = useState<Touched>({
@@ -81,6 +83,13 @@ export function useBillForm(
     (exchangeRate: string) => patch({ exchangeRate }),
     [patch],
   );
+  /** A new currency has its own rate: the old one goes and is looked up. */
+  function applyCurrency(currencyCode: string, change?: Partial<BillFields>) {
+    if (currencyCode === fields.currencyCode) return patch(change ?? {});
+    setRateTouched(false);
+    setRateTyped(false);
+    patch({ ...change, currencyCode, exchangeRate: "" });
+  }
   const receipt = useBillReceipt({
     fields,
     setFields,
@@ -139,17 +148,30 @@ export function useBillForm(
     fillRate,
     typeRate(rate: string) {
       setRateTouched(true);
+      setRateTyped(true);
       fillRate(rate);
     },
     changeCurrency(currencyCode: string) {
       receipt.release("currencyCode");
       setTouched((s) => ({ ...s, currency: true }));
-      setRateTouched(false);
-      patch({ currencyCode, exchangeRate: "" });
+      applyCurrency(currencyCode);
     },
+    /** The picked contact's currency; a stored expense keeps the one it has. */
+    followCurrency(currency: string | null | undefined) {
+      if (!edit && currency) applyCurrency(currency);
+    },
+    /** The rate is the one of the date, unless the person typed their own. */
     changeDate(expenseDate: string) {
       setTouched((s) => ({ ...s, date: true }));
-      patch({ expenseDate });
+      if (rateTyped || expenseDate === fields.expenseDate) {
+        return patch({ expenseDate });
+      }
+      const opened =
+        expenseDate === initial.expenseDate &&
+        fields.currencyCode === initial.currencyCode &&
+        !!initial.exchangeRate;
+      setRateTouched(opened);
+      patch({ expenseDate, exchangeRate: opened ? initial.exchangeRate : "" });
     },
     changeInclusive(usesInclusiveTax: boolean) {
       setTouched((s) => ({ ...s, inclusive: true }));
@@ -158,13 +180,10 @@ export function useBillForm(
     /** The credit takes its bill's supplier, currency and category. */
     pickBill(bill: CreditTarget) {
       setBillId(bill.id);
-      setRateTouched(false);
-      patch({
+      applyCurrency(bill.currencyCode, {
         contactId: bill.contactId ?? "",
         supplierName: bill.supplierName,
         supplierVat: bill.supplierTaxId,
-        currencyCode: bill.currencyCode,
-        exchangeRate: "",
         categoryId: bill.categoryId ?? "",
       });
     },
