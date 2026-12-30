@@ -29,10 +29,7 @@ import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
 } from "@/lib/currency";
-import {
-  assertExpenseCategoryInOrg,
-  ContactNotFoundError,
-} from "@/lib/security";
+import { assertExpenseCategoryInOrg } from "@/lib/security";
 import {
   decimalInput,
   expenseFieldsSchema,
@@ -327,24 +324,6 @@ export async function insertDraftExpense(
   }
 
   return { expense: { ...inserted, expenseNumber }, created: true };
-}
-
-export async function createDraftExpense(
-  db: Db,
-  orgId: string,
-  input: CreateDraftExpenseInput,
-  options: DraftExpenseOptions = {},
-) {
-  const prepared = await prepareDraftExpense(db, orgId, input);
-  // The assistant's card showed this contact: a draft saved without it would
-  // differ from what the user approved.
-  if (input.contactId && !prepared.contactId) {
-    throw new ContactNotFoundError();
-  }
-  return db.transaction(async (tx) => {
-    const { expense } = await insertDraftExpense(tx, orgId, prepared, options);
-    return { expense };
-  });
 }
 
 /** Everything a line replacement needs, computed before any write. */

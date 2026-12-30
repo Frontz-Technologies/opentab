@@ -3,7 +3,6 @@
  * deep path.
  */
 export {
-  createDraftExpense,
   createDraftExpenseInputSchema,
   insertDraftExpense,
   prepareDraftExpense,

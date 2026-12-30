@@ -44,7 +44,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { ingestSourceRecord, isLegitimatelyUnmatched } from "@/lib/documents";
-import { createDraftExpense } from "@/lib/expenses";
+import { createDraftExpense } from "./helpers/draft-expense";
 
 describe("ingest hooks used by the myDATA sync", () => {
   let teardown: () => Promise<void>;
@@ -194,7 +194,7 @@ describe("ingest hooks used by the myDATA sync", () => {
   });
 });
 
-describe("createDraftExpense options", () => {
+describe("draft expense options", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
 
