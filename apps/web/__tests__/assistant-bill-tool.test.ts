@@ -1,0 +1,302 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import {
+  auditEvents,
+  contacts,
+  documents,
+  expenses,
+  organisations,
+  payments,
+  proposals,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { createTools } from "@/lib/ai/tools";
+import {
+  buildContext,
+  createExecutor,
+  createProposals,
+  registry,
+} from "@/lib/capabilities";
+import { getExpenseTotal } from "@/lib/reports";
+import { ORG, USER, setupDb } from "./helpers/capability-fixtures";
+import { setSharedDb } from "./helpers/shared-db-mock";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
+
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
+// The rate look-up opens its own scope: give it the test db.
+vi.mock("@/lib/tenancy", async (original) => {
+  const real = await original<typeof import("@/lib/tenancy")>();
+  return {
+    ...real,
+    inOrg: (
+      who: Parameters<typeof real.inOrg>[0],
+      fn: never,
+      options?: object,
+    ) => real.inOrg(who, fn, { ...options, base: db }),
+  };
+});
+
+let db: Db;
+let teardown: () => Promise<void>;
+
+beforeEach(async () => {
+  ({ db, teardown } = await setupDb());
+  setSharedDb(db);
+  await db
+    .update(organisations)
+    .set({ countryCode: "GR" })
+    .where(eq(organisations.id, ORG));
+});
+afterEach(async () => {
+  await teardown();
+});
+
+const ctx = () =>
+  buildContext({
+    principal: { orgId: ORG, userId: USER, role: "owner", demo: false },
+    channel: "agent",
+    actor: { kind: "agent", threadId: null },
+    countryCode: "GR",
+    baseCurrency: "EUR",
+    locale: "en",
+    now: () => new Date("2026-12-10T12:00:00Z"),
+    db,
+  });
+
+const ITEMS = [
+  { name: "Office supplies", quantity: 1, unitPrice: 50, taxRate: 24 },
+];
+
+function run(input: Record<string, unknown>) {
+  const tool = createTools(ctx(), { role: "owner" }).bookExpense;
+  return tool.execute!(
+    { expenseDate: "2026-12-01", items: ITEMS, ...input } as never,
+    { toolCallId: "call-1", messages: [] } as never,
+  ) as Promise<{ proposalId: string; status: string; error?: unknown }>;
+}
+
+const rows = () => db.select().from(documents).where(eq(documents.orgId, ORG));
+const stored = async (id: string) =>
+  (await db.select().from(proposals).where(eq(proposals.id, id)))[0];
+
+/** The person's click: the web, as a user, on the revision the card shows. */
+async function approve(id: string, revision?: number) {
+  const { runProposal } = createProposals(registry);
+  return runProposal(
+    { ...ctx(), channel: "web", actor: { kind: "user" } },
+    { id, revision: revision ?? (await stored(id)).revision },
+  );
+}
+
+describe("bookExpense asks before it books a bill", () => {
+  it("books nothing until the person approves the stored proposal", async () => {
+    const result = await run({
+      contactName: "Acme",
+      supplierInvoiceNumber: "A-7",
+      description: "Paper",
+      notes: "for the archive",
+    });
+
+    expect(result).toMatchObject({ status: "waiting_for_approval" });
+    expect(await rows()).toEqual([]);
+    const row = await stored(result.proposalId);
+    expect(row).toMatchObject({ capability: "create_bill", status: "pending" });
+    const diff = row.diff as Record<string, { after: unknown }>;
+    expect(diff.counterpartyName.after).toBe("Acme");
+    expect(diff.number.after).toBe("A-7");
+    expect(diff.issueDate.after).toBe("2026-12-01");
+    expect(diff.vatTotal.after).toBe("12.00");
+    expect(diff.payableTotal.after).toBe("62.00");
+    expect(diff["lines.0.name"].after).toBe("Office supplies");
+    expect(diff.paidOn).toBeUndefined();
+
+    expect(await approve(result.proposalId)).toMatchObject({ status: "done" });
+
+    const [bill] = await rows();
+    expect(bill).toMatchObject({
+      kind: "bill",
+      status: "booked",
+      number: "A-7",
+      counterpartyName: "Acme",
+      currencyCode: "EUR",
+      payableTotal: "62.00",
+      paidTotal: "0.00",
+      notes: "Paper",
+      internalNotes: "for the archive",
+    });
+    expect(await db.select().from(payments)).toEqual([]);
+    expect(await db.select().from(expenses)).toEqual([]);
+    const audit = await db.select().from(auditEvents);
+    expect(audit).toHaveLength(1);
+    // Recorded as the assistant's write, under the approval the person gave.
+    expect(audit[0]).toMatchObject({
+      actorKind: "agent",
+      approvalId: result.proposalId,
+      userId: USER,
+    });
+  });
+
+  it("shows the payment, and records it on approval", async () => {
+    const { proposalId } = await run({
+      contactName: "Acme",
+      paymentDate: "2026-12-03",
+    });
+    const diff = (await stored(proposalId)).diff as Record<
+      string,
+      { after: unknown }
+    >;
+    expect(diff.paidOn.after).toBe("2026-12-03");
+    expect(diff.paidTotal.after).toBe("62.00");
+    expect(await db.select().from(payments)).toEqual([]);
+
+    await approve(proposalId);
+
+    const [payment] = await db.select().from(payments);
+    expect(payment).toMatchObject({ paidOn: "2026-12-03", amount: "62.00" });
+  });
+
+  it("books what was shown, whatever the model sends in a later call", async () => {
+    const first = await run({ contactName: "Acme" });
+    await run({
+      contactName: "Other",
+      paymentDate: "2026-12-03",
+      items: [{ ...ITEMS[0], unitPrice: 900 }],
+    });
+
+    await approve(first.proposalId);
+
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        counterpartyName: "Acme",
+        payableTotal: "62.00",
+        paidTotal: "0.00",
+      }),
+    ]);
+  });
+
+  it("asks again when the books differ from what the card showed", async () => {
+    const [c] = await db
+      .insert(contacts)
+      .values({ orgId: ORG, displayName: "Linked Supplier" })
+      .returning();
+    const { proposalId } = await run({ contactId: c.id });
+    await db
+      .update(contacts)
+      .set({ displayName: "Renamed" })
+      .where(eq(contacts.id, c.id));
+
+    expect(await approve(proposalId)).toMatchObject({ status: "changed" });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses a revision the card no longer shows", async () => {
+    const { proposalId } = await run({ contactName: "Acme" });
+
+    expect(await approve(proposalId, 7)).toMatchObject({ status: "changed" });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses an expired proposal", async () => {
+    const { proposalId } = await run({ contactName: "Acme" });
+    await db
+      .update(proposals)
+      .set({ expiresAt: new Date("2000-01-01T00:00:00Z") })
+      .where(eq(proposals.id, proposalId));
+
+    expect(await approve(proposalId)).toMatchObject({
+      status: "closed",
+      state: "expired",
+    });
+    expect(await rows()).toEqual([]);
+  });
+
+  it("makes one bill when approved twice", async () => {
+    const { proposalId } = await run({ contactName: "Acme" });
+
+    await approve(proposalId);
+    expect(await approve(proposalId)).toMatchObject({ status: "closed" });
+
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("proposes nothing for an unpaid bill with no supplier", async () => {
+    await expect(run({})).rejects.toThrow("needs a supplier");
+
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+
+  it("tells the model when the contact does not exist", async () => {
+    const result = await run({
+      contactId: "11111111-1111-4111-8111-111111111111",
+    });
+
+    expect(result.error).toBeDefined();
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+});
+
+describe("what the assistant reads about purchases", () => {
+  const read = async (name: string, input: unknown) => {
+    const r = await createExecutor(registry)(name, input, ctx());
+    if (!r.ok) throw new Error(r.error.message);
+    return r.data as any;
+  };
+
+  it("lists bills and supplier credits, a credit with a minus", async () => {
+    const bill = await seedBill(db as never, ORG, {
+      expenseDate: "2026-12-02",
+      supplierInvoiceNumber: "",
+      contactName: "Acme",
+    });
+    const credit = await seedBill(db as never, ORG, {
+      expenseDate: "2026-12-01",
+      total: "-62.00",
+      taxAmount: "-12.00",
+      supplierInvoiceNumber: "CR-1",
+    });
+
+    const data = await read("list_expense_exceptions", {
+      kinds: ["missing_category"],
+    });
+
+    expect(data.expenses).toEqual([
+      expect.objectContaining({
+        id: bill.id,
+        number: null,
+        supplier: "Acme",
+        date: "2026-12-02",
+        total: 124,
+        totalOriginal: 124,
+      }),
+      expect.objectContaining({
+        id: credit.id,
+        number: "CR-1",
+        total: -62,
+        totalOriginal: -62,
+      }),
+    ]);
+  });
+
+  it("gives the same expense total as the reports", async () => {
+    await seedBill(db as never, ORG, { expenseDate: "2026-12-02" });
+    await seedBill(db as never, ORG, {
+      expenseDate: "2026-12-03",
+      total: "-62.00",
+      taxAmount: "-12.00",
+    });
+
+    const data = await read("get_expense_breakdown", { period: "this_month" });
+    const report = await getExpenseTotal(
+      ORG,
+      new Date("2026-12-01T00:00:00Z"),
+      new Date("2026-12-31T00:00:00Z"),
+      db,
+    );
+
+    expect(data.total).toBe(report.total);
+    expect(data.total).toBeGreaterThan(0);
+    expect(data.expenseCount).toBe(2);
+  });
+});

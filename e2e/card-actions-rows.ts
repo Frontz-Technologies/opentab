@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import { seedBills } from "./bills";
 
 // `postgres` belongs to packages/db, not the root; same loading as global-setup.
 function loadPostgres() {
@@ -24,8 +25,8 @@ export const ACTION_CARDS = {
 
 /**
  * Seeds two Inbox cards for the user's organisation: an amount mismatch
- * between the user's expense (100,00) and a received record (130,00), and a
- * possible duplicate of a sale record that has no number. Returns the expense id.
+ * between the user's bill (100,00) and a received record (130,00), and a
+ * possible duplicate of a sale record that has no number. Returns the bill id.
  */
 export async function seedActionCards(email: string): Promise<string> {
   const postgres = loadPostgres();
@@ -38,12 +39,15 @@ export async function seedActionCards(email: string): Promise<string> {
     if (!member) throw new Error("[e2e seed] test user has no organisation");
     const orgId: string = member.orgId;
 
-    const [expense] = await sql`
-      INSERT INTO expense (org_id, expense_number, supplier_invoice_number,
-        expense_date, total, subtotal, tax_amount, contact_name, source)
-      VALUES (${orgId}, 'E2E-ACT-1', ${ACTION_CARDS.mismatchNumber},
-        '2031-05-10', '100.00', '80.65', '19.35', 'Action Supplier', 'manual')
-      RETURNING id`;
+    const [billId] = seedBills({ orgId }, [
+      {
+        supplier: "Action Supplier",
+        number: ACTION_CARDS.mismatchNumber,
+        date: "2031-05-10",
+        net: "80.65",
+        vat: "19.35",
+      },
+    ]);
     const record = async (
       direction: string,
       source: string,
@@ -70,9 +74,9 @@ export async function seedActionCards(email: string): Promise<string> {
       "130.00",
     );
     await sql`
-      INSERT INTO document_flag (org_id, kind, expense_id,
+      INSERT INTO document_flag (org_id, kind, document_id,
         inbound_document_id, detail_json)
-      VALUES (${orgId}, 'amount_mismatch', ${expense.id}, ${received},
+      VALUES (${orgId}, 'amount_mismatch', ${billId}, ${received},
         ${sql.json({ documentAmount: "130.00", canonicalAmount: "100.00", reason: "values_differ" })})`;
     const sale = await record(
       "sale",
@@ -84,7 +88,7 @@ export async function seedActionCards(email: string): Promise<string> {
       INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
       VALUES (${orgId}, 'possible_duplicate', ${sale},
         ${sql.json({ documentAmount: "40.00", canonicalAmount: null, reason: "number_missing" })})`;
-    return expense.id;
+    return billId;
   } finally {
     await sql.end();
   }

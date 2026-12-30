@@ -591,7 +591,9 @@ describe("registry", () => {
     }
     for (const kind of KINDS.filter((k) => !offered.includes(k))) {
       for (const c of capsOf(kind)) {
-        expect(c.surfaces, c.name).toEqual([]);
+        // The assistant proposes a bill; nothing else of a purchase is offered.
+        const offered = c.name === "create_bill" ? ["agent"] : [];
+        expect(c.surfaces, c.name).toEqual(offered);
       }
     }
     expect(registry.entities.map((e) => e.name)).toEqual(

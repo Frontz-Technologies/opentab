@@ -82,6 +82,7 @@ export interface TypedPurchase {
   taxAmount?: string;
   taxRate?: string;
   currencyCode?: string;
+  exchangeRate?: string;
   categoryId?: string | null;
   counterpartyCountry?: string | null;
   /** Booked by the myDATA sync, not typed. */
@@ -90,6 +91,7 @@ export interface TypedPurchase {
   fromMail?: boolean;
   /** The key a record's bill is held under. */
   importKey?: string;
+  origin?: "manual" | "integration" | "mailbox" | "import";
 }
 
 /** A bill a person typed; a minus total makes a supplier credit. */
@@ -108,15 +110,19 @@ export async function seedBill(
       ? "123456789"
       : overrides.contactVatNumber;
   const amount = net.toFixed(2);
-  const document = {
-    orgId,
-    kind: total.isNegative() ? "supplier_credit" : "bill",
-    origin: overrides.fromTaxOffice
+  const rate = overrides.taxRate ?? (vat.isZero() ? "0.00" : "24.00");
+  const origin =
+    overrides.origin ??
+    (overrides.fromTaxOffice
       ? "integration"
       : overrides.fromMail
         ? "mailbox"
-        : "manual",
-    ...(overrides.fromTaxOffice && { integration: "mydata" as const }),
+        : "manual");
+  const document = {
+    orgId,
+    kind: total.isNegative() ? "supplier_credit" : "bill",
+    origin,
+    ...(origin === "integration" && { integration: "mydata" as const }),
     counterpartyCountry: overrides.counterpartyCountry ?? null,
     contactId: overrides.contactId ?? null,
     counterpartyName: overrides.contactName ?? "Typed supplier",
@@ -127,7 +133,7 @@ export async function seedBill(
         : overrides.supplierInvoiceNumber || null,
     issueDate: overrides.expenseDate ?? "2026-03-10",
     currencyCode: overrides.currencyCode ?? "EUR",
-    exchangeRate: "1",
+    exchangeRate: overrides.exchangeRate ?? "1",
     categoryId: overrides.categoryId ?? null,
     content: {
       mode: "recorded",
@@ -140,8 +146,8 @@ export async function seedBill(
           taxes: [
             {
               taxType: "vat",
-              categoryCode: vat.isZero() ? "Z" : "S",
-              rate: overrides.taxRate ?? (vat.isZero() ? "0.00" : "24.00"),
+              categoryCode: Number(rate) === 0 ? "Z" : "S",
+              rate,
               baseAmount: amount,
               amount: vat.toFixed(2),
             },

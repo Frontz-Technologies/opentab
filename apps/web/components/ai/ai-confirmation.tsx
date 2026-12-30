@@ -55,17 +55,12 @@ function approvalGate(contact: CardContact, needsContact: boolean) {
 
 // Names come from the stored contact and may hold right-to-left text, so each
 // sits in its own <bdi>.
-function storedContactLines(
-  t: Translate,
-  contact: CardContact,
-  key: "contact" | "supplierLinked",
-): ReactNode[] {
-  if (contact.status !== "found")
-    return [t(key === "contact" ? "contactUnknown" : "supplierUnknown")];
+function storedContactLines(t: Translate, contact: CardContact): ReactNode[] {
+  if (contact.status !== "found") return [t("contactUnknown")];
   const { name, city, taxIdEnd } = contact.contact;
   const lines: ReactNode[] = [
     name
-      ? t.rich(key, { name, n: (chunks) => <bdi>{chunks}</bdi> })
+      ? t.rich("contact", { name, n: (chunks) => <bdi>{chunks}</bdi> })
       : t("contactUnnamed"),
   ];
   if (city || taxIdEnd) {
@@ -80,17 +75,6 @@ function storedContactLines(
   return lines;
 }
 
-/** A supplier that is only a name and a tax number the model was given. */
-function unlinkedSupplierLines(t: Translate, data: Record<string, unknown>) {
-  const name = asText(data.contactName);
-  const vat = asText(data.contactVatNumber);
-  const bdi = (chunks: ReactNode) => <bdi>{chunks}</bdi>;
-  const lines: ReactNode[] = [];
-  if (name) lines.push(t.rich("supplierNotLinked", { name, n: bdi }));
-  if (vat) lines.push(t.rich("supplierVat", { value: vat, n: bdi }));
-  return lines.length > 0 ? lines : [t("noSupplier")];
-}
-
 /** Approve and reject card for a write tool call the SDK paused. */
 export function AiConfirmation({
   toolName,
@@ -103,34 +87,17 @@ export function AiConfirmation({
   const titleId = useId();
   const data = asRecord(input);
   const isInvoice = toolName === "createDraftInvoice";
-  const linkedId =
-    isInvoice || toolName === "createDraftExpense"
-      ? asText(data.contactId)
-      : "";
   // The name comes from the stored contact, never from what the model wrote.
-  const needsContact = isInvoice || linkedId !== "";
-  const contact = useCardContact(linkedId, loadContact);
-  const { ready: contactReady, blocked } = approvalGate(contact, needsContact);
-  const contactLines = (key: "contact" | "supplierLinked") =>
-    storedContactLines(t, contact, key);
+  const contact = useCardContact(
+    isInvoice ? asText(data.contactId) : "",
+    loadContact,
+  );
+  const { ready: contactReady, blocked } = approvalGate(contact, isInvoice);
+  const details = isInvoice ? storedContactLines(t, contact) : [];
 
-  const details: ReactNode[] = [];
-  if (toolName === "createDraftExpense") {
-    if (linkedId) {
-      details.push(...contactLines("supplierLinked"));
-    } else {
-      details.push(...unlinkedSupplierLines(t, data));
-    }
-  } else if (toolName === "createDraftInvoice") {
-    details.push(...contactLines("contact"));
-  }
-
-  const title =
-    toolName === "createDraftExpense"
-      ? t("createDraftExpense")
-      : toolName === "createDraftInvoice"
-        ? t("createDraftInvoice")
-        : t("runTool", { tool: toolName });
+  const title = isInvoice
+    ? t("createDraftInvoice")
+    : t("runTool", { tool: toolName });
 
   return (
     <div
@@ -150,12 +117,12 @@ export function AiConfirmation({
         ))}
       </ul>
       <DraftInputList toolName={toolName} input={input} />
-      {needsContact && blocked ? (
+      {isInvoice && blocked ? (
         <p role="status" className="mt-3 text-sm text-warning">
           {t(blocked)}
         </p>
       ) : null}
-      {needsContact && contact.status === "failed" ? (
+      {isInvoice && contact.status === "failed" ? (
         <Button
           type="button"
           variant="outline"

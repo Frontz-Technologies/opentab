@@ -1,6 +1,6 @@
 import type { Db } from "@opentab/db";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
+import { inboundDocuments } from "@opentab/db/schema";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
 import type { ExceptionRow } from "@/lib/documents";
 import type { ExecutionContext } from "../../core/context";
@@ -52,34 +52,19 @@ export async function countOpenFlagsInPeriod(
       .filter(([, d]) => d >= period.from && d <= period.to)
       .map(([id]) => id),
   );
-  const [expenseIds, inboundIds] = await Promise.all([
-    foundIn(idsOf("expenseId"), (chunk) =>
-      db
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(
-          and(
-            eq(expenses.orgId, orgId),
-            inArray(expenses.id, chunk),
-            gte(expenses.expenseDate, period.from),
-            lte(expenses.expenseDate, period.to),
-          ),
+  const inboundIds = await foundIn(idsOf("inboundDocumentId"), (chunk) =>
+    db
+      .select({ id: inboundDocuments.id })
+      .from(inboundDocuments)
+      .where(
+        and(
+          eq(inboundDocuments.orgId, orgId),
+          inArray(inboundDocuments.id, chunk),
+          gte(inboundDocuments.issueDate, period.from),
+          lte(inboundDocuments.issueDate, period.to),
         ),
-    ),
-    foundIn(idsOf("inboundDocumentId"), (chunk) =>
-      db
-        .select({ id: inboundDocuments.id })
-        .from(inboundDocuments)
-        .where(
-          and(
-            eq(inboundDocuments.orgId, orgId),
-            inArray(inboundDocuments.id, chunk),
-            gte(inboundDocuments.issueDate, period.from),
-            lte(inboundDocuments.issueDate, period.to),
-          ),
-        ),
-    ),
-  ]);
+      ),
+  );
   return new Set(
     flags
       .filter(
@@ -87,7 +72,6 @@ export async function countOpenFlagsInPeriod(
           (f.expenseId && documentIds.has(f.expenseId)) ||
           (f.invoiceId && documentIds.has(f.invoiceId)) ||
           (f.creditNoteId && documentIds.has(f.creditNoteId)) ||
-          (f.expenseId && expenseIds.has(f.expenseId)) ||
           (f.inboundDocumentId && inboundIds.has(f.inboundDocumentId)),
       )
       .map((f) => f.flagId),

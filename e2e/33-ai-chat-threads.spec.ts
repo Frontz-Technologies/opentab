@@ -29,7 +29,7 @@ const assistantBubbles = (page: Page) =>
 const replyFinished = (page: Page) =>
   expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
 
-// Draft expenses the mock tool created, as listed on /expenses.
+// Expenses the mock tool booked, as listed on /expenses.
 async function countMockExpenses(page: Page): Promise<number> {
   await goReady(page, "/expenses");
   await page.getByPlaceholder(/Search/i).fill(EXPENSE_DESCRIPTION);
@@ -86,7 +86,7 @@ test.describe("AI chat threads", () => {
     expect(JSON.stringify(bodies[1])).not.toContain(`first ${tag}`);
   });
 
-  test("a pending approval survives a reload and runs exactly once", async ({
+  test("a proposed expense survives a reload and is booked exactly once", async ({
     page,
     reloadReady,
   }) => {
@@ -95,21 +95,22 @@ test.describe("AI chat threads", () => {
 
     await openChat(page);
     await send(page, `[e2e:expense] add an expense ${tag}`);
-    await expect(page.getByText("Confirmation required")).toBeVisible();
+    await expect(page.getByText("Book an expense")).toBeVisible();
+    await replyFinished(page);
 
     await reloadReady();
     await openChat(page);
-    await expect(page.getByText("Confirmation required")).toBeVisible();
+    await expect(page.getByText("Book an expense")).toBeVisible();
     expect(await countMockExpenses(listPage)).toBe(before);
 
     await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText("Draft created.")).toBeVisible();
+    await expect(page.getByText("Approved and saved.")).toBeVisible();
     expect(await countMockExpenses(listPage)).toBe(before + 1);
 
-    // After another reload the finished result is shown and nothing re-runs.
+    // After another reload the card shows the decision and nothing re-runs.
     await reloadReady();
     await openChat(page);
-    await expect(page.getByText("Draft created.")).toBeVisible();
+    await expect(page.getByText("Approved and saved.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
     expect(await countMockExpenses(listPage)).toBe(before + 1);
     await listPage.close();

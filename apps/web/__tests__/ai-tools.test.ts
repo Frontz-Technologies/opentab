@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
-const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
+const { createDraftInvoiceMock, proposeMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),
-  createDraftExpenseMock: vi.fn(),
+  proposeMock: vi.fn(),
 }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
@@ -12,8 +12,9 @@ vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: createDraftInvoiceMock,
 }));
 
-vi.mock("@/lib/expenses/draft-expenses", () => ({
-  createDraftExpense: createDraftExpenseMock,
+vi.mock("@/lib/capabilities", async (original) => ({
+  ...(await original<typeof import("@/lib/capabilities")>()),
+  propose: proposeMock,
 }));
 
 const ctx = buildToolContext({
@@ -34,7 +35,9 @@ describe("AI tools", () => {
   it("offers the shared tools for reading, and no write call among them", async () => {
     const { createTools } = await import("@/lib/ai/tools");
     const names = Object.keys(createTools(ctx, { role: "owner" }));
-    const shared = names.filter((n) => !n.startsWith("createDraft"));
+    const shared = names.filter(
+      (n) => !n.startsWith("createDraft") && n !== "bookExpense",
+    );
 
     expect(shared.sort()).toEqual(["describe", "get", "report", "search"]);
     // The named tools of earlier versions are gone.
@@ -58,9 +61,9 @@ describe("AI tools", () => {
     const accountantTools = createTools(ctx, { role: "accountant" });
 
     expect(ownerTools).toHaveProperty("createDraftInvoice");
-    expect(ownerTools).toHaveProperty("createDraftExpense");
+    expect(ownerTools).toHaveProperty("bookExpense");
     expect(accountantTools).not.toHaveProperty("createDraftInvoice");
-    expect(accountantTools).not.toHaveProperty("createDraftExpense");
+    expect(accountantTools).not.toHaveProperty("bookExpense");
   });
 
   it("creates the draft invoice when the tool executes", async () => {
@@ -118,35 +121,5 @@ describe("AI tools", () => {
       invoiceId: "invoice-1",
       invoiceNumber: "INV-0001",
     });
-  });
-
-  it("creates the draft expense when the tool executes", async () => {
-    createDraftExpenseMock.mockResolvedValue({
-      expense: { id: "expense-1", expenseNumber: "EXP-0001", total: "62.00" },
-    });
-
-    const { createTools } = await import("@/lib/ai/tools");
-    const tools = createTools(ctx, { role: "owner" });
-
-    const result = await (tools as any).createDraftExpense.execute(
-      {
-        expenseDate: "2026-04-13",
-        contactName: "Acme Free-Input Co",
-        items: [
-          { name: "Office supplies", quantity: 1, unitPrice: 50, taxRate: 24 },
-        ],
-      },
-      { toolCallId: "tool-3", messages: [] },
-    );
-
-    expect(createDraftExpenseMock).toHaveBeenCalledWith(
-      ctx.db,
-      "org-1",
-      expect.objectContaining({
-        expenseDate: "2026-04-13",
-        contactName: "Acme Free-Input Co",
-      }),
-    );
-    expect(result).toMatchObject({ created: true, expenseId: "expense-1" });
   });
 });

@@ -11,6 +11,7 @@ import {
   seedDocumentInvoice,
   seedDocumentQuotes,
 } from "./populate-documents";
+import { seedDemoPurchases } from "./populate-purchases";
 import {
   DEMO_ORG,
   CLIENTS,
@@ -18,20 +19,12 @@ import {
   PRODUCTS,
   REVENUE_CURVE,
   INVOICE_NARRATIVES,
-  EXPENSE_MEMOS,
   type ClientSeed,
   type SupplierSeed,
   type ProductSeed,
 } from "./data-pool";
 
-const {
-  contacts,
-  products,
-  expenses,
-  expenseItems,
-  expenseCategories,
-  invoiceSequences,
-} = schema;
+const { contacts, products, expenseCategories } = schema;
 
 // Seed credit notes on a few PAID/SENT invoices so the P&L subtracts them.
 // Three exercises list, detail, and CSV without negative-revenue noise.
@@ -67,45 +60,14 @@ function pickInvoiceQty(unit: string, rng: Rng): number {
   }
 }
 
-// Keyed on the stable groupCode, not the country-prefixed code. Without these
-// the demo shows €600/month in expenses vs a €38K narrative.
-const EXPENSE_AMOUNT_BY_GROUP: Record<string, [number, number]> = {
-  salaries: [2800, 3800], // monthly payroll per engineer
-  rent: [1800, 1800], // monthly office rent
-  servers: [600, 1500], // AWS / Hetzner / Vercel monthly
-  utilities: [200, 350], // DEI bill
-  telecom: [180, 280], // Cosmote Business monthly
-  hardware: [2400, 4800], // laptop / monitor
-  software: [50, 400], // GitHub / Linear / Figma / JetBrains
-  travel: [380, 1600], // flights + hotels
-  meals: [35, 140], // team lunch
-  professional_services: [800, 800], // accountant quarterly
-  car: [450, 450], // lease quarterly
-  bank_fees: [20, 80],
-  marketing: [500, 2500],
-  training: [400, 2400],
-  taxes_contributions: [500, 3000],
-  transport: [30, 120],
-  insurance: [150, 400],
-  employee_benefits: [100, 600],
-  repairs_maintenance: [150, 1500],
-  purchases: [200, 2000],
-  other: [100, 500],
-};
-
-function pickExpenseUnitPrice(groupCode: string, rng: Rng): string {
-  const [lo, hi] = EXPENSE_AMOUNT_BY_GROUP[groupCode] ?? [100, 500];
-  const cents = rng.int(lo * 100, hi * 100);
-  return (cents / 100).toFixed(2);
-}
-
 export interface PopulateResult {
   contactCount: number;
   productCount: number;
   invoiceCount: number;
   creditNoteCount: number;
   quoteCount: number;
-  expenseCount: number;
+  billCount: number;
+  supplierCreditCount: number;
 }
 
 export async function populateOrgDemo(
@@ -129,7 +91,9 @@ export async function populateOrgDemo(
       groupCode: expenseCategories.groupCode,
     })
     .from(expenseCategories)
-    .where(eq(expenseCategories.orgId, orgId));
+    .where(eq(expenseCategories.orgId, orgId))
+    // The same pick for the same seed.
+    .orderBy(expenseCategories.code);
   await seedInvoices(
     db,
     orgId,
@@ -151,13 +115,12 @@ export async function populateOrgDemo(
     insertedContacts.clients,
     today,
   );
-  await seedExpenses(
+  const purchases = await seedDemoPurchases(
     db,
     orgId,
     insertedContacts.suppliers,
     categoryRows,
-    rng,
-    today,
+    { rng, today },
   );
 
   const result: PopulateResult = {
@@ -167,7 +130,8 @@ export async function populateOrgDemo(
     invoiceCount: INVOICE_COUNT,
     creditNoteCount,
     quoteCount,
-    expenseCount: EXPENSE_COUNT,
+    billCount: purchases.bills,
+    supplierCreditCount: purchases.supplierCredits,
   };
 
   await assertPopulateResult(db, orgId, result, [
@@ -179,7 +143,6 @@ export async function populateOrgDemo(
 }
 
 const INVOICE_COUNT = 48;
-const EXPENSE_COUNT = 70;
 
 interface InsertedContact {
   id: string;
@@ -458,88 +421,6 @@ const CREDIT_NOTE_REASONS = [
   "other",
 ] as const;
 
-async function seedExpenses(
-  db: Db,
-  orgId: string,
-  suppliers: InsertedContact[],
-  categories: { id: string; code: string; groupCode: string }[],
-  rng: Rng,
-  today: Date,
-): Promise<void> {
-  if (categories.length === 0) return;
-  const firstMonth = new Date(today.getFullYear(), today.getMonth() - 7, 1);
-  let number = 1;
-
-  for (let i = 0; i < EXPENSE_COUNT; i++) {
-    const monthOffset = rng.int(0, 7);
-    const base = new Date(
-      firstMonth.getFullYear(),
-      firstMonth.getMonth() + monthOffset,
-      1,
-    );
-    const day = rng.int(1, 28);
-    const expenseDate = new Date(base.getFullYear(), base.getMonth(), day);
-    const supplier =
-      suppliers.length > 0 && rng.chance(0.7) ? rng.pick(suppliers) : null;
-    const category = rng.pick(categories);
-    const qty = "1";
-    const unitPrice = pickExpenseUnitPrice(category.groupCode, rng);
-    // GR-domestic suppliers are 24%; cross-border ones are 0%. Null suppliers
-    // (payroll rows) are 0% — payroll is out of VAT scope.
-    const taxRate = supplier?.countryCode === "GR" ? "24" : "0";
-    const calc = calculateLineTotal({
-      quantity: qty,
-      unitPrice,
-      taxRate,
-      usesInclusiveTax: false,
-    });
-
-    const [exp] = await db
-      .insert(expenses)
-      .values({
-        orgId,
-        contactId: supplier?.id ?? null,
-        categoryId: category.id,
-        expenseNumber: `EXP-${String(number).padStart(4, "0")}`,
-        expenseDate: toDateStr(expenseDate),
-        paymentDate: rng.chance(0.7) ? toDateStr(expenseDate) : null,
-        currencyCode: "EUR",
-        subtotal: calc.netAmount,
-        taxAmount: calc.taxAmount,
-        total: calc.lineTotal,
-        contactName: supplier?.displayName ?? null,
-        contactVatNumber: supplier?.vat ?? null,
-        description: rng.pick(EXPENSE_MEMOS),
-        source: "manual",
-      })
-      .returning();
-
-    await db.insert(expenseItems).values({
-      expenseId: exp.id,
-      sortOrder: 0,
-      name: rng.pick(EXPENSE_MEMOS),
-      quantity: qty,
-      unitPrice,
-      taxRate,
-      taxAmount: calc.taxAmount,
-      lineTotal: calc.lineTotal,
-    });
-
-    number++;
-  }
-
-  // Seed the expense next-number row so the first user-created expense
-  // continues from EXP-<EXPENSE_COUNT+1> instead of colliding with EXP-0001.
-  await db
-    .insert(invoiceSequences)
-    .values({ orgId, type: "expense", nextNumber: number, prefix: "EXP-" })
-    .onConflictDoNothing();
-}
-
-function toDateStr(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
 // Re-query each entity count by orgId and compare to populateOrgDemo's return
 // value; catches silent skips that produce 0 rows.
 async function assertPopulateResult(
@@ -574,11 +455,6 @@ async function assertPopulateResult(
     .select({ n: sql<number>`count(*)::int` })
     .from(products)
     .where(eq(products.orgId, orgId));
-  const [expenseRow] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(expenses)
-    .where(eq(expenses.orgId, orgId));
-
   const diffs: string[] = [];
   if (contactRow.n !== expected.contactCount)
     diffs.push(
@@ -601,9 +477,13 @@ async function assertPopulateResult(
     );
   if (quoteN !== expected.quoteCount)
     diffs.push(`quotes: expected=${expected.quoteCount} actual=${quoteN}`);
-  if (expenseRow.n !== expected.expenseCount)
+  const billN = await countKind("bill");
+  const supplierCreditN = await countKind("supplier_credit");
+  if (billN !== expected.billCount)
+    diffs.push(`bills: expected=${expected.billCount} actual=${billN}`);
+  if (supplierCreditN !== expected.supplierCreditCount)
     diffs.push(
-      `expenses: expected=${expected.expenseCount} actual=${expenseRow.n}`,
+      `supplierCredits: expected=${expected.supplierCreditCount} actual=${supplierCreditN}`,
     );
 
   if (diffs.length > 0) {

@@ -1444,3 +1444,61 @@ describe("reject", () => {
     );
   });
 });
+
+describe("a proposed bill", () => {
+  const bill = (extra: CardModel["diff"] = {}) =>
+    base({
+      entity: "bill",
+      operation: "create",
+      record: { state: "none" },
+      fields: null,
+      diff: {
+        counterpartyName: { before: null, after: "Acme" },
+        currency: { before: null, after: "EUR" },
+        payableTotal: { before: null, after: "62.00" },
+        ...extra,
+      },
+    });
+  const paid = {
+    paidOn: { before: null, after: "2026-12-03" },
+    paidTotal: { before: null, after: "62.00" },
+  };
+
+  it("says it books an expense and records no payment", () => {
+    show({ initial: bill() });
+    expect(screen.getByText("Book an expense")).toBeTruthy();
+    expect(screen.getByText("No payment is recorded.")).toBeTruthy();
+  });
+
+  it("says the full amount is recorded as paid, on which date", () => {
+    show({ initial: bill(paid) });
+    expect(
+      screen.getByText(
+        "Approving also records the full amount, 62,00 EUR, as paid on 03/12/2026.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("No payment is recorded.")).toBeNull();
+  });
+
+  it("says it in Greek too", () => {
+    show({ initial: bill(paid) }, { locale: "el" });
+    expect(screen.getByText("Καταχώριση εξόδου")).toBeTruthy();
+    expect(screen.getByText(/03\/12\/2026/, { selector: "p" })).toBeTruthy();
+  });
+
+  it("labels every field of a line and the payment", () => {
+    show({
+      initial: bill({
+        "lines.0.name": { before: null, after: "Paper" },
+        "lines.0.netAmount": { before: null, after: "50.00" },
+        "payments.0": { before: null, after: "2026-12-03 62.00 EUR (active)" },
+        kind: { before: null, after: "bill" },
+      }),
+    });
+    expect(screen.getByText("Line 1: Name")).toBeTruthy();
+    expect(screen.getByText("Line 1: Net amount")).toBeTruthy();
+    expect(screen.getByText("Payment 1")).toBeTruthy();
+    expect(screen.getByText("Expense")).toBeTruthy();
+    expect(screen.queryByTitle(en.ai.proposal.unlabelled)).toBeNull();
+  });
+});

@@ -4,8 +4,9 @@ import {
   documentLines,
   documentLineTaxes,
   documents,
-  expenseAttachments,
+  documentAttachments,
   expenseCategories,
+  files,
   organisations,
 } from "@opentab/db/schema";
 import {
@@ -14,7 +15,7 @@ import {
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
 import type { SaleStatus } from "../../helpers/sale-rows";
-import { seedExpense } from "../../helpers/documents-fixtures";
+import { seedBill } from "../../helpers/purchase-view";
 
 export const ORG_BOOKS = "77777777-7777-4777-8777-777777777777";
 
@@ -132,7 +133,8 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
     })
     .returning();
 
-  const expense = async (
+  let fileNo = 0;
+  const bill = async (
     expenseDate: string,
     amount: number,
     over: {
@@ -142,48 +144,65 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
       contactName?: string;
     } = {},
   ) => {
-    const { receipt = true, category: hasCategory = true, ...rest } = over;
-    const e = await seedExpense(db, ORG_BOOKS, {
+    const {
+      receipt = true,
+      category: hasCategory = true,
+      taxRate = "24.00",
+      contactName,
+    } = over;
+    const made = await seedBill(db, ORG_BOOKS, {
       expenseDate,
       subtotal: amount.toFixed(2),
       total: amount.toFixed(2),
       taxAmount: "0.00",
+      taxRate,
+      contactName,
+      supplierInvoiceNumber: null,
       categoryId: hasCategory ? category.id : null,
-      ...rest,
     });
     if (receipt) {
-      await db.insert(expenseAttachments).values({
-        expenseId: e.id,
-        filePath: `${ORG_BOOKS}/${e.id}.pdf`,
-        fileName: "receipt.pdf",
-        mimeType: "application/pdf",
-        fileSize: 1,
-        fileHash: `hash-${e.id}`,
+      fileNo += 1;
+      const [file] = await db
+        .insert(files)
+        .values({
+          orgId: ORG_BOOKS,
+          storageKey: `${ORG_BOOKS}/${made.id}.pdf`,
+          sha256: String(fileNo).padStart(64, "0"),
+          mimeType: "application/pdf",
+          size: 1,
+          originalName: "receipt.pdf",
+        })
+        .returning();
+      await db.insert(documentAttachments).values({
+        orgId: ORG_BOOKS,
+        documentId: made.id,
+        fileId: file.id,
+        provenance: "manual",
       });
     }
-    return e;
+    return made;
   };
-  await expense("2025-12-31", 999, { contactName: "Papyros Stationery" });
-  await expense("2026-01-20", 400, { contactName: "Hellas Hosting" });
-  const x1 = await expense("2026-02-03", 300, { contactName: "Kafe Anemos" });
-  await expense("2026-02-10", 200, {
+  await bill("2025-12-31", 999, { contactName: "Papyros Stationery" });
+  await bill("2026-01-20", 400, { contactName: "Hellas Hosting" });
+  const x1 = await bill("2026-02-03", 300, { contactName: "Kafe Anemos" });
+  await bill("2026-02-10", 200, {
     receipt: false,
     contactName: "Kafe Anemos",
   });
-  await expense("2026-02-14", 100, {
+  await bill("2026-02-14", 100, {
     taxRate: "0.00",
     contactName: "Fos Energy",
   });
-  await expense("2026-02-18", 150, {
+  await bill("2026-02-18", 150, {
     category: false,
     contactName: "Taxi Express",
   });
-  await expense("2026-03-14", 250, { contactName: "Hellas Hosting" });
-  await expense("2026-03-15", 999, {
+  await bill("2026-03-14", 250, { contactName: "Hellas Hosting" });
+  await bill("2026-03-15", 999, {
     receipt: false,
     contactName: "Papyros Stationery",
   });
   await db
     .insert(documentFlags)
-    .values({ orgId: ORG_BOOKS, kind: "amount_mismatch", expenseId: x1.id });
+    .values({ orgId: ORG_BOOKS, kind: "amount_mismatch", documentId: x1.id });
 }

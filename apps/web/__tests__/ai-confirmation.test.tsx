@@ -14,11 +14,26 @@ import type { LoadContact } from "../components/ai/use-card-contact";
 
 vi.mock("@/app/(app)/contacts/actions", () => ({ getContactForCard: vi.fn() }));
 
-const expenseInput = {
-  expenseDate: "2026-04-13",
-  contactName: "Acme Co",
-  items: [{ name: "Office supplies", quantity: 2, unitPrice: 10, taxRate: 24 }],
+const invoiceInput = {
+  contactId: "c-1",
+  contactName: "Name From The Model",
+  issueDate: "2026-04-13",
+  items: [],
 };
+const stored = (over = {}) =>
+  vi.fn(async () => ({
+    ok: true as const,
+    data: {
+      name: "Stored Ltd",
+      city: "Athens",
+      taxIdEnd: "2333",
+      ...over,
+    },
+  })) as unknown as LoadContact;
+const approve = () =>
+  screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+const reject = () =>
+  screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement;
 
 function renderCard(
   props: Partial<React.ComponentProps<typeof AiConfirmation>> = {},
@@ -27,8 +42,9 @@ function renderCard(
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <AiConfirmation
-        toolName="createDraftExpense"
-        input={expenseInput}
+        toolName="createDraftInvoice"
+        input={invoiceInput}
+        loadContact={stored()}
         onRespond={onRespond}
         {...props}
       />
@@ -41,27 +57,20 @@ describe("AiConfirmation", () => {
   it("shows the details built from the tool input", () => {
     renderCard();
 
-    expect(screen.getByText("Create draft expense")).toBeTruthy();
-    expect(screen.getByText("Expense date: 2026-04-13")).toBeTruthy();
-    expect(document.body.textContent).toContain(
-      "Office supplies: 2 × €10,00, VAT 24%",
-    );
-    const line = screen.getByText(/^Supplier:/);
-    expect(line.textContent).toBe(
-      "Supplier: Acme Co (not linked to a contact)",
-    );
-    expect(line.querySelector("bdi")?.textContent).toBe("Acme Co");
+    expect(screen.getByText("Create draft invoice")).toBeTruthy();
+    expect(screen.getByText("Issue date: 2026-04-13")).toBeTruthy();
   });
 
   it("is a group named by its title", () => {
     renderCard();
     expect(
-      screen.getByRole("group", { name: "Create draft expense" }),
+      screen.getByRole("group", { name: "Create draft invoice" }),
     ).toBeTruthy();
   });
 
-  it("calls onRespond(true) on Approve", () => {
+  it("calls onRespond(true) on Approve", async () => {
     const onRespond = renderCard();
+    await waitFor(() => expect(approve().disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(onRespond).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -85,27 +94,6 @@ describe("AiConfirmation", () => {
     expect(reject.disabled).toBe(true);
   });
 });
-
-const invoiceInput = {
-  contactId: "c-1",
-  contactName: "Name From The Model",
-  issueDate: "2026-04-13",
-  items: [],
-};
-const stored = (over = {}) =>
-  vi.fn(async () => ({
-    ok: true as const,
-    data: {
-      name: "Stored Ltd",
-      city: "Athens",
-      taxIdEnd: "2333",
-      ...over,
-    },
-  })) as unknown as LoadContact;
-const approve = () =>
-  screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
-const reject = () =>
-  screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement;
 
 describe("AiConfirmation: the contact behind the card", () => {
   const invoice = (loadContact: LoadContact) =>
@@ -278,42 +266,6 @@ describe("AiConfirmation: the contact behind the card", () => {
     expect(screen.getByRole("status").textContent).toMatch(/no longer exists/);
     expect(approve().disabled).toBe(true);
     expect(load).not.toHaveBeenCalled();
-  });
-
-  it("shows a linked supplier by its stored name", async () => {
-    renderCard({
-      input: { ...expenseInput, contactId: "c-2" },
-      loadContact: stored({ name: "Stored Supplier" }),
-    });
-    expect(await screen.findByText("Stored Supplier")).toBeTruthy();
-    expect(screen.queryByText("Supplier: Acme Co")).toBeNull();
-  });
-
-  it("shows a tax number given without a contact, with or without a name", () => {
-    renderCard({
-      input: { ...expenseInput, contactVatNumber: "EL123456789" },
-    });
-    expect(document.body.textContent).toContain(
-      "Supplier tax number: EL123456789",
-    );
-    expect(document.body.textContent).toContain("Acme Co");
-    cleanup();
-    renderCard({
-      input: {
-        expenseDate: "2026-04-13",
-        contactVatNumber: "EL123456789",
-        items: [],
-      },
-    });
-    expect(document.body.textContent).toContain("EL123456789");
-    expect(document.body.textContent).not.toContain("No supplier linked");
-  });
-
-  it("does not ask for a supplier that is only a name", () => {
-    const load = stored();
-    renderCard({ loadContact: load });
-    expect(load).not.toHaveBeenCalled();
-    expect(approve().disabled).toBe(false);
   });
 
   it("stays off when the whole card is disabled", async () => {

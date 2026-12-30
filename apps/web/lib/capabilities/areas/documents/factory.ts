@@ -46,7 +46,7 @@ import { refuseExternalVoid, translate } from "./errors";
 import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
-import { DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
+import { AGENT_CREATES, DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
 import { saveEdit } from "./save-edit";
 import { PURCHASE_TEXTS, actDescription } from "./texts";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
@@ -196,6 +196,10 @@ function createCap(k: Kit, issued = false) {
   return defineCapability({
     ...writes,
     ...shape,
+    ...(!issued &&
+      AGENT_CREATES.includes(kind) && {
+        surfaces: [...surfaces, "agent" as const],
+      }),
     input: createDocumentSchema(kind),
     output: detail.extend({ replayed: z.boolean() }),
     prepare: (input, orgId) =>

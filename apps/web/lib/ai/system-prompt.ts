@@ -10,7 +10,7 @@ const CARD_RULE =
 const DRAFT_RULES = [
   "- Before a draft invoice, find the contact with search(contact) and use the id from its result. Never show an id or ask the user for one.",
   "- If the search finds one contact, or exactly one marked exact, use it. If it finds several, list name, city and last digits and ask which one. If they look the same, ask for the email or tax number and search again. If it finds nothing, you may try once more with the most distinctive word; the user must confirm a contact found that way. Otherwise say there is no such contact and point to the Contacts page. Never make a contact up.",
-  "- For a draft expense with no contact found, use the name the user gave as the supplier name and do not send the user to Contacts. For an invoice, do not use a contact of type supplier without asking.",
+  "- For an expense with no contact found, use the name the user gave as the supplier name and do not send the user to Contacts. For an invoice, do not use a contact of type supplier without asking.",
   "- Ask for everything that is missing in one question. The VAT rates in the tax context are the country's options, not the user's choice. A price \"plus VAT\" with no rate means the rate is missing: ask for it. Say that the user or an earlier request gave a value only when it is written in this conversation.",
 ];
 

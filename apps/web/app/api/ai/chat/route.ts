@@ -30,7 +30,12 @@ import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { chatStepOptions } from "@/lib/ai/chat-steps";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
-import { contextForAgent, forThread, todayFor } from "@/lib/capabilities";
+import {
+  contextForAgent,
+  forThread,
+  todayFor,
+  withdrawOpen,
+} from "@/lib/capabilities";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -185,9 +190,12 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
-  const tools = createTools(forThread(toolContext, turn.threadId), {
-    role: session.role,
-  });
+  const threadContext = forThread(toolContext, turn.threadId);
+  // A new message means the person moved on from the cards still open here.
+  if (turn.messages.at(-1)?.role === "user") {
+    await withdrawOpen(threadContext, turn.threadId);
+  }
+  const tools = createTools(threadContext, { role: session.role });
   // Saved threads can hold results of tools this version no longer offers.
   // Reasoning from before the last question may come from another provider.
   const history = dropStaleReasoning(
