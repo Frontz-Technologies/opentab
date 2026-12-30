@@ -14,7 +14,15 @@ import {
 } from "@/lib/config";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { NO_ERROR, requestWithIssuer, type SentIssuer } from "./retry-check";
-import type { SubmitInvoiceResult } from "./submit-invoice";
+
+export interface SubmitInvoiceResult {
+  kind: string;
+  ok: boolean;
+  submissionId?: string;
+  externalId?: string;
+  error?: string;
+  errorCode?: string;
+}
 
 /** An error from after the attempt row was written: a retry could send twice, so nothing may repeat the send. */
 export class AfterAttemptError extends Error {

@@ -80,7 +80,7 @@ async function findParentMark(
     .where(
       and(
         eq(countryIntegrationSubmissions.orgId, orgId),
-        eq(countryIntegrationSubmissions.invoiceId, parentInvoiceId),
+        eq(countryIntegrationSubmissions.documentId, parentInvoiceId),
         eq(countryIntegrationSubmissions.kind, "mydata"),
         eq(
           countryIntegrationSubmissions.status,

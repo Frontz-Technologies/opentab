@@ -6,8 +6,6 @@ import {
   expenseAttachments,
   expenses,
   inboundDocuments,
-  invoiceAttachments,
-  invoices,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   EXPENSE_SOURCE,
@@ -20,34 +18,27 @@ import { isSourceRecordExpense } from "./expense-source";
 import {
   documentConditions,
   expenseConditions,
-  invoiceConditions,
   sourceConditions,
   type DocumentFilters,
 } from "./list-filters";
 import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import { signedAmount } from "./signed-amount";
 import type { DocumentRow } from "./types";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
-import type { Kind } from "@/lib/books";
 
 const OPENTAB = "opentab";
 const MAX_PAGE_SIZE = 200;
 const DEFAULT_PAGE_SIZE = 50;
 
-/** Maps an expense or invoice id to the sources of its non-ignored links. */
+/** Maps an expense or document id to the sources of its non-ignored links. */
 async function linkedSources(
   orgId: string,
   expenseIds: string[],
-  invoiceIds: string[],
   db: Db,
-  documentIds: string[] = [],
+  documentIds: string[],
 ): Promise<Map<string, Set<string>>> {
   const links = [
     ...(expenseIds.length
       ? [inArray(inboundDocuments.matchedExpenseId, expenseIds)]
-      : []),
-    ...(invoiceIds.length
-      ? [inArray(inboundDocuments.matchedInvoiceId, invoiceIds)]
       : []),
     ...(documentIds.length
       ? [inArray(inboundDocuments.documentId, documentIds)]
@@ -59,7 +50,6 @@ async function linkedSources(
   const rows = await db
     .select({
       expenseId: inboundDocuments.matchedExpenseId,
-      invoiceId: inboundDocuments.matchedInvoiceId,
       documentId: inboundDocuments.documentId,
       source: inboundDocuments.source,
     })
@@ -72,7 +62,7 @@ async function linkedSources(
       ),
     );
   for (const row of rows) {
-    const id = row.expenseId ?? row.invoiceId ?? row.documentId;
+    const id = row.expenseId ?? row.documentId;
     if (!id) continue;
     sourcesFor.set(id, (sourcesFor.get(id) ?? new Set()).add(row.source));
   }
@@ -103,13 +93,12 @@ export function branchFilters(
     documentExpense: documentConditions(orgId, "expense", filters),
     documentInvoice: documentConditions(orgId, "invoice", filters),
     expense: expenseConditions(orgId, filters),
-    invoice: invoiceConditions(orgId, filters),
     source: sourceConditions(orgId, filters),
   };
 }
 
 /**
- * Keys of every document passing the filters: one UNION of the three tables, so
+ * Keys of every document passing the filters: one UNION of the tables, so
  * a page and the total count read the same rows. Each branch checks orgId.
  */
 export function documentKeys(
@@ -117,9 +106,7 @@ export function documentKeys(
   filters: BranchFilters,
   db: Db = sharedDb,
 ) {
-  // Only a side with an enabled kind joins the UNION: gated, the SQL is as before.
   const fromDocument = (type: "expense" | "invoice", where: SQL | undefined) =>
-    where &&
     db
       .select({
         type: sql<DocumentKey["type"]>`${sql.raw(`'${type}'`)}::text`.as(
@@ -129,11 +116,7 @@ export function documentKeys(
         sort_date: sql<string | null>`${documents.issueDate}`.as("sort_date"),
       })
       .from(documents)
-      .where(where);
-  const extra = [
-    fromDocument("expense", filters.documentExpense),
-    fromDocument("invoice", filters.documentInvoice),
-  ].filter((q) => q !== undefined);
+      .where(where ? and(eq(documents.orgId, orgId), where) : sql`false`);
   return unionAll(
     db
       .select({
@@ -143,14 +126,6 @@ export function documentKeys(
       })
       .from(expenses)
       .where(and(eq(expenses.orgId, orgId), filters.expense)),
-    db
-      .select({
-        type: sql<DocumentKey["type"]>`'invoice'::text`.as("type"),
-        id: sql<string>`${invoices.id}`.as("id"),
-        sort_date: sql<string | null>`${invoices.issueDate}`.as("sort_date"),
-      })
-      .from(invoices)
-      .where(and(eq(invoices.orgId, orgId), filters.invoice)),
     db
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
@@ -165,7 +140,8 @@ export function documentKeys(
           filters.source,
         ),
       ),
-    ...extra,
+    fromDocument("expense", filters.documentExpense),
+    fromDocument("invoice", filters.documentInvoice),
   );
 }
 
@@ -206,11 +182,10 @@ export async function countDocuments(
 /** Ids of documents that have a file the user added, not one from a source row. */
 async function withManualAttachment(
   expenseIds: string[],
-  invoiceIds: string[],
   db: Db,
-  documentIds: string[] = [],
+  documentIds: string[],
 ): Promise<Set<string>> {
-  const [fromExpenses, fromInvoices, fromDocuments] = await Promise.all([
+  const [fromExpenses, fromDocuments] = await Promise.all([
     expenseIds.length
       ? db
           .selectDistinct({ id: expenseAttachments.expenseId })
@@ -219,17 +194,6 @@ async function withManualAttachment(
             and(
               inArray(expenseAttachments.expenseId, expenseIds),
               isNull(expenseAttachments.inboundDocumentId),
-            ),
-          )
-      : [],
-    invoiceIds.length
-      ? db
-          .selectDistinct({ id: invoiceAttachments.invoiceId })
-          .from(invoiceAttachments)
-          .where(
-            and(
-              inArray(invoiceAttachments.invoiceId, invoiceIds),
-              isNull(invoiceAttachments.inboundDocumentId),
             ),
           )
       : [],
@@ -245,14 +209,12 @@ async function withManualAttachment(
           )
       : [],
   ]);
-  return new Set(
-    [...fromExpenses, ...fromInvoices, ...fromDocuments].map((r) => r.id),
-  );
+  return new Set([...fromExpenses, ...fromDocuments].map((r) => r.id));
 }
 
 /**
  * One deduplicated, newest-first page of the org's documents. An expense or
- * invoice appears once; `foundIn` lists opentab unless created from a source
+ * document appears once; `foundIn` lists opentab unless created from a source
  * record, plus each non-ignored linked source. The order is total, so
  * consecutive pages never repeat or skip a row.
  */
@@ -276,11 +238,10 @@ export async function listDocuments(
           branchFilters(orgId, {
             direction: options.direction,
             period: options.period,
-            documentKinds: options.documentKinds,
           }),
           db,
         );
-  return documentsForKeys(orgId, keys, db, options.documentKinds);
+  return documentsForKeys(orgId, keys, db);
 }
 
 async function loadDocuments(db: Db, orgId: string, ids: string[]) {
@@ -331,52 +292,41 @@ export async function documentsForKeys(
   orgId: string,
   keys: DocumentKey[],
   db: Db = sharedDb,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<DocumentRow[]> {
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
   const expenseIds = idsOf("expense");
   const invoiceIds = idsOf("invoice");
   const sourceIds = idsOf("source");
-  // Ids of the document table: unlike the old ones they are looked up only when enabled.
-  const documentIds =
-    documentKinds.length > 0 ? [...expenseIds, ...invoiceIds] : [];
+  // An invoice key is always a document; an expense key is either.
+  const documentIds = [...expenseIds, ...invoiceIds];
 
-  const [expenseRows, invoiceRows, sourceRows, documentRows] =
-    await Promise.all([
-      expenseIds.length
-        ? db
-            .select()
-            .from(expenses)
-            .where(
-              and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-            )
-        : [],
-      invoiceIds.length
-        ? db
-            .select()
-            .from(invoices)
-            .where(
-              and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
-            )
-        : [],
-      sourceIds.length
-        ? db
-            .select()
-            .from(inboundDocuments)
-            .where(
-              and(
-                eq(inboundDocuments.orgId, orgId),
-                inArray(inboundDocuments.id, sourceIds),
-              ),
-            )
-        : [],
-      loadDocuments(db, orgId, documentIds),
-    ]);
+  const [expenseRows, sourceRows, documentRows] = await Promise.all([
+    expenseIds.length
+      ? db
+          .select()
+          .from(expenses)
+          .where(
+            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
+          )
+      : [],
+    sourceIds.length
+      ? db
+          .select()
+          .from(inboundDocuments)
+          .where(
+            and(
+              eq(inboundDocuments.orgId, orgId),
+              inArray(inboundDocuments.id, sourceIds),
+            ),
+          )
+      : [],
+    loadDocuments(db, orgId, documentIds),
+  ]);
 
   const [sourcesFor, uploaded] = await Promise.all([
-    linkedSources(orgId, expenseIds, invoiceIds, db, documentIds),
-    withManualAttachment(expenseIds, invoiceIds, db, documentIds),
+    linkedSources(orgId, expenseIds, db, documentIds),
+    withManualAttachment(expenseIds, db, documentIds),
   ]);
   const foundIn = (id: string, fromApp: boolean) => [
     ...(fromApp ? [OPENTAB] : []),
@@ -400,25 +350,6 @@ export async function documentsForKeys(
         expenseSource: e.source,
         linkedSources: sourcesFor.get(e.id) ?? [],
         hasManualAttachment: uploaded.has(e.id),
-      }),
-    });
-  }
-  for (const i of invoiceRows) {
-    byKey.set(`invoice:${i.id}`, {
-      type: "invoice",
-      id: i.id,
-      date: i.issueDate,
-      number: i.invoiceNumber,
-      counterparty: i.contactName,
-      amount: i.total,
-      currency: i.currencyCode,
-      fileName: null,
-      foundIn: foundIn(i.id, i.origin !== "external"),
-      badges: deriveBadges({
-        type: "invoice",
-        invoiceOrigin: i.origin,
-        linkedSources: sourcesFor.get(i.id) ?? [],
-        hasManualAttachment: uploaded.has(i.id),
       }),
     });
   }

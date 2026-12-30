@@ -14,11 +14,8 @@ import {
   targetColumns,
   targetEntity,
   targetWhere,
-  UNSENDABLE_INVOICE_STATUSES,
   type SubmissionTarget,
 } from "./submission-target";
-
-export { UNSENDABLE_INVOICE_STATUSES };
 import {
   DOCUMENT_NOT_SENDABLE_CODE,
   SEND_ALREADY_CONFIRMED_CODE,
@@ -28,7 +25,7 @@ import {
   VOIDED_DURING_SEND_CODE,
 } from "@/lib/config";
 import { currentCopies, sendOutcome } from "./send-outcome";
-import type { SubmitInvoiceResult } from "./submit-invoice";
+import type { SubmitInvoiceResult } from "./submit-outcome";
 import {
   SEND_UNCLEAR_CODE,
   type FindSentResult,
@@ -342,9 +339,7 @@ async function resolveClaimed(args: {
         },
       });
     }
-    return "documentId" in target
-      ? (await documentStatus(tx, orgId, target.documentId)) === "void"
-      : false;
+    return (await documentStatus(tx, orgId, target.documentId)) === "void";
   });
   if (voided === null) return { outcome: "taken" };
   return { outcome: "confirmed", externalId: found.externalId, voided };

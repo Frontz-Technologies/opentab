@@ -17,9 +17,7 @@ import {
   creditedAmount,
   InvalidLinkError,
   PeriodClosedError,
-  type Kind,
 } from "@/lib/books";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { fromCents, toCents, ZERO } from "./money-cents";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -142,14 +140,8 @@ export async function linkCredit(
  * Links every stored sale credit note whose named invoice is stored and not
  * linked yet. Each credit note has its own transaction: a refusal (closed
  * period, over-credit) leaves it unlinked for the next run and is no error.
- * Runs only when both sale kinds are stored in `document`.
  */
-export async function linkStoredCredits(
-  db: Db,
-  orgId: string,
-  kinds: readonly Kind[] = DOCUMENT_READ_KINDS,
-): Promise<void> {
-  if (!kinds.includes("invoice") || !kinds.includes("credit_note")) return;
+export async function linkStoredCredits(db: Db, orgId: string): Promise<void> {
   const marksOf = sql`(${inboundDocuments.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
   const source = INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED;
   const open = await db

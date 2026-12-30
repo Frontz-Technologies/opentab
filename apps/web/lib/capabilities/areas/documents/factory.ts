@@ -81,7 +81,7 @@ const keepStatedAmounts =
     ) {
       return;
     }
-    if (await isAmountLocked(orgId, { expenseId: id }, db, PURCHASE_KINDS)) {
+    if (await isAmountLocked(orgId, { expenseId: id }, db)) {
       throw new InvalidContentError(
         "amount_locked",
         "The amounts come from a linked record and cannot be changed here",

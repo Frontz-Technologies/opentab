@@ -1,9 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { documents, expenses, inboundDocuments } from "@opentab/db/schema";
-import { PURCHASE_KINDS, type Kind } from "@/lib/books";
+import { PURCHASE_KINDS } from "@/lib/books";
 import { signedBillTotal } from "./bill-total";
 import { db } from "@/lib/db";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import type { Target } from "./reconcile-types";
 
 /** What a person needs to recognise a document a decision points at. */
@@ -19,14 +18,13 @@ export interface TargetLabel {
 
 /**
  * Labels of the expenses and waiting records among `targets`, in order; scoped
- * to `orgId`. An expense target may be a bill or supplier credit in `document`
- * (for kinds in `documentKinds`); a supplier credit shows a negative amount.
+ * to `orgId`. An expense target may be a bill or supplier credit in `document`;
+ * a supplier credit shows a negative amount.
  * Foreign, gone and other targets give no entry.
  */
 export async function labelTargets(
   orgId: string,
   targets: Target[],
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
   reader: Pick<typeof db, "select"> = db,
 ): Promise<TargetLabel[]> {
   const idsOf = (type: string) =>
@@ -35,20 +33,18 @@ export async function labelTargets(
   const sourceIds = idsOf("source");
   if (expenseIds.length === 0 && sourceIds.length === 0) return [];
 
-  const purchaseKinds = documentKinds.filter((k) => PURCHASE_KINDS.includes(k));
-  const documentRows =
-    expenseIds.length && purchaseKinds.length
-      ? await reader
-          .select()
-          .from(documents)
-          .where(
-            and(
-              eq(documents.orgId, orgId),
-              inArray(documents.id, expenseIds),
-              inArray(documents.kind, purchaseKinds),
-            ),
-          )
-      : [];
+  const documentRows = expenseIds.length
+    ? await reader
+        .select()
+        .from(documents)
+        .where(
+          and(
+            eq(documents.orgId, orgId),
+            inArray(documents.id, expenseIds),
+            inArray(documents.kind, [...PURCHASE_KINDS]),
+          ),
+        )
+    : [];
   const expenseRows = expenseIds.length
     ? await reader
         .select()

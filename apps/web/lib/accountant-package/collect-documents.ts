@@ -1,14 +1,9 @@
-import { and, asc, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import {
-  creditNotes,
   expenseAttachments,
   expenses,
-  invoiceAttachments,
   inboundDocuments,
-  invoices,
-  CREDIT_NOTE_STATUS,
   INBOUND_DOCUMENT_STATUS,
-  INVOICE_STATUS,
   documentAttachments,
   files as storedFiles,
   type Document,
@@ -16,7 +11,7 @@ import {
 import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS, searchDocuments, type Kind } from "@/lib/books";
 import { db as sharedDb } from "@/lib/db";
-import { DOCUMENT_READ_KINDS, sourceDateSql } from "@/lib/documents";
+import { sourceDateSql } from "@/lib/documents";
 import { monthRange } from "./period";
 
 /** `unmatched` holds source records that never became an invoice or expense. */
@@ -69,131 +64,6 @@ function storedSource(
   };
 }
 
-async function issuedInvoiceEntries(
-  db: Db,
-  orgId: string,
-  period: string,
-): Promise<PackageEntry[]> {
-  const { from, to } = monthRange(period);
-  const rows = await db
-    .select({
-      id: invoices.id,
-      origin: invoices.origin,
-      date: invoices.issueDate,
-      number: invoices.invoiceNumber,
-      counterparty: invoices.contactName,
-    })
-    .from(invoices)
-    .where(
-      and(
-        eq(invoices.orgId, orgId),
-        gte(invoices.issueDate, from),
-        lte(invoices.issueDate, to),
-        notInArray(invoices.status, [
-          INVOICE_STATUS.DRAFT,
-          INVOICE_STATUS.CANCELLED,
-        ]),
-      ),
-    );
-
-  // Any stored original goes into the package, whatever the invoice's
-  // origin. Our own layout is only the fallback for invoices made here.
-  const invoiceIds = rows.map((r) => r.id);
-  const files =
-    invoiceIds.length === 0
-      ? []
-      : await db
-          .select({
-            invoiceId: invoiceAttachments.invoiceId,
-            filePath: invoiceAttachments.filePath,
-            fileName: invoiceAttachments.fileName,
-            mimeType: invoiceAttachments.mimeType,
-          })
-          .from(invoiceAttachments)
-          .innerJoin(invoices, eq(invoices.id, invoiceAttachments.invoiceId))
-          .where(
-            and(
-              eq(invoices.orgId, orgId),
-              inArray(invoiceAttachments.invoiceId, invoiceIds),
-            ),
-          )
-          .orderBy(asc(invoiceAttachments.uploadedAt));
-  const filesByInvoice = new Map<string, typeof files>();
-  for (const file of files) {
-    filesByInvoice.set(file.invoiceId, [
-      ...(filesByInvoice.get(file.invoiceId) ?? []),
-      file,
-    ]);
-  }
-
-  return rows.flatMap((r) => {
-    const base = {
-      section: "issued" as const,
-      documentType: "invoice" as const,
-      documentId: r.id,
-      date: r.date,
-      counterparty: r.counterparty,
-      number: r.number,
-    };
-    const attached = filesByInvoice.get(r.id) ?? [];
-    if (attached.length === 0) {
-      return [
-        {
-          ...base,
-          source:
-            r.origin === "external"
-              ? { kind: "unavailable" as const }
-              : { kind: "invoice-render" as const, id: r.id },
-        },
-      ];
-    }
-    return attached.map((file) => ({
-      ...base,
-      source: storedSource(orgId, file),
-    }));
-  });
-}
-
-async function issuedCreditNoteEntries(
-  db: Db,
-  orgId: string,
-  period: string,
-): Promise<PackageEntry[]> {
-  const { from, to } = monthRange(period);
-  const rows = await db
-    .select({
-      id: creditNotes.id,
-      date: creditNotes.issueDate,
-      number: creditNotes.creditNoteNumber,
-      counterparty: creditNotes.contactName,
-      origin: creditNotes.origin,
-    })
-    .from(creditNotes)
-    .where(
-      and(
-        eq(creditNotes.orgId, orgId),
-        gte(creditNotes.issueDate, from),
-        lte(creditNotes.issueDate, to),
-        notInArray(creditNotes.status, [
-          CREDIT_NOTE_STATUS.DRAFT,
-          CREDIT_NOTE_STATUS.CANCELLED,
-        ]),
-      ),
-    );
-  return rows.map((r) => ({
-    section: "issued" as const,
-    documentType: "credit-note" as const,
-    documentId: r.id,
-    date: r.date,
-    counterparty: r.counterparty,
-    number: r.number,
-    source:
-      r.origin === "external"
-        ? { kind: "unavailable" as const }
-        : { kind: "credit-note-render" as const, id: r.id },
-  }));
-}
-
 /** What each kind of `document` is called in the package. */
 const PACKAGE_TYPE: Partial<Record<Kind, DocumentType>> = {
   invoice: "invoice",
@@ -207,16 +77,23 @@ const typeOf = (doc: Document): DocumentType =>
   PACKAGE_TYPE[doc.kind as Kind] ??
   (doc.direction === "purchase" ? "expense" : "invoice");
 
+/** The kinds of `document` the package lists. */
+export const PACKAGE_KINDS: readonly Kind[] = [
+  "invoice",
+  "credit_note",
+  "bill",
+  "supplier_credit",
+];
+
 /** Pages of the books' search until none follows. */
 async function issuedDocuments(
   db: Db,
   orgId: string,
   period: string,
-  kinds: readonly Kind[],
 ): Promise<Document[]> {
   const { from, to } = monthRange(period);
   const found: Document[] = [];
-  for (const kind of kinds) {
+  for (const kind of PACKAGE_KINDS) {
     const status = PURCHASE_KINDS.includes(kind) ? "booked" : "issued";
     let cursor: string | undefined;
     do {
@@ -256,9 +133,8 @@ async function documentEntries(
   db: Db,
   orgId: string,
   period: string,
-  kinds: readonly Kind[],
 ): Promise<PackageEntry[]> {
-  const docs = await issuedDocuments(db, orgId, period, kinds);
+  const docs = await issuedDocuments(db, orgId, period);
   if (docs.length === 0) return [];
   const attached = await db
     .select({
@@ -446,24 +322,17 @@ async function unmatchedEntries(
 
 /**
  * Package for one month: issued invoices and credit notes (drafts and cancelled
- * excluded), received expenses, unmatched source records. Kinds in
- * `documentKinds` come from `document`, the others from the old tables. Queries are scoped by
- * orgId; attachments join via their org-scoped parent.
+ * excluded), received bills and expenses, unmatched source records. Queries are
+ * scoped by orgId; attachments join via their org-scoped parent.
  */
 export async function collectPackageDocuments(
   orgId: string,
   period: string,
   db: Db = sharedDb,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<PackageEntry[]> {
-  // A kind is read from one place only, so no document is listed twice.
-  const old = (kind: Kind, read: () => Promise<PackageEntry[]>) =>
-    documentKinds.includes(kind) ? [] : read();
   const parts = await Promise.all([
-    old("invoice", () => issuedInvoiceEntries(db, orgId, period)),
-    old("credit_note", () => issuedCreditNoteEntries(db, orgId, period)),
-    old("bill", () => receivedEntries(db, orgId, period)),
-    documentEntries(db, orgId, period, documentKinds),
+    receivedEntries(db, orgId, period),
+    documentEntries(db, orgId, period),
     unmatchedEntries(db, orgId, period),
   ]);
   const entries = parts.flat();

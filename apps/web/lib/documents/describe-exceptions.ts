@@ -1,14 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  creditNotes,
   expenses,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_SOURCE,
   type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
-import type { Kind } from "@/lib/books";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
@@ -22,12 +19,7 @@ import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
 import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
 import { isTransmittedPurchase } from "./purchase";
-import {
-  describeDocuments,
-  linkedToDocuments,
-  loadDocumentRows,
-} from "./describe-documents";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
+import { describeDocuments, loadDocumentRows } from "./describe-documents";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
 import {
@@ -168,11 +160,7 @@ function sourceChecker(
   };
 }
 
-async function loadByIds(
-  orgId: string,
-  rows: ExceptionRow[],
-  documentKinds: readonly Kind[],
-) {
+async function loadByIds(orgId: string, rows: ExceptionRow[]) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
   const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
@@ -200,64 +188,26 @@ async function loadByIds(
     ...docRows.map((d) => d.matchedExpenseId),
     ...candidateIds("expense"),
   ]);
-  const invoiceIds = unique([
-    ...rows.map((r) => r.invoiceId),
-    ...docRows.map((d) => d.matchedInvoiceId),
-    ...candidateIds("invoice"),
-  ]);
-  const creditNoteIds = unique([
-    ...rows.map((r) => r.creditNoteId),
-    ...docRows.map((d) => d.matchedCreditNoteId),
-    ...candidateIds("credit_note"),
-  ]);
-  const [expenseRows, invoiceRows, creditNoteRows] = await Promise.all([
-    expenseIds.length
-      ? db
-          .select()
-          .from(expenses)
-          .where(
-            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-          )
-      : [],
-    invoiceIds.length
-      ? db
-          .select()
-          .from(invoices)
-          .where(
-            and(eq(invoices.orgId, orgId), inArray(invoices.id, invoiceIds)),
-          )
-      : [],
-    creditNoteIds.length
-      ? db
-          .select()
-          .from(creditNotes)
-          .where(
-            and(
-              eq(creditNotes.orgId, orgId),
-              inArray(creditNotes.id, creditNoteIds),
-            ),
-          )
-      : [],
-  ]);
-  // Ids of `document` rows sit in the same slots as old ids; ids never collide.
+  const expenseRows = expenseIds.length
+    ? await db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)))
+    : [];
+  // Ids of `document` rows share the slots with expense ids; ids never collide.
   const documentRows = await loadDocumentRows(
     db,
     orgId,
-    documentKinds,
     unique([
       ...expenseIds,
-      ...invoiceIds,
-      ...creditNoteIds,
+      ...ids((r) => r.invoiceId),
+      ...ids((r) => r.creditNoteId),
+      ...candidateIds("invoice"),
+      ...candidateIds("credit_note"),
       ...docRows.map((d) => d.documentId),
     ]),
   );
-  return [
-    expenseRows,
-    invoiceRows,
-    creditNoteRows,
-    docRows,
-    documentRows,
-  ] as const;
+  return [expenseRows, docRows, documentRows] as const;
 }
 
 /**
@@ -268,10 +218,8 @@ export async function describeExceptions(
   orgId: string,
   rows: ExceptionRow[],
   afterLink?: AfterLink,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<ExceptionView[]> {
-  const [expenseRows, invoiceRows, creditNoteRows, docRows, documentRows] =
-    await loadByIds(orgId, rows, documentKinds);
+  const [expenseRows, docRows, documentRows] = await loadByIds(orgId, rows);
 
   const byExpense = new Map<string, Described>(
     expenseRows.map((e) => [
@@ -285,30 +233,8 @@ export async function describeExceptions(
       },
     ]),
   );
-  const byInvoice = new Map<string, Described>(
-    invoiceRows.map((i) => [
-      i.id,
-      {
-        number: i.invoiceNumber,
-        counterparty: i.contactName,
-        amount: i.total,
-        currency: i.currencyCode,
-        day: i.issueDate,
-      },
-    ]),
-  );
-  const byCreditNote = new Map<string, Described>(
-    creditNoteRows.map((c) => [
-      c.id,
-      {
-        number: c.creditNoteNumber,
-        counterparty: c.contactName,
-        amount: c.total,
-        currency: c.currencyCode,
-        day: c.issueDate,
-      },
-    ]),
-  );
+  const byInvoice = new Map<string, Described>();
+  const byCreditNote = new Map<string, Described>();
   describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
   // Loaded on demand: lib/country imports this module back.
   const parkReason: ParkReason = docRows.some(
@@ -345,9 +271,12 @@ export async function describeExceptions(
   );
 
   const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
-  const docById = new Map(
-    linkedToDocuments(docRows, documentRows).map((d) => [d.id, d]),
-  );
+  const docById = new Map(docRows.map((d) => [d.id, d]));
+  const kindOf = new Map(documentRows.map((d) => [d.id, d.kind]));
+  const matchedOf = (id: string | null) => {
+    const doc = id ? docById.get(id) : undefined;
+    return matchedTargetOf(doc, kindOf.get(doc?.documentId ?? ""));
+  };
   const sourceChange = sourceChecker(
     expenseById,
     docById,
@@ -360,7 +289,7 @@ export async function describeExceptions(
       row,
       { byExpense, byInvoice, byCreditNote, byDoc },
       {
-        matchedOf: (id) => (id ? docById.get(id) : undefined),
+        matchedOf,
         sourceChange,
         currentExpense: (id) => (id ? expenseById.get(id) : undefined),
         directionOf: (id) =>
@@ -378,14 +307,14 @@ export async function describeExceptions(
 
 function targetOf(
   row: ExceptionRow,
-  doc: InboundDocument | undefined,
+  matched: CardTarget,
   loaded: {
     byExpense: Map<string, unknown>;
     byInvoice: Map<string, unknown>;
     byCreditNote: Map<string, unknown>;
   },
 ): CardTarget {
-  return cardTarget(row, matchedTargetOf(doc), {
+  return cardTarget(row, matched, {
     expense: (id) => loaded.byExpense.has(id),
     invoice: (id) => loaded.byInvoice.has(id),
     creditNote: (id) => loaded.byCreditNote.has(id),
@@ -459,7 +388,7 @@ function withDetails(
     byDoc: Map<string, Described>;
   },
   ctx: {
-    matchedOf: (docId: string | null) => InboundDocument | undefined;
+    matchedOf: (docId: string | null) => CardTarget;
     sourceChange: (row: ExceptionRow) => SourceChange | null;
     isIssued: (docId: string | null) => boolean;
     directionOf: (docId: string | null) => "purchase" | "sale";

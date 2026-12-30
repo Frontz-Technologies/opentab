@@ -22,9 +22,8 @@ export {
 export type { IngestOptions } from "./ingest";
 export { refreshStoredRow } from "./refresh-stored-row";
 export {
-  linkDocumentToCreditNote,
   linkDocumentToExpense,
-  linkDocumentToInvoice,
+  linkRowToSaleDocument,
   lockRecordAndTarget,
 } from "./link";
 export { draftKeyFor } from "./draft-expense";
@@ -159,4 +158,3 @@ export type {
   SourceReviewReason,
 } from "./types";
 export type { SourceChange } from "./source-overwrite";
-export { DOCUMENT_READ_KINDS } from "./read-kinds";

@@ -7,13 +7,8 @@ import { billGross } from "./bill-total";
 import { money } from "./identity";
 import { hasTaxId, normalizeDocumentNumber } from "./normalize-number";
 import type { DocumentIdentity } from "./reconcile-types";
-import { DOCUMENT_READ_KINDS, listedKinds } from "./read-kinds";
 import { windowOf } from "./sql-window";
 import { documentTaxIdKey, documentTaxIdKeySql } from "./tax-id-key";
-
-/** The purchase kinds a matching run reads from `document`: none while the gate is closed. */
-export const billKinds = (kinds: readonly Kind[] = DOCUMENT_READ_KINDS) =>
-  listedKinds("expense", kinds);
 
 /** Identity of a bill or supplier credit; a supplier credit is a credit note, compared unsigned. */
 export function identityOfBill(
@@ -58,11 +53,9 @@ export async function loadBills(
   orgId: string,
   id: DocumentIdentity,
   countryCode: string | null,
-  kinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<Document[]> {
   const wanted: Kind =
     id.docType === "credit_note" ? "supplier_credit" : "bill";
-  if (!billKinds(kinds).includes(wanted)) return [];
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   const week = windowOf(id.issueDate, DUPLICATE_DAYS);
   if (!range && !hasTaxId(id.partyTaxId)) return [];
@@ -93,15 +86,12 @@ export async function loadBills(
     .orderBy(asc(documents.createdAt), asc(documents.id));
 }
 
-/** True when `id` is a live bill or supplier credit of the org and the kind is enabled. */
+/** True when `id` is a bill or supplier credit of the org. */
 export async function isBill(
   db: Db,
   orgId: string,
   id: string,
-  kinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<boolean> {
-  const listed = billKinds(kinds);
-  if (listed.length === 0) return false;
   const [found] = await db
     .select({ id: documents.id })
     .from(documents)
@@ -109,7 +99,7 @@ export async function isBill(
       and(
         eq(documents.orgId, orgId),
         eq(documents.id, id),
-        inArray(documents.kind, listed),
+        inArray(documents.kind, [...PURCHASE_KINDS]),
       ),
     );
   return !!found;
@@ -146,10 +136,7 @@ export async function billReplay(
   orgId: string,
   key: string,
   identity: DocumentIdentity,
-  kinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<string | null> {
-  const listed = billKinds(kinds);
-  if (listed.length === 0) return null;
   const [found] = await db
     .select({ id: documents.id })
     .from(documents)
@@ -157,7 +144,7 @@ export async function billReplay(
       and(
         eq(documents.orgId, orgId),
         eq(documents.importIdempotencyKey, key),
-        inArray(documents.kind, listed),
+        inArray(documents.kind, [...PURCHASE_KINDS]),
       ),
     );
   if (!found) return null;

@@ -1,18 +1,16 @@
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
 import {
   documentFlags,
   documents,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 import { isUuid } from "./ids";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 
 /** The database or a transaction handle: reads inside a transaction must use the latter. */
 type Reader = Pick<typeof db, "select">;
@@ -20,52 +18,35 @@ type Reader = Pick<typeof db, "select">;
 /**
  * True when amounts come from a source and must not be edited in the app.
  * Expenses lock via a non-ignored source row unless the link method is
- * `entered`. Invoices lock when origin = external. A target id may also be a
- * `document` of a kind in `documentKinds`: a sale locks when issued elsewhere,
- * a purchase when a source row is linked to it by `document_id`. Every query is
- * scoped to orgId.
+ * `entered`. A target may also be a `document`: a sale locks when issued
+ * elsewhere, a purchase when a source row is linked to it by `document_id`.
+ * Every query is scoped to orgId.
  */
 export async function isAmountLocked(
   orgId: string,
   target: { expenseId: string } | { invoiceId: string },
   reader: Reader = db,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<boolean> {
   const id = "invoiceId" in target ? target.invoiceId : target.expenseId;
-  if (documentKinds.length > 0 && isUuid(id)) {
-    const [doc] = await reader
-      .select({ issuer: documents.issuer, kind: documents.kind })
-      .from(documents)
-      .where(
-        and(
-          eq(documents.id, id),
-          eq(documents.orgId, orgId),
-          inArray(documents.kind, [...documentKinds]),
-        ),
-      );
-    if (doc) {
-      if (!PURCHASE_KINDS.includes(doc.kind as Kind)) {
-        return doc.issuer === "external";
-      }
-      return hasLinkedSource(orgId, id, reader);
+  if (!isUuid(id)) return false;
+  const [doc] = await reader
+    .select({ issuer: documents.issuer, kind: documents.kind })
+    .from(documents)
+    .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
+  if (doc) {
+    if (!PURCHASE_KINDS.includes(doc.kind as Kind)) {
+      return doc.issuer === "external";
     }
+    return hasLinkedSource(orgId, id, reader);
   }
-  if ("invoiceId" in target) {
-    if (!isUuid(target.invoiceId)) return false;
-    const [invoice] = await reader
-      .select({ origin: invoices.origin })
-      .from(invoices)
-      .where(and(eq(invoices.id, target.invoiceId), eq(invoices.orgId, orgId)));
-    return invoice?.origin === "external";
-  }
-  if (!isUuid(target.expenseId)) return false;
+  if ("invoiceId" in target) return false;
   const [link] = await reader
     .select({ id: inboundDocuments.id })
     .from(inboundDocuments)
     .where(
       and(
         eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.matchedExpenseId, target.expenseId),
+        eq(inboundDocuments.matchedExpenseId, id),
         ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
         // A draft whose amount was typed by hand is not locked (NULL still locks).
         or(
@@ -110,7 +91,6 @@ export async function hasOpenAmountMismatch(
   orgId: string,
   expenseId: string,
   reader: Reader = db,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<boolean> {
   if (!isUuid(expenseId)) return false;
   const [flag] = await reader
@@ -119,12 +99,10 @@ export async function hasOpenAmountMismatch(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        documentKinds.length > 0
-          ? or(
-              eq(documentFlags.expenseId, expenseId),
-              eq(documentFlags.documentId, expenseId),
-            )
-          : eq(documentFlags.expenseId, expenseId),
+        or(
+          eq(documentFlags.expenseId, expenseId),
+          eq(documentFlags.documentId, expenseId),
+        ),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),
@@ -143,11 +121,10 @@ export async function isAmountEditBlocked(
   existing: { total: string; currencyCode: string },
   next: { total: string; currencyCode: string },
   reader: Reader = db,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<boolean> {
   return (
     amountsChanged(existing, next) &&
-    (await isAmountLocked(orgId, { expenseId }, reader, documentKinds))
+    (await isAmountLocked(orgId, { expenseId }, reader))
   );
 }
 

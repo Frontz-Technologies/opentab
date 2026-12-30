@@ -1,9 +1,17 @@
 import type { Db } from "@opentab/db";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
-import { expenses, inboundDocuments, invoices } from "@opentab/db/schema";
+import { expenses, inboundDocuments } from "@opentab/db/schema";
 import { issueDatesOf, type Kind } from "@/lib/books";
-import { DOCUMENT_READ_KINDS, type ExceptionRow } from "@/lib/documents";
+import type { ExceptionRow } from "@/lib/documents";
 import type { ExecutionContext } from "../../core/context";
+
+/** The kinds of `document` a flag can sit on. */
+const FLAGGED_KINDS: readonly Kind[] = [
+  "invoice",
+  "credit_note",
+  "bill",
+  "supplier_credit",
+];
 
 /** Record ids per query, so one statement never carries thousands of binds. */
 const ID_CHUNK = 1000;
@@ -28,7 +36,6 @@ export async function countOpenFlagsInPeriod(
   orgId: string,
   rows: ExceptionRow[],
   period: { from: string; to: string },
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<number> {
   const flags = rows.filter((r) => r.kind === "open_flag" && r.flagId);
   const idsOf = (
@@ -46,14 +53,14 @@ export async function countOpenFlagsInPeriod(
         ...idsOf("creditNoteId"),
       ]),
     ],
-    documentKinds,
+    FLAGGED_KINDS,
   );
   const documentIds = new Set(
     [...documentDates]
       .filter(([, d]) => d >= period.from && d <= period.to)
       .map(([id]) => id),
   );
-  const [expenseIds, invoiceIds, inboundIds] = await Promise.all([
+  const [expenseIds, inboundIds] = await Promise.all([
     foundIn(idsOf("expenseId"), (chunk) =>
       db
         .select({ id: expenses.id })
@@ -64,19 +71,6 @@ export async function countOpenFlagsInPeriod(
             inArray(expenses.id, chunk),
             gte(expenses.expenseDate, period.from),
             lte(expenses.expenseDate, period.to),
-          ),
-        ),
-    ),
-    foundIn(idsOf("invoiceId"), (chunk) =>
-      db
-        .select({ id: invoices.id })
-        .from(invoices)
-        .where(
-          and(
-            eq(invoices.orgId, orgId),
-            inArray(invoices.id, chunk),
-            gte(invoices.issueDate, period.from),
-            lte(invoices.issueDate, period.to),
           ),
         ),
     ),
@@ -102,7 +96,6 @@ export async function countOpenFlagsInPeriod(
           (f.invoiceId && documentIds.has(f.invoiceId)) ||
           (f.creditNoteId && documentIds.has(f.creditNoteId)) ||
           (f.expenseId && expenseIds.has(f.expenseId)) ||
-          (f.invoiceId && invoiceIds.has(f.invoiceId)) ||
           (f.inboundDocumentId && inboundIds.has(f.inboundDocumentId)),
       )
       .map((f) => f.flagId),

@@ -1,10 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import {
-  creditNotes,
   documentFlags,
   documents,
   expenses,
-  invoices,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -85,19 +83,13 @@ export async function createFlag(
   }
   const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
-    if (
-      !target ||
-      target.type === "credit_note" ||
-      ("document" in target && target.type !== "expense")
-    ) {
-      throw new Error("An amount mismatch names an expense or an invoice");
+    if (!target || target.type !== "expense") {
+      throw new Error("An amount mismatch names an expense or a bill");
     }
-    const isInvoice = target.type === "invoice";
     const onBill = "document" in target;
     const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
-        expenseId: isInvoice || onBill ? null : target.id,
-        invoiceId: isInvoice ? target.id : null,
+        expenseId: onBill ? null : target.id,
         documentId: onBill ? target.id : null,
         inboundDocumentId: doc.id,
         documentAmount: doc.amount,
@@ -136,13 +128,12 @@ export async function createFlag(
   return flag?.id ?? openFlagId(db, orgId, doc.id, kind);
 }
 
-/** The flag column a target is stored in. */
+/** The flag column a target is stored in: every sale target is a document. */
 function targetColumns(target: MatchTarget | null) {
-  if (target && "document" in target) return { documentId: target.id };
-  if (target?.type === "invoice") return { invoiceId: target.id };
-  if (target?.type === "credit_note") return { creditNoteId: target.id };
-  if (target?.type === "expense") return { expenseId: target.id };
-  return {};
+  if (!target) return {};
+  return target.type === "expense" && !("document" in target)
+    ? { expenseId: target.id }
+    : { documentId: target.id };
 }
 
 /** The target's own total and VAT, read by id within the org. */
@@ -151,43 +142,26 @@ async function canonicalOf(
   orgId: string,
   target: MatchTarget,
 ): Promise<{ total: string; taxAmount: string }[]> {
-  if ("document" in target) {
-    const [found] = await db
-      .select()
-      .from(documents)
-      .where(and(eq(documents.id, target.id), eq(documents.orgId, orgId)));
-    if (!found) return [];
-    // A sale card shows the total with VAT; a purchase card its signed gross.
-    if (target.type !== "expense") {
-      return [{ total: found.taxInclusiveTotal, taxAmount: found.vatTotal }];
-    }
-    const credit =
-      found.kind === "supplier_credit" && found.vatTotal !== "0.00";
-    return [
-      {
-        total: signedBillTotal(found),
-        taxAmount: credit ? `-${found.vatTotal}` : found.vatTotal,
-      },
-    ];
-  }
-  return oldCanonicalOf(db, orgId, target);
-}
-
-function oldCanonicalOf(db: Db, orgId: string, target: MatchTarget) {
-  if (target.type === "invoice") {
+  if (target.type === "expense" && !("document" in target)) {
     return db
-      .select({ total: invoices.total, taxAmount: invoices.taxAmount })
-      .from(invoices)
-      .where(and(eq(invoices.id, target.id), eq(invoices.orgId, orgId)));
+      .select({ total: expenses.total, taxAmount: expenses.taxAmount })
+      .from(expenses)
+      .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
   }
-  if (target.type === "credit_note") {
-    return db
-      .select({ total: creditNotes.total, taxAmount: creditNotes.taxAmount })
-      .from(creditNotes)
-      .where(and(eq(creditNotes.id, target.id), eq(creditNotes.orgId, orgId)));
+  const [found] = await db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.id, target.id), eq(documents.orgId, orgId)));
+  if (!found) return [];
+  // A sale card shows the total with VAT; a purchase card its signed gross.
+  if (target.type !== "expense") {
+    return [{ total: found.taxInclusiveTotal, taxAmount: found.vatTotal }];
   }
-  return db
-    .select({ total: expenses.total, taxAmount: expenses.taxAmount })
-    .from(expenses)
-    .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
+  const credit = found.kind === "supplier_credit" && found.vatTotal !== "0.00";
+  return [
+    {
+      total: signedBillTotal(found),
+      taxAmount: credit ? `-${found.vatTotal}` : found.vatTotal,
+    },
+  ];
 }

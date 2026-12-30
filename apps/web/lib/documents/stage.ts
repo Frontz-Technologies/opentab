@@ -8,8 +8,6 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_SOURCE,
-  invoiceAttachments,
-  invoices,
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -64,13 +62,6 @@ async function holdsFile(orgId: string, sha: string): Promise<boolean> {
     .where(and(eq(expenses.orgId, orgId), eq(expenseAttachments.fileHash, sha)))
     .limit(1);
   if (onExpense) return true;
-  const [onInvoice] = await db
-    .select({ id: invoiceAttachments.id })
-    .from(invoiceAttachments)
-    .innerJoin(invoices, eq(invoices.id, invoiceAttachments.invoiceId))
-    .where(and(eq(invoices.orgId, orgId), eq(invoiceAttachments.fileHash, sha)))
-    .limit(1);
-  if (onInvoice) return true;
   const [onDocument] = await db
     .select({ id: files.id })
     .from(files)

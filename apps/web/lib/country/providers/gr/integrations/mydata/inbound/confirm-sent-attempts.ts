@@ -68,7 +68,7 @@ async function recordsFor(db: Db, orgId: string, pair: SentPair) {
 }
 
 /** Own attempts that may be answered by a stored record: stated, an unclear send, or a send pending for good. */
-async function openAttempts(db: Db, orgId: string, saleKinds: string[]) {
+async function openAttempts(db: Db, orgId: string) {
   const staleBefore = new Date(Date.now() - UNCLEAR_AFTER_MINUTES * 60_000);
   return db
     .select({ doc: documents, sub: submissions })
@@ -84,7 +84,7 @@ async function openAttempts(db: Db, orgId: string, saleKinds: string[]) {
       and(
         eq(submissions.orgId, orgId),
         eq(submissions.kind, "mydata"),
-        inArray(documents.kind, saleKinds),
+        inArray(documents.kind, ["invoice", "credit_note"]),
         eq(documents.issuer, "opentab"),
         isNull(documents.deletedAt),
         or(
@@ -110,9 +110,9 @@ async function openAttempts(db: Db, orgId: string, saleKinds: string[]) {
 type Claim = SentPair & { rowId: string; invoice: ParsedInvoice };
 
 /** The one stored record each attempt is about; none or several: no claim. */
-async function claimsOf(db: Db, orgId: string, saleKinds: string[]) {
+async function claimsOf(db: Db, orgId: string) {
   const claims: Claim[] = [];
-  for (const { doc, sub } of await openAttempts(db, orgId, saleKinds)) {
+  for (const { doc, sub } of await openAttempts(db, orgId)) {
     const current = await currentAttempt(db, orgId, doc.id);
     if (current?.id !== sub.id) continue;
     const stated = sub.status === STATUS.STATED;
@@ -160,11 +160,8 @@ async function answer(db: Db, orgId: string, c: Claim): Promise<void> {
 export async function confirmSentAttempts(
   db: Db,
   orgId: string,
-  kinds: readonly string[],
 ): Promise<void> {
-  const saleKinds = ["invoice", "credit_note"].filter((k) => kinds.includes(k));
-  if (saleKinds.length === 0) return;
-  for (const claim of await claimsOf(db, orgId, saleKinds)) {
+  for (const claim of await claimsOf(db, orgId)) {
     try {
       await answer(db, orgId, claim);
     } catch {

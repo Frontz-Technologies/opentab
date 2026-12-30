@@ -33,7 +33,7 @@ import {
   type SentIssuer,
 } from "./retry-check";
 import { lookupInput } from "./submit-document";
-import type { SubmitInvoiceResult } from "./submit-invoice";
+import type { SubmitInvoiceResult } from "./submit-outcome";
 
 const log = createLogger("country-cancel-document");
 

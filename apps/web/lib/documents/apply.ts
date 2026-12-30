@@ -14,7 +14,6 @@ import {
   recordPayment,
   updateDocumentHeader,
   type HeaderChanges,
-  type Kind,
 } from "@/lib/books";
 import { lockExpense, nextVersion } from "@/lib/expenses";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
@@ -59,8 +58,6 @@ export interface ApplyOptions {
   idempotencyKey: string;
   fill?: { categoryId?: string; description?: string; paymentDate?: string };
   reconcile?: ReconcileOptions;
-  /** The kinds whose rows live in `document`; defaults to `DOCUMENT_READ_KINDS`. */
-  documentKinds?: readonly Kind[];
 }
 
 export type ApplyResult =
@@ -134,9 +131,8 @@ async function fillExpense(
   orgId: string,
   expenseId: string,
   fill: ApplyOptions["fill"],
-  kinds?: readonly Kind[],
 ): Promise<string | null> {
-  if (await isBill(tx, orgId, expenseId, kinds)) {
+  if (await isBill(tx, orgId, expenseId)) {
     return fillBill(tx, orgId, expenseId, fill);
   }
   const expense = await lockExpense(tx, orgId, expenseId);
@@ -167,10 +163,9 @@ async function differencesAgainst(
   orgId: string,
   expenseId: string | undefined,
   identity: DocumentIdentity,
-  kinds?: readonly Kind[],
 ): Promise<Difference[] | null> {
   if (!expenseId) return null;
-  if (await isBill(db, orgId, expenseId, kinds)) {
+  if (await isBill(db, orgId, expenseId)) {
     const [bill] = await db
       .select({ bill: documents, countryCode: organisations.countryCode })
       .from(documents)
@@ -197,10 +192,9 @@ async function targetExists(
   db: Db,
   orgId: string,
   target: Target,
-  kinds?: readonly Kind[],
 ): Promise<boolean> {
   if (target.type === "expense") {
-    if (await isBill(db, orgId, target.id, kinds)) {
+    if (await isBill(db, orgId, target.id)) {
       return (await liveBillIds(db, orgId, [target.id])).has(target.id);
     }
     const [e] = await db
@@ -302,7 +296,6 @@ export async function findReplay(
   key: string,
   identity: DocumentIdentity,
   resolve: ApplyOptions["resolve"],
-  kinds?: readonly Kind[],
 ): Promise<string | null> {
   // A link to an expense is a person's choice, not a retry.
   if (resolve?.kind === "link" && resolve.target.type === "expense") {
@@ -314,7 +307,7 @@ export async function findReplay(
     .where(
       and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
     );
-  if (!found) return billReplay(db, orgId, key, identity, kinds);
+  if (!found) return billReplay(db, orgId, key, identity);
   if (!identity.rowId) return found.id;
   const [row] = await db
     .select({ matchedExpenseId: inboundDocuments.matchedExpenseId })
@@ -333,7 +326,6 @@ async function targetOffered(
   orgId: string,
   target: Target,
   expect: Decision | undefined,
-  kinds?: readonly Kind[],
 ): Promise<boolean> {
   if (
     expect?.kind === "review" &&
@@ -341,7 +333,7 @@ async function targetOffered(
   ) {
     return false;
   }
-  return targetExists(db, orgId, target, kinds);
+  return targetExists(db, orgId, target);
 }
 
 async function applyLocked(
@@ -351,10 +343,7 @@ async function applyLocked(
   options: ApplyOptions,
 ): Promise<ApplyResult> {
   const { expect, resolve, idempotencyKey } = options;
-  const reconcile = {
-    ...options.reconcile,
-    documentKinds: options.documentKinds,
-  };
+  const { reconcile } = options;
 
   const replayed = await findReplay(
     db,
@@ -362,7 +351,6 @@ async function applyLocked(
     idempotencyKey,
     doc.identity,
     resolve,
-    options.documentKinds,
   );
   if (replayed) return { kind: "created", id: replayed, replayed: true };
 
@@ -392,13 +380,7 @@ async function applyLocked(
     const first = candidates[0];
     const id =
       written.expenseId ?? (first?.type === "expense" ? first.id : undefined);
-    const differences = await differencesAgainst(
-      db,
-      orgId,
-      id,
-      doc.identity,
-      options.documentKinds,
-    );
+    const differences = await differencesAgainst(db, orgId, id, doc.identity);
     return {
       kind: "review",
       decision: {
@@ -422,10 +404,7 @@ async function applyLocked(
   if (target.type !== "expense" && target.type !== "source") {
     throw new Error(`A ${target.type} target is not written here`);
   }
-  if (
-    resolve &&
-    !(await targetOffered(db, orgId, target, expect, options.documentKinds))
-  ) {
+  if (resolve && !(await targetOffered(db, orgId, target, expect))) {
     return changed();
   }
   if (target.type === "source") {
@@ -444,13 +423,7 @@ async function applyLocked(
     await writeInTx(db, (tx) =>
       doc.link
         ? doc.link(tx, target.id)
-        : fillExpense(
-            tx,
-            orgId,
-            target.id,
-            options.fill,
-            options.documentKinds,
-          ),
+        : fillExpense(tx, orgId, target.id, options.fill),
     ),
     "linked",
     [target],
