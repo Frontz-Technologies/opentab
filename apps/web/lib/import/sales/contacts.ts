@@ -98,24 +98,15 @@ export function readTaxId(
   orgCountry: string | null,
 ): TaxId | null {
   const id = canonicalTaxId(raw, country, orgCountry);
-  if (!id) return null;
-  return usableTaxId(id.number) === ""
-    ? null
-    : { number: id.number, country: id.country };
+  return id && usableTaxId(id.number) ? id : null;
 }
 
 /** Adds a contact to the index: by name key, and once per different number. */
 export function indexContact(index: ContactIndex, contact: SavedContact): void {
   const key = contactNameKey(contact.displayName);
   index.byKey.set(key, [...(index.byKey.get(key) ?? []), contact]);
-  const seen = new Set<string>();
-  for (const taxId of contact.taxIds) {
-    if (seen.has(taxId.number)) continue;
-    seen.add(taxId.number);
-    index.byTax.set(taxId.number, [
-      ...(index.byTax.get(taxId.number) ?? []),
-      contact,
-    ]);
+  for (const number of new Set(contact.taxIds.map((t) => t.number))) {
+    index.byTax.set(number, [...(index.byTax.get(number) ?? []), contact]);
   }
 }
 
@@ -224,25 +215,26 @@ export async function contactFor(
     })
     .onConflictDoNothing()
     .returning({ id: contacts.id });
-  let id: string;
   if (landed) {
-    id = landed.id;
     await addImportedTaxFields(
       tx,
       orgId,
       index.orgCountry,
-      [{ id, key }],
+      [{ id: landed.id, key }],
       [{ importIdempotencyKey: key, __vatNumber: taxId ? stated : null }],
     );
-  } else {
-    const [existing] = await tx
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(
-        and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
-      );
-    id = existing.id;
   }
+  const [{ id }] = landed
+    ? [landed]
+    : await tx
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(
+          and(
+            eq(contacts.orgId, orgId),
+            eq(contacts.importIdempotencyKey, key),
+          ),
+        );
   return {
     id,
     added: {

@@ -81,23 +81,17 @@ export function saleAmounts(
   | { ok: false; linesTotal: string; fitsOtherWay: boolean } {
   const ways = (withVat: boolean) =>
     withVat
-      ? [() => computedFit(lines, currency, true)]
-      : [
-          () => perLineFit(lines, currency),
-          () => computedFit(lines, currency, false),
-        ];
-  const fits = (total: string) => new Money(total).eq(fileTotal);
+      ? [computedFit(lines, currency, true)]
+      : [perLineFit(lines, currency), computedFit(lines, currency, false)];
+  const fits = (way: { total: string }) => new Money(way.total).eq(fileTotal);
 
-  for (const way of ways(pricesIncludeTax)) {
-    const result = way();
-    if (fits(result.total)) {
-      return { ok: true, lines: result.fitted };
-    }
-  }
+  const tried = ways(pricesIncludeTax);
+  const hit = tried.find(fits);
+  if (hit) return { ok: true, lines: hit.fitted };
 
   return {
     ok: false,
-    linesTotal: ways(pricesIncludeTax)[0]().total,
-    fitsOtherWay: ways(!pricesIncludeTax).some((way) => fits(way().total)),
+    linesTotal: tried[0].total,
+    fitsOtherWay: ways(!pricesIncludeTax).some(fits),
   };
 }
