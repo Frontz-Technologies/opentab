@@ -400,15 +400,15 @@ describe("reconcileDocument, sales: a number with no digits", () => {
 
   it("SL-15 matches a Greek-letter number and a number of only zeros", async () => {
     const greek = await seedInvoice(db(), orgId, {
-      number: "���",
+      number: "ΑΒΓ",
       counterpartyTaxId: "111111111",
     });
     expect(
       await decideRow(
         await saleRow(db(), orgId, {
-          documentNumber: "���",
+          documentNumber: "ΑΒΓ",
           documentNumberNormalized: "ABG",
-          bareNumber: "���",
+          bareNumber: "ΑΒΓ",
         }),
       ),
     ).toMatchObject({ kind: "review", candidates: [{ id: greek.id }] });
