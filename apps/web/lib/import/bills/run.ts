@@ -11,7 +11,7 @@ import { BillRefused, writeBill, type BillRow } from "./write";
 
 const log = createLogger("import:bills");
 
-export interface BillsImport {
+interface BillsImport {
   orgId: string;
   // Validated; resolveExpenseRows gave them __categoryId, __exchangeRate and currencyCode.
   rows: RowResult<BillRow>[];

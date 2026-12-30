@@ -189,7 +189,7 @@ function buildSettle(
   return (rows) => limitDocuments(settleDocuments(rows));
 }
 
-function refusedCommit() {
+function refusedCommit(error: string = FORBIDDEN) {
   return {
     created: 0,
     skippedDup: 0,
@@ -197,7 +197,7 @@ function refusedCommit() {
     failed: 0,
     errorCsv: null,
     ok: false as const,
-    error: FORBIDDEN,
+    error,
   };
 }
 
@@ -209,15 +209,7 @@ export async function commitImport(args: CommitArgs) {
   const importer = getImporter(args.entityKey);
 
   if (!isValidImportId(args.importId)) {
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: "Invalid import session — please re-upload the file.",
-    };
+    return refusedCommit("Invalid import session — please re-upload the file.");
   }
 
   const storageKey = `${orgId}/imports/tmp/${args.importId}.csv`;
@@ -229,30 +221,16 @@ export async function commitImport(args: CommitArgs) {
     // Only a genuinely missing file counts as expired; S3 5xx, IAM, network and
     // malformed-key errors propagate as 500.
     if (!isMissingFileError(err)) throw err;
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: "Import session expired — please re-upload the file.",
-    };
+    return refusedCommit("Import session expired — please re-upload the file.");
   }
 
   let parsed;
   try {
     parsed = await parseCsv(buffer);
   } catch (err) {
-    return {
-      created: 0,
-      skippedDup: 0,
-      skippedByUser: 0,
-      failed: 0,
-      errorCsv: null,
-      ok: false as const,
-      error: err instanceof Error ? err.message : "Failed to parse CSV",
-    };
+    return refusedCommit(
+      err instanceof Error ? err.message : "Failed to parse CSV",
+    );
   }
 
   // Amounts are read the way this user writes numbers, as in the money input.

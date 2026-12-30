@@ -1,1 +1,1 @@
-export { importBills, type BillsImport } from "./run";
+export { importBills } from "./run";
