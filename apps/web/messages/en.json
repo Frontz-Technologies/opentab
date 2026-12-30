@@ -2480,7 +2480,10 @@
     "openDraft": "Open the draft",
     "openInvoice": "Open the invoice",
     "firstContentKept": "This invoice was already issued with what you saved first. What you changed since was not saved, and no second invoice was made.",
-    "lostAnswer": "No answer came back. Press the button again: it will not make a second invoice."
+    "lostAnswer": "No answer came back. Press the button again: it will not make a second invoice.",
+    "firstContentKeptCredit": "This credit note was already issued with what you saved first. What you changed since was not saved, and no second credit note was made.",
+    "lostAnswerCredit": "No answer came back. Press the button again: it will not make a second credit note.",
+    "openCredit": "Open the credit note"
   },
   "saleErrors": {
     "demo": "The demo account can't do this.",

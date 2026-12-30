@@ -2480,7 +2480,10 @@
     "openDraft": "Abrir el borrador",
     "openInvoice": "Abrir la factura",
     "firstContentKept": "Esta factura ya se emitió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda factura.",
-    "lostAnswer": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda factura."
+    "lostAnswer": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda factura.",
+    "firstContentKeptCredit": "Esta nota de crédito ya se emitió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda.",
+    "lostAnswerCredit": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda nota de crédito.",
+    "openCredit": "Abrir la nota de crédito"
   },
   "saleErrors": {
     "changedElsewhere": "Este documento se modificó en otro lugar. Vuelva a cargar la página e inténtelo de nuevo.",
