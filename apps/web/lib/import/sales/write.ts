@@ -34,7 +34,7 @@ export interface SaleWritten {
   saved?: SavedSale;
 }
 
-export type SavedSale = {
+type SavedSale = {
   id: string;
   number: string | null;
   issueDate: string;
@@ -42,7 +42,9 @@ export type SavedSale = {
   payableTotal: string;
 };
 
-export type NumberIndex = Map<string, SavedSale>; // key: the number in lower case
+// Keys: every stored number as stored, plus its lower case when that is free;
+// findNumber looks a number up exact first, then in lower case.
+export type NumberIndex = Map<string, SavedSale>;
 
 const cols = {
   id: documents.id,
@@ -53,6 +55,22 @@ const cols = {
 };
 
 type StoredRow = NonNullable<Awaited<ReturnType<typeof byKey>>>;
+
+/** Puts a saved number in the index: its lower case when that key is free, then the exact spelling. */
+export function addNumber(numbers: NumberIndex, saved: SavedSale): void {
+  if (saved.number === null) return;
+  const key = saved.number.toLowerCase();
+  if (!numbers.has(key)) numbers.set(key, saved);
+  numbers.set(saved.number, saved);
+}
+
+/** Looks a file number up in the index: the exact spelling first, then the lower case. */
+export function findNumber(
+  numbers: NumberIndex,
+  number: string,
+): SavedSale | undefined {
+  return numbers.get(number) ?? numbers.get(number.toLowerCase());
+}
 
 /**
  * The organisation's document numbers, read once per run. The unique index
@@ -75,7 +93,7 @@ export async function loadNumberIndex(
       ),
     );
   const index: NumberIndex = new Map();
-  for (const row of rows) index.set(row.number!.toLowerCase(), row);
+  for (const row of rows) addNumber(index, row);
   return index;
 }
 
@@ -197,7 +215,7 @@ export async function writeSale(
 
   let stored: StoredRow | undefined = await byKey(tx, input);
   if (!stored && group.number !== null)
-    stored = input.numbers.get(group.number.toLowerCase());
+    stored = findNumber(input.numbers, group.number);
   if (stored) return alreadyThere(stored, input);
 
   const contact = await neededContact(tx, input);

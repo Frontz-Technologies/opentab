@@ -7,8 +7,9 @@ import {
   documents,
   organisations,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { DocumentConflictError } from "@/lib/books";
-import { importSales } from "@/lib/import/sales/run";
+import { importSales, type OrgWork } from "@/lib/import/sales/run";
 import type { RowResult } from "@/lib/import/core/types";
 
 let teardown: () => Promise<void>;
@@ -58,8 +59,10 @@ async function newOrg(): Promise<string> {
   return org.id;
 }
 
+const work: OrgWork = (fn) => db.transaction((tx) => fn(tx as unknown as Db));
+
 function runImport(orgId: string, data: Record<string, string>[]) {
-  return importSales(db, {
+  return importSales(work, {
     orgId,
     kind: "invoice",
     rows: rows(data),
@@ -241,7 +244,7 @@ describe("importSales on PGlite", () => {
   it("puts a blocked row in the error file with its message", async () => {
     const org = await newOrg();
     const data = [{ contactName: "R7 Ltd" }];
-    const res = await importSales(db, {
+    const res = await importSales(work, {
       orgId: org,
       kind: "invoice",
       rows: [
@@ -278,7 +281,7 @@ describe("importSales on PGlite", () => {
     let calls = 0;
     vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
       calls += 1;
-      if (calls === 2) return Promise.reject(new Error("boom"));
+      if (calls === 3) return Promise.reject(new Error("boom"));
       return real(fn);
     }) as typeof db.transaction);
     const first = await runImport(org, data);
@@ -296,35 +299,39 @@ describe("importSales on PGlite", () => {
     expect(second.skippedDup).toBe(2);
   });
 
-  it.each(["CONNECTION_CLOSED", "CONNECT_TIMEOUT", "ECONNRESET", "08006"])(
-    "stops the run on %s and keeps the counts",
-    async (code) => {
-      const org = await newOrg();
-      const data = [
-        { invoiceNumber: "P1", contactName: "R8B Ltd" },
-        { invoiceNumber: "P2", contactName: "R8B Ltd" },
-        { invoiceNumber: "P3", contactName: "R8B Ltd" },
-      ];
-      const real = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
-      let calls = 0;
-      vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
-        calls += 1;
-        if (calls === 2)
-          return Promise.reject(Object.assign(new Error("x"), { code }));
-        return real(fn);
-      }) as typeof db.transaction);
-      const first = await runImport(org, data);
-      vi.restoreAllMocks();
-      expect(first.created).toBe(1);
-      expect(first.stoppedAtRow).toBe(3);
-      expect(first.failed).toBe(0);
-      expect(first.errorCsv).toBeNull();
-      expect(await docsOf(org)).toHaveLength(1);
-      const second = await runImport(org, data);
-      expect(second.created).toBe(2);
-      expect(second.skippedDup).toBe(1);
-    },
-  );
+  it.each([
+    "CONNECTION_CLOSED",
+    "CONNECT_TIMEOUT",
+    "ECONNRESET",
+    "08006",
+    "EAI_AGAIN",
+    "ENETUNREACH",
+  ])("stops the run on %s and keeps the counts", async (code) => {
+    const org = await newOrg();
+    const data = [
+      { invoiceNumber: "P1", contactName: "R8B Ltd" },
+      { invoiceNumber: "P2", contactName: "R8B Ltd" },
+      { invoiceNumber: "P3", contactName: "R8B Ltd" },
+    ];
+    const real = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
+    let calls = 0;
+    vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
+      calls += 1;
+      if (calls === 3)
+        return Promise.reject(Object.assign(new Error("x"), { code }));
+      return real(fn);
+    }) as typeof db.transaction);
+    const first = await runImport(org, data);
+    vi.restoreAllMocks();
+    expect(first.created).toBe(1);
+    expect(first.stoppedAtRow).toBe(3);
+    expect(first.failed).toBe(0);
+    expect(first.errorCsv).toBeNull();
+    expect(await docsOf(org)).toHaveLength(1);
+    const second = await runImport(org, data);
+    expect(second.created).toBe(2);
+    expect(second.skippedDup).toBe(1);
+  });
 
   it.each(["ERR_INVALID_ARG_TYPE", "UNDEFINED_VALUE", "54000"])(
     "refuses only the one document on %s",
@@ -339,7 +346,7 @@ describe("importSales on PGlite", () => {
       let calls = 0;
       vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
         calls += 1;
-        if (calls === 2)
+        if (calls === 3)
           return Promise.reject(Object.assign(new Error("x"), { code }));
         return real(fn);
       }) as typeof db.transaction);
@@ -358,38 +365,15 @@ describe("importSales on PGlite", () => {
       { invoiceNumber: "P2", contactName: "R8D Ltd" },
     ];
     const realTx = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
-    const realSelect = db.select.bind(db);
     let txCalls = 0;
-    let armed = false;
     vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
       txCalls += 1;
-      if (txCalls === 2) {
-        armed = true;
+      if (txCalls === 3)
         return Promise.reject(new DocumentConflictError("duplicate", null));
-      }
+      if (txCalls === 4)
+        return Promise.reject(Object.assign(new Error("x"), { code: "08006" }));
       return realTx(fn);
     }) as typeof db.transaction);
-    // The query builder chain rejects when awaited: .from/.where keep the
-    // fake, then() hands the lost-connection error to the await.
-    vi.spyOn(db, "select").mockImplementation(((
-      ...args: Parameters<typeof db.select>
-    ) => {
-      if (armed) {
-        armed = false;
-        const lost: {
-          from: () => unknown;
-          where: () => unknown;
-          then: (ok: unknown, bad: (e: unknown) => void) => void;
-        } = {
-          from: () => lost,
-          where: () => lost,
-          then: (_ok, bad) =>
-            bad(Object.assign(new Error("x"), { code: "08006" })),
-        };
-        return lost as unknown as ReturnType<typeof db.select>;
-      }
-      return realSelect(...args);
-    }) as typeof db.select);
     const res = await runImport(org, data);
     vi.restoreAllMocks();
     expect(res.created).toBe(1);
@@ -408,7 +392,7 @@ describe("importSales on PGlite", () => {
     let calls = 0;
     vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
       calls += 1;
-      if (calls === 1)
+      if (calls === 2)
         return Promise.reject(
           Object.assign(new TypeError("x"), { code: "ERR_INVALID_ARG_TYPE" }),
         );
@@ -431,7 +415,7 @@ describe("importSales on PGlite", () => {
     let calls = 0;
     vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
       calls += 1;
-      if (calls === 1)
+      if (calls === 2)
         return Promise.reject(
           Object.assign(new Error("deadlock"), { code: "40P01" }),
         );
@@ -446,13 +430,94 @@ describe("importSales on PGlite", () => {
   it("retries a number conflict from another run once", async () => {
     const org = await newOrg();
     const data = [{ invoiceNumber: "P1", contactName: "R9 Ltd" }];
-    vi.spyOn(db, "transaction").mockRejectedValueOnce(
-      new DocumentConflictError("duplicate", null),
-    );
+    const real = db.transaction.bind(db) as (fn: unknown) => Promise<unknown>;
+    let calls = 0;
+    vi.spyOn(db, "transaction").mockImplementation(((fn: unknown) => {
+      calls += 1;
+      if (calls === 2)
+        return Promise.reject(new DocumentConflictError("duplicate", null));
+      return real(fn);
+    }) as typeof db.transaction);
     const res = await runImport(org, data);
     vi.restoreAllMocks();
     expect(res.created).toBe(1);
     expect(res.failed).toBe(0);
+  });
+
+  it("a number that another run saved after the lists were read", async () => {
+    const racing = (org: string): OrgWork => {
+      let calls = 0;
+      return async (fn) => {
+        calls += 1;
+        const result = await db.transaction((tx) => fn(tx as unknown as Db));
+        if (calls === 1) {
+          const [rival] = await db
+            .insert(contacts)
+            .values({
+              orgId: org,
+              displayName: "Other Run Ltd",
+              type: "client",
+              classification: "business",
+            })
+            .returning();
+          await db.insert(documents).values({
+            orgId: org,
+            kind: "invoice",
+            direction: "sale",
+            typeCode: "380",
+            origin: "manual",
+            issuer: "external",
+            status: "issued",
+            number: "N-1",
+            contactId: rival.id,
+            issueDate: "2026-03-01",
+            currencyCode: "EUR",
+            exchangeRate: "1",
+            amountsMode: "computed",
+            taxExclusiveTotal: "10.00",
+            vatTotal: "0.00",
+            taxInclusiveTotal: "10.00",
+            payableTotal: "10.00",
+          });
+        }
+        return result;
+      };
+    };
+    const data = [
+      { invoiceNumber: "N-1", contactName: "Racer Ltd", total: "10.00" },
+    ];
+    const org = await newOrg();
+    const same = await importSales(racing(org), {
+      orgId: org,
+      kind: "invoice",
+      rows: rows(data),
+      fileRows: fileRows(data),
+      createContacts: true,
+      pricesIncludeTax: false,
+      t,
+    });
+    expect(same.created).toBe(0);
+    expect(same.skippedDup).toBe(1);
+    expect(same.failed).toBe(0);
+    expect(await docsOf(org)).toHaveLength(1);
+
+    const orgB = await newOrg();
+    const other = await importSales(racing(orgB), {
+      orgId: orgB,
+      kind: "invoice",
+      rows: rows([{ ...data[0], total: "20.00", unitPrice: "20.00" }]),
+      fileRows: fileRows([{ ...data[0], total: "20.00", unitPrice: "20.00" }]),
+      createContacts: true,
+      pricesIncludeTax: false,
+      t,
+    });
+    expect(other.created).toBe(0);
+    expect(other.failed).toBe(1);
+    const lines = csvLines(other.errorCsv);
+    expect(lines[1]).toContain("errorNumberTaken");
+    expect((await contactsOf(orgB)).map((c) => c.displayName)).not.toContain(
+      "Racer Ltd",
+    );
   });
 
   it("refuses one name used with two tax IDs in the file", async () => {

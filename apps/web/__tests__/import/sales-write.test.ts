@@ -727,6 +727,79 @@ describe("writeSale saves an imported sale document", () => {
     ).toHaveLength(1);
   });
 
+  it("prefers the exact spelling when two case variants are stored", async () => {
+    const [client] = await db
+      .insert(contacts)
+      .values({
+        orgId,
+        displayName: "Write Case Ltd",
+        type: "client",
+        classification: "business",
+      })
+      .returning();
+    const upper = await createDocumentOnce(db, {
+      orgId,
+      kind: "invoice",
+      origin: "manual",
+      issuer: "external",
+      status: "issued",
+      number: "Inv-1",
+      contactId: client.id,
+      issueDate: "2026-03-01",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      importIdempotencyKey: "k-case-upper",
+      content: {
+        mode: "computed",
+        lines: [{ name: "A", quantity: "1", unitPrice: "10.00", taxes: [] }],
+      },
+    });
+    const lower = await createDocumentOnce(db, {
+      orgId,
+      kind: "invoice",
+      origin: "manual",
+      issuer: "external",
+      status: "issued",
+      number: "INV-1",
+      contactId: client.id,
+      issueDate: "2026-03-01",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      importIdempotencyKey: "k-case-lower",
+      content: {
+        mode: "computed",
+        lines: [{ name: "A", quantity: "1", unitPrice: "20.00", taxes: [] }],
+      },
+    });
+    const exact = await run([
+      row({
+        invoiceNumber: "INV-1",
+        contactName: "Write Case Ltd",
+        total: "20.00",
+        itemName: "A",
+        quantity: "1",
+        unitPrice: "20.00",
+        taxRate: "0",
+      }),
+    ]);
+    expect(exact).toMatchObject({ outcome: "exists", id: lower.id });
+    const numbers = await loadNumberIndex(db, orgId, "invoice");
+    const resolved = numbers.get("inv-1")!;
+    const spelled = await run([
+      row({
+        invoiceNumber: "inv-1",
+        contactName: "Write Case Ltd",
+        total: resolved.payableTotal,
+        itemName: "A",
+        quantity: "1",
+        unitPrice: resolved.payableTotal,
+        taxRate: "0",
+      }),
+    ]);
+    expect(spelled).toMatchObject({ outcome: "exists", id: resolved.id });
+    expect([upper.id, lower.id]).toContain(spelled.id);
+  });
+
   it("refuses the same number with another total via the index", async () => {
     await run([
       row({

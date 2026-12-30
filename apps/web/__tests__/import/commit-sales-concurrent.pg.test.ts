@@ -7,7 +7,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
-import { importSales, type SalesImport } from "@/lib/import/sales/run";
+import {
+  importSales,
+  type OrgWork,
+  type SalesImport,
+} from "@/lib/import/sales/run";
 import type { RowResult } from "@/lib/import/core/types";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 import { createDb, type Db } from "@opentab/db";
@@ -85,30 +89,25 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
   }
 
   /**
-   * The `db` importSales takes: reads and transactions both run as
-   * opentab_app inside the organisation on `handle`. With a `gate`, the first
-   * transaction stays open after its first writeSale, holding its locks.
+   * The work function importSales takes: reads and transactions both run as
+   * opentab_app inside the organisation on `handle`. With a `gate`, the
+   * second call (the first document, the first call reads the lists) stays
+   * open after its writeSale, holding its locks.
    */
-  function appDb(handle: ReturnType<typeof createDb>, gate?: Gate): Db {
+  function appWork(handle: ReturnType<typeof createDb>, gate?: Gate): OrgWork {
     let calls = 0;
-    return {
-      transaction: (fn: (tx: Db) => Promise<unknown>) =>
-        asApp(handle, async (tx) => {
-          const result = await fn(tx);
-          calls += 1;
-          if (gate !== undefined && calls === 1) {
-            gate.written(
-              await backendPid(
-                tx as unknown as Parameters<typeof backendPid>[0],
-              ),
-            );
-            await gate.wait();
-          }
-          return result;
-        }),
-      select: (...args: Parameters<Db["select"]>) =>
-        asApp(handle, async (tx) => await tx.select(...args)),
-    } as unknown as Db;
+    return (fn) =>
+      asApp(handle, async (tx) => {
+        const result = await fn(tx);
+        calls += 1;
+        if (gate !== undefined && calls === 2) {
+          gate.written(
+            await backendPid(tx as unknown as Parameters<typeof backendPid>[0]),
+          );
+          await gate.wait();
+        }
+        return result;
+      });
   }
 
   function input(data: Record<string, string>[]): SalesImport {
@@ -156,14 +155,14 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
     let pid!: number;
     let written!: () => void;
     const held = new Promise<void>((r) => (written = r));
-    const dbA = appDb(handleA, {
+    const dbA = appWork(handleA, {
       written: (p) => {
         pid = p;
         written();
       },
       wait: () => gate,
     });
-    const dbB = appDb(handleB);
+    const dbB = appWork(handleB);
     const data = fileData();
     const runA = importSales(dbA, input(data));
     await held;
@@ -191,7 +190,7 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
   });
 
   it("a third run of the same file afterwards creates nothing and skips all four", async () => {
-    const res = await importSales(appDb(handleB), input(fileData()));
+    const res = await importSales(appWork(handleB), input(fileData()));
     expect(res.created).toBe(0);
     expect(res.skippedDup).toBe(4);
     expect(res.failed).toBe(0);

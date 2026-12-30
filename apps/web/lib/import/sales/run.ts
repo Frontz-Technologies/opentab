@@ -13,6 +13,7 @@ import { groupSaleRows, type SaleGroup } from "./group";
 import { saleImportKey, type SaleKind } from "./input";
 import { saleRefusal } from "./refusal";
 import {
+  addNumber,
   loadNumberIndex,
   writeSale,
   type NumberIndex,
@@ -20,6 +21,13 @@ import {
 } from "./write";
 
 const log = createLogger("import:sales");
+
+/**
+ * Opens one transaction inside the organisation (inOrg of lib/tenancy). The
+ * import calls it once for its first reads and once per document, so each
+ * document commits on its own.
+ */
+export type OrgWork = <T>(fn: (db: Db) => Promise<T>) => Promise<T>;
 
 export interface SalesImport {
   orgId: string;
@@ -40,9 +48,9 @@ interface ErrorRow {
   raw: Record<string, string>;
 }
 
-// Driver codes starting with CONNECT/ECONN/EHOST, plus the Node network errors EPIPE, ETIMEDOUT and ENOTFOUND.
+// Driver codes starting with CONNECT/ECONN/EHOST, plus the Node network errors EPIPE, ETIMEDOUT, ENOTFOUND, EAI_AGAIN and ENETUNREACH.
 const CONNECTION_CODES =
-  /^(?:CONNECT|ECONN|EHOST)|^(?:EPIPE|ETIMEDOUT|ENOTFOUND)$/;
+  /^(?:CONNECT|ECONN|EHOST)|^(?:EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH)$/;
 
 /**
  * Whether the run stops on this error code. A driver connection code hits
@@ -60,7 +68,7 @@ function stopsRun(code: string | undefined): boolean {
 
 /** Writes one group in its own transaction, retrying once on a duplicate. */
 async function writeOne(
-  db: Db,
+  work: OrgWork,
   input: SalesImport,
   index: ContactIndex,
   numbers: NumberIndex,
@@ -90,7 +98,9 @@ async function writeOne(
     return "refused";
   };
   // An error without a database code is a fault of our code on this one
-  // document; other codes hit every document, so the run stops.
+  // document; other codes hit every document, so the run stops. A second
+  // 40001 or 40P01 also stops the run and keeps the counts; running the file
+  // again continues there.
   const fail = (e: unknown): "refused" | "stop" => {
     const refusal = saleRefusal(e, group);
     if (refusal !== null)
@@ -115,7 +125,7 @@ async function writeOne(
   };
   let written: SaleWritten;
   try {
-    written = await db.transaction(write);
+    written = await work(write);
   } catch (e) {
     const duplicate =
       e instanceof DocumentConflictError && e.code === "duplicate";
@@ -124,28 +134,25 @@ async function writeOne(
     try {
       if (duplicate) {
         numbers.clear();
-        for (const [n, saved] of await loadNumberIndex(
-          db,
-          input.orgId,
-          input.kind,
+        for (const [n, saved] of await work((db) =>
+          loadNumberIndex(db, input.orgId, input.kind),
         ))
           numbers.set(n, saved);
       }
-      written = await db.transaction(write);
+      written = await work(write);
     } catch (retry) {
       return fail(retry);
     }
   }
   if (written.added) indexContact(index, written.added);
   const saved = written.saved;
-  if (saved && saved.number !== null)
-    numbers.set(saved.number.toLowerCase(), saved);
+  if (saved) addNumber(numbers, saved);
   return written.outcome;
 }
 
 /** Imports a whole file of invoices or credit notes one document per transaction, so a refused one does not undo the others. */
 export async function importSales(
-  db: Db,
+  work: OrgWork,
   input: SalesImport,
 ): Promise<
   ImportRunResult & { stoppedAtRow: number | null; existingDraftRows: number[] }
@@ -159,8 +166,10 @@ export async function importSales(
       errors.push({ rowNumber, messages, raw });
     } else kept.push(row);
   }
-  const index = await loadContactIndex(db, orgId);
-  const numbers = await loadNumberIndex(db, orgId, kind);
+  const { index, numbers } = await work(async (db) => ({
+    index: await loadContactIndex(db, orgId),
+    numbers: await loadNumberIndex(db, orgId, kind),
+  }));
   const clients = kept.map((row) => ({
     name: String(row.data.contactName),
     taxId: row.data.contactVatNumber as string | undefined,
@@ -181,7 +190,7 @@ export async function importSales(
     nthOf.set(base, nth + 1);
     const key = saleImportKey(orgId, kind, group, nth);
     const outcome = await writeOne(
-      db,
+      work,
       input,
       index,
       numbers,
