@@ -109,4 +109,20 @@ describe("groupSaleRows", () => {
     expect(groups.map((group) => group.number)).toEqual([null, null]);
     expect(groups.map((group) => group.rowNumbers)).toEqual([[2], [3]]);
   });
+
+  it("groups INV-1 with a trailing blank under INV-1", () => {
+    const groups = rowsOf([
+      { invoiceNumber: "INV-1 " },
+      { invoiceNumber: "INV-1" },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].number).toBe("INV-1");
+    expect(groups[0].rowNumbers).toEqual([2, 3]);
+  });
+
+  it("gives a number of only a zero-width space a group with number null", () => {
+    const groups = rowsOf([{ invoiceNumber: "\u200b", contactName: "A" }]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].number).toBeNull();
+  });
 });

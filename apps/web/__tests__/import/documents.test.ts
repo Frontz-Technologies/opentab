@@ -45,6 +45,22 @@ describe("documentNumbers", () => {
     const m = documentNumbers([{ colA: "1" }], { colA: "other" }, "number");
     expect(m.get(2)).toBeUndefined();
   });
+
+  it("reads invisible characters at the ends away", () => {
+    const m = documentNumbers(
+      [{ n: "INV-1 " }, { n: "inv-1" }, { n: "\u200bINV-1" }],
+      { n: "number" },
+      "number",
+    );
+    expect(m.get(2)).toBe(m.get(3));
+    expect(m.get(3)).toBe(m.get(4));
+    expect(m.get(4)).toBe("inv-1");
+  });
+
+  it("gives undefined for a cell of only a zero-width space", () => {
+    const m = documentNumbers([{ n: "\u200b" }], { n: "number" }, "number");
+    expect(m.get(2)).toBeUndefined();
+  });
 });
 
 describe("document numbers", () => {

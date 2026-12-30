@@ -1,17 +1,27 @@
 import { unitCodeFor, type NewDocument } from "@/lib/books";
 import { contactNameKey } from "@/lib/documents";
+import { canonicalTaxId } from "@/lib/contacts";
 import { computeIdempotencyKey } from "../core/idempotency";
+import { cellText } from "../core/cell-text";
 import { readTaxId } from "./contacts";
 import type { SaleGroup } from "./group";
 export type SaleKind = "invoice" | "credit_note";
 function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+  return typeof value === "string" && cellText(value) !== ""
+    ? value
+    : undefined;
 }
 /** A number as one value: "1" and "1.00" are the same amount. */
 function num(value: unknown): string {
   return Number(value).toString();
 }
-/** The key of an imported document; the kind is in it because one unique index covers invoices and credit notes. */
+/**
+ * The key of an imported document; the kind is in it because one unique index
+ * covers invoices and credit notes. Every field of the row is in the key,
+ * because a field left out makes two different rows one and shifts nth between
+ * two files. DE and EL with the same digits give one key on purpose, so that
+ * "EL123456789" and "123456789" stay one.
+ */
 export function saleImportKey(
   orgId: string,
   kind: SaleKind,
@@ -22,25 +32,32 @@ export function saleImportKey(
     const num = group.number.toLowerCase();
     return computeIdempotencyKey([orgId, kind, "num", num]);
   }
-  const taxId =
-    readTaxId(
-      (group.header.contactVatNumber as string | undefined) ?? "",
-      null,
-      null,
-    )?.number ?? "";
+  const raw = cellText(group.header.contactVatNumber);
+  const readable = readTaxId(raw, null, null);
+  const taxPart = readable
+    ? readable.number
+    : canonicalTaxId(raw, null, null) !== null || raw === ""
+      ? ""
+      : `?${raw.toUpperCase()}`;
+  const line = group.lines[0];
   return computeIdempotencyKey([
     orgId,
     kind,
     "nonum",
-    contactNameKey(text(group.header.contactName) ?? ""),
-    taxId,
-    text(group.header.issueDate) ?? "",
-    text(group.header.currencyCode) ?? "",
-    num(text(group.header.total) ?? ""),
-    text(group.lines[0].itemName) ?? "",
-    num(text(group.lines[0].quantity) ?? ""),
-    num(text(group.lines[0].unitPrice) ?? ""),
-    num(text(group.lines[0].taxRate) ?? ""),
+    contactNameKey(cellText(group.header.contactName)),
+    taxPart,
+    cellText(group.header.issueDate),
+    cellText(group.header.dueDate),
+    cellText(group.header.currencyCode),
+    num(cellText(group.header.total)),
+    cellText(line.itemName),
+    cellText(line.unit).toLowerCase(),
+    num(cellText(line.quantity)),
+    num(cellText(line.unitPrice)),
+    num(cellText(line.taxRate)),
+    cellText(group.header.parentInvoiceNumber).toLowerCase(),
+    cellText(group.header.reason),
+    cellText(group.header.reasonNote),
     String(nth),
   ]);
 }
@@ -163,12 +180,12 @@ export function blankCell(
   group: SaleGroup,
 ): { field: "contactName" | "itemName"; row: number } | null {
   const name = group.header.contactName;
-  if (typeof name !== "string" || name.trim() === "") {
+  if (cellText(name) === "") {
     return { field: "contactName", row: group.rowNumbers[0] };
   }
   for (let i = 0; i < group.lines.length; i++) {
     const itemName = group.lines[i].itemName;
-    if (typeof itemName !== "string" || itemName.trim() === "") {
+    if (cellText(itemName) === "") {
       return { field: "itemName", row: group.rowNumbers[i] };
     }
   }

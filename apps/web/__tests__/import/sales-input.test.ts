@@ -312,18 +312,43 @@ describe("saleImportKey, every part of an unnumbered row's key", () => {
     ["kind", () => saleImportKey(ORG, "credit_note", baseGroup, 0)],
     ["contactName", () => key(base({ contactName: "Other Co" }))],
     ["contactVatNumber", () => key(base({ contactVatNumber: "EL987654321" }))],
+    [
+      "contactVatNumber 'ask client'",
+      () => key(base({ contactVatNumber: "ask client" })),
+    ],
     ["issueDate", () => key(base({ issueDate: "2026-03-02" }))],
+    ["dueDate", () => key(base({ dueDate: "2026-04-15" }))],
     ["currencyCode", () => key(base({ currencyCode: "USD" }))],
     ["total", () => key(base({ total: "13.00" }))],
     ["itemName", () => key(base({ itemName: "B" }))],
+    ["unit", () => key(base({ unit: "hour" }))],
     ["quantity", () => key(base({ quantity: "2" }))],
     ["unitPrice", () => key(base({ unitPrice: "11.00" }))],
     ["taxRate", () => key(base({ taxRate: "13" }))],
+    ["parentInvoiceNumber", () => key(base({ parentInvoiceNumber: "PI-1" }))],
+    ["reason", () => key(base({ reason: "Return" }))],
+    ["reasonNote", () => key(base({ reasonNote: "damaged" }))],
     ["nth", () => key(baseGroup, 1)],
   ];
 
   it.each(changes)("a different %s gives a different key", (_part, other) => {
     expect(key(baseGroup)).not.toBe(other());
+  });
+
+  it("tells an unreadable tax ID from no tax ID", () => {
+    expect(key(base({ contactVatNumber: "ask client" }))).not.toBe(
+      key(base({ contactVatNumber: "" })),
+    );
+  });
+
+  it("gives the same key to the same text read differently", () => {
+    expect(key(base({ itemName: "Caf\u00e9" }))).toBe(
+      key(base({ itemName: "Cafe\u0301" })),
+    );
+    expect(key(base({ itemName: "A" }))).toBe(
+      key(base({ itemName: "A\u00a0" })),
+    );
+    expect(key(base({ unit: "hour" }))).toBe(key(base({ unit: "Hour" })));
   });
 
   it("compares quantity, unitPrice, taxRate and total as numbers", () => {
@@ -349,6 +374,47 @@ describe("saleImportKey, every part of an unnumbered row's key", () => {
     expect(key(rowsOf([{ invoiceNumber: "57" }])[0])).not.toBe(
       key(rowsOf([{ invoiceNumber: "58" }])[0]),
     );
+  });
+
+  // As a run does: nth counts how many earlier groups share the base key.
+  function keysOf(rows: Record<string, unknown>[]): string[] {
+    const groups = rowsOf(rows);
+    const seen = new Map<string, number>();
+    return groups.map((group) => {
+      const k = saleImportKey(ORG, "invoice", group, 0);
+      const nth = seen.get(k) ?? 0;
+      seen.set(k, nth + 1);
+      return saleImportKey(ORG, "invoice", group, nth);
+    });
+  }
+
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    contactName: "ACME",
+    issueDate: "2026-03-01",
+    currencyCode: "EUR",
+    total: "12.40",
+    itemName: "A",
+    quantity: "1",
+    unitPrice: "10.00",
+    taxRate: "24",
+    ...overrides,
+  });
+
+  it("gives a corrected dueDate a key of its own", () => {
+    const first = keysOf([
+      row({ dueDate: "2026-04-01" }),
+      row({ dueDate: "2026-02-01" }),
+    ]);
+    const corrected = keysOf([row({ dueDate: "2026-05-01" })]);
+    expect(corrected[0]).not.toBe(first[0]);
+    expect(corrected[0]).not.toBe(first[1]);
+  });
+
+  it("keeps the key of an equal row when the other's tax ID is corrected", () => {
+    const first = keysOf([row({ contactVatNumber: "ask client" }), row()]);
+    const corrected = keysOf([row({ contactVatNumber: "EL123456789" }), row()]);
+    expect(corrected[0]).not.toBe(first[0]);
+    expect(corrected[1]).toBe(first[1]);
   });
 });
 
@@ -622,6 +688,11 @@ describe("blankCell", () => {
       { contactName: "ACME", invoiceNumber: "INV-9", itemName: "\u00a0" },
     ])[0];
     expect(blankCell(group)).toEqual({ field: "itemName", row: 3 });
+  });
+
+  it("refuses an itemName of only a zero-width space", () => {
+    const group = rowsOf([{ contactName: "ACME", itemName: "\u200b" }])[0];
+    expect(blankCell(group)).toEqual({ field: "itemName", row: 2 });
   });
 
   it("gives null for a filled group", () => {
