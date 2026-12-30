@@ -11,6 +11,7 @@ import {
   type SaleKind,
 } from "./input";
 import { contactFor, type ContactIndex, type SavedContact } from "./contacts";
+import { linkCredit } from "./credit";
 import { SaleRefused } from "./refusal";
 import { cellText } from "../core/cell-text";
 
@@ -24,6 +25,8 @@ export interface SaleWrite {
   createContacts: boolean;
   index: ContactIndex;
   numbers: NumberIndex;
+  /** The invoices a credit note can name; empty for an invoice import. */
+  invoices: NumberIndex;
 }
 
 export interface SaleWritten {
@@ -180,6 +183,31 @@ function checkCells(group: SaleGroup): void {
   }
 }
 
+/** The answer of a document that was just created: its id, the added contact, and the saved row for the number index. */
+function createdAnswer(
+  id: string,
+  input: SaleWrite,
+  contact: { id: string; added?: SavedContact },
+): SaleWritten {
+  const { group } = input;
+  return {
+    outcome: "created",
+    id,
+    added: contact.added,
+    ...(group.number === null
+      ? {}
+      : {
+          saved: {
+            id,
+            number: group.number,
+            issueDate: cellText(group.header.issueDate),
+            currencyCode: cellText(group.header.currencyCode),
+            payableTotal: cellText(group.header.total),
+          },
+        }),
+  };
+}
+
 /** Saves one imported document in the caller's transaction: creates it, answers with the stored row when it is already there, or throws SaleRefused. */
 export async function writeSale(
   tx: Db,
@@ -224,23 +252,20 @@ export async function writeSale(
     tx,
     saleDocument({ ...input, amounts: amounts.lines, contactId: contact.id }),
   );
-  if (made.created)
-    return {
-      outcome: "created",
-      id: made.id,
-      added: contact.added,
-      ...(group.number === null
-        ? {}
-        : {
-            saved: {
-              id: made.id,
-              number: group.number,
-              issueDate: cellText(group.header.issueDate),
-              currencyCode: cellText(group.header.currencyCode),
-              payableTotal: cellText(group.header.total),
-            },
-          }),
-    };
+  if (made.created) {
+    const parent =
+      input.kind === "credit_note"
+        ? cellText(group.header.parentInvoiceNumber)
+        : "";
+    if (parent !== "")
+      await linkCredit(tx, {
+        orgId: input.orgId,
+        creditId: made.id,
+        invoiceId: findNumber(input.invoices, parent)?.id,
+        invoiceNumber: parent,
+      });
+    return createdAnswer(made.id, input, contact);
+  }
 
   const winner = await byKey(tx, input);
   return { ...alreadyThere(winner!, input), added: contact.added };

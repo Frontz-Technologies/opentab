@@ -2204,6 +2204,8 @@
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
     "errorPeriodClosed": "{date} está en un periodo cerrado",
+    "errorCreditInvoice": "La factura {number} no se puede abonar: falta, no está emitida o tiene otro cliente u otra moneda. Impórtala primero o deja vacía esta columna.",
+    "errorCreditDraft": "Un abono sin número pasa a ser un borrador en OpenTab. No puede abonar {number}, emitida en otro lugar. Rellena el número del abono.",
     "errorTotalDiffers": "{number}: el archivo indica {fileTotal}, las líneas suman {linesTotal}",
     "errorTotalFitsWithVat": "{number}: el total solo cuadra si los precios incluyen IVA. Cambia esa opción e importa de nuevo.",
     "errorTotalFitsWithoutVat": "El total de {number} solo cuadra si los precios no incluyen IVA. Cambia esa opción e importa de nuevo.",

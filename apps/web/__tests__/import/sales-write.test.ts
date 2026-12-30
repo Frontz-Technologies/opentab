@@ -77,6 +77,7 @@ async function run(rows: Row[], options: RunOptions = {}) {
       createContacts: options.createContacts ?? true,
       index,
       numbers,
+      invoices: new Map(),
     }),
   );
 }
