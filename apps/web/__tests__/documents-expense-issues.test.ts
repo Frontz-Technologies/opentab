@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { expenseAttachments, expenseCategories } from "@opentab/db/schema";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedBill, type TypedPurchase } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -32,8 +33,6 @@ describe("expense issues", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
-  let parityOrg: string;
-  let parityCategory: string;
   let categoryId: string;
   let n = 0;
 
@@ -48,17 +47,6 @@ describe("expense issues", () => {
       .values({ orgId, groupCode: "other", name: "Other", code: "other" })
       .returning();
     categoryId = cat.id;
-    parityOrg = await seedOrg(ctx.db, "issues-c", "GR");
-    const [parityCat] = await ctx.db
-      .insert(expenseCategories)
-      .values({
-        orgId: parityOrg,
-        groupCode: "other",
-        name: "Other",
-        code: "o",
-      })
-      .returning();
-    parityCategory = parityCat.id;
   });
 
   afterAll(async () => {
@@ -167,18 +155,6 @@ describe("expense issues", () => {
     expect(theirIssues.vat).toContain(theirs.id);
   });
 
-  it("counts match the lists, and any counts an expense once", async () => {
-    const e = await expense({ categoryId: null, taxRate: "0.00" });
-    const counts = await countExpenseIssues(orgId);
-    const issues = await idsByIssue(orgId);
-    expect(counts.receipt).toBe(issues.receipt.length);
-    expect(counts.category).toBe(issues.category.length);
-    expect(counts.vat).toBe(issues.vat.length);
-    const any = await idsFor(orgId, "any");
-    expect(counts.any).toBe(any.length);
-    expect(once(any, e.id)).toBe(1);
-  });
-
   it("lists which fixes a page of expenses needs, scoped to the org", async () => {
     const e = await expense({ categoryId: null });
     const theirs = await expense({ categoryId: null }, otherOrgId);
@@ -205,48 +181,59 @@ describe("expense issues", () => {
     expect(vat).toContain(d.id);
     expect(vat).toContain(u.id);
   });
+});
 
-  it("the SQL filters give the same expenses as the to-do list rules", async () => {
-    const [de, gr, empty] = await dbHolder.current
-      .insert(contacts)
-      .values([
-        { orgId: parityOrg, displayName: "De", countryCode: "DE" },
-        { orgId: parityOrg, displayName: "Gr", countryCode: "GR" },
-        { orgId: parityOrg, displayName: "Empty", countryCode: "" },
-      ])
+/** The to-dos deal in bills: their counts and rows come from the same rules. */
+describe("purchase issues", () => {
+  let teardown: () => Promise<void>;
+  let orgId: string;
+  let categoryId: string;
+  let n = 0;
+
+  beforeAll(async () => {
+    const ctx = await createTestDb();
+    dbHolder.current = ctx.db;
+    teardown = ctx.teardown;
+    orgId = await seedOrg(ctx.db, "issues-bills", "GR");
+    const [cat] = await ctx.db
+      .insert(expenseCategories)
+      .values({ orgId, groupCode: "other", name: "Other", code: "other" })
       .returning();
-    const make = async (
-      o: { taxRate?: string; categoryId?: string | null; contactId?: string },
-      file: boolean,
-    ) => {
-      const e = await seedExpense(dbHolder.current, parityOrg, {
-        categoryId: parityCategory,
+    categoryId = cat.id;
+    const make = async (over: TypedPurchase) =>
+      seedBill(ctx.db, orgId, {
+        categoryId,
         supplierInvoiceNumber: `P${(n += 1)}`,
-        ...o,
+        ...over,
       });
-      if (file) await addFile(e.id, parityOrg);
-      return e;
-    };
-    await make({ taxRate: "0.00", contactId: de.id }, true);
-    await make({ taxRate: "0.00", contactId: gr.id }, true);
-    await make({ taxRate: "0.00", contactId: empty.id }, false);
-    await make({ taxRate: "0.00" }, true);
-    await make({ categoryId: null }, true);
-    await make({}, false);
+    const noVat = { taxAmount: "0.00", taxRate: "0.00" };
+    await make({ ...noVat, counterpartyCountry: "DE" });
+    await make({ ...noVat, counterpartyCountry: "gr" });
+    await make({ ...noVat, counterpartyCountry: "" });
+    await make(noVat);
+    await make({ categoryId: null });
+    await make({});
+  });
+  afterAll(async () => teardown());
 
-    const rows = await listExceptions(parityOrg);
-    const js = (kinds: string[]) =>
-      rows
-        .filter((r) => r.expenseId && kinds.includes(r.kind))
-        .map((r) => r.expenseId as string)
-        .sort();
-    const sqlIds = async (f: ExpenseIssueFilter) =>
-      (await idsFor(parityOrg, f)).sort();
-    expect(await sqlIds("receipt")).toEqual(
-      js(["expense_missing_receipt", "received_missing_pdf"]),
-    );
-    expect(await sqlIds("category")).toEqual(js(["expense_missing_category"]));
-    expect(await sqlIds("vat")).toEqual(js(["expense_missing_vat"]));
-    expect((await sqlIds("vat")).length).toBe(3);
+  it("counts each fix and counts a bill once under any", async () => {
+    // Six bills without a file; one without a category; VAT: domestic or
+    // unknown country only.
+    expect(await countExpenseIssues(orgId)).toEqual({
+      receipt: 6,
+      category: 1,
+      vat: 3,
+      any: 6,
+    });
+  });
+
+  it("the counts agree with the to-do list", async () => {
+    const rows = await listExceptions(orgId);
+    const of = (kind: string) => rows.filter((r) => r.kind === kind).length;
+    expect({
+      receipt: of("expense_missing_receipt"),
+      category: of("expense_missing_category"),
+      vat: of("expense_missing_vat"),
+    }).toEqual({ receipt: 6, category: 1, vat: 3 });
   });
 });

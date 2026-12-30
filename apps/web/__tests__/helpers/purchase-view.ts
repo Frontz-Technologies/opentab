@@ -83,6 +83,11 @@ export interface TypedPurchase {
   taxRate?: string;
   currencyCode?: string;
   categoryId?: string | null;
+  counterpartyCountry?: string | null;
+  /** Booked by the myDATA sync, not typed. */
+  fromTaxOffice?: boolean;
+  /** Arrived by mail. */
+  fromMail?: boolean;
   /** The key a record's bill is held under. */
   importKey?: string;
 }
@@ -106,7 +111,13 @@ export async function seedBill(
   const document = {
     orgId,
     kind: total.isNegative() ? "supplier_credit" : "bill",
-    origin: "manual",
+    origin: overrides.fromTaxOffice
+      ? "integration"
+      : overrides.fromMail
+        ? "mailbox"
+        : "manual",
+    ...(overrides.fromTaxOffice && { integration: "mydata" as const }),
+    counterpartyCountry: overrides.counterpartyCountry ?? null,
     contactId: overrides.contactId ?? null,
     counterpartyName: overrides.contactName ?? "Typed supplier",
     counterpartyTaxId: taxId,
