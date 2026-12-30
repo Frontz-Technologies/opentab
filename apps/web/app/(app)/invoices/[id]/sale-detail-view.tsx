@@ -17,7 +17,7 @@ import {
   SaleCopy,
   SaleLines,
   SalePayments,
-} from "@/components/documents/sale-detail-parts";
+} from "@/app/(app)/documents/sale-detail-parts";
 import { CreditSource } from "../../credit-notes/[id]/credit-source";
 import { QuoteActionsBar } from "../../quotes/[id]/quote-actions-bar";
 

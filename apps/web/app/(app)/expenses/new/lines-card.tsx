@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { CARD } from "@/components/documents/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { LineItemsBuilder } from "@/components/invoicing/line-items-builder";
 import { Checkbox } from "@/components/ui/checkbox";

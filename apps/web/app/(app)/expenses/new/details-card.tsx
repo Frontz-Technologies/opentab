@@ -3,8 +3,8 @@
 import { format, parseISO } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
-import { CARD } from "@/components/documents/sale-detail-parts";
-import { SaleRateField } from "@/components/documents/sale-rate-field";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
+import { SaleRateField } from "@/app/(app)/documents/sale-rate-field";
 import { X } from "lucide-react";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { Button } from "@/components/ui/button";

@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { Download, Paperclip } from "lucide-react";
-import { CARD } from "@/components/documents/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import {
   AddFileButton,
   RemoveFileButton,

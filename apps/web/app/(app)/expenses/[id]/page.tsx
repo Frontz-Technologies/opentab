@@ -6,7 +6,7 @@ import {
   CARD,
   SaleLines,
   SalePayments,
-} from "@/components/documents/sale-detail-parts";
+} from "@/app/(app)/documents/sale-detail-parts";
 import { Badge } from "@/components/ui/badge";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";

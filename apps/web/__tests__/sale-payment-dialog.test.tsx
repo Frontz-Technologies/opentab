@@ -14,7 +14,7 @@ vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   saleRate: h.rate,
 }));
 
-import { PaymentDialog } from "@/components/documents/payment-dialog";
+import { PaymentDialog } from "@/app/(app)/documents/payment-dialog";
 
 afterEach(() => {
   cleanup();

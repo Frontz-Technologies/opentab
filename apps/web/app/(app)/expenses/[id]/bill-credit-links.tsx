@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { CARD } from "@/components/documents/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import { MoneyDisplay } from "@/components/ui/money-display";
 import type { BillDetail } from "./bill-load";
 

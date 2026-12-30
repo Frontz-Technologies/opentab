@@ -6,7 +6,7 @@ import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { DatePicker } from "@/components/ui/date-picker";
 import { DateField } from "@/components/forms/date-field";
-import { SaleRateField } from "@/components/documents/sale-rate-field";
+import { SaleRateField } from "@/app/(app)/documents/sale-rate-field";
 
 interface SaleDetailsProps {
   issueDate: string;

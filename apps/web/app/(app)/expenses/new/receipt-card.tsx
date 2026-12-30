@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Hourglass, Info, Paperclip, Sparkles, Upload, X } from "lucide-react";
-import { CARD } from "@/components/documents/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import { Button } from "@/components/ui/button";
 import type { BillReceipt } from "./use-bill-receipt";
 

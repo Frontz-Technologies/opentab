@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Copy, MinusCircle, Pencil, Trash2 } from "lucide-react";
-import { PaymentDialog } from "@/components/documents/payment-dialog";
-import { useSaleRun } from "@/components/documents/sale-run";
+import { PaymentDialog } from "@/app/(app)/documents/payment-dialog";
+import { useSaleRun } from "@/app/(app)/documents/sale-run";
 import { Button } from "@/components/ui/button";
 import { deleteExpenseDocument } from "../bill-actions";
 

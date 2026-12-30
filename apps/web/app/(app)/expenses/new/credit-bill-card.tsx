@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { CARD } from "@/components/documents/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { Combobox } from "@/components/ui/combobox";
 import { formatMoney } from "@/lib/currency";

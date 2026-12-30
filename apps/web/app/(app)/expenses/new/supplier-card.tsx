@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Sparkles } from "lucide-react";
-import { CARD } from "@/components/documents/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import { ContactQuickCreateDialog } from "@/components/expenses/contact-quick-create-dialog";
 import { SupplierCombobox } from "@/components/expenses/supplier-combobox";
 import { Input } from "@/components/ui/input";

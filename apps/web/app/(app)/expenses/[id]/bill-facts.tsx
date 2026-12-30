@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { CARD, ALERT } from "@/components/documents/sale-detail-parts";
+import { CARD, ALERT } from "@/app/(app)/documents/sale-detail-parts";
 import { MoneyDisplay } from "@/components/ui/money-display";
 import { Money } from "@/lib/books";
 import {

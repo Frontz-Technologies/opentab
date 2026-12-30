@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MoneyDisplay } from "@/components/ui/money-display";
-import { CARD } from "@/components/documents/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import { Input } from "@/components/ui/input";
 import { randomUUID } from "@/lib/random-uuid";
