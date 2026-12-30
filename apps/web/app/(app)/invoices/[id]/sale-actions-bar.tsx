@@ -28,6 +28,7 @@ function barTexts(kind: SaleKind) {
         sendConfirm: "markSentConfirm",
         sendConfirmTax: "markSentConfirmTax",
         sendQueued: "sendQueued",
+        markedSent: "markedSent",
         deleted: "deleted",
       }
     : {
@@ -35,6 +36,7 @@ function barTexts(kind: SaleKind) {
         sendConfirm: "sendConfirm",
         sendConfirmTax: "sendConfirmTax",
         sendQueued: "sendQueued",
+        markedSent: "markedSent",
         deleted: "deleted",
       };
 }
@@ -114,7 +116,10 @@ export function SaleActionsBar(p: {
           ) &&
           run(
             () => sendSale(act),
-            () => toast.success(st(bt.sendQueued)),
+            () =>
+              toast.success(
+                st(p.sendsToTaxAuthority ? bt.sendQueued : bt.markedSent),
+              ),
           ),
       )}
       {button(
