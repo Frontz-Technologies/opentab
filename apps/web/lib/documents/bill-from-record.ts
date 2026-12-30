@@ -2,7 +2,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   type InboundDocument,
 } from "@opentab/db/schema";
-import type { ContentInput, NewDocument } from "@/lib/books";
+import { Money, type ContentInput, type NewDocument } from "@/lib/books";
 import { SOURCE_RECORD_KIND } from "./types";
 
 /** The integration that sent a record of each source; a mailed file has none. */
@@ -30,7 +30,8 @@ export type BillRecord = Pick<
   | "counterpartyName"
   | "counterpartyTaxId"
   | "counterpartyCountry"
->;
+> &
+  Partial<Pick<InboundDocument, "withheldAmount">>;
 
 /** What the record does not say itself; the caller reads it before the write. */
 export interface BillFacts {
@@ -46,8 +47,37 @@ export interface BillFacts {
   content?: ContentInput;
 }
 
+/**
+ * Stated amounts with the tax the buyer withholds as a `withholding` row on the
+ * first line: what is owed is lower, the cost is not.
+ */
+export function withWithholding(
+  content: Extract<ContentInput, { mode: "recorded" }>,
+  withheld: string | null | undefined,
+): ContentInput {
+  if (!withheld || !new Money(withheld).gt(0)) return content;
+  const base = content.lines
+    .reduce((sum, l) => sum.plus(l.netAmount), new Money(0))
+    .toFixed(2);
+  const row = {
+    taxType: "withholding" as const,
+    categoryCode: null,
+    rate: null,
+    baseAmount: base,
+    amount: withheld,
+  };
+  const [first, ...rest] = content.lines;
+  return {
+    mode: "recorded",
+    lines: [{ ...first, taxes: [...first.taxes, row] }, ...rest],
+  };
+}
+
 /** One line of the whole amount at no VAT, stored as stated: what a later fill splits. */
-function oneLine(name: string, amount: string): ContentInput {
+function oneLine(
+  name: string,
+  amount: string,
+): Extract<ContentInput, { mode: "recorded" }> {
   return {
     mode: "recorded",
     lines: [
@@ -101,6 +131,10 @@ export function billFromRecord(
     exchangeRate: facts.exchangeRate,
     content:
       facts.content ??
-      oneLine(supplier ?? record.documentNumber ?? record.kind, amount),
+      withWithholding(
+        oneLine(supplier ?? record.documentNumber ?? record.kind, amount),
+        // A total a person typed is what they say is owed.
+        facts.amount ? null : record.withheldAmount,
+      ),
   };
 }

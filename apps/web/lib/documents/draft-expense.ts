@@ -123,7 +123,12 @@ export function plannedTotals(plan: DraftPlan) {
   let tax = new Money(0);
   for (const line of content.lines) {
     net = net.plus(line.netAmount);
-    for (const t of line.taxes) tax = tax.plus(t.amount);
+    for (const t of line.taxes) {
+      // Withheld tax lowers what is owed, not what the paper states.
+      if (t.taxType === "withholding") continue;
+      if (t.taxType === "vat") tax = tax.plus(t.amount);
+      else net = net.plus(t.amount);
+    }
   }
   return {
     total: net.plus(tax).times(sign).toFixed(2),
