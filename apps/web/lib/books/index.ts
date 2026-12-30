@@ -120,7 +120,7 @@ export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";
 export { createBill } from "./create-bill";
 export { recordAutomaticPayment } from "./automatic-payment";
-export type { AutoProof } from "./automatic-payment";
+export type { AutoProof, PaymentChange } from "./automatic-payment";
 export { lockBillPayments, payInFull, updateBill } from "./paid-on";
 export { voidBill } from "./void-bill";
 export { searchDocuments, searchQuery } from "./search";

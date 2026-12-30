@@ -208,4 +208,57 @@ describe.skipIf(!enabled)("lib/books bill writers race (PostgreSQL)", () => {
     expect(state.paid).toBe(open === 0 ? "0.00" : "62.00");
     expect(open).toBeLessThanOrEqual(1);
   });
+
+  it("a corrected total against the undo of the automatic payment: it follows, or it is gone", async () => {
+    const { id } = await asApp((tx) =>
+      createBill(tx, {
+        document: {
+          orgId: org,
+          kind: "bill",
+          origin: "integration",
+          integration: "mydata",
+          contactId: contact,
+          issueDate: "2026-03-10",
+          currencyCode: "EUR",
+          content: {
+            mode: "computed",
+            lines: [
+              { name: "Rent", quantity: "1", unitPrice: "124", taxes: [] },
+            ],
+          },
+        },
+        paid: { origin: "record" },
+      }),
+    );
+    const [{ pid }] = await owner.$client.unsafe(
+      `select id as pid from payment where auto_document_id = '${id}'`,
+    );
+    const holder = await hold("payment", pid as string);
+    const calls = Promise.allSettled([
+      asApp((tx) =>
+        updateBill(tx, {
+          orgId: org,
+          documentId: id,
+          content: {
+            mode: "computed",
+            lines: [
+              { name: "Rent", quantity: "1", unitPrice: "134", taxes: [] },
+            ],
+          },
+        }),
+      ),
+      asApp((tx) => voidPayment(tx, { orgId: org, paymentId: pid as string })),
+    ]);
+    await bothWaiting(holder.pid);
+    holder.release();
+    await holder.done;
+    const [saved, undone] = await calls;
+    expect([saved.status, undone.status]).toEqual(["fulfilled", "fulfilled"]);
+    // Either order: the payment is void and pays nothing.
+    expect(await doc(id)).toMatchObject({ paid: "0.00" });
+    const rows = await owner.$client.unsafe(
+      `select voided_at is null as live from payment where auto_document_id = '${id}'`,
+    );
+    expect(rows).toEqual([{ live: false }]);
+  });
 });

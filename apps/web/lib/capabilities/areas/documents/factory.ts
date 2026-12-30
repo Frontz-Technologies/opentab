@@ -15,8 +15,6 @@ import {
   restoreDocument,
   searchDocuments,
   softDeleteDocument,
-  updateBill,
-  updateDocument,
   voidBill,
   type HeaderChanges,
   type Kind,
@@ -49,6 +47,7 @@ import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
+import { saveEdit } from "./save-edit";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
 
@@ -303,16 +302,10 @@ function updateCap(k: Kit) {
             ? keepStatedAmounts(ctx.db, orgId, id)
             : undefined,
         };
-        if (kind === "bill") await updateBill(ctx.db, { ...edit, paidOn });
-        else {
-          await updateDocument(ctx.db, {
-            ...edit,
-            credits: credits?.map((c) => ({
-              toDocumentId: c.documentId,
-              amount: c.amount,
-            })),
-          });
-        }
+        const paymentAmount = await saveEdit(ctx.db, kind, edit, {
+          paidOn,
+          credits,
+        });
         await recordDocumentActivity(ctx, {
           kind,
           id,
@@ -321,6 +314,7 @@ function updateCap(k: Kit) {
             fields: Object.keys(compact(header)),
             lines: !!lines,
             ...(paidOn !== undefined && { payment: true }),
+            ...(paymentAmount && { paymentAmount }),
             ...(credits && { credits: credits.length }),
           },
         });

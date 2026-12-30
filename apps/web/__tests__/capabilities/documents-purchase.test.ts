@@ -53,6 +53,7 @@ vi.mock("@/lib/fx", () => ({
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { and, asc, eq } from "drizzle-orm";
 import {
+  activities,
   contacts,
   documentLinks,
   documents,
@@ -65,7 +66,7 @@ import {
   payments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { KINDS, recordPayment } from "@/lib/books";
+import { createBill, KINDS, recordPayment } from "@/lib/books";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   documentArea,
@@ -424,6 +425,47 @@ describe("update_bill", () => {
     });
     expect(again.paidOn).toBe("2026-03-12");
     expect(await activePayments(made.id)).toHaveLength(2);
+  });
+
+  it("an automatic payment follows the total, and the history of the save says from what to what", async () => {
+    const made = await asOwner(() =>
+      createBill(db, {
+        document: {
+          orgId: ORG,
+          kind: "bill",
+          origin: "integration",
+          integration: "mydata",
+          counterpartyName: "Supplier",
+          issueDate: "2026-03-12",
+          currencyCode: "EUR",
+          content: {
+            mode: "computed",
+            lines: [
+              { name: "Rent", quantity: "1", unitPrice: "62", taxes: [] },
+            ],
+          },
+        },
+        paid: { origin: "record" },
+      }),
+    );
+    const saved = await ok("update_bill", {
+      id: made.id,
+      lines: [vatLine("60")],
+    });
+    expect(saved.openBalance).toBe("0.00");
+    expect((await activePayments(made.id)).map((p) => p.amount)).toEqual([
+      "74.40",
+    ]);
+    const history = await asOwner(async () =>
+      db
+        .select({ payload: activities.payload })
+        .from(activities)
+        .where(eq(activities.entityId, made.id)),
+    );
+    expect(history.map((a) => a.payload?.paymentAmount)).toContainEqual({
+      from: "62.00",
+      to: "74.40",
+    });
   });
 
   it("T-16 a total of 49.60 without paidOn is refused with minimum 62.00; paidOn null voids the payment; two payments of 31.00 are several_payments", async () => {
