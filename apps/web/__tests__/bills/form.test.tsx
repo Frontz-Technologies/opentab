@@ -367,4 +367,24 @@ describe("a supplier credit", () => {
     expect(h.credit.mock.calls[0][1]).toBe(bills[0].id);
     expect(screen.getByRole("alert").textContent).toContain("124");
   });
+
+  it("shows the one the user has already and saves it as another on request", async () => {
+    const match = {
+      kind: "same",
+      intro: "You already have this.",
+      items: [{ id: "c1", type: "expense", title: "C1", lines: [] }],
+      more: 0,
+    };
+    h.credit.mockResolvedValueOnce({
+      ok: false,
+      key: "alreadyRecorded",
+      match,
+    });
+    h.credit.mockResolvedValueOnce({ ok: true, id: "c2" });
+    show({ initial, credit: { bills } });
+    await addLine("Return", "50");
+    await save();
+    await click(en.expenses.match.separate);
+    expect(h.credit.mock.calls[1][2]).toEqual({ separate: true });
+  });
 });

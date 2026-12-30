@@ -76,7 +76,8 @@ export function useBillSave(options: Options) {
         updateBillAction(next, { ...target, opened: values(opened) });
     }
     if (credit) {
-      return () => createSupplierCreditAction(next, credit.billId ?? null);
+      return () =>
+        createSupplierCreditAction(next, credit.billId ?? null, { separate });
     }
     return () => createBillAction(next, { separate });
   }

@@ -84,13 +84,19 @@ function booksNothing(form: BillFormValues): boolean {
   return Number(totals.total) === 0;
 }
 
-/** The expense as the duplicate check reads it. */
-const checkOf = (form: BillFormValues) =>
-  billCheckSchema.parse({
-    ...form,
-    kind: "bill",
-    receiptFields: [],
-  });
+/**
+ * The answer for an expense or supplier credit the user may have already: the
+ * panel, and nothing is saved. Null when there is none.
+ */
+async function alreadyHad(
+  session: Parameters<typeof findBillMatch>[0],
+  form: BillFormValues,
+  kind: "bill" | "supplier_credit",
+): Promise<BillSaveResult | null> {
+  const check = billCheckSchema.parse({ ...form, kind, receiptFields: [] });
+  const match = await findBillMatch(session, check);
+  return match ? { ok: false, key: "alreadyRecorded", match } : null;
+}
 
 /**
  * Before a receipt just read fills the form: the panel for an expense the user
@@ -120,8 +126,8 @@ export async function createBillAction(
   if ("refusal" in form) return form.refusal;
   if (booksNothing(form.values)) return { ok: false, key: "zeroTotal" };
   if (options?.separate !== true) {
-    const match = await findBillMatch(session, checkOf(form.values));
-    if (match) return { ok: false, key: "alreadyRecorded", match };
+    const had = await alreadyHad(session, form.values, "bill");
+    if (had) return had;
   }
   const input = toBillInput(form.values, session.org.defaultCurrency);
   const made = await execute("create_bill", input, await contextForWeb());
@@ -132,10 +138,14 @@ export async function createBillAction(
   return { ok: true, id, ...(replayed && { firstContentKept: true as const }) };
 }
 
-/** A new supplier credit, lowering the chosen bill when one is chosen. */
+/**
+ * A new supplier credit, lowering the chosen bill when one is chosen. One the
+ * user may have already is answered with the panel, as for a bill.
+ */
 export async function createSupplierCreditAction(
   raw: unknown,
   billId: string | null,
+  options?: { separate?: boolean },
 ): Promise<BillSaveResult> {
   const session = await authorizeSession("books.write");
   if (!session) return refused("noPermission");
@@ -143,6 +153,10 @@ export async function createSupplierCreditAction(
   if ("refusal" in form) return form.refusal;
   const bill = z.uuid().nullable().safeParse(billId);
   if (!bill.success) return refused("generic");
+  if (options?.separate !== true) {
+    const had = await alreadyHad(session, form.values, "supplier_credit");
+    if (had) return had;
+  }
   // A credit takes no receipt and no payment, and its amounts are computed.
   const {
     fileId: _file,

@@ -19,7 +19,7 @@ vi.mock("@/lib/capabilities", () => ({
   execute: h.execute,
 }));
 
-const { createBillAction, updateBillAction } =
+const { createBillAction, createSupplierCreditAction, updateBillAction } =
   await import("@/app/(app)/expenses/bill-actions");
 
 const ID = "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11";
@@ -189,5 +189,32 @@ describe("numbers of the stored tax rows", () => {
     ).toBe(false);
     const lines = [{ ...line, otherTaxes: many }];
     expect(billFormSchema.safeParse(form({ lines })).success).toBe(false);
+  });
+});
+
+describe("a typed supplier credit the user has already", () => {
+  const credit = () =>
+    form({ amountsMode: undefined, attemptId: form().attemptId });
+
+  it("is answered with the panel and books nothing", async () => {
+    match.find.mockResolvedValue({ kind: "same" });
+    expect(await createSupplierCreditAction(credit(), null)).toEqual({
+      ok: false,
+      key: "alreadyRecorded",
+      match: { kind: "same" },
+    });
+    expect(match.find.mock.calls[0][1]).toMatchObject({
+      kind: "supplier_credit",
+    });
+    expect(h.execute).not.toHaveBeenCalled();
+  });
+
+  it("is saved when the user says it is another one", async () => {
+    match.find.mockResolvedValue({ kind: "same" });
+    const made = await createSupplierCreditAction(credit(), null, {
+      separate: true,
+    });
+    expect(made).toEqual({ ok: true, id: ID });
+    expect(h.execute.mock.calls[0][0]).toBe("create_supplier_credit");
   });
 });
