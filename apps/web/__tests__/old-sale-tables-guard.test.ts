@@ -1,8 +1,21 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { scanSource } from "./helpers/old-sale-table-scan";
+import {
+  OLD_INVOICE_SEQUENCE_USERS,
+  OLD_SALE_TABLE_USERS,
+  OLD_SALE_TABLE_WRITERS,
+  oldTableSources,
+  scanSource,
+} from "./helpers/old-sale-table-scan";
 
 const ts = (text: string) => scanSource("lib/example.ts", text);
 const sh = (text: string) => scanSource("scripts/example.sh", text);
+
+const repoRoot = path.resolve(process.cwd(), "..", "..");
+
+/** The failure text of a guard that compares the repo with a frozen list. */
+const LIST_DRIFT =
+  "a new file uses the old sale tables (write to document instead), or a listed one does not any more";
 
 describe("the scan of the old sale tables", () => {
   it("sees a name in an import from the db schema", () => {
@@ -117,5 +130,56 @@ describe("the scan of the old sale tables", () => {
       writes: false,
       sequence: false,
     });
+  });
+});
+
+describe("the real sources", () => {
+  const sources = oldTableSources(repoRoot);
+
+  it("reads more than 200 files, with none under __tests__ or the db schema", () => {
+    const paths = sources.map((s) => s.path);
+    expect(paths.length).toBeGreaterThan(200);
+    expect(paths).toContain("scripts/backup-qa/stack.sh");
+    expect(paths).toContain("apps/web/worker.ts");
+    expect(paths.some((p) => p.startsWith("packages/db/src/"))).toBe(true);
+    for (const p of paths) {
+      expect(p).not.toContain("/__tests__/");
+      expect(p).not.toMatch(/^packages\/db\/src\/schema\//);
+    }
+  });
+
+  it("matches the frozen users list exactly", () => {
+    const users = sources
+      .filter(({ path, text }) => scanSource(path, text).uses)
+      .map((s) => s.path)
+      .sort();
+    expect(users, LIST_DRIFT).toEqual([...OLD_SALE_TABLE_USERS].sort());
+  });
+
+  it("matches the frozen writers list exactly", () => {
+    const writers = sources
+      .filter(({ path, text }) => scanSource(path, text).writes)
+      .map((s) => s.path)
+      .sort();
+    expect(writers, LIST_DRIFT).toEqual([...OLD_SALE_TABLE_WRITERS].sort());
+  });
+
+  it("matches the frozen sequence list exactly", () => {
+    const sequence = sources
+      .filter(({ path, text }) => scanSource(path, text).sequence)
+      .map((s) => s.path)
+      .sort();
+    expect(sequence, LIST_DRIFT).toEqual(
+      [...OLD_INVOICE_SEQUENCE_USERS].sort(),
+    );
+  });
+
+  it("keeps every writer a user", () => {
+    const users = sources
+      .filter(({ path, text }) => scanSource(path, text).uses)
+      .map((s) => s.path);
+    for (const writer of OLD_SALE_TABLE_WRITERS) {
+      expect(users).toContain(writer);
+    }
   });
 });

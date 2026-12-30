@@ -76,6 +76,108 @@ export function scanSource(
   };
 }
 
+/**
+ * Every file that reads or writes an old sale table. A file leaves this list
+ * when its old code goes; a new file must not join it.
+ */
+export const OLD_SALE_TABLE_USERS = [
+  "apps/web/app/(app)/credit-notes/[id]/page.tsx",
+  "apps/web/app/(app)/credit-notes/[id]/submission-error.tsx",
+  "apps/web/app/(app)/credit-notes/actions.ts",
+  "apps/web/app/(app)/credit-notes/new/page.tsx",
+  "apps/web/app/(app)/credit-notes/page.tsx",
+  "apps/web/app/(app)/import/[entity]/actions.ts",
+  "apps/web/app/(app)/invoices/[id]/page.tsx",
+  "apps/web/app/(app)/invoices/actions.ts",
+  "apps/web/app/(app)/invoices/overdue-where.ts",
+  "apps/web/app/(app)/invoices/page.tsx",
+  "apps/web/app/(app)/quotes/actions.ts",
+  "apps/web/app/api/credit-notes/[id]/activity.csv/route.ts",
+  "apps/web/app/api/invoices/[id]/activity.csv/route.ts",
+  "apps/web/lib/accountant-package/checklist.ts",
+  "apps/web/lib/accountant-package/collect-documents.ts",
+  "apps/web/lib/capabilities/areas/insights/count-open-flags.ts",
+  "apps/web/lib/country/external-invoice-refusal.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/bulk-history.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/credit-builder.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/issued-builder.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/mark-paid.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
+  "apps/web/lib/country/submission-target.ts",
+  "apps/web/lib/country/submit-credit-note.ts",
+  "apps/web/lib/country/submit-invoice.ts",
+  "apps/web/lib/demo/business-rows.ts",
+  "apps/web/lib/demo/populate.ts",
+  "apps/web/lib/documents/amount-lock.ts",
+  "apps/web/lib/documents/attach-file.ts",
+  "apps/web/lib/documents/create-flag.ts",
+  "apps/web/lib/documents/describe-exceptions.ts",
+  "apps/web/lib/documents/exceptions.ts",
+  "apps/web/lib/documents/flags.ts",
+  "apps/web/lib/documents/link.ts",
+  "apps/web/lib/documents/list-filters.ts",
+  "apps/web/lib/documents/list.ts",
+  "apps/web/lib/documents/reconcile.ts",
+  "apps/web/lib/documents/sale-candidates.ts",
+  "apps/web/lib/documents/search.ts",
+  "apps/web/lib/documents/stage.ts",
+  "apps/web/lib/entities/credit-note.ts",
+  "apps/web/lib/entities/invoice.ts",
+  "apps/web/lib/expenses/expense-files.ts",
+  "apps/web/lib/invoicing/assign-document-number.ts",
+  "apps/web/lib/invoicing/credit-cap.ts",
+  "apps/web/lib/invoicing/delete-credit-note.ts",
+  "apps/web/lib/invoicing/draft-invoices.ts",
+  "apps/web/lib/invoicing/invoice-credit.ts",
+  "apps/web/lib/invoicing/is-external-parent.ts",
+  "apps/web/lib/invoicing/mark-paid.ts",
+  "apps/web/lib/invoicing/render-credit-note-pdf.ts",
+  "apps/web/lib/invoicing/render-invoice-pdf.ts",
+  "apps/web/lib/invoicing/transition-credit-note.ts",
+  "apps/web/lib/jobs/backup/recovery.ts",
+  "apps/web/lib/reports/input-vat.ts",
+  "apps/web/lib/reports/queries.ts",
+  "apps/web/lib/reports/sql.ts",
+  "apps/web/lib/reports/vat-status.ts",
+  "apps/web/lib/security/assert-same-org.ts",
+  "scripts/backup-qa/records.ts",
+  "scripts/backup-qa/stack.sh",
+];
+
+/**
+ * Every file that writes an old sale table. A file leaves this list when its
+ * old write goes; a new file must not join it.
+ */
+export const OLD_SALE_TABLE_WRITERS = [
+  "apps/web/app/(app)/credit-notes/actions.ts",
+  "apps/web/app/(app)/import/[entity]/actions.ts",
+  "apps/web/app/(app)/invoices/actions.ts",
+  "apps/web/app/(app)/quotes/actions.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/credit-builder.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/issued-builder.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/mark-paid.ts",
+  "apps/web/lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
+  "apps/web/lib/demo/populate.ts",
+  "apps/web/lib/documents/attach-file.ts",
+  "apps/web/lib/invoicing/delete-credit-note.ts",
+  "apps/web/lib/invoicing/draft-invoices.ts",
+  "apps/web/lib/invoicing/transition-credit-note.ts",
+  "scripts/backup-qa/records.ts",
+  "scripts/backup-qa/stack.sh",
+];
+
+/**
+ * Every file that touches invoice_number_sequence. A file leaves this list
+ * when its old code goes; a new file must not join it.
+ */
+export const OLD_INVOICE_SEQUENCE_USERS = [
+  "apps/web/app/(app)/settings/numbering/page.tsx",
+  "apps/web/lib/capabilities/areas/invoice-numbering.ts",
+  "apps/web/lib/demo/populate.ts",
+  "apps/web/lib/entities/invoice-sequence.ts",
+  "apps/web/lib/sequences/sequence-numbers.ts",
+];
+
 const ROOTS = [
   "apps/web/lib",
   "apps/web/app",
