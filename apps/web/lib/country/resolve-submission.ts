@@ -117,7 +117,6 @@ export async function prepareResolution(
       .select({
         kind: documents.kind,
         issuer: documents.issuer,
-        origin: documents.origin,
       })
       .from(documents)
       .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)));
@@ -133,7 +132,6 @@ export async function prepareResolution(
     const asks =
       doc?.kind === "invoice" &&
       doc.issuer === "opentab" &&
-      doc.origin !== "import" &&
       !!attempt &&
       attempt.status !== STATUS.CANCELLING &&
       !(attempt.status === STATUS.PENDING && !attempt.stale) &&
@@ -223,21 +221,20 @@ type ApplyArgs = Args & {
   now: Date;
 };
 
-/** Locks a document of ours; a deleted one is not found, an imported or externally issued one is not ours to settle. */
+/** Locks a document of ours; a deleted one is not found, an externally issued one is not ours to settle. */
 async function lockDocument(tx: Db, a: Pick<Args, "orgId" | "documentId">) {
   const [doc] = await tx
     .select({
       kind: documents.kind,
       status: documents.status,
       issuer: documents.issuer,
-      origin: documents.origin,
       deletedAt: documents.deletedAt,
     })
     .from(documents)
     .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)))
     .for("update");
   if (!doc || doc.deletedAt) throw new SubmissionRefusedError("not_found");
-  if (doc.issuer !== "opentab" || doc.origin === "import") {
+  if (doc.issuer !== "opentab") {
     throw new SubmissionRefusedError("external_document");
   }
   return doc;

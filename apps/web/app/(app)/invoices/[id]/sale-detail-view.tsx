@@ -151,7 +151,7 @@ export function SaleDetailView({
             today={today}
             sendsToTaxAuthority={sendsToTaxAuthority}
           />
-          {!external && (
+          {(!external || sale.origin === "import") && (
             <a
               href={`/api/invoices/${sale.id}/pdf`}
               target="_blank"

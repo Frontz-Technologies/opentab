@@ -2471,6 +2471,7 @@
     "overCredit": "Solo se pueden acreditar {amount} más de esta factura.",
     "creditTargetVoid": "Esta factura está cancelada, así que no se puede acreditar.",
     "issuedElsewhere": "Este documento se emitió en otro lugar y no se puede modificar aquí.",
+
     "creditOtherClient": "La nota de crédito y la factura deben tener el mismo cliente.",
     "rateRequired": "No hay tipo de cambio para esta fecha. Elija otra fecha o inténtelo más tarde.",
     "dueBeforeIssue": "La fecha de vencimiento es anterior a la fecha de emisión.",
