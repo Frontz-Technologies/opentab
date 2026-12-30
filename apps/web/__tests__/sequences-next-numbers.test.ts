@@ -37,8 +37,8 @@ describe("nextSequenceNumbers", () => {
 
   it("returns [] for count < 1 and creates no row", async () => {
     const org = await makeOrg("seq-zero");
-    expect(await nextSequenceNumbers(db, org.id, "quote", 0)).toEqual([]);
-    expect(await seqRows(org.id, "quote")).toHaveLength(0);
+    expect(await nextSequenceNumbers(db, org.id, "expense", 0)).toEqual([]);
+    expect(await seqRows(org.id, "expense")).toHaveLength(0);
   });
 
   it("creates the row on first call and advances nextNumber", async () => {
@@ -63,11 +63,8 @@ describe("nextSequenceNumbers", () => {
     ]);
   });
 
-  it("uses the default prefix per type", async () => {
+  it("uses the default prefix of the type", async () => {
     const org = await makeOrg("seq-prefixes");
-    expect(await nextSequenceNumbers(db, org.id, "quote", 1)).toEqual([
-      "QTE-0001",
-    ]);
     expect(await nextSequenceNumbers(db, org.id, "expense", 1)).toEqual([
       "EXP-0001",
     ]);
@@ -77,13 +74,13 @@ describe("nextSequenceNumbers", () => {
     const org = await makeOrg("seq-pattern");
     await db.insert(invoiceSequences).values({
       orgId: org.id,
-      type: "quote",
-      prefix: "QTE-",
+      type: "expense",
+      prefix: "EXP-",
       pattern: "{prefix}{counter:3}",
     });
-    expect(await nextSequenceNumbers(db, org.id, "quote", 2)).toEqual([
-      "QTE-001",
-      "QTE-002",
+    expect(await nextSequenceNumbers(db, org.id, "expense", 2)).toEqual([
+      "EXP-001",
+      "EXP-002",
     ]);
   });
 

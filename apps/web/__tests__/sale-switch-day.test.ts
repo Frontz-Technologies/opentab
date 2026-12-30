@@ -5,7 +5,8 @@ import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
 import { createDocument } from "./books/writer-fixtures";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
-import { figures, TODAY } from "./helpers/sale-day";
+import { getOutstandingAgeing, getRevenueByClient } from "@/lib/reports";
+import { END, figures, START, TODAY } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
@@ -106,6 +107,27 @@ describe("a day in the books", () => {
   afterAll(async () => {
     vi.useRealTimers();
     await teardown();
+  });
+
+  it("an accepted quote of 124.00 leaves every report at nothing", async () => {
+    const quote = await run("create_quote", {
+      contactId,
+      issueDate: TODAY,
+      validUntil: "2027-01-29",
+      currencyCode: "EUR",
+      lines: [line("1", "100.00")],
+    });
+    expect(quote.totals.payableTotal).toBe("124.00");
+    await run("send_quote", { id: quote.id });
+    await run("accept_quote", { id: quote.id });
+    expect(await figures(db)).toEqual({
+      revenue: "0.00",
+      vat: "0.00",
+      open: "0.00",
+    });
+    expect(await getRevenueByClient(ORG, START, END, db)).toEqual([]);
+    const ageing = await getOutstandingAgeing(ORG, TODAY, db);
+    expect(ageing.map((b) => b.count)).toEqual(ageing.map(() => 0));
   });
 
   it("1. a draft invoice counts as nothing", async () => {

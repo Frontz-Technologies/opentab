@@ -98,6 +98,101 @@ describe("convertQuote", () => {
     expect(Number(inv.exchangeRate)).toBe(0.92);
   });
 
+  it("copies the lines, every total, the price basis, notes and terms", async () => {
+    const vat = (categoryCode: "S" | "Z", rate: string) => [
+      { taxType: "vat" as const, categoryCode, rate },
+    ];
+    const { id: q } = await asApp(db, org, (tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "quote",
+        origin: "manual",
+        contactId: contact,
+        issueDate: "2026-02-10",
+        validUntil: "2026-12-31",
+        currencyCode: "EUR",
+        pricesIncludeTax: true,
+        notes: "Delivery in March",
+        terms: "Half in advance",
+        content: contentOf("computed", [
+          {
+            name: "Hours",
+            quantity: "3",
+            unitPrice: "9.99",
+            taxes: vat("S", "24"),
+          },
+          {
+            name: "Book",
+            quantity: "1",
+            unitPrice: "11.30",
+            taxes: vat("S", "13"),
+          },
+          {
+            name: "Fee",
+            quantity: "1",
+            unitPrice: "5.00",
+            taxes: vat("Z", "0"),
+          },
+        ]),
+      }),
+    );
+    await advance(q);
+    const { invoiceId } = await convert(q);
+    const read = async (id: string) => {
+      const [doc] = await db
+        .select()
+        .from(documents)
+        .where(eq(documents.id, id));
+      const lines = await db
+        .select()
+        .from(documentLines)
+        .where(eq(documentLines.documentId, id))
+        .orderBy(documentLines.position);
+      const taxes = await db
+        .select()
+        .from(documentLineTaxes)
+        .where(eq(documentLineTaxes.documentId, id));
+      return {
+        head: {
+          pricesIncludeTax: doc.pricesIncludeTax,
+          notes: doc.notes,
+          terms: doc.terms,
+          lineNetTotal: doc.lineNetTotal,
+          taxExclusiveTotal: doc.taxExclusiveTotal,
+          vatTotal: doc.vatTotal,
+          taxInclusiveTotal: doc.taxInclusiveTotal,
+          payableTotal: doc.payableTotal,
+        },
+        lines: lines.map((l) => ({
+          name: l.name,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          netAmount: l.netAmount,
+          taxes: taxes
+            .filter((t) => t.lineId === l.id)
+            .map((t) => [t.categoryCode, t.rate, t.baseAmount, t.amount]),
+        })),
+      };
+    };
+    const made = await read(invoiceId);
+    expect(made).toEqual(await read(q));
+    expect(made.head).toEqual({
+      pricesIncludeTax: true,
+      notes: "Delivery in March",
+      terms: "Half in advance",
+      lineNetTotal: "39.17",
+      taxExclusiveTotal: "39.17",
+      vatTotal: "7.10",
+      taxInclusiveTotal: "46.27",
+      payableTotal: "46.27",
+    });
+    expect(made.lines.map((l) => l.netAmount)).toEqual([
+      "24.17",
+      "10.00",
+      "5.00",
+    ]);
+  });
+
   it("converts once: a repeat answers the first invoice, one link, the quote converted", async () => {
     const q = await makeQuote();
     await advance(q);

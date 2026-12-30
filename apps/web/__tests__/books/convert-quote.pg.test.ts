@@ -52,6 +52,7 @@ describe.skipIf(!enabled)("quote conversion (PostgreSQL)", () => {
         origin: "manual",
         contactId: contact,
         issueDate: "2026-12-01",
+        validUntil: "2026-12-31",
         currencyCode: "EUR",
         content: contentOf("computed", [
           {

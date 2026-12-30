@@ -115,7 +115,7 @@ describe("document numbers by numbering setup", () => {
     return { orgId: org.id, contactId: contact.id };
   }
 
-  // A quote takes its number when it is marked sent.
+  // A quote takes its number when it is created.
   async function nextQuote(orgId: string, contactId: string) {
     const ctx = buildContext({
       principal: { orgId, userId: USER, role: "owner", demo: false },
@@ -145,10 +145,7 @@ describe("document numbers by numbering setup", () => {
       ctx,
     );
     if (!made.ok) throw new Error(JSON.stringify(made.error));
-    const { id } = made.data as { id: string };
-    const sent = await execute("send_quote", { id }, ctx);
-    if (!sent.ok) throw new Error("send failed");
-    return (sent.data as { number: string }).number;
+    return (made.data as { number: string }).number;
   }
 
   const allocators = { quote: nextQuote } as const;
