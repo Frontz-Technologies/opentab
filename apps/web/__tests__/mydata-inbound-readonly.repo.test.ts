@@ -60,24 +60,40 @@ describe("inbound/ is read-only", () => {
     }
   });
 
+  // A synced cancellation voids the document the sync made earlier.
+  const ALLOWED: Record<string, RegExp[]> = {
+    "cancel-sale-document.ts": [/\bapplyTransition\b/],
+  };
+  const BANNED = [
+    /\ballocateNumber\b/,
+    /\bapplyTransition\b/,
+    /\bsubmitDocument\b/,
+    /\bcancelDocument\b/,
+    /(submit|cancel)-document/,
+    /invoicing\/email/,
+    /\(app\)\/(invoices|credit-notes)\//,
+    /sale-(actions|form-actions|credit)\b/,
+    /\b(issue|send|cancel|delete|restore)Sale\b/,
+    /\b(recordSalePayment|voidSalePayment|resolveSend|cancelCopyAgain)\b/,
+    /\bcreate(SaleDraft|CreditDraft|AndPublishSale|AndPublishCredit)\b/,
+  ];
+
   it.each(files)(
-    "%s never reaches numbering, submission, email or invoice actions",
+    "%s never reaches numbering, submission, email or sale actions",
     (name) => {
       const src = code(name);
-      for (const banned of [
-        /assign-document-number/,
-        /assignDocumentNumber/,
-        /submit-invoice/,
-        /submitInvoiceToPlugins/,
-        /cancelInvoiceOnPlugins/,
-        /invoicing\/email/,
-        /\(app\)\/invoices\/actions/,
-        /nextNumber/,
-      ]) {
-        expect(src).not.toMatch(banned);
+      const allowed = (ALLOWED[name] ?? []).map(String);
+      for (const banned of BANNED) {
+        if (!allowed.includes(String(banned))) expect(src).not.toMatch(banned);
       }
     },
   );
+
+  it("allows only what is still used", () => {
+    for (const [name, patterns] of Object.entries(ALLOWED)) {
+      for (const pattern of patterns) expect(code(name)).toMatch(pattern);
+    }
+  });
 
   it.each(files)("%s does not turn amounts into floats", (name) => {
     const src = code(name);

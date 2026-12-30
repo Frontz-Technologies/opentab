@@ -70,6 +70,30 @@ describe("saveSeries and readSeries", () => {
     expect(credit).toMatchObject({ prefix: "CN-", nextNumber: 2 });
   });
 
+  it("an issued invoice and an issued credit note use the saved number pattern", async () => {
+    const org = await createOrg(db);
+    await save(org, "invoice", {
+      prefix: "A-",
+      pattern: "{prefix}{year}/{month}-{counter:5}",
+    });
+    await save(org, "credit_note", {
+      prefix: "C-",
+      pattern: "{year}.{prefix}{counter:3}",
+    });
+    expect((await issue(org, await draftInvoice(org))).number).toBe(
+      "A-2026/02-00001",
+    );
+    expect((await issue(org, await draftInvoice(org))).number).toBe(
+      "A-2026/02-00002",
+    );
+    const creditId = await createDocument(db, org, "credit_note", {
+      status: "draft",
+      number: null,
+    });
+    await addLine(db, org, creditId);
+    expect((await issue(org, creditId)).number).toBe("2026.C-001");
+  });
+
   it("sends only what is given: the rest keeps its stored value", async () => {
     const org = await createOrg(db);
     await save(org, "invoice", { prefix: "X-" });

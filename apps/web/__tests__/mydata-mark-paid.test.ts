@@ -50,10 +50,8 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSession: m.getSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/country/submit-invoice", () => ({
-  submitInvoiceThroughPlugins: m.submit,
-  cancelInvoiceOnPlugins: m.cancel,
-}));
+vi.mock("@/lib/country/submit-document", () => ({ submitDocument: m.submit }));
+vi.mock("@/lib/country/cancel-document", () => ({ cancelDocument: m.cancel }));
 vi.mock("@opentab/country-gr/mydata", async (orig) => ({
   ...(await orig<object>()),
   MyDataClient: m.client,

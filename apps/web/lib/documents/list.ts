@@ -271,7 +271,7 @@ function documentRow(
   uploaded: Set<string>,
 ): DocumentRow {
   const type = d.kind === "invoice" ? "invoice" : "expense";
-  // Purchases read as the expense source of the old rows.
+  // The list shows a purchase with an expense source.
   const expenseSource =
     d.origin === "integration" ? EXPENSE_SOURCE.MYDATA : d.origin;
   const fromApp =
