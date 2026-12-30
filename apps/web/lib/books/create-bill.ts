@@ -6,6 +6,7 @@ import {
   createDocumentWith,
   type NewDocument,
 } from "./create";
+import { recordAutomaticPayment, type AutoProof } from "./automatic-payment";
 import { attachFile } from "./attachments";
 import { InvalidContentError, ReplayedDocumentError } from "./errors";
 import { hasSupplier } from "./input";
@@ -45,7 +46,8 @@ async function assertStillAsAsked(
 
 /**
  * Books a supplier bill and, with `paidOn`, pays it in full that day: one
- * transaction, so a refused payment (closed period) leaves no bill. A supplier
+ * transaction, so a refused payment (closed period) leaves no bill. With `paid`
+ * instead of a date, the proof pays it (`recordAutomaticPayment`). A supplier
  * (contact or name) is needed unless the bill is paid at once: somebody must be
  * owed. With an `importIdempotencyKey` a repeat gives the stored bill
  * (`created: false`) and records no second payment.
@@ -55,6 +57,7 @@ export async function createBill(
   input: {
     document: NewDocument;
     paidOn?: string;
+    paid?: AutoProof | null;
     /** A stored file of the organisation, attached as the bill is made. */
     fileId?: string;
     importIdempotencyKey?: string;
@@ -65,13 +68,19 @@ export async function createBill(
   totals: Totals;
   created: boolean;
 }> {
-  const { document, paidOn, fileId, importIdempotencyKey: key } = input;
+  const { document, paidOn, paid, fileId, importIdempotencyKey: key } = input;
   if (document.kind !== "bill") {
     throw new InvalidContentError("invalid_status", "A bill has the kind bill");
   }
   const paying = paidOn !== undefined && paidOn !== null;
   if (paying) assertPaidOn(paidOn);
-  if (!paying && !hasSupplier(document)) {
+  if (paying && paid) {
+    throw new InvalidContentError(
+      "invalid_date",
+      "A bill is paid on a date or by proof, not both",
+    );
+  }
+  if (!paying && !paid && !hasSupplier(document)) {
     throw new InvalidContentError(
       "supplier_required",
       "An unpaid bill needs a supplier: a contact or a name",
@@ -102,6 +111,15 @@ export async function createBill(
         orgId: document.orgId,
         documentId: made.id,
         paidOn,
+      });
+    }
+    // A repeat pays nothing again, and `paying` below is about `paidOn` only:
+    // the same record answers with the bill also after its payment was undone.
+    if (made.created && paid) {
+      await recordAutomaticPayment(tx, {
+        orgId: document.orgId,
+        documentId: made.id,
+        paid,
       });
     }
     if (!made.created) {
