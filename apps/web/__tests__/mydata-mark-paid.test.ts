@@ -332,14 +332,13 @@ describe("mark imported invoices as paid", () => {
       const w = paid.find((r) => r.entityId === withheld.id)!;
       expect(w.userId).toBe("u1");
       expect(w.payload).toMatchObject({
-        from: 2,
-        to: 4,
-        amount: "100.00",
+        kind: "invoice",
+        amount: "80.00",
         currency: "EUR",
-        previousAmountPaid: "20.00",
         bulk: true,
         cutoff: CUTOFF,
       });
+      expect(paidRows.map((p) => p.id)).toContain(w.payload?.paymentId);
       const summary = rows.filter((r) => r.type === "mydata.bulk_paid");
       expect(summary).toHaveLength(1);
       expect(summary[0].payload).toMatchObject({
