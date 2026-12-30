@@ -375,12 +375,17 @@ async function applyLocked(
     const id =
       written.expenseId ?? (first?.type === "expense" ? first.id : undefined);
     const differences = await differencesAgainst(db, orgId, id, doc.identity);
+    // The card of a failed write names a bill as a bill.
+    const onBill = !!id && (await isBill(db, orgId, id));
     return {
       kind: "review",
       decision: {
         kind: "review",
         reason: "values_differ",
-        candidates: id && differences ? [{ type: "expense", id }] : candidates,
+        candidates:
+          id && differences
+            ? [{ type: "expense", id, ...(onBill && { document: true }) }]
+            : candidates,
         differences: differences ?? [],
       },
     };
