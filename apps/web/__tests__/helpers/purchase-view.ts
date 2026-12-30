@@ -84,6 +84,8 @@ export interface TypedPurchase {
   currencyCode?: string;
   exchangeRate?: string;
   categoryId?: string | null;
+  notes?: string;
+  internalNotes?: string;
   counterpartyCountry?: string | null;
   /** Booked by the myDATA sync, not typed. */
   fromTaxOffice?: boolean;
@@ -135,6 +137,8 @@ export async function seedBill(
     currencyCode: overrides.currencyCode ?? "EUR",
     exchangeRate: overrides.exchangeRate ?? "1",
     categoryId: overrides.categoryId ?? null,
+    notes: overrides.notes ?? null,
+    internalNotes: overrides.internalNotes ?? null,
     content: {
       mode: "recorded",
       lines: [

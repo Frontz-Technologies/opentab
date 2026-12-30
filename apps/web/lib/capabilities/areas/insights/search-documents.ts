@@ -58,7 +58,7 @@ export const searchDocumentsTool = defineCapability({
   surfaces: ["web", "agent", "mcp"],
   title: "Search documents",
   description:
-    "Finds expenses, invoices and unmatched tax-office or mailbox records by text. The text (2 to 64 characters) is matched as part of a name, document number, tax number or, for expenses, description; case and Greek accents are ignored, so 'Αθήνα' finds 'ΑΘΗΝΑ'. " +
+    "Finds expenses, invoices and unmatched tax-office or mailbox records by text. The text (2 to 64 characters) is matched as part of a name, document number, tax number or, for expenses, notes; case and Greek accents are ignored, so 'Αθήνα' finds 'ΑΘΗΝΑ'. " +
     "It matches the printed number, not a normalised one: 'TPY 12' will not find 'TPY0012'. Optional types, from and to (dates, inclusive). " +
     `Newest first, limit 1 to ${MAX_LIMIT} (default 20); when page.hasMore is true pass page.nextCursor as cursor for the next page. There is no total count. ` +
     "A document found in several places appears once, with foundIn. Documents that no connector has brought in yet cannot be found: read meta.caveats. meta.basis does not apply.",

@@ -1,11 +1,6 @@
 import { and, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import {
-  contacts,
-  documents,
-  expenses,
-  inboundDocuments,
-} from "@opentab/db/schema";
+import { contacts, documents, inboundDocuments } from "@opentab/db/schema";
 import { documentConditions } from "./list-filters";
 import type { Db } from "@opentab/db";
 import {
@@ -58,7 +53,7 @@ export function cleanSearchQuery(raw: string): string {
 }
 
 /**
- * The searched columns per branch. `description` is matched but never
+ * The searched columns per branch. A purchase's notes are matched but never
  * returned.
  */
 function textMatch(pattern: string) {
@@ -75,15 +70,12 @@ function textMatch(pattern: string) {
     ),
   );
   return {
-    documentExpense: inDocument,
-    documentInvoice: inDocument,
-    expense: or(
-      like(expenses.contactName),
-      like(expenses.supplierInvoiceNumber),
-      like(expenses.expenseNumber),
-      like(expenses.contactVatNumber),
-      like(expenses.description),
+    documentExpense: or(
+      inDocument,
+      like(documents.notes),
+      like(documents.internalNotes),
     ),
+    documentInvoice: inDocument,
     source: or(
       like(inboundDocuments.counterpartyName),
       like(inboundDocuments.documentNumber),
@@ -160,11 +152,12 @@ export async function searchDocuments(
       wanted && !wanted.has(type) ? sql`false` : undefined,
       options.from ? gte(dateColumn, options.from) : undefined,
       options.to ? lte(dateColumn, options.to) : undefined,
-      text?.[side ?? (type as "expense" | "source")],
+      text?.[side ?? "source"],
       cursor ? afterCursor(cursor, type, dateColumn, idColumn) : undefined,
     );
   const filters: BranchFilters = {
-    expense: branch("expense", expenses.expenseDate, expenses.id),
+    // The old expense rows are not searched: a purchase is a document.
+    expense: sql`false`,
     source: branch("source", inboundDocuments.issueDate, inboundDocuments.id),
     documentExpense: branch(
       "expense",
