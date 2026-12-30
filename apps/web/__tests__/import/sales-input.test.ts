@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { saleAmounts } from "@/lib/import/sales/amounts";
 import { groupSaleRows, type SaleGroup } from "@/lib/import/sales/group";
-import { saleDocument, saleImportKey } from "@/lib/import/sales/input";
-import { unreadableField } from "@/lib/import/sales/input";
+import {
+  saleDocument,
+  saleImportKey,
+  unreadableField,
+} from "@/lib/import/sales/input";
 
 const ORG = "org-1";
 
@@ -55,6 +58,11 @@ function document(
   });
 }
 
+function recordedLines(doc: ReturnType<typeof document>) {
+  if (doc.content.mode !== "recorded") throw new Error("not recorded");
+  return doc.content.lines;
+}
+
 describe("saleDocument, a numbered group", () => {
   const group = rowsOf([
     {
@@ -89,16 +97,11 @@ describe("saleDocument, a numbered group", () => {
     expect(doc.importIdempotencyKey).toBe("the-key");
     const content = doc.content;
     expect(content.mode).toBe("recorded");
-    expect(content.lines.map((l) => l.netAmount)).toEqual(["100.00", "10.00"]);
-    expect(content.lines.map((l) => l.taxes[0].amount)).toEqual([
-      "24.00",
-      "1.30",
-    ]);
-    expect(content.lines.map((l) => l.taxes[0].categoryCode)).toEqual([
-      "S",
-      "S",
-    ]);
-    expect(content.lines.map((l) => l.name)).toEqual(["Work", "Extra"]);
+    const lines = recordedLines(doc);
+    expect(lines.map((l) => l.netAmount)).toEqual(["100.00", "10.00"]);
+    expect(lines.map((l) => l.taxes[0].amount)).toEqual(["24.00", "1.30"]);
+    expect(lines.map((l) => l.taxes[0].categoryCode)).toEqual(["S", "S"]);
+    expect(lines.map((l) => l.name)).toEqual(["Work", "Extra"]);
     expect(doc.issuedAt?.toISOString()).toBe("2026-03-01T00:00:00.000Z");
     expect(doc.counterpartyName).toBe("ACME Ltd");
     expect(doc.counterpartyTaxId).toBe("EL123456789");
