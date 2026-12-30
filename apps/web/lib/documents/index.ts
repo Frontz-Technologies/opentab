@@ -73,6 +73,7 @@ export {
   contactNameKey,
 } from "./normalize-number";
 export { documentTaxIdKey } from "./tax-id-key";
+export { billsOfSupplier, sameNumber } from "./same-bill";
 export { listExceptions, listInbox } from "./exceptions";
 export {
   countExpenseIssues,
