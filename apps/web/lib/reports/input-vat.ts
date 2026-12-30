@@ -33,9 +33,6 @@ export async function inputVat(
       SELECT ei.tax_rate::numeric, 1 FROM expense_item ei
         JOIN expense e ON e.id = ei.expense_id WHERE e.org_id = ${orgId}
       UNION
-      SELECT ii.tax_rate::numeric, 1 FROM invoice_item ii
-        JOIN invoice i ON i.id = ii.invoice_id WHERE i.org_id = ${orgId}
-      UNION
       SELECT t.rate::numeric, 1 FROM document_line_tax t
         WHERE t.org_id = ${orgId} AND t.tax_type = 'vat'
     ),

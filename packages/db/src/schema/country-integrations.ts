@@ -16,9 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
-import { invoices } from "./invoices";
 import { expenses } from "./expenses";
-import { creditNotes } from "./credit-notes";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
 
@@ -126,13 +124,6 @@ export const countryIntegrationSubmissions = pgTable(
       .references(() => organisations.id, { onDelete: "cascade" }),
     countryCode: varchar("country_code", { length: 2 }).notNull(),
     kind: varchar("kind", { length: 50 }).notNull(),
-    invoiceId: uuid("invoice_id").references(() => invoices.id, {
-      onDelete: "cascade",
-    }),
-    creditNoteId: uuid("credit_note_id").references(() => creditNotes.id, {
-      onDelete: "cascade",
-    }),
-    // Bridge to the document model. This stays; #817 F3 drops invoice_id and credit_note_id beside it.
     documentId: uuid("document_id"),
     status: integer("status")
       .notNull()
@@ -162,10 +153,6 @@ export const countryIntegrationSubmissions = pgTable(
     index("country_integration_submission_document_idx").on(
       table.orgId,
       table.documentId,
-    ),
-    index("country_integration_submission_invoice_idx").on(table.invoiceId),
-    index("country_integration_submission_credit_note_idx").on(
-      table.creditNoteId,
     ),
     index("country_integration_submission_kind_status_idx").on(
       table.kind,
@@ -261,14 +248,6 @@ export const inboundDocuments = pgTable(
     matchedExpenseId: uuid("matched_expense_id").references(() => expenses.id, {
       onDelete: "set null",
     }),
-    matchedInvoiceId: uuid("matched_invoice_id").references(() => invoices.id, {
-      onDelete: "set null",
-    }),
-    matchedCreditNoteId: uuid("matched_credit_note_id").references(
-      () => creditNotes.id,
-      { onDelete: "set null" },
-    ),
-    // Bridge to the document model. This stays; #817 F3 drops the matched_* columns beside it.
     documentId: uuid("document_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
