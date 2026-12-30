@@ -144,6 +144,9 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
     // TEMPORARY diagnostics, removed before review.
     const { PgDialect } = await import("drizzle-orm/pg-core");
     const dialect = new PgDialect();
+    const raw = (await import("@opentab/db")).createDb(
+      process.env.DATABASE_URL!,
+    );
     for (const analyzed of [false, true]) {
       if (analyzed)
         await db.execute(
@@ -155,7 +158,7 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
             db.transaction(async (tx) => {
               await tx.execute(sql.raw(`set local jit = ${jit}`));
               const s = dialect.sqlToQuery(q as never);
-              const rows = (await db.$client.begin(async (c) => {
+              const rows = (await raw.$client.begin(async (c) => {
                 await c.unsafe(`set local jit = ${jit}`);
                 return c.unsafe(
                   "explain (analyze) " + s.sql,
