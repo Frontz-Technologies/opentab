@@ -124,3 +124,7 @@ export { voidBill } from "./void-bill";
 export { searchDocuments, searchQuery } from "./search";
 export type { SearchInput, SearchRow } from "./search";
 export { InvalidSearchError } from "./errors";
+
+// numbering series settings
+export { readSeries, saveSeries } from "./series-settings";
+export type { SeriesFields } from "./series-settings";

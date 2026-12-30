@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { allocateNumber } from "@/lib/books/numbering";
+import { saveSeries } from "@/lib/books/series-settings";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 import { createDb, type Db } from "@opentab/db";
 
@@ -22,10 +23,10 @@ describe.skipIf(!enabled)("number allocation race (PostgreSQL)", () => {
   const org = randomUUID();
 
   /** One transaction as opentab_app inside the organisation. */
-  const asApp = <T>(fn: (tx: Db) => Promise<T>) =>
+  const asApp = <T>(fn: (tx: Db) => Promise<T>, orgId = org) =>
     owner.transaction(async (tx) => {
       await tx.execute(
-        sql`select set_config('app.org_id', ${org}, true), set_config('app.user_id', '', true)`,
+        sql`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', '', true)`,
       );
       await tx.execute(sql`set local role opentab_app`);
       return fn(tx as unknown as Db);
@@ -88,5 +89,38 @@ describe.skipIf(!enabled)("number allocation race (PostgreSQL)", () => {
       `select next_number from document_series where org_id = '${org}'`,
     );
     expect(series.next_number).toBe(6);
+  });
+
+  it("two equal first saves at once leave one default series", async () => {
+    for (let round = 0; round < 10; round++) {
+      const raceOrg = randomUUID();
+      await owner.$client.unsafe(
+        `insert into organisation (id, name, slug) values ('${raceOrg}', 'Race', 'x-${raceOrg}')`,
+      );
+      try {
+        await Promise.all([
+          asApp(
+            (tx) => saveSeries(tx, raceOrg, "invoice", { prefix: "R-" }),
+            raceOrg,
+          ),
+          asApp(
+            (tx) => saveSeries(tx, raceOrg, "invoice", { prefix: "R-" }),
+            raceOrg,
+          ),
+        ]);
+        const rows = await owner.$client.unsafe(
+          `select prefix from document_series where org_id = '${raceOrg}'`,
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0].prefix).toBe("R-");
+      } finally {
+        await owner.$client.unsafe(
+          `delete from document_series where org_id = '${raceOrg}'`,
+        );
+        await owner.$client.unsafe(
+          `delete from organisation where id = '${raceOrg}'`,
+        );
+      }
+    }
   });
 });
