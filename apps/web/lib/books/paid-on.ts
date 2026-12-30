@@ -1,7 +1,6 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import {
   documents,
-  organisations,
   paymentAllocations,
   payments,
   type Document,
@@ -13,7 +12,7 @@ import { creditedAmount } from "./credits";
 import { DocumentNotFoundError, InvalidContentError } from "./errors";
 import { hasSupplier } from "./input";
 import { Money } from "./money";
-import { recordPayment, voidPayment } from "./payments";
+import { paymentRate, recordPayment, voidPayment } from "./payments";
 import { lockDocument } from "./state";
 import type { Totals } from "./totals";
 import { updateDocumentWith, type HeaderChanges } from "./update";
@@ -146,15 +145,6 @@ export async function wholePayment(
     );
   }
   return held[0]?.payment ?? null;
-}
-
-/** The rate a payment of the bill states: none in the organisation's own currency. */
-async function paymentRate(db: Db, doc: Document): Promise<string | null> {
-  const [org] = await db
-    .select({ base: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, doc.orgId));
-  return org?.base === doc.currencyCode ? null : doc.exchangeRate;
 }
 
 /**

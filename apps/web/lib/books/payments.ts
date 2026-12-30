@@ -143,6 +143,25 @@ async function assertAllocatable(
   }
 }
 
+/** What marks a payment that no person made (automatic-payment.ts). */
+export type AutoPayment = {
+  origin: "record" | "file";
+  documentId: string;
+  proof: string | null;
+};
+
+/** The rate a payment of the document states: none in the organisation's own currency. */
+export async function paymentRate(
+  db: Db,
+  doc: Document,
+): Promise<string | null> {
+  const [org] = await db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, doc.orgId));
+  return org?.base === doc.currencyCode ? null : doc.exchangeRate;
+}
+
 /**
  * Records a payment and applies it to documents. The payment row is inserted
  * first, then every allocated document is locked in id order (one statement),
@@ -167,6 +186,7 @@ async function recordPaymentRows(
     notes?: string | null;
     allocations: Allocation[];
   },
+  auto?: AutoPayment,
 ): Promise<{ paymentId: string }> {
   const { orgId, allocations } = input;
   assertAmounts(input);
@@ -187,6 +207,9 @@ async function recordPaymentRows(
       reference: input.reference ?? null,
       contactId: input.contactId ?? null,
       notes: input.notes ?? null,
+      origin: auto?.origin ?? "manual",
+      autoDocumentId: auto?.documentId ?? null,
+      proof: auto?.proof ?? null,
     })
     .returning({ id: payments.id });
 
@@ -271,6 +294,16 @@ export const recordPayment = (
   db: Db,
   input: Parameters<typeof recordPaymentRows>[1],
 ) => translateDbError(() => recordPaymentRows(db, input));
+
+/**
+ * Internal: only automatic-payment.ts marks a payment as automatic, so no
+ * caller can write one by mistake.
+ */
+export const recordPaymentWith = (
+  db: Db,
+  input: Parameters<typeof recordPaymentRows>[1],
+  auto: AutoPayment,
+) => translateDbError(() => recordPaymentRows(db, input, auto));
 
 /** Voids a payment; a refusal of the database is a DocumentConflictError. */
 export const voidPayment = (
