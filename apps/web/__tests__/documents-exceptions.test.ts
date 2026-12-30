@@ -9,7 +9,6 @@ import {
   expenseCategories,
   expenses,
   inboundDocuments,
-  invoiceAttachments,
   files,
   documentAttachments,
 } from "@opentab/db/schema";

@@ -488,7 +488,7 @@ describe("settling a stored purchase row, production paths", () => {
       contactVatNumber: "555555555",
       total: "-50.00",
       subtotal: "-50.00",
-      vat: "0.00",
+      taxAmount: "0.00",
       taxRate: "0.00",
     });
     const credit = await ingestSourceRecord(
