@@ -7,13 +7,16 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { allocateNumber } from "@/lib/books/numbering";
-import { lockOrgWork } from "@/lib/tenancy/lock";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 import { createDb, type Db } from "@opentab/db";
 import {
   createDocumentLinks,
   createDocumentOnce,
   applyTransition,
+  closePeriod,
+  lockDocument,
+  recordPayment,
+  reopenPeriod,
   saveDocumentContent,
 } from "@/lib/books";
 
@@ -54,6 +57,17 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     return id;
   }
 
+  const close = (startsOn: string, endsOn: string) =>
+    asApp((tx) =>
+      closePeriod(tx, {
+        orgId: org,
+        userId: null,
+        startsOn,
+        endsOn,
+        now: new Date(),
+      }),
+    );
+
   beforeAll(async () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 8 });
     await owner.$client.unsafe(
@@ -62,6 +76,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
   });
   afterAll(async () => {
     for (const table of [
+      "payment_allocation",
+      "payment",
       "document_link",
       "document_line_tax",
       "document_line",
@@ -245,12 +261,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     });
     await written;
     let closed = false;
-    const closer = owner.transaction(async (tx) => {
-      await lockOrgWork(tx as unknown as Db, "fiscal_period", org);
+    const closer = close("2026-01-01", "2026-12-31").then(() => {
       closed = true;
-      await tx.execute(
-        sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${org}, '2026-01-01', '2026-12-31', now())`,
-      );
     });
     // eslint-disable-next-line no-restricted-syntax -- proves the closer did not run while the write was open
     await new Promise((r) => setTimeout(r, 500));
@@ -271,6 +283,86 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `delete from fiscal_period where org_id = '${org}'`,
     );
   });
+  it("two overlapping closes at once: one succeeds, the other is refused", async () => {
+    const results = await Promise.allSettled([
+      close("2025-01-01", "2025-01-31"),
+      close("2025-01-15", "2025-02-15"),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { name: "PeriodOverlapError" },
+    });
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+  });
+
+  it("two reopens of one period at once: one reopens, the other finds it open", async () => {
+    const { id } = await close("2024-01-01", "2024-01-31");
+    const reopen = () =>
+      asApp((tx) =>
+        reopenPeriod(tx, { orgId: org, userId: null, id, now: new Date() }),
+      );
+    const results = await Promise.all([reopen(), reopen()]);
+    expect(results.filter((r) => r === "not_closed")).toHaveLength(1);
+    expect(results.filter((r) => typeof r === "object")).toHaveLength(1);
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+  });
+
+  it("a void, a payment and a close of one document at once: no deadlock", async () => {
+    const id = await draftInvoice();
+    await owner.$client.unsafe(
+      `update document set kind = 'bill', direction = 'purchase', issuer = 'external', status = 'booked', number = 'V-${id.slice(0, 8)}', line_net_total = 10, tax_exclusive_total = 10, tax_inclusive_total = 10, payable_total = 10 where id = '${id}'`,
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let holds!: (pid: number) => void;
+    const held = new Promise<number>((r) => (holds = r));
+    // The void has its document and has not reached its period check yet.
+    const voider = asApp(async (tx) => {
+      await lockDocument(tx, org, id);
+      holds(await backendPid(tx as never));
+      await gate;
+      await applyTransition(tx, {
+        orgId: org,
+        documentId: id,
+        action: "void",
+        voidReason: "mistake",
+      });
+    });
+    const pid = await held;
+    const payer = asApp((tx) =>
+      recordPayment(tx, {
+        orgId: org,
+        direction: "out",
+        paidOn: "2026-02-10",
+        amount: "10.00",
+        currencyCode: "EUR",
+        allocations: [{ documentId: id, amount: "10.00" }],
+      }),
+    );
+    const paid = payer.then(
+      () => "paid",
+      () => "refused",
+    );
+    await vi.waitFor(async () =>
+      expect(await waitingBehind(owner, pid)).toBe(1),
+    );
+    const closer = close("2026-01-01", "2026-12-31");
+    await vi.waitFor(async () =>
+      expect(await waitingBehind(owner, pid)).toBe(2),
+    );
+    release();
+    await voider;
+    await closer;
+    expect(await paid).toBe("refused");
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+  });
+
   it("issuing a draft while the period closes: issued before the close, or refused", async () => {
     const id = await draftInvoice();
     let release!: () => void;
@@ -288,12 +380,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     });
     await issuedInTx;
     let closed = false;
-    const closer = owner.transaction(async (tx) => {
-      await lockOrgWork(tx as unknown as Db, "fiscal_period", org);
+    const closer = close("2026-01-01", "2026-12-31").then(() => {
       closed = true;
-      await tx.execute(
-        sql`insert into fiscal_period (org_id, starts_on, ends_on, closed_at) values (${org}, '2026-01-01', '2026-12-31', now())`,
-      );
     });
     // eslint-disable-next-line no-restricted-syntax -- proves the closer did not run while the issue was open
     await new Promise((r) => setTimeout(r, 500));

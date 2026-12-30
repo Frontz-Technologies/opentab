@@ -321,6 +321,8 @@ describe("one open form, one document", () => {
       expect(await createAndPublishSale(form)).toEqual({
         ok: false,
         key: "periodClosed",
+        start: expect.stringMatching(/^\d{2}\/\d{2}\/2025$/),
+        end: expect.stringMatching(/^\d{2}\/\d{2}\/2025$/),
       });
       const id = await idOf(
         createAndPublishSale({ ...form, issueDate: "2026-03-10" }),

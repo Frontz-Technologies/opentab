@@ -13,7 +13,6 @@ import {
   saleFormSchema,
 } from "@/lib/entities";
 import {
-  saleErrorKey,
   saleFormRefusal,
   toCreditInput,
   toQuoteInput,
@@ -21,6 +20,7 @@ import {
 } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
 import { inOrg } from "@/lib/tenancy";
+import { saleRefusal } from "./sale-refusal";
 import { SALE_SCREENS, type SaleKind } from "./sale-screen";
 
 /** What the form gets back: the saved invoice, or the key of the text to show with the line, field and document it names. */
@@ -33,6 +33,8 @@ export type SaleFormResult =
       line?: number;
       field?: string;
       documentId?: string;
+      start?: string;
+      end?: string;
       code?: string;
     };
 
@@ -87,7 +89,7 @@ async function saveSale(
 ): Promise<SaleFormResult> {
   const names = CREATE_NAMES[kind];
   const made = await execute(publish ? names.issued : names.draft, input, ctx);
-  if (!made.ok) return { ok: false, ...saleErrorKey(made.error) };
+  if (!made.ok) return { ok: false, ...(await saleRefusal(made.error)) };
   const { id, status, version } = made.data;
   const replayed = "replayed" in made.data && made.data.replayed === true;
 
@@ -114,7 +116,7 @@ async function saveSale(
       update = { ...content, id, version };
     }
     const again = await execute(UPDATE_NAMES[kind], update, ctx);
-    if (!again.ok) return { ok: false, ...saleErrorKey(again.error) };
+    if (!again.ok) return { ok: false, ...(await saleRefusal(again.error)) };
   }
   const kept = replayed && status !== "draft";
   // Nothing changed when the first content stands: the open page keeps its notice.
@@ -182,7 +184,7 @@ async function saveCredit(
 
   const ctx = await contextForWeb();
   const read = await execute("get_invoice", { id: parsed.data.invoiceId }, ctx);
-  if (!read.ok) return { ok: false, ...saleErrorKey(read.error) };
+  if (!read.ok) return { ok: false, ...(await saleRefusal(read.error)) };
   if (read.data.deletedAt) return { ok: false, key: "notFound" };
   if (!read.data.contactId) return { ok: false, key: "referenceGone" };
 

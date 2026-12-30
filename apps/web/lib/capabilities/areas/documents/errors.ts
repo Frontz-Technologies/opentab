@@ -78,10 +78,25 @@ function refuseContent(e: InvalidContentError) {
   return refuse(e.code, other, { path: "minimum", value: e.minimum });
 }
 
+/** Names the period, so a screen can say which dates are locked. */
+function refusePeriod(e: PeriodClosedError) {
+  return new CapabilityError(
+    "invalid_state",
+    `Refused: the period ${e.startsOn} to ${e.endsOn} is closed`,
+    {
+      issues: [
+        { path: "reason", message: "period_closed" },
+        { path: "periodStart", message: e.startsOn },
+        { path: "periodEnd", message: e.endsOn },
+      ],
+    },
+  );
+}
+
 /** `kind` names the calls to try next and the statuses of a search; a payment has none. */
 export function translate(e: unknown, kind?: Kind): unknown {
   if (e instanceof DocumentNotFoundError) return notFound();
-  if (e instanceof PeriodClosedError) return refuse("period_closed");
+  if (e instanceof PeriodClosedError) return refusePeriod(e);
   if (e instanceof InvalidTransitionError) {
     // Only a document that is not deleted refuses a restore.
     const restored = e.action === "restore";

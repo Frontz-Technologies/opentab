@@ -5,8 +5,8 @@ import { z } from "zod";
 import { contextForWeb, execute } from "@/lib/capabilities";
 import { getFxRate } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
-import { saleErrorKey } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
+import { saleRefusal } from "./sale-refusal";
 import {
   SALE_SCREENS,
   type IssuedSaleKind,
@@ -23,6 +23,8 @@ export type SaleResult =
       code?: string;
       line?: number;
       documentId?: string;
+      start?: string;
+      end?: string;
     };
 
 const id = z.uuid();
@@ -71,7 +73,7 @@ async function call(
     input,
     attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
   );
-  if (!result.ok) return { ok: false, ...saleErrorKey(result.error) };
+  if (!result.ok) return { ok: false, ...(await saleRefusal(result.error)) };
   const path = SALE_SCREENS[kind].path;
   revalidatePath(path);
   revalidatePath(`${path}/${documentId}`);
@@ -150,7 +152,7 @@ export async function convertQuoteToInvoice(
   if (!parsed.success) return refused("generic");
   const ctx = await contextForWeb();
   const result = await execute("convert_quote", parsed.data, ctx);
-  if (!result.ok) return { ok: false, ...saleErrorKey(result.error) };
+  if (!result.ok) return { ok: false, ...(await saleRefusal(result.error)) };
   revalidatePath("/quotes", "layout");
   revalidatePath("/invoices", "layout");
   return { ok: true, invoiceId: result.data.invoiceId };

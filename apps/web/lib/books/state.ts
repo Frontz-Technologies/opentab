@@ -9,6 +9,7 @@ import {
   InvalidTransitionError,
 } from "./errors";
 import type { Kind } from "./kinds";
+import { lockPeriods } from "./period";
 import { allowedActions, resolveAction, type DocState } from "./transitions";
 
 /** Locks the document row until the transaction ends; every writer starts here. */
@@ -24,6 +25,10 @@ export async function lockDocument(
  * Locks several documents in one statement, ordered by id, so two writers that
  * need the same documents take them in the same order. Returns them in the
  * order asked; any that is missing (or another organisation's) is not found.
+ *
+ * Takes the period lock first (shared): a writer that held a document and then
+ * asked for it behind a waiting close could form a circle with a writer that
+ * takes them the other way round, as payments do.
  */
 export async function lockDocuments(
   db: Db,
@@ -31,6 +36,7 @@ export async function lockDocuments(
   ids: string[],
 ): Promise<Document[]> {
   const unique = [...new Set(ids)];
+  await lockPeriods(db, orgId, "shared");
   const rows = await db
     .select()
     .from(documents)

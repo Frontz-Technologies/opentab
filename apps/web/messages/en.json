@@ -967,7 +967,9 @@
     "numberingSubtitle": "Invoice number prefix, format, and counter",
     "sectionOrganisation": "Organisation",
     "sectionUser": "User",
-    "sectionIntegrations": "Integrations"
+    "sectionIntegrations": "Integrations",
+    "periods": "Periods",
+    "periodsSubtitle": "Close past periods to further changes"
   },
   "settingsNumbering": {
     "title": "Numbering",
@@ -989,6 +991,39 @@
     "useSimpleMode": "Use simple mode",
     "validationFailed": "Pattern validation failed.",
     "patternMustHaveCounter": "Pattern must include '{counter}' or '{counter:N}'."
+  },
+  "settingsPeriods": {
+    "title": "Accounting periods",
+    "description": "Close a period once its books are final. Invoices and credit notes dated in a closed period cannot be published or cancelled, and payments dated in it cannot be recorded or cancelled, until you reopen it. Expenses are not covered yet.",
+    "closeSection": "Close a period",
+    "startsOn": "From",
+    "endsOn": "To",
+    "close": "Close period",
+    "empty": "No period has been closed yet.",
+    "range": "{start} to {end}",
+    "reopen": "Reopen",
+    "closeTitle": "Close this period?",
+    "closeIntro": "From {start} to {end}, both days included, nobody in your organisation can:",
+    "lockedDocuments": "publish or cancel invoices and credit notes dated in this period",
+    "lockedPayments": "record or cancel a payment dated in this period",
+    "stillPossible": "Drafts can still be saved and deleted, but not published with a date in this period. Synced invoices dated in it are not saved. Invoices of this period can still be paid or credited with a later date. Expenses are not covered yet.",
+    "confirmClose": "Close period",
+    "reopenTitle": "Reopen this period?",
+    "reopenIntro": "Invoices and credit notes dated from {start} to {end} can be published and cancelled again, and payments dated then recorded and cancelled.",
+    "confirmReopen": "Reopen period",
+    "closedToast": "Period closed.",
+    "reopenedToast": "Period reopened.",
+    "errors": {
+      "period_range": "The end date cannot be before the start date.",
+      "period_overlap": "These dates overlap a period that is already closed.",
+      "period_open": "This period is already open.",
+      "period_not_found": "That period no longer exists.",
+      "period_future": "The end date cannot be after today."
+    },
+    "statusReopenedBy": "Reopened by {name} on {date}",
+    "statusReopenedOn": "Reopened on {date}",
+    "statusClosedBy": "Closed by {name} on {date}",
+    "statusClosedOn": "Closed on {date}"
   },
   "settingsGeneral": {
     "title": "General",
@@ -2489,7 +2524,7 @@
     "validBeforeIssue": "The valid-until date is before the issue date.",
     "noLines": "Add at least one line.",
     "tooManyLines": "A document can have up to 1,000 lines.",
-    "periodClosed": "This period is closed.",
+    "periodClosed": "{start} to {end} is closed. Use a date outside it, or ask an owner or admin to reopen it in Settings, Periods.",
     "alreadySavedGone": "This document was already saved and then cancelled or deleted. Open a new form.",
     "nothingToCancel": "There is nothing left to cancel at the tax authority.",
     "nothingToDecide": "This send already has a clear result. Reload the page.",

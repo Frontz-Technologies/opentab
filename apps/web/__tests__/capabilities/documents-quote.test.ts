@@ -54,6 +54,7 @@ import {
   documents,
   jobOutbox,
   organisations,
+  fiscalPeriods,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { KINDS, applyTransition } from "@/lib/books";
@@ -217,6 +218,44 @@ describe("create_quote", () => {
       message: "invalid_value",
     });
     expect(counterOf(await quote())).toBe(counterOf(first) + 1);
+  });
+});
+
+describe("a quote and a closed period", () => {
+  it("is no booking: it is written, accepted and converted, and only issuing the invoice is refused", async () => {
+    const at = ctxFor(db, { now: () => new Date("2026-03-20T12:00:00Z") });
+    const run = async (name: string, input: unknown) => {
+      const r = await execute(name, input, at);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return (r as { data: Out }).data;
+    };
+    await asOwner(async () => {
+      await db.insert(fiscalPeriods).values({
+        orgId: ORG,
+        startsOn: "2026-03-01",
+        endsOn: "2026-03-20",
+        closedAt: new Date("2026-03-20T12:00:00Z"),
+      });
+    });
+    try {
+      const q = await quote();
+      await run("send_quote", { id: q.id });
+      await run("accept_quote", { id: q.id });
+      const { invoiceId } = await run("convert_quote", { id: q.id });
+      const issued = await execute("issue_invoice", { id: invoiceId }, at);
+      expect(issued).toMatchObject({
+        ok: false,
+        error: {
+          issues: expect.arrayContaining([
+            { path: "reason", message: "period_closed" },
+          ]),
+        },
+      });
+    } finally {
+      await asOwner(async () => {
+        await db.delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, ORG));
+      });
+    }
   });
 });
 

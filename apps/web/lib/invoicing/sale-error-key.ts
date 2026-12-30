@@ -104,7 +104,10 @@ function contextOf(issues: Issues) {
   )?.message;
   const line = lineOf(issues);
   const documentId = issues?.find((i) => i.path === "documentId")?.message;
+  const start = issues?.find((i) => i.path === "periodStart")?.message;
+  const end = issues?.find((i) => i.path === "periodEnd")?.message;
   return {
+    ...(start !== undefined && end !== undefined && { start, end }),
     ...(amount !== undefined && { amount }),
     ...(line !== undefined && { line }),
     ...(documentId !== undefined && { documentId }),
@@ -117,6 +120,9 @@ export function saleErrorKey(e: SaleError): {
   amount?: string;
   line?: number;
   documentId?: string;
+  /** The closed period, as YYYY-MM-DD until the action formats it. */
+  start?: string;
+  end?: string;
 } {
   const reason = e.issues?.find((i) => i.path === "reason")?.message;
   return { key: keyOf(e, reason), ...contextOf(e.issues) };

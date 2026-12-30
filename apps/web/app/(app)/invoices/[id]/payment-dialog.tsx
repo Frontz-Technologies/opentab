@@ -90,7 +90,13 @@ export function PaymentDialog(p: Props) {
         p.onClose();
       } else {
         setUnsure(["changedElsewhere", "generic"].includes(r.key));
-        setProblem(te(r.key, { amount: r.amount ?? "" }));
+        setProblem(
+          te(r.key, {
+            amount: r.amount ?? "",
+            start: r.start ?? "",
+            end: r.end ?? "",
+          }),
+        );
       }
     } catch {
       setUnsure(true);

@@ -35,6 +35,8 @@ export function useSaleRun() {
         const stale = result.key === "changedElsewhere";
         const message = t(stale ? "changedElsewhereShown" : result.key, {
           amount: result.amount ?? "",
+          start: result.start ?? "",
+          end: result.end ?? "",
         });
         toast.error(
           result.line !== undefined

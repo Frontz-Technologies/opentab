@@ -67,6 +67,9 @@ export const DEMO_LIMITS = {
       "get_ai_thread",
       // Visitors share one user: one could approve what another's app asked for.
       "list_proposals",
+      // A closed period would stop every other visitor's saves.
+      "close_fiscal_period",
+      "reopen_fiscal_period",
       ...documentCapabilities.filter(leavesTheApp),
       ...submissionCapabilities,
     ],
@@ -96,6 +99,7 @@ export const DEMO_LIMITS = {
       "set_expense_category_active",
       "delete_expense_category",
       "update_invoice_numbering",
+      "search_fiscal_periods",
       "preview_invoice_numbering",
       "get_user_preferences",
       "update_user_preferences",
