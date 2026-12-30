@@ -148,7 +148,6 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
         <p
           role="alert"
           tabIndex={-1}
-          aria-invalid="true"
           data-invalid
           className="text-sm text-error outline-none"
         >
