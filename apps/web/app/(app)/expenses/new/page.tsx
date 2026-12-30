@@ -24,8 +24,11 @@ const idOf = (value: unknown) => {
 async function loadCreditTargets(
   tenant: { orgId: string; userId: string },
   untitled: string,
+  billId?: string,
 ): Promise<CreditTarget[]> {
-  const rows = await inOrg(tenant, (db) => creditTargets(db, tenant.orgId));
+  const rows = await inOrg(tenant, (db) =>
+    creditTargets(db, tenant.orgId, billId),
+  );
   return rows.map((b) => ({
     ...b,
     label: [b.number ?? untitled, b.supplierName, b.issueDate]
@@ -60,11 +63,12 @@ export default async function NewExpensePage({
 
   let credit;
   if (isCredit) {
+    const billId = idOf(params.credit);
     const bills = await loadCreditTargets(
       { orgId: org.id, userId: session.user.id },
       t("title"),
+      billId ?? undefined,
     );
-    const billId = idOf(params.credit);
     const bill = bills.find((b) => b.id === billId);
     if (billId && !bill) notFound();
     credit = { bills, billId: bill?.id };
