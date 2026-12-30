@@ -1,7 +1,8 @@
 import type { Db } from "@opentab/db";
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
-import { expenses } from "@opentab/db/schema";
+import { contacts, documents } from "@opentab/db/schema";
+import { Money, PURCHASE_KINDS } from "@/lib/books";
 import { listExceptions } from "@/lib/documents";
 import { expenseBasis } from "@/lib/reports";
 import { syncCaveats } from "./connector-status";
@@ -56,10 +57,11 @@ const outputSchema = z.object({
   expenses: z.array(
     z.object({
       id: z.string(),
-      number: untrustedText(50),
+      /** The supplier's own number; null when the paper has none. */
+      number: untrustedText(50).nullable(),
       supplier: untrustedText(80).nullable(),
       date: z.iso.date(),
-      /** In the base currency. */
+      /** In the base currency; a supplier credit is negative. */
       total: z.number(),
       currency: z.string().length(3),
       totalOriginal: z.number(),
@@ -77,7 +79,7 @@ const outputSchema = z.object({
 
 type ExpenseInfo = {
   id: string;
-  number: string;
+  number: string | null;
   supplier: string | null;
   date: string;
   total: number;
@@ -94,31 +96,47 @@ async function readExpenses(
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const rows = await db
       .select({
-        id: expenses.id,
-        number: expenses.expenseNumber,
-        supplierNumber: expenses.supplierInvoiceNumber,
-        supplier: expenses.contactName,
-        date: expenses.expenseDate,
-        total: expenses.total,
-        rate: expenses.exchangeRate,
-        currency: expenses.currencyCode,
+        id: documents.id,
+        kind: documents.kind,
+        number: documents.number,
+        name: documents.counterpartyName,
+        contactName: contacts.displayName,
+        date: documents.issueDate,
+        // What the purchase cost: what is owed plus the tax held back.
+        total: documents.payableTotal,
+        withheld: documents.withholdingTotal,
+        rate: documents.exchangeRate,
+        currency: documents.currencyCode,
       })
-      .from(expenses)
+      .from(documents)
+      .leftJoin(
+        contacts,
+        and(
+          eq(contacts.orgId, documents.orgId),
+          eq(contacts.id, documents.contactId),
+        ),
+      )
       .where(
         and(
-          eq(expenses.orgId, orgId),
-          inArray(expenses.id, ids.slice(i, i + ID_CHUNK)),
+          eq(documents.orgId, orgId),
+          inArray(documents.kind, [...PURCHASE_KINDS]),
+          inArray(documents.id, ids.slice(i, i + ID_CHUNK)),
         ),
       );
     for (const r of rows) {
+      const gross = new Money(r.total).plus(r.withheld);
+      const signed = Number(
+        r.kind === "supplier_credit" ? gross.negated() : gross,
+      );
+      const supplier = r.name ?? r.contactName;
       found.set(r.id, {
         id: r.id,
-        number: sanitizeUntrusted(r.supplierNumber || r.number, 50),
-        supplier: r.supplier ? sanitizeUntrusted(r.supplier) : null,
+        number: r.number ? sanitizeUntrusted(r.number, 50) : null,
+        supplier: supplier ? sanitizeUntrusted(supplier) : null,
         date: r.date,
-        total: roundMoney(Number(r.total) * Number(r.rate)),
+        total: roundMoney(signed * Number(r.rate)),
         currency: r.currency,
-        totalOriginal: Number(r.total),
+        totalOriginal: signed,
       });
     }
   }
@@ -137,7 +155,7 @@ export const listExpenseExceptions = defineCapability({
   surfaces: ["web", "agent", "mcp"],
   title: "Expenses that need attention",
   description:
-    "Expenses with a problem: missing_receipt (no file attached), missing_category, missing_vat, received_missing_pdf (received from a source without its PDF) and open_flag (an unresolved conflict). " +
+    "Expenses (supplier bills and supplier credits, a credit with a negative total) with a problem: missing_receipt (no file attached), missing_category, missing_vat, received_missing_pdf (received from a source without its PDF) and open_flag (an unresolved conflict). " +
     `Optional period (preset or custom from/to); leave it out to check all dates. kinds filters (default or empty: all), limit 1 to ${MAX_LIMIT} (default 25), offset for the next page. ` +
     "Each expense appears once with all its issues, newest first. counts are exact for the whole result, not only the page. " +
     "missing_vat is a guess (a domestic or unknown supplier with every line at 0% VAT) and may be correct: say 'possibly missing VAT'. " +
@@ -217,7 +235,7 @@ export const listExpenseExceptions = defineCapability({
         page.map((e) => ({
           type: "expense" as const,
           id: e.info.id,
-          label: e.info.number,
+          label: e.info.number ?? e.info.supplier ?? e.info.date,
         })),
         all.length,
         caveats,

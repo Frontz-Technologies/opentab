@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
-const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
+const { createDraftInvoiceMock, runApprovedMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),
-  createDraftExpenseMock: vi.fn(),
+  runApprovedMock: vi.fn(),
 }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
@@ -12,8 +12,8 @@ vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: createDraftInvoiceMock,
 }));
 
-vi.mock("@/lib/expenses/draft-expenses", () => ({
-  createDraftExpense: createDraftExpenseMock,
+vi.mock("@/lib/ai/tools/run-approved", () => ({
+  runApproved: runApprovedMock,
 }));
 
 const ctx = buildToolContext({
@@ -118,35 +118,5 @@ describe("AI tools", () => {
       invoiceId: "invoice-1",
       invoiceNumber: "INV-0001",
     });
-  });
-
-  it("creates the draft expense when the tool executes", async () => {
-    createDraftExpenseMock.mockResolvedValue({
-      expense: { id: "expense-1", expenseNumber: "EXP-0001", total: "62.00" },
-    });
-
-    const { createTools } = await import("@/lib/ai/tools");
-    const tools = createTools(ctx, { role: "owner" });
-
-    const result = await (tools as any).createDraftExpense.execute(
-      {
-        expenseDate: "2026-04-13",
-        contactName: "Acme Free-Input Co",
-        items: [
-          { name: "Office supplies", quantity: 1, unitPrice: 50, taxRate: 24 },
-        ],
-      },
-      { toolCallId: "tool-3", messages: [] },
-    );
-
-    expect(createDraftExpenseMock).toHaveBeenCalledWith(
-      ctx.db,
-      "org-1",
-      expect.objectContaining({
-        expenseDate: "2026-04-13",
-        contactName: "Acme Free-Input Co",
-      }),
-    );
-    expect(result).toMatchObject({ created: true, expenseId: "expense-1" });
   });
 });

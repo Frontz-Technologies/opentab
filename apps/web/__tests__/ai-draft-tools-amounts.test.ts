@@ -8,8 +8,8 @@ vi.mock("@/lib/reports/queries", () => ({}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: vi.fn(),
 }));
-vi.mock("@/lib/expenses/draft-expenses", () => ({
-  createDraftExpense: vi.fn(),
+vi.mock("@/lib/ai/tools/run-approved", () => ({
+  runApproved: vi.fn(),
 }));
 
 const ctx = buildToolContext({
@@ -40,6 +40,7 @@ const invoice = (items: unknown[], usesInclusiveTax = false) => ({
 });
 const expense = (items: unknown[], usesInclusiveTax = false) => ({
   expenseDate: "2026-04-13",
+  contactName: "Paper shop",
   usesInclusiveTax,
   items,
 });

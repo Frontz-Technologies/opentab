@@ -6,17 +6,17 @@ import { buildToolContext } from "./helpers/tool-catalogue-db";
 // A wrong line in a draft tool call stops at the tool's input check, before the
 // approval step, with an error that names the line and the field.
 
-const { createDraftInvoiceMock, createDraftExpenseMock } = vi.hoisted(() => ({
+const { createDraftInvoiceMock, runApprovedMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),
-  createDraftExpenseMock: vi.fn(),
+  runApprovedMock: vi.fn(),
 }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: createDraftInvoiceMock,
 }));
-vi.mock("@/lib/expenses/draft-expenses", () => ({
-  createDraftExpense: createDraftExpenseMock,
+vi.mock("@/lib/ai/tools/run-approved", () => ({
+  runApproved: runApprovedMock,
 }));
 
 const ctx = buildToolContext({
@@ -35,7 +35,11 @@ const invoice = (items: unknown[]) => ({
   issueDate: "2026-04-13",
   items,
 });
-const expense = (items: unknown[]) => ({ expenseDate: "2026-04-13", items });
+const expense = (items: unknown[]) => ({
+  expenseDate: "2026-04-13",
+  contactName: "Paper shop",
+  items,
+});
 
 async function tools() {
   const { createTools } = await import("@/lib/ai/tools");
@@ -191,7 +195,7 @@ describe.each([
     expect(failed).toBeTruthy();
     expect(text(failed?.error)).toMatch(/Line 1[^\n]*taxRate/);
     expect(createDraftInvoiceMock).not.toHaveBeenCalled();
-    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+    expect(runApprovedMock).not.toHaveBeenCalled();
   });
 
   it("still asks for approval when every line is fine", async () => {
@@ -237,7 +241,8 @@ describe("createDraftInvoice other fields", () => {
 
 describe("an expense linked to a contact", () => {
   const linked = (over: Record<string, unknown>) => ({
-    ...expense([good]),
+    expenseDate: "2026-04-13",
+    items: [good],
     contactId: CONTACT,
     ...over,
   });
@@ -259,7 +264,7 @@ describe("an expense linked to a contact", () => {
     await expect(
       (t.createDraftExpense as any).execute(linked(over), {}),
     ).rejects.toThrow();
-    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+    expect(runApprovedMock).not.toHaveBeenCalled();
   });
 
   it("says up front in the field text that contactId excludes the name and tax number", async () => {

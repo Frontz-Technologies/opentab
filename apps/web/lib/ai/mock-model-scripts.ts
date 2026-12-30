@@ -196,6 +196,7 @@ export function buildMockScript(
           toolName: "createDraftExpense",
           input: JSON.stringify({
             expenseDate: "2026-01-15",
+            contactName: "E2E Supplier",
             description: "E2E mock expense",
             items: [
               { name: "Mock item", quantity: 1, unitPrice: 10, taxRate: 24 },

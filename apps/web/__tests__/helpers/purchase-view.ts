@@ -75,7 +75,9 @@ export interface TypedPurchase {
   taxAmount?: string;
   taxRate?: string;
   currencyCode?: string;
+  exchangeRate?: string;
   categoryId?: string | null;
+  origin?: "manual" | "integration" | "mailbox" | "import";
 }
 
 /** A bill a person typed; a minus total makes a supplier credit. */
@@ -94,10 +96,12 @@ export async function seedBill(
       ? "123456789"
       : overrides.contactVatNumber;
   const amount = net.toFixed(2);
+  const rate = overrides.taxRate ?? (vat.isZero() ? "0.00" : "24.00");
   const document = {
     orgId,
     kind: total.isNegative() ? "supplier_credit" : "bill",
-    origin: "manual",
+    origin: overrides.origin ?? "manual",
+    ...(overrides.origin === "integration" && { integration: "mydata" }),
     contactId: overrides.contactId ?? null,
     counterpartyName: overrides.contactName ?? "Typed supplier",
     counterpartyTaxId: taxId,
@@ -107,7 +111,7 @@ export async function seedBill(
         : overrides.supplierInvoiceNumber || null,
     issueDate: overrides.expenseDate ?? "2026-03-10",
     currencyCode: overrides.currencyCode ?? "EUR",
-    exchangeRate: "1",
+    exchangeRate: overrides.exchangeRate ?? "1",
     categoryId: overrides.categoryId ?? null,
     content: {
       mode: "recorded",
@@ -120,8 +124,8 @@ export async function seedBill(
           taxes: [
             {
               taxType: "vat",
-              categoryCode: vat.isZero() ? "Z" : "S",
-              rate: overrides.taxRate ?? (vat.isZero() ? "0.00" : "24.00"),
+              categoryCode: Number(rate) === 0 ? "Z" : "S",
+              rate,
               baseAmount: amount,
               amount: vat.toFixed(2),
             },

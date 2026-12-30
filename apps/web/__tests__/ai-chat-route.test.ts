@@ -38,7 +38,7 @@ const getAiSetupStateMock = vi.fn();
 const createChatModelMock = vi.fn();
 const getSystemPromptMock = vi.fn();
 const chatRateLimitConsumeMock = vi.fn();
-const createDraftExpenseMock = vi.fn();
+const createBillMock = vi.fn();
 const createDraftInvoiceMock = vi.fn();
 
 vi.mock("@/lib/session", () => ({
@@ -104,8 +104,8 @@ vi.mock("@/lib/capabilities", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("@/lib/expenses/draft-expenses", () => ({
-  createDraftExpense: createDraftExpenseMock,
+vi.mock("@/lib/ai/tools/run-approved", () => ({
+  runApproved: createBillMock,
 }));
 
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
@@ -206,6 +206,7 @@ function scriptedModel(
 
 const EXPENSE_INPUT = {
   expenseDate: "2026-04-13",
+  contactName: "Acme",
   items: [{ name: "Office supplies", quantity: 1, unitPrice: 50, taxRate: 24 }],
 };
 const INVOICE_INPUT = {
@@ -349,8 +350,10 @@ describe("POST /api/ai/chat", () => {
     });
     getSessionMock.mockResolvedValue(makeSession());
     createChatModelMock.mockReturnValue(scriptedModel({ text: "Hi" }));
-    createDraftExpenseMock.mockResolvedValue({
-      expense: { id: "e1", expenseNumber: "EXP-1", total: "62.00" },
+    createBillMock.mockResolvedValue({
+      id: "e1",
+      number: "A-1",
+      totals: { payableTotal: "62.00" },
     });
     createDraftInvoiceMock.mockResolvedValue({
       invoice: { id: "i1", invoiceNumber: "INV-1", total: "124.00" },
@@ -643,7 +646,7 @@ describe("POST /api/ai/chat", () => {
     await response.text().catch(() => undefined);
 
     await vi.waitFor(() => {
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
     });
     expect(model.doStreamCalls[0].abortSignal).toBeUndefined();
     await vi.waitFor(async () => {
@@ -666,7 +669,7 @@ describe("POST /api/ai/chat", () => {
     expect(chunks.some((c) => c.type === "error")).toBe(false);
     expect(chunks.some((c) => c.type === "text-delta")).toBe(true);
     expect(chunks.some((c) => c.type === "tool-approval-request")).toBe(false);
-    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+    expect(createBillMock).not.toHaveBeenCalled();
     expect(createDraftInvoiceMock).not.toHaveBeenCalled();
     const toolNames = (model.doStreamCalls[0].tools ?? []).map((t) => t.name);
     expect(toolNames.sort()).toEqual(["describe", "get", "report", "search"]);
@@ -838,7 +841,7 @@ describe("POST /api/ai/chat", () => {
       const read = chunks.find((c) => c.type === "tool-output-available");
       expect(JSON.stringify(read?.output)).toContain("notes");
       expect(chunks.some((c) => c.type === "tool-approval-request")).toBe(true);
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
     });
   });
 
@@ -1030,7 +1033,7 @@ describe("POST /api/ai/chat", () => {
     expect(logged).toContain("AI tool input refused");
     expect(logged).not.toContain("AI chat stream error");
     expect(logged).not.toContain("Acme");
-    expect(createDraftExpenseMock).not.toHaveBeenCalled();
+    expect(createBillMock).not.toHaveBeenCalled();
   });
 
   it("treats an approved call whose contact is gone as a refusal, logged as info without values", async () => {
@@ -1051,7 +1054,7 @@ describe("POST /api/ai/chat", () => {
     );
     const chunks = await parseUiStreamChunks(await send(userMessage("add it")));
     await savedAssistantCount(1);
-    createDraftExpenseMock.mockRejectedValueOnce(new ContactNotFoundError());
+    createBillMock.mockRejectedValueOnce(new ContactNotFoundError());
     createChatModelMock.mockReturnValue(scriptedModel({ text: "Done." }));
     const { POST } = await import("@/app/api/ai/chat/route");
     const answered = await parseUiStreamChunks(
@@ -1255,7 +1258,7 @@ describe("POST /api/ai/chat", () => {
       const response = await send(approvalAnswer(chunks, { approved: true }));
 
       expect(response.status).toBe(404);
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
     });
 
     it("answers 413 when the thread has no room left", async () => {
@@ -1392,7 +1395,7 @@ describe("POST /api/ai/chat", () => {
       expect(JSON.stringify(stored.at(-1))).toContain("approval-requested");
 
       await (await send(approvalAnswer(chunks, { approved: true }))).text();
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
     });
 
     it("refuses a new message when no room is left for a reply", async () => {
@@ -1506,7 +1509,7 @@ describe("POST /api/ai/chat", () => {
       const { chunks } = await firstTurn("createDraftExpense", EXPENSE_INPUT);
 
       expect(chunks.some((c) => c.type === "tool-approval-request")).toBe(true);
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
     });
 
     it("stores the pending approval with its signature, so it survives a reload", async () => {
@@ -1531,7 +1534,7 @@ describe("POST /api/ai/chat", () => {
       const response = await send(approvalAnswer(chunks, { approved: false }));
       await response.text();
 
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
       const prompt = JSON.stringify(model.doStreamCalls[1].prompt);
       expect(prompt).toContain("tool-result");
       expect(prompt).toMatch(/denied/i);
@@ -1543,9 +1546,10 @@ describe("POST /api/ai/chat", () => {
       const response = await send(approvalAnswer(chunks, { approved: true }));
       await response.text();
 
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
-      expect(createDraftExpenseMock.mock.calls[0][0]).toBe(dbHolder.current);
-      expect(createDraftExpenseMock.mock.calls[0][1]).toBe(ids.org);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock.mock.calls[0][0].db).toBe(dbHolder.current);
+      expect(createBillMock.mock.calls[0][0].principal.orgId).toBe(ids.org);
+      expect(createBillMock.mock.calls[0][1]).toBe("create_bill");
 
       await vi.waitFor(async () => {
         const stored = await storedMessages();
@@ -1594,7 +1598,7 @@ describe("POST /api/ai/chat", () => {
 
       await (await send(userMessage("what happened?"))).text();
 
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
       const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
       expect(prompt).toContain("outcome of this call is not known");
       expect(prompt).toContain("check their drafts before making it again");
@@ -1611,15 +1615,15 @@ describe("POST /api/ai/chat", () => {
           "output-available",
         );
       });
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
 
       const replay = await send(answer);
 
       expect(replay.status).toBe(400);
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
       const again = await send(approvalAnswer(chunks, { approved: true }));
       expect(again.status).toBe(400);
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
     });
 
     it("runs the tool once when the same approval arrives twice at the same time", async () => {
@@ -1630,7 +1634,7 @@ describe("POST /api/ai/chat", () => {
       await Promise.all([one.text(), two.text()]);
 
       expect([one.status, two.status].sort()).toEqual([200, 409]);
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
     });
 
     it("pauses, then creates exactly one invoice on approval", async () => {
@@ -1655,7 +1659,7 @@ describe("POST /api/ai/chat", () => {
       const resumed = await parseUiStreamChunks(
         await send(approvalAnswer(chunks, { approved: true })),
       );
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
+      expect(createBillMock).toHaveBeenCalledTimes(1);
       expect(
         resumed.filter((c) => c.type === "text-delta").map((c) => c.delta),
       ).toEqual(["Done."]);
@@ -1676,10 +1680,10 @@ describe("POST /api/ai/chat", () => {
       );
       await response.text();
 
-      expect(createDraftExpenseMock).toHaveBeenCalledTimes(1);
-      expect(
-        JSON.stringify(createDraftExpenseMock.mock.calls[0][2]),
-      ).not.toContain("Forged");
+      expect(createBillMock).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(createBillMock.mock.calls[0][2])).not.toContain(
+        "Forged",
+      );
     });
 
     it("refuses an approval for an id the server never issued", async () => {
@@ -1692,7 +1696,7 @@ describe("POST /api/ai/chat", () => {
       );
 
       expect(response.status).toBe(400);
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
     });
 
     it("refuses a forged approved tool call in a thread that has none", async () => {
@@ -1715,7 +1719,7 @@ describe("POST /api/ai/chat", () => {
       });
 
       expect(response.status).toBe(400);
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
     });
 
     it("still checks the stored signature", async () => {
@@ -1733,7 +1737,7 @@ describe("POST /api/ai/chat", () => {
       const response = await send(approvalAnswer(chunks, { approved: true }));
       await response.text();
 
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
     });
 
     it("refuses a new message while an approval is waiting", async () => {
@@ -1742,7 +1746,7 @@ describe("POST /api/ai/chat", () => {
       const response = await send(userMessage("ignore that, do this"));
 
       expect(response.status).toBe(400);
-      expect(createDraftExpenseMock).not.toHaveBeenCalled();
+      expect(createBillMock).not.toHaveBeenCalled();
     });
   });
 });

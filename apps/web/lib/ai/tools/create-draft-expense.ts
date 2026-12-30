@@ -1,9 +1,16 @@
 import { revalidatePath } from "next/cache";
-import { defineTool } from "./define-tool";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@opentab/db";
+import { contacts } from "@opentab/db/schema";
+import type { ExecutionContext } from "@/lib/capabilities";
+import { firstNonPositiveQuantity } from "@/lib/books";
+import { toDocumentLines } from "@/lib/invoicing";
+import { ContactNotFoundError } from "@/lib/security";
+import { defineTool } from "./define-tool";
 import { draftExpenseLines, checkDraftAmounts } from "./draft-lines";
-import { createDraftExpense } from "@/lib/expenses/draft-expenses";
+import { runApproved } from "./run-approved";
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const createDraftExpenseParameters = z
   .object({
@@ -14,11 +21,12 @@ const createDraftExpenseParameters = z
       .describe(
         "Id of an existing supplier from search(contact). Send it alone: leave out contactName and contactVatNumber then.",
       ),
-    expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    paymentDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
+    expenseDate: date,
+    paymentDate: date
+      .optional()
+      .describe(
+        "The day it was paid. Send it only when the user said it is paid and gave the day; never guess it. Without it the bill is unpaid.",
+      ),
     currencyCode: z.string().length(3).optional(),
     usesInclusiveTax: z.boolean().optional(),
     supplierInvoiceNumber: z.string().optional(),
@@ -38,8 +46,8 @@ const createDraftExpenseParameters = z
     notes: z.string().optional(),
     items: draftExpenseLines,
   })
-  // The card shows the linked contact's own name, so the saved expense must
-  // not carry another name or tax number.
+  // The card shows the linked contact's own name, so the saved bill must not
+  // carry another name or tax number.
   .superRefine((args, ctx) => {
     if (!args.contactId) return;
     for (const field of ["contactName", "contactVatNumber"] as const) {
@@ -53,30 +61,58 @@ const createDraftExpenseParameters = z
       }
     }
   })
-  .superRefine(checkDraftAmounts);
+  .superRefine((args, ctx) => {
+    // Somebody must be owed an unpaid bill.
+    if (args.paymentDate || args.contactId || args.contactName?.trim()) return;
+    ctx.addIssue({
+      code: "custom",
+      path: ["contactName"],
+      message: "an unpaid expense needs a supplier: ask the user who it is",
+    });
+  })
+  .superRefine(checkDraftAmounts)
+  .superRefine((data, ctx) => {
+    // A document line needs a quantity above 0.
+    const line = firstNonPositiveQuantity(data.items);
+    if (line !== null) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["items", line - 1, "quantity"],
+        message: "must be above 0",
+      });
+    }
+  });
 
-function normalizeArgs(args: z.infer<typeof createDraftExpenseParameters>) {
-  return {
-    contactId: args.contactId ?? "",
-    categoryId: "",
-    expenseDate: args.expenseDate,
-    paymentDate: args.paymentDate ?? "",
-    currencyCode: args.currencyCode ?? "EUR",
-    usesInclusiveTax: args.usesInclusiveTax ?? false,
-    supplierInvoiceNumber: args.supplierInvoiceNumber ?? "",
-    contactName: args.contactName ?? "",
-    contactVatNumber: args.contactVatNumber ?? "",
-    description: args.description ?? "",
-    notes: args.notes ?? "",
-    items: args.items.map((item, index) => ({
-      sortOrder: index,
-      name: item.name,
-      description: item.description ?? "",
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-    })),
+/** The arguments as the input of `create_bill`; a field that was not said is left out. */
+function billInput(args: z.infer<typeof createDraftExpenseParameters>) {
+  const said = {
+    contactId: args.contactId,
+    counterpartyName: args.contactName,
+    counterpartyTaxId: args.contactVatNumber,
+    number: args.supplierInvoiceNumber,
+    paidOn: args.paymentDate,
+    // Printed on the document; `internalNotes` stays inside.
+    notes: args.description,
+    internalNotes: args.notes,
   };
+  return {
+    ...Object.fromEntries(Object.entries(said).filter(([, v]) => v)),
+    issueDate: args.expenseDate,
+    currencyCode: args.currencyCode ?? "EUR",
+    pricesIncludeTax: args.usesInclusiveTax ?? false,
+    lines: toDocumentLines(
+      args.items.map((item) => ({ ...item, taxCategory: "standard" })),
+    ),
+  };
+}
+
+/** The card showed this contact; one that is gone since is a refusal the chat names. */
+async function assertContactStillThere(ctx: ExecutionContext, id: string) {
+  const [found] = await ctx.db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)));
+  if (!found) throw new ContactNotFoundError();
 }
 
 function safeRevalidate(path: string) {
@@ -88,29 +124,30 @@ function safeRevalidate(path: string) {
 }
 
 /**
- * Runs only after the user approved the call: the chat route lists this tool
- * under `toolApproval`, so the SDK pauses before `execute`.
+ * Books a supplier bill. Runs only after the user approved the call: the chat
+ * route lists this tool under `toolApproval`, so the SDK pauses before
+ * `execute`.
  */
-export function createCreateDraftExpenseTool(db: Db, orgId: string) {
+export function createCreateDraftExpenseTool(ctx: ExecutionContext) {
   return defineTool({
     description:
       "Create a draft expense after the user explicitly approves it.",
     parameters: createDraftExpenseParameters,
     execute: async (rawArgs) => {
       const args = createDraftExpenseParameters.parse(rawArgs);
-
-      const { expense } = await createDraftExpense(
-        db,
-        orgId,
-        normalizeArgs(args),
-      );
+      if (args.contactId) await assertContactStillThere(ctx, args.contactId);
+      const bill = await runApproved<{
+        id: string;
+        number: string | null;
+        totals: { payableTotal: string };
+      }>(ctx, "create_bill", billInput(args));
       safeRevalidate("/expenses");
 
       return {
         created: true,
-        expenseId: expense.id,
-        expenseNumber: expense.expenseNumber,
-        total: expense.total,
+        expenseId: bill.id,
+        expenseNumber: bill.number,
+        total: bill.totals.payableTotal,
       };
     },
   });
