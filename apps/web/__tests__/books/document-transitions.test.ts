@@ -13,6 +13,7 @@ function doc(over: Partial<DocState>): DocState {
     kind: "invoice",
     status: "draft",
     issuer: "opentab",
+    origin: "manual",
     paidTotal: "0.00",
     credited: false,
     openBalance: "0.00",
@@ -194,6 +195,34 @@ describe("allowedActions", () => {
         doc({
           status: "issued",
           issuer: "external",
+          credited: true,
+          openBalance: "186.00",
+        }),
+      ),
+    ).toEqual(["record_payment", "void"]);
+  });
+
+  it("imported invoice with credits -> no void, void_credit_note hint", () => {
+    const d = doc({
+      status: "issued",
+      issuer: "external",
+      origin: "import",
+      credited: true,
+      openBalance: "186.00",
+    });
+    expect(resolveAction(d, "void")).toEqual({
+      ok: false,
+      allowed: ["record_payment", "void_credit_note"],
+    });
+  });
+
+  it("external invoice from a sync with credits -> void allowed", () => {
+    expect(
+      allowedActions(
+        doc({
+          status: "issued",
+          issuer: "external",
+          origin: "integration",
           credited: true,
           openBalance: "186.00",
         }),
