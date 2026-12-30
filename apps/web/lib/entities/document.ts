@@ -98,12 +98,12 @@ const documentLineSchema = z.strictObject({
 
 const lines = z.array(documentLineSchema).max(MAX.lines);
 
-const documentNumber = z
+/** A supplier's own number, as they wrote it: any characters but control ones. */
+const purchaseNumber = z
   .string()
   .max(100)
-  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ./_#-]*$/u, {
-    error: "number_format_invalid",
-  });
+  .regex(/^\P{Cc}*$/u, { error: "number_format_invalid" })
+  .transform((s) => s.trim() || undefined);
 
 /** The invoices a credit note credits; no amount on one link means its whole total. */
 const creditsSchema = z
@@ -126,7 +126,7 @@ const headerFields = {
     .nullable()
     .optional(),
   seriesId: z.uuid().optional(),
-  number: documentNumber.optional(),
+  number: purchaseNumber.optional(),
   issueDate: date.optional(),
   dueDate: date.nullable().optional(),
   validUntil: date.nullable().optional(),
