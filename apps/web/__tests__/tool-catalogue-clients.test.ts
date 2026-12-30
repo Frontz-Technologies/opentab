@@ -16,7 +16,8 @@ import {
 
 // April 2026, org A, all SENT:
 //   Alpha 400 + renamed "Alpha Ltd" 200 (same contact, later date) = 600,
-//   2 invoices, with a credit note of 30: 570
+//   2 invoices, with a credit note of 30: 570. The report shows the client's
+//   current name "Alpha", not the name on the last invoice.
 //   Beta 300, hostile-name client 100
 //   credit note of 50 for Gamma, who has no invoices.
 // Revenue = 1000 - 30 - 50 = 920. Gamma is listed with -50, so the clients
@@ -96,7 +97,7 @@ describe("list_top_clients", () => {
     const out = await run(APRIL);
     expect(out.total).toBe(920);
     expect(out.clients.map((c: any) => [c.name, c.total, c.share])).toEqual([
-      ["Alpha Ltd", 570, 58.8],
+      ["Alpha", 570, 58.8],
       ["Beta", 300, 30.9],
       [expect.stringMatching(/^click/), 100, 10.3],
       ["Gamma", -50, null],
