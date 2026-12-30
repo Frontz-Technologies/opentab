@@ -18,15 +18,6 @@ import { sourceRecordSchema, type IngestOutcome } from "./types";
 
 export type CompleteOutcome = IngestOutcome | { kind: "not_found" };
 
-/** The currency a file is in when none was read on it. */
-export async function orgCurrencyOf(orgId: string): Promise<string | null> {
-  const [org] = await db
-    .select({ currency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  return org?.currency ?? null;
-}
-
 /**
  * Stores model-read content on an unread row, then links, flags or drafts.
  * Guarded update: a repeated or parallel call returns duplicate. Another org's

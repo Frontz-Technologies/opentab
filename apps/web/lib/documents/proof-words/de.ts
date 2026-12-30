@@ -3,7 +3,6 @@ import type { ProofWords } from "./types";
 export const DE: ProofWords = {
   paid: [
     "bezahlt",
-    "zahlung erfolgt",
     "zahlung erfolgreich",
     "zahlung erhalten",
     "betrag erhalten",
@@ -11,6 +10,7 @@ export const DE: ProofWords = {
     "dankend erhalten",
     "zahlung eingegangen",
   ],
+  paidAlone: ["zahlung erfolgt"],
   method: ["bar", "bargeld"],
   given: ["gegeben", "bar gegeben", "bar erhalten", "gegeben bar"],
   brand: [],
@@ -52,7 +52,7 @@ export const DE: ProofWords = {
   datePaid: [],
   cardPayment: [],
   wallet: [],
-  heading: [],
+  heading: ["zahlungsart"],
   onDate: ["am"],
   withMethod: ["mit", "per"],
   months: [

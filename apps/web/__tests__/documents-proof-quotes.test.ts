@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { DE } from "@/lib/documents/proof-words/de";
+import { EL } from "@/lib/documents/proof-words/el";
+import { EN } from "@/lib/documents/proof-words/en";
+import { ES } from "@/lib/documents/proof-words/es";
 import { classifyExtraction } from "@/lib/documents/classify-extraction";
 import { paidProofOf } from "@/lib/documents/paid-proof";
 import { normalizeExtractedData } from "@/lib/expenses/ai-extraction";
@@ -167,7 +171,21 @@ const PAID: string[] = [
   "Paid with Visa 7712",
   "Apple Pay VISA 124.00",
   "Visa Google Pay 124.00",
-  "VAT 24% 24.00 PAID",
+  "Status: Paid",
+  "Invoice status: Paid",
+  "Κατάσταση: Εξοφλημένο",
+  "Estado: Pagado",
+  "Status: Bezahlt",
+  "Forma de pago: Tarjeta 124,00",
+  "Zahlungsart: Karte 124,00",
+  "Visa credit 124.00",
+  "VISA CREDIT CARD 124.00",
+  "Balance due 124.00 Visa 124.00",
+  "Balance due 124.00 Card 124.00",
+  "Πληρωμή κάρτας 124,00",
+  "Εξοφλήθη",
+  "Εξοφλήθη μέσω POS",
+  "Κάρτα 124,00 μέσω POS",
 ];
 
 const NOT_PROOF: string[] = [
@@ -210,7 +228,6 @@ const NOT_PROOF: string[] = [
   "Payment due 14/01/2027",
   "Paid by 14/01/2027",
   "Balance due $0.00",
-  "Balance due 124.00 Card 124.00",
   "Amount due 124.00",
   "Cash",
   "Card",
@@ -353,6 +370,26 @@ const NOT_PROOF: string[] = [
   "Entrega 124,00",
   "Paid on 31/02/2026",
   "Payment method: card 124.00",
+  "IMPORTE 124,00 SIN CONTACTO",
+  "Sin contacto 124,00",
+  "Zahlung erfolgt mit Karte",
+  "Zahlung erfolgt per Karte 124,00",
+  "Zahlung erfolgt: mit Karte",
+  "Zahlung erfolgt bar",
+  "VAT 24.00 paid",
+  "Tax 124.00 paid",
+  "VAT 24% 24.00 PAID",
+  "ΦΠΑ 24,00 εξοφλήθηκε",
+  "Status:",
+  "Status: unpaid",
+  "Forma de pago: tarjeta",
+  "Zahlungsart: Bar",
+  "Forma de pago 124,00",
+  "Balance due 124.00",
+  "Balance due 74.00 Visa 74.00",
+  "Visa credit",
+  "Credit 124.00",
+  "Πληρωμή κάρτας",
 ];
 
 const answer = (over: Record<string, unknown>) => ({
@@ -453,4 +490,15 @@ describe("the reader's own answer", () => {
   ])("%j with the demand %j is %s", (paymentProof, paymentDemand, want) => {
     expect(verdictOf({ paymentProof, paymentDemand })).toBe(want);
   });
+});
+
+describe("the word lists", () => {
+  it.each(Object.entries({ EN, EL, ES, DE }))(
+    "%s gives each phrase one meaning",
+    (_, { months, ...lists }) => {
+      const phrases = Object.values(lists).flat();
+      expect(phrases.filter((p, i) => phrases.indexOf(p) !== i)).toEqual([]);
+      expect(months).toHaveLength(12);
+    },
+  );
 });

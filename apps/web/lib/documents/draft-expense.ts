@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   prepareDraftExpense,
@@ -14,6 +12,7 @@ import {
 import { getFxRateWithFallback } from "@/lib/fx";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
 import { expenseSourceFor } from "./expense-source";
+import { orgCurrencyOf } from "./org-currency";
 import type { Tx } from "./link";
 
 /** The fields of a source record, as a fresh record or a stored row has them. */
@@ -29,11 +28,8 @@ export type DraftableRecord = {
 };
 
 export async function baseCurrency(db: Db, orgId: string): Promise<string> {
-  const [org] = await db
-    .select({ defaultCurrency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  return org?.defaultCurrency ?? "EUR";
+  // Booking goes on in euros where the organisation names no currency.
+  return (await orgCurrencyOf(orgId, db)) ?? "EUR";
 }
 
 /**

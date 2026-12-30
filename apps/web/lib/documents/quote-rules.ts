@@ -81,15 +81,27 @@ const after = (tokens: Token[], at: number) =>
     .slice(at + 1)
     .find((token) => token.kind !== "colon" && token.kind !== "percent");
 
+const isZero = (token: Token | undefined) =>
+  token?.kind === "num" && centsOf(token.written) === 0;
+
 /**
  * "Paid" before another heading is an empty field, and so is "amount paid"
  * with nothing behind it.
  */
 function fillsPaid({ tokens, at, previous }: Around): boolean {
   const next = after(tokens, at);
-  if (["total", "due", "ignored"].includes(next?.kind ?? "")) return false;
+  if (["total", "ignored"].includes(next?.kind ?? "")) return false;
+  // Before a sum to pay, only one that says nothing is left.
+  if (next?.kind === "due") return isZero(after(tokens, tokens.indexOf(next)));
   const heading = previous === "total" && tokens[at - 2]?.kind !== "num";
   return !heading || next?.kind === "num";
+}
+
+/** "VAT 24.00 paid" speaks of the tax, not of the bill. */
+function followsTax({ tokens, at }: Around): boolean {
+  const before = tokens.slice(0, at);
+  const label = before.findLast((token) => isLabel(token.kind));
+  return label?.kind === "ignored" && isMoney(before.at(-1));
 }
 
 /** Some words and marks stand only before, or after, certain others. */
@@ -107,10 +119,14 @@ const PLACES: Partial<Record<Token["kind"], (at: Around) => boolean>> = {
   percent: ({ previous }) => previous === "ignored",
   // A tax or net sum says nothing, so it must be about its own figure.
   ignored: ({ tokens, at }) => isMoney(after(tokens, at)),
-  paid: fillsPaid,
+  paid: (at) => fillsPaid(at) && !followsTax(at),
+  paidAlone: (at) => {
+    const next = after(at.tokens, at.at)?.kind;
+    return next !== "withMethod" && !isWay(next) && !followsTax(at);
+  },
   // After "paid:" comes how much, when or how: never nothing or a heading.
   colon: ({ previous, next }) =>
-    previous !== "paid" ||
+    !["paid", "paidAlone"].includes(previous ?? "") ||
     ["num", "date", "onDate", "withMethod"].includes(next?.kind ?? "") ||
     isWay(next?.kind),
 };
@@ -206,7 +222,7 @@ function read(quote: string, today: Date): Reading | null {
   };
   for (const [at, token] of tokens.entries()) {
     if (!fits(tokens, at, today)) return null;
-    if (token.kind === "datePaid") name("paid");
+    if (token.kind === "datePaid" || token.kind === "paidAlone") name("paid");
     if (isLabel(token.kind)) name(token.kind);
     if (token.kind !== "num") continue;
     const previous = tokens[at - 1]?.kind;

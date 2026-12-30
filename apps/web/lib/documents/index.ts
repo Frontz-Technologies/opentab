@@ -139,7 +139,8 @@ export {
   listOrgsWithExpiredFiles,
   restoreExpiredFile,
 } from "./expire-files";
-export { completeSourceRecord, orgCurrencyOf } from "./complete";
+export { completeSourceRecord } from "./complete";
+export { orgCurrencyOf } from "./org-currency";
 export type { CompleteOutcome } from "./complete";
 export { classifyExtraction, usableFields } from "./classify-extraction";
 export type {

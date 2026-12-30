@@ -14,6 +14,7 @@ const LANGUAGES = [EN, EL, ES, DE];
 const KINDS = [
   "paid",
   "datePaid",
+  "paidAlone",
   "cardPayment",
   "wallet",
   "method",

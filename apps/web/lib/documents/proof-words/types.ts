@@ -13,6 +13,8 @@ export type ProofWords = {
   cardPayment: string[];
   /** A phone wallet, which may stand beside a card or its scheme. */
   wallet: string[];
+  /** Says so only when no way of paying follows: with one it is a term. */
+  paidAlone: string[];
   /** A way of paying: proof only with its amount. */
   method: string[];
   /** The cash or sum handed over, which may repeat the way of paying. */
