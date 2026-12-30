@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
   products,
-  invoices,
   expenses,
   expenseCategories,
   contactIdentifiers,
+  documents,
 } from "@opentab/db/schema";
 import { populateOrgDemo } from "../lib/demo/populate";
 import { CLIENTS, DEMO_ORG, SUPPLIERS } from "../lib/demo/data-pool";
@@ -51,9 +51,9 @@ describe("populateOrgDemo count invariant", () => {
       .from(products)
       .where(eq(products.orgId, org.id));
     const invoiceRows = await db
-      .select({ id: invoices.id })
-      .from(invoices)
-      .where(eq(invoices.orgId, org.id));
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.orgId, org.id), eq(documents.kind, "invoice")));
     const expenseRows = await db
       .select({ id: expenses.id })
       .from(expenses)
