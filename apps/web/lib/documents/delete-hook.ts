@@ -59,3 +59,22 @@ export async function releaseSourceRecords(
     })
     .where(and(eq(inboundDocuments.orgId, orgId), link));
 }
+
+/**
+ * What an act on a document means for the synced records linked to it. A voided
+ * purchase was refused by the user: its record is ignored. A deleted sale draft
+ * says nothing about the sale, which took place: its record is free again, so
+ * the next sync books it.
+ */
+export async function updateRecordsAfterAct(
+  tx: Tx,
+  orgId: string,
+  act: { documentId: string; action: string; purchase: boolean },
+): Promise<void> {
+  const { documentId } = act;
+  if (act.purchase && act.action === "void") {
+    await markSourceRecordsDeleted(tx, orgId, { documentId });
+  } else if (!act.purchase && act.action === "delete") {
+    await releaseSourceRecords(tx, orgId, { documentId });
+  }
+}
