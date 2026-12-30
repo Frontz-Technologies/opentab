@@ -27,6 +27,11 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("@/lib/activities/record", () => ({
   recordActivity: vi.fn().mockResolvedValue(undefined),
@@ -135,7 +140,7 @@ describe("contact import stores tax IDs as identifiers", () => {
       itemName: "Hours",
       quantity: "1",
       unitPrice: "100.00",
-      taxRate: "24",
+      taxRate: "0",
     });
     const rows = [
       row("Unreadable Ltd", "ΑΒΓ", "T-1"),
@@ -156,7 +161,7 @@ describe("contact import stores tax IDs as identifiers", () => {
       autoCreateToggles: {},
     })) as { created: number; failed: number; errorCsv: string | null };
     expect(result).toMatchObject({ created: 1, failed: 1 });
-    expect(result.errorCsv).toContain("not part of a tax ID");
+    expect(result.errorCsv).toContain("errorContactTaxIdUnreadable");
     const names = (
       await dbHolder.current
         .select({ name: contacts.displayName })

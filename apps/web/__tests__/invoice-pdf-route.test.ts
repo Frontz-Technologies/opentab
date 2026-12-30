@@ -1,15 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
-  contacts,
-  invoices,
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
-  INVOICE_STATUS,
 } from "@opentab/db/schema";
+
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 
 // Characterisation of GET /api/invoices/[id]/pdf: pins status codes,
 // headers, filenames, footer blocks and the 500 shape.
@@ -31,11 +28,19 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("@/lib/invoicing/pdf", () => ({
   generatePdfFromHtml: generatePdfMock,
 }));
-vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/country", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/country")>()),
+  getCountryProvider: getProviderMock,
+}));
 
 import { GET } from "@/app/api/invoices/[id]/pdf/route";
 
@@ -69,58 +74,20 @@ describe("GET /api/invoices/[id]/pdf", () => {
     const orgA = await mkOrg("pdf-route-a");
     const orgB = await mkOrg("pdf-route-b");
     orgAId = orgA.id;
-    const mkContact = async (orgId: string) =>
-      (
-        await db
-          .insert(contacts)
-          .values({ orgId, displayName: "Client" })
-          .returning()
-      )[0];
-    const cA = await mkContact(orgA.id);
-    const cB = await mkContact(orgB.id);
-    const mkInvoice = async (
+    const mkInvoice = (
       orgId: string,
-      contactId: string,
-      invoiceNumber: string | null,
-      status: number,
-    ) =>
-      (
-        await db
-          .insert(invoices)
-          .values({
-            orgId,
-            contactId,
-            contactName: "Client",
-            invoiceNumber,
-            issueDate: "2026-04-25",
-            status,
-          })
-          .returning()
-      )[0].id;
-    numberedId = await mkInvoice(
-      orgA.id,
-      cA.id,
-      "INV-0001",
-      INVOICE_STATUS.SENT,
-    );
-    pendingId = await mkInvoice(
-      orgA.id,
-      cA.id,
-      "INV-0002",
-      INVOICE_STATUS.SENT,
-    );
-    draftId = await mkInvoice(orgA.id, cA.id, null, INVOICE_STATUS.DRAFT);
-    greekId = await mkInvoice(orgA.id, cA.id, "ΤΙΜ-0001", INVOICE_STATUS.SENT);
-    orgBInvoiceId = await mkInvoice(
-      orgB.id,
-      cB.id,
-      "INV-B-001",
-      INVOICE_STATUS.SENT,
-    );
+      number: string | null,
+      status: "issued" | "draft" = "issued",
+    ) => seedSaleDocument(db, orgId, { number, status });
+    numberedId = await mkInvoice(orgA.id, "INV-0001");
+    pendingId = await mkInvoice(orgA.id, "INV-0002");
+    draftId = await mkInvoice(orgA.id, null, "draft");
+    greekId = await mkInvoice(orgA.id, "ΤΙΜ-0001");
+    orgBInvoiceId = await mkInvoice(orgB.id, "INV-B-001");
 
-    const sub = (invoiceId: string, status: number) => ({
+    const sub = (documentId: string, status: number) => ({
       orgId: orgA.id,
-      invoiceId,
+      documentId,
       countryCode: "GR",
       kind: "mydata",
       status,

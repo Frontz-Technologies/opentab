@@ -14,7 +14,6 @@ import {
   documents,
   documentFlags,
   fiscalPeriods,
-  invoices,
   payments,
 } from "@opentab/db/schema";
 import { seedInvoice, seedOrg } from "./helpers/documents-fixtures";
@@ -259,32 +258,6 @@ describe("mark all as paid over documents issued elsewhere", () => {
     await confirm({ count: 1, total: "124.00" });
     orgId = first;
     expect(await pays()).toHaveLength(0);
-  });
-
-  it("32: with the kinds on the old invoices are not read", async () => {
-    await seedInvoice(db(), orgId, {
-      issuer: "external",
-      origin: "integration",
-      integration: "mydata",
-    });
-    expect(await preview()).toMatchObject({ count: 0 });
-  });
-
-  it("33: with the kinds off the documents are not read or changed", async () => {
-    await dispatchInvoice(ctx(), sale(18));
-    await seedInvoice(db(), orgId, {
-      issuer: "external",
-      origin: "integration",
-      integration: "mydata",
-    });
-    expect(await preview(CUTOFF, [])).not.toMatchObject({ total: "124.00" });
-    await confirm({ count: 1, total: "124.00" }, CUTOFF, []);
-    expect(await pays()).toHaveLength(0);
-    expect((await docs())[0].paidTotal).toBe("0.00");
-    expect(
-      (await db().select().from(invoices).where(eq(invoices.orgId, orgId)))[0]
-        .status,
-    ).not.toBe("sent");
   });
 
   it("54: an invoice whose cancellation waits for a closed period is left out and not paid", async () => {

@@ -233,7 +233,7 @@ export async function planFor(
   };
 }
 
-type SaleOverrides = Partial<typeof documents.$inferInsert> & {
+type SaleOverrides = Partial<Omit<typeof documents.$inferInsert, "kind">> & {
   /** Total with VAT; the net and payable totals follow it. */
   total?: string;
   vat?: string;

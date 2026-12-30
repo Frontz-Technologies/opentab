@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { getRevenue, getOutstanding, getVatPosition } from "@/lib/reports";
 import { ORG } from "./capability-fixtures";
@@ -20,23 +19,4 @@ export async function figures(db: Db) {
     vat: vat.totalOutput.toFixed(2),
     open: outstanding.total.toFixed(2),
   };
-}
-
-/** Row counts of the old sale tables, for the "they hold no row" check. */
-export async function oldSaleTableCounts(db: Db) {
-  const result = (await db.execute(sql`
-    select
-      (select count(*) from invoice where org_id = ${ORG})::int as invoices,
-      (select count(*) from invoice_item ii
-        join invoice i on i.id = ii.invoice_id
-        where i.org_id = ${ORG})::int as items,
-      (select count(*) from credit_note where org_id = ${ORG})::int as notes,
-      (select count(*) from credit_note_item ci
-        join credit_note c on c.id = ci.credit_note_id
-        where c.org_id = ${ORG})::int as note_items
-  `)) as unknown;
-  const rows = Array.isArray(result)
-    ? result
-    : ((result as { rows: unknown[] }).rows as unknown[]);
-  return rows[0];
 }

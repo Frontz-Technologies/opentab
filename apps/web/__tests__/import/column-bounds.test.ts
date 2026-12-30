@@ -2,10 +2,8 @@ import { describe, it, expect } from "vitest";
 import { getTableColumns } from "drizzle-orm";
 import {
   expenses,
-  invoices,
-  invoiceItems,
-  creditNotes,
-  creditNoteItems,
+  documents,
+  documentLines,
   expenseCategories,
   contacts,
   contactIdentifiers,
@@ -30,10 +28,8 @@ const maxOf = (col: unknown) => {
 const lengthOf = (col: unknown) => (col as Text).length;
 
 const expenseCols = getTableColumns(expenses);
-const invoiceCols = getTableColumns(invoices);
-const invoiceItemCols = getTableColumns(invoiceItems);
-const creditNoteCols = getTableColumns(creditNotes);
-const creditNoteItemCols = getTableColumns(creditNoteItems);
+const documentCols = getTableColumns(documents);
+const lineCols = getTableColumns(documentLines);
 const categoryCols = getTableColumns(expenseCategories);
 const contactCols = getTableColumns(contacts);
 const vatCol = getTableColumns(contactIdentifiers).value;
@@ -43,21 +39,15 @@ describe("numeric bounds follow the columns", () => {
     ["expenses.total", expenseCols.total],
     ["expenses.subtotal", expenseCols.subtotal],
     ["expenses.taxAmount", expenseCols.taxAmount],
-    ["invoices.total", invoiceCols.total],
-    ["invoiceItems.unitPrice", invoiceItemCols.unitPrice],
-    ["invoiceItems.lineTotal", invoiceItemCols.lineTotal],
-    ["creditNotes.total", creditNoteCols.total],
-    ["creditNoteItems.unitPrice", creditNoteItemCols.unitPrice],
-    ["creditNoteItems.lineTotal", creditNoteItemCols.lineTotal],
   ])("%s matches MONEY_MAX", (_name, col) => {
     expect(MONEY_MAX).toBe(maxOf(col));
   });
 
-  it.each([
-    ["invoiceItems.quantity", invoiceItemCols.quantity],
-    ["creditNoteItems.quantity", creditNoteItemCols.quantity],
-  ])("%s matches QUANTITY_MAX", (_name, col) => {
-    expect(QUANTITY_MAX).toBe(maxOf(col));
+  it("an imported sale fits the document columns", () => {
+    expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(documentCols.payableTotal));
+    expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(lineCols.unitPrice));
+    expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(lineCols.netAmount));
+    expect(QUANTITY_MAX).toBeLessThanOrEqual(maxOf(lineCols.quantity));
   });
 });
 
@@ -110,70 +100,6 @@ const textCases: [string, Schema, object, string, unknown][] = [
     "categoryCode",
     categoryCols.code,
   ],
-  [
-    "invoice invoiceNumber",
-    invoiceRowSchema,
-    invoiceBase,
-    "invoiceNumber",
-    invoiceCols.invoiceNumber,
-  ],
-  [
-    "invoice contactName",
-    invoiceRowSchema,
-    invoiceBase,
-    "contactName",
-    invoiceCols.contactName,
-  ],
-  [
-    "invoice contactVatNumber",
-    invoiceRowSchema,
-    invoiceBase,
-    "contactVatNumber",
-    invoiceCols.contactVatNumber,
-  ],
-  [
-    "invoice itemName",
-    invoiceRowSchema,
-    invoiceBase,
-    "itemName",
-    invoiceItemCols.name,
-  ],
-  ["invoice unit", invoiceRowSchema, invoiceBase, "unit", invoiceItemCols.unit],
-  [
-    "credit note number",
-    creditNoteRowSchema,
-    creditBase,
-    "creditNoteNumber",
-    creditNoteCols.creditNoteNumber,
-  ],
-  [
-    "credit note contactName",
-    creditNoteRowSchema,
-    creditBase,
-    "contactName",
-    creditNoteCols.contactName,
-  ],
-  [
-    "credit note contactVatNumber",
-    creditNoteRowSchema,
-    creditBase,
-    "contactVatNumber",
-    creditNoteCols.contactVatNumber,
-  ],
-  [
-    "credit note itemName",
-    creditNoteRowSchema,
-    creditBase,
-    "itemName",
-    creditNoteItemCols.name,
-  ],
-  [
-    "credit note unit",
-    creditNoteRowSchema,
-    creditBase,
-    "unit",
-    creditNoteItemCols.unit,
-  ],
   ["contact company", contactRowSchema, {}, "company", contactCols.company],
   ["contact phone", contactRowSchema, contactBase, "phone", contactCols.phone],
   [
@@ -192,6 +118,28 @@ const textCases: [string, Schema, object, string, unknown][] = [
     contactCols.postalCode,
   ],
 ];
+
+// The longest value the sale importers accept fits the column it is stored in.
+describe("sale text limits fit the document columns", () => {
+  it.each([
+    ["invoice", invoiceRowSchema, invoiceBase, "invoiceNumber"],
+    ["credit note", creditNoteRowSchema, creditBase, "creditNoteNumber"],
+  ] as const)("%s", (_name, schema, base, numberField) => {
+    const limits: [string, unknown][] = [
+      [numberField, documentCols.number],
+      ["contactName", documentCols.counterpartyName],
+      ["contactVatNumber", documentCols.counterpartyTaxId],
+      ["itemName", lineCols.name],
+    ];
+    for (const [field, col] of limits) {
+      expect(
+        schema.safeParse({ ...base, [field]: "1".repeat(lengthOf(col) + 1) })
+          .success,
+        field,
+      ).toBe(false);
+    }
+  });
+});
 
 describe("text limits follow the columns", () => {
   it("contact vatNumber: the column length passes, one more fails", () => {

@@ -2,14 +2,14 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { toScenario } from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
 import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
+import type { SaleStatus } from "./helpers/sale-rows";
 import {
   setupToolDb,
   ctxFor,
   addContact,
   addCreditNote,
   addInvoice,
-  INVOICE_STATUS as S,
-  CREDIT_NOTE_STATUS as CN,
   ORG_A,
   ORG_B,
   type TestDb,
@@ -153,7 +153,12 @@ describe("get_tax_set_aside", () => {
     });
 
     const a = await addContact(db, ORG_A, "Client A");
-    const inv = (date: string, status: number, total: string, tax: string) =>
+    const inv = (
+      date: string,
+      status: SaleStatus,
+      total: string,
+      tax: string,
+    ) =>
       addInvoice(db, {
         orgId: ORG_A,
         contactId: a,
@@ -163,19 +168,19 @@ describe("get_tax_set_aside", () => {
         taxAmount: tax,
         subtotal: (Number(total) - Number(tax)).toFixed(2),
       });
-    await inv("2026-01-10", S.SENT, "5580.00", "1080.00");
-    await inv("2026-03-10", S.PAID, "2480.00", "480.00");
+    await inv("2026-01-10", SALE.SENT, "5580.00", "1080.00");
+    await inv("2026-03-10", SALE.PAID, "2480.00", "480.00");
     await addCreditNote(db, {
       orgId: ORG_A,
       contactId: a,
       issueDate: "2026-02-01",
-      status: CN.PUBLISHED,
+      status: SALE.PUBLISHED,
       total: "620.00",
       taxAmount: "120.00",
     });
-    await inv("2026-02-02", S.DRAFT, "1240.00", "240.00");
-    await inv("2025-12-31", S.SENT, "12399.00", "2400.00");
-    await inv("2026-03-15", S.SENT, "9643.48", "1866.48");
+    await inv("2026-02-02", SALE.DRAFT, "1240.00", "240.00");
+    await inv("2025-12-31", SALE.SENT, "12399.00", "2400.00");
+    await inv("2026-03-15", SALE.SENT, "9643.48", "1866.48");
     await addExpense(ORG_A, "2026-01-20", "1860.00", "360.00");
     await addExpense(ORG_A, "2026-03-14", "1116.00", "216.00");
     await addExpense(ORG_A, "2025-12-31", "620.00", "120.00");
@@ -186,7 +191,7 @@ describe("get_tax_set_aside", () => {
       orgId: ORG_C,
       contactId: c,
       issueDate: "2026-02-02",
-      status: S.SENT,
+      status: SALE.SENT,
       total: "14880.00",
       taxAmount: "2880.00",
       subtotal: "12000.00",
@@ -199,7 +204,7 @@ describe("get_tax_set_aside", () => {
       orgId: ORG_B,
       contactId: b,
       issueDate: "2026-02-01",
-      status: S.SENT,
+      status: SALE.SENT,
       total: "777.00",
     });
     await addExpense(ORG_B, "2026-02-02", "333.00", "0.00");
@@ -455,7 +460,7 @@ describe("get_tax_set_aside", () => {
           orgId: id,
           contactId: client,
           issueDate: "2026-02-01",
-          status: S.SENT,
+          status: SALE.SENT,
           total: "40000.00",
         });
         const out = await run(id);
@@ -594,7 +599,7 @@ describe("get_tax_set_aside", () => {
         orgId: id,
         contactId: client,
         issueDate: "2027-03-01",
-        status: S.SENT,
+        status: SALE.SENT,
         total: "6000.00",
       });
       // Tax on 6,000: 6,000 x 9% = 540. Advance 540 x 50% = 270 (2026: 297).
@@ -692,7 +697,7 @@ describe("get_tax_set_aside", () => {
         orgId: id,
         contactId: client,
         issueDate: "2026-02-01",
-        status: S.SENT,
+        status: SALE.SENT,
         total: "40000.00",
       });
       const out = await run(id);
@@ -716,7 +721,7 @@ describe("get_tax_set_aside", () => {
           orgId: id,
           contactId: client,
           issueDate: "2026-02-01",
-          status: S.SENT,
+          status: SALE.SENT,
           total: "40000.00",
         });
         const out = await run(id);
@@ -852,7 +857,7 @@ describe("get_tax_set_aside", () => {
         orgId: id,
         contactId: client,
         issueDate: "2026-03-01",
-        status: S.SENT,
+        status: SALE.SENT,
         total: "6000.00",
       });
       const day60 = await run(id, "2026-03-01T12:00:00Z");

@@ -2,13 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  contacts,
-  creditNotes,
   documentFlags,
   inboundDocuments,
   organisations,
-  CREDIT_NOTE_STATUS,
+  documents,
 } from "@opentab/db/schema";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -49,22 +48,7 @@ describe("a source row linked to a credit note", () => {
       .insert(organisations)
       .values({ name: "O", slug: "cn-target-cancel", countryCode: "GR" })
       .returning();
-    const [contact] = await db
-      .insert(contacts)
-      .values({ orgId: org.id, displayName: "Client" })
-      .returning();
-    const [cn] = await db
-      .insert(creditNotes)
-      .values({
-        orgId: org.id,
-        contactId: contact.id,
-        status: CREDIT_NOTE_STATUS.SENT,
-        issueDate: "2026-03-10",
-        contactName: "Client",
-        reason: "correction",
-        origin: "opentab",
-      })
-      .returning();
+    const cn = await seedSaleDocument(db, org.id, { kind: "credit_note" });
     const [doc] = await db
       .insert(inboundDocuments)
       .values({
@@ -74,7 +58,7 @@ describe("a source row linked to a credit note", () => {
         kind: "credit_note",
         source: "mydata_transmitted",
         externalRef: "400000000099999",
-        matchedCreditNoteId: cn.id,
+        documentId: cn,
         status: 2,
       })
       .returning();
@@ -84,7 +68,7 @@ describe("a source row linked to a credit note", () => {
       "mydata_transmitted",
       "400000000099999",
     );
-    expect(found?.matchedCreditNoteId).toBe(cn.id);
+    expect(found?.documentId).toBe(cn);
 
     const counts = emptyCounts();
     await applyCancellation(
@@ -108,13 +92,12 @@ describe("a source row linked to a credit note", () => {
       kind: "cancelled_in_source",
       inboundDocumentId: doc.id,
       expenseId: null,
-      invoiceId: null,
     });
     // The credit note is left as it is: nothing is sent to the tax authority.
     const [after] = await db
       .select()
-      .from(creditNotes)
-      .where(eq(creditNotes.id, cn.id));
-    expect(after.status).toBe(CREDIT_NOTE_STATUS.SENT);
+      .from(documents)
+      .where(eq(documents.id, cn));
+    expect(after.status).toBe("issued");
   });
 });

@@ -10,9 +10,9 @@ import {
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
-  invoices,
   organisations,
 } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import {
   seedExpense,
   seedOrg,
@@ -369,7 +369,7 @@ describe("ingestSourceRecord", () => {
     const row = await rowFor(sameAsInvoice.inboundDocumentId);
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
     expect(row.matchedExpenseId).toBeNull();
-    expect(row.matchedInvoiceId).toBeNull();
+    expect(row.documentId).toBeNull();
     expect(
       (
         await dbHolder.current
@@ -605,20 +605,17 @@ describe("ingestSourceRecord", () => {
       .insert(contacts)
       .values({ orgId: orgD, displayName: "Client" })
       .returning();
-    const [invoice] = await dbHolder.current
-      .insert(invoices)
-      .values({
-        orgId: orgD,
-        contactId: contact.id,
-        contactName: "Client",
-        issueDate: "2026-03-10",
-      })
-      .returning();
+    const [invoice] = await insertInvoices(dbHolder.current, {
+      orgId: orgD,
+      contactId: contact.id,
+      contactName: "Client",
+      issueDate: "2026-03-10",
+    });
     await dbHolder.current.insert(countryIntegrationSubmissions).values({
       orgId: orgD,
       countryCode: "GR",
       kind: "mydata",
-      invoiceId: invoice.id,
+      documentId: invoice.id,
       externalId: "400009999",
     });
 
@@ -635,7 +632,7 @@ describe("ingestSourceRecord", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
-    expect(doc.matchedInvoiceId).toBe(invoice.id);
+    expect(doc.documentId).toBe(invoice.id);
     expect(doc.linkMethod).toBe("mark");
     expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
     expect(

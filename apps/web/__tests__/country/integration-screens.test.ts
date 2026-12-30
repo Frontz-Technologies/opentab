@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { visibleSetupSteps } from "@/components/onboarding/quick-setup";
-import { mydataActionStatus } from "../../app/(app)/invoices/[id]/mydata-actions";
 import { internationalProvider } from "@/lib/country/providers/international";
 
 describe("visibleSetupSteps", () => {
@@ -20,20 +19,5 @@ describe("visibleSetupSteps", () => {
       internationalProvider.integrations.map((i) => i.kind),
     ).map((s) => s.id);
     expect(ids).not.toContain("connect_mydata");
-  });
-});
-
-describe("mydataActionStatus", () => {
-  it("returns the status when myDATA is enabled", () => {
-    expect(mydataActionStatus(true, 2)).toBe(2);
-  });
-
-  it("returns null when it is not enabled", () => {
-    expect(mydataActionStatus(false, 2)).toBeNull();
-  });
-
-  it("returns null without a submission", () => {
-    expect(mydataActionStatus(true, null)).toBeNull();
-    expect(mydataActionStatus(false, null)).toBeNull();
   });
 });

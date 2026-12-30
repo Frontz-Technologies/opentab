@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { contacts, invoices } from "@opentab/db/schema";
+import { contacts } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import { hasNoBusinessRows } from "../lib/demo/business-rows";
 import { createDraftInvoice, createOrg } from "./books/writer-fixtures";
 
@@ -31,7 +32,7 @@ describe("the demo fills an organisation only when it is empty", () => {
       .insert(contacts)
       .values({ orgId, displayName: "Client" })
       .returning();
-    await db.insert(invoices).values({
+    await insertInvoices(db, {
       orgId,
       contactId: contact.id,
       issueDate: "2026-12-01",

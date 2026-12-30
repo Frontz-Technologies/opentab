@@ -11,18 +11,15 @@ import { inspect } from "node:util";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   contacts,
-  CREDIT_NOTE_STATUS,
-  creditNotes,
   documentFlags,
   expenseAttachments,
   expenses,
   inboundDocuments,
-  invoices,
-  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   organisations,
   users,
 } from "@opentab/db/schema";
+import { SALE, insertCreditNotes, insertInvoices } from "./helpers/sale-rows";
 import { fillOf } from "./helpers/documents-fixtures";
 import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
 
@@ -434,28 +431,22 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     });
   const invoicesOf = (orgId: string) =>
     db.select().from(invoices).where(eq(invoices.orgId, orgId));
-  async function typedInvoice(
-    orgId: string,
-    status: number = INVOICE_STATUS.SENT,
-  ) {
+  async function typedInvoice(orgId: string, status: number = SALE.SENT) {
     const [contact] = await db
       .insert(contacts)
       .values({ orgId, displayName: "Race client" })
       .returning();
-    const [row] = await db
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        status,
-        invoiceNumber: "A 0040",
-        issueDate: new Date().getUTCFullYear() + "-03-10",
-        contactName: "Race client",
-        contactVatNumber: "987654321",
-        total: "124.00",
-        taxAmount: "24.00",
-      })
-      .returning();
+    const [row] = await insertInvoices(db, {
+      orgId,
+      contactId: contact.id,
+      status,
+      number: "A 0040",
+      issueDate: new Date().getUTCFullYear() + "-03-10",
+      contactName: "Race client",
+      contactVatNumber: "987654321",
+      total: "124.00",
+      taxAmount: "24.00",
+    });
     return row;
   }
   /** A sale credit note of 124.00 numbered A 0040, as the tax office sends it. */
@@ -473,29 +464,23 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     });
   const creditsOf = (orgId: string) =>
     db.select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
-  async function typedCredit(
-    orgId: string,
-    status: number = CREDIT_NOTE_STATUS.SENT,
-  ) {
+  async function typedCredit(orgId: string, status: number = SALE.SENT) {
     const [contact] = await db
       .insert(contacts)
       .values({ orgId, displayName: "Race client" })
       .returning();
-    const [row] = await db
-      .insert(creditNotes)
-      .values({
-        orgId,
-        contactId: contact.id,
-        status,
-        creditNoteNumber: "A 0040",
-        issueDate: new Date().getUTCFullYear() + "-03-10",
-        contactName: "Race client",
-        contactVatNumber: "987654321",
-        reason: "correction",
-        total: "124.00",
-        taxAmount: "24.00",
-      })
-      .returning();
+    const [row] = await insertCreditNotes(db, {
+      orgId,
+      contactId: contact.id,
+      status,
+      number: "A 0040",
+      issueDate: new Date().getUTCFullYear() + "-03-10",
+      contactName: "Race client",
+      contactVatNumber: "987654321",
+      reason: "correction",
+      total: "124.00",
+      taxAmount: "24.00",
+    });
     return row;
   }
   // The link waits on a row lock, which nothing outside the database can observe.
@@ -556,7 +541,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   it("RACE-19: a link next to the delete of a draft invoice leaves no linked record without an invoice (20 rounds)", async () => {
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
-      const typed = await typedInvoice(orgId, INVOICE_STATUS.DRAFT);
+      const typed = await typedInvoice(orgId, SALE.DRAFT);
       vi.mocked(getSession).mockResolvedValue({
         org: { id: orgId },
         user: { id: randomUUID() },
@@ -632,7 +617,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     let deletedRounds = 0;
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
-      const typed = await typedCredit(orgId, CREDIT_NOTE_STATUS.DRAFT);
+      const typed = await typedCredit(orgId, SALE.DRAFT);
       const t0 = Date.now();
       const settled = await Promise.allSettled([
         ingestCredit(orgId, credit(`UID-${randomUUID()}`)),
@@ -654,7 +639,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   it("RACE-19b: an invoice issued while it is deleted is never deleted after the issue (20 rounds)", async () => {
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
-      const typed = await typedInvoice(orgId, INVOICE_STATUS.DRAFT);
+      const typed = await typedInvoice(orgId, SALE.DRAFT);
       vi.mocked(getSession).mockResolvedValue({
         org: { id: orgId },
         user: { id: randomUUID() },
@@ -663,13 +648,13 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         deleteInvoice(typed.id),
         db
           .update(invoices)
-          .set({ status: INVOICE_STATUS.SENT })
+          .set({ status: SALE.SENT })
           .where(eq(invoices.id, typed.id)),
       ]);
       const left = await invoicesOf(orgId);
       // Deleted only if the delete took the lock while it was still a draft.
       expect(left.length === 0).toBe(result.success);
-      if (left.length > 0) expect(left[0].status).toBe(INVOICE_STATUS.SENT);
+      if (left.length > 0) expect(left[0].status).toBe(SALE.SENT);
     }
   }, 120_000);
 
@@ -1325,7 +1310,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       for (let i = 0; i < 20; i += 1) {
         const orgId = await newOrg();
         asUser(orgId);
-        const typed = await typedInvoice(orgId, INVOICE_STATUS.DRAFT);
+        const typed = await typedInvoice(orgId, SALE.DRAFT);
         const [row] = await db
           .insert(inboundDocuments)
           .values({

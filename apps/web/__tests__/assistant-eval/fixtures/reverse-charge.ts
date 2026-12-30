@@ -13,6 +13,7 @@ import {
   INVOICE_STATUS as S,
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
+import type { SaleStatus } from "../../helpers/sale-rows";
 
 export const ORG_REVERSE = "66666666-6666-4666-8666-666666666666";
 
@@ -38,7 +39,7 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
   const sale = async (
     client: string,
     issueDate: string,
-    status: number,
+    status: SaleStatus,
     net: number,
     rate: number,
   ) => {

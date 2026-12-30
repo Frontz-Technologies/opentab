@@ -10,7 +10,8 @@ import {
 
 // The old sale tables: deleted with their code right after the switch (#817).
 import { createTestDb } from "@opentab/db/test-utils";
-import { contacts, invoices, users } from "@opentab/db/schema";
+import { users } from "@opentab/db/schema";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 // The history of bulk "mark as paid" batches: what is listed, paging, who may
@@ -47,33 +48,27 @@ describe("bulk mark-as-paid history", () => {
   let n = 0;
 
   async function seedBatch(org: string, count: number, userId = "u1") {
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId: org, displayName: "Client" })
-      .returning();
-    await db()
-      .insert(invoices)
-      .values(
-        Array.from({ length: count }, (_, i) => ({
-          orgId: org,
-          contactId: contact.id,
-          contactName: "Client",
-          invoiceNumber: `H-${++n}-${String(i).padStart(3, "0")}`,
-          issueDate: "2026-02-10",
-          status: 2,
-          origin: "external",
-          total: "10.00",
-          balance: "10.00",
-        })),
-      );
+    const batch = ++n;
+    for (let i = 0; i < count; i++) {
+      await seedSaleDocument(db(), org, {
+        issuer: "external",
+        origin: "integration",
+        integration: "mydata",
+        counterpartyName: "Client",
+        number: `H-${batch}-${String(i).padStart(3, "0")}`,
+        issueDate: "2026-02-10",
+        lineNetTotal: "10.00",
+        taxExclusiveTotal: "10.00",
+        vatTotal: "0.00",
+        taxInclusiveTotal: "10.00",
+        payableTotal: "10.00",
+      });
+    }
     const result = await lib.confirmMarkPaid(
       org,
       userId,
       CUTOFF,
-      {
-        count,
-        total: (count * 10).toFixed(2),
-      },
+      await lib.previewMarkPaid(org, CUTOFF),
       { today: "2026-12-25" },
     );
     if (result.status !== "done") throw new Error("batch not written");

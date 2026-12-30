@@ -31,6 +31,11 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("@/lib/activities/record", () => ({
   recordActivity: vi.fn().mockResolvedValue(undefined),
@@ -137,7 +142,7 @@ describe("tax IDs that cannot be read are refused with their row", () => {
       itemName: "Hours",
       quantity: "1",
       unitPrice: "100.00",
-      taxRate: "24",
+      taxRate: "0",
     });
     const rows = [
       row("Unreadable Ltd", "ΑΒΓ", "T-1"),
@@ -158,7 +163,7 @@ describe("tax IDs that cannot be read are refused with their row", () => {
       autoCreateToggles: {},
     })) as { created: number; failed: number; errorCsv: string | null };
     expect(result).toMatchObject({ created: 1, failed: 1 });
-    expect(result.errorCsv).toContain("not part of a tax ID");
+    expect(result.errorCsv).toContain("errorContactTaxIdUnreadable");
     const names = await namesOf(orgId);
     expect(names).toContain("Readable Ltd");
     expect(names).not.toContain("Unreadable Ltd");
@@ -192,7 +197,7 @@ describe("tax IDs that cannot be read are refused with their row", () => {
         "Hours",
         "1",
         "100.00",
-        "24",
+        "0",
       ].join(",");
     fakeFileBuffer.current = Buffer.from(
       [header.join(","), line("K-1", "ΑΒΓ"), line("K-2", "EL 777888999")].join(
@@ -208,6 +213,6 @@ describe("tax IDs that cannot be read are refused with their row", () => {
     })) as { created: number; failed: number; errorCsv: string | null };
     expect(result).toMatchObject({ created: 1, failed: 1 });
     expect(result.errorCsv).toContain("K-1");
-    expect(result.errorCsv).toContain("not part of a tax ID");
+    expect(result.errorCsv).toContain("errorContactTaxIdUnreadable");
   });
 });

@@ -52,6 +52,10 @@ function externalInvoices(orgId: string, period?: ExceptionPeriod): SQL {
     isNull(documents.deletedAt),
     eq(documents.kind, "invoice"),
     eq(documents.issuer, "external"),
+    // Imported invoices arrive in bulk from a CSV and never carry their files:
+    // making them to-dos would flood the list with hundreds of items. The
+    // accountant package still lists them as without a file.
+    ne(documents.origin, "import"),
     period?.from ? gte(documents.issueDate, period.from) : undefined,
     period?.to ? lte(documents.issueDate, period.to) : undefined,
   ) as SQL;

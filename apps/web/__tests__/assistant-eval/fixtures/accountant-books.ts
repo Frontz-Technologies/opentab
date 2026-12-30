@@ -13,6 +13,7 @@ import {
   INVOICE_STATUS as S,
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
+import type { SaleStatus } from "../../helpers/sale-rows";
 import { seedExpense } from "../../helpers/documents-fixtures";
 
 export const ORG_BOOKS = "77777777-7777-4777-8777-777777777777";
@@ -96,11 +97,12 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
       amount: "0.00",
     });
   };
-  const issued = (status: number) => (status === S.DRAFT ? "draft" : "issued");
+  const issued = (status: SaleStatus) =>
+    status === S.DRAFT ? "draft" : "issued";
   const invoice = (
     issueDate: string,
     amount: number,
-    status: number,
+    status: SaleStatus,
     over: { origin?: "external" } = {},
   ) =>
     saleDoc(

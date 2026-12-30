@@ -8,11 +8,7 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  CREDIT_NOTE_STATUS,
-  INVOICE_STATUS,
-  type InboundDocument,
-} from "@opentab/db/schema";
+import { type InboundDocument } from "@opentab/db/schema";
 import {
   saleRow,
   seedCreditNote,
@@ -112,36 +108,36 @@ describe("the decision for a sale invoice", () => {
     {
       name: "the bare number of the record equals the invoice number",
       expected: "linked",
-      invoice: { invoiceNumber: "0040" },
+      invoice: { number: "0040" },
       row: withPayload,
     },
     {
       name: "the invoice holds the total after withholding",
       expected: "linked",
-      invoice: { total: "114.00", taxAmount: "24.00" },
+      invoice: { total: "114.00", vat: "24.00" },
       row: { ...withPayload, withheldAmount: "10.00" },
     },
     {
       name: "no tax ID on either side, number exact",
       expected: "linked",
-      invoice: { contactVatNumber: null },
+      invoice: { counterpartyTaxId: null },
       row: { counterpartyTaxId: null },
     },
     {
       name: "a record with no VAT stated",
       expected: "linked",
-      invoice: { taxAmount: "30.00" },
+      invoice: { vat: "30.00" },
       row: { bookedVat: null },
     },
     {
       name: "same number, cancelled invoice",
       expected: "number_conflict",
-      invoice: { status: INVOICE_STATUS.CANCELLED },
+      invoice: { status: "void" },
     },
     {
       name: "same number, another client",
       expected: "number_conflict",
-      invoice: { contactVatNumber: "111111111" },
+      invoice: { counterpartyTaxId: "111111111" },
     },
     {
       name: "same number, no tax ID on the record",
@@ -156,7 +152,7 @@ describe("the decision for a sale invoice", () => {
     {
       name: "same number, another VAT",
       expected: "number_conflict",
-      invoice: { taxAmount: "10.00" },
+      invoice: { vat: "10.00" },
     },
     {
       name: "same number, years apart, another total",
@@ -166,13 +162,13 @@ describe("the decision for a sale invoice", () => {
     {
       name: "number with no digits, another client",
       expected: "number_conflict",
-      invoice: { invoiceNumber: "ABC", contactVatNumber: "111111111" },
+      invoice: { number: "ABC", counterpartyTaxId: "111111111" },
       row: letters,
     },
     {
       name: "number with no digits, older than 7 days, equal values",
       expected: "linked",
-      invoice: { invoiceNumber: "ABC", issueDate: "2020-01-01" },
+      invoice: { number: "ABC", issueDate: "2020-01-01" },
       row: letters,
     },
     {
@@ -196,7 +192,7 @@ describe("the decision for a sale invoice", () => {
     {
       name: "invoice without a number, record with one",
       expected: "possible_duplicate",
-      invoice: { invoiceNumber: null, issueDate: "2026-03-13" },
+      invoice: { number: null, status: "draft", issueDate: "2026-03-13" },
     },
     {
       name: "number missing, another total",
@@ -207,13 +203,13 @@ describe("the decision for a sale invoice", () => {
     {
       name: "number missing and no tax ID",
       expected: "none",
-      invoice: { contactVatNumber: null, issueDate: "2026-03-10" },
+      invoice: { counterpartyTaxId: null, issueDate: "2026-03-10" },
       row: { ...noNumber, counterpartyTaxId: null },
     },
     {
       name: "another number, same client, same total",
       expected: "none",
-      invoice: { invoiceNumber: "B 0041" },
+      invoice: { number: "B 0041" },
     },
   ];
 
@@ -235,7 +231,7 @@ describe("the decision for a sale credit note", () => {
     {
       name: "the number written with other separators",
       expected: "linked",
-      credit: { creditNoteNumber: "A-0040" },
+      credit: { number: "A-0040" },
     },
     {
       name: "the credit note holds the total after withholding",
@@ -251,22 +247,27 @@ describe("the decision for a sale credit note", () => {
     {
       name: "same number, another client",
       expected: "number_conflict",
-      credit: { contactVatNumber: "111111111" },
+      credit: { counterpartyTaxId: "111111111" },
     },
     {
       name: "same number, cancelled own credit note",
       expected: "number_conflict",
-      credit: { status: CREDIT_NOTE_STATUS.CANCELLED },
+      credit: { status: "void" },
     },
     {
       name: "same number, cancelled external credit note",
       expected: "none",
-      credit: { status: CREDIT_NOTE_STATUS.CANCELLED, origin: "external" },
+      credit: {
+        status: "void",
+        issuer: "external",
+        origin: "integration",
+        integration: "mydata",
+      },
     },
     {
       name: "number with no digits, another client",
       expected: "number_conflict",
-      credit: { creditNoteNumber: "ABC", contactVatNumber: "111111111" },
+      credit: { number: "ABC", counterpartyTaxId: "111111111" },
       row: letters,
     },
     {
@@ -284,7 +285,7 @@ describe("the decision for a sale credit note", () => {
     {
       name: "credit note without a number, record with one",
       expected: "possible_duplicate",
-      credit: { creditNoteNumber: null, issueDate: "2026-03-13" },
+      credit: { number: null, status: "draft", issueDate: "2026-03-13" },
     },
   ];
 
@@ -301,16 +302,6 @@ describe("sale cases with a changed rule", () => {
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     const next = await decide(row);
     expect(next).toMatchObject({ kind: "review", reason: "values_differ" });
-  });
-
-  it("a credit note stored with a negative total links", async () => {
-    const n = await seedCreditNote(db(), orgId, {
-      total: "-124.00",
-      vat: "-24.00",
-    });
-    const row = await saleRow(db(), orgId, { kind: "credit_note" });
-    const next = await decide(row);
-    expect(next).toMatchObject({ kind: "link", target: { id: n.id } });
   });
 
   it("a record without a number and another currency is new", async () => {

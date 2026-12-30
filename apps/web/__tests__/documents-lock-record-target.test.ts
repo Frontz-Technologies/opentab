@@ -60,7 +60,7 @@ describe("lockRecordAndTarget", () => {
     const got = await run((tx) =>
       lockRecordAndTarget(tx, orgId, {
         rowId: row.id,
-        target: { invoiceId: invoice.id },
+        target: { documentId: invoice.id },
       }),
     );
     expect(got?.row.id).toBe(row.id);
@@ -84,7 +84,7 @@ describe("lockRecordAndTarget", () => {
       await run((tx) =>
         lockRecordAndTarget(tx, orgId, {
           rowId: mine.id,
-          target: { invoiceId: theirInvoice.id },
+          target: { documentId: theirInvoice.id },
         }),
       ),
     ).toBeNull();

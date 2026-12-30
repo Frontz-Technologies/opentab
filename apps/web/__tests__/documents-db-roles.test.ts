@@ -206,14 +206,14 @@ describe("document helpers take the db of the scope", () => {
             orgId: a,
             countryCode: "GR",
             kind: "mydata",
-            invoiceId: invoiceA.id,
+            documentId: invoiceA.id,
             externalId: "MARK-ROLE",
           },
           {
             orgId: b,
             countryCode: "GR",
             kind: "mydata",
-            invoiceId: invoiceB.id,
+            documentId: invoiceB.id,
             externalId: "MARK-ROLE-B",
           },
         ]);
@@ -239,7 +239,6 @@ describe("document helpers take the db of the scope", () => {
       { type: "invoice" as const, id: invoiceA.id },
       { type: "credit_note" as const, id: creditA.id },
       { type: "expense" as const, id: expenseB.id },
-      { type: "invoice" as const, id: invoiceB.id },
     ];
     const seen: (string | null)[] = [];
     for (const target of targets) {
@@ -257,7 +256,20 @@ describe("document helpers take the db of the scope", () => {
         (flag.detailJson as { canonicalAmount: string | null }).canonicalAmount,
       );
     }
-    expect(seen).toEqual(["111.00", "222.00", "333.00", null, null]);
+    expect(seen).toEqual(["111.00", "222.00", "333.00", null]);
+    // The database refuses a document of another organisation as a target.
+    const foreignRow = await asOwner(() => storedRow(raw, a));
+    await expect(
+      inA((tx) =>
+        createFlag(
+          tx,
+          a,
+          DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
+          { type: "invoice", id: invoiceB.id },
+          { id: foreignRow.id, amount: "1.00" },
+        ),
+      ),
+    ).rejects.toThrow();
   });
 
   it("locks and matches only inside its own organisation", async () => {
