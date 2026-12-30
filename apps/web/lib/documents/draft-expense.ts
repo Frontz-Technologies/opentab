@@ -1,10 +1,5 @@
 import { createHash } from "node:crypto";
 import type { Db } from "@opentab/db";
-import {
-  prepareDraftExpense,
-  type DraftExpenseOptions,
-  type PreparedDraftExpense,
-} from "@/lib/expenses";
 import { Money } from "@/lib/books";
 import type { BillPlan } from "./bill-draft";
 import {
@@ -13,7 +8,6 @@ import {
 } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
-import { expenseSourceFor } from "./expense-source";
 import { orgCurrencyOf } from "./org-currency";
 import type { Tx } from "./link";
 
@@ -93,24 +87,21 @@ export function draftKeyFor(
   return `src:${row.source}:${hash}`;
 }
 
-/**
- * What is prepared for an inbound record; nothing is written yet. A provider's
- * sync still plans an expense (`prepared`), everything else a bill (`bill`).
- */
+/** The bill prepared for an inbound record; nothing is written yet. */
 export type DraftPlan = {
   /** The VAT was derived from the document itself: link without the VAT agreement check. */
   trusted?: boolean;
+  bill: BillPlan;
   /** Runs in the insert transaction when the draft is new (not for a replayed key). */
   afterInsert?(
     tx: Tx,
     draft: { id: string; total: string; taxAmount: string },
   ): Promise<void>;
-} & ({ prepared: PreparedDraftExpense; bill?: never } | { bill: BillPlan });
+};
 
 /** The total and VAT a plan is about to write, signed; a bill states them itself. */
 export function plannedTotals(plan: DraftPlan) {
-  if ("prepared" in plan && plan.prepared) return plan.prepared.totals;
-  const { content, kind } = (plan as { bill: BillPlan }).bill.document;
+  const { content, kind } = plan.bill.document;
   if (!content || content.mode !== "recorded") {
     throw new Error("A planned bill states its amounts");
   }
@@ -152,49 +143,4 @@ export function isDraftFor(
     cents(draft.total) === cents(row.amount) &&
     (!row.currency || draft.currencyCode === row.currency.toUpperCase())
   );
-}
-
-/**
- * Reads and computes a record's draft expense before any write, for ingest and
- * the user's "create expense". Reads and prices (a network call), so never in
- * a scope: pass a `db` that is not one. Insert with `insertDraftExpense` in the transaction that links the record.
- */
-export async function prepareExpenseFromRecord(
-  db: Db,
-  orgId: string,
-  record: DraftableRecord,
-): Promise<PreparedDraftExpense> {
-  return prepareDraftExpense(db, orgId, {
-    expenseDate: record.issueDate,
-    currencyCode:
-      record.currency?.toUpperCase() ?? (await baseCurrency(db, orgId)),
-    usesInclusiveTax: true,
-    supplierInvoiceNumber: record.documentNumber ?? "",
-    contactName: record.counterpartyName ?? "",
-    contactVatNumber: record.counterpartyTaxId ?? "",
-    categoryId: "",
-    description: "",
-    notes: "",
-    items: [
-      {
-        sortOrder: 0,
-        name: record.counterpartyName ?? record.documentNumber ?? record.kind,
-        description: "",
-        quantity: "1",
-        unitPrice: record.amount,
-        taxRate: "0.00",
-      },
-    ],
-  });
-}
-
-/** The insert options of the draft made for a record of this source. */
-export function draftOptionsFor(
-  source: string,
-  idempotencyKey?: string,
-): DraftExpenseOptions {
-  return {
-    source: expenseSourceFor(source),
-    ...(idempotencyKey ? { importIdempotencyKey: idempotencyKey } : {}),
-  };
 }

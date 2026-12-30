@@ -1,26 +1,9 @@
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lte,
-  ne,
-  notExists,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, gte, lte, ne, notExists, or, sql } from "drizzle-orm";
 import type { AnyColumn, SQL } from "drizzle-orm";
 import type { Difference } from "./reconcile-types";
 import {
-  contacts,
   documentFlags,
-  expenseAttachments,
-  expenseItems,
-  expenses,
   inboundDocuments,
-  organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
@@ -30,37 +13,13 @@ import { db as sharedDb } from "@/lib/db";
 import { bookedVatAgrees } from "./booked-vat";
 import { flagDocumentSlots } from "./flag-documents";
 import { sortByGroup } from "./group-exceptions";
-import { isSourceRecordExpense } from "./expense-source";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
-import { missingVatCondition } from "./missing-vat-condition";
 import {
   documentIssueRows,
   type DocumentIssues,
   type IssueRow,
 } from "./document-issues";
-
-/** Marks the rows of `ids` that came from `document`. */
-const ofDocument = (ids: IssueRow[] | undefined) => {
-  const found = new Set(ids?.map((i) => i.id));
-  return (id: string) => (found.has(id) ? { documentId: id } : {});
-};
-
-/** Merges two lists that are each newest first (then id) into one, as one query would. */
-function mergeNewest<T extends { id: string; date: string | null }>(
-  a: T[],
-  b: T[],
-): T[] {
-  if (b.length === 0) return a;
-  return [...a, ...b].sort((x, y) => {
-    if (x.date !== y.date) {
-      if (x.date === null) return 1;
-      if (y.date === null) return -1;
-      return x.date < y.date ? 1 : -1;
-    }
-    return x.id < y.id ? -1 : x.id > y.id ? 1 : 0;
-  });
-}
 
 export type ExceptionPeriod = { from?: string; to?: string };
 
@@ -134,91 +93,22 @@ const newestFirst = (date: AnyColumn | SQL, id: AnyColumn) => [
   asc(id),
 ];
 
-function expenseRange(orgId: string, period?: ExceptionPeriod): SQL {
-  const conditions = [eq(expenses.orgId, orgId)];
-  if (period?.from) conditions.push(gte(expenses.expenseDate, period.from));
-  if (period?.to) conditions.push(lte(expenses.expenseDate, period.to));
-  return and(...conditions) as SQL;
-}
-
-async function expenseExceptions(
-  db: Db,
-  orgId: string,
-  period?: ExceptionPeriod,
-  fromDocument?: Pick<DocumentIssues, "receipt" | "category">,
-): Promise<ExceptionRow[]> {
-  const rows: ExceptionRow[] = [];
-  const hasAttachment = db
-    .select({ one: sql`1` })
-    .from(expenseAttachments)
-    .where(eq(expenseAttachments.expenseId, expenses.id));
-
-  const missingReceipt = await db
-    .select({
-      id: expenses.id,
-      date: expenses.expenseDate,
-      source: expenses.source,
-    })
-    .from(expenses)
-    .where(and(expenseRange(orgId, period), notExists(hasAttachment)))
-    .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
-  const receipts = mergeNewest(
-    missingReceipt.map((e) => ({
-      id: e.id,
-      date: e.date,
-      received: isSourceRecordExpense(e.source),
-    })),
-    fromDocument?.receipt ?? [],
-  );
-  const fileOn = ofDocument(fromDocument?.receipt);
-  for (const e of receipts) {
-    rows.push(
-      row(e.received ? "received_missing_pdf" : "expense_missing_receipt", {
-        expenseId: e.id,
-        date: e.date,
-        ...fileOn(e.id),
-      }),
-    );
-  }
-
-  const missingCategory = await db
-    .select({ id: expenses.id, date: expenses.expenseDate })
-    .from(expenses)
-    .where(and(expenseRange(orgId, period), isNull(expenses.categoryId)))
-    .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
-  const categoryOn = ofDocument(fromDocument?.category);
-  for (const e of mergeNewest(missingCategory, fromDocument?.category ?? [])) {
-    rows.push(
-      row("expense_missing_category", {
-        expenseId: e.id,
-        date: e.date,
-        ...categoryOn(e.id),
-      }),
-    );
-  }
-
-  return rows;
-}
-
-async function missingVatExceptions(
-  db: Db,
-  orgId: string,
-  period?: ExceptionPeriod,
-  fromDocument: IssueRow[] = [],
-): Promise<ExceptionRow[]> {
-  const missing = await db
-    .select({ id: expenses.id, date: expenses.expenseDate })
-    .from(expenses)
-    .where(and(expenseRange(orgId, period), missingVatCondition(orgId)))
-    .orderBy(...newestFirst(expenses.expenseDate, expenses.id));
-  const vatOn = ofDocument(fromDocument);
-  return mergeNewest(missing, fromDocument).map((c) =>
-    row("expense_missing_vat", {
-      expenseId: c.id,
-      date: c.date,
-      ...vatOn(c.id),
-    }),
-  );
+/** Bills and supplier credits with no file or no category, newest first. */
+function purchaseExceptions(fromDocument: DocumentIssues): ExceptionRow[] {
+  const purchaseRow = (kind: ExceptionKind, { id, date }: IssueRow) =>
+    row(kind, { expenseId: id, documentId: id, date });
+  return [
+    ...fromDocument.receipt.map((i) =>
+      purchaseRow(
+        i.received ? "received_missing_pdf" : "expense_missing_receipt",
+        i,
+      ),
+    ),
+    ...fromDocument.category.map((i) =>
+      purchaseRow("expense_missing_category", i),
+    ),
+    ...fromDocument.vat.map((i) => purchaseRow("expense_missing_vat", i)),
+  ];
 }
 
 /** External invoices with no file. */
@@ -322,16 +212,10 @@ export async function listExceptions(
 ): Promise<ExceptionRow[]> {
   const { period } = options;
   const fromDocument = await documentIssueRows(db, orgId, period);
-  const [expenseRows, vatRows, sourceRows] = await Promise.all([
-    expenseExceptions(db, orgId, period, fromDocument),
-    missingVatExceptions(db, orgId, period, fromDocument.vat),
-    sourceExceptions(db, orgId, period),
-  ]);
   return [
-    ...expenseRows,
-    ...vatRows,
+    ...purchaseExceptions(fromDocument),
     ...invoiceExceptions(fromDocument.externalPdf),
-    ...sourceRows,
+    ...(await sourceExceptions(db, orgId, period)),
   ];
 }
 

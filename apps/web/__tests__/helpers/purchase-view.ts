@@ -1,11 +1,14 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import {
+  activities,
   documentLines,
   documentLineTaxes,
   documents,
+  users,
 } from "@opentab/db/schema";
 import type { createTestDb } from "@opentab/db/test-utils";
 import { createBill, createDocument, Money } from "@/lib/books";
+import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -76,6 +79,8 @@ export interface TypedPurchase {
   taxRate?: string;
   currencyCode?: string;
   categoryId?: string | null;
+  /** The key a record's bill is held under. */
+  importKey?: string;
 }
 
 /** A bill a person typed; a minus total makes a supplier credit. */
@@ -130,10 +135,31 @@ export async function seedBill(
       ],
     },
   } satisfies Parameters<typeof createBill>[1]["document"];
+  const importIdempotencyKey = overrides.importKey;
   const made = await db.transaction((tx) =>
     total.isNegative()
-      ? createDocument(tx as never, document)
-      : createBill(tx as never, { document }),
+      ? createDocument(tx as never, { ...document, importIdempotencyKey })
+      : createBill(tx as never, { document, importIdempotencyKey }),
   );
   return { id: made.id };
+}
+
+/** A person changed the amounts of this bill after it was made. */
+export async function editedByPerson(
+  db: TestDb,
+  orgId: string,
+  documentId: string,
+) {
+  const userId = `editor-${orgId}`;
+  await db
+    .insert(users)
+    .values({ id: userId, name: "Person", email: `${userId}@example.test` })
+    .onConflictDoNothing();
+  await db.insert(activities).values({
+    orgId,
+    entityType: ENTITY_TYPE.DOCUMENT,
+    entityId: documentId,
+    userId,
+    type: ACTIVITY_TYPE.DOCUMENT_UPDATED,
+  });
 }

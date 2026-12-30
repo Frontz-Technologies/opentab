@@ -19,7 +19,7 @@ import {
 } from "./bill-candidates";
 import { billHeldBy } from "./bill-draft";
 import { bookedVatAgrees } from "./booked-vat";
-import { claimRow, expenseHeldBy, inOneTransaction, openFlagOn } from "./claim";
+import { claimRow, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
 import { identityOfExpense, identityOfRow } from "./identity";
 import {
@@ -193,6 +193,21 @@ async function targetExists(
     return !!r;
   }
   throw new Error(`A ${target.type} target is not written here`);
+}
+
+/** The expense a typed entry's key already holds, read without a lock. */
+async function expenseHeldBy(
+  tx: Tx,
+  orgId: string,
+  key: string,
+): Promise<string | null> {
+  const [held] = await tx
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(
+      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
+    );
+  return held?.id ?? null;
 }
 
 /**
