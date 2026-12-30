@@ -1,10 +1,15 @@
 import { unitCodeFor, type NewDocument } from "@/lib/books";
 import { contactNameKey } from "@/lib/documents";
 import { computeIdempotencyKey } from "../core/idempotency";
+import { readTaxId } from "./contacts";
 import type { SaleGroup } from "./group";
 export type SaleKind = "invoice" | "credit_note";
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+/** A number as one value: "1" and "1.00" are the same amount. */
+function num(value: unknown): string {
+  return Number(value).toString();
 }
 /** The key of an imported document; the kind is in it because one unique index covers invoices and credit notes. */
 export function saleImportKey(
@@ -17,17 +22,25 @@ export function saleImportKey(
     const num = group.number.toLowerCase();
     return computeIdempotencyKey([orgId, kind, "num", num]);
   }
+  const taxId =
+    readTaxId(
+      (group.header.contactVatNumber as string | undefined) ?? "",
+      null,
+      null,
+    )?.number ?? "";
   return computeIdempotencyKey([
     orgId,
     kind,
     "nonum",
     contactNameKey(text(group.header.contactName) ?? ""),
+    taxId,
     text(group.header.issueDate) ?? "",
-    Number(group.header.total).toString(),
+    text(group.header.currencyCode) ?? "",
+    num(text(group.header.total) ?? ""),
     text(group.lines[0].itemName) ?? "",
-    text(group.lines[0].quantity) ?? "",
-    text(group.lines[0].unitPrice) ?? "",
-    text(group.lines[0].taxRate) ?? "",
+    num(text(group.lines[0].quantity) ?? ""),
+    num(text(group.lines[0].unitPrice) ?? ""),
+    num(text(group.lines[0].taxRate) ?? ""),
     String(nth),
   ]);
 }
@@ -88,7 +101,10 @@ export function saleDocument(args: {
       number: args.group.number,
       issuedAt: new Date(`${base.issueDate}T00:00:00Z`),
       counterpartyName: text(header.contactName) ?? "",
-      counterpartyTaxId: text(header.contactVatNumber) ?? null,
+      counterpartyTaxId:
+        readTaxId(text(header.contactVatNumber) ?? "", null, null) !== null
+          ? (text(header.contactVatNumber) ?? null)
+          : null,
       ...reason,
       content: {
         mode: "recorded",
@@ -134,6 +150,26 @@ export function unreadableField(group: SaleGroup): string | null {
       if (typeof value === "string" && UNSTOREABLE.test(value)) {
         return field;
       }
+    }
+  }
+  return null;
+}
+
+/**
+ * The first required cell of the group that is missing or holds only blanks
+ * (spaces, tabs, U+00A0), with its row number; null when every cell is filled.
+ */
+export function blankCell(
+  group: SaleGroup,
+): { field: "contactName" | "itemName"; row: number } | null {
+  const name = group.header.contactName;
+  if (typeof name !== "string" || name.trim() === "") {
+    return { field: "contactName", row: group.rowNumbers[0] };
+  }
+  for (let i = 0; i < group.lines.length; i++) {
+    const itemName = group.lines[i].itemName;
+    if (typeof itemName !== "string" || itemName.trim() === "") {
+      return { field: "itemName", row: group.rowNumbers[i] };
     }
   }
   return null;

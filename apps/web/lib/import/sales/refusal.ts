@@ -18,10 +18,23 @@ export class SaleRefused extends Error {
 }
 
 /** Maps a document-writer error to a SaleRefused; returns null for anything else, so the caller stops the run. */
-export function saleRefusal(e: unknown): SaleRefused | null {
+export function saleRefusal(
+  e: unknown,
+  group: { rowNumbers: number[] },
+): SaleRefused | null {
   if (e instanceof SaleRefused) return e;
   if (e instanceof PeriodClosedError) {
     return new SaleRefused("errorPeriodClosed", { date: e.date });
+  }
+  if (e instanceof InvalidContentError && e.code === "due_before_issue") {
+    return new SaleRefused("errorDueBeforeIssue", {
+      row: String(group.rowNumbers[0]),
+    });
+  }
+  if (e instanceof InvalidContentError && e.code === "quantity_not_positive") {
+    return new SaleRefused("errorQuantityNotPositive", {
+      row: String(group.rowNumbers[(e.line ?? 1) - 1]),
+    });
   }
   if (
     e instanceof DocumentConflictError ||
