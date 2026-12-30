@@ -63,6 +63,35 @@ async function leavingDraft(
   return set;
 }
 
+/** What the lines have to hold before a draft is issued, or a quote is sent. */
+async function assertReadyFor(
+  db: Db,
+  orgId: string,
+  doc: Parameters<typeof assertCreditCaps>[2] & { id: string; issuer: string },
+  action: string,
+  to: string,
+): Promise<void> {
+  const kind = doc.kind as Kind;
+  // A sent quote cannot be edited, and its invoice could never be issued.
+  if (kind === "quote" && action === "send") {
+    await assertStoredExemptionReasons(db, orgId, doc.id);
+  }
+  if (to !== "issued" || doc.status !== "draft") return;
+  const [lines] = await db
+    .select({ n: count() })
+    .from(documentLines)
+    .where(
+      and(eq(documentLines.orgId, orgId), eq(documentLines.documentId, doc.id)),
+    );
+  assertHasLines(lines.n);
+  if (DIRECTION[kind] === "sale" && doc.issuer === "opentab") {
+    await assertStoredExemptionReasons(db, orgId, doc.id);
+  }
+  if (CREDIT_KINDS.includes(kind)) {
+    await assertCreditCaps(db, orgId, doc);
+  }
+}
+
 /**
  * Moves a document along the action map: issue, send, void, convert, accept,
  * reject. Locks the document, then the series (issue and send of a draft take
@@ -91,29 +120,7 @@ export async function applyTransition(
   if ((doc.status === "draft" && to === "issued") || to === "void") {
     await assertPeriodOpen(db, orgId, [doc.issueDate]);
   }
-  const kind = doc.kind as Kind;
-  if (to === "issued" && doc.status === "draft") {
-    const [lines] = await db
-      .select({ n: count() })
-      .from(documentLines)
-      .where(
-        and(
-          eq(documentLines.orgId, orgId),
-          eq(documentLines.documentId, documentId),
-        ),
-      );
-    assertHasLines(lines.n);
-    if (DIRECTION[kind] === "sale" && doc.issuer === "opentab") {
-      await assertStoredExemptionReasons(db, orgId, documentId);
-    }
-    if (CREDIT_KINDS.includes(kind)) {
-      await assertCreditCaps(db, orgId, doc);
-    }
-  }
-  // A sent quote cannot be edited, and its invoice could never be issued.
-  if (kind === "quote" && action === "send") {
-    await assertStoredExemptionReasons(db, orgId, documentId);
-  }
+  await assertReadyFor(db, orgId, doc, action, to);
 
   const set: Partial<typeof documents.$inferInsert> = {
     status: to,
