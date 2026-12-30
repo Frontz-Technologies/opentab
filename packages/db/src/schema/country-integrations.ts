@@ -71,10 +71,20 @@ export const INBOUND_DOCUMENT_SOURCE = {
   MAILBOX: "mailbox",
 } as const;
 
-/** The integration that sent a record of each source; a mailed file has none. */
-export const INBOUND_SOURCE_INTEGRATION: Record<string, string> = {
+export type InboundDocumentSource =
+  (typeof INBOUND_DOCUMENT_SOURCE)[keyof typeof INBOUND_DOCUMENT_SOURCE];
+
+/**
+ * The integration that sends the records of each source; null for a mailed
+ * file. Typed by source: a new one does not compile without its entry.
+ */
+export const INBOUND_SOURCE_INTEGRATION: Record<
+  InboundDocumentSource,
+  string | null
+> = {
   [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: "mydata",
   [INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED]: "mydata",
+  [INBOUND_DOCUMENT_SOURCE.MAILBOX]: null,
 };
 
 /** Which side of the business a source record is on. */

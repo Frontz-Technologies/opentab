@@ -87,6 +87,7 @@ export {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_BUILD_FAILURE_CODES,
   type CountryIntegrationCredential,
+  type InboundDocumentSource,
   type NewCountryIntegrationCredential,
   type CountryIntegrationSubmission,
   type NewCountryIntegrationSubmission,

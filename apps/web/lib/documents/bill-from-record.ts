@@ -2,6 +2,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_SOURCE_INTEGRATION,
   type InboundDocument,
+  type InboundDocumentSource,
 } from "@opentab/db/schema";
 import { Money, type ContentInput, type NewDocument } from "@/lib/books";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -10,7 +11,8 @@ function originOf(source: string) {
   if (source === INBOUND_DOCUMENT_SOURCE.MAILBOX) {
     return { origin: "mailbox" as const };
   }
-  const integration = INBOUND_SOURCE_INTEGRATION[source];
+  const integration =
+    INBOUND_SOURCE_INTEGRATION[source as InboundDocumentSource];
   if (!integration) throw new Error(`No bill comes from source ${source}`);
   return { origin: "integration" as const, integration };
 }
