@@ -19,12 +19,19 @@ import type { MarkPaidPreview, MarkPaidResult } from "./mark-paid";
 
 const open = openBalanceSql("document");
 
-/** The one rule for preview and change. An invoice whose cancellation waits is left out: it is about to be voided. */
+/**
+ * The one rule for preview and change. An invoice whose cancellation waits is
+ * left out: it is about to be voided. Only sales synced from the tax authority
+ * (origin `integration` of `mydata`): CSV imports are also issuer `external`
+ * but were never sent, so they stay out of this set.
+ */
 const scope = (db: Pick<Db, "select">, orgId: string, cutoff: string) =>
   and(
     eq(documents.orgId, orgId),
     eq(documents.kind, "invoice"),
     eq(documents.issuer, "external"),
+    eq(documents.origin, "integration"),
+    eq(documents.integration, "mydata"),
     eq(documents.status, "issued"),
     isNull(documents.deletedAt),
     lt(documents.issueDate, cutoff),

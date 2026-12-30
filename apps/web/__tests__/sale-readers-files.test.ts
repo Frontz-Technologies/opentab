@@ -413,11 +413,15 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         await seedSaleDocument(db, a.orgId, {
           number: `H2 ${who}`,
           issuer: "external",
+          origin: "integration",
+          integration: "mydata",
           counterpartyName: "Ελληνικά Έργα",
         }),
         await seedSaleDocument(db, a.orgId, {
           number: `H1 ${who}`,
           issuer: "external",
+          origin: "integration",
+          integration: "mydata",
           counterpartyName: "Beta",
           currencyCode: "USD",
           exchangeRate: "0.92",
@@ -457,6 +461,8 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         seedSaleDocument(db, a.orgId, {
           number: `H6 ${who}`,
           issuer: "external",
+          origin: "integration",
+          integration: "mydata",
         }),
       );
       const batchId = await markPaid(a.orgId, a.userId);
@@ -477,6 +483,8 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         seedSaleDocument(db, b.orgId, {
           number: `H3 ${who}`,
           issuer: "external",
+          origin: "integration",
+          integration: "mydata",
         }),
       );
       const foreign = await markPaid(b.orgId, b.userId);
