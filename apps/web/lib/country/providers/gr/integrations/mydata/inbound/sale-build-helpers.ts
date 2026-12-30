@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { BuildError } from "./received-builder";
@@ -31,7 +31,10 @@ export const plusDays = (isoDate: string, days: number) =>
     .slice(0, 10);
 
 /** AADE amounts are euro; an organisation on another base would mix units. */
-export async function assertEuroOrganisation(orgId: string): Promise<void> {
+export async function assertEuroOrganisation(
+  db: Db,
+  orgId: string,
+): Promise<void> {
   const [org] = await db
     .select({ currency: organisations.defaultCurrency })
     .from(organisations)
