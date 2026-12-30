@@ -28,6 +28,11 @@ export {
 } from "./link";
 export { draftKeyFor } from "./draft-expense";
 export { prepareBillOfRow } from "./bill-draft";
+export {
+  saveBillForInboxItem,
+  type InboxBillInput,
+  type InboxBillResult,
+} from "./bill-inbox";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
