@@ -107,9 +107,11 @@ describe("a bill with proof of payment", () => {
 
   it("B53: pays what is owed after withheld tax", async () => {
     const document = billOf({}, "1000");
-    document.content.documentTaxes = [
-      { taxType: "withholding", categoryCode: "1", amount: "200.00" },
-    ];
+    Object.assign(document.content, {
+      documentTaxes: [
+        { taxType: "withholding", categoryCode: "1", amount: "200.00" },
+      ],
+    });
     const { id, totals } = await make({ document, paid: RECORD });
     expect(totals.payableTotal).toBe("1040.00");
     expect(await paymentsOf(id)).toMatchObject([{ amount: "1040.00" }]);
