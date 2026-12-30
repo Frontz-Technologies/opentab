@@ -262,7 +262,7 @@ describe("writeSale saves an imported sale document", () => {
           row({
             invoiceNumber: "T3B-1",
             contactName: "Write Three B Ltd",
-            total: "100.00",
+            total: "124.00",
             itemName: "A",
             quantity: "1",
             unitPrice: "100.00",
@@ -272,6 +272,25 @@ describe("writeSale saves an imported sale document", () => {
         { pricesIncludeTax: true },
       ),
     ).rejects.toMatchObject({ key: "errorTotalFitsWithoutVat" });
+  });
+
+  it("refuses a net total that fits when read with VAT", async () => {
+    await expect(
+      run(
+        [
+          row({
+            invoiceNumber: "T3D-1",
+            contactName: "Write Three D Ltd",
+            total: "100.00",
+            itemName: "A",
+            quantity: "1",
+            unitPrice: "100.00",
+            taxRate: "24",
+          }),
+        ],
+        { pricesIncludeTax: false },
+      ),
+    ).rejects.toMatchObject({ key: "errorTotalFitsWithVat" });
   });
 
   it("refuses a control character in a line cell and creates nothing", async () => {
@@ -503,19 +522,37 @@ describe("writeSale saves an imported sale document", () => {
   });
 
   it("lets a void external document's number be imported again", async () => {
-    const made = await run([
-      row({
-        invoiceNumber: "T9-1",
-        contactName: "Write Nine Ltd",
-        total: "10.00",
-        itemName: "A",
-        quantity: "1",
-        unitPrice: "10.00",
-        taxRate: "0",
-      }),
-    ]);
-    expect(made.outcome).toBe("created");
-    await applyTransition(db, { orgId, documentId: made.id, action: "void" });
+    const [client] = await db
+      .insert(contacts)
+      .values({
+        orgId,
+        displayName: "Write Nine Ltd",
+        type: "client",
+        classification: "business",
+      })
+      .returning();
+    const voided = await createDocumentOnce(db, {
+      orgId,
+      kind: "invoice",
+      origin: "manual",
+      issuer: "external",
+      status: "issued",
+      number: "T9-1",
+      contactId: client.id,
+      issueDate: "2026-03-01",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      importIdempotencyKey: "k-void",
+      content: {
+        mode: "computed",
+        lines: [{ name: "A", quantity: "1", unitPrice: "10.00", taxes: [] }],
+      },
+    });
+    await applyTransition(db, {
+      orgId,
+      documentId: voided.id,
+      action: "void",
+    });
     const again = await run([
       row({
         invoiceNumber: "T9-1",
@@ -528,6 +565,7 @@ describe("writeSale saves an imported sale document", () => {
       }),
     ]);
     expect(again.outcome).toBe("created");
+    expect(again.id).not.toBe(voided.id);
   });
 
   it("saves a row without number as a draft and finds it again", async () => {
