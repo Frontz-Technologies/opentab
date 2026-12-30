@@ -58,7 +58,7 @@ export interface RunImportResult extends ImportRunResult {
 
 // Logs only code, constraint and column: message and detail hold row values.
 // Drizzle can wrap the pg error in cause; postgres-js names *_name fields.
-function describeDbError(err: unknown): {
+export function describeDbError(err: unknown): {
   code?: string;
   constraint?: string;
   column?: string;
@@ -324,7 +324,7 @@ function csvEscape(s: string): string {
   return v;
 }
 
-function buildErrorCsv(
+export function buildErrorCsv(
   errors: {
     rowNumber: number;
     messages: string[];
