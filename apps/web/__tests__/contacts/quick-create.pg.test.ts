@@ -36,7 +36,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { createSupplierContact } from "@/app/(app)/expenses/actions";
+import { createSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
 import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";
 
 const base = "../../lib/country/providers/gr/integrations/mydata/inbound";

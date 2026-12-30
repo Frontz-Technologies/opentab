@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { billFormSchema } from "@/lib/entities";
 import { toBillChanges } from "@/lib/invoicing";
+import { emptyFields, toValues } from "@/app/(app)/expenses/new/form-values";
 import {
-  emptyFields,
   fieldsLike,
   fieldsOfBill,
-  toValues,
-} from "@/app/(app)/expenses/new/form-values";
+} from "@/app/(app)/expenses/new/stored-fields";
 import { storedBill } from "./bill-detail-fixture";
 
 const attempt = { attemptId: "0b9e0c57-52c4-4a55-9a5a-0f2f4b6d1c22" };

@@ -1,0 +1,259 @@
+"use client";
+
+import { useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
+import { DocumentOutcomeNotice } from "@/components/documents/outcome-notice";
+import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
+import { Button } from "@/components/ui/button";
+import type { ContactWithVat as Contact } from "@/lib/contacts";
+import { LongText } from "../../invoices/new/sale-form-parts";
+import { CreditBillCard, type CreditTarget } from "./credit-bill-card";
+import { DetailsCard, type PaidOnMode } from "./details-card";
+import { ExpenseMatchPanel } from "./expense-match-panel";
+import type { BillFields, BillStored } from "./form-values";
+import { LinesCard } from "./lines-card";
+import { ReceiptCard } from "./receipt-card";
+import { RecordedLinesCard } from "./recorded-lines-card";
+import { SupplierCard } from "./supplier-card";
+import { useBillForm, type BillFormState } from "./use-bill-form";
+import type { BillEdit } from "./use-bill-save";
+
+export interface BillFormProps {
+  contacts: Contact[];
+  groups: ExpenseGroup[];
+  categories: ExpenseCategory[];
+  baseCurrency: string;
+  defaultTaxRate: string;
+  orgCountryCode?: string | null;
+  aiExtractionAvailable?: boolean;
+  /** The fields the form opens with. */
+  initial: BillFields;
+  stored: BillStored;
+  /** Absent: a new expense. */
+  edit?: Omit<BillEdit, "opened"> & {
+    paidOnMode: PaidOnMode;
+    /** The total is what a tax authority's record states. */
+    locked: boolean;
+  };
+  /** A new supplier credit instead of a bill. */
+  credit?: { bills: CreditTarget[]; billId?: string };
+}
+
+/** The panel of an expense the user has already: found on a read receipt, or on save. */
+function MatchPanel({
+  form,
+  upload,
+}: {
+  form: BillFormState;
+  upload: boolean;
+}) {
+  const router = useRouter();
+  const { receipt, saving, fields } = form;
+  const view = upload ? receipt.match?.view : saving.matchFor(fields);
+  if (!view) return null;
+  return (
+    <ExpenseMatchPanel
+      mode={upload ? "upload" : "typed"}
+      match={view}
+      hasFile={!!receipt.file}
+      busy={saving.busy}
+      error={upload || !receipt.match ? saving.addError : null}
+      onOpen={(item) =>
+        router.push(item.type === "expense" ? `/expenses/${item.id}` : "/inbox")
+      }
+      onAddFile={saving.addFile}
+      onSeparate={
+        upload
+          ? () => saving.chooseSeparate(receipt.useAsNew())
+          : () => form.submit(true)
+      }
+    />
+  );
+}
+
+function Texts({ form }: { form: BillFormState }) {
+  const t = useTranslations("expenses");
+  return (
+    <div className="bg-surface-container rounded-xl p-6 space-y-4">
+      <LongText
+        id="bill-description"
+        label={t("description")}
+        placeholder=""
+        value={form.fields.description}
+        onChange={(description) => {
+          form.receipt.release("description");
+          form.patch({ description });
+        }}
+      />
+      <LongText
+        id="bill-notes"
+        label={t("notes")}
+        placeholder=""
+        value={form.fields.internalNotes}
+        onChange={(internalNotes) => form.patch({ internalNotes })}
+      />
+    </div>
+  );
+}
+
+/** What the save answered, then Cancel and Save. */
+function Actions({ form, backTo }: { form: BillFormState; backTo: string }) {
+  const t = useTranslations("expenses");
+  const tCommon = useTranslations("common");
+  const tForm = useTranslations("saleForm");
+  const router = useRouter();
+  const { saving, receipt } = form;
+  const uploadingText = receipt.uploading ? t("uploading") : t("save");
+  return (
+    <>
+      {saving.outcome && (
+        <DocumentOutcomeNotice
+          outcome={saving.outcome}
+          path="/expenses"
+          currencyCode={form.fields.currencyCode}
+          texts={{
+            lost: tForm("lostAnswerExpense"),
+            kept: tForm("firstContentKeptExpense"),
+            open: tForm("openExpense"),
+            refusedLink: tForm("openExpense"),
+          }}
+        />
+      )}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button
+          variant="outline"
+          type="button"
+          className="w-full sm:w-auto"
+          onClick={() => router.push(backTo)}
+        >
+          {tCommon("cancel")}
+        </Button>
+        <Button
+          type="button"
+          className="w-full sm:w-auto"
+          onClick={() => form.submit()}
+          disabled={saving.busy || receipt.uploading}
+          data-testid="expense-save"
+        >
+          {saving.pending ? t("saving") : uploadingText}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** Lines typed and computed, or the document's own amounts to correct. */
+function Lines({ form, props }: { form: BillFormState; props: BillFormProps }) {
+  const { fields, patch, problems, shown } = form;
+  if (props.stored.recorded) {
+    return (
+      <RecordedLinesCard
+        fields={fields}
+        patch={patch}
+        errors={shown ? problems.recorded : new Set()}
+      />
+    );
+  }
+  return (
+    <LinesCard
+      fields={fields}
+      patch={patch}
+      receipt={form.receipt}
+      defaultTaxRate={props.defaultTaxRate}
+      totals={problems.figures.totals}
+      lineErrors={shown ? problems.lines : null}
+      itemRequired={shown && problems.noLines}
+      onInclusive={form.changeInclusive}
+    />
+  );
+}
+
+/** The form of an expense: new, edit, and a supplier credit. */
+export function BillForm(props: BillFormProps) {
+  const { contacts, categories, groups, baseCurrency, edit, credit } = props;
+  const t = useTranslations("expenses");
+  const root = useRef<HTMLDivElement>(null);
+  const form = useBillForm(props, root);
+  const { fields, patch, receipt, problems, shown } = form;
+  const unnamed = !credit && !fields.contactId && !fields.supplierName.trim();
+  const hint = fields.paidOn ? "savedWithoutSupplier" : "supplierNeeded";
+
+  return (
+    <div className="space-y-6 max-w-4xl" ref={root}>
+      <UnsavedChangesGuard isDirty={form.dirty} />
+      {!edit && !credit && (
+        <ReceiptCard
+          receipt={receipt}
+          reading={!!props.aiExtractionAvailable}
+          busy={form.saving.busy}
+        />
+      )}
+      <MatchPanel form={form} upload />
+      {form.error && (
+        <div
+          role="alert"
+          className="bg-error/10 text-error rounded-lg p-3 text-sm"
+        >
+          {form.error}
+        </div>
+      )}
+      {edit?.locked && (
+        <p
+          role="note"
+          className="rounded-lg bg-surface-container-high p-3 text-sm text-on-surface-variant"
+        >
+          {t("totalLocked")}
+        </p>
+      )}
+      {credit && (
+        <CreditBillCard
+          bills={credit.bills}
+          value={form.billId}
+          onPick={form.pickBill}
+        />
+      )}
+      <SupplierCard
+        fields={fields}
+        patch={patch}
+        contacts={contacts}
+        receipt={receipt}
+        orgCountryCode={props.orgCountryCode}
+        error={shown ? problems.supplier : undefined}
+        hint={unnamed ? t(hint) : undefined}
+      />
+      <DetailsCard
+        fields={fields}
+        patch={patch}
+        receipt={receipt}
+        categories={categories}
+        groups={groups}
+        baseCurrency={baseCurrency}
+        paidOnMode={credit ? "none" : (edit?.paidOnMode ?? "field")}
+        locked={!!edit?.locked}
+        errors={{
+          date: shown ? problems.date : undefined,
+          rate: shown ? problems.rate : undefined,
+        }}
+        rateTouched={form.rateTouched}
+        onCurrency={form.changeCurrency}
+        onRateFill={form.fillRate}
+        onRateType={form.typeRate}
+        onDate={form.changeDate}
+      />
+      {/* Disabled as a whole: a locked total has no line the person may change. */}
+      <fieldset disabled={!!edit?.locked} className="min-w-0">
+        <Lines form={form} props={props} />
+      </fieldset>
+      <Texts form={form} />
+      <RequiredFieldsHint />
+      <MatchPanel form={form} upload={false} />
+      <Actions
+        form={form}
+        backTo={edit ? `/expenses/${edit.id}` : "/expenses"}
+      />
+    </div>
+  );
+}

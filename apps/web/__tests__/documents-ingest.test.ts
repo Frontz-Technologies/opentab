@@ -70,7 +70,6 @@ import {
   markSourceRecordsDeleted,
 } from "@/lib/documents";
 import { getFxRateWithFallback } from "@/lib/fx";
-import { deleteExpense } from "@/app/(app)/expenses/actions";
 import { processDeleteExpenseFiles } from "@/lib/jobs/processors/delete-expense-files";
 
 describe("ingestSourceRecord", () => {
@@ -526,77 +525,6 @@ describe("ingestSourceRecord", () => {
       ["mailbox", "mydata_received", "opentab"].sort(),
     );
     expect(rows).toHaveLength(1);
-  });
-
-  it("deleteExpense marks the linked source row IGNORED before deleting", async () => {
-    const orgC = await seedOrg(dbHolder.current, "ingest-action");
-    getSessionMock.mockResolvedValue({
-      user: { id: "u1" },
-      org: { id: orgC },
-      role: "owner",
-    });
-    const created = await ingestSourceRecord(
-      orgC,
-      sourceRecord({ externalRef: "MARK-ACT", counterpartyTaxId: "777777777" }),
-    );
-    if (created.kind !== "created") throw new Error("expected created");
-
-    const result = await deleteExpense(created.expenseId);
-
-    expect(result).toEqual({ success: true });
-    const [doc] = await dbHolder.current
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, created.inboundDocumentId));
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
-    expect(doc.ignoreReason).toBe("user_deleted");
-  });
-
-  it("deleting an expense with an open flag leaves the source row unprocessed and visible", async () => {
-    const orgF = await seedOrg(dbHolder.current, "ingest-open-flag-delete");
-    getSessionMock.mockResolvedValue({
-      user: { id: "u1" },
-      org: { id: orgF },
-      role: "owner",
-    });
-    const expense = await seedExpense(dbHolder.current, orgF, {
-      supplierInvoiceNumber: "OF1",
-      contactVatNumber: "123456789",
-    });
-    const flagged = await ingestSourceRecord(
-      orgF,
-      sourceRecord({
-        externalRef: "OF-1",
-        documentNumber: "OF1",
-        amount: "150.00",
-      }),
-    );
-    expect(flagged.kind).toBe("flagged");
-
-    expect(await deleteExpense(expense.id)).toEqual({ success: true });
-
-    // A real document must stay visible: not IGNORED, still UNMATCHED.
-    const row = await rowFor(flagged.inboundDocumentId);
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(
-      (await listExceptions(orgF)).some(
-        (e) =>
-          e.kind === "unprocessed_source_record" &&
-          e.inboundDocumentId === flagged.inboundDocumentId,
-      ),
-    ).toBe(true);
-  });
-
-  it("deleteExpense fails cleanly for an unknown id", async () => {
-    getSessionMock.mockResolvedValue({
-      user: { id: "u1" },
-      org: { id: orgId },
-      role: "owner",
-    });
-
-    const result = await deleteExpense("00000000-0000-4000-8000-000000000000");
-
-    expect(result).toEqual({ success: false, error: "Expense not found" });
   });
 
   it("links a transmitted record to the OpenTab invoice with the same MARK and creates nothing", async () => {

@@ -26,3 +26,12 @@ export function sharedDbModule() {
     },
   };
 }
+
+/** For code that opens tenant transactions: the same test db as the pool. */
+export function sharedPoolModule() {
+  return {
+    get appDb(): Db {
+      return sharedDbModule().db;
+    },
+  };
+}

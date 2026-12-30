@@ -80,7 +80,6 @@ export const UNCONVERTED_READERS: Record<string, string[]> = {
     "lib/documents/source-overwrite.ts",
     "lib/documents/suggest.ts",
     "lib/documents/vat-stated.ts",
-    "lib/expenses/expense-files.ts",
   ],
 };
 

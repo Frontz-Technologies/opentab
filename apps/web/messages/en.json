@@ -1892,6 +1892,24 @@
       "credit_partly_unlinked": "Part of this credit is not set against any expense.",
       "valid_at_tax_authority": "The tax authority still holds a valid copy of this deleted document.",
       "maybe_valid_at_tax_authority": "The tax authority may still hold a copy of this deleted document."
+    },
+    "checkValue": "Check this value",
+    "netAmount": "Net",
+    "totalAsPrinted": "Total on the document",
+    "recordedHint": "These are the amounts of the document. Correct them if they were read wrong; nothing is recalculated.",
+    "paidInParts": "This expense is paid in parts. Change its payments on the expense page.",
+    "savedWithoutSupplier": "The expense is saved without a supplier.",
+    "supplierNeeded": "An unpaid expense needs a supplier. A paid one can be saved without.",
+    "supplierRequired": "Name the supplier, or set the date it was paid.",
+    "addCredit": "Add supplier credit",
+    "creditForm": {
+      "title": "New supplier credit",
+      "bill": "Expense it lowers",
+      "chooseBill": "Choose an expense",
+      "searchBill": "Search expenses",
+      "noBills": "No expense found",
+      "left": "This expense can still be credited {amount}.",
+      "withoutBill": "Without a chosen expense, the credit lowers no open amount."
     }
   },
   "reports": {
@@ -2481,7 +2499,8 @@
       "dueDate": "Due date",
       "validUntil": "Valid until",
       "currencyCode": "Currency",
-      "unit": "Unit"
+      "unit": "Unit",
+      "totalAsPrinted": "Total on the document"
     },
     "openDraft": "Open the draft",
     "openInvoice": "Open the invoice",
@@ -2492,7 +2511,10 @@
     "openCredit": "Open the credit note",
     "firstContentKeptQuote": "This quote was already saved and sent on with what you saved first. What you changed since was not saved, and no second quote was made.",
     "lostAnswerQuote": "No answer came back. Press the button again: it will not make a second quote.",
-    "openQuote": "Open the quote"
+    "openQuote": "Open the quote",
+    "lostAnswerExpense": "No answer came back. Press the button again: a second expense will not be created.",
+    "firstContentKeptExpense": "This expense was already saved, with what the form held then. Later changes were not saved.",
+    "openExpense": "Open the expense"
   },
   "saleErrors": {
     "recordedAmounts": "Enter the net amount and VAT of every line as the document states them.",
@@ -2543,7 +2565,8 @@
     "notFound": "This document was not found.",
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this.",
-    "quoteRateOutdated": "The exchange rate of this quote no longer fits your company's currency. Make a new quote."
+    "quoteRateOutdated": "The exchange rate of this quote no longer fits your company's currency. Make a new quote.",
+    "zeroTotal": "The total is 0. Enter the amounts of the receipt."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

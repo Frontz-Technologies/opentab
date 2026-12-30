@@ -5,8 +5,9 @@ import {
   getAiSettingsSecret,
   isReceiptExtractionEnabled,
 } from "@/lib/ai/settings";
-import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
+import type { Db } from "@opentab/db";
+import type { FileScope } from "./document-files";
 import { extractReceiptData, type ExtractedExpenseData } from "./ai-extraction";
 import { matchSupplier } from "./supplier-matching";
 
@@ -36,7 +37,7 @@ export interface ReceiptRead {
 
 const NOTHING: ReceiptRead = { extractedData: null, supplierMatch: null };
 
-const activeCategoriesOf = (orgId: string) =>
+const activeCategoriesOf = (db: Db, orgId: string) =>
   db
     .select({
       id: expenseCategories.id,
@@ -76,6 +77,7 @@ function toRead(
  * and the person types the rest.
  */
 export async function readReceipt(
+  scope: FileScope,
   orgId: string,
   file: { bytes: Buffer; mimeType: string },
 ): Promise<ReceiptRead> {
@@ -85,7 +87,7 @@ export async function readReceipt(
     log.warn("ai extraction enabled but no API key configured", { orgId });
     return NOTHING;
   }
-  const categories = await activeCategoriesOf(orgId);
+  const categories = await scope((db) => activeCategoriesOf(db, orgId));
   const timer = log.time("ai-extraction");
   let raw: Awaited<ReturnType<typeof extractReceiptData>>;
   try {
@@ -111,7 +113,9 @@ export async function readReceipt(
   if (!raw) return NOTHING;
   const supplierMatch =
     raw.vendorVat || raw.vendorName
-      ? await matchSupplier(db, orgId, raw.vendorVat || null, raw.vendorName)
+      ? await scope((db) =>
+          matchSupplier(db, orgId, raw.vendorVat || null, raw.vendorName),
+        )
       : null;
   return { extractedData: toRead(raw, categories), supplierMatch };
 }

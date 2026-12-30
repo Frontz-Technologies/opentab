@@ -18,6 +18,9 @@ import { setSharedDb } from "../helpers/shared-db-mock";
 
 const { sessionMock } = vi.hoisted(() => ({ sessionMock: vi.fn() }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
@@ -31,7 +34,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import {
   createSupplierContact,
   findContactByVat,
-} from "@/app/(app)/expenses/actions";
+} from "@/app/(app)/expenses/bill-supplier-actions";
 import { contactIdsByTaxId } from "@/lib/contacts";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";

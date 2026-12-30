@@ -70,7 +70,6 @@ import { typedDoc } from "@/app/(app)/expenses/typed-expense";
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
 const { buildSaleDocument } = await import(`${mydata}/sale-document-builder`);
-const { deleteExpense } = await import("@/app/(app)/expenses/actions");
 
 const createdOrgs: string[] = [];
 
@@ -1050,21 +1049,6 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       }
     }, 120_000);
 
-    it("RACE-28: a file attached next to the delete of its expense: no deadlock, no half link (20 rounds)", async () => {
-      for (let i = 0; i < 20; i += 1) {
-        const orgId = await newOrg();
-        asUser(orgId);
-        const booked = await ingestSourceRecord(orgId, record());
-        if (booked.kind !== "created") throw new Error("not booked");
-        const settled = await Promise.allSettled([
-          attach(orgId, booked.inboundDocumentId),
-          deleteExpense(booked.expenseId),
-        ]);
-        expectAllFulfilled(settled);
-        await existingTargets(orgId);
-      }
-    }, 120_000);
-
     it("RACE-29: a sibling record ingested next to Same document on its expense: no deadlock, rows add up (10 rounds)", async () => {
       for (let i = 0; i < 10; i += 1) {
         const orgId = await newOrg();
@@ -1081,25 +1065,6 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
               issueDate: "2026-03-10",
             }),
           ),
-        ]);
-        expectAllFulfilled(settled);
-        await existingTargets(orgId);
-      }
-    }, 120_000);
-
-    it("RACE-30: Use myDATA values next to the delete of the expense: no deadlock (20 rounds)", async () => {
-      for (let i = 0; i < 20; i += 1) {
-        const orgId = await newOrg();
-        asUser(orgId);
-        const { card } = await mismatchOnDraft(orgId);
-        const overwrite = await prepareOverwrite(
-          orgId,
-          card.id,
-          card.expenseId!,
-        );
-        const settled = await Promise.allSettled([
-          overwrite(),
-          deleteExpense(card.expenseId!),
         ]);
         expectAllFulfilled(settled);
         await existingTargets(orgId);

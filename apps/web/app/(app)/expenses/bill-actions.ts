@@ -77,7 +77,7 @@ function refresh(id: string) {
 function booksNothing(form: BillFormValues): boolean {
   if (!form.fileId || form.amountsMode === "recorded") return false;
   const { totals } = saleFormFigures(
-    form.lines,
+    form.lines.map((l, sortOrder) => ({ ...l, sortOrder, description: "" })),
     form.pricesIncludeTax,
     form.currencyCode,
   );
@@ -96,9 +96,11 @@ const checkOf = (form: BillFormValues) =>
  * Before a receipt just read fills the form: the panel for an expense the user
  * has already, or null. Also null when the check fails: the save checks again.
  */
-export async function checkBillMatch(raw: unknown): Promise<MatchView | null> {
+export async function checkBillMatch(
+  raw: unknown,
+): Promise<MatchView | null | { code: "forbidden" }> {
   const session = await authorizeSession("books.write");
-  if (!session) return null;
+  if (!session) return { code: "forbidden" };
   const parsed = billCheckSchema.safeParse(raw);
   return parsed.success ? findBillMatch(session, parsed.data) : null;
 }
@@ -127,6 +129,37 @@ export async function createBillAction(
   const { id } = made.data;
   const replayed = "replayed" in made.data && made.data.replayed === true;
   refresh(id);
+  return { ok: true, id, ...(replayed && { firstContentKept: true as const }) };
+}
+
+/** A new supplier credit, lowering the chosen bill when one is chosen. */
+export async function createSupplierCreditAction(
+  raw: unknown,
+  billId: string | null,
+): Promise<BillSaveResult> {
+  const session = await authorizeSession("books.write");
+  if (!session) return refused("noPermission");
+  const form = read(raw);
+  if ("refusal" in form) return form.refusal;
+  const bill = z.uuid().nullable().safeParse(billId);
+  if (!bill.success) return refused("generic");
+  // A credit takes no receipt and no payment, and its amounts are computed.
+  const {
+    fileId: _file,
+    paidOn: _paid,
+    amountsMode: _mode,
+    ...input
+  } = toBillInput(form.values, session.org.defaultCurrency);
+  const made = await execute(
+    "create_supplier_credit",
+    { ...input, ...(bill.data && { credits: [{ documentId: bill.data }] }) },
+    await contextForWeb(),
+  );
+  if (!made.ok) return { ok: false, ...saleErrorKey(made.error) };
+  const { id } = made.data;
+  refresh(id);
+  if (bill.data) refresh(bill.data);
+  const replayed = "replayed" in made.data && made.data.replayed === true;
   return { ok: true, id, ...(replayed && { firstContentKept: true as const }) };
 }
 

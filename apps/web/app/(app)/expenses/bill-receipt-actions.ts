@@ -45,7 +45,7 @@ export async function uploadReceipt(
   form: FormData,
 ): Promise<UploadedReceipt | Refusal> {
   const who = await writer();
-  if (!who) return refused("noPermission");
+  if (!who) return refused("forbidden");
   const file = form.get("file");
   if (!(file instanceof File)) return refused("failed");
   // Refused before the bytes are read.
@@ -57,7 +57,7 @@ export async function uploadReceipt(
   });
   if (stored.kind === "refused") return refused(stored.code, stored.documentId);
   // SP4: a file that waits in the inbox is refused here with a link to its form (D35).
-  const read = await readReceipt(who.orgId, {
+  const read = await readReceipt(who.scope, who.orgId, {
     bytes,
     mimeType: stored.row.mimeType,
   });
@@ -75,7 +75,7 @@ export async function addReceiptToDocument(
   raw: unknown,
 ): Promise<{ ok: true } | Refusal> {
   const who = await writer();
-  if (!who) return refused("noPermission");
+  if (!who) return refused("forbidden");
   const parsed = z
     .strictObject({ documentId: z.uuid(), fileId: z.uuid() })
     .safeParse(raw);

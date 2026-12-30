@@ -1,13 +1,11 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import type { BillFormValues } from "@/lib/entities";
 import type { CurrentFormState } from "@/lib/expenses/extraction-preview-state";
-import { billFormAmounts } from "@/lib/invoicing/bill-form-input";
-import type { BillDetail } from "../[id]/bill-load";
 
 type FormLine = BillFormValues["lines"][number];
 
 /** What a stored line carries that no control of the form edits. */
-export type LineExtra = Pick<
+type LineExtra = Pick<
   FormLine,
   | "productId"
   | "unitCode"
@@ -65,92 +63,6 @@ export const emptyFields = (
   amounts: {},
 });
 
-const plainRate = (rate: string) => rate.replace(/(\.\d*?)0+$|\.$/, "$1");
-
-/** The fields of a stored bill or supplier credit, as `get` answers it. */
-export function fieldsOfBill(
-  bill: BillDetail,
-  baseCurrency: string,
-): { fields: BillFields; stored: BillStored } {
-  const amounts = billFormAmounts(bill.lines, bill.amountsMode);
-  const recorded = amounts.amountsMode === "recorded";
-  const extras: BillStored["extras"] = {};
-  const stated: BillFields["amounts"] = {};
-  const items = amounts.lines.map((line, i): LineItem => {
-    const id = bill.lines[i].id;
-    extras[id] = {
-      productId: line.productId,
-      unitCode: line.unitCode,
-      exemptionReasonCode: line.exemptionReasonCode,
-      exemptionReasonText: line.exemptionReasonText,
-      storedVat: line.storedVat,
-      otherTaxes: line.otherTaxes,
-      vatBase: line.vatBase,
-    };
-    if (recorded) {
-      stated[id] = {
-        netAmount: line.netAmount ?? "",
-        vatAmount: line.vatAmount ?? "",
-      };
-    }
-    const vat = bill.lines[i].taxes.find((t) => t.taxType === "vat");
-    return {
-      id,
-      productId: line.productId ?? "",
-      sortOrder: i,
-      name: line.name,
-      description: line.description ?? "",
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      unit: "",
-      taxCategory: line.taxCategory,
-      taxRate: line.taxRate,
-      // Shown as stored until the person changes the line.
-      taxAmount: vat?.amount ?? "0.00",
-      lineTotal: bill.lines[i].netAmount,
-    };
-  });
-  return {
-    fields: {
-      ...emptyFields(bill.currencyCode, bill.issueDate),
-      contactId: bill.contactId ?? "",
-      supplierName: bill.counterpartyName ?? "",
-      supplierVat: bill.counterpartyTaxId ?? "",
-      supplierInvoiceNumber: bill.number ?? "",
-      description: bill.notes ?? "",
-      internalNotes: bill.internalNotes ?? "",
-      categoryId: bill.categoryId ?? "",
-      usesInclusiveTax: bill.pricesIncludeTax,
-      exchangeRate:
-        bill.currencyCode === baseCurrency ? "" : plainRate(bill.exchangeRate),
-      // The stored payment is a fact the person may move or take back.
-      paidOn: bill.paidOn ?? "",
-      items,
-      amounts: stated,
-    },
-    stored: {
-      recorded,
-      extras,
-      documentTaxes: amounts.documentTaxes,
-    },
-  };
-}
-
-/** A new form that starts from an earlier expense: who and how, no date, number, lines or payment. */
-export function fieldsLike(bill: BillDetail, base: BillFields): BillFields {
-  return {
-    ...base,
-    contactId: bill.contactId ?? "",
-    supplierName: bill.counterpartyName ?? "",
-    supplierVat: bill.counterpartyTaxId ?? "",
-    categoryId: bill.categoryId ?? "",
-    currencyCode: bill.currencyCode,
-    usesInclusiveTax: bill.pricesIncludeTax,
-    description: bill.notes ?? "",
-    internalNotes: bill.internalNotes ?? "",
-  };
-}
-
 function lineOf(
   item: LineItem,
   fields: BillFields,
@@ -202,4 +114,75 @@ export function toValues(
     ...(fields.totalAsPrinted && { totalAsPrinted: fields.totalAsPrinted }),
     lines: fields.items.map((item) => lineOf(item, fields, stored)),
   };
+}
+
+/**
+ * Whether a form is still the one the user chose to save as a new expense: the
+ * same, or the same with lines whose rate was blank then and is filled now.
+ * Only with prices that include VAT, where a rate does not change the total;
+ * before VAT the total is known only with the rate, so it is checked again.
+ */
+export function isChosenForm(chosen: BillFields, now: BillFields): boolean {
+  const blanked =
+    chosen.usesInclusiveTax && now.items.length === chosen.items.length
+      ? now.items.map((item, i) =>
+          chosen.items[i].taxRate.trim() === ""
+            ? { ...item, taxRate: "" }
+            : item,
+        )
+      : now.items;
+  return (
+    identityOfFields(chosen) === identityOfFields({ ...now, items: blanked })
+  );
+}
+
+/** What identifies the document, without line ids, which a new fill makes afresh. */
+export const identityOfFields = (s: BillFields) =>
+  JSON.stringify([
+    s.contactId,
+    s.supplierName,
+    s.supplierVat,
+    s.supplierInvoiceNumber,
+    s.expenseDate,
+    s.currencyCode,
+    s.usesInclusiveTax,
+    s.items.map(({ name, quantity, unitPrice, taxRate }) => [
+      name,
+      quantity,
+      unitPrice,
+      taxRate,
+    ]),
+  ]);
+
+const MONEY = /^\d{1,12}(\.\d{1,4})?$/;
+
+/** The wrong fields of a recorded bill's lines, as `<line id>.<field>`. */
+export function recordedErrors(
+  fields: BillFields,
+  stored: BillStored,
+): Set<string> {
+  const wrong = new Set<string>();
+  for (const item of fields.items) {
+    const stated = fields.amounts[item.id];
+    const checks = {
+      name: item.name.trim() !== "",
+      quantity:
+        /^\d{1,8}(\.\d{1,4})?$/.test(item.quantity) &&
+        Number(item.quantity) > 0,
+      unitPrice: /^\d{1,10}(\.\d{1,6})?$/.test(item.unitPrice),
+      taxRate: /^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/.test(item.taxRate),
+      netAmount: MONEY.test(stated?.netAmount ?? ""),
+      // A line with a VAT row keeps one: 0 is typed, never left empty.
+      vatAmount: stored.extras[item.id]?.storedVat
+        ? MONEY.test(stated?.vatAmount ?? "")
+        : !stated?.vatAmount || MONEY.test(stated.vatAmount),
+    };
+    for (const [name, ok] of Object.entries(checks)) {
+      if (!ok) wrong.add(`${item.id}.${name}`);
+    }
+  }
+  if (fields.totalAsPrinted && !MONEY.test(fields.totalAsPrinted)) {
+    wrong.add("totalAsPrinted");
+  }
+  return wrong;
 }

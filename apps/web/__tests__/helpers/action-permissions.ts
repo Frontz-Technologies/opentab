@@ -147,52 +147,12 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/actions.ts#lookupVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#findContactByVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#createSupplierContact": {
+  "app/(app)/expenses/bill-actions.ts#checkBillMatch": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/actions.ts#createExpense": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#addReceiptToExpense": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#uploadAndExtractReceipt": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#checkReceiptMatch": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#cleanupTempAttachment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#updateExpense": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#deleteExpense": {
+  "app/(app)/expenses/bill-actions.ts#createSupplierCreditAction": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
@@ -218,6 +178,31 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/expenses/bill-actions.ts#deleteExpenseDocument": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-receipt-actions.ts#uploadReceipt": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-receipt-actions.ts#addReceiptToDocument": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#lookupVat": {
+    permission: "books.read",
+    kind: "read",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#findContactByVat": {
+    permission: "books.read",
+    kind: "read",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#createSupplierContact": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",

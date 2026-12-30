@@ -6,13 +6,16 @@ import { insertContact } from "../helpers/contact-tax";
 
 const { sessionMock } = vi.hoisted(() => ({ sessionMock: vi.fn() }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { findContactByVat } from "@/app/(app)/expenses/actions";
+import { findContactByVat } from "@/app/(app)/expenses/bill-supplier-actions";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 
 // Two contacts with one tax ID: the oldest one answers, whatever the

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Copy, Pencil, Trash2 } from "lucide-react";
+import { Copy, MinusCircle, Pencil, Trash2 } from "lucide-react";
 import { PaymentDialog } from "@/components/documents/payment-dialog";
 import { useSaleRun } from "@/components/documents/sale-run";
 import { Button } from "@/components/ui/button";
@@ -66,6 +66,14 @@ export function ExpenseActions(p: Props) {
           {t("createLikeThis")}
         </Button>
       </Link>
+      {p.kind === "bill" && (
+        <Link href={`/expenses/new?credit=${p.id}`}>
+          <Button variant="outline" size="sm">
+            <MinusCircle className="h-4 w-4 mr-1" />
+            {t("addCredit")}
+          </Button>
+        </Link>
+      )}
       <Button variant="outline" size="sm" onClick={remove} disabled={pending}>
         <Trash2 className="h-4 w-4 mr-1" />
         {t("delete")}

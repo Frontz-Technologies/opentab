@@ -77,7 +77,7 @@ import {
   storeTempFile,
 } from "@/lib/expenses/file-storage";
 import { createHash } from "node:crypto";
-import { addFileToExpense } from "@/lib/expenses/expense-files";
+import { storeReceiptFile } from "@/lib/expenses/document-files";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -246,10 +246,9 @@ describe("what a demo organisation may store", () => {
     expect(s3.put).toHaveLength(1);
   });
 
-  it("tells the person adding a file to an expense", async () => {
+  it("tells the person uploading a receipt", async () => {
     sparse(demoOrg, "sources/full.pdf", DEMO_UPLOAD_LIMIT_BYTES);
-    const expense = await seedExpense(db, demoOrg);
-    const result = await addFileToExpense(demoOrg, expense.id, {
+    const result = await storeReceiptFile((fn) => fn(db as never), demoOrg, {
       bytes: Buffer.from("%PDF-1.4 add"),
       name: "a.pdf",
     });

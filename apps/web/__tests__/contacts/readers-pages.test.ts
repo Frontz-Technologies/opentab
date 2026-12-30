@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { expenses, organisations } from "@opentab/db/schema";
+import { organisations } from "@opentab/db/schema";
 import { insertContact } from "../helpers/contact-tax";
 import { setSharedDb } from "../helpers/shared-db-mock";
 
 const { sessionMock } = vi.hoisted(() => ({ sessionMock: vi.fn() }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
@@ -30,24 +33,15 @@ vi.mock("@/lib/ai/settings", () => ({
 vi.mock("@/lib/expenses/category-seed", () => ({
   ensureCategoriesSeeded: vi.fn(async () => undefined),
 }));
-vi.mock("@/lib/expenses", () => ({
-  ensureCategoriesSeeded: vi.fn(async () => undefined),
-}));
-vi.mock("@/lib/expenses/seed-from-source", () => ({
-  loadSeedFromSource: vi.fn(async () => null),
-}));
 vi.mock("@/lib/documents", () => ({
-  hasOpenAmountMismatch: vi.fn(async () => false),
   isAmountLocked: vi.fn(async () => false),
 }));
-vi.mock("@/app/(app)/expenses/update-expense", () => ({
-  expenseVersion: () => "v1",
+vi.mock("@/app/(app)/expenses/[id]/bill-load", async () => ({
+  loadBill: async () =>
+    (await import("../bills/bill-detail-fixture")).storedBill(),
 }));
-vi.mock("@/app/(app)/expenses/new/expense-form", () => ({
-  ExpenseForm: () => null,
-}));
-vi.mock("@/app/(app)/expenses/[id]/edit/expense-edit-form", () => ({
-  ExpenseEditForm: () => null,
+vi.mock("@/app/(app)/expenses/new/bill-form", () => ({
+  BillForm: () => null,
 }));
 vi.mock("@/app/(app)/contacts/new/contact-form", () => ({
   ContactForm: () => null,
@@ -68,7 +62,6 @@ let db: TestDatabase;
 let teardown: () => Promise<void>;
 let orgId: string;
 let contactId: string;
-let expenseId: string;
 
 /** The first value of the prop `name` in a rendered tree. */
 function propOf(node: ReactNode, name: string): unknown {
@@ -103,21 +96,6 @@ describe("pages hand their forms the tax ID of the identifier row", () => {
       { vatNumber: "DE811111111", taxOffice: "Berlin Mitte" },
     );
     contactId = c.id;
-    const [expense] = await db
-      .insert(expenses)
-      .values({
-        orgId,
-        expenseDate: "2026-03-10",
-        currencyCode: "EUR",
-        expenseNumber: "EXP-1",
-        exchangeRate: "1",
-        subtotal: "10.00",
-        taxAmount: "0.00",
-        total: "10.00",
-        contactId,
-      } as never)
-      .returning();
-    expenseId = expense.id;
     sessionMock.mockResolvedValue({
       user: { id: "u1", name: "U", email: "u@example.test" },
       role: "owner",
@@ -137,7 +115,7 @@ describe("pages hand their forms the tax ID of the identifier row", () => {
 
   it("the expense edit page", async () => {
     const tree = await EditExpensePage({
-      params: Promise.resolve({ id: expenseId }),
+      params: Promise.resolve({ id: "e1" }),
     });
     expect(propOf(tree, "contacts")).toMatchObject([
       { displayName: "Berlin GmbH", vatNumber: "DE811111111" },

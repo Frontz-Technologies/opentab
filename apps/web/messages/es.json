@@ -1892,6 +1892,24 @@
       "credit_partly_unlinked": "Parte de este abono no está aplicada a ningún gasto.",
       "valid_at_tax_authority": "La autoridad fiscal aún tiene una copia válida de este documento eliminado.",
       "maybe_valid_at_tax_authority": "La autoridad fiscal puede tener aún una copia de este documento eliminado."
+    },
+    "checkValue": "Revisa este valor",
+    "netAmount": "Base",
+    "totalAsPrinted": "Total del documento",
+    "recordedHint": "Estos son los importes del documento. Corrígelos si se leyeron mal; no se recalcula nada.",
+    "paidInParts": "Este gasto se paga en partes. Cambia sus pagos en la página del gasto.",
+    "savedWithoutSupplier": "El gasto se guarda sin proveedor.",
+    "supplierNeeded": "Un gasto sin pagar necesita proveedor. Uno pagado se puede guardar sin él.",
+    "supplierRequired": "Indica el proveedor o la fecha de pago.",
+    "addCredit": "Añadir abono de proveedor",
+    "creditForm": {
+      "title": "Nuevo abono de proveedor",
+      "bill": "Gasto que reduce",
+      "chooseBill": "Elige un gasto",
+      "searchBill": "Buscar gastos",
+      "noBills": "No se encontró ningún gasto",
+      "left": "Este gasto aún admite un abono de {amount}.",
+      "withoutBill": "Sin un gasto elegido, el abono no reduce ningún importe pendiente."
     }
   },
   "reports": {
@@ -2481,7 +2499,8 @@
       "dueDate": "Fecha de vencimiento",
       "validUntil": "Válida hasta",
       "currencyCode": "Moneda",
-      "unit": "Unidad"
+      "unit": "Unidad",
+      "totalAsPrinted": "Total del documento"
     },
     "openDraft": "Abrir el borrador",
     "openInvoice": "Abrir la factura",
@@ -2492,7 +2511,10 @@
     "openCredit": "Abrir la nota de crédito",
     "firstContentKeptQuote": "Esta cotización ya se guardó y se envió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda cotización.",
     "lostAnswerQuote": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda cotización.",
-    "openQuote": "Abrir la cotización"
+    "openQuote": "Abrir la cotización",
+    "lostAnswerExpense": "No llegó respuesta. Vuelve a pulsar el botón: no se creará un segundo gasto.",
+    "firstContentKeptExpense": "Este gasto ya estaba guardado con lo que tenía entonces el formulario. Los cambios posteriores no se guardaron.",
+    "openExpense": "Abrir el gasto"
   },
   "saleErrors": {
     "recordedAmounts": "Escribe el importe neto y el IVA de cada línea tal como figuran en el documento.",
@@ -2543,7 +2565,8 @@
     "lookupFailed": "La administración tributaria no respondió. Inténtelo más tarde.",
     "noCredentials": "Conecte primero su cuenta de la administración tributaria en los ajustes.",
     "noPermission": "No tiene permiso para hacer esto.",
-    "quoteRateOutdated": "El tipo de cambio de esta cotización ya no es válido para la moneda de tu empresa. Crea una cotización nueva."
+    "quoteRateOutdated": "El tipo de cambio de esta cotización ya no es válido para la moneda de tu empresa. Crea una cotización nueva.",
+    "zeroTotal": "El total es 0. Introduce los importes del recibo."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",
