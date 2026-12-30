@@ -25,17 +25,9 @@ export const OLD_COLUMNS: Record<string, { pattern: RegExp; kinds: Kind[] }> = {
  * the PR that converts it.
  */
 export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
-  invoice: [
-    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
-    "flags.ts resolveFlag and loadCard for sale documents",
-    "a sale's submission saved before the sale can return",
-    "record-dispatch.ts cancellations, the sale builders, attach-file.ts",
-  ],
-  credit_note: [
-    "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
-    "flags.ts resolveFlag and loadCard for sale documents",
-    "record-dispatch.ts cancellations, the sale builders, attach-file.ts",
-  ],
+  // The duties of sales are done; their tests are in documents-sale-document.test.ts, documents-sale-attach.pg.test.ts and the myDATA sale document tests.
+  invoice: [],
+  credit_note: [],
   bill: [
     "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
