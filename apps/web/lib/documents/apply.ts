@@ -17,11 +17,17 @@ import {
   isBill,
   liveBillIds,
 } from "./bill-candidates";
+import { billHeldBy } from "./bill-draft";
 import { bookedVatAgrees } from "./booked-vat";
 import { claimRow, expenseHeldBy, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
 import { identityOfExpense, identityOfRow } from "./identity";
-import { linkDocumentToExpense, lockBill, type Tx } from "./link";
+import {
+  linkDocumentToBill,
+  linkDocumentToExpense,
+  lockBill,
+  type Tx,
+} from "./link";
 import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
 import type {
@@ -204,6 +210,10 @@ async function insertAndLinkWaiting(
 ): Promise<string | WriteFailure | null> {
   const held = await expenseHeldBy(tx, orgId, key);
   if (held) await lockExpense(tx, orgId, held);
+  else {
+    const bill = await billHeldBy(tx, orgId, key);
+    if (bill) await lockBill(tx, orgId, bill.id);
+  }
   const ids = [doc.identity.rowId, waitingId].filter(
     (id): id is string => !!id,
   );
@@ -229,30 +239,45 @@ async function insertAndLinkWaiting(
   if (typeof id !== "string") return id;
   // A waiting record with other values or VAT stays waiting; its own turn links
   // it or raises a card. Compared with what was booked: a file nobody read has no amount to check.
-  const [booked] = await tx
-    .select({ expense: expenses, countryCode: organisations.countryCode })
+  const booked = await bookedOf(tx, orgId, id);
+  const same =
+    !!booked &&
+    valueDifferences(diffIdentities(booked.identity, identityOfRow(waiting)))
+      .length === 0;
+  if (!same || !bookedVatAgrees(waiting, booked)) return id;
+  const link = booked.bill ? linkDocumentToBill : linkDocumentToExpense;
+  const linked =
+    (await claimRow(tx, orgId, waitingId)) &&
+    (await link(tx, orgId, waiting, id, INBOUND_DOCUMENT_LINK_METHOD.NEW));
+  return linked ? id : null;
+}
+
+/** The identity and VAT of the bill or expense just written. */
+async function bookedOf(tx: Tx, orgId: string, id: string) {
+  const [bill] = await tx
+    .select({ row: documents, countryCode: organisations.countryCode })
+    .from(documents)
+    .innerJoin(organisations, eq(organisations.id, documents.orgId))
+    .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
+  if (bill) {
+    return {
+      bill: true,
+      identity: identityOfBill(bill.row, bill.countryCode),
+      taxAmount: bill.row.vatTotal,
+    };
+  }
+  const [found] = await tx
+    .select({ row: expenses, countryCode: organisations.countryCode })
     .from(expenses)
     .innerJoin(organisations, eq(organisations.id, expenses.orgId))
     .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
-  const same =
-    !!booked &&
-    valueDifferences(
-      diffIdentities(
-        identityOfExpense(booked.expense, booked.countryCode),
-        identityOfRow(waiting),
-      ),
-    ).length === 0;
-  if (!same || !bookedVatAgrees(waiting, booked.expense)) return id;
-  const linked =
-    (await claimRow(tx, orgId, waitingId)) &&
-    (await linkDocumentToExpense(
-      tx,
-      orgId,
-      waiting,
-      id,
-      INBOUND_DOCUMENT_LINK_METHOD.NEW,
-    ));
-  return linked ? id : null;
+  return found
+    ? {
+        bill: false,
+        identity: identityOfExpense(found.row, found.countryCode),
+        taxAmount: found.row.taxAmount,
+      }
+    : null;
 }
 
 /**

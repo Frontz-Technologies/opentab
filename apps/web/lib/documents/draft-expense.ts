@@ -7,6 +7,8 @@ import {
   type DraftExpenseOptions,
   type PreparedDraftExpense,
 } from "@/lib/expenses";
+import { Money } from "@/lib/books";
+import type { BillPlan } from "./bill-draft";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
@@ -95,17 +97,38 @@ export function draftKeyFor(
   return `src:${row.source}:${hash}`;
 }
 
-/** What a provider prepares for an inbound record; nothing is written yet. */
-export interface DraftPlan {
-  /** From `prepareDraftExpense` (FX, contact, lines). */
-  prepared: PreparedDraftExpense;
-  /** The provider derived VAT from the document itself: link without the VAT agreement check. */
+/**
+ * What is prepared for an inbound record; nothing is written yet. A provider's
+ * sync still plans an expense (`prepared`), everything else a bill (`bill`).
+ */
+export type DraftPlan = {
+  /** The VAT was derived from the document itself: link without the VAT agreement check. */
   trusted?: boolean;
-  /** Runs in the insert transaction when the expense is new (not for a replayed key). */
+  /** Runs in the insert transaction when the draft is new (not for a replayed key). */
   afterInsert?(
     tx: Tx,
-    expense: { id: string; total: string; taxAmount: string },
+    draft: { id: string; total: string; taxAmount: string },
   ): Promise<void>;
+} & ({ prepared: PreparedDraftExpense; bill?: never } | { bill: BillPlan });
+
+/** The total and VAT a plan is about to write, signed; a bill states them itself. */
+export function plannedTotals(plan: DraftPlan) {
+  if ("prepared" in plan && plan.prepared) return plan.prepared.totals;
+  const { content, kind } = (plan as { bill: BillPlan }).bill.document;
+  if (!content || content.mode !== "recorded") {
+    throw new Error("A planned bill states its amounts");
+  }
+  const sign = kind === "supplier_credit" ? -1 : 1;
+  let net = new Money(0);
+  let tax = new Money(0);
+  for (const line of content.lines) {
+    net = net.plus(line.netAmount);
+    for (const t of line.taxes) tax = tax.plus(t.amount);
+  }
+  return {
+    total: net.plus(tax).times(sign).toFixed(2),
+    taxAmount: tax.times(sign).toFixed(2),
+  };
 }
 
 const cents = (value: string) => Number(value).toFixed(2);

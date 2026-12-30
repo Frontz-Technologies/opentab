@@ -8,10 +8,13 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { PeriodClosedError } from "@/lib/books";
+import { billHeldBy } from "./bill-draft";
 import { openFlagOn } from "./claim";
 import {
   canDraftWithRealRate,
   draftKeyFor,
+  plannedTotals,
   prepareExpenseFromRecord,
   type DraftPlan,
 } from "./draft-expense";
@@ -61,7 +64,9 @@ export type NotDraftableReason =
   | "duplicate_found"
   | "amount_mismatch"
   /** "Same document" found the new expense edited: it stays, and the person decides. */
-  | "draft_edited";
+  | "draft_edited"
+  /** The two bills cannot be merged: paid in parts, a payment that does not fit, another currency. */
+  | "merge_refused";
 
 /** The provider's plan for a stored record, or the reason it cannot be booked. */
 export type PrepareFromRow = (
@@ -209,6 +214,10 @@ async function createLocked(
     return unsupported("issued");
   }
 
+  // A person voided the bill of this document: it is not booked again.
+  const key = draftKeyFor(row, { own: !!options.closeFlagId });
+  if ((await billHeldBy(db, orgId, key))?.gone) return { kind: "not_found" };
+
   const unread = isUnread(row);
   const saved = unread ? savedTotal(row.rawPayloadJson) : null;
   const { fill, slot } = prepareSlot(options.afterLink, row);
@@ -334,7 +343,7 @@ async function writeChoice(
       : unread
         ? entered
         : INBOUND_DOCUMENT_LINK_METHOD.NEW;
-  const result = await writeRow(orgId, row, {
+  const written = writeRow(orgId, row, {
     choice,
     method,
     plan,
@@ -345,6 +354,11 @@ async function writeChoice(
     key: draftKeyFor(row, { own: !!options.closeFlagId }),
     suggestion: d.suggestion,
   });
+  const result = await written.catch((e: unknown) => {
+    if (e instanceof PeriodClosedError) return null;
+    throw e;
+  });
+  if (!result) return unsupported("build_period_closed");
   if (result.kind === "changed") return { kind: "not_found" };
   if (result.kind === "review") return refuse(d, result.decision, plan);
   // The row was linked to its own key's expense meanwhile: nothing left to do.
@@ -391,7 +405,7 @@ async function refuse(
         documentAmount: d.shown,
         canonicalAmount: null,
         documentVat: row.bookedVat,
-        canonicalVat: plan?.prepared.totals.taxAmount ?? null,
+        canonicalVat: plan ? plannedTotals(plan).taxAmount : null,
         reason: "draft_vat_differs",
         closeFlagId,
       }),

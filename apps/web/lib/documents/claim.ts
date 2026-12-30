@@ -8,6 +8,7 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  type Document,
   expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
@@ -18,10 +19,17 @@ import {
 import type { Db } from "@opentab/db";
 import { insertDraftExpense, lockExpense } from "@/lib/expenses";
 import { isBill } from "./bill-candidates";
+import { billHeldBy, insertBill, type BillPlan } from "./bill-draft";
+import { fillBillVat } from "./bill-fill";
 import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
-import { draftOptionsFor, isDraftFor, type DraftPlan } from "./draft-expense";
+import {
+  draftOptionsFor,
+  isDraftFor,
+  plannedTotals,
+  type DraftPlan,
+} from "./draft-expense";
 import {
   linkDocumentToBill,
   linkDocumentToExpense,
@@ -163,35 +171,31 @@ async function fillAndLink(
   return after && bookedVatAgrees(row, after) ? "linked" : "amount_differs";
 }
 
-/**
- * The bill's twin of `fillAndLink`: the bill is locked first, then the row is
- * claimed, compared and linked. A VAT fill (`afterLink`) is not written on
- * bills yet, so a record whose VAT differs stays "amount_differs".
- */
-async function claimAndFillBill(
+/** The bill's twin of `fillAndLink`, on a bill the caller locked and a row it claimed. */
+async function fillAndLinkBill(
   tx: Tx,
   orgId: string,
   row: InboundDocument,
-  billId: string,
+  bill: Document,
   method: string,
-  claim: ClaimOptions,
-  amount: string | null,
+  basis: { amount: string | null; currency: string | null },
+  afterLink?: AfterLink,
 ): Promise<LinkAndFillResult> {
-  const bill = await lockBill(tx, orgId, billId);
-  if (!bill) return "lost";
-  if (!(await claimRow(tx, orgId, row.id, claim))) return "lost";
   const differs =
-    amount !== null
+    basis.amount !== null
       ? !isDraftFor(
           { total: signedBillTotal(bill), currencyCode: bill.currencyCode },
-          { amount, currency: row.currency },
+          basis,
         )
-      : !!row.currency && bill.currencyCode !== row.currency.toUpperCase();
+      : !!basis.currency && bill.currencyCode !== basis.currency.toUpperCase();
   if (differs) return "amount_differs";
-  if (!(await linkDocumentToBill(tx, orgId, row, billId, method))) {
+  if (!(await linkDocumentToBill(tx, orgId, row, bill.id, method))) {
     return "lost";
   }
-  return bookedVatAgrees(row, { taxAmount: bill.vatTotal })
+  const fill = afterLink?.prepare?.(row);
+  if (fill) await fillBillVat(tx, orgId, bill.id, row, fill.replacement);
+  const after = await lockBill(tx, orgId, bill.id);
+  return after && bookedVatAgrees(row, { taxAmount: after.vatTotal })
     ? "linked"
     : "amount_differs";
 }
@@ -219,7 +223,11 @@ export async function claimAndFill(
     ...claim
   } = options;
   if (await isBill(tx, orgId, expenseId)) {
-    return claimAndFillBill(tx, orgId, row, expenseId, method, claim, amount);
+    // The bill first, then the record: the order of every other writer.
+    const bill = await lockBill(tx, orgId, expenseId);
+    if (!bill || !(await claimRow(tx, orgId, row.id, claim))) return "lost";
+    const basis = { amount, currency: row.currency };
+    return fillAndLinkBill(tx, orgId, row, bill, method, basis, afterLink);
   }
   // The expense first, then the record: the order of every other writer.
   if (!(await lockExpense(tx, orgId, expenseId))) return "lost";
@@ -235,8 +243,61 @@ export async function claimAndFill(
   );
 }
 
+const lockDraft = (tx: Tx, orgId: string, id: string, bill: boolean) =>
+  bill ? lockBill(tx, orgId, id) : lockExpense(tx, orgId, id);
+
+/** The bill's half of `insertKeyedDraft`, after the claim. */
+async function insertKeyedBill(
+  tx: Tx,
+  orgId: string,
+  row: InboundDocument,
+  plan: Extract<DraftPlan, { bill: BillPlan }>,
+  key: string,
+  method: string,
+  options: { afterLink?: AfterLink; onReuse?: () => void },
+): Promise<string | WriteFailure> {
+  const { id, created } = await insertBill(tx, plan.bill, key);
+  const bill = await lockBill(tx, orgId, id);
+  if (!bill) return { failed: "lost" };
+  if (created && plan.trusted) {
+    if (!(await linkDocumentToBill(tx, orgId, row, id, method))) {
+      return { failed: "lost" };
+    }
+  } else {
+    const planned = {
+      amount: plannedTotals(plan).total,
+      currency: plan.bill.document.currencyCode,
+    };
+    const linked = await fillAndLinkBill(
+      tx,
+      orgId,
+      row,
+      bill,
+      method,
+      planned,
+      options.afterLink,
+    );
+    if (linked === "lost") return { failed: "lost" };
+    if (linked === "amount_differs") {
+      return created
+        ? { failed: "amount_differs" }
+        : { failed: "amount_differs", expenseId: id };
+    }
+  }
+  if (created) {
+    await plan.afterInsert?.(tx, {
+      id,
+      total: signedBillTotal(bill),
+      taxAmount: bill.vatTotal,
+    });
+  } else {
+    options.onReuse?.();
+  }
+  return id;
+}
+
 /**
- * Claims the row, inserts the planned expense under key and links them in tx.
+ * Claims the row, inserts the planned bill or expense under key and links them in tx.
  * Locks the keyed expense before claiming; on failure the caller rolls back.
  * amount_differs when the key belongs to another record of the same document
  * whose total, currency or VAT differs from the plan.
@@ -266,15 +327,22 @@ export async function insertKeyedDraft(
   }
   const { afterLink, onReuse, suggestionOf, suggestionOfBill, ...claim } =
     options;
-  // Every expense this write will touch is locked before the record is claimed.
-  // The draft itself is new, or already held by the key: that one first.
-  const held = await expenseHeldBy(tx, orgId, key);
-  if (held) await lockExpense(tx, orgId, held);
+  // Every document this write will touch is locked before the record is
+  // claimed. The draft itself is new, or already held by the key: that one first.
+  const held = plan.bill
+    ? (await billHeldBy(tx, orgId, key))?.id
+    : await expenseHeldBy(tx, orgId, key);
+  if (held) await lockDraft(tx, orgId, held, !!plan.bill);
   else if (suggestionOf) {
-    if (suggestionOfBill) await lockBill(tx, orgId, suggestionOf);
-    else await lockExpense(tx, orgId, suggestionOf);
+    await lockDraft(tx, orgId, suggestionOf, !!suggestionOfBill);
   }
   if (!(await claimRow(tx, orgId, row.id, claim))) return { failed: "lost" };
+  if (plan.bill) {
+    return insertKeyedBill(tx, orgId, row, plan, key, method, {
+      afterLink,
+      onReuse,
+    });
+  }
   const { expense, created } = await insertDraftExpense(
     tx,
     orgId,

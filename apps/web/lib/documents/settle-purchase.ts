@@ -8,12 +8,15 @@ import {
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { InvalidContentError, PeriodClosedError } from "@/lib/books";
+import { billHeldBy } from "./bill-draft";
 import { applyReconciled, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
 import { createFlag } from "./create-flag";
 import {
   canDraftWithRealRate,
   draftKeyFor,
+  plannedTotals,
   prepareExpenseFromRecord,
   type DraftPlan,
 } from "./draft-expense";
@@ -306,9 +309,9 @@ async function flagRefusal(
       expenseId: null,
       inboundDocumentId: row.id,
       documentAmount: row.amount ?? "0",
-      canonicalAmount: plan?.prepared.totals.total ?? null,
+      canonicalAmount: plan ? plannedTotals(plan).total : null,
       documentVat: row.bookedVat,
-      canonicalVat: plan?.prepared.totals.taxAmount ?? null,
+      canonicalVat: plan ? plannedTotals(plan).taxAmount : null,
       reason: "draft_vat_differs",
     }),
   );
@@ -353,6 +356,11 @@ async function settleLocked(
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
+  // A person voided the bill of this document: a new copy stays refused.
+  if ((await billHeldBy(db, orgId, draftKeyFor(row)))?.gone) {
+    await ignoreStillUnmatched(db, orgId, row.id, "user_deleted");
+    return { kind: "ignored", inboundDocumentId: row.id };
+  }
   const { fill, slot } = prepareSlot(options.afterLink, row);
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
@@ -370,7 +378,7 @@ async function settleLocked(
   const plan = draft ? await planOf(orgId, row, options) : null;
   if (draft && !plan) return settleSourceReview(orgId, row, options);
 
-  const result = await writeRow(orgId, row, {
+  const written = writeRow(orgId, row, {
     choice,
     method:
       decision.kind === "link"
@@ -382,9 +390,38 @@ async function settleLocked(
     key: draftKeyFor(row),
     suggestion: decision.kind === "new" ? decision.suggestion : undefined,
   });
+  const result = await written.catch((e: unknown) => keptInInbox(e, row));
+  if (!result) return { kind: "unmatched", inboundDocumentId: row.id };
   const done = outcomeOf(row, result);
   if (!("reason" in done)) return done;
   return flagRefusal(orgId, row, done, plan);
+}
+
+/**
+ * A bill the books refuse stays in the inbox: one dated in a closed period,
+ * which the row then says, or an unpaid one that names nobody to owe.
+ */
+async function keptInInbox(
+  error: unknown,
+  row: InboundDocument,
+): Promise<null> {
+  if (
+    error instanceof InvalidContentError &&
+    error.code === "supplier_required"
+  ) {
+    return null;
+  }
+  if (!(error instanceof PeriodClosedError)) throw error;
+  await db
+    .update(inboundDocuments)
+    .set({ buildFailure: "period_closed", updatedAt: new Date() })
+    .where(
+      and(
+        eq(inboundDocuments.id, row.id),
+        eq(inboundDocuments.orgId, row.orgId),
+      ),
+    );
+  return null;
 }
 
 /**

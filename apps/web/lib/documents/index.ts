@@ -27,6 +27,7 @@ export {
   lockRecordAndTarget,
 } from "./link";
 export { draftKeyFor } from "./draft-expense";
+export { prepareBillOfRow } from "./bill-draft";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
@@ -111,7 +112,8 @@ export type {
   PrepareFromRow,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
-export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
+export { resolveFlag, raiseAmountMismatch } from "./flags";
+export { confirmNoVat, type ConfirmNoVatResult } from "./confirm-no-vat";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export {
   markSourceRecordsDeleted,
