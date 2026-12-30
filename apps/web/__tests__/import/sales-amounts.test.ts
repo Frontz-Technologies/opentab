@@ -95,6 +95,30 @@ describe("saleAmounts", () => {
     });
   });
 
+  it("reports the other way for a single 1 x 100.00 line at 24%", () => {
+    const lines = [{ quantity: "1", unitPrice: "100.00", taxRate: "24" }];
+    expect(saleAmounts(lines, "124.00", EUR, true)).toEqual({
+      ok: false,
+      linesTotal: "100.00",
+      fitsOtherWay: true,
+    });
+    expect(saleAmounts(lines, "100.00", EUR, false)).toEqual({
+      ok: false,
+      linesTotal: "124.00",
+      fitsOtherWay: true,
+    });
+    expect(saleAmounts(lines, "130.00", EUR, true)).toEqual({
+      ok: false,
+      linesTotal: "100.00",
+      fitsOtherWay: false,
+    });
+    expect(saleAmounts(lines, "130.00", EUR, false)).toEqual({
+      ok: false,
+      linesTotal: "124.00",
+      fitsOtherWay: false,
+    });
+  });
+
   it("splits tax-inclusive nets by largest remainder", () => {
     const lines = [
       { quantity: "1", unitPrice: "10.00", taxRate: "24" },

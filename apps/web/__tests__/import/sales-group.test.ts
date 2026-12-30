@@ -76,6 +76,30 @@ describe("groupSaleRows", () => {
     expect(groups[0].lines).toHaveLength(2);
   });
 
+  it("groups rows of one number that are apart in the file", () => {
+    const groups = rowsOf([
+      { invoiceNumber: "A" },
+      { invoiceNumber: "B" },
+      { invoiceNumber: "A" },
+    ]);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].number).toBe("A");
+    expect(groups[0].rowNumbers).toEqual([2, 4]);
+    expect(groups[1].number).toBe("B");
+    expect(groups[1].rowNumbers).toEqual([3]);
+  });
+
+  it.each(["parentInvoiceNumber", "reason", "reasonNote"])(
+    "detects a conflicting %s between two rows of one number",
+    (field) => {
+      const groups = rowsOf([
+        { invoiceNumber: "INV-1", [field]: "first" },
+        { invoiceNumber: "INV-1", [field]: "second" },
+      ]);
+      expect(headerConflict(groups[0])).toBe(field);
+    },
+  );
+
   it("gives each row without a number its own group", () => {
     const groups = rowsOf([
       { invoiceNumber: "", contactName: "A" },
