@@ -1,4 +1,5 @@
 import type { CountryProvider } from "@opentab/country-kit";
+import { euProvider } from "./providers/eu";
 import { internationalProvider } from "./providers/international";
 import { COUNTRIES } from "./countries";
 import { createCountryRegistry, type CountryRegistry } from "./registry";
@@ -66,5 +67,7 @@ function countryRegistry(): CountryRegistry {
 
 export function getCountryProvider(code: string | null): CountryProvider {
   if (!code) return internationalProvider;
-  return countryRegistry().get(code) ?? internationalProvider;
+  return (
+    countryRegistry().get(code) ?? euProvider(code) ?? internationalProvider
+  );
 }

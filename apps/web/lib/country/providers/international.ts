@@ -12,7 +12,7 @@ export const internationalProvider: CountryProvider = {
     expenseClassification: false,
   },
 
-  vatRates: [{ rate: 0, label: "No VAT (0%)", isDefault: true }],
+  vatRates: [{ rate: 0, label: "No VAT (0%)", isDefault: false }],
 
   validateTaxId(_taxId: string): boolean {
     return true;
