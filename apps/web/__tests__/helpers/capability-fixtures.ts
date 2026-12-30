@@ -53,6 +53,8 @@ export function ctxFor(
     actor?: Actor;
     idempotencyKey?: string | null;
     locale?: string;
+    timeZone?: string;
+    now?: () => Date;
   } = {},
 ): ExecutionContext {
   return buildContext({
@@ -81,8 +83,8 @@ export function ctxFor(
     countryCode: "GR",
     baseCurrency: "EUR",
     locale: over.locale ?? "en",
-    timeZone: "UTC",
-    now: () => new Date("2026-07-15T12:00:00Z"),
+    timeZone: over.timeZone ?? "UTC",
+    now: over.now ?? (() => new Date("2026-07-15T12:00:00Z")),
     db,
   });
 }

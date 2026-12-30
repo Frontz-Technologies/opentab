@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,17 +13,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { renderInvoiceNumberPattern } from "@/lib/sequences";
-import { updateInvoiceNumbering } from "./actions";
+import { updateInvoiceNumberingSchema } from "@/lib/entities";
+import { previewInvoiceNumbering, updateInvoiceNumbering } from "./actions";
 
 interface InitialState {
   prefix: string;
   digitCount: number;
   includeYear: boolean;
   pattern: string | null;
-  nextNumber: number;
-  storedCounter: number;
-  year: number;
+  number: string;
+  counter: number;
+}
+
+interface Answer {
+  number: string;
+  counter: number;
 }
 
 export function NumberingForm({ initial }: { initial: InitialState }) {
@@ -35,32 +39,49 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
   const [digitCount, setDigitCount] = useState(initial.digitCount);
   const [includeYear, setIncludeYear] = useState(initial.includeYear);
   const [pattern, setPattern] = useState(initial.pattern ?? "");
+  // The first answer comes from the page; every later one from the query.
+  const [answer, setAnswer] = useState<Answer | null>({
+    number: initial.number,
+    counter: initial.counter,
+  });
 
-  // nextNumber is only right for the stored format: saving a different one
-  // starts its counter at storedCounter, so the preview follows the typed
-  // format with the series counter until the format matches the stored one.
-  const counter =
-    prefix === initial.prefix &&
-    includeYear === initial.includeYear &&
-    pattern === (initial.pattern ?? "")
-      ? initial.nextNumber
-      : initial.storedCounter;
-
-  // Live preview: same renderer the server uses, so what you see is
-  // exactly what the next published invoice will get.
-  const preview = pattern
-    ? renderInvoiceNumberPattern({
-        pattern,
-        prefix,
-        nextNumber: counter,
-        year: initial.year,
-      })
-    : (() => {
-        const padded = String(counter).padStart(digitCount, "0");
-        return includeYear
-          ? `${prefix}${initial.year}-${padded}`
-          : `${prefix}${padded}`;
-      })();
+  // The number is the server's: asked 300 ms after the last change, with the
+  // schema the save uses. The last answer stays while waiting; a late answer
+  // for an older format is dropped.
+  const requestSeq = useRef(0);
+  const askedOnce = useRef(false);
+  useEffect(() => {
+    if (!askedOnce.current) {
+      askedOnce.current = true;
+      return;
+    }
+    const id = ++requestSeq.current;
+    const parsed = updateInvoiceNumberingSchema.safeParse({
+      prefix,
+      digitCount,
+      includeYear,
+      pattern,
+    });
+    if (!parsed.success) {
+      setAnswer(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const formData = new FormData();
+      formData.set("prefix", prefix);
+      formData.set("digitCount", String(digitCount));
+      formData.set("includeYear", includeYear ? "true" : "false");
+      formData.set("pattern", pattern);
+      const result = await previewInvoiceNumbering(formData);
+      if (id !== requestSeq.current) return;
+      setAnswer(
+        result.ok
+          ? { number: result.data.number, counter: result.data.counter }
+          : null,
+      );
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [prefix, digitCount, includeYear, pattern]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -143,9 +164,12 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
           {t("includeYear")}
         </label>
 
-        <p className="text-sm text-on-surface-variant">
-          {t("nextNumber")}: <span className="font-mono">{counter}</span>
-        </p>
+        {answer && (
+          <p className="text-sm text-on-surface-variant">
+            {t("nextNumber")}:{" "}
+            <span className="font-mono">{answer.counter}</span>
+          </p>
+        )}
       </section>
 
       <section className="bg-surface-container-low rounded-2xl p-6 space-y-4">
@@ -186,7 +210,7 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
           data-testid="numbering-preview"
           className="font-mono text-xl font-bold text-primary"
         >
-          {preview}
+          {answer?.number ?? ""}
         </p>
       </section>
 
