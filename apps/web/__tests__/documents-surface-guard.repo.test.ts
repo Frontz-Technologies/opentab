@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DOCUMENT_SURFACES } from "@/lib/capabilities/areas/documents/surfaces";
 import {
   OLD_COLUMNS,
+  OLD_PATH_READERS,
   PENDING_CONVERSION,
   readersWithoutDocumentId,
   SHARED_DUTIES,
@@ -56,8 +57,10 @@ describe("the scan of old id columns", () => {
     (name, c) => {
       expect(
         readersWithoutDocumentId(files, c.pattern),
-        "a new reader, or an entry in UNCONVERTED_READERS that is converted now",
-      ).toEqual(UNCONVERTED_READERS[name]);
+        "a new reader, or a listed one that reads the column no more",
+      ).toEqual(
+        [...UNCONVERTED_READERS[name], ...OLD_PATH_READERS[name]].sort(),
+      );
     },
   );
 

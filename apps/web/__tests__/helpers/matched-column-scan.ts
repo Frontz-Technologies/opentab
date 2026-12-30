@@ -16,20 +16,7 @@ export const OLD_COLUMNS: Record<string, { pattern: RegExp; kinds: Kind[] }> = {
  * the step that offers the kind; an entry leaves the list in the PR that
  * converts it.
  */
-export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
-  bill: [
-    "a restore of a voided purchase makes the link and the amount lock of its record active again",
-    "listExpenseIssueKinds",
-    "lib/document-fetch finds a record's PDF by its expense only",
-    "inbound_document has no counterparty country: a party outside the EU, GB and XI is keyed as the organisation's own country on the record but with its country on the document, so the two never meet; add the column, fill it in the myDATA mapper and key the three writers and loadWaiting with it (a migration, D2a and E2)",
-  ],
-  supplier_credit: [
-    "a restore of a voided purchase makes the link and the amount lock of its record active again",
-    "listExpenseIssueKinds",
-    "lib/document-fetch finds a record's PDF by its expense only",
-    "inbound_document has no counterparty country: a party outside the EU, GB and XI is keyed as the organisation's own country on the record but with its country on the document, so the two never meet; add the column, fill it in the myDATA mapper and key the three writers and loadWaiting with it (a migration, D2a and E2)",
-  ],
-};
+export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {};
 
 /** Lines on each side of an old column within which `document_id` must appear. */
 const NEAR = 10;
@@ -62,20 +49,35 @@ export function readersWithoutDocumentId(
 }
 
 /**
- * Readers of the old column that have no `document_id` beside them today. Each
- * is a duty of the step that offers the kinds of that column. The list only
- * shrinks: `documents-surface-guard.repo.test.ts` fails for a new reader and
+ * Readers of the old column that have no `document_id` beside them today and
+ * no twin on `document` yet: a duty of the step that offers the kinds of that
+ * column. `documents-surface-guard.repo.test.ts` fails for a new reader and
  * for an entry that is no longer one.
  */
 export const UNCONVERTED_READERS: Record<string, string[]> = {
+  matched_expense_id: [],
+};
+
+/**
+ * Readers that serve only the old expense rows: a bill takes another path,
+ * named beside each. They block no kind and go with the expense table. The
+ * list only shrinks.
+ */
+export const OLD_PATH_READERS: Record<string, string[]> = {
   matched_expense_id: [
+    // hasLinkedSource reads document_id.
     "lib/documents/amount-lock.ts",
+    // Cards of a bill take bill-source.ts.
     "lib/documents/apply-source.ts",
-    "lib/documents/apply.ts",
-    "lib/documents/describe-exceptions.ts",
-    "lib/documents/link.ts",
     "lib/documents/source-overwrite.ts",
+    // isBill, then linkDocumentToBill.
+    "lib/documents/apply.ts",
+    "lib/documents/link.ts",
+    // billAmounts of the bills the cards name.
+    "lib/documents/describe-exceptions.ts",
+    // Two bills merge (flags.ts).
     "lib/documents/suggest.ts",
+    // document-issues.ts has its own condition for bills.
     "lib/documents/vat-stated.ts",
   ],
 };
