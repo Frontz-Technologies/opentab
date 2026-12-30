@@ -6,7 +6,8 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { contactNameKey } from "@/lib/documents";
-import { canonicalTaxId } from "@/lib/contacts";
+import { addImportedTaxFields, canonicalTaxId } from "@/lib/contacts";
+import { computeIdempotencyKey } from "../core/idempotency";
 
 export interface TaxId {
   number: string;
@@ -171,6 +172,86 @@ export async function loadContactIndex(
     });
   }
   return index;
+}
+
+/**
+ * The contact for a document of an import: the saved one the index holds, or,
+ * when `create` and none was found, a new one inserted in `tx`. The caller adds
+ * `added` to the index with indexContact only AFTER its transaction commits;
+ * contactFor itself never changes the index.
+ */
+export async function contactFor(
+  tx: Db,
+  index: ContactIndex,
+  orgId: string,
+  client: { name: string; taxId?: string },
+  create: boolean,
+): Promise<
+  | { id: string; added?: SavedContact }
+  | {
+      refused: "ambiguous" | "taxIdDiffers" | "notFound" | "taxIdUnreadable";
+      names: string[];
+    }
+> {
+  const stated = client.taxId?.trim() ?? "";
+  if (stated && canonicalTaxId(stated, null, null) === null)
+    return { refused: "taxIdUnreadable", names: [] };
+  const taxId = stated ? readTaxId(stated, null, index.orgCountry) : null;
+  const match = findContact(index, client.name, taxId);
+  if (match.kind === "found") return { id: match.contact.id };
+  if (match.kind === "ambiguous")
+    return {
+      refused: "ambiguous",
+      names: match.contacts.map((c) => c.displayName),
+    };
+  if (match.kind === "taxIdDiffers")
+    return { refused: "taxIdDiffers", names: [match.contact.displayName] };
+  if (!create) return { refused: "notFound", names: [] };
+  const key = computeIdempotencyKey([
+    orgId,
+    "auto-contact",
+    contactNameKey(client.name),
+    taxId?.number ?? "",
+  ]);
+  const [landed] = await tx
+    .insert(contacts)
+    .values({
+      orgId,
+      type: "client",
+      classification: "business",
+      displayName: client.name,
+      importIdempotencyKey: key,
+    })
+    .onConflictDoNothing()
+    .returning({ id: contacts.id });
+  let id: string;
+  if (landed) {
+    id = landed.id;
+    await addImportedTaxFields(
+      tx,
+      orgId,
+      index.orgCountry,
+      [{ id, key }],
+      [{ importIdempotencyKey: key, __vatNumber: taxId ? stated : null }],
+    );
+  } else {
+    const [existing] = await tx
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(
+        and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
+      );
+    id = existing.id;
+  }
+  return {
+    id,
+    added: {
+      id,
+      displayName: client.name,
+      type: "client",
+      taxIds: taxId ? [taxId] : [],
+    },
+  };
 }
 
 /** Two TaxIds are the same when the numbers match and their countries do not clash. */
