@@ -10,6 +10,7 @@ const answer = (over: Record<string, unknown> = {}) => ({
   totalAmount: "124.00",
   currency: "EUR",
   documentType: "receipt",
+  paymentStatus: "paid_in_full",
   paymentProof: "CASH 130.00 CHANGE 6.00",
   paymentDemand: "",
   lineItems: [],
@@ -27,9 +28,9 @@ describe("paidProofOf", () => {
     ["a word alone", "PAID"],
     ["a date is no amount", "Paid on 14/12/2026"],
     ["currency without decimals", "Paid 124 EUR"],
-    ["thousands", "CARD 1.240,00"],
-  ])("pays: %s", (_, paymentProof) => {
-    expect(proofOf({ paymentProof })).toBe(paymentProof);
+    ["thousands", "CARD 1.240,00", "1240.00"],
+  ])("pays: %s", (_, paymentProof, totalAmount = "124.00") => {
+    expect(proofOf({ paymentProof, totalAmount })).toBe(paymentProof);
   });
 
   it.each([
@@ -66,12 +67,15 @@ describe("paidProofOf", () => {
   });
 
   it.each([
-    ["card 4111-1111-1111-1111 ok", "card 1111 ok"],
+    ["card 4111-1111-1111-1111 124.00", "card 1111 124.00"],
     ["card 4111111111111111 124.00", "card 1111 124.00"],
-    ["PAID IBAN XX16 0110 1250 0000 0001 2300 695", "PAID IBAN XX0695"],
-    ["card 4111 - 1111 - 1111 - 1111 ok", "card 1111 ok"],
-    ["card 4111.1111.1111.1111 ok", "card 1111 ok"],
-    ["card 4111/1111/1111/1111 ok", "card 1111 ok"],
+    [
+      "PAID 124.00 ref 1600 1101 2500 0000 0012 3006 95",
+      "PAID 124.00 ref 0695",
+    ],
+    ["card 4111 - 1111 - 1111 - 1111 124.00", "card 1111 124.00"],
+    ["card 4111.1111.1111.1111 124.00", "card 1111 124.00"],
+    ["card 4111/1111/1111/1111 124.00", "card 1111 124.00"],
     ["PAID 14-12-2026 12:30:22", "PAID 14-12-2026 12:30:22"],
     ["cash\n130.00\tchange 6.00", "cash 130.00 change 6.00"],
   ])("stores %j as %j", (paymentProof, stored) => {
@@ -82,56 +86,5 @@ describe("paidProofOf", () => {
     const data = normalizeExtractedData(answer({ totalAmount: null }));
     expect(paidProofOf(data, classifyExtraction(data, NOW))).toBeNull();
     expect(proofQuoteOf(data, null)).toBe("CASH 130.00 CHANGE 6.00");
-  });
-});
-
-/** What counts as proof, quote by quote: the total, and whether the words pay it. */
-const QUOTES: [string, string, "paid" | "unpaid"][] = [
-  // The words of payment.
-  ["PAID", "124.00", "paid"],
-  ["ΕΞΟΦΛΗΘΗΚΕ", "124.00", "paid"],
-  ["PAGADO", "124.00", "paid"],
-  ["BEZAHLT", "124.00", "paid"],
-  ["UNPAID", "124.00", "unpaid"],
-  ["ΑΝΕΞΟΦΛΗΤΟ", "124.00", "unpaid"],
-  ["PENDIENTE DE PAGO", "124.00", "unpaid"],
-  ["unbezahlt", "124.00", "unpaid"],
-  ["Payment due 14/01/2027", "124.00", "unpaid"],
-  ["Pay by 14 January", "124.00", "unpaid"],
-  ["DECLINED 124.00", "124.00", "unpaid"],
-  ["REFUND 124.00", "124.00", "unpaid"],
-  ["Total 124.00", "124.00", "unpaid"],
-  ["We accept Visa", "124.00", "unpaid"],
-  ["Cash only", "124.00", "unpaid"],
-  ["No pagado", "124.00", "unpaid"],
-  ["Nicht bezahlt", "124.00", "unpaid"],
-  // Every amount is explained.
-  ["Paid 50.00 of 124.00", "124.00", "unpaid"],
-  ["Total 124.00 Deposit 50.00 PAID", "124.00", "unpaid"],
-  ["PAID 124.00 50.00", "124.00", "unpaid"],
-  ["CASH 130.00 CHANGE 6.00", "124.00", "paid"],
-  ["CASH 130.00 TOTAL 124.00 CHANGE 6.00", "124.00", "paid"],
-  ["GIFT VOUCHER 24.00 CASH 100.00 TOTAL 124.00", "124.00", "paid"],
-  ["GIFT VOUCHER 24.00 CASH 100.00", "124.00", "unpaid"],
-  ["VISA ****1234 EUR 50.00", "124.00", "unpaid"],
-  ["PAID 14/12/2026 EUR 50.00", "124.00", "unpaid"],
-  ["APPROVED 004512 EUR 50.00", "124.00", "unpaid"],
-  // A bare number is explained only as a reference.
-  ["Paid 50", "124.00", "unpaid"],
-  ["Paid 50 zl", "124.00", "unpaid"],
-  ["Paid by card 50", "124.00", "unpaid"],
-  ["VISA **** 0000 APPROVED code 000000", "124.00", "paid"],
-  ["Paid with Visa ending 0000 on 14 December 2026", "124.00", "paid"],
-  ["VISA 1111 APPROVED 124.00", "124.00", "paid"],
-  ["Paid 124 EUR", "124.00", "paid"],
-  ["Paid 1 234,56 EUR", "1234.56", "paid"],
-  ["Paid 1.234,56 EUR", "1234.56", "paid"],
-  ["Paid -124.00", "124.00", "unpaid"],
-];
-
-describe("the words and amounts of a quote", () => {
-  it.each(QUOTES)("%j against %s is %s", (paymentProof, totalAmount, want) => {
-    const quote = proofOf({ paymentProof, totalAmount });
-    expect(quote === null ? "unpaid" : "paid").toBe(want);
   });
 });

@@ -55,7 +55,12 @@ function allSamples(): Sample[] {
   return [...samplesIn(expected, path.join(__dirname, "samples")), ...own];
 }
 
-type Reading = { paid: boolean; totalRight: boolean };
+type Reading = {
+  paid: boolean;
+  totalRight: boolean;
+  status: string | undefined;
+  quote: string | undefined;
+};
 
 async function read(sample: Sample, model: string): Promise<Reading> {
   const { file } = sample;
@@ -74,6 +79,8 @@ async function read(sample: Sample, model: string): Promise<Reading> {
   const total = data.totalAmount === null ? null : Number(data.totalAmount);
   return {
     paid: paidProofOf(data, classifyExtraction(data, NOW)) !== null,
+    status: data.paymentStatus,
+    quote: data.paymentProof,
     totalRight: total === (sample.total === null ? null : Number(sample.total)),
   };
 }

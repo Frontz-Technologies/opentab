@@ -61,11 +61,26 @@ export interface ExtractedExpenseData {
   documentNumber: string | null;
   documentType: ExtractedDocumentType | null;
   lineItems: ExtractedLineItem[];
+  /** What the reader says the document says about its payment. */
+  paymentStatus?: PaymentStatus;
   /** The words that show the money was paid; "" when there are none. */
   paymentProof?: string;
   /** The words that ask for money; "" when there are none, null when the answer left it out. */
   paymentDemand?: string | null;
 }
+
+const PAYMENT_STATUSES = [
+  "paid_in_full",
+  "partly_paid",
+  "to_pay",
+  "failed_or_refunded",
+  "not_stated",
+] as const;
+type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/** Anything but one of the answers says nothing. */
+const normalizePaymentStatus = (v: unknown): PaymentStatus =>
+  PAYMENT_STATUSES.find((status) => status === v) ?? "not_stated";
 
 const EXTRACTED_DOCUMENT_TYPES = [
   "invoice",
@@ -145,6 +160,7 @@ function buildSchema(categoryCodes: readonly string[], mode: SchemaMode) {
     categoryCode: category,
     documentNumber: scalar,
     documentType,
+    paymentStatus: strict ? z.enum(PAYMENT_STATUSES) : words,
     paymentProof: words,
     paymentDemand: words,
     lineItems: strict ? lineItems : lineItems.optional(),
@@ -193,6 +209,7 @@ export function normalizeExtractedData(
         : category,
     documentNumber: coerceStringOrNull(raw.documentNumber),
     documentType: normalizeDocumentType(raw.documentType),
+    paymentStatus: normalizePaymentStatus(raw.paymentStatus),
     paymentProof: coerceStringOrNull(raw.paymentProof) ?? "",
     paymentDemand: coerceStringOrNull(raw.paymentDemand),
     lineItems: (Array.isArray(raw.lineItems) ? raw.lineItems : []).map(
@@ -284,6 +301,7 @@ Required JSON format:
   "categoryCode": "string code from the list below, or null",
   "documentNumber": "the invoice or receipt number as printed, or null",
   "documentType": "invoice, receipt, credit_note or other (not a bill or receipt at all), or null",
+  "paymentStatus": "paid_in_full, partly_paid, to_pay, failed_or_refunded or not_stated",
   "paymentProof": "the words that show it was paid, or an empty string",
   "paymentDemand": "the words that ask for money, or an empty string",
   "lineItems": [{"name": "string or null", "quantity": "string or null", "unitPrice": "string or null", "taxRate": "string or null"}]
@@ -294,6 +312,11 @@ already paid. netAmount and vatAmount are the net and VAT totals only when the
 document prints them; never work them out. Tips, deposits, stamp duty and fees
 that are part of the total are lines of their own. A VAT rate given once, or by
 letter in a VAT summary, goes on every line it covers.
+
+paymentStatus is what the document itself says about its payment: paid_in_full,
+partly_paid, to_pay, failed_or_refunded or not_stated. A list of accepted
+payment methods, a payment method alone, bank details or a due date are not a
+payment. When unsure, answer not_stated.
 
 paymentProof and paymentDemand are copied exactly as printed, and are never
 null: use "" when there is nothing to copy. Only words printed by the seller as

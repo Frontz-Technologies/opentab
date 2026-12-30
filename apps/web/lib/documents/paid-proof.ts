@@ -1,6 +1,6 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
 import type { Classification } from "./classify-extraction";
-import { coversTotal, saysPaid } from "./quote-rules";
+import { quoteShowsPayment } from "./quote-rules";
 
 /** The proof column holds this much. */
 const MOST_CHARS = 200;
@@ -37,24 +37,26 @@ function cleanQuote(quote: string): string {
 
 /**
  * The words of a file that show its money was paid, fit to store and show, or
- * null. The words themselves must say so (`saysPaid`) and, with a total, every
- * amount in them must fit it (`coversTotal`). There must be no demand for
- * payment: an answer that leaves the demand
- * out is not one that says there is none. `total` is the file's total when it
- * could be read. This alone never pays anything: see `paidProofOf`.
+ * null. Two things must agree: the reader answers that the document says paid
+ * in full, and its copied words pass the grammar (`quoteShowsPayment`). A
+ * demand left out is not one that says there is none. `total` is the file's
+ * total when it could be read. This alone never pays anything: see
+ * `paidProofOf`.
  */
 export function proofQuoteOf(
   data: ExtractedExpenseData,
   total: string | null,
 ): string | null {
-  if (data.paymentDemand !== "" || data.documentType === "other") return null;
-  if (data.documentType === "credit_note") return null;
+  if (data.paymentStatus !== "paid_in_full") return null;
+  if (data.documentType === "other" || data.documentType === "credit_note") {
+    return null;
+  }
+  if (typeof data.paymentDemand !== "string") return null;
   const quote = cleanQuote(data.paymentProof ?? "");
   const length = [...quote].length;
   if (length < FEWEST_CHARS || length > MOST_CHARS) return null;
-  if (!saysPaid(quote)) return null;
-  if (total !== null && !coversTotal(quote, total)) return null;
-  return quote;
+  const demand = cleanQuote(data.paymentDemand);
+  return quoteShowsPayment(quote, demand, total) ? quote : null;
 }
 
 /** The proof that pays a bill by itself: only a complete reading has one. */
