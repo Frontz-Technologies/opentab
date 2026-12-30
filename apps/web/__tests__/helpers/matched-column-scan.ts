@@ -114,7 +114,7 @@ export const OLD_COLUMN_IS_RIGHT: Record<string, Record<string, string>> = {
     "lib/documents/link.ts":
       "old path; linkRowToSaleDocument writes document_id",
     "lib/documents/reconcile.ts":
-      "cancelledTargets and sourceIds read document_id in the same function chain",
+      "loadBooked and documentTargets read document_id; cancelledTargets reads only the old column",
   },
   matched_credit_note_id: {
     "lib/documents/card-target.ts":
@@ -125,7 +125,7 @@ export const OLD_COLUMN_IS_RIGHT: Record<string, Record<string, string>> = {
     "lib/documents/link.ts":
       "old path; linkRowToSaleDocument writes document_id",
     "lib/documents/reconcile.ts":
-      "cancelledTargets and sourceIds read document_id in the same function chain",
+      "loadBooked and documentTargets read document_id; cancelledTargets reads only the old column",
   },
 };
 

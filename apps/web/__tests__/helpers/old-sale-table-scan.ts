@@ -27,10 +27,19 @@ const SEQUENCE_SQL =
 const IMPORT_FROM =
   /\b(?:import|export)\s*(?:type\s+)?\{([\s\S]*?)\}\s*from\b/g;
 
-/** `.insert(`, `.update(`, `.delete(` with one of the five names (a `schema.` allowed) right after the open paren. */
-const WRITE_CALL = new RegExp(
-  `\\.(?:insert|update|delete)\\(\\s*(?:schema\\.)?(?:${TS_NAMES})\\b`,
-);
+/** The namespace names of `import * as <name> from "@opentab/db"` or `"@opentab/db/schema"`. */
+function namespaceNames(text: string): string[] {
+  const IMPORT_NS =
+    /\bimport\s+\*\s+as\s+([\w$]+)\s+from\s+"@opentab\/db(?:\/schema)?"/g;
+  return [...new Set([...text.matchAll(IMPORT_NS)].map((m) => m[1]))];
+}
+
+/** `.insert(`, `.update(`, `.delete(` with one of the five names (a `schema.` or a namespace import name allowed) right after the open paren. */
+function writeCall(code: string, names: string): boolean {
+  return new RegExp(
+    `\\.(?:insert|update|delete)\\(\\s*(?:${names}\\.)?(?:${TS_NAMES})\\b`,
+  ).test(code);
+}
 
 /** The text text without comments: parsed and reprinted for JS and TS, comment lines dropped for sh. */
 function stripComments(p: string, text: string): string {
@@ -47,9 +56,12 @@ function stripComments(p: string, text: string): string {
   return text;
 }
 
-/** Whether a name appears inside the braces of an import/export-from clause or directly after `schema.` or `db.query.`. */
+/** Whether a name appears inside the braces of an import/export-from clause, directly after `schema.` or a namespace import of the db schema, or as `<variable>.query.<name>`. */
 function named(text: string, name: RegExp): boolean {
-  if (new RegExp(`\\b(?:schema|db\\.query)\\.${name.source}`).test(text)) {
+  const prefixes = ["schema", ...namespaceNames(text)].join("|");
+  if (
+    new RegExp(`\\b(?:${prefixes}|[\\w$]+\\.query)\\.${name.source}`).test(text)
+  ) {
     return true;
   }
   for (const m of text.matchAll(IMPORT_FROM)) {
@@ -62,16 +74,18 @@ function named(text: string, name: RegExp): boolean {
  * What one source file does with the old sale tables.
  *
  * What it cannot see: a new ungated call inside a file already on a list,
- * a write through a variable, a new caller of an old function.
+ * a write through a variable, a new caller of an old function, a table after
+ * a comma in raw SQL ("from contact, invoice").
  */
 export function scanSource(
   path: string,
   text: string,
 ): { uses: boolean; writes: boolean; sequence: boolean } {
   const code = stripComments(path, text);
+  const prefixes = ["schema", ...namespaceNames(code)].join("|");
   return {
     uses: named(code, TS_NAMES_RE) || READ_SQL.test(code),
-    writes: WRITE_CALL.test(code) || WRITE_SQL.test(code),
+    writes: writeCall(code, prefixes) || WRITE_SQL.test(code),
     sequence: named(code, SEQUENCE_RE) || SEQUENCE_SQL.test(code),
   };
 }

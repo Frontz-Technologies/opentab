@@ -48,6 +48,28 @@ describe("the scan of the old sale tables", () => {
     ).toEqual({ uses: true, writes: false, sequence: false });
   });
 
+  it("sees a tx.query read after any variable", () => {
+    expect(ts(`const rows = tx.query.invoices.findMany();`)).toEqual({
+      uses: true,
+      writes: false,
+      sequence: false,
+    });
+  });
+
+  it("sees a namespace import of the db schema in a read", () => {
+    expect(
+      ts(
+        `import * as s from "@opentab/db/schema";\nconst rows = db.select().from(s.invoices);`,
+      ),
+    ).toEqual({ uses: true, writes: false, sequence: false });
+  });
+
+  it("sees a namespace import of the db in an insert", () => {
+    expect(
+      ts(`import * as s from "@opentab/db";\nawait db.insert(s.creditNotes);`),
+    ).toEqual({ uses: true, writes: true, sequence: false });
+  });
+
   it("cannot see a write through a variable the import renamed", () => {
     expect(
       ts(
