@@ -4,6 +4,7 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents } from "@opentab/db/schema";
 import {
   applyTransition,
+  createDocumentLink,
   DocumentNotFoundError,
   InvalidTransitionError,
   PeriodClosedError,
@@ -116,6 +117,46 @@ describe("applyTransition", () => {
     const err = await act(orgA, paid, "void").catch((e: unknown) => e);
     expect((err as InvalidTransitionError).allowed).toContain("void_payment");
     expect((await rowOf(paid)).status).toBe("issued");
+  });
+
+  it("blocks void until the credit note that credits the invoice is voided", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const credit = await createDocument(db, orgA, "credit_note");
+    await asApp(db, orgA, (tx) =>
+      createDocumentLink(tx, {
+        orgId: orgA,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: "40.00",
+      }),
+    );
+    const err = await act(orgA, invoice, "void").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InvalidTransitionError);
+    expect((err as InvalidTransitionError).allowed).toContain(
+      "void_credit_note",
+    );
+    expect((await rowOf(invoice)).status).toBe("issued");
+    expect((await act(orgA, credit, "void")).status).toBe("void");
+    expect((await act(orgA, invoice, "void")).status).toBe("void");
+  });
+
+  it("voids past a draft credit note, which then cannot be issued", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const credit = await draft("credit_note");
+    await asApp(db, orgA, (tx) =>
+      createDocumentLink(tx, {
+        orgId: orgA,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: "40.00",
+      }),
+    );
+    expect((await act(orgA, invoice, "void")).status).toBe("void");
+    await expect(act(orgA, credit, "issue")).rejects.toMatchObject({
+      code: "void_document",
+    });
   });
 
   it("walks a quote through send, accept, convert and refuses accept from a draft", async () => {

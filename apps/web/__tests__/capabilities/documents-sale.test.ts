@@ -397,7 +397,7 @@ describe("credits", () => {
     expect((await issuedCredit("0.04", links(edge.id))).ok).toBe(true);
   });
 
-  it("T-9 one credit of 186.00 over two invoices: voiding one keeps the other credited; voiding the credit restores", async () => {
+  it("T-9 one credit of 186.00 over two invoices: neither is voided before the credit; voiding the credit restores", async () => {
     const a = await invoice("100");
     const b = await invoice("50");
     const cn = (await issuedCredit(
@@ -407,10 +407,18 @@ describe("credits", () => {
     expect(cn.ok).toBe(true);
     expect((await get(a.id)).openBalance).toBe("0.00");
     expect((await get(b.id)).openBalance).toBe("0.00");
-    await ok("void_invoice", { id: b.id });
+    const err = await refusal("void_invoice", { id: b.id });
+    expect(err.code).toBe("invalid_state");
+    expect((err as { nextActions?: string[] }).nextActions).toContain(
+      "void_credit_note",
+    );
     expect(await get(a.id)).toMatchObject({ paymentState: "credited" });
-    expect((await get(b.id)).status).toBe("void");
+    expect((await get(b.id)).status).toBe("issued");
     await ok("void_credit_note", { id: cn.data.id });
+    expect((await get(a.id)).openBalance).toBe("124.00");
+    expect((await get(b.id)).openBalance).toBe("62.00");
+    await ok("void_invoice", { id: b.id });
+    expect((await get(b.id)).status).toBe("void");
     expect((await get(a.id)).openBalance).toBe("124.00");
   });
 
