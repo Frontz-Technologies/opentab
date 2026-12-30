@@ -244,7 +244,7 @@ describe("the second half of the day: an imported sale", () => {
   });
 
   it("4. a December expense leaves the sale figures", async () => {
-    await seedBill(db, ORG, {
+    await seedBill(db as never, ORG, {
       expenseDate: "2026-12-15",
       contactName: "Supplier",
       total: "124.00",
