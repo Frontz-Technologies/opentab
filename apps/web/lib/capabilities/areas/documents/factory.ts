@@ -219,6 +219,7 @@ function createCap(k: Kit, issued = false) {
           kind,
           origin: "manual" as const,
           exchangeRate: input.exchangeRate ?? rate?.rate,
+          rateBase: rate?.base,
           content: contentOf(amountsMode ?? "computed", lines),
         };
         // The form's attempt: a second save of the same open form gives the first document.
@@ -295,6 +296,7 @@ function updateCap(k: Kit) {
             ...(rate?.rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
           seenRate: rate?.seen,
+          rateBase: rate?.base,
           version,
           content:
             lines &&

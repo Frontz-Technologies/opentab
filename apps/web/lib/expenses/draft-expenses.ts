@@ -25,6 +25,7 @@ import {
 } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
+import { BaseCurrencyChangedError } from "@/lib/books";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
@@ -263,9 +264,7 @@ async function assertSameBaseCurrency(
     .where(eq(organisations.id, orgId))
     .for("key share");
   if ((org?.base ?? "EUR") !== baseCurrency) {
-    throw new Error(
-      "The organisation currency changed while the expense was being prepared",
-    );
+    throw new BaseCurrencyChangedError();
   }
 }
 

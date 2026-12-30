@@ -62,6 +62,7 @@ export type { UnitCode } from "./units";
 
 // writers (A3a)
 export {
+  BaseCurrencyChangedError,
   DocumentNotFoundError,
   InvalidTransitionError,
   PeriodClosedError,

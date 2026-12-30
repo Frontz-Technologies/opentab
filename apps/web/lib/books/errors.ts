@@ -10,6 +10,16 @@ export class PeriodClosedError extends Error {
   }
 }
 
+/** A rate was taken against an organisation currency that is no longer the current one. */
+export class BaseCurrencyChangedError extends Error {
+  constructor() {
+    super(
+      "The organisation currency changed while the record was being prepared",
+    );
+    this.name = "BaseCurrencyChangedError";
+  }
+}
+
 /** No such document in this organisation (another organisation's id looks the same). */
 export class DocumentNotFoundError extends Error {
   constructor() {

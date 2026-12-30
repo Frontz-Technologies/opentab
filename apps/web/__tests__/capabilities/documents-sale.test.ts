@@ -297,6 +297,35 @@ describe("money", () => {
     expect(Number((await get(typed.id)).exchangeRate)).toBe(0.5);
     expect(vi.mocked(getFxRate).mock.calls.length).toBe(calls);
   });
+
+  it("a rate looked up before the organisation currency changed is refused", async () => {
+    const { getFxRate } = await import("@/lib/fx");
+    vi.mocked(getFxRate).mockImplementationOnce(async () => {
+      await asOwner(() =>
+        db
+          .update(organisations)
+          .set({ defaultCurrency: "GBP" })
+          .where(eq(organisations.id, ORG)),
+      );
+      return { kind: "Hit", value: { rate: { toFixed: () => "0.92000000" } } };
+    });
+    const before = await counts();
+    try {
+      const err = await refusal(
+        "create_invoice",
+        sale({ currencyCode: "USD", lines: [flat("10")] }),
+      );
+      expect(err.code).toBe("internal");
+      expect((await counts()).docs).toBe(before.docs);
+    } finally {
+      await asOwner(() =>
+        db
+          .update(organisations)
+          .set({ defaultCurrency: "EUR" })
+          .where(eq(organisations.id, ORG)),
+      );
+    }
+  });
 });
 
 describe("due date and number", () => {

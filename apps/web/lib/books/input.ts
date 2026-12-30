@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { InvalidContentError } from "./errors";
+import { BaseCurrencyChangedError, InvalidContentError } from "./errors";
 import { Money } from "./money";
 import { DIRECTION, isRecordStatus, type Kind } from "./kinds";
 
@@ -34,13 +34,15 @@ export function assertKnownFields(
 /**
  * The rate to store. The organisation's own currency is always 1 (another
  * stated rate is refused); a foreign currency never gets a rate by default:
- * the caller states it or looks it up.
+ * the caller states it or looks it up. `rateBase` is the organisation
+ * currency a looked-up rate was taken against; a typed rate has none.
  */
 export async function resolveRate(
   db: Db,
   orgId: string,
   currency: string,
   rate: string | null | undefined,
+  rateBase?: string,
 ): Promise<string> {
   const stated = rate != null && rate !== "";
   // The lock holds the currency still until the record is saved (see update_organisation_settings).
@@ -49,6 +51,9 @@ export async function resolveRate(
     .from(organisations)
     .where(eq(organisations.id, orgId))
     .for("key share");
+  if (rateBase && org?.base !== rateBase) {
+    throw new BaseCurrencyChangedError();
+  }
   if (org?.base === currency) {
     if (stated && !new Money(rate).eq(1)) {
       throw new InvalidContentError(
