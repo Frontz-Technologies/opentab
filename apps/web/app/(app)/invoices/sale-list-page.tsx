@@ -13,28 +13,37 @@ import type { SessionContext } from "@/lib/session";
 import { SaleList } from "./sale-list";
 import { loadSaleList } from "./sale-load";
 import { saleChip } from "./sale-params";
+import { SALE_SCREENS, type SaleKind } from "./sale-screen";
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** The invoice list read from `document`; used once the switch is on. */
+/** The invoice or credit note list read from `document`; used once the switch is on. */
 export async function SaleListPage({
   session,
   params,
+  kind = "invoice",
 }: {
   session: SessionContext;
   params: Params;
+  kind?: SaleKind;
 }) {
-  const t = await getTranslations("invoices");
+  const t = await getTranslations(SALE_SCREENS[kind].texts);
   const ctx = await contextForWeb();
   const today = todayFor(ctx);
-  let page = await loadSaleList(params, today);
+  let page = await loadSaleList(params, today, kind);
   // A page past the end shows the last page.
   const current = clampPage(parsePage(params), page.total);
   if (current !== parsePage(params)) {
-    page = await loadSaleList({ ...params, page: String(current) }, today);
+    page = await loadSaleList(
+      { ...params, page: String(current) },
+      today,
+      kind,
+    );
   }
   const q = typeof params.q === "string" ? params.q.slice(0, 100) : "";
   const canWrite = can(session.role, "books.write");
+  const screen = SALE_SCREENS[kind];
+  const addKey = kind === "invoice" ? "addInvoice" : "addCreditNote";
   const showMyData =
     isDirectSubmissionEnabled() &&
     (await enabledIntegrations(ctx.db, session.org)).some(
@@ -56,7 +65,7 @@ export async function SaleListPage({
           canWrite ? (
             <div className="flex items-center gap-2">
               <Link
-                href="/import/invoices"
+                href={`/import${screen.path}`}
                 aria-label={t("import")}
                 className={`${link} border border-on-surface/20 text-on-surface hover:bg-surface-container-low`}
               >
@@ -64,12 +73,12 @@ export async function SaleListPage({
                 <span className="hidden sm:inline">{t("import")}</span>
               </Link>
               <Link
-                href="/invoices/new"
-                aria-label={t("addInvoice")}
+                href={`${screen.path}/new`}
+                aria-label={t(addKey)}
                 className={`${link} bg-primary text-on-primary hover:bg-primary/80`}
               >
                 <Plus className="h-[18px] w-[18px]" />
-                <span className="hidden sm:inline">{t("addInvoice")}</span>
+                <span className="hidden sm:inline">{t(addKey)}</span>
               </Link>
             </div>
           ) : undefined
@@ -77,11 +86,12 @@ export async function SaleListPage({
       />
       <div className="px-6 py-6">
         <SaleList
-          key={`${saleChip(params)}:${q}`}
+          key={`${saleChip(params, kind)}:${q}`}
           rows={page.items.map(toSaleRow)}
           today={today}
           baseCurrency={session.org.defaultCurrency}
-          chip={saleChip(params)}
+          kind={kind}
+          chip={saleChip(params, kind)}
           q={q}
           canWrite={canWrite}
           showMyData={showMyData}

@@ -281,7 +281,7 @@ describe("the buttons of a credit note", () => {
 
   it("sends an issued one with its kind and its own queued text", async () => {
     h.send.mockResolvedValue({ ok: true });
-    bar(credit({ allowedActions: ["send", "void"] }));
+    bar(credit({ allowedActions: ["send", "void"] }), true, true);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(h.send).toHaveBeenCalledWith({
       id: ID,
@@ -351,6 +351,33 @@ describe("the credit note button of an invoice", () => {
     bar(sale({ totals: { payableTotal: "248.00" }, credited: "247.94" }));
     expect(labels()).toContain("Issue Credit Note");
   });
+});
+
+describe("the toast of the send button", () => {
+  it.each([
+    [
+      "invoice",
+      "Send Invoice",
+      true,
+      "The invoice is being sent to the tax authority.",
+    ],
+    ["invoice", "Send Invoice", false, "The invoice is marked as sent."],
+    [
+      "credit_note",
+      "Send",
+      true,
+      "The credit note is being sent to the tax authority.",
+    ],
+    ["credit_note", "Send", false, "The credit note is marked as sent."],
+  ])(
+    "toasts the %s case with sendsToTaxAuthority %s",
+    async (kind, label, sends, text) => {
+      h.send.mockResolvedValue({ ok: true });
+      bar(sale({ kind, allowedActions: ["send", "void"] }), true, sends);
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(text));
+    },
+  );
 });
 
 describe("the payment dialog", () => {

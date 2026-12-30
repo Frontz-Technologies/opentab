@@ -1459,12 +1459,19 @@
     "markSentConfirm": "Mark this credit note as sent? OpenTab does not email it.",
     "markSentConfirmTax": "Mark this credit note as sent? It will also be sent to the tax authority. OpenTab does not email it.",
     "sendQueued": "The credit note is being sent to the tax authority.",
+    "markedSent": "The credit note is marked as sent.",
     "noTaxIdNotice": "This client has no tax ID.",
     "issuedNoTaxIdNotice": "This credit note was issued without a tax ID for the client.",
     "validAtAuthority": "The tax authority still holds a valid copy of this cancelled credit note.",
     "maybeValidAtAuthority": "The tax authority may still hold a valid copy of this cancelled credit note.",
     "creditAmountUnknown": "This credit note is linked to an invoice without a stored amount.",
-    "creditPartlyUnlinked": "Part of this credit note belongs to no invoice."
+    "creditPartlyUnlinked": "Part of this credit note belongs to no invoice.",
+    "searchPlaceholder": "Search credit notes...",
+    "noResultsMatch": "No credit notes match your search or filter.",
+    "filterAll": "All",
+    "filterDraft": "Draft",
+    "filterIssued": "Published",
+    "filterVoid": "Cancelled"
   },
   "quotes": {
     "title": "Quotes",
@@ -2545,6 +2552,7 @@
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",
     "sendConfirmTax": "Mark this invoice as sent? It will also be sent to the tax authority. OpenTab does not email it.",
     "sendQueued": "The invoice is being sent to the tax authority.",
+    "markedSent": "The invoice is marked as sent.",
     "recordPayment": "Record payment",
     "paymentDate": "Payment date",
     "paymentAmount": "Amount",

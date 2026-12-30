@@ -255,3 +255,92 @@ describe("SaleList", () => {
     }
   });
 });
+
+describe("SaleList of credit notes", () => {
+  it("links a row to the credit note, has no due date and no open amount, and shows a minus total", () => {
+    renderList(
+      [
+        row({
+          id: "cn1",
+          state: "published",
+          dueDate: null,
+          openBalance: "74.00",
+        }),
+      ],
+      { kind: "credit_note" },
+    );
+    expect(
+      screen.getAllByRole("link", { name: "A-1" })[0].getAttribute("href"),
+    ).toBe("/credit-notes/cn1");
+    expect(screen.queryByText(en.invoices.dueDate)).toBeNull();
+    expect(screen.queryByTestId("open-balance")).toBeNull();
+    expect(screen.getAllByText(/-[^0-9]*124/).length).toBeGreaterThan(0);
+  });
+
+  it("offers the chips All, Draft, Published and Cancelled, and a chip opens its page", () => {
+    renderList(
+      [row({ state: "published", dueDate: null, openBalance: "0.00" })],
+      {
+        kind: "credit_note",
+      },
+    );
+    for (const l of ["All", "Draft", "Published", "Cancelled"]) {
+      expect(
+        screen.getByText(l, { selector: "button *, button" }),
+      ).toBeTruthy();
+    }
+    fireEvent.click(
+      screen.getByText("Published", { selector: "button *, button" }),
+    );
+    expect(push).toHaveBeenCalledWith("/credit-notes?status=issued");
+  });
+
+  it("shows the empty state with a new-credit-note link only to a writer", () => {
+    renderList([], { kind: "credit_note", canWrite: true });
+    expect(screen.getByText(en.creditNotes.noCreditNotes)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /New Credit Note/ })).toBeTruthy();
+    cleanup();
+    renderList([], { kind: "credit_note", canWrite: false });
+    expect(screen.queryByRole("link", { name: /New Credit Note/ })).toBeNull();
+  });
+
+  it("says nothing matches when a search leaves no row", () => {
+    renderList([], { kind: "credit_note", q: "zzz" });
+    expect(screen.getByText(en.creditNotes.noResultsMatch)).toBeTruthy();
+  });
+
+  it("shows a credit note in a foreign currency minus in both currencies, on the table and the phone card", () => {
+    renderList(
+      [
+        row({
+          id: "cn3",
+          state: "published",
+          dueDate: null,
+          openBalance: "0.00",
+          currencyCode: "USD",
+          exchangeRate: "0.920000",
+          total: "124.00",
+        }),
+      ],
+      { kind: "credit_note" },
+    );
+    expect(screen.getAllByText("-$124,00")).toHaveLength(2);
+    expect(screen.getAllByText("-€114,08")).toHaveLength(2);
+  });
+
+  it("shows a row as a card too", () => {
+    renderList(
+      [
+        row({
+          id: "cn2",
+          number: "CN-9",
+          state: "published",
+          dueDate: null,
+          openBalance: "0.00",
+        }),
+      ],
+      { kind: "credit_note" },
+    );
+    expect(screen.getAllByText("CN-9")).toHaveLength(2);
+  });
+});

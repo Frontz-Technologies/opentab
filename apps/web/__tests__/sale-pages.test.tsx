@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { documents } from "@opentab/db/schema";
+import { documents, creditNotes } from "@opentab/db/schema";
 
 const h = vi.hoisted(() => ({
   kinds: [] as string[],
@@ -74,6 +74,7 @@ vi.mock("@/lib/db", () => {
 
 import InvoicesPage from "@/app/(app)/invoices/page";
 import InvoiceDetailPage from "@/app/(app)/invoices/[id]/page";
+import CreditNotesPage from "@/app/(app)/credit-notes/page";
 import CreditNoteDetailPage from "@/app/(app)/credit-notes/[id]/page";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
 import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
@@ -134,6 +135,15 @@ describe("with the switch off", () => {
     expect(h.from).not.toContain(documents);
   });
 
+  it("renders the old credit note list and asks nothing of the document tables", async () => {
+    const tree = walk(
+      await CreditNotesPage({ searchParams: Promise.resolve({}) }),
+    );
+    expect(tree.some((e) => e.type === SaleList)).toBe(false);
+    expect(h.runAction).not.toHaveBeenCalled();
+    expect(h.from).toContain(creditNotes);
+  });
+
   it("reads the old table for the credit note detail page and asks nothing of document", async () => {
     h.rows = [];
     await expect(
@@ -165,6 +175,52 @@ describe("with the switch on", () => {
       expect.objectContaining({ view: "open" }),
     );
     expect(h.from).toHaveLength(0);
+  });
+
+  it("reads the credit note list through the capability and not the old table", async () => {
+    h.runAction.mockResolvedValue(empty);
+    const tree = walk(
+      await expand(
+        await CreditNotesPage({ searchParams: Promise.resolve({}) }),
+      ),
+    );
+    const list = tree.find((e) => e.type === SaleList);
+    expect(list).toBeDefined();
+    expect(list?.props.kind).toBe("credit_note");
+    expect(h.runAction).toHaveBeenCalledWith(
+      "search_credit_notes",
+      expect.objectContaining({}),
+    );
+    expect(h.from).toHaveLength(0);
+  });
+
+  it("hides the credit note actions and writing from the read-only role", async () => {
+    h.role = "accountant";
+    h.runAction.mockResolvedValue(empty);
+    const tree = walk(
+      await expand(
+        await CreditNotesPage({ searchParams: Promise.resolve({}) }),
+      ),
+    );
+    expect(tree.some((e) => e.props.actions !== undefined)).toBe(false);
+    const list = tree.find((e) => e.type === SaleList);
+    expect(list?.props.canWrite).toBe(false);
+  });
+
+  it("shows the last page when the credit note URL asks past the end", async () => {
+    h.runAction.mockResolvedValue({
+      ok: true,
+      data: { items: [], total: 30, nextCursor: null },
+    });
+    await expand(
+      await CreditNotesPage({
+        searchParams: Promise.resolve({ page: "9" }),
+      }),
+    );
+    expect(h.runAction).toHaveBeenCalledTimes(2);
+    expect(h.runAction.mock.calls[1]![1]).toEqual(
+      expect.objectContaining({ offset: 25 }),
+    );
   });
 
   it("offers New and Import to a writer", async () => {

@@ -21,6 +21,7 @@ import { MoneyWithBase } from "@/components/ui/money-with-base";
 import type { SaleRow } from "@/lib/invoicing";
 import { saleHref, type SaleChip } from "./sale-params";
 import { SALE_COLORS, STATE_KEYS, saleBadge } from "./sale-state";
+import { SALE_SCREENS, type SaleKind } from "./sale-screen";
 
 /** The icon of the copy at the tax authority; a stated MARK is never shown as confirmed. */
 function CopyIcon({ word }: { word: string | null | undefined }) {
@@ -73,30 +74,44 @@ function CopyIcon({ word }: { word: string | null | undefined }) {
 /** A void invoice whose copy at the tax authority may still be valid: the copy is not gone with the invoice. */
 const STILL_AT_AUTHORITY = ["confirmed", "stated", "cancelling", "unclear"];
 
+/** The label key of each chip, in the messages group of the kind that shows it. */
+const CHIP_LABELS: Record<SaleChip, string> = {
+  all: "filterAll",
+  draft: "filterDraft",
+  open: "filterOpen",
+  paid: "filterPaid",
+  overdue: "filterOverdue",
+  issued: "filterIssued",
+  void: "filterVoid",
+};
+
 function StateBadge({
   row,
   today,
   word,
+  kind,
 }: {
   row: SaleRow;
   today: string;
   word: string | null | undefined;
+  kind: SaleKind;
 }) {
-  const t = useTranslations("invoices");
+  const tk = useTranslations(SALE_SCREENS[kind].texts);
+  const ti = useTranslations("invoices");
   const badge = saleBadge(row, today);
   const copyStays =
     row.state === "cancelled" && !!word && STILL_AT_AUTHORITY.includes(word);
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <Badge className={SALE_COLORS[badge]} variant="outline">
-        {t(STATE_KEYS[badge])}
+        {tk(STATE_KEYS[badge])}
       </Badge>
       {copyStays && (
         <Badge className={SALE_COLORS.overdue} variant="outline">
-          {t("copyStillAtAuthority")}
+          {ti("copyStillAtAuthority")}
         </Badge>
       )}
-      {row.external && <Badge variant="outline">{t("issuedElsewhere")}</Badge>}
+      {row.external && <Badge variant="outline">{ti("issuedElsewhere")}</Badge>}
     </span>
   );
 }
@@ -128,6 +143,49 @@ function OpenAmount({
   );
 }
 
+/** The empty state of a sale list: nothing of the kind at all, or none matching the search and filter. */
+function EmptyList({
+  kind,
+  filtered,
+  canWrite,
+}: {
+  kind: SaleKind;
+  filtered: boolean;
+  canWrite: boolean;
+}) {
+  const tk = useTranslations(SALE_SCREENS[kind].texts);
+  const ti = useTranslations("invoices");
+  if (filtered) {
+    return (
+      <div className="text-center py-12 text-on-surface-variant">
+        <SearchX className="h-9 w-9 mx-auto mb-2" />
+        <p className="text-sm">{tk("noResultsMatch")}</p>
+      </div>
+    );
+  }
+  const invoice = kind === "invoice";
+  return (
+    <div className="flex flex-col items-center text-center py-16 px-6">
+      <ReceiptText className="h-12 w-12 text-on-surface-variant mb-4" />
+      <h3 className="font-headline text-xl font-semibold text-on-surface mb-2">
+        {invoice ? ti("noInvoices") : tk("noCreditNotes")}
+      </h3>
+      <p className="text-sm text-on-surface-variant max-w-sm mb-6">
+        {invoice ? ti("noInvoicesDescription") : tk("noCreditNotesDescription")}
+      </p>
+      {canWrite && (
+        <Link
+          href={`${SALE_SCREENS[kind].path}/new`}
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 font-label text-sm font-medium text-on-primary transition-colors hover:bg-primary/90"
+        >
+          <Plus className="h-[18px] w-[18px]" />
+          {invoice ? ti("addInvoice") : tk("addCreditNote")}
+        </Link>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   rows: SaleRow[];
   today: string;
@@ -138,6 +196,7 @@ interface Props {
   showMyData: boolean;
   /** The word of the copy at the tax authority, by document id. */
   copyById: Record<string, string | null>;
+  kind?: SaleKind;
 }
 
 export function SaleList({
@@ -149,18 +208,19 @@ export function SaleList({
   canWrite,
   showMyData,
   copyById,
+  kind = "invoice",
 }: Props) {
-  const t = useTranslations("invoices");
+  const screen = SALE_SCREENS[kind];
+  const tk = useTranslations(screen.texts);
+  const ti = useTranslations("invoices");
   const router = useRouter();
   const [search, setSearch] = useState(q);
-  const filters: { key: SaleChip; label: string }[] = [
-    { key: "all", label: t("filterAll") },
-    { key: "draft", label: t("filterDraft") },
-    { key: "open", label: t("filterOpen") },
-    { key: "paid", label: t("filterPaid") },
-    { key: "overdue", label: t("filterOverdue") },
-  ];
-  const href = (r: SaleRow) => `/invoices/${r.id}`;
+  const filters = screen.chips.map((key) => ({
+    value: key,
+    label: tk(CHIP_LABELS[key]),
+  }));
+  const href = (r: SaleRow) => `${screen.path}/${r.id}`;
+  const isCredit = kind === "credit_note";
   const th = "px-4 py-3 font-label text-sm text-on-surface/60";
 
   return (
@@ -170,48 +230,30 @@ export function SaleList({
           className="w-full md:flex-1 md:max-w-md"
           onSubmit={(e) => {
             e.preventDefault();
-            router.push(saleHref(chip, search.trim()));
+            router.push(saleHref(chip, search.trim(), kind));
           }}
         >
           <Input
-            placeholder={t("searchPlaceholder")}
+            placeholder={tk("searchPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </form>
         <AnimatedFilterBar
-          items={filters.map((f) => ({ value: f.key, label: f.label }))}
+          items={filters}
           value={chip}
-          onValueChange={(key) => router.push(saleHref(key, search.trim()))}
+          onValueChange={(key) =>
+            router.push(saleHref(key, search.trim(), kind))
+          }
         />
       </div>
 
       {rows.length === 0 ? (
-        chip === "all" && !q ? (
-          <div className="flex flex-col items-center text-center py-16 px-6">
-            <ReceiptText className="h-12 w-12 text-on-surface-variant mb-4" />
-            <h3 className="font-headline text-xl font-semibold text-on-surface mb-2">
-              {t("noInvoices")}
-            </h3>
-            <p className="text-sm text-on-surface-variant max-w-sm mb-6">
-              {t("noInvoicesDescription")}
-            </p>
-            {canWrite && (
-              <Link
-                href="/invoices/new"
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 font-label text-sm font-medium text-on-primary transition-colors hover:bg-primary/90"
-              >
-                <Plus className="h-[18px] w-[18px]" />
-                {t("addInvoice")}
-              </Link>
-            )}
-          </div>
-        ) : (
-          <div className="text-center py-12 text-on-surface-variant">
-            <SearchX className="h-9 w-9 mx-auto mb-2" />
-            <p className="text-sm">{t("noResultsMatch")}</p>
-          </div>
-        )
+        <EmptyList
+          kind={kind}
+          filtered={!(chip === "all" && !q)}
+          canWrite={canWrite}
+        />
       ) : (
         <>
           <div className="hidden md:block">
@@ -219,12 +261,14 @@ export function SaleList({
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-on-surface/10">
-                    <th className={`text-left ${th}`}>{t("number")}</th>
-                    <th className={`text-left ${th}`}>{t("client")}</th>
-                    <th className={`text-left ${th}`}>{t("issueDate")}</th>
-                    <th className={`text-left ${th}`}>{t("dueDate")}</th>
-                    <th className={`text-right ${th}`}>{t("total")}</th>
-                    <th className={`text-left ${th}`}>{t("status")}</th>
+                    <th className={`text-left ${th}`}>{ti("number")}</th>
+                    <th className={`text-left ${th}`}>{ti("client")}</th>
+                    <th className={`text-left ${th}`}>{ti("issueDate")}</th>
+                    {!isCredit && (
+                      <th className={`text-left ${th}`}>{ti("dueDate")}</th>
+                    )}
+                    <th className={`text-right ${th}`}>{ti("total")}</th>
+                    <th className={`text-left ${th}`}>{ti("status")}</th>
                     {showMyData && (
                       <th className={`text-center ${th}`}>myDATA</th>
                     )}
@@ -242,7 +286,7 @@ export function SaleList({
                           href={href(r)}
                           className="text-on-surface hover:text-primary transition-colors font-medium font-mono text-sm"
                         >
-                          {r.number ?? t("numberPlaceholderDraft")}
+                          {r.number ?? ti("numberPlaceholderDraft")}
                         </Link>
                       </td>
                       <td className="px-4 py-3 text-on-surface text-sm">
@@ -251,23 +295,29 @@ export function SaleList({
                       <td className="px-4 py-3 text-on-surface/60 text-sm">
                         {r.issueDate}
                       </td>
-                      <td className="px-4 py-3 text-on-surface/60 text-sm">
-                        {r.dueDate || "—"}
-                      </td>
+                      {!isCredit && (
+                        <td className="px-4 py-3 text-on-surface/60 text-sm">
+                          {r.dueDate || "—"}
+                        </td>
+                      )}
                       <td className="px-4 py-3 text-on-surface text-sm text-right font-mono">
                         <MoneyWithBase
                           amount={r.total}
                           currencyCode={r.currencyCode}
                           exchangeRate={r.exchangeRate ?? 1}
                           baseCurrency={baseCurrency}
+                          negate={isCredit}
                         />
-                        <OpenAmount row={r} baseCurrency={baseCurrency} />
+                        {!isCredit && (
+                          <OpenAmount row={r} baseCurrency={baseCurrency} />
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <StateBadge
                           row={r}
                           today={today}
                           word={copyById[r.id]}
+                          kind={kind}
                         />
                       </td>
                       {showMyData && (
@@ -291,13 +341,14 @@ export function SaleList({
               >
                 <div className="flex items-start justify-between mb-1">
                   <span className="font-mono text-sm text-on-surface">
-                    {r.number ?? t("numberPlaceholderDraft")}
+                    {r.number ?? ti("numberPlaceholderDraft")}
                   </span>
                   <MoneyWithBase
                     amount={r.total}
                     currencyCode={r.currencyCode}
                     exchangeRate={r.exchangeRate ?? 1}
                     baseCurrency={baseCurrency}
+                    negate={isCredit}
                     className="font-label text-lg font-bold text-on-surface"
                   />
                 </div>
@@ -308,10 +359,17 @@ export function SaleList({
                   </span>
                   <span className="flex items-center gap-2">
                     {showMyData && <CopyIcon word={copyById[r.id]} />}
-                    <StateBadge row={r} today={today} word={copyById[r.id]} />
+                    <StateBadge
+                      row={r}
+                      today={today}
+                      word={copyById[r.id]}
+                      kind={kind}
+                    />
                   </span>
                 </div>
-                <OpenAmount row={r} baseCurrency={baseCurrency} />
+                {!isCredit && (
+                  <OpenAmount row={r} baseCurrency={baseCurrency} />
+                )}
               </Link>
             ))}
           </div>

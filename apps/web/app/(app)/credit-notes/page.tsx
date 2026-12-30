@@ -9,6 +9,8 @@ import { creditNotes, CREDIT_NOTE_STATUS } from "@opentab/db/schema";
 import { Badge } from "@/components/ui/badge";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { PageHeader } from "@/components/layout/page-header";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
 
 const statusColors: Record<number, string> = {
   [CREDIT_NOTE_STATUS.DRAFT]:
@@ -20,9 +22,22 @@ const statusColors: Record<number, string> = {
   [CREDIT_NOTE_STATUS.CANCELLED]: "bg-tertiary-container/20 text-tertiary",
 };
 
-export default async function CreditNotesPage() {
+export default async function CreditNotesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await getSession();
   if (!session) redirect("/login");
+  // Once the switch is on, the list reads the document tables instead.
+  if (DOCUMENT_READ_KINDS.includes("credit_note"))
+    return (
+      <SaleListPage
+        kind="credit_note"
+        session={session}
+        params={await searchParams}
+      />
+    );
 
   const t = await getTranslations("creditNotes");
 
