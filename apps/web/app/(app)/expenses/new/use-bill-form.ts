@@ -9,7 +9,8 @@ import { saleRateMissing } from "../../invoices/new/sale-form-values";
 import type { BillFormProps } from "./bill-form";
 import type { CreditTarget } from "./credit-bill-card";
 import { recordedErrors, type BillFields } from "./form-values";
-import { useBillReceipt, type Touched } from "./use-bill-receipt";
+import type { Touched } from "./receipt-plan";
+import { useBillReceipt } from "./use-bill-receipt";
 import { useBillSave } from "./use-bill-save";
 
 /** What stops a save, shown at its field after the first attempt. */
