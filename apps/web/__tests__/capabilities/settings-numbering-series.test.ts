@@ -20,13 +20,6 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ set: cookieSet, get: cookieGet }),
 }));
 
-// The gate the read screens follow: the test fills and empties it.
-const { gate } = vi.hoisted(() => ({ gate: [] as string[] }));
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load()),
-  DOCUMENT_READ_KINDS: gate,
-}));
-
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { documentSeries, invoiceSequences } from "@opentab/db/schema";
@@ -47,7 +40,6 @@ afterAll(() => teardown());
 beforeEach(async () => {
   cookieSet.mockReset();
   cookieGet.mockReset();
-  gate.length = 0;
   await db.delete(documentSeries);
   await db.delete(invoiceSequences);
 });
@@ -72,22 +64,7 @@ describe("update_invoice_numbering", () => {
     pattern: "{prefix}{year}-{counter:4}",
   };
 
-  it("with the gate off writes invoice_number_sequence and no document_series row", async () => {
-    expect(
-      (await execute("update_invoice_numbering", valid, ctxFor(db))).ok,
-    ).toBe(true);
-    expect(await seqRow()).toMatchObject({
-      orgId: ORG,
-      prefix: "INV-",
-      digitCount: 4,
-      includeYear: true,
-      pattern: "{prefix}{year}-{counter:4}",
-    });
-    expect(await seriesRow()).toBeUndefined();
-  });
-
-  it("with the gate on writes a document_series row and no invoice_number_sequence row", async () => {
-    gate.push("invoice");
+  it("writes a document_series row and no invoice_number_sequence row", async () => {
     const r = await execute("update_invoice_numbering", valid, ctxFor(db));
     expect(r.ok && r.data).toMatchObject({
       prefix: "INV-",
@@ -107,8 +84,7 @@ describe("update_invoice_numbering", () => {
     expect(await seqRow()).toBeUndefined();
   });
 
-  it("with the gate on a patch keeps the fields it does not send", async () => {
-    gate.push("invoice");
+  it("a patch keeps the fields it does not send", async () => {
     await execute("update_invoice_numbering", valid, ctxFor(db));
     await execute("update_invoice_numbering", { prefix: "X-" }, ctxFor(db));
     expect(await seriesRow()).toMatchObject({

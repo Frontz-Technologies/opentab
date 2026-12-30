@@ -1,10 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboundDocuments } from "@opentab/db/schema";
 import {
@@ -47,11 +41,13 @@ describe("getMonthChecklist", () => {
     org = await seedOrgWithUser(db, "check-a");
     other = await seedOrgWithUser(db, "check-b");
 
-    await seedInvoice(db, org, { contactName: "Own" });
+    await seedInvoice(db, org, { counterpartyName: "Own" });
     await seedInvoice(db, org, {
-      origin: "external",
-      contactName: "NoFile",
-      invoiceNumber: "EXT-9",
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+      counterpartyName: "NoFile",
+      number: "EXT-9",
     });
     await seedCreditNote(db, org);
     await seedInvoice(db, org, { issueDate: "2026-05-01" });
@@ -61,7 +57,11 @@ describe("getMonthChecklist", () => {
     await attachToExpense(db, received.id, `${org.orgId}/expenses/x.pdf`);
     await seedReceived(db, org.orgId, { contactName: "No receipt" });
 
-    await seedInvoice(db, other, { origin: "external" });
+    await seedInvoice(db, other, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
     await seedReceived(db, other.orgId);
   });
 
@@ -135,11 +135,11 @@ describe("getMonthChecklist", () => {
       .values([src("f-in", "2026-03-04"), src("f-out", "2026-02-04")])
       .returning();
     await db.insert(documentFlags).values([
-      { orgId: flagOrg.orgId, kind: "possible_duplicate", invoiceId: inv.id },
+      { orgId: flagOrg.orgId, kind: "possible_duplicate", documentId: inv.id },
       {
         orgId: flagOrg.orgId,
         kind: "possible_duplicate",
-        invoiceId: oldInv.id,
+        documentId: oldInv.id,
       },
       {
         orgId: flagOrg.orgId,

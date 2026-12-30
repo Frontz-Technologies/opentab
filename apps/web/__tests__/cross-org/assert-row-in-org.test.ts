@@ -10,7 +10,6 @@ import {
 import {
   assertContactInOrg,
   assertExpenseCategoryInOrg,
-  assertInvoiceInOrg,
   assertProductsInOrg,
   CROSS_ORG_ACCESS_ERROR,
 } from "@/lib/security/assert-same-org";
@@ -149,20 +148,6 @@ describe("assert-same-org helpers", () => {
       await expect(
         assertExpenseCategoryInOrg(db, categoryBId, orgAId),
       ).rejects.toThrow(CROSS_ORG_ACCESS_ERROR);
-    });
-  });
-
-  describe("assertInvoiceInOrg", () => {
-    it("resolves when the invoice belongs to the org", async () => {
-      await expect(
-        assertInvoiceInOrg(db, invoiceAId, orgAId),
-      ).resolves.toBeUndefined();
-    });
-
-    it("throws cross-org-access when the invoice belongs to another org", async () => {
-      await expect(assertInvoiceInOrg(db, invoiceBId, orgAId)).rejects.toThrow(
-        CROSS_ORG_ACCESS_ERROR,
-      );
     });
   });
 

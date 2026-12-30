@@ -9,16 +9,8 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  contacts,
-  invoices,
-  expenses,
-  users,
-  isInvoiceOverdue,
-  INVOICE_STATUS as S,
-} from "@opentab/db/schema";
-import { overdueWhere } from "@/app/(app)/invoices/overdue-where";
+import { organisations, contacts, expenses, users } from "@opentab/db/schema";
+import { SALE, insertInvoices, type SaleStatus } from "./helpers/sale-rows";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
@@ -58,7 +50,7 @@ const TODAY = "2026-12-10";
 type SeedDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
 type Row = {
-  status: number;
+  status: SaleStatus;
   issueDate: string;
   dueDate: string | null;
   total: string;
@@ -71,42 +63,42 @@ type Row = {
 //   issued 5 Dec 2025 and paid: 400, the "same dates last year" revenue
 const ROWS: Row[] = [
   {
-    status: S.SENT,
+    status: SALE.SENT,
     issueDate: "2026-12-02",
     dueDate: "2026-12-09",
     total: "100.00",
     balance: "100.00",
   },
   {
-    status: S.SENT,
+    status: SALE.SENT,
     issueDate: "2026-12-02",
     dueDate: TODAY,
     total: "200.00",
     balance: "200.00",
   },
   {
-    status: S.SENT,
+    status: SALE.SENT,
     issueDate: "2026-12-02",
     dueDate: "2026-12-01",
     total: "300.00",
     balance: "0.00",
   },
   {
-    status: S.SENT,
+    status: SALE.SENT,
     issueDate: "2026-12-02",
     dueDate: null,
     total: "10.00",
     balance: "10.00",
   },
   {
-    status: S.PAID,
+    status: SALE.PAID,
     issueDate: "2025-12-05",
     dueDate: "2025-12-20",
     total: "400.00",
     balance: "0.00",
   },
   {
-    status: S.SENT,
+    status: SALE.SENT,
     issueDate: "2026-11-01",
     dueDate: "2026-11-01",
     total: "50.00",
@@ -134,12 +126,13 @@ describe("overdue and the earlier period are one rule", () => {
       .insert(contacts)
       .values({ orgId: ORG, displayName: "Client" })
       .returning();
-    await db.insert(invoices).values(
+    await insertInvoices(
+      db,
       ROWS.map((r, i) => ({
         orgId: ORG,
         contactId: c.id,
         contactName: "Client",
-        invoiceNumber: `INV-${i}`,
+        number: `INV-${i}`,
         currencyCode: "EUR",
         exchangeRate: "1.000000",
         subtotal: r.total,
@@ -157,21 +150,10 @@ describe("overdue and the earlier period are one rule", () => {
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
   });
 
-  it("the dashboard count, the list filter and the row rule agree", async () => {
+  it("counts the overdue invoices and their total", async () => {
     const data = await getDashboardData("month");
-    const listed = await db
-      .select()
-      .from(invoices)
-      .where(overdueWhere(ORG, TODAY));
-    const all = await db.select().from(invoices);
-    const byRule = all.filter((i) => isInvoiceOverdue(i, TODAY));
-
     expect(data.outstanding.overdueCount).toBe(2);
     expect(data.outstanding.overdueTotal).toBe(150);
-    expect(listed).toHaveLength(2);
-    expect(listed.map((i) => i.id).sort()).toEqual(
-      byRule.map((i) => i.id).sort(),
-    );
   });
 
   it("counts on the user's calendar day, not the database's", async () => {
@@ -192,12 +174,7 @@ describe("overdue and the earlier period are one rule", () => {
   it("an invoice due today is not overdue until tomorrow", async () => {
     vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
     const data = await getDashboardData("month");
-    const listed = await db
-      .select()
-      .from(invoices)
-      .where(overdueWhere(ORG, "2026-12-11"));
     expect(data.outstanding.overdueCount).toBe(3);
-    expect(listed).toHaveLength(3);
   });
 
   it("compares with the same dates last year and says the month is not over", async () => {
@@ -245,18 +222,13 @@ describe("overdue and the earlier period are one rule", () => {
       totals: { overdue: number; overdueCount: number };
       invoices: { number: string | null; balance: number }[];
     };
-    const all = await db.select().from(invoices);
-    const byRule = all.filter((i) => isInvoiceOverdue(i, TODAY));
-
     expect(tool.totals.overdueCount).toBe(data.outstanding.overdueCount);
     expect(tool.totals.overdue).toBe(data.outstanding.overdueTotal);
-    expect(tool.invoices.map((i) => i.number).sort()).toEqual(
-      byRule.map((i) => i.invoiceNumber).sort(),
-    );
     // Paid and zero-balance invoices are never overdue, whatever the due date.
-    const settled = all.filter((i) => Number(i.balance) === 0);
-    expect(settled.length).toBeGreaterThan(0);
-    for (const i of settled) expect(isInvoiceOverdue(i, TODAY)).toBe(false);
+    expect(tool.invoices.map((i) => i.number).sort()).toEqual([
+      "INV-0",
+      "INV-5",
+    ]);
   });
 
   it("the dashboard and the P&L report compare with the same dates last year", async () => {
@@ -367,18 +339,18 @@ describe("overdue and the earlier period are one rule", () => {
   it("the last 30 days start 29 days back, in the period and its comparison", async () => {
     const [c] = await db.select().from(contacts);
     const add = (issueDate: string, total: string, n: string) =>
-      db.insert(invoices).values({
+      insertInvoices(db, {
         orgId: ORG,
         contactId: c.id,
         contactName: "Client",
-        invoiceNumber: `INV-edge-${n}`,
+        number: `INV-edge-${n}`,
         currencyCode: "EUR",
         exchangeRate: "1.000000",
         subtotal: total,
         taxAmount: "0.00",
         total,
         balance: "0.00",
-        status: S.PAID,
+        status: SALE.PAID,
         issueDate,
         dueDate: null,
       });

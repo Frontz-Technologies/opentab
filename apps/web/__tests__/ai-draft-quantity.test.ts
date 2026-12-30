@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-const kinds = vi.hoisted(() => ({ current: [] as string[] }));
-vi.mock("@/lib/documents/read-kinds", () => ({
-  get DOCUMENT_READ_KINDS() {
-    return kinds.current;
-  },
-}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: vi.fn(),
 }));
@@ -33,20 +27,13 @@ const check = (value: unknown) =>
   ).inputSchema.validate(value);
 
 describe("the draft invoice tool and a quantity of 0", () => {
-  it("with invoices on: refused before the approval card, with the line number", async () => {
-    kinds.current = ["invoice"];
+  it("refused before the approval card, with the line number", async () => {
     const r = await check(call("1", "0"));
     expect(r.success).toBe(false);
     expect(r.error?.message).toContain("Line 2");
   });
 
-  it("with invoices on: a quantity above 0 passes", async () => {
-    kinds.current = ["invoice"];
+  it("a quantity above 0 passes", async () => {
     expect((await check(call("1", "0.5"))).success).toBe(true);
-  });
-
-  it("with invoices off: today's behaviour, 0 is read as before", async () => {
-    kinds.current = [];
-    expect((await check(call("0"))).success).toBe(true);
   });
 });

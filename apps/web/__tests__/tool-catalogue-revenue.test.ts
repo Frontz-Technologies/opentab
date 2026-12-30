@@ -13,6 +13,7 @@ import {
   ORG_B,
   type TestDb,
 } from "./helpers/tool-catalogue-db";
+import type { SaleStatus } from "./helpers/sale-rows";
 
 // Today is 2026-07-15. April 2026 is the period under test.
 // Counted in April (net of VAT, base currency):
@@ -42,7 +43,7 @@ describe("get_revenue_summary", () => {
     const cb = await addContact(db, ORG_B, "Other");
     const inv = (
       issueDate: string,
-      status: number,
+      status: SaleStatus,
       total: string,
       extra = {},
     ) =>
@@ -67,7 +68,7 @@ describe("get_revenue_summary", () => {
     });
     await inv("2026-05-01", S.SENT, "700.00");
     await inv("2025-04-10", S.SENT, "725.00");
-    const cn = (issueDate: string, status: number, total: string) =>
+    const cn = (issueDate: string, status: SaleStatus, total: string) =>
       addCreditNote(db, {
         orgId: ORG_A,
         contactId: c,

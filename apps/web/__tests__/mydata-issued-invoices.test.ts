@@ -332,7 +332,7 @@ describe("issued document repeats", () => {
   it("links to an invoice OpenTab sent, by MARK, and creates no second one", async () => {
     const mine = await seedInvoice(orgId, {
       status: 2,
-      invoiceNumber: "INV-0001",
+      number: "INV-0001",
       total: "124.00",
     });
     await db()

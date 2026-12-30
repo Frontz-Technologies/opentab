@@ -61,16 +61,14 @@ const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
 let orgId: string;
 let slug = 0;
-const BOTH = ["invoice", "credit_note"] as ("invoice" | "credit_note")[];
 const MARK = "400000000000040";
 const QR = "https://example.test/qr/40";
-const ctx = (kinds: ("invoice" | "credit_note")[] = BOTH) => ({
+const ctx = () => ({
   orgId,
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
   counts: emptyCounts(),
-  documentKinds: kinds,
 });
 /** What the authority returns for our own A 40, 124.00 on 2026-03-10, as OpenTab sends it. */
 const record = (spec: InvoiceSpec = {}) => ({
@@ -153,16 +151,12 @@ const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 
 // The switch is on: the readers of the sync read `document` too.
-const readKinds = (await import("@/lib/documents/read-kinds"))
-  .DOCUMENT_READ_KINDS as ("invoice" | "credit_note")[];
 beforeAll(async () => {
-  readKinds.push("invoice", "credit_note");
   const c = await createTestDb();
   dbHolder.current = c.db;
   teardown = c.teardown;
 });
 afterAll(async () => {
-  readKinds.length = 0;
   await teardown();
 });
 beforeEach(async () => {
@@ -177,12 +171,12 @@ describe("a MARK stated by a person", () => {
   it("12: is no proof for matching an invoice or a credit note", async () => {
     const inv = await own();
     await attempt(inv.id);
-    expect(await findSubmittedInvoice(db(), orgId, MARK, BOTH)).toBeNull();
+    expect(await findSubmittedInvoice(db(), orgId, MARK)).toBeNull();
     const cn = await own({ kind: "credit_note", number: "A 41" });
     await attempt(cn.id, { externalId: "400000000000041" });
     expect(await isOwnCreditNote(orgId, "400000000000041")).toBe(false);
     await db().update(submissions).set({ status: STATUS.CONFIRMED });
-    expect(await findSubmittedInvoice(db(), orgId, MARK, BOTH)).toBe(inv.id);
+    expect(await findSubmittedInvoice(db(), orgId, MARK)).toBe(inv.id);
     expect(await isOwnCreditNote(orgId, "400000000000041")).toBe(true);
   });
 
@@ -315,12 +309,6 @@ describe("a MARK stated by a person", () => {
       status: STATUS.CONFIRMED,
       qrUrl: QR,
     });
-  });
-
-  it("20: with the kinds off nothing changes", async () => {
-    await attempt((await own()).id);
-    await dispatchInvoice(ctx([]), record());
-    expect((await subs())[0].status).toBe(STATUS.STATED);
   });
 
   const unclear = { status: STATUS.FAILED, externalId: null, errorCode: null };

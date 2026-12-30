@@ -1,10 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -120,7 +114,12 @@ describe("accountant package: unmatched source records", () => {
       }),
       record(other.orgId, "6", { issueDate: "2026-03-08" }),
     ]);
-    await seedInvoice(db, org, { origin: "external", invoiceNumber: "TAX-1" });
+    await seedInvoice(db, org, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+      number: "TAX-1",
+    });
   });
 
   afterAll(async () => {

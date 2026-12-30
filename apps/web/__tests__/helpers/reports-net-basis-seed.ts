@@ -2,14 +2,15 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  invoices,
-  creditNotes,
   expenses,
   expenseCategories,
-  INVOICE_STATUS as S,
-  CREDIT_NOTE_STATUS,
-  CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
+import {
+  SALE,
+  insertCreditNotes,
+  insertInvoices,
+  type SaleStatus,
+} from "./sale-rows";
 
 export const ORG_A = "11111111-1111-4111-8111-111111111111";
 export const ORG_B = "22222222-2222-4222-8222-222222222222";
@@ -86,7 +87,7 @@ export async function seedNetBasisOrgs(
   const inv = (v: {
     contactId: string;
     contactName: string;
-    status: number;
+    status: SaleStatus;
     total: string;
     tax: string;
     balance?: string;
@@ -114,47 +115,47 @@ export async function seedNetBasisOrgs(
   };
   const base = { contactId: x.id, contactName: "Client X" };
   const other = { contactId: y.id, contactName: "Client Y" };
-  await db.insert(invoices).values([
+  await insertInvoices(db, [
     inv({
       ...base,
-      status: S.PAID,
+      status: SALE.PAID,
       total: "1240.00",
       tax: "240.00",
       balance: "0.00",
     }),
-    inv({ ...base, status: S.SENT, total: "565.00", tax: "65.00" }),
-    inv({ ...other, status: S.SENT, total: "200.00", tax: "0.00" }),
+    inv({ ...base, status: SALE.SENT, total: "565.00", tax: "65.00" }),
+    inv({ ...other, status: SALE.SENT, total: "200.00", tax: "0.00" }),
     inv({
       ...other,
-      status: S.SENT,
+      status: SALE.SENT,
       total: "124.00",
       tax: "24.00",
       currency: "USD",
       rate: "0.920000",
     }),
-    inv({ ...base, status: S.PUBLISHED, total: "372.00", tax: "72.00" }),
-    inv({ ...base, status: S.DRAFT, total: "1240.00", tax: "240.00" }),
-    inv({ ...base, status: S.CANCELLED, total: "800.00", tax: "0.00" }),
+    inv({ ...base, status: SALE.PUBLISHED, total: "372.00", tax: "72.00" }),
+    inv({ ...base, status: SALE.DRAFT, total: "1240.00", tax: "240.00" }),
+    inv({ ...base, status: SALE.CANCELLED, total: "800.00", tax: "0.00" }),
     inv({
       orgId: ORG_B,
       contactId: z.id,
       contactName: "Client Z",
-      status: S.SENT,
+      status: SALE.SENT,
       total: "99999.00",
       tax: "9999.00",
     }),
   ]);
-  await db.insert(creditNotes).values({
+  await insertCreditNotes(db, {
     orgId: ORG_A,
     contactId: x.id,
     contactName: "Client X",
-    creditNoteNumber: "CN-1",
+    number: "CN-1",
     issueDate: "2026-04-12",
-    status: CREDIT_NOTE_STATUS.PUBLISHED,
+    status: SALE.PUBLISHED,
     subtotal: "100.00",
     taxAmount: "24.00",
     total: "124.00",
-    reason: CREDIT_NOTE_REASON.RETURN,
+    reason: "return",
   });
 
   const exp = (

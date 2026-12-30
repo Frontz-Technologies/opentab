@@ -45,8 +45,8 @@ describe("cards: cross-org isolation", () => {
   it("CO-1 a flag of org A on a credit note of org B shows nothing of B", async () => {
     const db = dbHolder.current;
     const foreign = await seedCreditNote(db, orgBId, {
-      creditNoteNumber: "SECRET-9",
-      contactName: "Org B Client",
+      number: "SECRET-9",
+      counterpartyName: "Org B Client",
       total: "777.00",
     });
     const row = await saleRow(db, orgAId, { kind: "credit_note" });
@@ -132,9 +132,8 @@ describe("cards: cross-org isolation", () => {
       const db = dbHolder.current;
       const foreign = await {
         expense: () => seedExpense(db, orgBId),
-        invoice: () => seedInvoice(db, orgBId, { invoiceNumber: "CO3-I" }),
-        credit_note: () =>
-          seedCreditNote(db, orgBId, { creditNoteNumber: "CO3-C" }),
+        invoice: () => seedInvoice(db, orgBId, { number: "CO3-I" }),
+        credit_note: () => seedCreditNote(db, orgBId, { number: "CO3-C" }),
       }[type]();
       const row = await saleRow(db, orgAId, {
         status: 2,

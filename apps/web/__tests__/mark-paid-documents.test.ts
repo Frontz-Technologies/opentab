@@ -262,13 +262,21 @@ describe("mark all as paid over documents issued elsewhere", () => {
   });
 
   it("32: with the kinds on the old invoices are not read", async () => {
-    await seedInvoice(db(), orgId, { origin: "external" });
+    await seedInvoice(db(), orgId, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
     expect(await preview()).toMatchObject({ count: 0 });
   });
 
   it("33: with the kinds off the documents are not read or changed", async () => {
     await dispatchInvoice(ctx(), sale(18));
-    await seedInvoice(db(), orgId, { origin: "external" });
+    await seedInvoice(db(), orgId, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
     expect(await preview(CUTOFF, [])).not.toMatchObject({ total: "124.00" });
     await confirm({ count: 1, total: "124.00" }, CUTOFF, []);
     expect(await pays()).toHaveLength(0);

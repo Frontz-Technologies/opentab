@@ -1,15 +1,11 @@
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
-  contacts,
-  creditNotes,
-  CREDIT_NOTE_STATUS,
   documentFlags,
+  documents,
   expenses,
   expenseItems,
   inboundDocuments,
-  invoices,
-  INVOICE_STATUS,
   organisations,
   users,
   type InboundDocument,
@@ -19,6 +15,7 @@ import {
   prepareDraftExpense,
   prepareLineReplacement,
 } from "@/lib/expenses";
+import { seedSaleDocument } from "./sale-document-fixtures";
 import type { createTestDb } from "@opentab/db/test-utils";
 import type {
   AfterLink,
@@ -236,65 +233,48 @@ export async function planFor(
   };
 }
 
-async function seedContact(db: TestDb, orgId: string) {
-  const [contact] = await db
-    .insert(contacts)
-    .values({ orgId, displayName: "Fictional Client" })
-    .returning();
-  return contact.id;
+type SaleOverrides = Partial<typeof documents.$inferInsert> & {
+  /** Total with VAT; the net and payable totals follow it. */
+  total?: string;
+  vat?: string;
+};
+
+async function seedSale(
+  db: TestDb,
+  orgId: string,
+  kind: "invoice" | "credit_note",
+  { total = "124.00", vat = "24.00", ...over }: SaleOverrides,
+) {
+  const net = (Number(total) - Number(vat)).toFixed(2);
+  const id = await seedSaleDocument(db, orgId, {
+    kind,
+    lineNetTotal: net,
+    taxExclusiveTotal: net,
+    vatTotal: vat,
+    taxInclusiveTotal: total,
+    payableTotal: total,
+    ...over,
+  });
+  const [row] = await db.select().from(documents).where(eq(documents.id, id));
+  return row;
 }
 
 /**
  * An invoice of the org: client tax ID 987654321, number "A 0040",
- * 2026-03-10, EUR, total 124.00 with VAT 24.00, status SENT.
+ * 2026-03-10, EUR, total 124.00 with VAT 24.00, issued.
  */
-export async function seedInvoice(
+export const seedInvoice = (
   db: TestDb,
   orgId: string,
-  over: Partial<typeof invoices.$inferInsert> = {},
-) {
-  const [row] = await db
-    .insert(invoices)
-    .values({
-      orgId,
-      contactId: await seedContact(db, orgId),
-      status: INVOICE_STATUS.SENT,
-      invoiceNumber: "A 0040",
-      issueDate: "2026-03-10",
-      contactName: "Fictional Client",
-      contactVatNumber: "987654321",
-      total: "124.00",
-      taxAmount: "24.00",
-      ...over,
-    })
-    .returning();
-  return row;
-}
+  over: SaleOverrides = {},
+) => seedSale(db, orgId, "invoice", over);
 
 /** A credit note with the same defaults as `seedInvoice`. */
-export async function seedCreditNote(
+export const seedCreditNote = (
   db: TestDb,
   orgId: string,
-  over: Partial<typeof creditNotes.$inferInsert> = {},
-) {
-  const [row] = await db
-    .insert(creditNotes)
-    .values({
-      orgId,
-      contactId: await seedContact(db, orgId),
-      status: CREDIT_NOTE_STATUS.SENT,
-      creditNoteNumber: "A 0040",
-      issueDate: "2026-03-10",
-      contactName: "Fictional Client",
-      contactVatNumber: "987654321",
-      reason: "correction",
-      total: "124.00",
-      taxAmount: "24.00",
-      ...over,
-    })
-    .returning();
-  return row;
-}
+  over: SaleOverrides = {},
+) => seedSale(db, orgId, "credit_note", over);
 
 /**
  * Unmatched mydata_transmitted sale, client 987654321, number "A 0040"
