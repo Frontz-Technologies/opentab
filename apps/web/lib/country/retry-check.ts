@@ -1,5 +1,4 @@
 import { and, desc, eq, ne, or, gt, sql, type SQL } from "drizzle-orm";
-import { db } from "@/lib/db";
 import {
   countryIntegrationCredentials,
   countryIntegrationSubmissions as submissions,
@@ -43,12 +42,8 @@ export function notSendableResult(kind: string): SubmitInvoiceResult {
   };
 }
 
-/** Runs `fn` in one transaction: the shared pool (old callers) or `inOrg`. */
+/** Runs `fn` in one transaction (`inOrg`). */
 export type Run = <T>(fn: (db: Db) => Promise<T>) => Promise<T>;
-
-/** `Run` on the shared pool, for the callers that still use it. */
-export const runOnSharedDb: Run = (fn) =>
-  db.transaction((tx) => fn(tx as unknown as Db));
 
 /** The issuer tax ID an attempt was sent under: a lookup asks with it, not with today's value. */
 export interface SentIssuer {
@@ -346,7 +341,7 @@ async function resolveClaimed(args: {
 }
 
 /** The attempt row while it still carries this call's claim. */
-export function ownClaim(id: string, orgId: string, token: Date) {
+function ownClaim(id: string, orgId: string, token: Date) {
   return and(
     eq(submissions.id, id),
     eq(submissions.orgId, orgId),

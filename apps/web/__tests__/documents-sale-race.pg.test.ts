@@ -152,7 +152,6 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       const [row] = await rowsOf(orgId);
       expect(row).toMatchObject({
         documentId: doc.id,
-        matchedInvoiceId: null,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
       });
       const all = await db

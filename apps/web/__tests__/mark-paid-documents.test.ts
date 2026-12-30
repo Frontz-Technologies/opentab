@@ -67,7 +67,6 @@ const { previewMarkPaid, confirmMarkPaid } = await import(`${base}/mark-paid`);
 const db = () => dbHolder.current;
 const CUTOFF = "2026-04-01";
 const TODAY = "2026-12-25";
-const ON = ["invoice", "credit_note"] as ("invoice" | "credit_note")[];
 let teardown: () => Promise<void>;
 let orgId: string;
 let userId: string;
@@ -78,7 +77,6 @@ const ctx = () => ({
   startDate: "2000-01-01",
   dryRun: false,
   counts: emptyCounts(),
-  documentKinds: ON,
 });
 const sale = (n: number, spec: InvoiceSpec = {}) =>
   invoice(`400000000${String(n).padStart(6, "0")}`, {
@@ -92,13 +90,11 @@ const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 const pays = () =>
   db().select().from(payments).where(eq(payments.orgId, orgId));
-const preview = (cutoff = CUTOFF, kinds = ON) =>
-  previewMarkPaid(orgId, cutoff, kinds);
+const preview = (cutoff = CUTOFF) => previewMarkPaid(orgId, cutoff);
 /** Confirms what the user saw: the fingerprint is the one of a fresh preview unless the test brings its own. */
 const confirm = async (
   expected: { count: number; total: string; fingerprint?: string },
   cutoff = CUTOFF,
-  kinds = ON,
 ) =>
   confirmMarkPaid(
     orgId,
@@ -106,10 +102,9 @@ const confirm = async (
     cutoff,
     {
       ...expected,
-      fingerprint:
-        expected.fingerprint ?? (await preview(cutoff, kinds)).fingerprint,
+      fingerprint: expected.fingerprint ?? (await preview(cutoff)).fingerprint,
     },
-    { today: TODAY, kinds },
+    { today: TODAY },
   );
 
 beforeAll(async () => {

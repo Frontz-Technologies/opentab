@@ -15,9 +15,6 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("@/lib/documents", () => ({
-  DOCUMENT_READ_KINDS: ["invoice", "credit_note"],
-}));
 
 import { GET as invoiceCsv } from "@/app/api/invoices/[id]/activity.csv/route";
 import { GET as creditCsv } from "@/app/api/credit-notes/[id]/activity.csv/route";

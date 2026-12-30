@@ -45,13 +45,6 @@ export async function seedOrg(
   await db.execute(
     sql`insert into expense_category (org_id, group_code, code, name) values (${orgId}, 'rent', ${`rent-${label}`}, ${`Rent ${label}`})`,
   );
-  const invoiceRes = await db.execute(
-    sql`insert into invoice (org_id, contact_id, issue_date, contact_name) values (${orgId}, ${contactId}, ${day}, ${name}) returning id`,
-  );
-  const invoiceId = invoiceRes.rows[0].id as string;
-  await db.execute(
-    sql`insert into credit_note (org_id, contact_id, invoice_id, issue_date, contact_name, reason) values (${orgId}, ${contactId}, ${invoiceId}, ${day}, ${name}, 'x')`,
-  );
   await db.execute(
     sql`insert into quote (org_id, contact_id, quote_number, issue_date, contact_name) values (${orgId}, ${contactId}, ${`Q-${label}`}, ${day}, ${name})`,
   );
@@ -105,7 +98,7 @@ export async function seedOrg(
     sql`insert into document_series (org_id, kind, prefix) values (${orgId}, 'invoice', 'INV-')`,
   );
   await db.execute(
-    sql`insert into activities (org_id, entity_type, entity_id, type) values (${orgId}, 'invoice', ${invoiceId}, 'created')`,
+    sql`insert into activities (org_id, entity_type, entity_id, type) values (${orgId}, 'invoice', ${documentId}, 'created')`,
   );
   await db.execute(
     sql`insert into ai_chat_thread (org_id, user_id, title, messages_json) values (${orgId}, ${userId}, ${`Thread ${label}`}, '[]')`,

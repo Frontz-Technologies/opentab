@@ -12,7 +12,7 @@ import {
 } from "../schema/index";
 import { and, eq, getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
-import { expenseAttachments, invoiceAttachments } from "../schema/index";
+import { expenseAttachments } from "../schema/index";
 
 describe("documents schema foreign keys", () => {
   // Foreign-key targets are lazy callbacks; resolving them proves each one
@@ -23,13 +23,11 @@ describe("documents schema foreign keys", () => {
       getTableName(fk.reference().foreignTable),
     ]);
 
-  it("document_flag links to org, invoice, expense, credit note, inbound document and document", () => {
+  it("document_flag links to org, expense, inbound document and document", () => {
     expect(targets(documentFlags)).toEqual([
       ["org_id", "organisation"],
-      ["invoice_id", "invoice"],
       ["expense_id", "expense"],
       ["related_expense_id", "expense"],
-      ["credit_note_id", "credit_note"],
       ["inbound_document_id", "inbound_document"],
       ["org_id", "document"],
       ["org_id", "document"],
@@ -37,10 +35,6 @@ describe("documents schema foreign keys", () => {
   });
 
   it("attachments link back to the source record", () => {
-    expect(targets(invoiceAttachments)).toContainEqual([
-      "inbound_document_id",
-      "inbound_document",
-    ]);
     expect(targets(expenseAttachments)).toContainEqual([
       "inbound_document_id",
       "inbound_document",

@@ -76,7 +76,6 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
             startDate: "2000-01-01",
             dryRun: false,
             counts: emptyCounts(),
-            documentKinds: ["invoice", "credit_note"],
           },
           parsedInvoice(
             `4000000${String(i * 10 + Number(aa)).padStart(8, "0")}`,
