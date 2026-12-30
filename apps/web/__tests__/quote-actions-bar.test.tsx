@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { toast } from "sonner";
+import en from "../messages/en.json";
+
+const h = vi.hoisted(() => ({
+  push: vi.fn(),
+  send: vi.fn(),
+  accept: vi.fn(),
+  reject: vi.fn(),
+  del: vi.fn(),
+  convert: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: h.push, refresh: vi.fn() }),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({
+  sendQuote: h.send,
+  acceptQuote: h.accept,
+  rejectQuote: h.reject,
+  deleteQuote: h.del,
+  convertQuoteToInvoice: h.convert,
+  restoreQuote: vi.fn(),
+  restoreSale: vi.fn(),
+}));
+
+import { QuoteActionsBar } from "@/app/(app)/quotes/[id]/quote-actions-bar";
+import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
+
+beforeEach(() => vi.stubGlobal("confirm", () => true));
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const INV = "22222222-2222-4222-8222-222222222222";
+const quote = (over: Record<string, unknown> = {}) =>
+  ({
+    id: ID,
+    kind: "quote",
+    status: "draft",
+    version: "4",
+    allowedActions: ["send", "delete"],
+    links: [],
+    ...over,
+  }) as unknown as SaleDetail;
+
+function bar(s: SaleDetail, canWrite = true) {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <QuoteActionsBar sale={s} canWrite={canWrite} />
+    </NextIntlClientProvider>,
+  );
+}
+const labels = () => screen.queryAllByRole("button").map((b) => b.textContent);
+
+describe("the buttons of a quote", () => {
+  it("offers a draft send and delete at the version it read", () => {
+    h.send.mockResolvedValue({ ok: true });
+    bar(quote());
+    expect(labels()).toEqual(["Send Quote", "Delete"]);
+    fireEvent.click(screen.getByRole("button", { name: "Send Quote" }));
+    expect(h.send).toHaveBeenCalledWith({ id: ID, version: "4" });
+  });
+
+  it("offers a sent quote accept and reject", () => {
+    bar(quote({ status: "sent", allowedActions: ["accept", "reject"] }));
+    expect(labels()).toEqual(["Accept", "Reject"]);
+  });
+
+  it("offers an accepted quote only convert", () => {
+    bar(quote({ status: "accepted", allowedActions: ["convert"] }));
+    expect(labels()).toEqual(["Convert to Invoice"]);
+  });
+
+  it("offers a reader nothing", () => {
+    bar(
+      quote({ allowedActions: ["send", "accept", "reject", "delete"] }),
+      false,
+    );
+    expect(labels()).toEqual([]);
+  });
+
+  it("converts to the invoice and opens it", async () => {
+    h.convert.mockResolvedValue({ ok: true, invoiceId: INV });
+    bar(quote({ status: "accepted", allowedActions: ["convert"] }));
+    fireEvent.click(screen.getByText("Convert to Invoice"));
+    expect(h.convert).toHaveBeenCalledWith({ id: ID, version: "4" });
+    await vi.waitFor(() =>
+      expect(h.push).toHaveBeenCalledWith(`/invoices/${INV}`),
+    );
+  });
+
+  it("offers restore when the first invoice was deleted, and never links it", async () => {
+    h.convert.mockResolvedValue({
+      ok: false,
+      key: "alreadySavedGone",
+      documentId: INV,
+    });
+    bar(quote({ status: "accepted", allowedActions: ["convert"] }));
+    fireEvent.click(screen.getByText("Convert to Invoice"));
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(en.saleErrors.alreadySavedGone, {
+        action: {
+          label: en.saleActions.restore,
+          onClick: expect.any(Function),
+        },
+      }),
+    );
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("shows the invoice link of a converted quote", () => {
+    bar(
+      quote({
+        status: "converted",
+        allowedActions: [],
+        links: [
+          { type: "converted_from", direction: "to", documentId: INV },
+          { type: "converted_from", direction: "from", documentId: ID },
+        ],
+      }),
+    );
+    const link = screen.getByRole("link", { name: en.saleForm.openInvoice });
+    expect(link.getAttribute("href")).toBe(`/invoices/${INV}`);
+    expect(labels()).toEqual([]);
+  });
+});
