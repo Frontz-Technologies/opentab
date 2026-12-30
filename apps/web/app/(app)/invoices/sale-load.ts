@@ -1,5 +1,6 @@
 import { runAction, type CapabilityOutput } from "@/lib/capabilities";
 import { saleSearchInput } from "./sale-params";
+import type { SaleKind } from "./sale-screen";
 
 export type SaleDetail = CapabilityOutput<"get_invoice">;
 /** One page of the list, typed by the capability's own schema. */
@@ -18,12 +19,15 @@ export async function loadSaleList(
   return result.data;
 }
 
-/** The invoice, or null for an id that is another organisation's, deleted, unknown or malformed. */
-export async function loadSale(id: string): Promise<SaleDetail | null> {
-  const result = await runAction("get_invoice", { id });
+/** The invoice or credit note, or null for an id that is another organisation's, deleted, unknown or malformed. */
+export async function loadSale(
+  id: string,
+  kind: SaleKind = "invoice",
+): Promise<SaleDetail | null> {
+  const result = await runAction(`get_${kind}`, { id });
   if (result.ok) return result.data.deletedAt ? null : result.data;
   // Not yours, unknown, malformed or not allowed: the same 404. Anything else is a bug.
   if (["not_found", "invalid_input", "forbidden"].includes(result.error.code))
     return null;
-  throw new Error(`get_invoice: ${result.error.code}`);
+  throw new Error(`get_${kind}: ${result.error.code}`);
 }

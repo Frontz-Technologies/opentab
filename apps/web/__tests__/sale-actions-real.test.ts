@@ -65,7 +65,7 @@ vi.mock("@/lib/capabilities", async (original) => ({
 
 import { randomUUID } from "node:crypto";
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
-import { contacts } from "@opentab/db/schema";
+import { contacts, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
@@ -282,5 +282,201 @@ describe("the tax authority copy", () => {
       key: "noPermission",
     });
     expect(h.calls).toBe(0);
+  });
+});
+
+describe("credit notes", () => {
+  type CreditNote = {
+    id: string;
+    version: string;
+    status: string;
+    number: string | null;
+    deletedAt: string | null;
+  };
+  const readCN = async (id: string) =>
+    ((await asOwner("get_credit_note", { id })) as { data: CreditNote }).data;
+
+  /** An issued invoice of 2 × 100.00 + 24% VAT = 248.00. */
+  async function bigInvoice() {
+    const made = (await asOwner("create_invoice", {
+      contactId: contact,
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      lines: [
+        {
+          name: "Work",
+          quantity: "2",
+          unitPrice: "100.00",
+          taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+        },
+      ],
+    })) as { ok: boolean; data: { id: string } };
+    expect(made.ok).toBe(true);
+    const id = made.data.id;
+    expect(await issueSale({ id, version: (await read(id)).version })).toEqual({
+      ok: true,
+    });
+    return id;
+  }
+
+  /** A credit note of 0.5 × 100.00 + 24% VAT = 62.00, credited to the invoice; a draft unless issued. */
+  async function credit62(invoiceId: string, issued = true) {
+    const made = (await asOwner(
+      issued ? "create_issued_credit_note" : "create_credit_note",
+      {
+        contactId: contact,
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        reason: "return",
+        lines: [
+          {
+            name: "Credit",
+            quantity: "0.5",
+            unitPrice: "100.00",
+            taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+          },
+        ],
+        credits: [{ documentId: invoiceId }],
+      },
+    )) as { ok: boolean; data: { id: string } };
+    expect(made.ok).toBe(true);
+    return made.data.id;
+  }
+
+  it("voids an issued credit note and gives the open amount back", async () => {
+    const inv = await bigInvoice();
+    const cn = await credit62(inv);
+    expect((await read(inv)).openBalance).toBe("186.00");
+    const seen = await readCN(cn);
+    expect(
+      await cancelSale({ id: cn, version: seen.version, kind: "credit_note" }),
+    ).toEqual({ ok: true });
+    const after = await readCN(cn);
+    expect(after.status).toBe("void");
+    expect(after.number).not.toBeNull();
+    expect((await read(inv)).openBalance).toBe("248.00");
+  });
+
+  it("refuses a second tab's cancel at the old version", async () => {
+    const inv = await bigInvoice();
+    const cn = await credit62(inv);
+    const seen = (await readCN(cn)).version;
+    expect(
+      await cancelSale({ id: cn, version: seen, kind: "credit_note" }),
+    ).toEqual({ ok: true });
+    expect(
+      await cancelSale({ id: cn, version: seen, kind: "credit_note" }),
+    ).toEqual({ ok: false, key: "changedElsewhere" });
+  });
+
+  it("is refused for a reader before the capability runs", async () => {
+    const inv = await bigInvoice();
+    const cn = await credit62(inv, false);
+    h.role = "viewer";
+    h.calls = 0;
+    expect(
+      await issueSale({
+        id: cn,
+        version: (await readCN(cn)).version,
+        kind: "credit_note",
+      }),
+    ).toEqual({ ok: false, key: "noPermission", code: "forbidden" });
+    expect(h.calls).toBe(0);
+    h.role = "owner";
+  });
+
+  it("answers notFound for another organisation's credit note and an unknown id", async () => {
+    const other = randomUUID();
+    await resetRole(db as unknown as TestDatabase);
+    let foreign: string;
+    try {
+      await db.insert(organisations).values({
+        id: other,
+        name: "Other",
+        slug: `other-${other}`,
+        defaultCurrency: "EUR",
+      });
+      const [c] = await db
+        .insert(contacts)
+        .values({ orgId: other, displayName: "Foreign" })
+        .returning();
+      foreign = c.id;
+    } finally {
+      await asRole(db as unknown as TestDatabase, "opentab_app");
+    }
+    const otherCtx = {
+      ...ctxFor(db),
+      principal: { ...ctxFor(db).principal, orgId: other },
+    };
+    const made = (await run(
+      "create_credit_note",
+      {
+        contactId: foreign,
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        reason: "return",
+        lines: [
+          {
+            name: "Credit",
+            quantity: "1",
+            unitPrice: "10.00",
+            taxes: [],
+          },
+        ],
+      },
+      otherCtx as never,
+    )) as { ok: boolean; data: { id: string } };
+    expect(made.ok).toBe(true);
+    expect(
+      await cancelSale({
+        id: made.data.id,
+        version: "1",
+        kind: "credit_note",
+      }),
+    ).toEqual({ ok: false, key: "notFound" });
+    expect(
+      await cancelSale({
+        id: randomUUID(),
+        version: "1",
+        kind: "credit_note",
+      }),
+    ).toEqual({ ok: false, key: "notFound" });
+    const after = (await run(
+      "get_credit_note",
+      { id: made.data.id },
+      otherCtx as never,
+    )) as { ok: boolean; data: CreditNote };
+    expect(after.data.status).toBe("draft");
+    expect(after.data.deletedAt).toBeNull();
+  });
+
+  it("refuses a credit note id sent without the kind", async () => {
+    const inv = await bigInvoice();
+    const cn = await credit62(inv);
+    const seen = await readCN(cn);
+    expect(await cancelSale({ id: cn, version: seen.version })).toEqual({
+      ok: false,
+      key: "notFound",
+    });
+    const after = await readCN(cn);
+    expect(after.status).toBe("issued");
+    expect(after.deletedAt).toBeNull();
+  });
+
+  it("deletes a draft credit note softly and brings it back", async () => {
+    const inv = await bigInvoice();
+    const cn = await credit62(inv, false);
+    expect(
+      await deleteSale({
+        id: cn,
+        version: (await readCN(cn)).version,
+        kind: "credit_note",
+      }),
+    ).toEqual({ ok: true });
+    expect((await readCN(cn)).deletedAt).not.toBeNull();
+    expect(await restoreSale({ id: cn, kind: "credit_note" })).toEqual({
+      ok: true,
+    });
+    expect((await readCN(cn)).deletedAt).toBeNull();
   });
 });
