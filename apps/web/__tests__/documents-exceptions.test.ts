@@ -4,11 +4,14 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   documentFlags,
+  documents,
   expenseAttachments,
   expenseCategories,
   expenses,
   inboundDocuments,
   invoiceAttachments,
+  files,
+  documentAttachments,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
@@ -234,16 +237,60 @@ describe("listExceptions", () => {
     ]);
     expect(await kindsFor({ invoiceId: own.id })).toEqual([]);
 
-    await dbHolder.current.insert(invoiceAttachments).values({
-      invoiceId: external.id,
-      filePath: "z",
-      fileName: "i.pdf",
-      mimeType: "application/pdf",
-      fileSize: 1,
-      fileHash: "hz",
+    const [file] = await dbHolder.current
+      .insert(files)
+      .values({
+        orgId,
+        storageKey: "z",
+        sha256: "c".repeat(64),
+        mimeType: "application/pdf",
+        size: 1,
+        originalName: "i.pdf",
+      })
+      .returning();
+    await dbHolder.current.insert(documentAttachments).values({
+      orgId,
+      documentId: external.id,
+      fileId: file.id,
+      provenance: "original",
     });
 
     expect(await kindsFor({ invoiceId: external.id })).toEqual([]);
+  });
+
+  it("issued_missing_pdf skips an imported external invoice, still lists a synced one", async () => {
+    const values = {
+      orgId,
+      kind: "invoice",
+      direction: "sale",
+      typeCode: "380",
+      issuer: "external",
+      status: "issued",
+      number: "EXT 1",
+      counterpartyName: "Client",
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      amountsMode: "recorded",
+    };
+    const [imported] = await dbHolder.current
+      .insert(documents)
+      .values({ ...values, origin: "import" })
+      .returning();
+    const [synced] = await dbHolder.current
+      .insert(documents)
+      .values({
+        ...values,
+        number: "EXT 2",
+        origin: "integration",
+        integration: "mydata",
+      })
+      .returning();
+
+    expect(await kindsFor({ invoiceId: imported.id })).toEqual([]);
+    expect(await kindsFor({ invoiceId: synced.id })).toEqual([
+      "issued_missing_pdf",
+    ]);
   });
 
   it("unprocessed_source_record lists an UNMATCHED row until it is linked", async () => {

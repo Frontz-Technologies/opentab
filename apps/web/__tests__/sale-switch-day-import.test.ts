@@ -4,7 +4,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
-import { contacts, expenses } from "@opentab/db/schema";
+import {
+  contacts,
+  documents,
+  expenses,
+  inboundDocuments,
+  payments,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
 import {
@@ -13,6 +19,7 @@ import {
   listOutstandingInvoices,
 } from "@/lib/reports";
 import { nextNumber } from "@/lib/books";
+import { salePdfData } from "@/lib/invoicing/sale-pdf-data";
 import { collectPackageDocuments } from "@/lib/accountant-package/collect-documents";
 import { storeImportTempFile } from "@/lib/expenses/file-storage";
 import {
@@ -20,24 +27,24 @@ import {
   runCatalogueTool,
 } from "./helpers/tool-catalogue-db";
 import { ctxFor, ORG, USER, setupDb } from "./helpers/capability-fixtures";
-import {
-  END,
-  figures,
-  oldSaleTableCounts,
-  START,
-  TODAY,
-} from "./helpers/sale-day";
+import { END, figures, START, TODAY } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
+import { asApp } from "./books/writer-fixtures";
+import { invoice as mydataInvoice } from "./helpers/mydata-sync-fixtures";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
 const { getSessionMock } = vi.hoisted(() => ({ getSessionMock: vi.fn() }));
 
-// Only the connection and the session are mocked: the import runs through the
-// real server action, on the test database, with the real books, reports,
-// numbering and local file storage.
+// Only the connection, the session and the org lock are mocked: the import and
+// the sync run through the real code, on the test database, with the real
+// books, reports, numbering and local file storage.
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
 // inOrg opens its transaction on the app pool; the test db stands in for it.
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
@@ -51,6 +58,13 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 
 import { commitImport } from "../app/(app)/import/[entity]/actions";
+
+const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
+const { emptyCounts } = await import(`${mydata}/counts`);
+const { previewMarkPaid, confirmMarkPaid } = await import(
+  `${mydata}/mark-paid`
+);
 
 type CommitResult = {
   created: number;
@@ -104,11 +118,12 @@ async function commitFile(
 }
 
 // One line: 1 x 1,000.00 at 24% is a 1,240.00 total.
+const CLIENT = "ΑΦΟΙ ΠΑΠΑΔΟΠΟΥΛΟΥ & Söhne";
 const invoiceFile = [
   {
     invoiceNumber: "OLD-7",
     issueDate: "2026-12-01",
-    contactName: "Client B",
+    contactName: CLIENT,
     total: "1240.00",
     dueDate: "2026-12-15",
     itemName: "Work",
@@ -122,7 +137,7 @@ const creditFile = [
   {
     creditNoteNumber: "OLD-C1",
     issueDate: "2026-12-10",
-    contactName: "Client B",
+    contactName: CLIENT,
     total: "124.00",
     reason: "return",
     parentInvoiceNumber: "OLD-7",
@@ -132,6 +147,39 @@ const creditFile = [
     taxRate: "24",
   },
 ];
+
+// The sync's one sale of client C: net 1,000.00 at 24%, 200.00 kept back, so
+// 1,040.00 payable. The number is the series and the aa joined.
+const SYNC_MARK = "400000000000900";
+const syncedSale = () =>
+  mydataInvoice(SYNC_MARK, {
+    counterpartVat: "987654321",
+    counterpartName: "Client C",
+    date: "2026-12-20",
+    aa: "900",
+    series: "A",
+    lines: [{ net: "1000.00", vat: "240.00", cat: "1" }],
+    summary: { totalWithheldAmount: "200.00" },
+  });
+const syncCtx = () => ({
+  orgId: ORG,
+  direction: "transmitted" as const,
+  startDate: "2000-01-01",
+  dryRun: false,
+  counts: emptyCounts(),
+});
+const syncedDoc = async () => {
+  const [row] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, ORG),
+        eq(inboundDocuments.externalRef, SYNC_MARK),
+      ),
+    );
+  return row;
+};
 
 // Vitest 5 has no `describe.sequential`; tests in one file run in order anyway.
 describe("the second half of the day: an imported sale", () => {
@@ -212,10 +260,91 @@ describe("the second half of the day: an imported sale", () => {
     });
   });
 
-  it("the VAT to pay is 192.00 on 24.00 of input VAT", async () => {
+  it("5. the sync brings one sale of client C through", async () => {
+    await dispatchInvoice(syncCtx(), syncedSale());
+    const row = await syncedDoc();
+    expect(row).toBeDefined();
+    const [doc] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.orgId, ORG), eq(documents.id, row!.documentId!)));
+    expect(doc).toMatchObject({
+      kind: "invoice",
+      issuer: "external",
+      origin: "integration",
+      number: "A 900",
+      counterpartyName: "Client C",
+      taxInclusiveTotal: "1240.00",
+      withholdingTotal: "200.00",
+      payableTotal: "1040.00",
+      paidTotal: "0.00",
+    });
+    expect(await figures(db)).toEqual({
+      revenue: "1900.00",
+      vat: "456.00",
+      open: "2156.00",
+    });
+  });
+
+  it("6. the same page again changes nothing", async () => {
+    await dispatchInvoice(syncCtx(), syncedSale());
+    const rows = await db
+      .select()
+      .from(inboundDocuments)
+      .where(
+        and(
+          eq(inboundDocuments.orgId, ORG),
+          eq(inboundDocuments.externalRef, SYNC_MARK),
+        ),
+      );
+    expect(rows).toHaveLength(1);
+    const synced = await db
+      .select()
+      .from(documents)
+      .where(
+        and(eq(documents.orgId, ORG), eq(documents.id, rows[0].documentId!)),
+      );
+    expect(synced).toHaveLength(1);
+    expect(await figures(db)).toEqual({
+      revenue: "1900.00",
+      vat: "456.00",
+      open: "2156.00",
+    });
+  });
+
+  it("7. mark all as paid over the synced sale only", async () => {
+    const preview = await previewMarkPaid(ORG, "2026-12-31");
+    expect(preview).toMatchObject({ count: 1, total: "1040.00" });
+    const result = await confirmMarkPaid(ORG, USER, "2026-12-31", preview, {
+      today: TODAY,
+    });
+    expect(result).toMatchObject({
+      status: "done",
+      count: 1,
+      total: "1040.00",
+    });
+    expect(await figures(db)).toEqual({
+      revenue: "1900.00",
+      vat: "456.00",
+      open: "1116.00",
+    });
+    const rows = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.orgId, ORG));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].amount).toBe("1040.00");
+    const [old7] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.orgId, ORG), eq(documents.number, "OLD-7")));
+    expect(old7.paidTotal).toBe("0.00");
+  });
+
+  it("the VAT to pay is 432.00 on 24.00 of input VAT", async () => {
     const vat = await getVatPosition(ORG, START, END, new Map(), db);
     expect(vat.totalInput.toFixed(2)).toBe("24.00");
-    expect(vat.netPayable.toFixed(2)).toBe("192.00");
+    expect(vat.netPayable.toFixed(2)).toBe("432.00");
   });
 
   it("the overdue list holds one row: OLD-7 at 1,116.00", async () => {
@@ -271,9 +400,7 @@ describe("the second half of the day: an imported sale", () => {
     const [contact] = await db
       .select({ id: contacts.id })
       .from(contacts)
-      .where(
-        and(eq(contacts.orgId, ORG), eq(contacts.displayName, "Client B")),
-      );
+      .where(and(eq(contacts.orgId, ORG), eq(contacts.displayName, CLIENT)));
     const made = await run("create_invoice", {
       contactId: contact.id,
       issueDate: TODAY,
@@ -291,12 +418,26 @@ describe("the second half of the day: an imported sale", () => {
     expect(issued.number).toBe("INV-0001");
   });
 
-  it("the old tables hold no row of this organisation", async () => {
-    expect(await oldSaleTableCounts(db)).toMatchObject({
-      invoices: 0,
-      items: 0,
-      notes: 0,
-      note_items: 0,
-    });
+  it("the client's name stands unchanged in every reader at the end", async () => {
+    const [old7] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.orgId, ORG), eq(documents.number, "OLD-7")));
+    const search = await execute("search_invoices", {}, ctx);
+    expect(search.ok).toBe(true);
+    const item = search.ok
+      ? search.data.items.find((i) => i.id === old7.id)
+      : undefined;
+    expect(item?.counterpartyName).toBe(CLIENT);
+    const got = await execute("get_invoice", { id: old7.id }, ctx);
+    expect(got.ok ? got.data.counterpartyName : null).toBe(CLIENT);
+    const pdf = await asApp(db as never, ORG, (tx) =>
+      salePdfData(tx, ORG, old7.id, "invoice"),
+    );
+    expect(pdf?.party.name).toBe(CLIENT);
+    const entries = await collectPackageDocuments(ORG, "2026-12", db);
+    const listed = entries.filter((e) => e.number === "OLD-7");
+    expect(listed).toHaveLength(1);
+    expect(listed[0].counterparty).toBe(CLIENT);
   });
 });

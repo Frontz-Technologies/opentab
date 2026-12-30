@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import {
+  contacts,
   documentAttachments,
   documents,
   expenseAttachments,
@@ -28,6 +29,15 @@ import type { DocumentRow } from "./types";
 const OPENTAB = "opentab";
 const MAX_PAGE_SIZE = 200;
 const DEFAULT_PAGE_SIZE = 50;
+
+/**
+ * The contact of a document row: the same organisation, the same id. List and
+ * search follow this one rule, as books' search does.
+ */
+export const documentContact = and(
+  eq(contacts.orgId, documents.orgId),
+  eq(contacts.id, documents.contactId),
+);
 
 /** Maps an expense or document id to the sources of its non-ignored links. */
 async function linkedSources(
@@ -247,14 +257,16 @@ export async function listDocuments(
 async function loadDocuments(db: Db, orgId: string, ids: string[]) {
   if (ids.length === 0) return [];
   return db
-    .select()
+    .select({ doc: documents, contactName: contacts.displayName })
     .from(documents)
+    .leftJoin(contacts, documentContact)
     .where(and(eq(documents.orgId, orgId), inArray(documents.id, ids)));
 }
 
 /** A `document` row as the list shows it: an invoice, or an expense for a bill or supplier credit. */
 function documentRow(
   d: typeof documents.$inferSelect,
+  contactName: string | null,
   linked: Set<string>,
   uploaded: Set<string>,
 ): DocumentRow {
@@ -271,7 +283,8 @@ function documentRow(
     id: d.id,
     date: d.issueDate,
     number: d.number,
-    counterparty: d.counterpartyName,
+    // A document without a name of its own shows its contact's.
+    counterparty: d.counterpartyName ?? contactName,
     // A bill shows what its paper states, a supplier credit negative: like an expense.
     amount: type === "expense" ? signedBillTotal(d) : d.payableTotal,
     currency: d.currencyCode,
@@ -354,8 +367,13 @@ export async function documentsForKeys(
     });
   }
   for (const d of documentRows) {
-    const row = documentRow(d, sourcesFor.get(d.id) ?? new Set(), uploaded);
-    byKey.set(`${row.type}:${d.id}`, row);
+    const row = documentRow(
+      d.doc,
+      d.contactName,
+      sourcesFor.get(d.doc.id) ?? new Set(),
+      uploaded,
+    );
+    byKey.set(`${row.type}:${d.doc.id}`, row);
   }
   for (const d of sourceRows) {
     byKey.set(`source:${d.id}`, {

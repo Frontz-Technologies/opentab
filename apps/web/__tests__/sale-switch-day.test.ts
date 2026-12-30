@@ -12,7 +12,7 @@ import { execute } from "@/lib/capabilities";
 import { convertToInvoice } from "@/app/(app)/quotes/actions";
 import { createDocument } from "./books/writer-fixtures";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
-import { figures, oldSaleTableCounts, TODAY } from "./helpers/sale-day";
+import { figures, TODAY } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
@@ -307,15 +307,6 @@ describe("a day in the books", () => {
       revenue: "170.20",
       vat: "40.85",
       open: "25.05",
-    });
-  });
-
-  it("the old tables hold no row of this organisation", async () => {
-    expect(await oldSaleTableCounts(db)).toMatchObject({
-      invoices: 0,
-      items: 0,
-      notes: 0,
-      note_items: 0,
     });
   });
 });

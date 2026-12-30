@@ -1,9 +1,15 @@
-import { and, gte, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { documents, expenses, inboundDocuments } from "@opentab/db/schema";
+import {
+  contacts,
+  documents,
+  expenses,
+  inboundDocuments,
+} from "@opentab/db/schema";
 import { documentConditions } from "./list-filters";
 import type { Db } from "@opentab/db";
 import {
+  documentContact,
   documentsForKeys,
   pageKeys,
   type BranchFilters,
@@ -58,10 +64,15 @@ export function cleanSearchQuery(raw: string): string {
 function textMatch(pattern: string) {
   const like = (column: AnyPgColumn) =>
     sql`${foldSql(column)} LIKE ${pattern} ESCAPE '!'`;
+  // A document without a name of its own is found by its contact's name.
   const inDocument = or(
     like(documents.counterpartyName),
     like(documents.number),
     like(documents.counterpartyTaxId),
+    and(
+      isNull(documents.counterpartyName),
+      sql`exists (select 1 from ${contacts} where ${documentContact} and ${like(contacts.displayName)})`,
+    ),
   );
   return {
     documentExpense: inDocument,

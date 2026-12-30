@@ -231,11 +231,12 @@ test.describe("Phone and tablet layout", () => {
     await setLocale(page, "el");
     await page.setViewportSize({ width: 375, height: 812 });
     await goReady(page, "/credit-notes");
-    // Below md the list is cards; the table wrapper is hidden md:block.
+    // Below md the list is cards; the table wrapper is hidden md:block, so
+    // the hidden table row's link must not count: take the visible one only.
     const card = page
       .locator(`a[href="${new URL(creditNoteUrl).pathname}"]`)
-      .first();
-    await expect(card).toBeVisible();
+      .filter({ visible: true });
+    await expect(card).toHaveCount(1);
     await expect(page.locator("main table")).toBeHidden();
     await expectNoSidewaysScroll(page, "/credit-notes el 375");
   });

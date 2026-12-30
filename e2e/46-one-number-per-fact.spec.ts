@@ -114,7 +114,15 @@ test("the Overdue chip opens the same filtered list and All brings the rest back
 test("a chip clicked on the Overdue list is the one applied, also after reload and back", async () => {
   const chip = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  for (const name of ["Paid", "Draft", "Sent"]) {
+  // Paid 0 and Draft 0: no invoice of this client is paid or draft. Open 1:
+  // the open view (lib/books/search.ts) excludes overdue rows, leaving only
+  // the published, not-overdue invoice.
+  const counts: [string, number][] = [
+    ["Paid", 0],
+    ["Draft", 0],
+    ["Open", 1],
+  ];
+  for (const [name, count] of counts) {
     await goReady(page, "/invoices?filter=overdue");
     await expect(rows()).toHaveCount(2, { timeout: 15000 });
 
@@ -122,8 +130,7 @@ test("a chip clicked on the Overdue list is the one applied, also after reload a
     await page.waitForURL(`**/invoices?status=${name.toLowerCase()}`);
     await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
     await expect(chip("All")).toHaveAttribute("aria-pressed", "false");
-    // None of the three invoices is paid, draft or sent-and-not-overdue.
-    await expect(rows()).toHaveCount(0);
+    await expect(rows()).toHaveCount(count);
 
     await reloadHydrated(page);
     await expect(chip(name)).toHaveAttribute("aria-pressed", "true");
