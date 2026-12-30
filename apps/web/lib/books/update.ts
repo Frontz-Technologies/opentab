@@ -180,7 +180,7 @@ export async function updateDocumentWith(
   );
   assertVersion(doc, input.version);
   await requireAction(db, doc, "update");
-  if (!opts.billAmounts) assertNoBillAmounts(doc, changes, content);
+  assertNoBillAmounts(doc, changes, content, opts.billAmounts);
   Object.assign(changes, await counterpartyChanges(db, orgId, doc, changes));
   if (!isFresh(doc, input.seenRate)) {
     throw new InvalidContentError(
@@ -323,13 +323,14 @@ function assertNoBillAmounts(
   doc: Document,
   changes: HeaderChanges,
   content?: ContentInput,
+  allowed?: boolean,
 ) {
   const moves =
     content !== undefined ||
     (["currencyCode", "exchangeRate", "pricesIncludeTax"] as const).some(
       (key) => changes[key] !== undefined && changes[key] !== doc[key],
     );
-  if (doc.kind === "bill" && moves) {
+  if (!allowed && doc.kind === "bill" && moves) {
     throw new InvalidContentError(
       "invalid_status",
       "A bill's amounts are edited with its payment (updateBill)",

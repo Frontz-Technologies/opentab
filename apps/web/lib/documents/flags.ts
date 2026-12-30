@@ -334,6 +334,45 @@ async function linkingAction(
   return action === "duplicate" ? { kind: "unsupported" } : null;
 }
 
+/** The two answers to a suggested match; "same document" on two bills merges them. */
+function decideSuggestion(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+  action: "same_document" | "different",
+  afterLink?: AfterLink,
+): Promise<ResolveFlagResult> {
+  const { documentId, relatedDocumentId } = flag;
+  if (action === "same_document" && documentId && relatedDocumentId) {
+    const pair = { id: flag.id, documentId, relatedDocumentId };
+    return mergeSuggestedBills(db, orgId, pair, afterLink);
+  }
+  return resolveSuggested(orgId, flag, action, afterLink);
+}
+
+/** "Use the source values" on the card's bill or expense. */
+async function takeSource(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+  targetId: string | null,
+  status: string,
+  afterLink?: AfterLink,
+  context?: Partial<OverwriteContext>,
+): Promise<ResolveFlagResult> {
+  const { userId, expected } = context ?? {};
+  if (!userId || !expected) return { kind: "invalid" };
+  const by = { userId, expected };
+  const rowId = flag.inboundDocumentId;
+  if (targetId && rowId && (await isBill(db, orgId, targetId))) {
+    const card = {
+      id: flag.id,
+      documentId: targetId,
+      inboundDocumentId: rowId,
+    };
+    return overwriteBillWithSource(db, orgId, card, status, afterLink, by);
+  }
+  return overwriteWithSourceLines(orgId, flag, status, afterLink, by);
+}
+
 /**
  * Settles one open flag with the action of a card button. An action the card
  * does not allow is `unsupported` and changes nothing.
@@ -364,17 +403,8 @@ export async function resolveFlag(
 
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
-  const { documentId, relatedDocumentId } = flag;
-  if (action === "same_document" && documentId && relatedDocumentId) {
-    return mergeSuggestedBills(
-      db,
-      orgId,
-      { id: flag.id, documentId, relatedDocumentId },
-      afterLink,
-    );
-  }
   if (action === "same_document" || action === "different") {
-    return resolveSuggested(orgId, flag, action, afterLink);
+    return decideSuggestion(orgId, flag, action, afterLink);
   }
   if (action === "not_duplicate") {
     const rejected = { ...flag, expenseId: card.own };
@@ -384,24 +414,8 @@ export async function resolveFlag(
   const status = statusOf(action);
 
   if (action === "use_source") {
-    const { userId, expected } = context ?? {};
-    if (!userId || !expected) return { kind: "invalid" };
-    const billId = card.target.expenseId;
-    const rowId = flag.inboundDocumentId;
-    if (billId && rowId && (await isBill(db, orgId, billId))) {
-      return overwriteBillWithSource(
-        db,
-        orgId,
-        { id: flag.id, documentId: billId, inboundDocumentId: rowId },
-        status,
-        afterLink,
-        { userId, expected },
-      );
-    }
-    return overwriteWithSourceLines(orgId, flag, status, afterLink, {
-      userId,
-      expected,
-    });
+    const id = card.target.expenseId;
+    return takeSource(orgId, flag, id, status, afterLink, context);
   }
 
   const linked = await linkingAction(
