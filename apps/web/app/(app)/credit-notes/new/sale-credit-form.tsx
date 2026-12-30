@@ -40,7 +40,6 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
   const [reasonNote, setReasonNote] = useState("");
   const [notes, setNotes] = useState("");
   const [attempts, setAttempts] = useState(0);
-  const [publishing, setPublishing] = useState(false);
   // one key per open form: saving again, also after a lost answer, never makes a second document
   const [attemptId] = useState(() => randomUUID());
 
@@ -67,7 +66,12 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
   const overCap =
     Math.round(Number(figures.totals.total) * 100) >
     Math.round(Number(invoice.left) * 100);
-  const invalid = items.length === 0 || !issueDate || !!lineErrors || overCap;
+  const invalid =
+    items.length === 0 ||
+    !issueDate ||
+    !!lineErrors ||
+    overCap ||
+    reasonMissing;
   // After a save that went through, the page reloads with a smaller left; the
   // user's mistake is no longer shown.
   const succeeded = outcome !== null && outcome !== "lost" && outcome.ok;
@@ -84,8 +88,7 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
 
   function submit(publish: boolean) {
     setAttempts((n) => n + 1);
-    setPublishing(publish);
-    if (invalid || (publish && reasonMissing)) return;
+    if (invalid) return;
     save(publish, {
       invoiceId: invoice.id,
       issueDate,
@@ -107,16 +110,14 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
         />
       )}
 
-      {attempts > 0 &&
-        !succeeded &&
-        (invalid || (publishing && reasonMissing)) && (
-          <div
-            role="alert"
-            className="bg-error/10 text-error rounded-lg p-3 text-sm"
-          >
-            {tLine("fixHighlighted")}
-          </div>
-        )}
+      {attempts > 0 && !succeeded && invalid && (
+        <div
+          role="alert"
+          className="bg-error/10 text-error rounded-lg p-3 text-sm"
+        >
+          {tLine("fixHighlighted")}
+        </div>
+      )}
 
       <SaleCreditDetails
         invoice={invoice}
@@ -141,7 +142,6 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
         attempted={attempts > 0 && !succeeded}
         exemptions={exemptions}
         onExemption={setExemption}
-        publishAttempted={publishing}
       />
 
       {overCap && !succeeded && (

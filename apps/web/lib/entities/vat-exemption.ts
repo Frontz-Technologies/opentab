@@ -87,3 +87,21 @@ export function asksExemptionReason(
     taxCategory !== "zero_rated"
   );
 }
+
+/** The VAT categories that carry a reason (EN 16931: E, O, AE, K, G). */
+const NEEDS_REASON = ["E", "O", "AE", "K", "G"];
+
+/** The one rule, for the form and the books: a VAT line of one of them with neither a code nor a text has no reason. */
+export function lacksExemptionReason(tax: {
+  taxType: string;
+  categoryCode?: string | null;
+  exemptionReasonCode?: string | null;
+  exemptionReasonText?: string | null;
+}): boolean {
+  return (
+    tax.taxType === "vat" &&
+    NEEDS_REASON.includes(tax.categoryCode ?? "") &&
+    !tax.exemptionReasonCode?.trim() &&
+    !tax.exemptionReasonText?.trim()
+  );
+}

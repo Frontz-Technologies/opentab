@@ -396,7 +396,7 @@ describe("the reasons of the 0% lines", () => {
     expect(lines[1].exemptionReasonCode).toBeNull();
   });
 
-  it("saves a draft with a cleared reason, but not a publish", async () => {
+  it("refuses a draft and a publish with a cleared reason", async () => {
     h.draft.mockResolvedValue({ ok: false, key: "generic" });
     renderForm([
       invLine({
@@ -413,9 +413,7 @@ describe("the reasons of the 0% lines", () => {
       screen.getByText(en.vatExemption.required.replace("{line}", "1")),
     ).toBeTruthy();
     fireEvent.click(draftBtn());
-    await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
-      timeout: 5_000,
-    });
+    expect(h.draft).not.toHaveBeenCalled();
   });
 });
 

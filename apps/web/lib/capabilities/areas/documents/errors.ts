@@ -83,11 +83,16 @@ export function translate(e: unknown, kind?: Kind): unknown {
   if (e instanceof DocumentNotFoundError) return notFound();
   if (e instanceof PeriodClosedError) return refuse("period_closed");
   if (e instanceof InvalidTransitionError) {
+    // Only a document that is not deleted refuses a restore.
+    const restored = e.action === "restore";
     return new CapabilityError(
       "invalid_state",
       `Cannot ${e.action} a ${e.kind} that is ${e.status}; allowed: ${e.allowed.join(", ") || "none"}`,
       {
         nextActions: e.allowed.map((a) => (kind ? nextName(kind, a) : a)),
+        ...(restored && {
+          issues: [{ path: "reason", message: `already_restored_${e.kind}` }],
+        }),
       },
     );
   }

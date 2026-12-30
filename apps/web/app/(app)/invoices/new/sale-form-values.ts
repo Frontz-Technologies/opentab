@@ -1,6 +1,10 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
 import type { SaleFormLine, SaleFormValues } from "@/lib/entities";
-import { VAT_EXEMPTIONS, asksExemptionReason } from "@/lib/entities";
+import {
+  VAT_EXEMPTIONS,
+  asksExemptionReason,
+  lacksExemptionReason,
+} from "@/lib/entities";
 import { addDaysIso } from "@/lib/iso-date";
 import type { ExemptionChoice } from "./sale-exemption-field";
 
@@ -41,17 +45,24 @@ export function exemptionOf(
   return choices[item.id] ?? { reason: "", text: "" };
 }
 
-/** True when the line asks for a reason and its choice is incomplete: empty reason, or a reason needing text with a blank one. */
+/** True when the line cannot be issued as it stands, or its reason needs a text that is blank. */
 export function exemptionMissing(
   item: LineItem,
   choices: Record<string, ExemptionChoice>,
 ): boolean {
   if (!asksExemptionReason(item.taxCategory, item.taxRate)) return false;
   const { reason, text } = exemptionOf(item, choices);
-  if (reason === "") return true;
-  if ((reason === "own" || reason === "smallBusiness") && text.trim() === "")
-    return true;
-  return false;
+  const entry = VAT_EXEMPTIONS.find((e) => e.id === reason);
+  return (
+    lacksExemptionReason({
+      taxType: "vat",
+      // a line that asks is saved as exempt or reverse charge
+      categoryCode: entry?.categoryCode ?? "E",
+      exemptionReasonCode: entry?.code,
+      exemptionReasonText: text,
+    }) ||
+    (reason === "smallBusiness" && text.trim() === "")
+  );
 }
 
 /** One item turned into the save line: product fields, tax and the exemption reason when it asks for one. */

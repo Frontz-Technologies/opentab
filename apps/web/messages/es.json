@@ -2498,7 +2498,11 @@
     "lookupFailed": "La administración tributaria no respondió. Inténtelo más tarde.",
     "noCredentials": "Conecte primero su cuenta de la administración tributaria en los ajustes.",
     "noPermission": "No tiene permiso para hacer esto.",
-    "quoteRateOutdated": "El tipo de cambio de esta cotización ya no es válido para la moneda de tu empresa. Crea una cotización nueva."
+    "quoteRateOutdated": "El tipo de cambio de esta cotización ya no es válido para la moneda de tu empresa. Crea una cotización nueva.",
+    "changedElsewhereShown": "Este documento se modificó en otro lugar. La página muestra ahora su estado actual.",
+    "alreadyRestored": "La factura ya está restaurada.",
+    "alreadyRestoredCreditNote": "La factura rectificativa ya está restaurada.",
+    "alreadyRestoredQuote": "La cotización ya está restaurada."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

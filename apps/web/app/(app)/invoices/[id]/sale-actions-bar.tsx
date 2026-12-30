@@ -170,12 +170,10 @@ export function SaleActionsBar(p: {
           confirmKey={cancelKey}
           validCopy={validCopy && kind === "invoice"}
           pending={pending}
-          onConfirm={() =>
-            run(
-              () => cancelSale(act),
-              () => setDialog(null),
-            )
-          }
+          onConfirm={() => {
+            const close = () => setDialog(null);
+            run(() => cancelSale(act), close, close);
+          }}
           onClose={() => setDialog(null)}
         />
       )}

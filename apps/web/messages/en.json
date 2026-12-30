@@ -2498,7 +2498,11 @@
     "notFound": "This document was not found.",
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this.",
-    "quoteRateOutdated": "The exchange rate of this quote no longer fits your company's currency. Make a new quote."
+    "quoteRateOutdated": "The exchange rate of this quote no longer fits your company's currency. Make a new quote.",
+    "changedElsewhereShown": "This document was changed elsewhere. The page now shows its current state.",
+    "alreadyRestored": "The invoice is already restored.",
+    "alreadyRestoredCreditNote": "The credit note is already restored.",
+    "alreadyRestoredQuote": "The quote is already restored."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

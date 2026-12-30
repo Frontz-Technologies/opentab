@@ -110,6 +110,10 @@ export async function applyTransition(
       await assertCreditCaps(db, orgId, doc);
     }
   }
+  // A sent quote cannot be edited, and its invoice could never be issued.
+  if (kind === "quote" && action === "send") {
+    await assertStoredExemptionReasons(db, orgId, documentId);
+  }
 
   const set: Partial<typeof documents.$inferInsert> = {
     status: to,

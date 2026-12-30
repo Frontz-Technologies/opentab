@@ -334,6 +334,35 @@ const bigLine = (quantity: string, unitPrice: string) => ({
 });
 
 describe("send_quote", () => {
+  it("refuses a 0% line without its reason, as issuing an invoice does", async () => {
+    const lines = [
+      {
+        name: "Work",
+        quantity: "1",
+        unitPrice: "100",
+        taxes: [{ taxType: "vat", categoryCode: "E", rate: "0" }],
+      },
+    ];
+    // A draft may wait for its reason.
+    const q = await quote({ lines });
+    const sent = await refusal("send_quote", { id: q.id });
+    expect(sent.issues).toContainEqual({
+      path: "reason",
+      message: "exemption_reason_required",
+    });
+    expect(sent.issues).toContainEqual({ path: "line", message: "1" });
+    expect((await ok("get_quote", { id: q.id })).status).toBe("draft");
+
+    const invoice = await ok("create_invoice", {
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      lines,
+    });
+    const issued = await refusal("issue_invoice", { id: invoice.id });
+    expect([sent.code, sent.message]).toEqual([issued.code, issued.message]);
+  });
+
   it("marks the quote sent and queues no delivery", async () => {
     const q = await quote();
     const sent = await ok("send_quote", { id: q.id });

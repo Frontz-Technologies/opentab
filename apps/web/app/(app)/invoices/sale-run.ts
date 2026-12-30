@@ -9,13 +9,18 @@ import type { SaleResult } from "./sale-actions";
 /**
  * Runs one sale action. A refusal is shown in words. A refusal and a lost
  * answer both reload the page: another tab may have changed the document.
+ * `changed` then closes what was asked about the old state.
  */
 export function useSaleRun() {
   const t = useTranslations("saleErrors");
   const tForm = useTranslations("saleForm");
   const router = useRouter();
   const [pending, start] = useTransition();
-  const run = (act: () => Promise<SaleResult>, done?: () => void) =>
+  const run = (
+    act: () => Promise<SaleResult>,
+    done?: () => void,
+    changed?: () => void,
+  ) =>
     start(async () => {
       let result: SaleResult;
       try {
@@ -27,13 +32,17 @@ export function useSaleRun() {
       }
       if (result.ok) done?.();
       else {
-        const message = t(result.key, { amount: result.amount ?? "" });
+        const stale = result.key === "changedElsewhere";
+        const message = t(stale ? "changedElsewhereShown" : result.key, {
+          amount: result.amount ?? "",
+        });
         toast.error(
           result.line !== undefined
             ? tForm("onLine", { line: result.line, message })
             : message,
         );
         router.refresh();
+        if (stale) changed?.();
       }
     });
   return { run, pending };
