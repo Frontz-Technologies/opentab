@@ -9,7 +9,7 @@ import { readableTaxSql } from "./tax-id-sql";
  * for the organisation's own country, where it stays bare. A number without a
  * stated country is read as the organisation's own. The prefix is read from
  * the text first, so ATU12345678 with AT and U12345678 with AT give one key
- * and a prefix is never put twice. Text that cannot be read stays as written
+ * and a prefix is never put twice, so a key keyed again stays the same. Text that cannot be read stays as written
  * (a person sees it on the card) and never matches: see `hasTaxId`.
  * `documentTaxIdKeySql` applies the same steps in SQL; keep the two in step.
  */
@@ -22,6 +22,12 @@ export function documentTaxIdKey(
   const id = canonicalTaxId(raw, isoCountry(country) ?? org, orgCountryCode);
   if (!id) return raw.trim();
   if (!id.country || id.country === org) return id.number;
+  // A number outside the EU may already carry its country (a key keyed again).
+  const carried =
+    !EU_COUNTRY_CODES.has(id.country) &&
+    !/^CHE\d/.test(id.number) &&
+    id.number.startsWith(id.country);
+  if (carried) return id.number;
   return (id.country === "GR" ? "EL" : id.country) + id.number;
 }
 
@@ -64,5 +70,6 @@ export function documentTaxIdKeySql(
   return sql`(case
     when ${r} is null then null
     when ${country} is null or ${country} = ${orgSql} then ${number}
+    when ${country} not in (${eu}) and not ${swiss} and substr(${number}, 1, 2) = ${country} then ${number}
     else (case when ${country} = 'GR' then 'EL' else ${country} end) || ${number} end)`;
 }
