@@ -438,6 +438,38 @@ describe("the PDF of a document", () => {
     expect(html()).toContain("ΑΦΟΙ ΠΑΠΑΔΟΠΟΥΛΟΥ\nsecond line");
   });
 
+  it("a line not subject to VAT names its summary row in full", async () => {
+    const made = await sale({
+      content: {
+        mode: "computed",
+        lines: [
+          {
+            name: "O",
+            quantity: "1",
+            unitPrice: "100.00",
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "O",
+                rate: null,
+                exemptionReasonCode: "VATEX-EU-O",
+              },
+            ],
+          },
+          {
+            name: "S",
+            quantity: "1",
+            unitPrice: "100.00",
+            taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+          },
+        ],
+      },
+    });
+    await renderInvoicePdf(orgA, made.id, ["invoice"]);
+    expect(html()).toContain("Not subject to VAT on 100.00");
+    expect(html()).not.toContain("VAT Not subject");
+  });
+
   it("another organisation, an unknown id and an invoice issued elsewhere give nothing", async () => {
     const made = await sale();
     const external = await sale({ issuer: "external", issue: false });

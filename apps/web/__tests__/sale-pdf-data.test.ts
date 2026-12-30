@@ -192,8 +192,61 @@ describe("salePdfData: the stored figures", () => {
       payable: "180.50",
     });
     expect(data!.vatRates).toEqual([
-      { label: "13.00%", base: "50.00", amount: "6.50" },
-      { label: "24.00%", base: "100.00", amount: "24.00" },
+      { label: "VAT 13.00%", base: "50.00", amount: "6.50" },
+      { label: "VAT 24.00%", base: "100.00", amount: "24.00" },
+    ]);
+  });
+
+  it("the categories without VAT share the row of their rate", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("AE", "100.00", [
+          {
+            ...vat("0"),
+            categoryCode: "AE",
+            exemptionReasonCode: "VATEX-EU-AE",
+          } as TaxContent,
+        ]),
+        one("G", "100.00", [
+          {
+            ...vat("0"),
+            categoryCode: "G",
+            exemptionReasonCode: "VATEX-EU-G",
+          } as TaxContent,
+        ]),
+        one("E", "100.00", [
+          {
+            ...vat("0"),
+            categoryCode: "E",
+            exemptionReasonCode: "VATEX-EU-132-1C",
+          } as TaxContent,
+        ]),
+        one("S", "100.00"),
+      ),
+    });
+    expect((await read(orgA, id))!.vatRates).toEqual([
+      { label: "VAT 0.00%", base: "300.00", amount: "0.00" },
+      { label: "VAT 24.00%", base: "100.00", amount: "24.00" },
+    ]);
+  });
+
+  it("a line not subject to VAT names its row in full", async () => {
+    const id = await sale(orgA, {
+      content: content(
+        one("O", "100.00", [
+          {
+            ...vat("0"),
+            rate: null,
+            categoryCode: "O",
+            exemptionReasonCode: "VATEX-EU-O",
+          } as TaxContent,
+        ]),
+        one("S", "100.00"),
+      ),
+    });
+    expect((await read(orgA, id))!.vatRates).toEqual([
+      { label: "Not subject to VAT", base: "100.00", amount: "0.00" },
+      { label: "VAT 24.00%", base: "100.00", amount: "24.00" },
     ]);
   });
 

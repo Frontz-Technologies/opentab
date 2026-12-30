@@ -48,7 +48,7 @@ export interface SalePdfData {
   /** Numbers of the invoices a credit note credits, sorted. */
   creditedNumbers: string[];
   lines: SalePdfLine[];
-  /** VAT per rate; the layout shows it when there are several. */
+  /** One row per VAT label; the layout shows them when there are several. */
   vatRates: { label: string; base: string; amount: string }[];
   totals: {
     subtotal: string;
@@ -87,6 +87,28 @@ function taxNote(vat: VatTax | undefined): string | null {
       .filter(Boolean)
       .join(", ") || null
   );
+}
+
+/** One row per rate: the categories without VAT share theirs. */
+function vatRows(
+  taxes: { rate: string | null; baseAmount: string; amount: string }[],
+): { label: string; base: string; amount: string }[] {
+  const rows = new Map<
+    string,
+    { label: string; base: string; amount: string }
+  >();
+  for (const t of taxes) {
+    const label =
+      t.rate === null ? "Not subject to VAT" : `VAT ${taxLabel(t.rate)}`;
+    const row = rows.get(label);
+    if (row) {
+      row.base = sumAmounts([row.base, t.baseAmount]);
+      row.amount = sumAmounts([row.amount, t.amount]);
+    } else {
+      rows.set(label, { label, base: t.baseAmount, amount: t.amount });
+    }
+  }
+  return [...rows.values()];
 }
 
 function addressOf(
@@ -182,13 +204,7 @@ export async function salePdfData(
             : l.netAmount,
       };
     }),
-    vatRates: taxBreakdown
-      .filter((t) => t.taxType === "vat")
-      .map((t) => ({
-        label: taxLabel(t.rate),
-        base: t.baseAmount,
-        amount: t.amount,
-      })),
+    vatRates: vatRows(taxBreakdown.filter((t) => t.taxType === "vat")),
     totals: {
       subtotal: v.taxExclusiveTotal,
       tax: v.vatTotal,

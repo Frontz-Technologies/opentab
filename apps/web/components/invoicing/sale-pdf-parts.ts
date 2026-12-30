@@ -66,7 +66,7 @@ export function totalRows(data: SalePdfData, credit = false) {
     perRate:
       data.vatRates.length > 1
         ? data.vatRates
-            .map((r) => row(`VAT ${r.label} on ${r.base}`, r.amount))
+            .map((r) => row(`${r.label} on ${r.base}`, r.amount))
             .join("")
         : "",
     after: [
