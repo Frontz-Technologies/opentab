@@ -73,7 +73,8 @@ const LEXEME = new RegExp(
     String.raw`(?<word>\p{L}+)`,
     String.raw`(?<colon>:)`,
     // Brackets, bars and semicolons are not among them: they can mark a box.
-    String.raw`(?<gap>[\s.,!/=+\p{Pd}]+)`,
+    // A semicolon after a figure separates; after a word it may ask (Greek).
+    String.raw`(?<gap>[\s.,!/=+\p{Pd}]+|(?<=\d\s?(?:[€$£]|eur|ευρω)?);)`,
     String.raw`(?<other>.)`,
   ].join("|"),
   "gu",

@@ -308,7 +308,8 @@ Required JSON format:
 }${categoryBlock}
 
 totalAmount is the full price with VAT, before any tax withheld or money
-already paid. netAmount and vatAmount are the net and VAT totals only when the
+already paid. When no total is printed, or it is torn off, covered or
+unreadable, totalAmount is null: never 0, never a sum or a guess of your own. netAmount and vatAmount are the net and VAT totals only when the
 document prints them; never work them out. Tips, deposits, stamp duty and fees
 that are part of the total are lines of their own. A VAT rate given once, or by
 letter in a VAT summary, goes on every line it covers.

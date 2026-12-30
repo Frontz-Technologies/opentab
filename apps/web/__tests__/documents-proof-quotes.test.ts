@@ -194,6 +194,16 @@ const PAID: string[] = [
   "ΚΑΡΤΑ **** 0000\nΠΟΣΟ 124,00\nΕΓΚΡΙΣΗ 123456",
   "TARJETA **** 0000\nIMPORTE 124,00\nAUTORIZACIÓN 123456",
   "KARTE **** 0000\nBETRAG 124,00 EUR\nGENEHMIGUNGS-NR. 123456",
+  "GIFT VOUCHER 24.00 CASH 100.00 Balance to pay 0.00",
+  "GIFT VOUCHER 24.00; CASH 100.00; TOTAL EUR 124.00",
+  "CARD 124.00 Remaining balance 0.00",
+  "CASH 124.00 Left to pay 0.00",
+  "ΜΕΤΡΗΤΑ 124,00; Υπόλοιπο προς πληρωμή 0,00",
+  "ΚΑΡΤΑ 124,00 Υπόλοιπο πληρωμής 0,00 €",
+  "EFECTIVO 124,00 €; Saldo a pagar 0,00",
+  "TARJETA 124,00; Pendiente de pago 0,00",
+  "Bar 124,00; Noch zu zahlen 0,00",
+  "Karte 124,00 EUR; Noch offen 0,00",
 ];
 
 const NOT_PROOF: string[] = [
@@ -405,6 +415,13 @@ const NOT_PROOF: string[] = [
   "VISA **** 0000 ref 123456 AMOUNT EUR 124.00",
   "VISA **** 0000 AMOUNT EUR 50.00 APPROVED code 000000",
   "Visa Mastercard **** 0000 Total 124.00 approved code 000000",
+  "CASH 100.00 Balance to pay 24.00",
+  "CASH 124.00 Left to pay 124.00",
+  "Balance to pay 0.00",
+  "ΜΕΤΡΗΤΑ 100,00; Υπόλοιπο προς πληρωμή 24,00",
+  "EFECTIVO 100,00; Saldo a pagar 24,00",
+  "Karte 100,00; Noch offen 24,00",
+  "Cash; 124.00",
 ];
 
 const answer = (over: Record<string, unknown>) => ({

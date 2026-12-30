@@ -27,7 +27,14 @@ export const ES: ProofWords = {
   change: ["cambio", "su cambio"],
   total: ["total", "importe"],
   due: ["total a pagar", "importe a pagar", "a pagar"],
-  open: ["pendiente", "saldo pendiente"],
+  open: [
+    "pendiente",
+    "saldo pendiente",
+    "saldo",
+    "saldo a pagar",
+    "pendiente de pago",
+    "resta por pagar",
+  ],
   ignored: ["subtotal", "base imponible", "iva"],
   slip: [
     "operacion aceptada",

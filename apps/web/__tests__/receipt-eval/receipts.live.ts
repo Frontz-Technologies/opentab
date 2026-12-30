@@ -58,6 +58,7 @@ function allSamples(): Sample[] {
 type Reading = {
   paid: boolean;
   totalRight: boolean;
+  total: string | null;
   status: string | undefined;
   quote: string | undefined;
 };
@@ -81,6 +82,7 @@ async function read(sample: Sample, model: string): Promise<Reading> {
     paid: paidProofOf(data, classifyExtraction(data, NOW)) !== null,
     status: data.paymentStatus,
     quote: data.paymentProof,
+    total: data.totalAmount,
     totalRight: total === (sample.total === null ? null : Number(sample.total)),
   };
 }
