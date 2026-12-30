@@ -4,6 +4,7 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   countryIntegrationSubmissions,
   documentFlags,
+  documents,
   inboundDocuments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -31,12 +32,38 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// The capability executor opens its tenant scope through tenancy's inOrg;
+// point it at this file's own database, like capabilities/documents-sale.test.ts.
+vi.mock("@/lib/tenancy", async (original) => {
+  const { sql } = await import("drizzle-orm");
+  return {
+    ...(await original<typeof import("@/lib/tenancy")>()),
+    inOrg: (id: { orgId: string }, fn: (tx: unknown) => Promise<unknown>) =>
+      dbHolder.current.transaction(async (tx) => {
+        await tx.execute(
+          sql`select set_config('app.org_id', ${id.orgId}, true)`,
+        );
+        return fn(tx);
+      }),
+  };
+});
 
 import {
   describeExceptions,
   listExceptions,
   labelTargets,
 } from "@/lib/documents";
+import { resolveFlag } from "@/lib/documents/flags";
+import {
+  buildContext,
+  createExecutor,
+  defineRegistry,
+} from "@/lib/capabilities";
+import {
+  documentArea,
+  documentKindCapabilities,
+} from "@/lib/capabilities/areas/documents/factory";
 import {
   isAmountLocked,
   hasOpenAmountMismatch,
@@ -102,6 +129,37 @@ const submit = (
     externalId,
     ...target,
   });
+
+const CAP_USER = "33333333-3333-4333-8333-333333333333";
+const execute = createExecutor(
+  defineRegistry(
+    documentArea.entities,
+    documentKindCapabilities("invoice", { surfaces: ["web"] }) as never,
+  ),
+);
+/** Runs one invoice capability as a member of `orgId`, over this file's db. */
+const runCap = (name: string, input: unknown, orgId: string) =>
+  execute(
+    name,
+    input,
+    buildContext({
+      principal: { orgId, userId: CAP_USER, role: "member", demo: false },
+      countryCode: "GR",
+      baseCurrency: "EUR",
+      locale: "en",
+      timeZone: "UTC",
+      now: () => new Date("2026-07-15T12:00:00Z"),
+      db: db as unknown as Db,
+    }),
+  );
+
+type CapError = {
+  code: string;
+  message: string;
+  issues?: { path: string; message: string }[];
+};
+const errorOf = (r: Awaited<ReturnType<typeof runCap>>): CapError =>
+  (r as { error: CapError }).error;
 
 describe("sales on document: the gate", () => {
   it("is closed by default", () => {
@@ -564,6 +622,81 @@ describe("cards over document", () => {
     expect(
       await db.select().from(documentFlags).where(eq(documentFlags.orgId, b)),
     ).toHaveLength(1);
+  });
+
+  it("mark as done on a sale's card closes the flag and leaves the record matched", async () => {
+    const { a } = await twoOrgs();
+    const doc = await seedSaleDocument(db, a, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
+    const row = await saleRow(db, a);
+    await db
+      .update(inboundDocuments)
+      .set({ documentId: doc, status: 2 })
+      .where(eq(inboundDocuments.id, row.id));
+    const flag = await seedFlag(db, a, {
+      kind: "number_conflict",
+      documentId: doc,
+      inboundDocumentId: row.id,
+      detailJson: { reason: "values_differ" },
+    });
+    const result = await inOrg(a, () => resolveFlag(a, flag.id, "dismiss"));
+    expect(result).toEqual({ kind: "dismissed" });
+    const [closed] = await db
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.id, flag.id));
+    expect(closed.status).toBe("dismissed");
+    const [after] = await db
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, row.id));
+    expect(after).toMatchObject({ documentId: doc, status: 2 });
+  });
+});
+
+describe("a synced sale is not the person's to remove", () => {
+  it("a person cannot delete or cancel a synced sale", async () => {
+    const { a } = await twoOrgs();
+    const doc = await seedSaleDocument(db, a, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
+    const row = await saleRow(db, a);
+    await db
+      .update(inboundDocuments)
+      .set({ documentId: doc, status: 2 })
+      .where(eq(inboundDocuments.id, row.id));
+    const deleted = await runCap("delete_invoice", { id: doc }, a);
+    const voided = await runCap("void_invoice", { id: doc }, a);
+    expect(deleted.ok, JSON.stringify(deleted)).toBe(false);
+    expect(voided.ok, JSON.stringify(voided)).toBe(false);
+    const del = errorOf(deleted);
+    const voidErr = errorOf(voided);
+    // The books delete rule allows delete only from draft, and an external
+    // sale keeps only record_payment and void.
+    expect(del.code).toBe("invalid_state");
+    expect(del.message).toContain("Cannot delete");
+    // refuseExternalVoid in the documents factory: a sale issued elsewhere is
+    // the other tool's to void.
+    expect(voidErr.code).toBe("invalid_state");
+    expect(voidErr.issues).toContainEqual({
+      path: "reason",
+      message: "external_document",
+    });
+    const [after] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, doc));
+    expect(after).toMatchObject({ status: "issued", deletedAt: null });
+    const [record] = await db
+      .select()
+      .from(inboundDocuments)
+      .where(eq(inboundDocuments.id, row.id));
+    expect(record).toMatchObject({ documentId: doc, status: 2 });
   });
 });
 

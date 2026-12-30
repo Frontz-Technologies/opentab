@@ -50,16 +50,20 @@ export const refuse = (
     },
   );
 
-/** A sale issued elsewhere is the other tool's to void (a sync does it through lib/books). */
+/**
+ * A sale issued elsewhere is the other tool's to void (a sync does it through
+ * lib/books), except one imported from a file.
+ */
 export function refuseExternalVoid(
   kind: Kind,
   action: string,
-  row: { issuer: string },
+  row: { issuer: string; origin: string },
 ) {
   if (
     action === "void" &&
     row.issuer === "external" &&
-    DIRECTION[kind] === "sale"
+    DIRECTION[kind] === "sale" &&
+    row.origin !== "import"
   ) {
     throw refuse("external_document");
   }

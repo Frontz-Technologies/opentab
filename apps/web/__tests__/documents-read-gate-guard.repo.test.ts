@@ -2,6 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 import {
+  OLD_COLUMN_IS_RIGHT,
   OLD_COLUMNS,
   PENDING_CONVERSION,
   readersWithoutDocumentId,
@@ -56,10 +57,24 @@ describe("the scan of old id columns", () => {
     (name, c) => {
       expect(
         readersWithoutDocumentId(files, c.pattern),
-        "a new reader, or an entry in UNCONVERTED_READERS that is converted now",
-      ).toEqual([...UNCONVERTED_READERS[name]].sort());
+        "a new reader, or an entry in UNCONVERTED_READERS or OLD_COLUMN_IS_RIGHT that is converted now",
+      ).toEqual(
+        [
+          ...UNCONVERTED_READERS[name],
+          ...Object.keys(OLD_COLUMN_IS_RIGHT[name] ?? {}),
+        ].sort(),
+      );
     },
   );
+
+  it("no file is in both lists", () => {
+    for (const name of Object.keys(OLD_COLUMNS)) {
+      const unconverted = UNCONVERTED_READERS[name];
+      for (const file of Object.keys(OLD_COLUMN_IS_RIGHT[name] ?? {})) {
+        expect(unconverted).not.toContain(file);
+      }
+    }
+  });
 
   it("reads the real sources of the app", () => {
     expect(files.length).toBeGreaterThan(100);

@@ -296,6 +296,58 @@ describe("acts that change the status", () => {
     expect((await ok("void_invoice", { id: mine.id })).status).toBe("void");
   });
 
+  it("voids a sale issued elsewhere when it was imported from a file", async () => {
+    const made = await create("invoice");
+    await ok("issue_invoice", { id: made.id });
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ issuer: "external", seriesId: null, origin: "import" })
+        .where(eq(documents.id, made.id)),
+    );
+    expect((await ok("void_invoice", { id: made.id })).status).toBe("void");
+  });
+
+  it("still refuses to void a sale a sync brought in", async () => {
+    const made = await create("invoice");
+    await ok("issue_invoice", { id: made.id });
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({
+          issuer: "external",
+          seriesId: null,
+          origin: "integration",
+          integration: "mydata",
+        })
+        .where(eq(documents.id, made.id)),
+    );
+    const err = await refusal("void_invoice", { id: made.id });
+    expect(err.code).toBe("invalid_state");
+    expect(err.issues?.[0].message).toBe("external_document");
+    expect((await ok("get_invoice", { id: made.id })).status).toBe("issued");
+  });
+
+  it("an imported sale keeps send and update refused", async () => {
+    const made = await create("invoice");
+    await ok("issue_invoice", { id: made.id });
+    await asOwner(() =>
+      db
+        .update(documents)
+        .set({ issuer: "external", seriesId: null, origin: "import" })
+        .where(eq(documents.id, made.id)),
+    );
+    const sent = await refusal("send_invoice", { id: made.id });
+    expect(sent.code).toBe("invalid_state");
+    expect(sent.message).toContain("allowed:");
+    const updated = await refusal("update_invoice", {
+      id: made.id,
+      notes: "x",
+    });
+    expect(updated.code).toBe("invalid_state");
+    expect(updated.message).toContain("allowed:");
+  });
+
   it("moves a quote through send, accept and reject", async () => {
     const a = await create("quote");
     expect((await ok("send_quote", { id: a.id })).status).toBe("sent");

@@ -1155,24 +1155,29 @@ describe("the lock re-reads what the lookup judged", () => {
 });
 
 describe("issued elsewhere, other organisations, rights", () => {
-  it("an imported or externally issued document is refused by all three", async () => {
-    for (const over of [
-      { issuer: "external" as const },
-      { origin: "import" as const },
-    ]) {
-      const id = await creditNote(over, "invoice");
-      await attempt(ORG, id, STATES.unclear);
-      expect(await refused("resolve_send_invoice", say(id, "absent"))).toBe(
-        "external_document",
-      );
-      expect(
-        await refused("resolve_send_invoice", say(id, "present", MARK)),
-      ).toBe("external_document");
-      expect(await refused("cancel_copy_invoice", { id })).toMatch(
-        /external_document|nothing_to_cancel/,
-      );
-      expect((await rows(id))[0].errorCode).toBe("SEND_UNCLEAR");
-    }
+  it("an externally issued document is refused by all three", async () => {
+    const id = await creditNote({ issuer: "external" }, "invoice");
+    await attempt(ORG, id, STATES.unclear);
+    expect(await refused("resolve_send_invoice", say(id, "absent"))).toBe(
+      "external_document",
+    );
+    expect(
+      await refused("resolve_send_invoice", say(id, "present", MARK)),
+    ).toBe("external_document");
+    expect(await refused("cancel_copy_invoice", { id })).toMatch(
+      /external_document|nothing_to_cancel/,
+    );
+    expect((await rows(id))[0].errorCode).toBe("SEND_UNCLEAR");
+  });
+
+  it("an imported invoice of OpenTab's is ours to settle: the issuer alone decides", async () => {
+    const id = await creditNote({ origin: "import" }, "invoice");
+    await attempt(ORG, id, STATES.unclear);
+    await ok("resolve_send_invoice", say(id, "absent"));
+    expect((await rows(id))[0]).toMatchObject({
+      status: STATUS.FAILED,
+      errorCode: "SEND_ABSENT_CONFIRMED",
+    });
   });
 
   it("another organisation's id is not found, and nothing changes", async () => {
