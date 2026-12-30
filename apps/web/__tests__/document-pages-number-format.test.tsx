@@ -1,16 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-// The old sale tables: deleted with their code right after the switch (#817).
 import { renderToStaticMarkup } from "react-dom/server";
 
-// The document's row and its line, by the table a query reads; any other table is empty.
+// The quote's row and its line, by the table a query reads; any other table is empty.
 const h = vi.hoisted(() => ({ document: {}, line: {} }));
 
 vi.mock("@/lib/db", async () => {
   const { getTableName } = await import("drizzle-orm");
   const rowsOf = (table: string) => {
-    if (/^(invoice|quote|credit_note)$/.test(table)) return [h.document];
-    if (/^(invoice|quote|credit_note)_item$/.test(table)) return [h.line];
+    if (table === "quote") return [h.document];
+    if (table === "quote_item") return [h.line];
     return [];
   };
   const from = (table: Parameters<typeof getTableName>[0]) => {
@@ -41,36 +40,15 @@ vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
   notFound: vi.fn(),
 }));
-vi.mock("@/lib/invoicing", () => ({ loadInvoiceCredit: async () => null }));
-vi.mock("@/lib/country", async () => ({
-  getCountryProvider: () => ({ code: "GR", integrations: [] }),
-  enabledIntegrations: async () => [],
-  sendOutcome: (await import("@/lib/country/send-outcome")).sendOutcome,
-}));
-vi.mock("@/lib/config", async (original) => ({
-  ...(await original<object>()),
-  isDirectSubmissionEnabled: () => false,
-}));
 vi.mock("@/app/(app)/documents/user-number-format", () => ({
   getUserNumberFormat: async () => "eu",
-}));
-vi.mock("@/app/(app)/invoices/[id]/invoice-actions", () => ({
-  InvoiceActions: () => null,
 }));
 vi.mock("@/app/(app)/quotes/[id]/quote-actions", () => ({
   QuoteActions: () => null,
 }));
-vi.mock("@/app/(app)/credit-notes/[id]/credit-note-actions", () => ({
-  CreditNoteActions: () => null,
-}));
-vi.mock("@/app/(app)/credit-notes/[id]/submission-error", () => ({
-  SubmissionError: () => null,
-}));
 
 import { NumberFormatProvider } from "@/components/providers/number-format-provider";
-import InvoicePage from "@/app/(app)/invoices/[id]/page";
 import QuotePage from "@/app/(app)/quotes/[id]/page";
-import CreditNotePage from "@/app/(app)/credit-notes/[id]/page";
 
 const document = {
   id: "d1",
@@ -81,8 +59,6 @@ const document = {
   taxAmount: "592.56",
   total: "3061.56",
   issueDate: "2026-01-10",
-  invoiceId: null,
-  reason: "return",
 };
 const line = {
   id: "l1",
@@ -106,13 +82,9 @@ async function render(page: (props: never) => Promise<React.ReactNode>) {
   );
 }
 
-describe.each([
-  ["invoice", InvoicePage],
-  ["quote", QuotePage],
-  ["credit note", CreditNotePage],
-])("%s detail page amounts", (name, Page) => {
+describe("quote detail page amounts", () => {
   it("shows the lines and the totals in the number format of the settings", async () => {
-    const html = await render(Page as never);
+    const html = await render(QuotePage as never);
     expect(html).toContain("$1.234,50");
     expect(html).toContain("$2.469,00");
     expect(html).toContain("$592,56");
@@ -123,6 +95,6 @@ describe.each([
     expect(html).not.toMatch(/>\s*1234\.50\s*</);
     expect(html).not.toMatch(/>\s*2469\.00\s*</);
     expect(html).not.toMatch(/>\s*592\.56\s*</);
-    if (!name.includes("credit")) expect(html).toContain("24%");
+    expect(html).toContain("24%");
   });
 });
