@@ -15,7 +15,7 @@ import {
   connectorSyncStates,
   expenses,
   inboundDocuments,
-  invoices,
+  documents,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, page, token } from "./helpers/mydata-sync-fixtures";
@@ -116,7 +116,7 @@ const finalRows = async (dir: Dir) =>
   dir === "received"
     ? (await db().select().from(expenses).where(eq(expenses.orgId, orgId)))
         .length
-    : (await db().select().from(invoices).where(eq(invoices.orgId, orgId)))
+    : (await db().select().from(documents).where(eq(documents.orgId, orgId)))
         .length;
 const cursorOf = async (dir: Dir) =>
   (await readSyncState(orgId, connector(dir)))?.rawCursor as Record<
