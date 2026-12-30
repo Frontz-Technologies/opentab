@@ -57,23 +57,46 @@ const VAT: Record<string, { taxCategory: string; rate: string }> = {
 
 const EXEMPT_CATEGORIES = new Set(["AE", "E", "G", "K", "O"]);
 
-/** The form starts as a copy of the invoice lines. */
-export function creditFormStart(invoice: {
-  lines: CreditInvoiceLine[];
-}): CreditFormStart {
-  const items: CreditFormStart["items"] = [];
-  const exemptions: CreditFormStart["exemptions"] = {};
-  const units: CreditFormStart["units"] = {};
-  invoice.lines.forEach((line, index) => {
-    const vat = line.taxes.find((tax) => tax.taxType === "vat");
-    const category = vat?.categoryCode ?? "";
-    const row = VAT[category];
-    const taxCategory = row?.taxCategory ?? "standard";
-    const taxRate =
-      category === "S" && vat?.rate != null
-        ? new Money(vat.rate).toFixed()
-        : (row?.rate ?? "");
-    items.push({
+type LineVat = CreditLineTax | undefined;
+type LineTaxEntry = { taxCategory: string; taxRate: string };
+type LineExemption = { reason: VatExemptionId | "own" | ""; text: string };
+type StartItem = {
+  item: CreditFormStart["items"][number];
+  unit: CreditFormStart["units"][string] | null;
+  exemption: LineExemption | null;
+};
+
+/** The tax category and rate of a line, taken from its VAT row. */
+function lineVat(vat: LineVat): LineTaxEntry {
+  const category = vat?.categoryCode ?? "";
+  const row = VAT[category];
+  const taxRate =
+    category === "S" && vat?.rate != null
+      ? new Money(vat.rate).toFixed()
+      : (row?.rate ?? "");
+  return { taxCategory: row?.taxCategory ?? "standard", taxRate };
+}
+
+/** The exemption entry of a line whose category needs a reason, or null for the others. */
+function lineExemption(vat: LineVat): LineExemption | null {
+  if (!vat || !EXEMPT_CATEGORIES.has(vat.categoryCode ?? "")) return null;
+  return {
+    reason:
+      vatExemptionByCode(vat.exemptionReasonCode)?.id ??
+      (vat.exemptionReasonText ? "own" : ""),
+    text: vat.exemptionReasonText ?? "",
+  };
+}
+
+/** The form item, unit and exemption entry of one invoice line. */
+function startItem(
+  line: CreditInvoiceLine,
+  index: number,
+  vat: LineVat,
+): StartItem {
+  const { taxCategory, taxRate } = lineVat(vat);
+  return {
+    item: {
       id: line.id,
       productId: line.productId ?? "",
       sortOrder: index,
@@ -86,21 +109,28 @@ export function creditFormStart(invoice: {
       taxRate,
       taxAmount: "0",
       lineTotal: "0",
-    });
-    if (line.unitCode !== null) {
-      units[line.id] = {
-        word: unitWord(line.unitCode) ?? "",
-        code: line.unitCode,
-      };
-    }
-    if (EXEMPT_CATEGORIES.has(category)) {
-      exemptions[line.id] = {
-        reason:
-          vatExemptionByCode(vat?.exemptionReasonCode)?.id ??
-          (vat?.exemptionReasonText ? "own" : ""),
-        text: vat?.exemptionReasonText ?? "",
-      };
-    }
+    },
+    unit:
+      line.unitCode !== null
+        ? { word: unitWord(line.unitCode) ?? "", code: line.unitCode }
+        : null,
+    exemption: lineExemption(vat),
+  };
+}
+
+/** The form starts as a copy of the invoice lines. */
+export function creditFormStart(invoice: {
+  lines: CreditInvoiceLine[];
+}): CreditFormStart {
+  const items: CreditFormStart["items"] = [];
+  const exemptions: CreditFormStart["exemptions"] = {};
+  const units: CreditFormStart["units"] = {};
+  invoice.lines.forEach((line, index) => {
+    const vat = line.taxes.find((tax) => tax.taxType === "vat");
+    const { item, unit, exemption } = startItem(line, index, vat);
+    items.push(item);
+    if (unit !== null) units[line.id] = unit;
+    if (exemption !== null) exemptions[line.id] = exemption;
   });
   return { items, exemptions, units };
 }
