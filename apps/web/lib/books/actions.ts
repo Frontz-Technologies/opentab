@@ -1,15 +1,9 @@
-import { and, count, eq, ne } from "drizzle-orm";
-import {
-  documentLines,
-  documentLinks,
-  documents,
-  type Document,
-} from "@opentab/db/schema";
+import { and, count, eq } from "drizzle-orm";
+import { documentLines, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { frozenCounterparty } from "./counterparty";
 import { assertStoredExemptionReasons } from "./exemption";
 import { assertCreditCaps } from "./credits";
-import { InvalidContentError } from "./errors";
 import { allocateNumber } from "./numbering";
 import { assertVersion, nextUpdatedAt } from "./version";
 import { assertPeriodOpen } from "./period";
@@ -70,41 +64,6 @@ async function leavingDraft(
 }
 
 /**
- * Refuses the void of an imported invoice that a credit note still credits:
- * the credit notes must be voided first, or the undo of the import would
- * leave a credit pointing at a void document. A link with no amount counts.
- */
-async function assertNoLiveCredits(
-  db: Db,
-  orgId: string,
-  documentId: string,
-): Promise<void> {
-  const rows = await db
-    .select({ id: documentLinks.id })
-    .from(documentLinks)
-    .innerJoin(
-      documents,
-      and(
-        eq(documents.orgId, documentLinks.orgId),
-        eq(documents.id, documentLinks.fromDocumentId),
-      ),
-    )
-    .where(
-      and(
-        eq(documentLinks.orgId, orgId),
-        eq(documentLinks.toDocumentId, documentId),
-        eq(documentLinks.type, "credits"),
-        ne(documents.status, "void"),
-      ),
-    );
-  if (rows.length > 0)
-    throw new InvalidContentError(
-      "has_credits",
-      "Void the credit notes of this document first",
-    );
-}
-
-/**
  * Moves a document along the action map: issue, send, void, convert, accept,
  * reject. Locks the document, then the series (issue and send of a draft take
  * the next number). Changes nothing outside the caller's transaction, and sends
@@ -161,8 +120,11 @@ export async function applyTransition(
   if (to === "void") {
     set.voidedAt = now;
     set.voidReason = input.voidReason ?? null;
-    if (doc.issuer === "external" && doc.origin === "import") {
-      await assertNoLiveCredits(db, orgId, documentId);
+    if (
+      doc.issuer === "external" &&
+      doc.origin === "import" &&
+      DIRECTION[doc.kind as Kind] === "sale"
+    ) {
       set.importIdempotencyKey = null;
     }
   }

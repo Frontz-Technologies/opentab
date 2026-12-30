@@ -7,7 +7,7 @@ import {
   applyTransition,
   createDocumentLinks,
   createDocumentOnce,
-  InvalidContentError,
+  InvalidTransitionError,
   softDeleteDocument,
   type ContentInput,
 } from "@/lib/books";
@@ -122,8 +122,10 @@ describe("undoing an imported sale", () => {
     const inv = await importedInvoice();
     const credit = await importedCredit(inv.id, "10.00");
     const err = await refused(act(inv.id, "void"));
-    expect(err).toBeInstanceOf(InvalidContentError);
-    expect((err as InvalidContentError).code).toBe("has_credits");
+    expect(err).toBeInstanceOf(InvalidTransitionError);
+    expect((err as InvalidTransitionError).allowed).toContain(
+      "void_credit_note",
+    );
     expect(await rowOf(inv.id)).toMatchObject({
       status: "issued",
       importIdempotencyKey: inv.importIdempotencyKey,
@@ -140,9 +142,23 @@ describe("undoing an imported sale", () => {
     const inv = await importedInvoice();
     await importedCredit(inv.id, null);
     const err = await refused(act(inv.id, "void"));
-    expect(err).toBeInstanceOf(InvalidContentError);
-    expect((err as InvalidContentError).code).toBe("has_credits");
+    expect(err).toBeInstanceOf(InvalidTransitionError);
+    expect((err as InvalidTransitionError).allowed).toContain(
+      "void_credit_note",
+    );
     expect((await rowOf(inv.id)).status).toBe("issued");
+  });
+
+  it("keeps the import key of a voided imported bill", async () => {
+    const importIdempotencyKey = newKey();
+    const made = await createOnce(
+      base({ kind: "bill", status: "booked", importIdempotencyKey }),
+    );
+    await act(made.id, "void");
+    expect(await rowOf(made.id)).toMatchObject({
+      status: "void",
+      importIdempotencyKey,
+    });
   });
 
   it("leaves an integration document alone: void as before, key kept, credit not asked", async () => {

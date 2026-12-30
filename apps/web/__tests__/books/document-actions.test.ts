@@ -4,10 +4,12 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents } from "@opentab/db/schema";
 import {
   applyTransition,
+  createDocumentLink,
   DocumentNotFoundError,
   InvalidTransitionError,
   PeriodClosedError,
   restoreDocument,
+  searchDocuments,
   softDeleteDocument,
 } from "@/lib/books";
 import {
@@ -116,6 +118,112 @@ describe("applyTransition", () => {
     const err = await act(orgA, paid, "void").catch((e: unknown) => e);
     expect((err as InvalidTransitionError).allowed).toContain("void_payment");
     expect((await rowOf(paid)).status).toBe("issued");
+  });
+
+  it("blocks void until the credit note that credits the invoice is voided", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const credit = await createDocument(db, orgA, "credit_note");
+    await asApp(db, orgA, (tx) =>
+      createDocumentLink(tx, {
+        orgId: orgA,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: "40.00",
+      }),
+    );
+    const err = await act(orgA, invoice, "void").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InvalidTransitionError);
+    expect((err as InvalidTransitionError).allowed).toContain(
+      "void_credit_note",
+    );
+    expect((await rowOf(invoice)).status).toBe("issued");
+    expect((await act(orgA, credit, "void")).status).toBe("void");
+    expect((await act(orgA, invoice, "void")).status).toBe("void");
+  });
+
+  it("blocks void until an issued external credit note linked with no amount is voided", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const credit = await createDocument(db, orgA, "credit_note", {
+      issuer: "external",
+    });
+    await asApp(db, orgA, (tx) =>
+      createDocumentLink(tx, {
+        orgId: orgA,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: null,
+      }),
+    );
+    const err = await act(orgA, invoice, "void").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InvalidTransitionError);
+    expect((err as InvalidTransitionError).allowed).toContain(
+      "void_credit_note",
+    );
+    expect((await rowOf(invoice)).status).toBe("issued");
+    await db
+      .update(documents)
+      .set({ status: "void" })
+      .where(eq(documents.id, credit));
+    expect((await act(orgA, invoice, "void")).status).toBe("void");
+  });
+
+  it("searches invoices with no void while an issued credit note is linked", async () => {
+    const credited = await createDocument(db, orgA, "invoice", {
+      number: "S-1",
+    });
+    const issuedCredit = await createDocument(db, orgA, "credit_note", {
+      number: "S-2",
+    });
+    await asApp(db, orgA, (tx) =>
+      createDocumentLink(tx, {
+        orgId: orgA,
+        fromDocumentId: issuedCredit,
+        toDocumentId: credited,
+        type: "credits",
+        amount: "40.00",
+      }),
+    );
+    const plain = await createDocument(db, orgA, "invoice", { number: "S-3" });
+    const draftCredit = await draft("credit_note");
+    await asApp(db, orgA, (tx) =>
+      createDocumentLink(tx, {
+        orgId: orgA,
+        fromDocumentId: draftCredit,
+        toDocumentId: plain,
+        type: "credits",
+        amount: "40.00",
+      }),
+    );
+    const find = async (number: string) => {
+      const { rows } = await asApp(db, orgA, (tx) =>
+        searchDocuments(tx, { orgId: orgA, kind: "invoice", query: number }),
+      );
+      return rows[0];
+    };
+    expect((await find("S-1")).doc.id).toBe(credited);
+    expect((await find("S-1")).allowedActions).not.toContain("void");
+    expect((await find("S-3")).doc.id).toBe(plain);
+    expect((await find("S-3")).allowedActions).toContain("void");
+  });
+
+  it("voids past a draft credit note, which then cannot be issued", async () => {
+    const invoice = await createDocument(db, orgA, "invoice");
+    const credit = await draft("credit_note");
+    await asApp(db, orgA, (tx) =>
+      createDocumentLink(tx, {
+        orgId: orgA,
+        fromDocumentId: credit,
+        toDocumentId: invoice,
+        type: "credits",
+        amount: "40.00",
+      }),
+    );
+    expect((await act(orgA, invoice, "void")).status).toBe("void");
+    await expect(act(orgA, credit, "issue")).rejects.toMatchObject({
+      code: "void_document",
+    });
   });
 
   it("walks a quote through send, accept, convert and refuses accept from a draft", async () => {

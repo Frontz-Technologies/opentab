@@ -33,6 +33,15 @@ describe("saleButtons on an invoice issued elsewhere", () => {
     expect(buttons.cancel).toBe(false);
   });
 
+  it("asks to void the credit note first for an imported invoice when void is not allowed", () => {
+    const buttons = saleButtons(
+      sale({ origin: "import", kind: "invoice", allowedActions: [] }),
+      true,
+    );
+    expect(buttons.cancel).toBe(false);
+    expect(buttons.cancelCreditFirst).toBe(true);
+  });
+
   it("asks to void a payment first when void is not allowed", () => {
     const buttons = saleButtons(
       sale({

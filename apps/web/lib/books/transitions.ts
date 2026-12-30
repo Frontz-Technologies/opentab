@@ -5,7 +5,10 @@ export type DocState = {
   kind: Kind;
   status: string;
   issuer: "opentab" | "external";
+  origin: string;
   paidTotal: string;
+  /** An issued credit note is linked to it. */
+  credited: boolean;
   openBalance: string;
   deletedAt: Date | null;
 };
@@ -15,7 +18,7 @@ export type ActionEntry = {
   from: readonly string[];
   to: string | null;
   when?: (d: DocState) => boolean;
-  blockedHint?: string;
+  blockedHint?: string | ((d: DocState) => string);
 };
 
 export const KIND_STATUSES: Record<Kind, readonly string[]> = {
@@ -29,7 +32,14 @@ export const KIND_STATUSES: Record<Kind, readonly string[]> = {
 };
 
 const noPayments = (d: DocState): boolean => new Money(d.paidTotal).isZero();
+/** Issued elsewhere and kept up to date by a sync, which voids it whatever credits it. */
+const syncedElsewhere = (d: DocState): boolean =>
+  d.issuer === "external" && d.origin !== "import";
+const noPaymentsOrCredits = (d: DocState): boolean =>
+  noPayments(d) && (syncedElsewhere(d) || !d.credited);
 const hasOpenBalance = (d: DocState): boolean => new Money(d.openBalance).gt(0);
+const voidBlockedHint = (d: DocState): string =>
+  noPayments(d) ? "void_credit_note" : "void_payment";
 
 const saleDraftEntries = [
   { action: "update", from: ["draft"], to: null },
@@ -52,8 +62,8 @@ const MAP = {
       action: "void",
       from: ["issued"],
       to: "void",
-      when: noPayments,
-      blockedHint: "void_payment",
+      when: noPaymentsOrCredits,
+      blockedHint: voidBlockedHint,
     },
   ],
   debit_note: [
@@ -68,8 +78,8 @@ const MAP = {
       action: "void",
       from: ["issued"],
       to: "void",
-      when: noPayments,
-      blockedHint: "void_payment",
+      when: noPaymentsOrCredits,
+      blockedHint: voidBlockedHint,
     },
   ],
   credit_note: [
@@ -149,12 +159,10 @@ export function resolveAction(
   if (!d.deletedAt) {
     for (const e of ACTIONS[d.kind]) {
       if (e.action !== action || !e.blockedHint || !e.when) continue;
-      if (
-        e.from.includes(d.status) &&
-        !e.when(d) &&
-        !allowed.includes(e.blockedHint)
-      ) {
-        allowed.push(e.blockedHint);
+      const hint =
+        typeof e.blockedHint === "function" ? e.blockedHint(d) : e.blockedHint;
+      if (e.from.includes(d.status) && !e.when(d) && !allowed.includes(hint)) {
+        allowed.push(hint);
       }
     }
   }

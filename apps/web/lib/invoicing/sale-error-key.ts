@@ -15,7 +15,6 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["void_document", "creditTargetVoid"],
   ["external_target", "issuedElsewhere"],
   ["external_document", "issuedElsewhere"],
-  ["has_credits", "voidCreditsFirst"],
   ["contact_mismatch", "creditOtherClient"],
   ["exchange_rate_required", "rateRequired"],
   ["exchange_rate_invalid", "rateRequired"],
@@ -83,6 +82,8 @@ function keyOf(e: SaleError, reason: string | undefined): string {
   ) {
     return "voidPaymentFirst";
   }
+  if (e.code === "invalid_state" && e.nextActions?.includes("void_credit_note"))
+    return "voidCreditFirst";
   if (e.code === "not_found") return "notFound";
   if (e.code === "conflict" || e.code === "idempotency_mismatch") {
     return "changedElsewhere";

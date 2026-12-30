@@ -2490,7 +2490,7 @@
     "overCredit": "Only {amount} more can be credited from this invoice.",
     "creditTargetVoid": "This invoice is cancelled, so it can't be credited.",
     "issuedElsewhere": "This document was issued elsewhere and can't be changed here.",
-    "voidCreditsFirst": "Void the credit notes of this invoice first.",
+
     "creditOtherClient": "The credit note and the invoice must have the same client.",
     "rateRequired": "There is no exchange rate for this date. Pick another date or try again later.",
     "dueBeforeIssue": "The due date is before the issue date.",
@@ -2501,6 +2501,7 @@
     "nothingToCancel": "There is nothing left to cancel at the tax authority.",
     "nothingToDecide": "This send already has a clear result. Reload the page.",
     "voidPaymentFirst": "Cancel the payment first, then the invoice.",
+    "voidCreditFirst": "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
     "notFound": "This document was not found.",
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this."
@@ -2531,6 +2532,7 @@
     "amountZero": "The amount must be above 0.",
     "answerLost": "No answer came back. The page was reloaded: check the payments, then try again.",
     "cancelPaymentFirst": "Cancel the payment first, then the invoice.",
+    "cancelCreditFirst": "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
     "cancelAgainStated": "A person stated that this copy exists. It can only be cancelled at the tax authority."
   }
 }
