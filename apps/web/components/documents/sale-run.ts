@@ -9,7 +9,8 @@ import type { SaleResult } from "@/app/(app)/invoices/sale-actions";
 /**
  * Runs one sale action. A refusal is shown in words. A refusal and a lost
  * answer both reload the page: another tab may have changed the document.
- * `changed` then closes what was asked about the old state.
+ * `changed` then closes what was asked about the old state: after every
+ * refusal that the dialog cannot solve itself.
  */
 export function useSaleRun() {
   const t = useTranslations("saleErrors");
@@ -44,7 +45,8 @@ export function useSaleRun() {
             : message,
         );
         router.refresh();
-        if (stale) changed?.();
+        // Only a refused text can be typed again in the dialog.
+        if (result.key !== "textInvalid") changed?.();
       }
     });
   return { run, pending };

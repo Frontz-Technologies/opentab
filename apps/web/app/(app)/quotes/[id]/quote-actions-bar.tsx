@@ -67,7 +67,7 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
         }
         const gone = r.key === "alreadySavedGone" ? r.documentId : undefined;
         if (!gone) return r;
-        toast.error(te("alreadySavedGone"), {
+        toast.error(t("convertedDeleted"), {
           action: {
             label: ta("restore"),
             onClick: () => restore(gone),
@@ -77,7 +77,9 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
         return { ok: true as const };
       },
       () => {
+        // Without a new invoice the quote still moved: show it as it is now.
         if (made) router.push(`/invoices/${made}`);
+        else router.refresh();
       },
     );
   };

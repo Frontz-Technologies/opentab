@@ -1499,7 +1499,8 @@
     "convertConfirm": "¿Convertir esta cotización en factura?",
     "deleted": "Cotización eliminada",
     "selectClient": "Seleccionar un cliente",
-    "restoreInvoice": "Restaurar la factura"
+    "restoreInvoice": "Restaurar la factura",
+    "convertedDeleted": "La factura creada a partir de esta cotización se eliminó."
   },
   "expenseGroups": {
     "rent": "Alquiler y arrendamiento",

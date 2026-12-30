@@ -96,13 +96,16 @@ export function PaymentDialog(p: Props) {
         p.onClose();
       } else {
         setUnsure(["changedElsewhere", "generic"].includes(r.key));
+        const stale = r.key === "changedElsewhere";
         setProblem(
-          te(r.key, {
+          te(stale ? "changedElsewhereShown" : r.key, {
             amount: r.amount ?? "",
             start: r.start ?? "",
             end: r.end ?? "",
           }),
         );
+        // As the other actions: the page shows what is there now.
+        if (stale) router.refresh();
       }
     } catch {
       setUnsure(true);

@@ -1499,7 +1499,8 @@
     "convertConfirm": "Convert this quote to an invoice?",
     "deleted": "Quote deleted",
     "selectClient": "Select a client",
-    "restoreInvoice": "Restore the invoice"
+    "restoreInvoice": "Restore the invoice",
+    "convertedDeleted": "The invoice made from this quote was deleted."
   },
   "expenseGroups": {
     "rent": "Rent & Leasing",

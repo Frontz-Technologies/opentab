@@ -110,6 +110,18 @@ describe("the repeat key of the payment dialog", () => {
   });
 });
 
+describe("a change elsewhere", () => {
+  it("reloads the page and says that it shows the current state", async () => {
+    h.pay.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+    dialog();
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      en.saleErrors.changedElsewhereShown,
+    );
+    expect(h.refresh).toHaveBeenCalled();
+  });
+});
+
 describe("a foreign currency", () => {
   it("shows the rate of the day, editable, and sends it", async () => {
     h.rate.mockResolvedValue({ ok: true, rate: "1.08000000" });
