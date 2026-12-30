@@ -28,6 +28,13 @@ export type SaleLineRow = {
   vat: string;
 };
 
+/** One stored attempt at the tax authority; `status` is a submission status number (3 = CONFIRMED, 4 = FAILED). */
+export type SaleSubmission = {
+  status: number;
+  externalId?: string | null;
+  errorMessage?: string | null;
+};
+
 /** A finished sale. Every figure is given by the caller: nothing is computed here. */
 export type SaleRow = {
   kind: "invoice" | "credit_note";
@@ -41,7 +48,7 @@ export type SaleRow = {
   lines: SaleLineRow[];
   paid?: { amount: string; date: string }; // one payment of this amount, fully allocated to the document
   creditOf?: string; // id of the invoice this credit note credits (a 'credits' link)
-  submission?: { externalId: string }; // a country_integration_submission row naming the document
+  submissions?: SaleSubmission[]; // the attempts at the tax authority, oldest first
 };
 
 /** One row of a query result. */
@@ -145,18 +152,21 @@ async function insertCreditLink(
     values (${orgId}, ${docId}, ${creditOf}, 'credits', ${amount})`;
 }
 
-/** A confirmed myDATA copy naming the document (status 3 = CONFIRMED). */
-async function insertSubmission(
+/** One row per attempt at the tax authority, in the order given. */
+async function insertSubmissions(
   sql: Client,
   orgId: string,
   docId: string,
-  externalId: string,
+  submissions: SaleSubmission[],
 ): Promise<void> {
-  await sql`
-    insert into country_integration_submission
-      (org_id, country_code, kind, document_id, status, external_id,
-       submitted_at)
-    values (${orgId}, 'GR', 'mydata', ${docId}, 3, ${externalId}, now())`;
+  for (const s of submissions) {
+    await sql`
+      insert into country_integration_submission
+        (org_id, country_code, kind, document_id, status, external_id,
+         error_message, submitted_at)
+      values (${orgId}, 'GR', 'mydata', ${docId}, ${s.status},
+        ${s.externalId ?? null}, ${s.errorMessage ?? null}, now())`;
+  }
 }
 
 /** All inserts in one transaction; returns the document id. */
@@ -190,8 +200,8 @@ async function insertSaleRows(
         sale.totals.payable,
       );
     }
-    if (sale.submission) {
-      await insertSubmission(sql, orgId, docId, sale.submission.externalId);
+    if (sale.submissions?.length) {
+      await insertSubmissions(sql, orgId, docId, sale.submissions);
     }
     return docId;
   })) as string;

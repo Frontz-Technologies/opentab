@@ -1,10 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import {
-  countsRow,
-  seedMydataStatus,
-  seedSentInvoices,
-} from "./mydata-sync-rows";
+import { insertSale } from "./sale-document-rows";
+import { countsRow, seedMydataStatus } from "./mydata-sync-rows";
 
 // Marks seeded imported invoices as paid through the UI. The seeded key cannot
 // be decrypted and nothing here starts a sync, so AADE is never reached.
@@ -37,32 +34,63 @@ test("preview, confirm and a repeat for imported invoices before a date", async 
     received: countsRow(),
     unmatchedDocuments: 0,
   });
-  await seedSentInvoices(account.email, [
+  // The four seeded invoices are finished sales in the document tables: the
+  // three imported ones are issued by another system, the last one by OpenTab.
+  const seeded = [
     {
       number: "E2E-OLD-1",
       issueDate: "2026-01-10",
       total: "100.00",
-      origin: "external",
+      issuer: "external",
     },
     {
       number: "E2E-OLD-2",
       issueDate: "2026-02-10",
       total: "200.50",
-      origin: "external",
+      issuer: "external",
     },
     {
       number: "E2E-NEW",
       issueDate: "2026-06-10",
       total: "40.00",
-      origin: "external",
+      issuer: "external",
     },
     {
       number: "E2E-OWN",
       issueDate: "2026-01-20",
       total: "70.00",
-      origin: "opentab",
+      issuer: "opentab",
     },
-  ]);
+  ] as const;
+  for (const inv of seeded) {
+    await insertSale(account.email, {
+      kind: "invoice",
+      number: inv.number,
+      status: "issued",
+      issuer: inv.issuer,
+      contactName: "E2E imported client",
+      issueDate: inv.issueDate,
+      dueDate: inv.issueDate,
+      totals: {
+        net: inv.total,
+        vat: "0.00",
+        gross: inv.total,
+        payable: inv.total,
+      },
+      lines: [
+        {
+          description: "E2E imported client",
+          quantity: "1",
+          unitPrice: inv.total,
+          net: inv.total,
+          // A zero rate is category Z, never S.
+          vatCategory: "Z",
+          vatRate: "0",
+          vat: "0.00",
+        },
+      ],
+    });
+  }
   // Before: all four unpaid invoices are outstanding (100 + 200.50 + 40 + 70).
   await gotoReady("/dashboard");
   await expect(card(page, "Outstanding")).toContainText(/410[.,]50/);

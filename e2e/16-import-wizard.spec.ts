@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
-import { invoicesByNumber, seedUsdRate } from "./import-rows";
+import { salesByNumber, seedUsdRate } from "./import-rows";
 
 test.describe.configure({ mode: "serial" });
 
@@ -126,7 +126,7 @@ test.describe("Import wizard happy path", () => {
     await page.getByRole("button", { name: /continue/i }).click();
     await expect(page.getByText(/Import complete/i)).toBeVisible();
 
-    const saved = await invoicesByNumber(email, [
+    const saved = await salesByNumber(email, [
       "CUR-0001",
       "CUR-0002",
       "CUR-0003",
