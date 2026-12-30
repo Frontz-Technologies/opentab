@@ -1,51 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { renderCreditNotePdfHtml } from "../components/invoicing/credit-note-pdf-template";
-import { renderInvoicePdfHtml } from "../components/invoicing/invoice-pdf-template";
+import { renderCreditNoteDataHtml } from "../components/invoicing/credit-note-pdf-template";
+import { renderInvoiceDataHtml } from "../components/invoicing/invoice-pdf-template";
 
 const RAW = `<b title="x">&`;
 const ESCAPED = "&lt;b title=&quot;x&quot;&gt;&amp;";
 
-const line = {
-  name: RAW,
-  description: RAW,
-  unit: RAW,
-  quantity: "1",
-  unitPrice: "100.00",
-  taxRate: "24",
-  lineTotal: "124.00",
-};
-const head = {
+const data = {
+  number: "N-1",
+  state: "issued",
   issueDate: "2026-03-10",
-  contactName: "Client",
+  dueDate: null,
   currencyCode: "EUR",
-  subtotal: "100.00",
-  taxAmount: "24.00",
-  total: "124.00",
+  exchangeRate: null,
+  party: { name: "Client", email: null, taxId: null, address: null },
+  creditedNumbers: [],
+  lines: [
+    {
+      name: RAW,
+      description: RAW,
+      unit: RAW,
+      quantity: "1",
+      unitPrice: "100.00",
+      tax: "24%",
+      taxNote: null,
+      total: "100.00",
+    },
+  ],
+  vatRates: [],
+  totals: {
+    subtotal: "100.00",
+    tax: "24.00",
+    total: "124.00",
+    withholding: "0.00",
+    otherTaxes: "0.00",
+    payable: "124.00",
+  },
 };
-const org = { name: "Org" };
 
 describe("text of a line in the PDF", () => {
   it.each([
-    [
-      "invoice",
-      () =>
-        renderInvoicePdfHtml({
-          invoice: { ...head, invoiceNumber: "INV-1" },
-          items: [line],
-          org,
-        } as never),
-    ],
-    [
-      "credit note",
-      () =>
-        renderCreditNotePdfHtml({
-          creditNote: { ...head, creditNoteNumber: "CN-1", reason: "return" },
-          items: [line],
-          org,
-        } as never),
-    ],
+    ["invoice", renderInvoiceDataHtml],
+    ["credit note", renderCreditNoteDataHtml],
   ])("%s: name, description and unit are printed as typed", (_, render) => {
-    const html = render();
+    const html = render({ data, org: { name: "Org" }, footer: [] } as never);
     expect(html).not.toContain(RAW);
     expect(html.split(ESCAPED)).toHaveLength(4); // three times
   });
