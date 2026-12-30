@@ -14,7 +14,12 @@ import {
 import type { SQL } from "drizzle-orm";
 import { contacts, documents, expenseCategories } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { PURCHASE_KINDS, openBalanceSql } from "@/lib/books";
+import {
+  PURCHASE_KINDS,
+  creditedSql,
+  openBalanceSql,
+  paymentState,
+} from "@/lib/books";
 import { documentIssueConditions } from "@/lib/documents";
 import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 import {
@@ -24,7 +29,7 @@ import {
   type BillNeedFilter,
 } from "./bill-chips";
 
-export type BillState = "unpaid" | "partly_paid" | "paid" | "credit" | "void";
+export type BillState = ReturnType<typeof paymentState> | "credit" | "void";
 
 export interface BillRow {
   id: string;
@@ -95,16 +100,13 @@ function searchCondition(q: string): SQL | undefined {
   );
 }
 
-function stateOf(row: {
-  kind: string;
-  status: string;
-  paidTotal: string;
-  open: string;
-}): BillState {
-  if (row.status === "void") return "void";
-  if (row.kind !== "bill") return "credit";
-  if (Number(row.open) === 0) return "paid";
-  return Number(row.paidTotal) > 0 ? "partly_paid" : "unpaid";
+/** What the badge of an expense says; `payment` is read for a bill only. */
+export function billState(
+  doc: { kind: string; status: string },
+  payment: () => ReturnType<typeof paymentState>,
+): BillState {
+  if (doc.status === "void") return "void";
+  return doc.kind === "bill" ? payment() : "credit";
 }
 
 /** One page of the expense list: bills and supplier credits, newest first. */
@@ -144,6 +146,7 @@ export async function listBills(
         exchangeRate: documents.exchangeRate,
         categoryName: expenseCategories.name,
         open: sql<string>`${openBalanceSql()}`,
+        credited: sql<string>`${creditedSql()}`,
         receipt: need("receipt"),
         category: need("category"),
         vat: need("vat"),
@@ -172,8 +175,15 @@ export async function listBills(
       .where(where),
   ]);
   const rows = found.map(
-    ({ status, paidTotal, open, receipt, category, vat, ...row }) => {
-      const state = stateOf({ kind: row.kind, status, paidTotal, open });
+    ({ status, paidTotal, open, credited, receipt, category, vat, ...row }) => {
+      const state = billState({ kind: row.kind, status }, () =>
+        paymentState({
+          payableTotal: row.total,
+          paidTotal,
+          openBalance: open,
+          credited,
+        }),
+      );
       const has = { receipt, category, vat };
       return {
         ...row,

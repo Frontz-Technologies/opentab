@@ -23,16 +23,7 @@ import { loadBill, type BillDetail } from "./bill-load";
 import { ExpenseActions } from "./expense-actions";
 import { ExpensePdfStatus } from "./expense-pdf-status";
 import { SaveSupplierBanner } from "./save-supplier-banner";
-
-function stateOf(bill: BillDetail) {
-  if (bill.status === "void") return "void" as const;
-  if (bill.kind !== "bill") return "credit" as const;
-  if (bill.openBalance !== null && Number(bill.openBalance) === 0)
-    return "paid" as const;
-  return Number(bill.totals.paidTotal) > 0
-    ? ("partly_paid" as const)
-    : ("unpaid" as const);
-}
+import { billState } from "@/lib/expenses/bill-list";
 
 async function Notes({ bill }: { bill: BillDetail }) {
   const t = await getTranslations("expenses");
@@ -80,7 +71,7 @@ export default async function ExpenseDetailPage({
     ? await activeCategories(orgId, session.org.countryCode)
     : undefined;
   const supplier = bill.contactName ?? bill.counterpartyName;
-  const state = stateOf(bill);
+  const state = billState(bill, () => bill.paymentState ?? "unpaid");
 
   return (
     <div className="p-6 space-y-6">

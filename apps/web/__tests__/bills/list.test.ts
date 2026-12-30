@@ -3,6 +3,7 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   createBill,
   createDocument,
+  createSale,
   recordPayment,
   voidBill,
   type NewDocument,
@@ -155,5 +156,33 @@ describe("the expense list", () => {
       listBills(tx, other, { chip: "all" }),
     );
     expect(theirs.total).toBe(1);
+  });
+});
+
+describe("the state of an expense", () => {
+  it("says credited for a bill its credits settled, and nothing due for a zero one", async () => {
+    const third = await createOrg(db);
+    const settled = await run(third, (tx) =>
+      createBill(tx, { document: doc(third) }),
+    );
+    await run(third, (tx) =>
+      createSale(tx, {
+        document: doc(third, { kind: "supplier_credit" }),
+        credits: [{ toDocumentId: settled.id, amount: "124.00" }],
+        issue: false,
+        now: new Date("2026-12-14"),
+      }),
+    );
+    const free = await run(third, (tx) =>
+      createBill(tx, {
+        document: doc(third, { issueDate: "2026-12-01" }, "0"),
+      }),
+    );
+    const { rows } = await run(third, (tx) =>
+      listBills(tx, third, { chip: "all" }),
+    );
+    const states = new Map(rows.map((r) => [r.id, r.state]));
+    expect(states.get(settled.id)).toBe("credited");
+    expect(states.get(free.id)).toBe("nothing_due");
   });
 });

@@ -1870,7 +1870,9 @@
       "partly_paid": "Partly paid",
       "paid": "Paid",
       "credit": "Supplier credit",
-      "void": "Deleted"
+      "void": "Deleted",
+      "credited": "Credited",
+      "nothing_due": "Nothing due"
     },
     "openAmount": "Open",
     "noSupplier": "No supplier",

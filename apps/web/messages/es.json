@@ -1870,7 +1870,9 @@
       "partly_paid": "Pagado en parte",
       "paid": "Pagado",
       "credit": "Abono de proveedor",
-      "void": "Eliminado"
+      "void": "Eliminado",
+      "credited": "Abonado con nota de crédito",
+      "nothing_due": "Nada pendiente"
     },
     "openAmount": "Pendiente",
     "noSupplier": "Sin proveedor",
