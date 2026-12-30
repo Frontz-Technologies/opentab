@@ -70,6 +70,20 @@ describe("SaleOutcomeNotice", () => {
     );
   });
 
+  it("formats the amount as money in the person's language when a currency is given", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleOutcomeNotice
+          outcome={{ ok: false, key: "exceedsOpen", amount: "5.00" }}
+          currencyCode="EUR"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Only €5,00 is still open.",
+    );
+  });
+
   it("names the field when a field is named", () => {
     show({ ok: false, key: "invalidValue", field: "contactId" });
     expect(screen.getByRole("alert").textContent).toBe(

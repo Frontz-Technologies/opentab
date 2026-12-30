@@ -12,5 +12,6 @@ export {
   formatMoney,
   formatNumber,
   formatPercent,
+  formatRate,
 } from "./format";
 export type { FormatMoneyOptions } from "./format";

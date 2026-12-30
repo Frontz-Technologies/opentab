@@ -1471,7 +1471,15 @@
     "filterAll": "Todas",
     "filterDraft": "Borrador",
     "filterIssued": "Publicadas",
-    "filterVoid": "Canceladas"
+    "filterVoid": "Canceladas",
+    "alreadyCredited": "Ya acreditado",
+    "leftToCredit": "Pendiente de acreditar",
+    "invoiceTotal": "Total de la factura",
+    "invoiceRate": "Tipo de cambio de la factura",
+    "creditDraft": "Publica primero la factura. Un borrador no se puede acreditar.",
+    "chooseInvoice": "Abre la factura que quieres acreditar y elige \"Emitir nota de crédito\".",
+    "openInvoices": "Ir a las facturas",
+    "notesHelp": "Visible en el PDF de la nota de crédito"
   },
   "quotes": {
     "title": "Cotizaciones",

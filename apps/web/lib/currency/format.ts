@@ -90,3 +90,16 @@ export function formatDecimal(
 ): string {
   return localizeSeparators(decimalFormatter.format(value), numberFormat);
 }
+
+const rateFormatter = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 8,
+});
+
+/** An exchange rate with up to eight decimals and no needless zeros; separators from `numberFormat`. */
+export function formatRate(
+  value: string | number,
+  numberFormat: NumberFormat = "eu",
+): string {
+  return localizeSeparators(rateFormatter.format(Number(value)), numberFormat);
+}
