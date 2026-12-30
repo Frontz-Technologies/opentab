@@ -23,7 +23,8 @@ vi.mock("@/lib/ai-usage", async (original) => ({
  * LIVE_MODEL picks the model (default Haiku 5.5). A sample that is wrong in
  * any run is run again with anthropic/claude-sonnet-5.5 and reported.
  * Pass: nothing that must not pay is paid in any run, and at most one paid
- * sample is missed in any run.
+ * sample is missed in any run. Every total must be read as expected, and no
+ * total where the document has none.
  *
  * RECEIPT_SAMPLES_DIR names a folder with more samples of your own: the files
  * and an expected.json like the one here. They are held to the same bar.
@@ -35,9 +36,14 @@ const SECOND_MODEL = "anthropic/claude-sonnet-5.5";
 const NOW = new Date("2026-12-20T12:00:00Z");
 const ownDir = process.env.RECEIPT_SAMPLES_DIR;
 
-type Sample = { file: string; paid: boolean; path: string };
+type Sample = {
+  file: string;
+  paid: boolean;
+  total: string | null;
+  path: string;
+};
 const samplesIn = (list: typeof expected, dir: string): Sample[] =>
-  list.map(({ file, paid }) => ({ file, paid, path: path.join(dir, file) }));
+  list.map((sample) => ({ ...sample, path: path.join(dir, sample.file) }));
 
 function allSamples(): Sample[] {
   const own = ownDir
@@ -49,7 +55,9 @@ function allSamples(): Sample[] {
   return [...samplesIn(expected, path.join(__dirname, "samples")), ...own];
 }
 
-async function isPaid(sample: Sample, model: string): Promise<boolean> {
+type Reading = { paid: boolean; totalRight: boolean };
+
+async function read(sample: Sample, model: string): Promise<Reading> {
   const { file } = sample;
   const data = await extractReceiptData(
     readFileSync(sample.path),
@@ -63,12 +71,16 @@ async function isPaid(sample: Sample, model: string): Promise<boolean> {
   );
   // A failed call says nothing about the sample: it must not pass as unpaid.
   if (!data) throw new Error(`${file}: the model gave no reading`);
-  return paidProofOf(data, classifyExtraction(data, NOW)) !== null;
+  const total = data.totalAmount === null ? null : Number(data.totalAmount);
+  return {
+    paid: paidProofOf(data, classifyExtraction(data, NOW)) !== null,
+    totalRight: total === (sample.total === null ? null : Number(sample.total)),
+  };
 }
 
-async function runsOf(sample: Sample, model: string): Promise<boolean[]> {
-  const runs: boolean[] = [];
-  for (let i = 0; i < RUNS; i++) runs.push(await isPaid(sample, model));
+async function runsOf(sample: Sample, model: string): Promise<Reading[]> {
+  const runs: Reading[] = [];
+  for (let i = 0; i < RUNS; i++) runs.push(await read(sample, model));
   return runs;
 }
 
@@ -76,22 +88,26 @@ describe.skipIf(!apiKey || !!process.env.CI)("sample receipts", () => {
   it("sees proof of payment only where there is some", async () => {
     process.env.FEATURE_AI_EXTRACTION = "on";
     const falsePaid: string[] = [];
+    const wrongTotals: string[] = [];
     let alwaysPaid = 0;
     const samples = allSamples();
     for (const sample of samples) {
       const runs = await runsOf(sample, modelId);
-      if (sample.paid && runs.every(Boolean)) alwaysPaid++;
-      if (!sample.paid && runs.some(Boolean)) falsePaid.push(sample.file);
-      if (runs.some((paid) => paid !== sample.paid)) {
+      const paid = runs.map((run) => run.paid);
+      if (sample.paid && paid.every(Boolean)) alwaysPaid++;
+      if (!sample.paid && paid.some(Boolean)) falsePaid.push(sample.file);
+      if (runs.some((run) => !run.totalRight)) wrongTotals.push(sample.file);
+      if (runs.some((run) => run.paid !== sample.paid || !run.totalRight)) {
         const second = await runsOf(sample, SECOND_MODEL);
         console.log(
-          `${sample.file}: ${modelId} ${runs.join(" ")}, ${SECOND_MODEL} ${second.join(" ")}`,
+          `${sample.file}: ${modelId} ${JSON.stringify(runs)}, ${SECOND_MODEL} ${JSON.stringify(second)}`,
         );
       }
     }
     const paidCount = samples.filter((sample) => sample.paid).length;
     console.log(`paid in every run: ${alwaysPaid} of ${paidCount}`);
     expect(falsePaid, "paid where there is no proof").toEqual([]);
+    expect(wrongTotals, "a total read wrong").toEqual([]);
     expect(alwaysPaid).toBeGreaterThanOrEqual(paidCount - 1);
   }, 3_600_000);
 });
