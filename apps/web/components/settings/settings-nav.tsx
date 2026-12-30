@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import {
   Building2,
   ChevronRight,
+  Lock,
   Palette,
   Puzzle,
   SlidersHorizontal,
@@ -42,6 +43,12 @@ const sections: NavSection[] = [
         labelKey: "numbering",
         subtitleKey: "numberingSubtitle",
         href: "/settings/numbering",
+      },
+      {
+        icon: Lock,
+        labelKey: "periods",
+        subtitleKey: "periodsSubtitle",
+        href: "/settings/periods",
       },
     ],
   },

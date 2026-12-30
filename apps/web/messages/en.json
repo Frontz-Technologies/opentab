@@ -968,7 +968,9 @@
     "numberingSubtitle": "Invoice number prefix, format, and counter",
     "sectionOrganisation": "Organisation",
     "sectionUser": "User",
-    "sectionIntegrations": "Integrations"
+    "sectionIntegrations": "Integrations",
+    "periods": "Periods",
+    "periodsSubtitle": "Close past periods to further changes"
   },
   "settingsNumbering": {
     "title": "Numbering",
@@ -990,6 +992,37 @@
     "useSimpleMode": "Use simple mode",
     "validationFailed": "Pattern validation failed.",
     "patternMustHaveCounter": "Pattern must include '{counter}' or '{counter:N}'."
+  },
+  "settingsPeriods": {
+    "title": "Accounting periods",
+    "description": "Close a period once its books are final. Records dated in a closed period cannot be changed until you reopen it.",
+    "closeSection": "Close a period",
+    "startsOn": "From",
+    "endsOn": "To",
+    "close": "Close period",
+    "empty": "No period has been closed yet.",
+    "range": "{start} to {end}",
+    "statusClosed": "Closed",
+    "statusOpen": "Reopened",
+    "reopen": "Reopen",
+    "closeTitle": "Close this period?",
+    "closeIntro": "From {start} to {end}, both days included, nobody in your organisation can:",
+    "lockedDocuments": "issue, void or change invoices, credit notes and bills dated in this period, including their files",
+    "lockedNewBills": "add a new bill dated in this period",
+    "lockedPayments": "record or undo a payment dated in this period",
+    "stillPossible": "Drafts can still be edited or deleted, but not issued with a date in this period. Synced records dated in it are not saved. Invoices of this period can still be paid or credited with a later date.",
+    "confirmClose": "Close period",
+    "reopenTitle": "Reopen this period?",
+    "reopenIntro": "Records dated from {start} to {end} can be added, changed and voided again.",
+    "confirmReopen": "Reopen period",
+    "closedToast": "Period closed.",
+    "reopenedToast": "Period reopened.",
+    "errors": {
+      "period_range": "The end date cannot be before the start date.",
+      "period_overlap": "These dates overlap a period that is already closed.",
+      "period_open": "This period is already open.",
+      "period_not_found": "That period no longer exists."
+    }
   },
   "settingsGeneral": {
     "title": "General",
@@ -2536,7 +2569,6 @@
     "creditEmpty": "A credit note needs an amount above zero.",
     "creditTargetVoid": "This invoice is cancelled, so it can't be credited.",
     "issuedElsewhere": "This document was issued elsewhere and can't be changed here.",
-
     "creditOtherClient": "The credit note and the invoice must have the same client.",
     "rateRequired": "There is no exchange rate for this date. Pick another date or try again later.",
     "dueBeforeIssue": "The due date is before the issue date.",

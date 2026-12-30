@@ -14,6 +14,7 @@ import {
   createDocumentLinks,
   createDocumentOnce,
   applyTransition,
+  closePeriod,
   saveDocumentContent,
 } from "@/lib/books";
 
@@ -271,6 +272,30 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `delete from fiscal_period where org_id = '${org}'`,
     );
   });
+  it("two overlapping closes at once: one succeeds, the other is refused", async () => {
+    const close = (startsOn: string, endsOn: string) =>
+      asApp((tx) =>
+        closePeriod(tx, {
+          orgId: org,
+          userId: null,
+          startsOn,
+          endsOn,
+          now: new Date(),
+        }),
+      );
+    const results = await Promise.allSettled([
+      close("2025-01-01", "2025-01-31"),
+      close("2025-01-15", "2025-02-15"),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { name: "PeriodOverlapError" },
+    });
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+  });
+
   it("issuing a draft while the period closes: issued before the close, or refused", async () => {
     const id = await draftInvoice();
     let release!: () => void;

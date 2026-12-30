@@ -968,7 +968,9 @@
     "numberingSubtitle": "Prefijo, formato y contador del número de factura",
     "sectionOrganisation": "Organización",
     "sectionUser": "Usuario",
-    "sectionIntegrations": "Integraciones"
+    "sectionIntegrations": "Integraciones",
+    "periods": "Periodos",
+    "periodsSubtitle": "Cierra periodos pasados a nuevos cambios"
   },
   "settingsNumbering": {
     "title": "Numeración",
@@ -990,6 +992,37 @@
     "useSimpleMode": "Usar modo sencillo",
     "validationFailed": "Validación del patrón fallida.",
     "patternMustHaveCounter": "El patrón debe incluir '{counter}' o '{counter:N}'."
+  },
+  "settingsPeriods": {
+    "title": "Periodos contables",
+    "description": "Cierra un periodo cuando sus libros sean definitivos. Los registros con fecha en un periodo cerrado no se pueden cambiar hasta que lo reabras.",
+    "closeSection": "Cerrar un periodo",
+    "startsOn": "Desde",
+    "endsOn": "Hasta",
+    "close": "Cerrar periodo",
+    "empty": "Todavía no se ha cerrado ningún periodo.",
+    "range": "{start} a {end}",
+    "statusClosed": "Cerrado",
+    "statusOpen": "Reabierto",
+    "reopen": "Reabrir",
+    "closeTitle": "¿Cerrar este periodo?",
+    "closeIntro": "Del {start} al {end}, ambos incluidos, nadie de tu organización podrá:",
+    "lockedDocuments": "emitir, anular o cambiar facturas, facturas rectificativas y facturas de proveedor con fecha en este periodo, ni sus archivos",
+    "lockedNewBills": "añadir una factura de proveedor nueva con fecha en este periodo",
+    "lockedPayments": "registrar o deshacer un pago con fecha en este periodo",
+    "stillPossible": "Los borradores se pueden seguir editando o eliminando, pero no emitir con fecha en este periodo. Los registros sincronizados con fecha en él no se guardan. Las facturas de este periodo aún se pueden cobrar o rectificar con una fecha posterior.",
+    "confirmClose": "Cerrar periodo",
+    "reopenTitle": "¿Reabrir este periodo?",
+    "reopenIntro": "Los registros con fecha del {start} al {end} se podrán volver a añadir, cambiar y anular.",
+    "confirmReopen": "Reabrir periodo",
+    "closedToast": "Periodo cerrado.",
+    "reopenedToast": "Periodo reabierto.",
+    "errors": {
+      "period_range": "La fecha final no puede ser anterior a la inicial.",
+      "period_overlap": "Estas fechas se solapan con un periodo que ya está cerrado.",
+      "period_open": "Este periodo ya está abierto.",
+      "period_not_found": "Ese periodo ya no existe."
+    }
   },
   "settingsGeneral": {
     "title": "General",
@@ -2517,7 +2550,6 @@
     "creditEmpty": "Una nota de crédito necesita un importe mayor que cero.",
     "creditTargetVoid": "Esta factura está cancelada, así que no se puede acreditar.",
     "issuedElsewhere": "Este documento se emitió en otro lugar y no se puede modificar aquí.",
-
     "creditOtherClient": "La nota de crédito y la factura deben tener el mismo cliente.",
     "rateRequired": "No hay tipo de cambio para esta fecha. Elija otra fecha o inténtelo más tarde.",
     "dueBeforeIssue": "La fecha de vencimiento es anterior a la fecha de emisión.",
