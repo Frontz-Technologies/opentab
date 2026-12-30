@@ -41,6 +41,7 @@ interface MappingPanelProps {
   autoCreateContact: boolean;
   onAutoCreateContactChange: (v: boolean) => void;
   onContinue: () => void;
+  pricesIncludeTax?: { checked: boolean; onChange: (v: boolean) => void };
   aiLoading?: boolean;
   aiSuggestions?: AiSuggestion[];
 }
@@ -54,6 +55,7 @@ export function MappingPanel({
   autoCreateContact,
   onAutoCreateContactChange,
   onContinue,
+  pricesIncludeTax,
   aiLoading,
   aiSuggestions,
 }: MappingPanelProps) {
@@ -224,6 +226,22 @@ export function MappingPanel({
                 <Switch
                   checked={autoCreateContact}
                   onCheckedChange={onAutoCreateContactChange}
+                />
+              </label>
+            )}
+
+            {pricesIncludeTax && (
+              <label
+                className={cn(
+                  "flex items-center justify-between gap-3 pt-2 border-t border-on-surface/10",
+                )}
+              >
+                <span className="text-sm text-on-surface">
+                  {t("pricesIncludeTaxToggle")}
+                </span>
+                <Switch
+                  checked={pricesIncludeTax.checked}
+                  onCheckedChange={pricesIncludeTax.onChange}
                 />
               </label>
             )}

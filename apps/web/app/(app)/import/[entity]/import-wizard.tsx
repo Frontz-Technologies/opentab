@@ -28,6 +28,7 @@ import { DoneSummary } from "@/components/import/done-summary";
 
 interface WizardProps {
   entityKey: string;
+  salesImport: boolean;
   fields: Array<{ name: string; required: boolean }>;
 }
 
@@ -56,6 +57,7 @@ interface State {
   mapping: Record<string, string | null>;
   skipped: Set<number>;
   autoCreateContact: boolean;
+  pricesIncludeTax: boolean;
   aiLoading: boolean;
   aiSuggestions: AiSuggestion[];
   result: {
@@ -64,6 +66,8 @@ interface State {
     skippedByUser: number;
     failed: number;
     errorCsv: string | null;
+    stoppedAtRow?: number | null;
+    existingDraftRows?: number[];
   } | null;
 }
 
@@ -74,6 +78,7 @@ type Action =
   | { type: "MAP"; mapping: State["mapping"] }
   | { type: "TOGGLE_SKIP"; rowNumber: number }
   | { type: "TOGGLE_AUTO_CREATE_CONTACT"; value: boolean }
+  | { type: "TOGGLE_PRICES_INCLUDE_TAX"; value: boolean }
   | { type: "AI_LOADING"; loading: boolean }
   | { type: "AI_SUGGESTIONS"; suggestions: AiSuggestion[] }
   | { type: "RESULT"; result: State["result"] };
@@ -109,6 +114,8 @@ function reducer(state: State, action: Action): State {
     }
     case "TOGGLE_AUTO_CREATE_CONTACT":
       return { ...state, autoCreateContact: action.value };
+    case "TOGGLE_PRICES_INCLUDE_TAX":
+      return { ...state, pricesIncludeTax: action.value };
     case "AI_LOADING":
       return { ...state, aiLoading: action.loading };
     case "AI_SUGGESTIONS": {
@@ -145,7 +152,7 @@ function useUploadErrorText() {
   };
 }
 
-export function ImportWizard({ entityKey, fields }: WizardProps) {
+export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
   const t = useTranslations("import");
   const entityName = useTranslations("nav")(ENTITY_NAV_KEY[entityKey]);
   const tCommon = useTranslations("common");
@@ -159,6 +166,7 @@ export function ImportWizard({ entityKey, fields }: WizardProps) {
     mapping: {},
     skipped: new Set<number>(),
     autoCreateContact: true,
+    pricesIncludeTax: false,
     aiLoading: false,
     aiSuggestions: [],
     result: null,
@@ -263,6 +271,7 @@ export function ImportWizard({ entityKey, fields }: WizardProps) {
         mapping: state.mapping,
         skippedByUser: Array.from(state.skipped),
         autoCreateToggles: { contact: state.autoCreateContact },
+        pricesIncludeTax: state.pricesIncludeTax,
       });
       if (isForbidden(result)) {
         toast.error(tCommon("noPermission"));
@@ -321,6 +330,18 @@ export function ImportWizard({ entityKey, fields }: WizardProps) {
             onAutoCreateContactChange={(v) =>
               dispatch({ type: "TOGGLE_AUTO_CREATE_CONTACT", value: v })
             }
+            {...(salesImport
+              ? {
+                  pricesIncludeTax: {
+                    checked: state.pricesIncludeTax,
+                    onChange: (v: boolean) =>
+                      dispatch({
+                        type: "TOGGLE_PRICES_INCLUDE_TAX",
+                        value: v,
+                      }),
+                  },
+                }
+              : {})}
             onContinue={handleCommit}
             aiLoading={state.aiLoading}
             aiSuggestions={state.aiSuggestions}

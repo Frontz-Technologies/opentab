@@ -2225,6 +2225,7 @@
     "downloadErrorCsv": "Descargar CSV de errores",
     "import": "Importar",
     "autoCreateContactToggle": "Crear contactos faltantes automáticamente (recomendado para migraciones)",
+    "pricesIncludeTaxToggle": "Los precios del archivo incluyen IVA",
     "step": {
       "upload": "Subir",
       "review": "Mapear y revisar",
@@ -2244,6 +2245,10 @@
     "skipRow": "Incluir esta fila",
     "showMore": "Mostrar {remaining} más",
     "importComplete": "Importación completada",
+    "importStopped": "La importación se detuvo",
+    "errorStopped": "Se perdió la conexión. {count, plural, one {Se guardó # documento} other {Se guardaron # documentos}}. Importa el mismo archivo otra vez para el resto; nada se guarda dos veces.",
+    "existingDrafts": "Filas sin número que ya están en OpenTab: {rows}. No se añadió nada para ellas. Si alguna es un documento nuevo, ponle número e impórtala otra vez.",
+    "failedRows": "Filas rechazadas",
     "goToEntity": "Ir a {entity}",
     "committing": "Importando…",
     "reviewSampleHint": "Mostrando las primeras {shown} de {total} filas. Se importarán todas.",
