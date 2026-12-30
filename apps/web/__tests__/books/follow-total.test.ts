@@ -240,6 +240,23 @@ describe("an automatic payment follows the total of its bill", () => {
     expect(s.paid).toBe("200.00");
   });
 
+  it("takes the payment back when a new rate comes with no paid date", async () => {
+    const id = await autoBill({
+      currencyCode: "USD",
+      exchangeRate: "0.92",
+      content: priced("200.00"),
+    });
+    const changes = await edit(id, {
+      changes: { exchangeRate: "0.95" },
+      paidOn: null,
+    });
+    expect(changes).toEqual([]);
+    const s = await only(id);
+    expect(s.paid).toBe("0.00");
+    expect(s.payment.voidedAt).not.toBeNull();
+    expect(Number(s.payment.exchangeRate)).toBe(0.92);
+  });
+
   it("keeps the currency locked while the payment stands", async () => {
     const id = await autoBill();
     await expect(

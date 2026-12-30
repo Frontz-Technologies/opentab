@@ -107,9 +107,10 @@ describe("a bill with proof of payment", () => {
 
   it("B53: pays what is owed after withheld tax", async () => {
     const document = billOf({}, "1000");
-    Object.assign(document.content, {
-      documentTaxes: [
-        { taxType: "withholding", categoryCode: "1", amount: "200.00" },
+    Object.assign(document.content.lines[0], {
+      taxes: [
+        { taxType: "vat", categoryCode: "S", rate: "24" },
+        { taxType: "withholding", categoryCode: "1", rate: "20" },
       ],
     });
     const { id, totals } = await make({ document, paid: RECORD });
@@ -149,6 +150,34 @@ describe("a bill with proof of payment", () => {
     await undo(id);
     await expect(make(input)).resolves.toMatchObject({ id, created: false });
     expect(await paymentsOf(id)).toHaveLength(1);
+  });
+
+  it("stays unpaid once a payment typed by hand was undone", async () => {
+    const { id } = await make();
+    const { paymentId } = await run((tx) =>
+      recordPayment(tx, {
+        orgId: org,
+        direction: "out",
+        paidOn: "2026-12-15",
+        amount: "124.00",
+        currencyCode: "EUR",
+        allocations: [{ documentId: id, amount: "124.00" }],
+      }),
+    );
+    await run((tx) => voidPayment(tx, { orgId: org, paymentId }));
+    expect(await again(id)).toBeNull();
+    expect((await rowOf(id)).paidTotal).toBe("0.00");
+  });
+
+  it("B63: a second copy with proof adds no payment to an unpaid bill", async () => {
+    const key = { importIdempotencyKey: "record:63" };
+    const { id } = await make(key);
+    await expect(make({ ...key, paid: RECORD })).resolves.toMatchObject({
+      id,
+      created: false,
+    });
+    expect(await paymentsOf(id)).toEqual([]);
+    expect((await rowOf(id)).paidTotal).toBe("0.00");
   });
 
   it("is not for a supplier credit or a bill that has a payment", async () => {

@@ -11,6 +11,7 @@ import { documents } from "@opentab/db/schema";
 import { createDb, type Db } from "@opentab/db";
 import {
   createBill,
+  recordAutomaticPayment,
   updateBill,
   versionOf,
   voidBill,
@@ -260,5 +261,24 @@ describe.skipIf(!enabled)("lib/books bill writers race (PostgreSQL)", () => {
       `select voided_at is null as live from payment where auto_document_id = '${id}'`,
     );
     expect(rows).toEqual([{ live: false }]);
+  });
+
+  it("two automatic calls on one bill at once: one payment", async () => {
+    const { id } = await bill();
+    const holder = await hold("document", id);
+    const call = () =>
+      asApp((tx) =>
+        recordAutomaticPayment(tx, {
+          orgId: org,
+          documentId: id,
+          paid: { origin: "record" },
+        }),
+      );
+    const calls = Promise.all([call(), call()]);
+    await bothWaiting(holder.pid);
+    holder.release();
+    await holder.done;
+    expect((await calls).filter(Boolean)).toHaveLength(1);
+    expect(await doc(id)).toMatchObject({ paid: "62.00" });
   });
 });

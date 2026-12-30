@@ -195,7 +195,7 @@ export async function payInFull(
   });
 }
 
-/** Somebody must be owed: a bill with an open amount names its supplier. Checked on the result, under the lock. */
+/** Somebody must be owed: an edit of the supplier leaves no open amount without one. Checked on the result, under the lock. */
 async function assertOwedToSomeone(
   db: Db,
   orgId: string,
@@ -287,6 +287,12 @@ async function paymentStays(
     (before.currencyCode === now.currencyCode &&
       new Money(before.exchangeRate).eq(now.exchangeRate));
   return needed.eq(whole.amount) && payerStays && rateStays;
+}
+
+function editsSupplier(doc: Document, changes: HeaderChanges = {}): boolean {
+  return (["contactId", "counterpartyName"] as const).some(
+    (key) => changes[key] !== undefined && changes[key] !== doc[key],
+  );
 }
 
 /** What can move the total or the rate. A new currency is left to the usual lock: the payment is undone first. */
@@ -422,7 +428,11 @@ export async function updateBill(
     } else {
       totals = await run();
     }
-    await assertOwedToSomeone(tx, orgId, documentId);
+    // Only an edit of the supplier can be refused for having none: a payment
+    // that was undone leaves a bill that asks for one and can still be edited.
+    if (editsSupplier(doc, rest.changes)) {
+      await assertOwedToSomeone(tx, orgId, documentId);
+    }
     return totals;
   });
 }

@@ -462,19 +462,12 @@ describe("the supplier holds on the result (T-22)", () => {
     expect((await rowOf(paid)).contactId).toBeNull();
   });
 
-  it("paidOn null, or a higher total, on a bill without a supplier is refused and rolled back", async () => {
+  it("a bill without a supplier is not refused for it when an edit leaves the supplier alone", async () => {
     const id = (await make(supplierless, "2026-03-12")).id;
-    await expect(edit(id, { paidOn: null })).rejects.toMatchObject({
-      code: "supplier_required",
-    });
-    expect((await paymentsOf(id)).filter((p) => !p.voided)).toHaveLength(1);
-    await expect(edit(id, { content: net("60.00") })).rejects.toMatchObject({
-      code: "supplier_required",
-    });
-    expect((await rowOf(id)).payableTotal).toBe("62.00");
-    // Same day with a higher total re-pays, so it passes.
-    await edit(id, { content: net("60.00"), paidOn: "2026-03-12" });
-    expect((await rowOf(id)).paidTotal).toBe("74.40");
+    await edit(id, { paidOn: null });
+    expect((await paymentsOf(id)).filter((p) => !p.voided)).toHaveLength(0);
+    await edit(id, { content: net("60.00") });
+    expect((await rowOf(id)).payableTotal).toBe("74.40");
   });
 
   it("voidPayment stays allowed on a bill without a supplier", async () => {

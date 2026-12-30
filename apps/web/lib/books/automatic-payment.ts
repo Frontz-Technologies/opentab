@@ -26,8 +26,8 @@ export type AutoProof =
 /**
  * The one writer of an automatic payment: the whole open balance on the
  * document's date at the document's rate. Nothing is written for a credit, a
- * document that had an automatic payment before (also a void one), one with a
- * payment already, or nothing open. Runs in the caller's transaction.
+ * document that ever had a payment (also a void one, typed or automatic), or
+ * nothing open. Runs in the caller's transaction.
  */
 export async function recordAutomaticPayment(
   db: Db,
@@ -38,13 +38,16 @@ export async function recordAutomaticPayment(
   if (!isPayableKind(doc.kind) || !isRecordStatus(doc.status)) return null;
   // A void one counts: what a person undid is never paid again by itself.
   const [before] = await db
-    .select({ id: payments.id })
-    .from(payments)
+    .select({ id: paymentAllocations.id })
+    .from(paymentAllocations)
     .where(
-      and(eq(payments.orgId, orgId), eq(payments.autoDocumentId, documentId)),
+      and(
+        eq(paymentAllocations.orgId, orgId),
+        eq(paymentAllocations.documentId, documentId),
+      ),
     )
     .limit(1);
-  if (before || !new Money(doc.paidTotal).isZero()) return null;
+  if (before) return null;
   const open = openBalance({
     payableTotal: doc.payableTotal,
     paidTotal: doc.paidTotal,
