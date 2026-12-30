@@ -213,50 +213,80 @@ export function PeriodList({
         </ul>
       )}
 
-      <Dialog
+      <ConfirmDialog
+        asked={asked}
         open={open}
-        onOpenChange={(next) => {
-          if (!next && !pending) setOpen(false);
-        }}
-      >
-        <DialogContent showCloseButton={false}>
-          {asked?.kind === "close" && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{t("closeTitle")}</DialogTitle>
-                <DialogDescription>
-                  {t("closeIntro", range(asked))}
-                </DialogDescription>
-              </DialogHeader>
-              <ul className="list-disc space-y-1 pl-5">
-                <li>{t("lockedDocuments")}</li>
-                <li>{t("lockedPayments")}</li>
-              </ul>
-              <p className="text-on-surface-variant">{t("stillPossible")}</p>
-            </>
-          )}
-          {asked?.kind === "reopen" && (
+        pending={pending}
+        range={range}
+        onCancel={() => setOpen(false)}
+        onConfirm={confirm}
+      />
+    </div>
+  );
+}
+
+/** The in-app question before a close or a reopen. */
+function ConfirmDialog({
+  asked,
+  open,
+  pending,
+  range,
+  onCancel,
+  onConfirm,
+}: {
+  asked: Asked | null;
+  open: boolean;
+  pending: boolean;
+  range: (p: { startsOn: string; endsOn: string }) => {
+    start: string;
+    end: string;
+  };
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const t = useTranslations("settingsPeriods");
+  const tCommon = useTranslations("common");
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !pending) onCancel();
+      }}
+    >
+      <DialogContent showCloseButton={false}>
+        {asked?.kind === "close" && (
+          <>
             <DialogHeader>
-              <DialogTitle>{t("reopenTitle")}</DialogTitle>
+              <DialogTitle>{t("closeTitle")}</DialogTitle>
               <DialogDescription>
-                {t("reopenIntro", range(asked.period))}
+                {t("closeIntro", range(asked))}
               </DialogDescription>
             </DialogHeader>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => setOpen(false)}
-            >
-              {tCommon("cancel")}
-            </Button>
-            <Button disabled={pending} onClick={confirm}>
-              {asked?.kind === "close" ? t("confirmClose") : t("confirmReopen")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>{t("lockedDocuments")}</li>
+              <li>{t("lockedPayments")}</li>
+            </ul>
+            <p className="text-on-surface-variant">{t("stillPossible")}</p>
+          </>
+        )}
+        {asked?.kind === "reopen" && (
+          <DialogHeader>
+            <DialogTitle>{t("reopenTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("reopenIntro", range(asked.period))}
+            </DialogDescription>
+          </DialogHeader>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={pending} onClick={onCancel}>
+            {tCommon("cancel")}
+          </Button>
+          <Button disabled={pending} onClick={onConfirm}>
+            {asked?.kind === "close" ? t("confirmClose") : t("confirmReopen")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
