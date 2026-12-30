@@ -1,9 +1,8 @@
 // T-5: the seeded Greek rates agree with the country package and carry real dates and sources.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import vatTable from "../../../../packages/country-gr/src/tax-tables/vat.json";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -16,11 +15,6 @@ type Seed = {
   source_url: string;
 };
 let rows: Seed[];
-
-const VAT_JSON = join(
-  __dirname,
-  "../../../../packages/country-gr/src/tax-tables/vat.json",
-);
 
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
@@ -36,7 +30,7 @@ afterAll(async () => {
 
 describe("Greek vat rates in tax_rate", () => {
   it("equal the rates of the country package that are valid now", () => {
-    const pkg = JSON.parse(readFileSync(VAT_JSON, "utf8")) as {
+    const pkg = vatTable as {
       entries: {
         toYear: number | null;
         values: { rates: { rate: number }[] };

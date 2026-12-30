@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import path from "path";
 
 export default defineConfig({
@@ -6,14 +6,25 @@ export default defineConfig({
     globals: true,
     env: { BETTER_AUTH_SECRET: "test-secret-for-capability-input-hash" },
     environment: "node",
+    // Inputs that no import shows: a change here runs every test with --changed.
+    forceRerunTriggers: [
+      ...configDefaults.forceRerunTriggers,
+      "**/pnpm-lock.yaml",
+      "**/pnpm-workspace.yaml",
+      "**/tsconfig*.json",
+      "**/patches/**",
+      "**/packages/db/migrations/**",
+      "**/packages/db/src/test-utils.ts",
+      "**/packages/country-gr/test/fixtures/**/*.xml",
+    ],
     include: ["__tests__/**/*.test.{ts,tsx}"],
     setupFiles: [
       "__tests__/setup/no-demo-organisations.ts",
       "__tests__/setup/no-outside-network.ts",
     ],
-    // Off by default; CI runs `pnpm test -- --coverage`. Thresholds sit just
-    // under the measured baseline so coverage can only go up. Raise them
-    // when it does.
+    // Off by default; the merge queue and main run `pnpm test -- --coverage`.
+    // Thresholds sit just under the measured baseline so coverage can only go
+    // up. Raise them when it does.
     coverage: {
       provider: "v8",
       include: ["lib/**", "app/**/actions.ts"],

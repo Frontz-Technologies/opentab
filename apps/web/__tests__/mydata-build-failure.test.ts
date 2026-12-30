@@ -7,7 +7,9 @@ import {
   it,
   vi,
 } from "vitest";
-import { readFileSync } from "node:fs";
+import elMessages from "../messages/el.json";
+import enMessages from "../messages/en.json";
+import esMessages from "../messages/es.json";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -105,12 +107,9 @@ const reasonOf = async (org: string, id: string) => {
 };
 
 type Messages = Record<string, unknown>;
+const MESSAGES = { en: enMessages, el: elMessages, es: esMessages };
 const notDraftable = (locale: string) =>
-  (
-    JSON.parse(readFileSync(`messages/${locale}.json`, "utf8")).documents as {
-      notDraftable: Messages;
-    }
-  ).notDraftable;
+  MESSAGES[locale as keyof typeof MESSAGES].documents.notDraftable as Messages;
 
 beforeAll(async () => {
   const c = await createTestDb();

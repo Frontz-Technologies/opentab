@@ -1,7 +1,7 @@
 # Assistant evaluation set
 
 Golden numbers for the assistant's tools, on fictional companies and a fixed
-clock. `tools.eval.test.ts` runs each tool on a seeded PGlite database and
+clock. `tools.eval.repo.test.ts` runs each tool on a seeded PGlite database and
 compares the result with a file in `golden/<fixture>/<tool>.<case>.json`.
 Run it alone: `pnpm --filter @opentab/web exec vitest run __tests__/assistant-eval`.
 

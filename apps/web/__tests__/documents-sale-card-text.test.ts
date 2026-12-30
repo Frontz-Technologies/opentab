@@ -27,7 +27,9 @@ import {
   seedInvoice,
   seedOrg,
 } from "./helpers/documents-fixtures";
-import { readFileSync } from "node:fs";
+import elMessages from "../messages/el.json";
+import enMessages from "../messages/en.json";
+import esMessages from "../messages/es.json";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -74,9 +76,9 @@ let orgId: string;
 let slug = 0;
 
 type Messages = Record<string, unknown>;
+const MESSAGES = { en: enMessages, el: elMessages, es: esMessages };
 const load = (locale: string) =>
-  JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"))
-    .documents as Messages;
+  MESSAGES[locale as keyof typeof MESSAGES].documents as Messages;
 const en = load("en");
 const lookup = (messages: Messages, key: string) =>
   key

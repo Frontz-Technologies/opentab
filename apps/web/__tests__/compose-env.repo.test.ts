@@ -27,7 +27,7 @@ const NOT_FORWARDED: Record<string, string> = {
   MYDATA_SANDBOX_WRITE:
     "development only: writes sandbox myDATA rows to the database",
   OPENTAB_E2E_MOCK_MODEL:
-    "test only: turbo-env.test.ts keeps it out of Compose",
+    "test only: turbo-env.repo.test.ts keeps it out of Compose",
   UV_THREADPOOL_SIZE: "set in the images (16); Compose does not override it",
   OPENROUTER_MODEL: "deprecated: read only to warn that it is no longer used",
   UPLOADS_DIR: "local disk storage; production Compose requires an S3 bucket",

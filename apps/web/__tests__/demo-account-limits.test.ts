@@ -7,8 +7,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { orgMemberships, users } from "@opentab/db/schema";
@@ -186,22 +184,6 @@ describe("what the demo account cannot do", () => {
       expect(
         unnamed([...refusedNames(ACTIONS), ...refusedNames(API_ROUTES)]),
       ).toEqual(unnamed(DEMO_LIMITS.actions.refused));
-    });
-
-    it("lists every route handler of the app", () => {
-      const root = join(__dirname, "..", "app");
-      const found: string[] = [];
-      const walk = (dir: string) => {
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
-          const path = join(dir, entry.name);
-          if (entry.isDirectory()) walk(path);
-          else if (entry.name === "route.ts") {
-            found.push(path.slice(root.length - 3).replaceAll("\\", "/"));
-          }
-        }
-      };
-      walk(root);
-      expect(unnamed(Object.keys(API_ROUTES))).toEqual(unnamed(found));
     });
   });
 

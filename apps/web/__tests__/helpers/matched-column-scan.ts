@@ -79,8 +79,8 @@ export function readersWithoutDocumentId(
  * Each is a duty of the step that opens the kinds of that column: it converts
  * the reader, or decides in its PR that the old column is right there, and
  * moves the entry to `OLD_COLUMN_IS_RIGHT` with its reason. The list only
- * shrinks: `documents-read-gate-guard.test.ts` fails for a new reader and for
- * an entry that is no longer one.
+ * shrinks: `documents-read-gate-guard.repo.test.ts` fails for a new reader and
+ * for an entry that is no longer one.
  */
 export const UNCONVERTED_READERS: Record<string, string[]> = {
   matched_expense_id: [

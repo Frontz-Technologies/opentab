@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -623,23 +621,5 @@ describe("settling a stored purchase row, production paths", () => {
     expect(flags).toHaveLength(1);
     expect(flags[0].expenseId).toBe(expense.id);
     expect(await expensesOf(orgId)).toHaveLength(1);
-  });
-
-  it("P-15 no old draft path is left in lib", () => {
-    const words =
-      /draftReceived|draftFromRecord|settleForReview|settleReceivedCreditNote|matchReceivedCreditNote|builtOutcome|build\?: \(/;
-    const walk = (dir: string): string[] =>
-      readdirSync(dir).flatMap((name) => {
-        const path = join(dir, name);
-        return statSync(path).isDirectory()
-          ? walk(path)
-          : /\.(ts|tsx)$/.test(name)
-            ? [path]
-            : [];
-      });
-    const hits = walk(join(__dirname, "../lib")).filter((f) =>
-      words.test(readFileSync(f, "utf8")),
-    );
-    expect(hits).toEqual([]);
   });
 });
