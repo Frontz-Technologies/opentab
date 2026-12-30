@@ -2,12 +2,12 @@ import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import {
   createContact,
-  pickClient,
   pickSupplier,
   pickFirstCategory,
   fillLineItem,
   chooseSelectOption,
 } from "./helpers";
+import { draftSale, publishDraft } from "./sale-form";
 
 test.describe.configure({ mode: "serial" });
 
@@ -56,29 +56,33 @@ test.describe("Dashboard summary cards never cut an amount", () => {
     });
 
     // Eight-digit revenue. Whole numbers: the form reads "." as a thousands
-    // separator in the default number format.
-    await goReady(page, "/invoices/new");
-    await pickClient(page, "Cards Fit Client");
-    await page.getByRole("button", { name: "Add item" }).click();
-    await fillLineItem(page, {
+    // separator in the default number format. The line carries 24% VAT, which
+    // keeps every figure eight digits: a fresh account has no country, so the
+    // line defaults to 0%, and a 0% line cannot be published without a reason.
+    await draftSale(page, {
+      client: "Cards Fit Client",
       name: "Large project",
-      qty: "1",
       price: "12345678",
+      vat: "24",
     });
-    await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
-    await page.getByText("Cards Fit Client").first().click();
-    await page.waitForURL("**/invoices/**");
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: /Publish/i }).click();
-    await expect(
-      page.getByRole("button", { name: /Send Invoice/i }),
-    ).toBeVisible({ timeout: 10000 });
+    // draftSale leaves the app on the saved invoice; publish it there.
+    await publishDraft(page);
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /Send Invoice/i }).click();
-    await expect(
-      page.getByRole("button", { name: /Mark as Paid|Paid/i }),
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("The invoice is marked as sent.")).toBeVisible({
+      timeout: 10000,
+    });
+    // "Mark as paid" is gone: the payment is recorded in a dialog.
+    await page
+      .getByRole("button", { name: "Record payment", exact: true })
+      .click();
+    const payDialog = page.getByRole("dialog");
+    await payDialog
+      .getByRole("button", { name: "Record payment", exact: true })
+      .click();
+    await expect(page.getByText("Payment recorded")).toBeVisible({
+      timeout: 10000,
+    });
 
     // Expenses above revenue, so the net profit is negative.
     await goReady(page, "/expenses/new");
