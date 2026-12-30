@@ -185,6 +185,19 @@ describe("the lines of a recorded expense", () => {
   });
 });
 
+describe("the category of an expense", () => {
+  it("can be cleared again", async () => {
+    const category = { id: "c1", name: "Rent", groupCode: "other" };
+    show({
+      ...editOf(storedBill({ categoryId: category.id })),
+      categories: [category as never],
+    });
+    await click(en.expenses.clearCategory);
+    await save();
+    expect(h.update.mock.calls[0][0].categoryId).toBeNull();
+  });
+});
+
 describe("leaving the form", () => {
   it("asks before typed work is lost on Cancel", async () => {
     show(editOf(storedBill()));

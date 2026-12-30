@@ -5,7 +5,9 @@ import { useLocale, useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
 import { CARD } from "@/components/documents/sale-detail-parts";
 import { SaleRateField } from "@/components/documents/sale-rate-field";
+import { X } from "lucide-react";
 import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
+import { Button } from "@/components/ui/button";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -90,6 +92,18 @@ function CategoryField({
             }))}
             groupNameForLocale={groupName}
           />
+          {fields.categoryId && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mt-1"
+              onClick={() => pick("")}
+            >
+              <X className="mr-1 h-4 w-4" aria-hidden />
+              {t("clearCategory")}
+            </Button>
+          )}
         </div>
       )}
     </div>

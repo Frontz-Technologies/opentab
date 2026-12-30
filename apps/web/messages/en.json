@@ -1917,7 +1917,8 @@
     "supplierPeriodClosed": "The period of this expense is closed, so its supplier cannot be changed.",
     "lockedFix": "To fix the amount, open the Inbox",
     "lockedReplace": "To change the amount, delete this expense and add it again.",
-    "removeLine": "Remove line"
+    "removeLine": "Remove line",
+    "clearCategory": "Clear category"
   },
   "reports": {
     "title": "Reports",
