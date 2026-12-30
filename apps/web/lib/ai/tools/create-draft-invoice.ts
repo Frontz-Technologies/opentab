@@ -21,7 +21,7 @@ const createDraftInvoiceParameters = z
   })
   .superRefine(checkDraftAmounts)
   .superRefine((data, ctx) => {
-    // A document line needs a quantity above 0; the old table took 0, so only a draft that becomes a document is refused.
+    // A document line needs a quantity above 0.
     const line = firstNonPositiveQuantity(data.items);
     if (line !== null) {
       ctx.addIssue({

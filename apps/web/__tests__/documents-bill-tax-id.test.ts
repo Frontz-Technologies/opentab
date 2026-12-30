@@ -8,7 +8,6 @@ import { asApp, createDocument } from "./books/writer-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { BASE_BILL } from "./helpers/bill-matching-fixtures";
 
-const OPEN = ["bill", "supplier_credit"] as const;
 let db: TestDatabase;
 let teardown: () => Promise<void>;
 
@@ -52,15 +51,11 @@ describe("N-2: the tax ID of a bill carries its country", () => {
     const org = await seedOrg(db, "tk-link");
     await bill(org, { counterpartyCountry: "DE" });
     const bare = await asApp(db, org, (tx) =>
-      reconcileDocument(tx, org, arriving("123456789"), {
-        documentKinds: OPEN as never,
-      }),
+      reconcileDocument(tx, org, arriving("123456789"), {}),
     );
     expect(bare.kind).not.toBe("link");
     const prefixed = await asApp(db, org, (tx) =>
-      reconcileDocument(tx, org, arriving("DE123456789"), {
-        documentKinds: OPEN as never,
-      }),
+      reconcileDocument(tx, org, arriving("DE123456789"), {}),
     );
     expect(prefixed.kind).toBe("link");
   });
@@ -78,7 +73,7 @@ describe("N-2: the tax ID of a bill carries its country", () => {
     });
     await bill(other, { ...old, counterpartyCountry: "DE" });
     const ids = async (taxId: string) =>
-      (await loadBills(db, org, arriving(taxId), "GR", OPEN)).map((b) => b.id);
+      (await loadBills(db, org, arriving(taxId), "GR")).map((b) => b.id);
     expect(await ids("123456789")).toEqual([greek]);
     expect(await ids("DE123456789")).toEqual([german]);
     expect(await ids("EL123456789")).toEqual([greek]);
@@ -90,13 +85,7 @@ describe("N-2: the tax ID of a bill carries its country", () => {
   it("identityOfBill keeps the key of the bill's country", async () => {
     const org = await seedOrg(db, "tk-identity");
     const id = await bill(org, { counterpartyCountry: "DE" });
-    const [found] = await loadBills(
-      db,
-      org,
-      arriving("DE123456789"),
-      "GR",
-      OPEN,
-    );
+    const [found] = await loadBills(db, org, arriving("DE123456789"), "GR");
     expect(found.id).toBe(id);
     expect(identityOfBill(found, "GR").partyTaxId).toBe("DE123456789");
   });
@@ -121,7 +110,6 @@ describe("O-2: one key for a tax ID and its country, whatever the organisation",
           },
           country,
         ),
-        { documentKinds: OPEN as never },
       ),
     );
 

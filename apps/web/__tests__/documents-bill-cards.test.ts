@@ -49,7 +49,6 @@ import {
 } from "@/lib/documents/settle-purchase";
 import { claimAndFill } from "@/lib/documents/claim";
 import { applyReconciled } from "@/lib/documents/apply";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -59,13 +58,10 @@ let orgB: string;
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   dbHolder.current = db;
-  // The gate is open for these tests; the constant is restored afterwards.
-  (DOCUMENT_READ_KINDS as string[]).push("bill", "supplier_credit");
   orgA = await seedOrg(db, "bc-a");
   orgB = await seedOrg(db, "bc-b");
 });
 afterAll(async () => {
-  (DOCUMENT_READ_KINDS as string[]).length = 0;
   await teardown();
 });
 
@@ -348,11 +344,7 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
       "GR",
     );
   const reconcile = (org: string, identity: ReturnType<typeof arriving>) =>
-    asApp(db, org, (tx) =>
-      reconcileDocument(tx, org, identity, {
-        documentKinds: ["bill", "supplier_credit"],
-      }),
-    );
+    asApp(db, org, (tx) => reconcileDocument(tx, org, identity, {}));
 
   it("links a credit note to a supplier credit, not an invoice", async () => {
     const org = await seedOrg(db, "n7-kind");

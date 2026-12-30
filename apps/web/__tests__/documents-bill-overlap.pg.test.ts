@@ -38,7 +38,6 @@ import { claimAndFill } from "@/lib/documents/claim";
 import { linkDocumentToBill } from "@/lib/documents/link";
 
 const db = appDb as unknown as TestDatabase;
-const OPEN = ["bill", "supplier_credit"] as never;
 const orgs: string[] = [];
 
 async function newOrg(): Promise<string> {
@@ -108,7 +107,6 @@ const fill = (org: string, id: string) =>
       idempotencyKey: `k-${randomUUID()}`,
       resolve: { kind: "link", target: { type: "expense", id } },
       fill: { paymentDate: "2026-03-12" },
-      documentKinds: OPEN,
     },
   );
 const paymentsOf = (org: string) =>
@@ -195,10 +193,7 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
           })
           .where(eq(documents.id, id));
       },
-      () =>
-        asApp(db, org, (tx) =>
-          claimAndFill(tx, org, row, id, "auto", { documentKinds: OPEN }),
-        ),
+      () => asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
     );
     expect(waited).toBe(true);
     expect(result).toBe("amount_differs");

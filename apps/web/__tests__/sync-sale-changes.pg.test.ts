@@ -62,7 +62,6 @@ async function storedSale() {
       startDate: "2000-01-01",
       dryRun: false,
       counts: emptyCounts(),
-      documentKinds: ["invoice", "credit_note"],
     },
     parsedInvoice(mark, { counterpartVat: "987654321", aa: String(n) }),
   );

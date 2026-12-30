@@ -14,7 +14,6 @@ import {
   documentFlags,
   documents,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_STATUS,
   organisations,
   payments,
@@ -40,7 +39,6 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 import { db } from "@/lib/db";
 import { applyTransition } from "@/lib/books";
 import { ingestSourceRecord } from "@/lib/documents";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
@@ -115,12 +113,7 @@ const rowsOf = (orgId: string) =>
   db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 
 describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
-  const open = DOCUMENT_READ_KINDS as unknown as string[];
-  beforeAll(() => {
-    open.push("invoice", "credit_note");
-  });
   afterAll(async () => {
-    open.length = 0;
     if (createdOrgs.length === 0) return;
     await db
       .delete(documentFlags)
@@ -133,7 +126,6 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       .where(inArray(inboundDocuments.orgId, createdOrgs));
     await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
-    await db.delete(invoices).where(inArray(invoices.orgId, createdOrgs));
     await db
       .delete(organisations)
       .where(inArray(organisations.id, createdOrgs));
