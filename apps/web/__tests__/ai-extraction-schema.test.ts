@@ -24,6 +24,8 @@ const full = (overrides: Record<string, unknown> = {}) => ({
   documentNumber: null,
   documentType: null,
   lineItems: [],
+  paymentProof: "",
+  paymentDemand: "",
   ...overrides,
 });
 
@@ -190,6 +192,8 @@ describe("normalizeExtractedData", () => {
       documentNumber: null,
       documentType: null,
       lineItems: [],
+      paymentProof: "",
+      paymentDemand: null,
     });
   });
 
