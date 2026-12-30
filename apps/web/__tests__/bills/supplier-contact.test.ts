@@ -33,6 +33,7 @@ import {
 } from "@opentab/db/schema";
 import { createTestDb } from "@opentab/db/test-utils";
 import { createBill } from "@/lib/books";
+import { addContactTaxFields } from "@/lib/contacts";
 import { asApp } from "../books/writer-fixtures";
 import { ORG, USER } from "../helpers/capability-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -46,7 +47,10 @@ const { saveSupplierContact } =
 const { setExpenseCategory } =
   await import("@/app/(app)/expenses/edit-actions");
 
-const bill = (issueDate: string, name = "Acme") =>
+const OTHER = "0e6a7c38-52a1-4a39-9d6b-6a1f3c9b7d11";
+const TAX_ID = "099999999";
+const OTHER_ID = "088888888";
+const bill = (issueDate: string, name = "Acme", taxId?: string) =>
   asApp(db, ORG, (tx) =>
     createBill(tx, {
       document: {
@@ -54,6 +58,7 @@ const bill = (issueDate: string, name = "Acme") =>
         kind: "bill",
         origin: "manual",
         counterpartyName: name,
+        counterpartyTaxId: taxId,
         issueDate,
         currencyCode: "EUR",
         content: {
@@ -77,6 +82,9 @@ beforeAll(async () => {
   await db
     .insert(organisations)
     .values({ id: ORG, name: "O", slug: "supplier", defaultCurrency: "EUR" });
+  await db
+    .insert(organisations)
+    .values({ id: OTHER, name: "P", slug: "other", defaultCurrency: "EUR" });
   await db
     .insert(users)
     .values({ id: USER, name: "U", email: "u@example.test" } as never);
@@ -111,6 +119,36 @@ describe("keeping the named supplier of an expense as a contact", () => {
       key: "periodClosed",
     });
     expect(await db.select().from(contacts)).toHaveLength(before.length);
+  });
+
+  it("links the contact that has the tax ID by now", async () => {
+    const [existing] = await db
+      .insert(contacts)
+      .values({ orgId: ORG, type: "supplier", displayName: "Beta, kept" })
+      .returning();
+    await addContactTaxFields(db, ORG, existing.id, { vatNumber: TAX_ID });
+    const id = await bill("2026-12-15", "Beta", TAX_ID);
+    const before = await db.select().from(contacts);
+    expect(await saveSupplierContact({ documentId: id })).toEqual({ ok: true });
+    expect((await stored(id)).contactId).toBe(existing.id);
+    expect(await db.select().from(contacts)).toHaveLength(before.length);
+  });
+
+  it("never links the contact of another organisation", async () => {
+    const [theirs] = await db
+      .insert(contacts)
+      .values({ orgId: OTHER, type: "supplier", displayName: "Gamma, theirs" })
+      .returning();
+    await addContactTaxFields(db, OTHER, theirs.id, { vatNumber: OTHER_ID });
+    const id = await bill("2026-12-16", "Gamma", OTHER_ID);
+    expect(await saveSupplierContact({ documentId: id })).toEqual({ ok: true });
+    const { contactId } = await stored(id);
+    expect(contactId).not.toBe(theirs.id);
+    const [made] = await db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.id, contactId!));
+    expect(made).toMatchObject({ orgId: ORG, company: "Gamma" });
   });
 
   it("says the period is closed when a category is refused for it", async () => {
