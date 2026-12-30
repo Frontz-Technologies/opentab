@@ -17,6 +17,7 @@ import {
   resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 
+import { purchasesOf } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -103,12 +104,7 @@ describe("documents: create expense and ignore from a source record", () => {
         .where(eq(inboundDocuments.id, id))
     )[0];
   const expenseCount = async (forOrg = orgId) =>
-    (
-      await dbHolder.current
-        .select()
-        .from(expenses)
-        .where(eq(expenses.orgId, forOrg))
-    ).length;
+    (await purchasesOf(dbHolder.current, forOrg)).length;
 
   it("drafts an expense from a received invoice and links the record", async () => {
     const doc = await seedRecord();
@@ -119,13 +115,12 @@ describe("documents: create expense and ignore from a source record", () => {
     expect(await expenseCount()).toBe(before + 1);
     const row = await rowOf(doc.id);
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(row.matchedExpenseId).toBe(result.expenseId);
-    const [expense] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, result.expenseId));
-    expect(expense.source).toBe("mydata");
-    expect(expense.total).toBe("124.00");
+    expect(row.documentId).toBe(result.expenseId);
+    const bills = await purchasesOf(dbHolder.current, orgId);
+    expect(bills.find((b) => b.id === result.expenseId)).toMatchObject({
+      integration: "mydata",
+      total: "124.00",
+    });
   });
 
   it("creates one expense for a double click and for two tabs", async () => {
