@@ -83,4 +83,44 @@ describe("SaleOutcomeNotice", () => {
       "Line 1: Unit: A value is not valid.",
     );
   });
+
+  it("shows the credit lost answer text", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleOutcomeNotice outcome="lost" kind="credit_note" />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No answer came back. Press the button again: it will not make a second credit note.",
+    );
+  });
+
+  it("links to the credit note when the first content was kept", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleOutcomeNotice
+          outcome={{ ok: true, id: "cn1", firstContentKept: true }}
+          kind="credit_note"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "This credit note was already issued with what you saved first. What you changed since was not saved, and no second credit note was made.",
+    );
+    const link = screen.getByRole("link", { name: "Open the credit note" });
+    expect(link.getAttribute("href")).toBe("/credit-notes/cn1");
+  });
+
+  it("links a credit draft refusal to the credit note", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SaleOutcomeNotice
+          outcome={{ ok: false, key: "savedAsDraft", documentId: "d2" }}
+          kind="credit_note"
+        />
+      </NextIntlClientProvider>,
+    );
+    const link = screen.getByRole("link", { name: "Open the draft" });
+    expect(link.getAttribute("href")).toBe("/credit-notes/d2");
+  });
 });

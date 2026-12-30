@@ -5,12 +5,16 @@ import { act, renderHook } from "@testing-library/react";
 const h = vi.hoisted(() => ({
   draft: vi.fn(),
   publish: vi.fn(),
+  creditDraft: vi.fn(),
+  creditPublish: vi.fn(),
   push: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
   createSaleDraft: h.draft,
   createAndPublishSale: h.publish,
+  createCreditDraft: h.creditDraft,
+  createAndPublishCredit: h.creditPublish,
 }));
 
 import { useSaleSubmit } from "@/app/(app)/invoices/new/use-sale-submit";
@@ -136,5 +140,37 @@ describe("useSaleSubmit", () => {
         expect(result.current.outcome).toEqual({ ok: false, key: "second" }),
       { timeout: 1000 },
     );
+  });
+
+  it("publishes a credit note through the credit action and opens it", async () => {
+    h.creditPublish.mockResolvedValue({ ok: true, id: "cn1" });
+    const { result } = renderHook(() => useSaleSubmit("credit_note"));
+
+    await act(async () => {
+      result.current.save(true, values);
+    });
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/credit-notes/cn1"),
+      { timeout: 1000 },
+    );
+
+    expect(h.creditPublish).toHaveBeenCalledWith(values);
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it("saves a credit draft through the credit action", async () => {
+    h.creditDraft.mockResolvedValue({ ok: true, id: "cn2" });
+    const { result } = renderHook(() => useSaleSubmit("credit_note"));
+
+    await act(async () => {
+      result.current.save(false, values);
+    });
+    await vi.waitFor(
+      () => expect(h.push).toHaveBeenCalledWith("/credit-notes/cn2"),
+      { timeout: 1000 },
+    );
+
+    expect(h.creditDraft).toHaveBeenCalledWith(values);
+    expect(h.draft).not.toHaveBeenCalled();
   });
 });

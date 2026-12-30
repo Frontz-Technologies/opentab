@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { SALE_SCREENS, type SaleKind } from "../sale-screen";
 import type { SaleOutcome } from "./use-sale-submit";
 
 /** The box of a notice; it takes the focus, because the save buttons are far below it. */
@@ -21,25 +22,29 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-/** Shows what a save of the invoice form answered: a refusal, a notice that the invoice was issued with the first content, or a lost answer. */
+/** Shows what a save of the sale form (invoice or credit note) answered: a refusal, a notice that it was issued with the first content, or a lost answer. */
 export function SaleOutcomeNotice({
   outcome,
+  kind = "invoice",
 }: {
   outcome: Exclude<SaleOutcome, null>;
+  kind?: SaleKind;
 }) {
   const t = useTranslations("saleForm");
   const te = useTranslations("saleErrors");
+  const credit = kind === "credit_note";
+  const base = SALE_SCREENS[kind].path;
 
   if (outcome === "lost") {
-    return <Notice>{t("lostAnswer")}</Notice>;
+    return <Notice>{t(credit ? "lostAnswerCredit" : "lostAnswer")}</Notice>;
   }
 
   if (outcome.ok) {
     return (
       <Notice>
-        {t("firstContentKept")}
-        <Link href={`/invoices/${outcome.id}`} className="ml-1 underline">
-          {t("openInvoice")}
+        {t(credit ? "firstContentKeptCredit" : "firstContentKept")}
+        <Link href={`${base}/${outcome.id}`} className="ml-1 underline">
+          {t(credit ? "openCredit" : "openInvoice")}
         </Link>
       </Notice>
     );
@@ -55,10 +60,7 @@ export function SaleOutcomeNotice({
         ? t("onLine", { line: outcome.line, message })
         : message}
       {outcome.documentId && (
-        <Link
-          href={`/invoices/${outcome.documentId}`}
-          className="ml-1 underline"
-        >
+        <Link href={`${base}/${outcome.documentId}`} className="ml-1 underline">
           {t("openDraft")}
         </Link>
       )}
