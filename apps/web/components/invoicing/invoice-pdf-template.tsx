@@ -1,4 +1,4 @@
-import type { Invoice, InvoiceItem, Organisation } from "@opentab/db/schema";
+import type { Organisation } from "@opentab/db/schema";
 import type { SalePdfData } from "@/lib/invoicing";
 import {
   extraDetails,
@@ -8,75 +8,6 @@ import {
   totalRows,
   watermark,
 } from "./sale-pdf-parts";
-
-interface PdfBlocks {
-  footer: string[];
-}
-
-interface InvoicePdfTemplateProps {
-  invoice: Invoice;
-  items: InvoiceItem[];
-  org: Organisation;
-  pdfBlocks?: PdfBlocks;
-}
-
-/** The invoice of the old tables, as the data the layout prints. */
-function oldInvoiceData(invoice: Invoice, items: InvoiceItem[]): SalePdfData {
-  return {
-    id: invoice.id,
-    state: invoice.invoiceNumber === null ? "draft" : "issued",
-    number: invoice.invoiceNumber,
-    issueDate: invoice.issueDate,
-    dueDate: invoice.dueDate,
-    currencyCode: invoice.currencyCode,
-    exchangeRate: null,
-    pricesIncludeTax: false,
-    party: {
-      name: invoice.contactName,
-      email: invoice.contactEmail,
-      taxId: invoice.contactVatNumber,
-      address: invoice.contactAddress,
-    },
-    reason: null,
-    reasonNote: null,
-    notes: invoice.notes,
-    terms: invoice.terms,
-    voidReason: null,
-    creditedNumbers: [],
-    lines: items.map((i) => ({
-      name: i.name,
-      description: i.description,
-      quantity: i.quantity,
-      unit: i.unit,
-      unitPrice: i.unitPrice,
-      tax: `${i.taxRate}%`,
-      taxNote: null,
-      total: i.lineTotal,
-    })),
-    vatRates: [],
-    totals: {
-      subtotal: invoice.subtotal,
-      tax: invoice.taxAmount,
-      total: invoice.total,
-      withholding: "0.00",
-      otherTaxes: "0.00",
-      payable: invoice.total,
-    },
-  };
-}
-
-export function renderInvoicePdfHtml({
-  invoice,
-  items,
-  org,
-  pdfBlocks,
-}: InvoicePdfTemplateProps): string {
-  return renderInvoiceDataHtml({
-    data: oldInvoiceData(invoice, items),
-    org,
-    footer: pdfBlocks?.footer ?? [],
-  });
-}
 
 export function renderInvoiceDataHtml({
   data,

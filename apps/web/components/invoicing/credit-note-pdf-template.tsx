@@ -1,8 +1,4 @@
-import type {
-  CreditNote,
-  CreditNoteItem,
-  Organisation,
-} from "@opentab/db/schema";
+import type { Organisation } from "@opentab/db/schema";
 import type { SalePdfData } from "@/lib/invoicing";
 import {
   extraDetails,
@@ -12,76 +8,6 @@ import {
   totalRows,
   watermark,
 } from "./sale-pdf-parts";
-
-interface CreditNotePdfTemplateProps {
-  creditNote: CreditNote;
-  items: CreditNoteItem[];
-  org: Organisation;
-  /** invoiceNumber of the credited invoice, if any */
-  invoiceNumber?: string | null;
-}
-
-/** The credit note of the old tables, as the data the layout prints. */
-function oldCreditNoteData(
-  creditNote: CreditNote,
-  items: CreditNoteItem[],
-  invoiceNumber: string | null,
-): SalePdfData {
-  return {
-    id: creditNote.id,
-    state: creditNote.creditNoteNumber === null ? "draft" : "issued",
-    number: creditNote.creditNoteNumber,
-    issueDate: creditNote.issueDate,
-    dueDate: null,
-    currencyCode: creditNote.currencyCode,
-    exchangeRate: null,
-    pricesIncludeTax: false,
-    party: {
-      name: creditNote.contactName,
-      email: creditNote.contactEmail,
-      taxId: creditNote.contactVatNumber,
-      address: creditNote.contactAddress,
-    },
-    reason: creditNote.reason,
-    reasonNote: creditNote.reasonNote,
-    notes: creditNote.notes,
-    terms: null,
-    voidReason: null,
-    creditedNumbers: invoiceNumber ? [invoiceNumber] : [],
-    lines: items.map((i) => ({
-      name: i.name,
-      description: i.description,
-      quantity: i.quantity,
-      unit: i.unit,
-      unitPrice: i.unitPrice,
-      tax: `${i.taxRate}%`,
-      taxNote: null,
-      total: i.lineTotal,
-    })),
-    vatRates: [],
-    totals: {
-      subtotal: creditNote.subtotal,
-      tax: creditNote.taxAmount,
-      total: creditNote.total,
-      withholding: "0.00",
-      otherTaxes: "0.00",
-      payable: creditNote.total,
-    },
-  };
-}
-
-export function renderCreditNotePdfHtml({
-  creditNote,
-  items,
-  org,
-  invoiceNumber,
-}: CreditNotePdfTemplateProps): string {
-  return renderCreditNoteDataHtml({
-    data: oldCreditNoteData(creditNote, items, invoiceNumber ?? null),
-    org,
-    footer: [],
-  });
-}
 
 export function renderCreditNoteDataHtml({
   data,

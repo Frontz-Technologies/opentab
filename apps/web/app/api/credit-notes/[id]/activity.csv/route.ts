@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
-import { creditNotes, documents, activities, users } from "@opentab/db/schema";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { documents, activities, users } from "@opentab/db/schema";
 import { and, eq, asc, isNull } from "drizzle-orm";
 import { activitiesToCsv } from "@/lib/activities/csv";
 import { ENTITY_TYPE } from "@/lib/entities";
@@ -21,28 +20,17 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const fromDocument = DOCUMENT_READ_KINDS.includes("credit_note");
-  const [creditNote] = fromDocument
-    ? await db
-        .select({ id: documents.id, creditNoteNumber: documents.number })
-        .from(documents)
-        .where(
-          and(
-            eq(documents.id, id),
-            eq(documents.orgId, session.org.id),
-            eq(documents.kind, "credit_note"),
-            isNull(documents.deletedAt),
-          ),
-        )
-    : await db
-        .select({
-          id: creditNotes.id,
-          creditNoteNumber: creditNotes.creditNoteNumber,
-        })
-        .from(creditNotes)
-        .where(
-          and(eq(creditNotes.id, id), eq(creditNotes.orgId, session.org.id)),
-        );
+  const [creditNote] = await db
+    .select({ id: documents.id, creditNoteNumber: documents.number })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.id, id),
+        eq(documents.orgId, session.org.id),
+        eq(documents.kind, "credit_note"),
+        isNull(documents.deletedAt),
+      ),
+    );
 
   if (!creditNote) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -59,10 +47,7 @@ export async function GET(
     .leftJoin(users, eq(activities.userId, users.id))
     .where(
       and(
-        eq(
-          activities.entityType,
-          fromDocument ? ENTITY_TYPE.DOCUMENT : ENTITY_TYPE.CREDIT_NOTE,
-        ),
+        eq(activities.entityType, ENTITY_TYPE.DOCUMENT),
         eq(activities.entityId, id),
         eq(activities.orgId, session.org.id),
       ),

@@ -7,17 +7,14 @@ import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { getCountryProvider } from "@/lib/country";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
-import { InvoiceForm } from "./invoice-form";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { can } from "@/lib/permissions";
 import { SaleForm } from "./sale-form";
 
 export default async function NewInvoicePage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  const sale = DOCUMENT_READ_KINDS.includes("invoice");
   // Someone who may only read does not make invoices.
-  if (sale && !can(session.role, "books.write")) redirect("/invoices");
+  if (!can(session.role, "books.write")) redirect("/invoices");
 
   const t = await getTranslations("invoices");
 
@@ -49,28 +46,18 @@ export default async function NewInvoicePage() {
       <h1 className="font-headline text-2xl font-bold text-on-surface">
         {t("addInvoice")}
       </h1>
-      {sale ? (
-        <SaleForm
-          contacts={clientContacts.map((c) => ({
-            id: c.id,
-            displayName: c.displayName,
-            defaultCurrency: c.defaultCurrency,
-            defaultPaymentTerms: c.defaultPaymentTerms,
-          }))}
-          products={activeProducts}
-          baseCurrency={session.org.defaultCurrency}
-          defaultTaxRate={defaultTaxRate}
-          today={today}
-        />
-      ) : (
-        <InvoiceForm
-          contacts={clientContacts}
-          products={activeProducts}
-          defaultCurrency={session.org.defaultCurrency}
-          defaultTaxRate={defaultTaxRate}
-          today={today}
-        />
-      )}
+      <SaleForm
+        contacts={clientContacts.map((c) => ({
+          id: c.id,
+          displayName: c.displayName,
+          defaultCurrency: c.defaultCurrency,
+          defaultPaymentTerms: c.defaultPaymentTerms,
+        }))}
+        products={activeProducts}
+        baseCurrency={session.org.defaultCurrency}
+        defaultTaxRate={defaultTaxRate}
+        today={today}
+      />
     </div>
   );
 }
