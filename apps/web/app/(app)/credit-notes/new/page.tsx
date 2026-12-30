@@ -10,7 +10,9 @@ import { contacts, invoiceItems, invoices } from "@opentab/db/schema";
 import { isExternalInvoice, sharedRate } from "@/lib/invoicing";
 import { getCountryProvider } from "@/lib/country";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { CreditNoteForm } from "./credit-note-form";
+import { SaleCreditPage } from "./sale-credit-page";
 
 export default async function NewCreditNotePage({
   searchParams,
@@ -19,6 +21,14 @@ export default async function NewCreditNotePage({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
+
+  if (DOCUMENT_READ_KINDS.includes("credit_note"))
+    return (
+      <SaleCreditPage
+        session={session}
+        invoiceId={(await searchParams).invoiceId}
+      />
+    );
 
   const t = await getTranslations("creditNotes");
 

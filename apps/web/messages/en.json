@@ -1475,7 +1475,10 @@
     "alreadyCredited": "Already credited",
     "leftToCredit": "Left to credit",
     "invoiceTotal": "Invoice total",
-    "invoiceRate": "Exchange rate of the invoice"
+    "invoiceRate": "Exchange rate of the invoice",
+    "creditDraft": "Publish the invoice first. A draft can't be credited.",
+    "chooseInvoice": "Open the invoice you want to credit and choose \"Issue Credit Note\".",
+    "openInvoices": "Go to invoices"
   },
   "quotes": {
     "title": "Quotes",

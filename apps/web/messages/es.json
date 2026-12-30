@@ -1475,7 +1475,10 @@
     "alreadyCredited": "Ya acreditado",
     "leftToCredit": "Pendiente de acreditar",
     "invoiceTotal": "Total de la factura",
-    "invoiceRate": "Tipo de cambio de la factura"
+    "invoiceRate": "Tipo de cambio de la factura",
+    "creditDraft": "Publica primero la factura. Un borrador no se puede acreditar.",
+    "chooseInvoice": "Abre la factura que quieres acreditar y elige \"Emitir nota de crédito\".",
+    "openInvoices": "Ir a las facturas"
   },
   "quotes": {
     "title": "Cotizaciones",
