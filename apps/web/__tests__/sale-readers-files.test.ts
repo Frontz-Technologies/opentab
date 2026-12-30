@@ -86,7 +86,6 @@ import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/i
 import { attachFile } from "@/lib/books";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
-const SALES = ["invoice", "credit_note"] as const;
 const BYTES = Buffer.from("%PDF-1.4 a sale");
 const SHA = createHash("sha256").update(BYTES).digest("hex");
 
@@ -213,23 +212,15 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
   });
 
   describe("a fetched file for a linked sale", () => {
-    const store = (id: string, kinds: readonly ("invoice" | "credit_note")[]) =>
-      storeAndAttachFile(
-        a.orgId,
-        id,
-        BYTES,
-        "a.pdf",
-        "application/pdf",
-        false,
-        kinds,
-      );
+    const store = (id: string) =>
+      storeAndAttachFile(a.orgId, id, BYTES, "a.pdf", "application/pdf", false);
 
     it("goes to file and document_attachment, and the row keeps it", async () => {
       const doc = await seed(() =>
         seedSaleDocument(db, a.orgId, { number: `SA ${n++} ${who}` }),
       );
       const row = await linkedRow(doc);
-      expect(await store(row.id, SALES)).toBe("attached");
+      expect(await store(row.id)).toBe("attached");
       const [attached] = await attachments(doc);
       expect(attached.provenance).toBe("original");
       const [stored] = await db
@@ -246,7 +237,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         .where(eq(inboundDocuments.id, row.id));
       expect(after.filePath).toBe(stored.storageKey);
       // A second run changes nothing.
-      expect(await store(row.id, SALES)).toBe("already_has_file");
+      expect(await store(row.id)).toBe("already_has_file");
       expect(await attachments(doc)).toHaveLength(1);
     });
 
@@ -264,7 +255,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         }),
       );
       const row = await linkedRow(doc);
-      expect(await store(row.id, SALES)).toBe("skipped_user_file");
+      expect(await store(row.id)).toBe("skipped_user_file");
       expect(await attachments(doc)).toHaveLength(1);
     });
 
@@ -281,27 +272,9 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
           .set({ documentId: other })
           .where(eq(inboundDocuments.id, row.id));
       };
-      expect(await store(row.id, SALES)).toBe("gone");
+      expect(await store(row.id)).toBe("gone");
       expect(await attachments(doc)).toEqual([]);
       expect(await attachments(other)).toEqual([]);
-    });
-
-    it("does nothing while the kind is off: the old way", async () => {
-      const doc = await seed(() =>
-        seedSaleDocument(db, a.orgId, { number: `SC ${n++} ${who}` }),
-      );
-      const row = await linkedRow(doc);
-      expect(await store(row.id, [])).toBe("gone");
-      expect(await attachments(doc)).toEqual([]);
-    });
-
-    it("does nothing for a kind the readers do not know yet", async () => {
-      const doc = await seed(() =>
-        seedSaleDocument(db, a.orgId, { number: `SE ${n++} ${who}` }),
-      );
-      const row = await linkedRow(doc);
-      expect(await store(row.id, ["credit_note"])).toBe("gone");
-      expect(await attachments(doc)).toEqual([]);
     });
 
     it("tells linkedTargetHasFile from the document's attachments", async () => {
@@ -309,15 +282,14 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         seedSaleDocument(db, a.orgId, { number: `SD ${n++} ${who}` }),
       );
       const row = await linkedRow(doc);
-      expect(await linkedTargetHasFile(a.orgId, row.id, SALES)).toBe(false);
+      expect(await linkedTargetHasFile(a.orgId, row.id)).toBe(false);
       await attachFile(db, {
         orgId: a.orgId,
         documentId: doc,
         fileId: (await fileOf(a.orgId)).id,
         provenance: "original",
       });
-      expect(await linkedTargetHasFile(a.orgId, row.id, SALES)).toBe(true);
-      expect(await linkedTargetHasFile(a.orgId, row.id, [])).toBe(false);
+      expect(await linkedTargetHasFile(a.orgId, row.id)).toBe(true);
     });
   });
 
@@ -383,7 +355,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       ids: string[],
       batchId: string,
       orgId = a.orgId,
-      type: string = ACTIVITY_TYPE.INVOICE_PAID,
+      type: string = ACTIVITY_TYPE.DOCUMENT_PAID,
     ) =>
       seed(() =>
         db.insert(activities).values(
@@ -399,10 +371,9 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     /** A real batch: the preview and confirm the action calls, over external sales in `document`. */
     const markPaid = (orgId: string, userId: string) =>
       seed(async () => {
-        const preview = await previewMarkPaid(orgId, CUTOFF, ["invoice"]);
+        const preview = await previewMarkPaid(orgId, CUTOFF);
         const result = await confirmMarkPaid(orgId, userId, CUTOFF, preview, {
           today: TODAY,
-          kinds: ["invoice"],
         });
         if (result.status !== "done") throw new Error("batch not written");
         return result.batchId;
@@ -436,7 +407,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         total: "238.08",
         currency: "EUR",
       });
-      const page = await listBatchInvoices(a.orgId, batchId, 1, ["invoice"]);
+      const page = await listBatchInvoices(a.orgId, batchId, 1);
       expect(page.total).toBe(2);
       expect(page.invoices).toEqual([
         {
@@ -491,35 +462,19 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       expect(
         (await listBulkBatches(a.orgId)).map((x) => x.batchId),
       ).not.toContain(foreign);
-      expect(await listBatchInvoices(a.orgId, foreign, 1, ["invoice"])).toEqual(
-        { invoices: [], total: 0 },
-      );
+      expect(await listBatchInvoices(a.orgId, foreign, 1)).toEqual({
+        invoices: [],
+        total: 0,
+      });
     });
 
     it("shows no document of another organisation that an activity names", async () => {
       const foreign = await seed(() =>
         seedSaleDocument(db, b.orgId, { number: `H5 ${who}` }),
       );
-      await batchOf(
-        [foreign],
-        `named-${who}`,
-        a.orgId,
-        ACTIVITY_TYPE.DOCUMENT_PAID,
-      );
-      const page = await listBatchInvoices(a.orgId, `named-${who}`, 1, [
-        "invoice",
-      ]);
+      await batchOf([foreign], `named-${who}`);
+      const page = await listBatchInvoices(a.orgId, `named-${who}`, 1);
       expect(page.invoices).toEqual([]);
-    });
-
-    it("reads the old table while the kind is off", async () => {
-      const doc = await seed(() =>
-        seedSaleDocument(db, a.orgId, { number: `H4 ${who}` }),
-      );
-      await batchOf([doc], `old-${who}`);
-      expect(
-        (await listBatchInvoices(a.orgId, `old-${who}`, 1, [])).invoices,
-      ).toEqual([]);
     });
   });
 

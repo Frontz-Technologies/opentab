@@ -6,6 +6,7 @@ import {
   INVOICE_STATUS as S,
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
+import type { SaleStatus } from "../../helpers/sale-rows";
 
 export async function seedPartialPayments(db: TestDb): Promise<void> {
   const ids: Record<string, string> = {};
@@ -15,7 +16,7 @@ export async function seedPartialPayments(db: TestDb): Promise<void> {
   // All issued on 2026-01-15, no VAT: gross = net.
   const inv = (
     client: string,
-    status: number,
+    status: SaleStatus,
     total: string,
     balance: string,
     dueDate: string | null,

@@ -28,14 +28,15 @@ import {
   countryIntegrationCredentials,
   expenseAttachments,
   expenseCategories,
-  invoiceAttachments,
   invoiceSequences,
-  invoices,
   jobOutbox,
   organisations,
   orgMemberships,
   userPreferences,
   users,
+  documents,
+  files,
+  documentAttachments,
 } from "@opentab/db/schema";
 import { seedExpense } from "./helpers/documents-fixtures";
 import { DEMO_ORG } from "../lib/demo/data-pool";
@@ -214,17 +215,29 @@ describe("resetting the demo organisation", () => {
       fileSize: 10,
       fileHash: "a".repeat(64),
     });
-    const [invoice] = await db.select().from(invoices).limit(1);
-    if (invoice) {
-      await db.insert(invoiceAttachments).values({
-        invoiceId: invoice.id,
-        filePath: `${orgId}/invoices/${invoice.id}/b.pdf`,
-        fileName: "b.pdf",
+    const [invoice] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.orgId, orgId))
+      .limit(1);
+    const storageKey = `${orgId}/invoices/${invoice.id}/b.pdf`;
+    const [file] = await db
+      .insert(files)
+      .values({
+        orgId,
+        storageKey,
+        sha256: "b".repeat(64),
         mimeType: "application/pdf",
-        fileSize: 10,
-        fileHash: "b".repeat(64),
-      });
-    }
+        size: 10,
+        originalName: "b.pdf",
+      })
+      .returning();
+    await db.insert(documentAttachments).values({
+      orgId,
+      documentId: invoice.id,
+      fileId: file.id,
+      provenance: "original",
+    });
     await db.delete(jobOutbox);
 
     await resetDemoOrg(db as never, orgId);
@@ -236,6 +249,7 @@ describe("resetting the demo organisation", () => {
       (r) => (r.payload as { filePaths: string[] }).filePaths,
     );
     expect(paths).toContain(`${orgId}/expenses/${expense.id}/a.pdf`);
+    expect(paths).toContain(storageKey);
     expect(queued.every((r) => r.orgId === orgId)).toBe(true);
   });
 

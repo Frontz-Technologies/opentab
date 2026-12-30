@@ -12,13 +12,11 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   countryIntegrationSubmissions,
-  creditNotes,
   documentFlags,
   documentLinks,
   documents,
   fiscalPeriods,
   inboundDocuments,
-  invoices,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -33,10 +31,6 @@ const { dbHolder } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-}));
-vi.mock("@/lib/documents/read-kinds", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: ["invoice", "credit_note"],
 }));
 vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
@@ -91,10 +85,6 @@ const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 const rows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
-const oldRows = async () =>
-  (await db().select().from(invoices).where(eq(invoices.orgId, orgId))).length +
-  (await db().select().from(creditNotes).where(eq(creditNotes.orgId, orgId)))
-    .length;
 const credits = () =>
   db()
     .select()
@@ -131,25 +121,23 @@ beforeEach(async () => {
   orgId = await seedOrg(db(), `sale-review-${++slug}`);
 });
 
-describe("B1 repair never writes to the old tables", () => {
-  it("a closed period: the next run still refuses and builds no old invoice", async () => {
+describe("B1 repair builds nothing the sync refused", () => {
+  it("a closed period: the next run still refuses and builds nothing", async () => {
     await closePeriod(db(), orgId, "2026-01-01", "2026-01-31");
     await expect(
       dispatchInvoice(ctx(), sale(1, { date: "2026-01-10" })),
     ).rejects.toMatchObject({ code: "period_closed" });
     await repair();
-    expect(await oldRows()).toBe(0);
     expect(await docs()).toHaveLength(0);
   });
 
-  it("more kept back than owed: no old invoice and no old credit note after repair", async () => {
+  it("more kept back than owed: nothing is built by the repair", async () => {
     const kept = { summary: { totalWithheldAmount: "124.01" } };
     await dispatchInvoice(ctx(), sale(2, kept)).catch(() => undefined);
     await dispatchInvoice(ctx(), sale(3, { ...kept, type: "5.1" })).catch(
       () => undefined,
     );
     await repair();
-    expect(await oldRows()).toBe(0);
     expect(await docs()).toHaveLength(0);
   });
 
@@ -320,7 +308,7 @@ describe("S1 to S4 own sends, cancellation and totals", () => {
       .from(documentFlags)
       .where(eq(documentFlags.orgId, orgId));
     expect(flags).toHaveLength(1);
-    expect(flags[0]).toMatchObject({ documentId: own, invoiceId: null });
+    expect(flags[0]).toMatchObject({ documentId: own });
   });
 
   it("S4: the summary decides when the lines are a cent off", async () => {
@@ -495,20 +483,6 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await dispatchInvoice(ctx(), creditOf(92, 91));
     await link();
     expect(await credits()).toHaveLength(0);
-  });
-
-  it("with an invoice kind only, no query is made", async () => {
-    const none = new Proxy(
-      {},
-      {
-        get() {
-          throw new Error("queried");
-        },
-      },
-    );
-    await expect(
-      linkStoredCredits(none, orgId, ["invoice"]),
-    ).resolves.toBeUndefined();
   });
 });
 

@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  contacts,
-  expenses,
-  inboundDocuments,
-  invoices,
-} from "@opentab/db/schema";
+import { contacts, expenses, inboundDocuments } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -50,7 +46,8 @@ describe("listDocuments paging", () => {
         expenseDate: dates[n % 3],
       })),
     );
-    await ctx.db.insert(invoices).values(
+    await insertInvoices(
+      ctx.db,
       Array.from({ length: 60 }, (_, n) => ({
         orgId,
         contactId: contact.id,

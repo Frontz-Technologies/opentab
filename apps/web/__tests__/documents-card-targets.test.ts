@@ -52,10 +52,10 @@ const flagsOf = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 
 describe("a flag names its credit note", () => {
-  it("CT-1 createFlag stores credit_note_id and the credit note's own amounts", async () => {
+  it("CT-1 createFlag stores the credit note and the credit note's own amounts", async () => {
     const cn = await seedCreditNote(db(), orgId, {
       total: "50.00",
-      taxAmount: "9.68",
+      vat: "9.68",
     });
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     await createFlag(
@@ -67,8 +67,7 @@ describe("a flag names its credit note", () => {
     );
     const [flag] = await flagsOf();
     expect(flag).toMatchObject({
-      creditNoteId: cn.id,
-      invoiceId: null,
+      documentId: cn.id,
       expenseId: null,
     });
     expect(flag.detailJson).toMatchObject({
@@ -99,13 +98,13 @@ describe("a flag names its credit note", () => {
   });
 
   it("CT-4 a cancellation of an own credit note flags it, once", async () => {
-    const cn = await seedCreditNote(db(), orgId, { origin: "opentab" });
+    const cn = await seedCreditNote(db(), orgId, {});
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     const target = { inboundDocumentId: row.id, creditNoteId: cn.id };
     await applyCancelledTarget(orgId, target);
     await applyCancelledTarget(orgId, target);
     expect(await flagsOf()).toMatchObject([
-      { kind: "cancelled_in_source", creditNoteId: cn.id },
+      { kind: "cancelled_in_source", documentId: cn.id },
     ]);
   });
 });

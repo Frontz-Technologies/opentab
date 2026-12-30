@@ -7,12 +7,6 @@ import {
   afterEach,
   vi,
 } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { mkdtemp, readFile, rm, stat } from "fs/promises";
 import { Readable } from "stream";
 import { tmpdir } from "os";
@@ -164,8 +158,8 @@ describe("accountant package build, edge cases", () => {
       await writeUpload(uploads, key, `doc ${i}`);
       await attachToExpense(db, exp.id, key);
     }
-    await seedInvoice(db, org, { invoiceNumber: "INV-BIG" });
-    await seedCreditNote(db, org, { creditNoteNumber: "CN-BIG" });
+    await seedInvoice(db, org, { number: "INV-BIG" });
+    await seedCreditNote(db, org, { number: "CN-BIG" });
 
     const checklist = await getMonthChecklist(org.orgId, PERIOD);
     expect(checklist.counts).toEqual({
@@ -239,9 +233,11 @@ describe("accountant package build, edge cases", () => {
   it("includes every file of an external invoice with several attachments", async () => {
     const org = await seedOrgWithUser(db, "edge-multi");
     const inv = await seedInvoice(db, org, {
-      origin: "external",
-      invoiceNumber: "E-1",
-      contactName: "Multi",
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+      number: "E-1",
+      counterpartyName: "Multi",
     });
     for (const n of ["a", "b"]) {
       const key = `${org.orgId}/sources/multi-${n}.pdf`;

@@ -12,13 +12,13 @@ import {
   vi,
 } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { documents, invoices } from "@opentab/db/schema";
+import { documents } from "@opentab/db/schema";
 import {
   recoverBackup,
-  restoredInvoiceQuery,
+  RESTORED_INVOICE_QUERY,
 } from "@/lib/jobs/backup/recovery";
 import { runBackupTool, withBackupScratch } from "@/lib/jobs/backup/tools";
-import { seedOrg, seedInvoice } from "../helpers/documents-fixtures";
+import { seedOrg } from "../helpers/documents-fixtures";
 import { seedSaleDocument } from "../helpers/sale-document-fixtures";
 
 vi.mock("@/lib/jobs/backup/tools", async (original) => ({
@@ -33,7 +33,6 @@ const file = {
   size: 3,
   sha256: null,
 };
-let hasDocumentTable = "f";
 let invoiceRow = "invoice";
 let invoiceQuery = "";
 
@@ -44,7 +43,6 @@ beforeEach(() => {
   vi.stubEnv("BACKUP_AGE_IDENTITY_FILE", "/identity");
   vi.stubEnv("BACKUP_RESTORE_DATABASE_URL", "postgres://db/recovered");
   vi.stubEnv("BACKUP_RESTORE_S3_BUCKET", "");
-  hasDocumentTable = "f";
   invoiceRow = "invoice";
   invoiceQuery = "";
   run.mockReset().mockImplementation(async (step, _command, args) => {
@@ -63,8 +61,6 @@ beforeEach(() => {
         );
         return "";
       }
-      case "Checking restored document table":
-        return hasDocumentTable;
       case "Reading restored invoice data":
         invoiceQuery = String(args[args.length - 1]);
         return invoiceRow;
@@ -81,9 +77,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("recovery of invoice data with the document table", () => {
-  it("unions public.document when the restored schema has it", async () => {
-    hasDocumentTable = "t";
+describe("recovery of invoice data", () => {
+  it("reads the invoices from public.document", async () => {
     await withBackupScratch(async (directory) => {
       vi.stubEnv("BACKUP_RESTORE_UPLOADS_DIR", directory);
       await expect(recoverBackup({ drill: false })).resolves.toEqual({
@@ -91,25 +86,10 @@ describe("recovery of invoice data with the document table", () => {
         files: 1,
       });
     });
-    expect(invoiceQuery).toContain("public.document");
-    expect(invoiceQuery).toContain("public.invoice");
-  });
-
-  it("keeps the plain invoice query when the restored schema lacks it", async () => {
-    hasDocumentTable = "f";
-    await withBackupScratch(async (directory) => {
-      vi.stubEnv("BACKUP_RESTORE_UPLOADS_DIR", directory);
-      await expect(recoverBackup({ drill: false })).resolves.toEqual({
-        snapshot: id,
-        files: 1,
-      });
-    });
-    expect(invoiceQuery).not.toContain("document");
-    expect(invoiceQuery).toContain("public.invoice");
+    expect(invoiceQuery).toBe(RESTORED_INVOICE_QUERY);
   });
 
   it("still fails a drill that finds no invoices", async () => {
-    hasDocumentTable = "t";
     invoiceRow = "";
     await expect(recoverBackup({ drill: true })).rejects.toThrow(
       "Restore drill found no invoices",
@@ -126,30 +106,21 @@ describe("the query on the real tables", () => {
   });
   beforeEach(async () => {
     await db.delete(documents);
-    await db.delete(invoices);
   });
   afterAll(async () => {
     await teardown();
   });
 
-  it("finds an invoice that exists only in document", async () => {
+  it("finds an invoice", async () => {
     const orgId = await seedOrg(db, "doc-only");
     await seedSaleDocument(db, orgId);
-    const rows = await db.execute(sql.raw(restoredInvoiceQuery(true)));
+    const rows = await db.execute(sql.raw(RESTORED_INVOICE_QUERY));
     expect(rows.rows).toHaveLength(1);
     expect(Object.values(rows.rows[0]).at(-1)).toBe("124.00");
   });
 
-  it("finds an old invoice that exists only in invoice", async () => {
-    const orgId = await seedOrg(db, "invoice-only");
-    const invoice = await seedInvoice(db, orgId);
-    const rows = await db.execute(sql.raw(restoredInvoiceQuery(true)));
-    expect(rows.rows).toHaveLength(1);
-    expect(rows.rows[0]).toMatchObject({ id: invoice.id, total: "124.00" });
-  });
-
-  it("finds no row when both tables are empty", async () => {
-    const rows = await db.execute(sql.raw(restoredInvoiceQuery(true)));
+  it("finds no row without one", async () => {
+    const rows = await db.execute(sql.raw(RESTORED_INVOICE_QUERY));
     expect(rows.rows).toHaveLength(0);
   });
 });

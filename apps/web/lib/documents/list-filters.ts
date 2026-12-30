@@ -4,14 +4,21 @@ import {
   documents,
   expenses,
   inboundDocuments,
-  invoices,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import type { ExceptionPeriod } from "./exceptions";
 import { sourceDateSql } from "./source-date";
-import type { Kind } from "@/lib/books";
-import { listedKinds, type ListSide } from "./read-kinds";
+import { PURCHASE_KINDS } from "@/lib/books";
+
+/** The side of the list a `document` row lands on: sales (`invoice`) or purchases (`expense`). */
+export type ListSide = "expense" | "invoice";
+
+/** Sale kinds the documents list shows. Credit and debit notes have their own list. */
+const LISTED_KINDS = {
+  invoice: ["invoice"],
+  expense: [...PURCHASE_KINDS],
+};
 
 /** Issued = sales side (invoices and transmitted records). Received = purchases. */
 export type DocumentDirection = "issued" | "received";
@@ -19,8 +26,6 @@ export type DocumentDirection = "issued" | "received";
 export type DocumentFilters = {
   direction?: DocumentDirection;
   period?: ExceptionPeriod;
-  /** Kinds read from `document`; default `DOCUMENT_READ_KINDS`. */
-  documentKinds?: readonly Kind[];
 };
 
 /** A branch that can never match, so the database drops it from the UNION. */
@@ -35,18 +40,6 @@ export function expenseConditions(
     direction === "issued" ? never : undefined,
     period?.from ? gte(expenses.expenseDate, period.from) : undefined,
     period?.to ? lte(expenses.expenseDate, period.to) : undefined,
-  ) as SQL;
-}
-
-export function invoiceConditions(
-  orgId: string,
-  { direction, period }: DocumentFilters,
-): SQL {
-  return and(
-    eq(invoices.orgId, orgId),
-    direction === "received" ? never : undefined,
-    period?.from ? gte(invoices.issueDate, period.from) : undefined,
-    period?.to ? lte(invoices.issueDate, period.to) : undefined,
   ) as SQL;
 }
 
@@ -70,23 +63,20 @@ export function sourceConditions(
 }
 
 /**
- * One side of the list over `document`, or undefined when no enabled kind
- * belongs there. Soft-deleted rows never show; a void bill is a deleted
- * expense of the old tables, while a void invoice stays like a cancelled one.
+ * One side of the list over `document`. Soft-deleted rows never show; a void
+ * bill is a deleted expense, while a void invoice stays like a cancelled one.
  */
 export function documentConditions(
   orgId: string,
   side: ListSide,
-  { direction, period, documentKinds }: DocumentFilters,
-): SQL | undefined {
-  const kinds = listedKinds(side, documentKinds);
-  if (kinds.length === 0) return undefined;
+  { direction, period }: DocumentFilters,
+): SQL {
   const wrongDirection =
     side === "invoice" ? direction === "received" : direction === "issued";
   return and(
     eq(documents.orgId, orgId),
     isNull(documents.deletedAt),
-    inArray(documents.kind, kinds),
+    inArray(documents.kind, LISTED_KINDS[side]),
     side === "expense" ? ne(documents.status, "void") : undefined,
     wrongDirection ? never : undefined,
     period?.from ? gte(documents.issueDate, period.from) : undefined,

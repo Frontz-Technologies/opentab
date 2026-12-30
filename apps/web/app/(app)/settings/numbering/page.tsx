@@ -1,13 +1,10 @@
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
-import { invoiceSequences } from "@/lib/entities";
-import { nextNumber, readSeries } from "@/lib/books";
-import { contextForWeb, todayFor } from "@/lib/capabilities";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
+import { readSeries } from "@/lib/books";
+import { contextForWeb, execute } from "@/lib/capabilities";
 import { PageHeader } from "@/components/layout/page-header";
 import { NumberingForm } from "./numbering-form";
 
@@ -22,37 +19,22 @@ export default async function NumberingSettingsPage() {
   const t = await getTranslations("settingsNumbering");
   const tNav = await getTranslations("settingsNav");
 
-  const viaBooks = DOCUMENT_READ_KINDS.includes("invoice");
-  const seq = viaBooks
-    ? await readSeries(db, session.org.id, "invoice")
-    : (
-        await db
-          .select()
-          .from(invoiceSequences)
-          .where(
-            and(
-              eq(invoiceSequences.orgId, session.org.id),
-              eq(invoiceSequences.type, "invoice"),
-            ),
-          )
-      )[0];
+  const seq = await readSeries(db, session.org.id, "invoice");
 
-  // No sequence row yet for a fresh org. Defaults mirror schema so the preview
-  // matches generated numbers. nextNumber is the counter the next issue gets
-  // for the stored format, moved past imported numbers. While a different
-  // prefix, year or pattern is typed, the form shows storedCounter instead:
-  // saving a new format starts its counter at the series next_number.
-  const today = todayFor(await contextForWeb());
+  // The form shows this first answer until a typed format gets its own.
+  const first = await execute(
+    "preview_invoice_numbering",
+    {},
+    await contextForWeb(),
+  );
+  if (!first.ok) throw new Error(first.error.message);
   const initial = {
     prefix: seq?.prefix ?? "INV-",
     digitCount: seq?.digitCount ?? 4,
     includeYear: seq?.includeYear ?? false,
     pattern: seq?.pattern ?? null,
-    nextNumber: viaBooks
-      ? await nextNumber(db, session.org.id, "invoice", today)
-      : (seq?.nextNumber ?? 1),
-    storedCounter: seq?.nextNumber ?? 1,
-    year: Number(today.slice(0, 4)),
+    number: first.data.number,
+    counter: first.data.counter,
   };
 
   return (

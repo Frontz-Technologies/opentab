@@ -34,7 +34,6 @@ import { claimAndFill } from "@/lib/documents/claim";
 import { linkDocumentToBill } from "@/lib/documents/link";
 
 const db = appDb as unknown as TestDatabase;
-const OPEN = ["bill", "supplier_credit"] as never;
 const orgs: string[] = [];
 
 async function newOrg(): Promise<string> {
@@ -80,9 +79,7 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
       const row = await storedRecord(db, org);
       const results = await Promise.all(
         [a, b].map((id) =>
-          asApp(db, org, (tx) =>
-            claimAndFill(tx, org, row, id, "auto", { documentKinds: OPEN }),
-          ),
+          asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
         ),
       );
       expect(results.filter((r) => r === "linked")).toHaveLength(1);
@@ -157,16 +154,13 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
           identity: { ...ARRIVING, rowId: row.id },
           insert: async () => ({ failed: "lost" as const }),
           link: async (tx, billId) => {
-            const r = await claimAndFill(tx, org, row, billId, "auto", {
-              documentKinds: OPEN,
-            });
+            const r = await claimAndFill(tx, org, row, billId, "auto", {});
             return r === "linked" ? billId : { failed: r };
           },
         },
         {
           idempotencyKey: `k-${id}`,
           resolve: { kind: "link", target: { type: "expense", id } },
-          documentKinds: OPEN,
         },
       );
     const results = await Promise.all([attempt(a), attempt(b)]);

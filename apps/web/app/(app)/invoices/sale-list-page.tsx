@@ -17,7 +17,7 @@ import { SALE_SCREENS, type SaleKind } from "./sale-screen";
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** The invoice or credit note list read from `document`; used once the switch is on. */
+/** The invoice or credit note list read from `document`. */
 export async function SaleListPage({
   session,
   params,

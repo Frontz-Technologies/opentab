@@ -2,7 +2,6 @@ import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
 import { z } from "zod";
 import { draftInvoiceLines, checkDraftAmounts } from "./draft-lines";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { firstNonPositiveQuantity } from "@/lib/books";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 
@@ -22,8 +21,7 @@ const createDraftInvoiceParameters = z
   })
   .superRefine(checkDraftAmounts)
   .superRefine((data, ctx) => {
-    // A document line needs a quantity above 0; the old table took 0, so only a draft that becomes a document is refused.
-    if (!DOCUMENT_READ_KINDS.includes("invoice")) return;
+    // A document line needs a quantity above 0.
     const line = firstNonPositiveQuantity(data.items);
     if (line !== null) {
       ctx.addIssue({
@@ -77,11 +75,7 @@ export function createCreateDraftInvoiceTool(orgId: string) {
     execute: async (rawArgs) => {
       const args = createDraftInvoiceParameters.parse(rawArgs);
 
-      const { invoice } = await createDraftInvoice(
-        orgId,
-        normalizeArgs(args),
-        DOCUMENT_READ_KINDS,
-      );
+      const { invoice } = await createDraftInvoice(orgId, normalizeArgs(args));
       safeRevalidate("/invoices");
 
       return {

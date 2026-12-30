@@ -9,12 +9,8 @@ import {
 } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
-import {
-  INVOICE_STATUS,
-  oauthClient,
-  oauthConsent,
-  orgMemberships,
-} from "@opentab/db/schema";
+import { oauthClient, oauthConsent, orgMemberships } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import { createMcpPost } from "@/lib/capabilities";
 import { downRateLimit, fakeRateLimit } from "./helpers/fake-rate-limit";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
@@ -83,7 +79,7 @@ describe("POST /api/mcp", () => {
       orgId: ctxB.principal.orgId,
       contactId: contact,
       issueDate: "2026-04-10",
-      status: INVOICE_STATUS.SENT,
+      status: SALE.SENT,
       total: "1000.00",
     });
   }, 60_000);
@@ -228,7 +224,7 @@ describe("POST /api/mcp", () => {
         contactId: evil,
         contactName: evilName,
         issueDate: "2026-05-12",
-        status: INVOICE_STATUS.SENT,
+        status: SALE.SENT,
         total: "50.00",
       });
       const res = await post(

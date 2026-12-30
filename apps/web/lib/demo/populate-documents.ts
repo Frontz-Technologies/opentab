@@ -1,18 +1,9 @@
 import { and, asc, eq } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import {
-  applyTransition,
-  createSale,
-  recordPayment,
-  type Kind,
-} from "@/lib/books";
+import { applyTransition, createSale, recordPayment } from "@/lib/books";
 import { toDocumentLines, type FormLine } from "@/lib/invoicing";
 import type { Rng } from "./rng";
-
-/** The demo writes sales to the `document` tables when the switch has invoices on. */
-export const writesDocuments = (kinds: readonly Kind[]): boolean =>
-  kinds.includes("invoice");
 
 const day = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -21,7 +12,7 @@ type DemoInvoice = {
   lines: FormLine[];
   issueDate: Date;
   dueDate: Date;
-  /** 1 draft, 2 sent, 4 paid, 5 cancelled: the codes the old demo used. */
+  /** 1 draft, 2 sent, 4 paid, 5 cancelled. */
   status: 1 | 2 | 4 | 5;
   partPaid: boolean;
   sentAt: Date | null;
@@ -69,7 +60,7 @@ export async function seedDocumentInvoice(
   }
 }
 
-/** Credit notes for up to `count` issued invoices, each refunding the largest line; same random draws as the old demo. */
+/** Credit notes for up to `count` issued invoices, each refunding the largest line. */
 export async function seedDocumentCreditNotes(
   db: Db,
   orgId: string,

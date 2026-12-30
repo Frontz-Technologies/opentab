@@ -9,21 +9,16 @@ import {
 } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
-  creditNotes,
   documentFlags,
   expenses,
   inboundDocuments,
-  invoices,
   organisations,
   INBOUND_DOCUMENT_STATUS,
+  documents,
 } from "@opentab/db/schema";
 import {
   seedCreditNote,
@@ -110,11 +105,17 @@ const sync = () => runMydataSync(orgId, { trigger: "schedule" });
 const nextSales = (...docs: ReturnType<typeof sale>[]) =>
   m.transmitted.mockResolvedValueOnce(page(docs));
 const invoiceRows = () =>
-  db().select().from(invoices).where(eq(invoices.orgId, orgId));
+  db()
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.kind, "invoice")));
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const creditRows = () =>
-  db().select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
+  db()
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.kind, "credit_note")));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const failed = async () => {
@@ -155,7 +156,7 @@ describe("sales settle through the engine, in the sync", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(1);
     expect(await sourceRows()).toMatchObject([
-      { matchedInvoiceId: typed.id, status: INBOUND_DOCUMENT_STATUS.MATCHED },
+      { documentId: typed.id, status: INBOUND_DOCUMENT_STATUS.MATCHED },
     ]);
   });
 
@@ -168,7 +169,7 @@ describe("sales settle through the engine, in the sync", () => {
     expect(await invoiceRows()).toHaveLength(1);
     const rows = await sourceRows();
     expect(rows).toHaveLength(2);
-    for (const r of rows) expect(r.matchedInvoiceId).toBe(one.id);
+    for (const r of rows) expect(r.documentId).toBe(one.id);
     expect(rows.map((r) => r.linkMethod).sort()).toEqual(["new", "uid"]);
     expect(await failed()).toEqual([]);
   });
@@ -220,14 +221,12 @@ describe("sales settle through the engine, in the sync", () => {
     const note = (n: number, uid: string, spec: InvoiceSpec = {}) =>
       sale(n, uid, { type: "5.1", aa: "0001", ...spec });
     const typed = await seedCreditNote(db(), orgId, {
-      creditNoteNumber: "A 0001",
+      number: "A 0001",
     });
     nextSales(note(1, "UID-C1"));
     await sync();
     expect(await creditRows()).toHaveLength(1);
-    expect(await sourceRows()).toMatchObject([
-      { matchedCreditNoteId: typed.id },
-    ]);
+    expect(await sourceRows()).toMatchObject([{ documentId: typed.id }]);
     nextSales(note(2, "UID-C2", { aa: "0002" }));
     await sync();
     nextSales(note(3, "UID-C2", { aa: "0002" }));
@@ -237,7 +236,7 @@ describe("sales settle through the engine, in the sync", () => {
       ["UID-C2"].includes(r.sourceUid ?? ""),
     );
     expect(second).toHaveLength(2);
-    expect(new Set(second.map((r) => r.matchedCreditNoteId)).size).toBe(1);
+    expect(new Set(second.map((r) => r.documentId)).size).toBe(1);
     expect(second.map((r) => r.linkMethod).sort()).toEqual(["new", "uid"]);
     expect(await failed()).toEqual([]);
   });

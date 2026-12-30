@@ -10,13 +10,7 @@ let teardown: () => Promise<void>;
 // organisation stays a table: removing its EUR currency default is a separate change that
 // takes it off this list. Shrink only: a table that is gone or has no such default must leave
 // this list, and a table that is not listed may not carry one.
-const LEGACY_TABLES = [
-  "credit_note",
-  "expense",
-  "invoice",
-  "organisation",
-  "quote",
-];
+const LEGACY_TABLES = ["expense", "organisation", "quote"];
 
 const DEFAULTS_SQL = `select distinct table_name from information_schema.columns
   where table_schema = 'public' and (column_default ilike '%EUR%' or column_default ilike '%''GR''%')`;

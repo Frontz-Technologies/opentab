@@ -1,10 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -12,8 +8,9 @@ import {
   contacts,
   quotes,
   quoteItems,
-  invoiceItems,
   QUOTE_STATUS,
+  documentLines,
+  documentLineTaxes,
 } from "@opentab/db/schema";
 
 // A quote line with an empty, missing or unreadable quantity, price or rate is
@@ -213,18 +210,18 @@ describe("quote lines are checked strictly", () => {
       .where(eq(quotes.id, created.id));
     const converted = await convertToInvoice(created.id);
     expect(converted.success).toBe(true);
+    const id = (converted as { invoiceId: string }).invoiceId;
     const rows = await dbHolder.current
       .select()
-      .from(invoiceItems)
-      .where(
-        eq(
-          invoiceItems.invoiceId,
-          (converted as { invoiceId: string }).invoiceId,
-        ),
-      );
+      .from(documentLines)
+      .where(eq(documentLines.documentId, id));
     expect(rows).toHaveLength(1);
-    expect(Number(rows[0].taxRate)).toBe(0);
     expect(Number(rows[0].quantity)).toBe(2);
-    expect(rows[0].lineTotal).toBe("200.00");
+    expect(rows[0].netAmount).toBe("200.00");
+    const taxes = await dbHolder.current
+      .select()
+      .from(documentLineTaxes)
+      .where(eq(documentLineTaxes.documentId, id));
+    expect(taxes.map((t) => Number(t.rate))).toEqual([0]);
   });
 });

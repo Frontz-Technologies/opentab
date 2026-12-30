@@ -18,11 +18,7 @@ import {
   files,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
-import {
-  attachToInvoice,
-  seedInvoice,
-  seedOrgWithUser,
-} from "./helpers/accountant-package-fixture";
+import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
@@ -39,7 +35,6 @@ import { countOpenFlagsInPeriod } from "@/lib/capabilities/areas/insights/count-
 import type { ExceptionRow } from "@/lib/documents";
 
 const PERIOD = "2026-03";
-const SALES = ["invoice", "credit_note"] as const;
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 
 let teardown: () => Promise<void>;
@@ -106,12 +101,11 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
       if (who === "app") await asRole(db, "opentab_app");
     }
   };
-  const collect = (kinds: readonly ("invoice" | "credit_note" | "bill")[]) =>
-    collectPackageDocuments(a.orgId, PERIOD, db, kinds);
-  const entryOf = async (id: string, kinds = SALES) =>
-    (await collect(kinds)).find((e) => e.documentId === id);
+  const collect = () => collectPackageDocuments(a.orgId, PERIOD, db);
+  const entryOf = async (id: string) =>
+    (await collect()).find((e) => e.documentId === id);
   const entriesOf = async (id: string) =>
-    (await collect(SALES)).filter((e) => e.documentId === id);
+    (await collect()).filter((e) => e.documentId === id);
 
   it("lists an issued invoice with its stored date, frozen name and number", async () => {
     const id = await seed(() =>
@@ -186,16 +180,6 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
     expect((await entryOf(ext))?.source).toMatchObject({ kind: "stored" });
   });
 
-  it("lists a kind without a package name, never leaves it out", async () => {
-    const id = await seed(() =>
-      seedSaleDocument(db, a.orgId, { kind: "debit_note", number: "DN 1" }),
-    );
-    const found = (
-      await collectPackageDocuments(a.orgId, PERIOD, db, ["debit_note"])
-    ).filter((e) => e.documentId === id);
-    expect(found.map((e) => e.source)).toEqual([{ kind: "unavailable" }]);
-  });
-
   it("lists an external document without a file as unavailable, never leaves it out", async () => {
     const id = await seed(() =>
       seedSaleDocument(db, a.orgId, {
@@ -251,7 +235,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         issueDate: "2026-02-28",
       }),
     ]);
-    const listed = new Set((await collect(SALES)).map((e) => e.documentId));
+    const listed = new Set((await collect()).map((e) => e.documentId));
     expect(ids.filter((id) => listed.has(id))).toEqual([]);
   });
 
@@ -260,9 +244,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
       seedSaleDocument(db, b.orgId, { number: "B 1" }),
     );
     await seed(() => attach(b.orgId, other, "b.pdf"));
-    expect(
-      (await collect(SALES)).filter((e) => e.documentId === other),
-    ).toEqual([]);
+    expect((await collect()).filter((e) => e.documentId === other)).toEqual([]);
   });
 
   it("reads every page: 101 issued documents give 101 entries", async () => {
@@ -286,23 +268,8 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         })),
       );
     });
-    const bulk = (await collect(["invoice"])).filter(
-      (e) => e.counterparty === "Bulk",
-    );
+    const bulk = (await collect()).filter((e) => e.counterparty === "Bulk");
     expect(bulk).toHaveLength(101);
-  });
-
-  it("reads old or new by the kinds: a sale is listed once, from one place", async () => {
-    const [oldId, newId] = await seed(async () => [
-      (await seedInvoice(db, a, { invoiceNumber: "OLD 1" })).id,
-      await seedSaleDocument(db, a.orgId, { number: "NEW 1" }),
-    ]);
-    const ids = async (kinds: readonly ("invoice" | "credit_note")[]) =>
-      (await collect(kinds))
-        .filter((e) => e.documentId === oldId || e.documentId === newId)
-        .map((e) => e.documentId);
-    expect(await ids([])).toEqual([oldId]);
-    expect(await ids(["invoice"])).toEqual([newId]);
   });
 
   it("lists a booked bill as received, missing without a file", async () => {
@@ -328,7 +295,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         .returning();
       return bill.id;
     });
-    expect(await entryOf(id, ["bill"] as never)).toMatchObject({
+    expect(await entryOf(id)).toMatchObject({
       section: "received",
       documentType: "expense",
       source: { kind: "missing" },
@@ -349,14 +316,11 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
       date: null,
       ...over,
     });
-    const count = (rows: ExceptionRow[], kinds: readonly "invoice"[]) =>
-      countOpenFlagsInPeriod(
-        db,
-        a.orgId,
-        rows,
-        { from: "2026-03-01", to: "2026-03-31" },
-        kinds,
-      );
+    const count = (rows: ExceptionRow[]) =>
+      countOpenFlagsInPeriod(db, a.orgId, rows, {
+        from: "2026-03-01",
+        to: "2026-03-31",
+      });
 
     it("counts a flag on a document dated in the period, by the slot of its kind", async () => {
       const [inv, note] = await seed(async () => [
@@ -370,16 +334,11 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         flagRow({ flagId: "f1", invoiceId: inv }),
         flagRow({ flagId: "f2", creditNoteId: note }),
       ];
-      expect(await count(rows, [])).toBe(0);
-      expect(await count(rows, ["invoice"])).toBe(1);
       expect(
-        await countOpenFlagsInPeriod(
-          db,
-          a.orgId,
-          rows,
-          { from: "2026-03-01", to: "2026-03-31" },
-          SALES,
-        ),
+        await countOpenFlagsInPeriod(db, a.orgId, rows, {
+          from: "2026-03-01",
+          to: "2026-03-31",
+        }),
       ).toBe(2);
     });
 
@@ -400,13 +359,10 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         flagRow({ flagId: `g${i}`, invoiceId: id }),
       );
       expect(
-        await countOpenFlagsInPeriod(
-          db,
-          a.orgId,
-          rows,
-          { from: "2026-03-01", to: "2026-03-31" },
-          SALES,
-        ),
+        await countOpenFlagsInPeriod(db, a.orgId, rows, {
+          from: "2026-03-01",
+          to: "2026-03-31",
+        }),
       ).toBe(0);
     });
 
@@ -421,25 +377,12 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
         });
         return id;
       });
-      const list = await getMonthChecklist(a.orgId, PERIOD, db, SALES);
+      const list = await getMonthChecklist(a.orgId, PERIOD, db);
       expect(
         list.exceptions.filter(
           (e) => e.kind === "open_flag" && e.invoiceId === inv,
         ),
       ).toHaveLength(1);
-      const off = await getMonthChecklist(a.orgId, PERIOD, db, []);
-      expect(off.exceptions.filter((e) => e.invoiceId === inv)).toHaveLength(0);
     });
-  });
-});
-
-describe("old invoices stay the old way", () => {
-  it("lists an old invoice with its stored file as before", async () => {
-    const inv = await seedInvoice(db, a, { origin: "opentab" });
-    await attachToInvoice(db, inv.id, `${a.orgId}/invoices/x.pdf`);
-    const e = (await collectPackageDocuments(a.orgId, PERIOD, db, [])).find(
-      (x) => x.documentId === inv.id,
-    );
-    expect(e?.source).toMatchObject({ kind: "stored" });
   });
 });

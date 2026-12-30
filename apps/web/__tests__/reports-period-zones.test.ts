@@ -8,13 +8,8 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  contacts,
-  invoices,
-  users,
-  INVOICE_STATUS as S,
-} from "@opentab/db/schema";
+import { organisations, contacts, users } from "@opentab/db/schema";
+import { SALE, insertInvoices } from "./helpers/sale-rows";
 import { eq } from "drizzle-orm";
 
 // The server runs in Athens time; report periods must still follow the
@@ -76,15 +71,16 @@ describe("report periods follow the user's calendar date", () => {
       .returning();
     // One 100 EUR invoice on each of the last day of November and the first
     // and last day of December.
-    await db.insert(invoices).values(
+    await insertInvoices(
+      db,
       ["2026-11-30", "2026-12-01", "2026-12-31"].map((d, i) => ({
         orgId: ORG,
         contactId: c.id,
         contactName: "Client",
-        invoiceNumber: `INV-${i}`,
+        number: `INV-${i}`,
         issueDate: d,
         dueDate: d,
-        status: S.PAID,
+        status: SALE.PAID,
         currencyCode: "EUR",
         exchangeRate: "1.000000",
         subtotal: "100.00",

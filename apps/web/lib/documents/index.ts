@@ -22,9 +22,8 @@ export {
 export type { IngestOptions } from "./ingest";
 export { refreshStoredRow } from "./refresh-stored-row";
 export {
-  linkDocumentToCreditNote,
   linkDocumentToExpense,
-  linkDocumentToInvoice,
+  linkRowToSaleDocument,
   lockRecordAndTarget,
 } from "./link";
 export { draftKeyFor } from "./draft-expense";
@@ -114,7 +113,11 @@ export type {
 export type { DocumentBadge } from "./badges";
 export { resolveFlag, confirmNoVat, raiseAmountMismatch } from "./flags";
 export type { FlagAction, ResolveFlagResult } from "./flags";
-export { markSourceRecordsDeleted, releaseSourceRecords } from "./delete-hook";
+export {
+  markSourceRecordsDeleted,
+  releaseSourceRecords,
+  updateRecordsAfterAct,
+} from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
@@ -159,4 +162,3 @@ export type {
   SourceReviewReason,
 } from "./types";
 export type { SourceChange } from "./source-overwrite";
-export { DOCUMENT_READ_KINDS } from "./read-kinds";

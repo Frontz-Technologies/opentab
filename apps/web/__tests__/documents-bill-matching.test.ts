@@ -38,9 +38,7 @@ import { linkDocumentToBill } from "@/lib/documents/link";
 import { applyReconciled, findReplay } from "@/lib/documents/apply";
 import { reconcileDocument } from "@/lib/documents/reconcile";
 import { loadBills } from "@/lib/documents/bill-candidates";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents/read-kinds";
 
-const OPEN = ["bill", "supplier_credit"] as const;
 let db: TestDatabase;
 let teardown: () => Promise<void>;
 let orgA: string;
@@ -62,39 +60,14 @@ const bill = (orgId: string, over: Record<string, unknown> = {}) => {
     ...(payableTotal ? { payable: String(payableTotal) } : {}),
   });
 };
-const reconcile = (orgId: string, kinds: readonly string[] = OPEN) =>
-  asApp(db, orgId, (tx) =>
-    reconcileDocument(tx, orgId, ARRIVING, {
-      documentKinds: kinds as never,
-    }),
-  );
+const reconcile = (orgId: string) =>
+  asApp(db, orgId, (tx) => reconcileDocument(tx, orgId, ARRIVING));
 const rowOf = async (id: string) =>
   (
     await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
   )[0];
 
 describe("purchase candidates on document", () => {
-  it("invoices and credit notes are on, purchases are off, and the old SQL path answers as before", async () => {
-    expect(DOCUMENT_READ_KINDS).toEqual(["invoice", "credit_note"]);
-    const id = await bill(orgA);
-    const gated = await asApp(db, orgA, (tx) =>
-      reconcileDocument(tx, orgA, ARRIVING),
-    );
-    expect(gated.kind).toBe("new");
-    expect(JSON.stringify(gated)).not.toContain(id);
-    const exp = await seedExpense(db, orgB, {
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "INV-77",
-      expenseDate: "2026-03-10",
-      total: "100.00",
-      taxAmount: "0.00",
-    });
-    const old = await asApp(db, orgB, (tx) =>
-      reconcileDocument(tx, orgB, ARRIVING),
-    );
-    expect(old).toMatchObject({ kind: "link", target: { id: exp.id } });
-  });
-
   it("links the same business to a bill as to an expense", async () => {
     const org = await seedOrg(db, "bm-same");
     const id = await bill(org);
@@ -110,7 +83,7 @@ describe("purchase candidates on document", () => {
     const id = await bill(other);
     expect(await reconcile(other)).toMatchObject({ target: { id } });
     // The owner role skips row security: the query's own org scope must hold.
-    const bills = (org: string) => loadBills(db, org, ARRIVING, null, OPEN);
+    const bills = (org: string) => loadBills(db, org, ARRIVING, null);
     expect((await bills(other)).map((b) => b.id)).toEqual([id]);
     expect(await bills(mine)).toEqual([]);
     expect((await reconcile(mine)).kind).toBe("new");
@@ -119,8 +92,7 @@ describe("purchase candidates on document", () => {
   it("loads only the kind the arriving document needs", async () => {
     const org = await seedOrg(db, "bm-kind");
     await bill(org, { kind: "supplier_credit" });
-    expect(await loadBills(db, org, ARRIVING, null, OPEN)).toEqual([]);
-    expect(await loadBills(db, org, ARRIVING, null, [])).toEqual([]);
+    expect(await loadBills(db, org, ARRIVING, null)).toEqual([]);
   });
 
   it.each(NOT_A_CANDIDATE)("$name is not an exact match", async (c) => {
@@ -139,9 +111,7 @@ describe("purchase candidates on document", () => {
       .where(eq(inboundDocuments.id, row.id));
     const arriving = { ...ARRIVING, sourceUid: "UID-1" };
     const run = () =>
-      asApp(db, org, (tx) =>
-        reconcileDocument(tx, org, arriving, { documentKinds: OPEN as never }),
-      );
+      asApp(db, org, (tx) => reconcileDocument(tx, org, arriving, {}));
     expect(await run()).toMatchObject({ target: { id } });
     await db
       .update(documents)
@@ -199,11 +169,7 @@ describe("link, claim and apply on a bill", () => {
   });
 
   const fill = (orgId: string, row: InboundDocument, billId: string) =>
-    asApp(db, orgId, (tx) =>
-      claimAndFill(tx, orgId, row, billId, "auto", {
-        documentKinds: OPEN as never,
-      }),
-    );
+    asApp(db, orgId, (tx) => claimAndFill(tx, orgId, row, billId, "auto", {}));
 
   it("claimAndFill links when amount and currency agree", async () => {
     const id = await bill(orgA);
@@ -251,7 +217,6 @@ describe("link, claim and apply on a bill", () => {
           idempotencyKey: "k-1",
           resolve: { kind: "link", target: { type: "expense", id } },
           fill: { description: "new text", paymentDate: "2026-03-12" },
-          documentKinds: OPEN as never,
         }),
       );
     expect(await run()).toMatchObject({ kind: "linked", id });
@@ -267,14 +232,9 @@ describe("link, claim and apply on a bill", () => {
       .where(eq(documents.id, id));
     expect(
       await asApp(db, org, (tx) =>
-        findReplay(tx, org, "k-2", ARRIVING, undefined, OPEN as never),
-      ),
-    ).toBe(id);
-    expect(
-      await asApp(db, org, (tx) =>
         findReplay(tx, org, "k-2", ARRIVING, undefined),
       ),
-    ).toBeNull();
+    ).toBe(id);
     expect(
       await db.select().from(expenses).where(eq(expenses.orgId, org)),
     ).toHaveLength(0);
@@ -295,7 +255,6 @@ describe("link, claim and apply on a bill", () => {
           idempotencyKey: "k-3",
           resolve: { kind: "link", target: { type: "expense", id } },
           fill: { description: "x" },
-          documentKinds: OPEN as never,
         }),
       ),
     ).rejects.toBeInstanceOf(PeriodClosedError);

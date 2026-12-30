@@ -2,13 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  contacts,
   expenseAttachments,
   inboundDocuments,
-  invoiceAttachments,
-  invoices,
+  documentAttachments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -135,30 +134,21 @@ describe("fetchDocumentPdf", () => {
   });
 
   it("attaches to a linked external invoice", async () => {
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Client" })
-      .returning();
-    const [invoice] = await db()
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Client",
-        issueDate: "2026-03-10",
-        origin: "external",
-      })
-      .returning();
+    const sale = await seedSaleDocument(db(), orgId, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
     const { doc } = await linkedDoc({
       matchedExpenseId: null,
-      matchedInvoiceId: invoice.id,
+      documentId: sale,
       source: "mydata_transmitted",
     });
     expect(await fetchDocumentPdf(orgId, doc.id, answer(PDF))).toBe("fetched");
     const rows = await db()
       .select()
-      .from(invoiceAttachments)
-      .where(eq(invoiceAttachments.invoiceId, invoice.id));
+      .from(documentAttachments)
+      .where(eq(documentAttachments.documentId, sale));
     expect(rows).toHaveLength(1);
     expect(rows[0].provenance).toBe("original");
   });

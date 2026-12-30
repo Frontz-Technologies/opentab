@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-  kinds: [] as string[],
   role: "owner",
   session: true,
   redirect: vi.fn((to: string) => {
@@ -9,11 +8,6 @@ const h = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/lib/documents", () => ({
-  get DOCUMENT_READ_KINDS() {
-    return h.kinds;
-  },
-}));
 vi.mock("@/lib/session", () => ({
   getSession: async () =>
     h.session
@@ -68,15 +62,9 @@ vi.mock("@/app/(app)/invoices/new/sale-form", () => ({
     return null;
   },
 }));
-vi.mock("@/app/(app)/invoices/new/invoice-form", () => ({
-  InvoiceForm: function InvoiceForm() {
-    return null;
-  },
-}));
 
 import NewInvoicePage from "@/app/(app)/invoices/new/page";
 import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
-import { InvoiceForm } from "@/app/(app)/invoices/new/invoice-form";
 
 /** The elements of a returned tree, depth first. */
 function walk(
@@ -92,27 +80,13 @@ function walk(
 }
 
 beforeEach(() => {
-  h.kinds = [];
   h.role = "owner";
   h.session = true;
   h.redirect.mockClear();
 });
 
 describe("NewInvoicePage", () => {
-  it("renders the old form with the switch off", async () => {
-    const tree = walk(await NewInvoicePage());
-    const old = tree.find((e) => e.type === InvoiceForm);
-    expect(old).toBeDefined();
-    expect(old?.props).toMatchObject({
-      defaultCurrency: "EUR",
-      defaultTaxRate: "24",
-      today: "2026-12-10",
-    });
-    expect(tree.some((e) => e.type === SaleForm)).toBe(false);
-  });
-
-  it("renders the sale form for a writer with the switch on", async () => {
-    h.kinds = ["invoice"];
+  it("renders the sale form for a writer", async () => {
     const tree = walk(await NewInvoicePage());
     const sale = tree.find((e) => e.type === SaleForm);
     expect(sale).toBeDefined();
@@ -123,28 +97,18 @@ describe("NewInvoicePage", () => {
       contacts: [],
       products: [],
     });
-    expect(tree.some((e) => e.type === InvoiceForm)).toBe(false);
   });
 
-  it("redirects a read-only accountant to the list with the switch on", async () => {
-    h.kinds = ["invoice"];
+  it("redirects a read-only accountant to the list", async () => {
     h.role = "accountant";
     await expect(NewInvoicePage()).rejects.toThrow("REDIRECT:/invoices");
   });
 
-  it("renders the sale form for a member with the switch on", async () => {
-    h.kinds = ["invoice"];
+  it("renders the sale form for a member", async () => {
     h.role = "member";
     const tree = walk(await NewInvoicePage());
     expect(h.redirect).not.toHaveBeenCalled();
     expect(tree.some((e) => e.type === SaleForm)).toBe(true);
-  });
-
-  it("keeps the old form and does not redirect an accountant with the switch off", async () => {
-    h.role = "accountant";
-    const tree = walk(await NewInvoicePage());
-    expect(h.redirect).not.toHaveBeenCalled();
-    expect(tree.some((e) => e.type === InvoiceForm)).toBe(true);
   });
 
   it("redirects to the login without a session", async () => {

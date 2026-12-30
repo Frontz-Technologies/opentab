@@ -3,9 +3,7 @@ import type { SQL } from "drizzle-orm";
 import { documents, expenseAttachments, expenses } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
-import type { Kind } from "@/lib/books";
 import { bookedPurchases, documentIssueConditions } from "./document-issues";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { missingVatCondition } from "./missing-vat-condition";
 
 export type ExpenseIssueKind = "receipt" | "category" | "vat";
@@ -55,18 +53,15 @@ const counts = (cond: Record<ExpenseIssueKind, SQL>) => ({
 export async function countExpenseIssues(
   orgId: string,
   db: Db = sharedDb,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Promise<Record<ExpenseIssueFilter, number>> {
   const [base] = await db
     .select(counts(issueConditions(orgId)))
     .from(expenses)
     .where(eq(expenses.orgId, orgId));
-  const scope = bookedPurchases(orgId, documentKinds);
-  if (!scope) return base;
   const [more] = await db
     .select(counts(documentIssueConditions(orgId)))
     .from(documents)
-    .where(scope);
+    .where(bookedPurchases(orgId));
   return {
     receipt: base.receipt + more.receipt,
     category: base.category + more.category,

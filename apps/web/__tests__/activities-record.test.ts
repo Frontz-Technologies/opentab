@@ -43,20 +43,20 @@ describe("recordActivity — best-effort writer", () => {
   it("inserts one activity row when the DB is healthy", async () => {
     await recordActivity({
       orgId: "org-1",
-      entityType: "invoice",
+      entityType: "document",
       entityId: "inv-1",
       userId: "user-1",
-      type: "invoice.sent",
+      type: "document.sent",
       payload: { from: "PUBLISHED", to: "SENT" },
     });
 
     expect(insertedRows).toHaveLength(1);
     expect(insertedRows[0]).toMatchObject({
       orgId: "org-1",
-      entityType: "invoice",
+      entityType: "document",
       entityId: "inv-1",
       userId: "user-1",
-      type: "invoice.sent",
+      type: "document.sent",
       payload: { from: "PUBLISHED", to: "SENT" },
       isSystem: false,
     });
@@ -67,7 +67,7 @@ describe("recordActivity — best-effort writer", () => {
   it("flags isSystem=true when userId is null (cron / system writes)", async () => {
     await recordActivity({
       orgId: "org-1",
-      entityType: "invoice",
+      entityType: "document",
       entityId: "inv-1",
       userId: null,
       type: "mydata.confirmed",
@@ -85,10 +85,10 @@ describe("recordActivity — best-effort writer", () => {
     await expect(
       recordActivity({
         orgId: "org-1",
-        entityType: "invoice",
+        entityType: "document",
         entityId: "inv-1",
         userId: "user-1",
-        type: "invoice.created",
+        type: "document.created",
         payload: { status: "DRAFT" },
       }),
     ).resolves.toBeUndefined();
@@ -100,9 +100,9 @@ describe("recordActivity — best-effort writer", () => {
     expect(errorLog).toBeDefined();
     expect(errorLog?.ctx).toMatchObject({
       orgId: "org-1",
-      entityType: "invoice",
+      entityType: "document",
       entityId: "inv-1",
-      type: "invoice.created",
+      type: "document.created",
       errorMessage: "connection terminated",
     });
   });
@@ -110,10 +110,10 @@ describe("recordActivity — best-effort writer", () => {
   it("treats a missing payload as null (column is nullable)", async () => {
     await recordActivity({
       orgId: "org-1",
-      entityType: "invoice",
+      entityType: "document",
       entityId: "inv-1",
       userId: "user-1",
-      type: "invoice.deleted",
+      type: "document.deleted",
     });
 
     expect(insertedRows[0]).toMatchObject({ payload: null });
@@ -136,10 +136,10 @@ describe("recordActivity — best-effort writer", () => {
     };
     const input = {
       orgId: "org-1",
-      entityType: "invoice" as const,
+      entityType: "document" as const,
       entityId: "inv-1",
       userId: null,
-      type: "invoice.sent" as const,
+      type: "document.sent" as const,
     };
     await recordActivity(input, tx as never);
     await expect(recordActivity(input, tx as never)).resolves.toBeUndefined();

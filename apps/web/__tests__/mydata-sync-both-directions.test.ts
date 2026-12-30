@@ -11,10 +11,9 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
-  contacts,
   countryIntegrationSubmissions,
-  invoices,
 } from "@opentab/db/schema";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, page } from "./helpers/mydata-sync-fixtures";
 
@@ -119,30 +118,17 @@ beforeEach(async () => {
 describe("one myDATA sync run covers both directions (mocked feed)", () => {
   it("counts created, linked and skipped for both directions, and a rerun of the same feed only skips", async () => {
     // An invoice issued here and already sent: the issued feed links it.
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Own client" })
-      .returning();
-    const [mine] = await db()
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Own client",
-        issueDate: `${year}-03-10`,
-        status: 2,
-        invoiceNumber: "INV-0001",
-        total: "124.00",
-        balance: "124.00",
-      })
-      .returning();
+    const mine = await seedSaleDocument(db(), orgId, {
+      number: "INV-0001",
+      issueDate: `${year}-03-10`,
+    });
     await db()
       .insert(countryIntegrationSubmissions)
       .values({
         orgId,
         countryCode: "GR",
         kind: "mydata",
-        invoiceId: mine.id,
+        documentId: mine,
         externalId: mark(10),
         status: 2,
       });

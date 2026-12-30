@@ -2,31 +2,17 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import {
-  and,
-  asc,
-  eq,
-  isNotNull,
-  isNull,
-  ne,
-  notExists,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  CREDIT_NOTE_STATUS,
-  creditNotes,
   documentFlags,
   documents,
   DOCUMENT_FLAG_KIND,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
-  INVOICE_STATUS,
-  invoices,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -46,8 +32,6 @@ import {
   purchaseVatRule,
   type PolicyResult,
 } from "./document-policy";
-import type { Kind } from "@/lib/books";
-import { DOCUMENT_READ_KINDS } from "@/lib/documents";
 import { createsAction, dryRunRecord, tally } from "./record-tally";
 import {
   cancelSaleDocument,
@@ -55,8 +39,6 @@ import {
   keepWaiting,
 } from "./cancel-sale-document";
 import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
-import { buildExternalCreditNote } from "./credit-builder";
-import { buildExternalInvoice } from "./issued-builder";
 import { buildSaleDocument } from "./sale-document-builder";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
@@ -75,47 +57,30 @@ export interface RecordContext {
   /** Read and count only; write nothing. */
   dryRun: boolean;
   counts: SyncCounts;
-  /** Kinds stored in `document`, as the readers decide; the old tables for the rest. */
-  documentKinds?: readonly Kind[];
 }
 
-/**
- * What settles a stored row: one place for the live sync and the repair, so
- * that no path writes to the old tables for a kind that is stored in `document`.
- */
+/** What settles a stored row: one place for the live sync and the repair. */
 export function settleOptionsFor(
   orgId: string,
   invoice: ParsedInvoice,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
 ): Pick<
   IngestOptions,
-  "afterLink" | "prepare" | "documentKinds" | "buildInvoice" | "buildCreditNote"
+  "afterLink" | "prepare" | "buildInvoice" | "buildCreditNote"
 > {
   return {
     afterLink: fillMissingVat,
     prepare: (row: InboundDocument) => prepareReceived(orgId, row, invoice),
-    documentKinds,
-    buildInvoice: async (row: InboundDocument) =>
-      documentKinds.includes("invoice")
-        ? {
-            invoiceId: (
-              await buildSaleDocument(db, orgId, row, invoice, "invoice")
-            ).documentId,
-          }
-        : buildExternalInvoice(orgId, row, invoice),
-    buildCreditNote: async (row: InboundDocument) =>
-      documentKinds.includes("credit_note")
-        ? {
-            creditNoteId: (
-              await buildSaleDocument(db, orgId, row, invoice, "credit_note")
-            ).documentId,
-          }
-        : buildExternalCreditNote(orgId, row, invoice),
+    buildInvoice: async (row: InboundDocument) => ({
+      invoiceId: (await buildSaleDocument(db, orgId, row, invoice, "invoice"))
+        .documentId,
+    }),
+    buildCreditNote: async (row: InboundDocument) => ({
+      creditNoteId: (
+        await buildSaleDocument(db, orgId, row, invoice, "credit_note")
+      ).documentId,
+    }),
   };
 }
-
-/** The kinds the readers read from `document` now. */
-export const readKindsNow = (): readonly Kind[] => DOCUMENT_READ_KINDS;
 
 export const sourceForDirection = (direction: MydataDirection) =>
   direction === "received"
@@ -151,8 +116,6 @@ export async function findSourceRow(
       id: inboundDocuments.id,
       status: inboundDocuments.status,
       matchedExpenseId: inboundDocuments.matchedExpenseId,
-      matchedInvoiceId: inboundDocuments.matchedInvoiceId,
-      matchedCreditNoteId: inboundDocuments.matchedCreditNoteId,
       documentId: inboundDocuments.documentId,
     })
     .from(inboundDocuments)
@@ -175,8 +138,6 @@ export async function flagCancelled(
   target: {
     inboundDocumentId: string;
     expenseId?: string;
-    invoiceId?: string;
-    creditNoteId?: string;
     documentId?: string;
   },
 ): Promise<void> {
@@ -199,85 +160,51 @@ export async function flagCancelled(
       kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
       inboundDocumentId: target.inboundDocumentId,
       expenseId: target.expenseId ?? null,
-      invoiceId: target.invoiceId ?? null,
-      creditNoteId: target.creditNoteId ?? null,
       documentId: target.documentId ?? null,
     })
     .onConflictDoNothing();
 }
 
 /**
- * External invoice or credit note: a copy of a document issued elsewhere, so it
- * becomes CANCELLED and drops out of revenue and VAT. Any other target is the
- * user's own record: flagged `cancelled_in_source`. Safe to repeat. Nothing is
- * sent to the tax authority.
+ * A sale issued elsewhere is voided, so it drops out of revenue and VAT. Any
+ * other target is the user's own record: flagged `cancelled_in_source`. Safe to
+ * repeat. Nothing is sent to the tax authority.
  */
 export async function applyCancelledTarget(
   orgId: string,
   target: {
     inboundDocumentId: string;
     expenseId?: string;
+    /** A new or linked sale: ingest names its document by kind. */
     invoiceId?: string;
     creditNoteId?: string;
-    /** A sale or bill in `document`: a sale issued elsewhere is voided, anything else gets a card. */
+    /** A sale or bill: a sale issued elsewhere is voided, anything else gets a card. */
     documentId?: string;
   },
 ): Promise<void> {
-  // With a sale kind on, the target of a new or linked row is a document.
-  const asDocument =
+  const { inboundDocumentId, expenseId } = target;
+  const documentId =
     target.documentId ?? target.invoiceId ?? target.creditNoteId;
-  if (asDocument) {
+  if (documentId) {
     const outcome = await db.transaction((tx) =>
-      cancelSaleDocument(tx, orgId, asDocument),
+      cancelSaleDocument(tx, orgId, documentId),
     );
-    const { invoiceId: _i, creditNoteId: _c, ...rest } = target;
     if (outcome === "waiting") {
-      return keepWaiting(db, orgId, target.inboundDocumentId, asDocument);
+      return keepWaiting(db, orgId, inboundDocumentId, documentId);
     }
     if (outcome === "voided" || outcome === "already") {
-      await closeWaiting(db, orgId, target.inboundDocumentId);
+      await closeWaiting(db, orgId, inboundDocumentId);
     }
-    if (outcome === "person" || (outcome === "gone" && target.documentId)) {
-      return flagCancelled(orgId, { ...rest, documentId: asDocument });
+    if (outcome === "person" || outcome === "gone") {
+      return flagCancelled(orgId, {
+        inboundDocumentId,
+        expenseId,
+        documentId,
+      });
     }
-    if (outcome !== "gone") return;
+    return;
   }
-  if (target.invoiceId) {
-    const [inv] = await db
-      .select({ origin: invoices.origin, status: invoices.status })
-      .from(invoices)
-      .where(and(eq(invoices.id, target.invoiceId), eq(invoices.orgId, orgId)));
-    if (inv?.origin === "external") {
-      if (inv.status !== INVOICE_STATUS.CANCELLED) {
-        await db
-          .update(invoices)
-          .set({ status: INVOICE_STATUS.CANCELLED, updatedAt: new Date() })
-          .where(
-            and(
-              eq(invoices.id, target.invoiceId),
-              eq(invoices.orgId, orgId),
-              eq(invoices.origin, "external"),
-            ),
-          );
-      }
-      return;
-    }
-  }
-  if (target.creditNoteId) {
-    const done = await db
-      .update(creditNotes)
-      .set({ status: CREDIT_NOTE_STATUS.CANCELLED, updatedAt: new Date() })
-      .where(
-        and(
-          eq(creditNotes.id, target.creditNoteId),
-          eq(creditNotes.orgId, orgId),
-          eq(creditNotes.origin, "external"),
-        ),
-      )
-      .returning({ id: creditNotes.id });
-    if (done.length > 0) return;
-  }
-  await flagCancelled(orgId, target);
+  await flagCancelled(orgId, { inboundDocumentId, expenseId });
 }
 
 /** The card for a record that contradicts our sent copy, or cancels one that is not void. */
@@ -309,7 +236,7 @@ export async function isOwnCreditNote(
   const [row] = await db
     .select({ id: countryIntegrationSubmissions.id })
     .from(countryIntegrationSubmissions)
-    .leftJoin(
+    .innerJoin(
       documents,
       and(
         eq(documents.orgId, countryIntegrationSubmissions.orgId),
@@ -321,10 +248,7 @@ export async function isOwnCreditNote(
         eq(countryIntegrationSubmissions.orgId, orgId),
         eq(countryIntegrationSubmissions.externalId, mark),
         ne(countryIntegrationSubmissions.status, STATUS.STATED),
-        or(
-          isNotNull(countryIntegrationSubmissions.creditNoteId),
-          eq(documents.kind, "credit_note"),
-        ),
+        eq(documents.kind, "credit_note"),
       ),
     )
     .limit(1);
@@ -395,17 +319,10 @@ async function dispatchKnown(
       await applyCancelledTarget(orgId, settled);
     return;
   }
-  if (
-    known.matchedExpenseId ||
-    known.matchedInvoiceId ||
-    known.matchedCreditNoteId ||
-    known.documentId
-  ) {
+  if (known.matchedExpenseId || known.documentId) {
     await applyCancelledTarget(orgId, {
       inboundDocumentId: known.id,
       expenseId: known.matchedExpenseId ?? undefined,
-      invoiceId: known.matchedInvoiceId ?? undefined,
-      creditNoteId: known.matchedCreditNoteId ?? undefined,
       documentId: known.documentId ?? undefined,
     });
   }
@@ -419,9 +336,7 @@ async function sentCopyOf(
 ): Promise<Awaited<ReturnType<typeof confirmSentCopy>>> {
   const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
   const money = policy.action === "invoice" || policy.action === "credit";
-  return ctx.direction === "transmitted" &&
-    money &&
-    (ctx.documentKinds ?? DOCUMENT_READ_KINDS).includes(saleKind)
+  return ctx.direction === "transmitted" && money
     ? confirmSentCopy(db, ctx.orgId, invoice, saleKind)
     : { kind: "none" };
 }
@@ -466,7 +381,7 @@ export async function dispatchInvoice(
     ...(cancelledNew
       ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
       : {}),
-    ...settleOptionsFor(orgId, invoice, ctx.documentKinds),
+    ...settleOptionsFor(orgId, invoice),
   };
   if (known) {
     await raiseSentCard(orgId, sent, known.id);
@@ -516,17 +431,10 @@ export async function applyCancellation(
     counts.skipped++;
     return;
   }
-  if (
-    row.matchedExpenseId ||
-    row.matchedInvoiceId ||
-    row.matchedCreditNoteId ||
-    row.documentId
-  ) {
+  if (row.matchedExpenseId || row.documentId) {
     await applyCancelledTarget(orgId, {
       inboundDocumentId: row.id,
       expenseId: row.matchedExpenseId ?? undefined,
-      invoiceId: row.matchedInvoiceId ?? undefined,
-      creditNoteId: row.matchedCreditNoteId ?? undefined,
       documentId: row.documentId ?? undefined,
     });
     return;

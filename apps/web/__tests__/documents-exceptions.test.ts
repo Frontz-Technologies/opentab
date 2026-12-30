@@ -9,9 +9,10 @@ import {
   expenseCategories,
   expenses,
   inboundDocuments,
-  invoiceAttachments,
-  invoices,
+  files,
+  documentAttachments,
 } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -225,26 +226,32 @@ describe("listExceptions", () => {
       contactName: "Client",
       issueDate: "2026-03-10",
     };
-    const [external] = await dbHolder.current
-      .insert(invoices)
-      .values({ ...values, origin: "external" })
-      .returning();
-    const [own] = await dbHolder.current
-      .insert(invoices)
-      .values(values)
-      .returning();
+    const [external] = await insertInvoices(dbHolder.current, {
+      ...values,
+      external: true,
+    });
+    const [own] = await insertInvoices(dbHolder.current, values);
     expect(await kindsFor({ invoiceId: external.id })).toEqual([
       "issued_missing_pdf",
     ]);
     expect(await kindsFor({ invoiceId: own.id })).toEqual([]);
 
-    await dbHolder.current.insert(invoiceAttachments).values({
-      invoiceId: external.id,
-      filePath: "z",
-      fileName: "i.pdf",
-      mimeType: "application/pdf",
-      fileSize: 1,
-      fileHash: "hz",
+    const [file] = await dbHolder.current
+      .insert(files)
+      .values({
+        orgId,
+        storageKey: "z",
+        sha256: "c".repeat(64),
+        mimeType: "application/pdf",
+        size: 1,
+        originalName: "i.pdf",
+      })
+      .returning();
+    await dbHolder.current.insert(documentAttachments).values({
+      orgId,
+      documentId: external.id,
+      fileId: file.id,
+      provenance: "original",
     });
 
     expect(await kindsFor({ invoiceId: external.id })).toEqual([]);

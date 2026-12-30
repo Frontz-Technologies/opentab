@@ -49,7 +49,10 @@ export const documentLines = pgTable(
       foreignColumns: [products.orgId, products.id],
     }).onDelete("set null"),
     uniqueIndex("document_line_position_idx").on(t.documentId, t.position),
-    index("document_line_org_product_idx").on(t.orgId, t.productId),
+    // Serves only lookups by product; without the predicate it wrongly attracts lookups by organisation.
+    index("document_line_org_product_idx")
+      .on(t.orgId, t.productId)
+      .where(sql`${t.productId} IS NOT NULL`),
     check(
       "document_line_finite",
       sql`${t.quantity} <> 'NaN' AND ${t.unitPrice} <> 'NaN' AND ${t.netAmount} <> 'NaN'`,

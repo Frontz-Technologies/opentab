@@ -1,6 +1,9 @@
 // Fictional data. The expected numbers are worked by hand in ../README.md.
 import {
   documentFlags,
+  documentLines,
+  documentLineTaxes,
+  documents,
   expenseAttachments,
   expenseCategories,
   organisations,
@@ -8,14 +11,10 @@ import {
 import {
   addContact,
   INVOICE_STATUS as S,
-  CREDIT_NOTE_STATUS as CN,
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
+import type { SaleStatus } from "../../helpers/sale-rows";
 import { seedExpense } from "../../helpers/documents-fixtures";
-import {
-  seedCreditNote,
-  seedInvoice,
-} from "../../helpers/accountant-package-fixture";
 
 export const ORG_BOOKS = "77777777-7777-4777-8777-777777777777";
 
@@ -36,24 +35,83 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
     },
   });
   const contactId = await addContact(db, ORG_BOOKS, "Nea Techni IKE");
-  const org = { orgId: ORG_BOOKS, contactId };
 
+  // The old sale rows as documents: one line, one VAT row at 0, no tax. The
+  // old status numbers map to draft / issued; the open balance was zero, so
+  // what was paid is the full total.
+  let seq = 0;
+  const saleDoc = async (
+    kind: "invoice" | "credit_note",
+    issueDate: string,
+    amount: string,
+    status: string,
+    issuer: "opentab" | "external" = "opentab",
+  ) => {
+    seq += 1;
+    const [doc] = await db
+      .insert(documents)
+      .values({
+        orgId: ORG_BOOKS,
+        kind,
+        direction: "sale",
+        typeCode: kind === "invoice" ? "380" : "381",
+        origin: "manual",
+        issuer,
+        status,
+        number: `${kind === "invoice" ? "BK" : "BKCN"}-${seq}`,
+        contactId,
+        counterpartyName: "Nea Techni IKE",
+        issueDate,
+        currencyCode: "EUR",
+        exchangeRate: "1",
+        amountsMode: "recorded",
+        lineNetTotal: amount,
+        taxExclusiveTotal: amount,
+        vatTotal: "0.00",
+        taxInclusiveTotal: amount,
+        payableTotal: amount,
+        paidTotal: status === "draft" ? "0.00" : amount,
+        reason: kind === "credit_note" ? "return" : null,
+      })
+      .returning();
+    const [line] = await db
+      .insert(documentLines)
+      .values({
+        orgId: ORG_BOOKS,
+        documentId: doc.id,
+        position: 1,
+        name: "Service",
+        quantity: "1",
+        unitPrice: amount,
+        netAmount: amount,
+      })
+      .returning();
+    await db.insert(documentLineTaxes).values({
+      orgId: ORG_BOOKS,
+      documentId: doc.id,
+      lineId: line.id,
+      taxType: "vat",
+      categoryCode: "Z",
+      rate: "0.0000",
+      baseAmount: amount,
+      amount: "0.00",
+    });
+  };
+  const issued = (status: SaleStatus) =>
+    status === S.DRAFT ? "draft" : "issued";
   const invoice = (
     issueDate: string,
     amount: number,
-    status: number,
-    over: Parameters<typeof seedInvoice>[2] = {},
+    status: SaleStatus,
+    over: { origin?: "external" } = {},
   ) =>
-    seedInvoice(db, org, {
+    saleDoc(
+      "invoice",
       issueDate,
-      status,
-      contactName: "Nea Techni IKE",
-      subtotal: amount.toFixed(2),
-      total: amount.toFixed(2),
-      taxAmount: "0.00",
-      balance: "0.00",
-      ...over,
-    });
+      amount.toFixed(2),
+      issued(status),
+      over.origin === "external" ? "external" : "opentab",
+    );
   await invoice("2026-01-10", 4500, S.SENT);
   await invoice("2026-02-05", 2500, S.SENT);
   // Entered from elsewhere, no file: nothing to add, so not "missing".
@@ -61,14 +119,8 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
   await invoice("2026-03-10", 2000, S.SENT);
   // Never counted: a draft.
   await invoice("2026-02-12", 1000, S.DRAFT);
-  await seedCreditNote(db, org, {
-    contactName: "Nea Techni IKE",
-    issueDate: "2026-02-01",
-    status: CN.PUBLISHED,
-    subtotal: "500.00",
-    total: "500.00",
-    taxAmount: "0.00",
-  });
+  // Published counts as issued.
+  await saleDoc("credit_note", "2026-02-01", "500.00", "issued");
 
   const [category] = await db
     .insert(expenseCategories)

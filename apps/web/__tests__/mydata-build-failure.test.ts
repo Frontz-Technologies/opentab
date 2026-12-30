@@ -34,10 +34,6 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/documents/read-kinds", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: ["invoice", "credit_note"],
-}));
 vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),

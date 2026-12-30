@@ -3,18 +3,12 @@ import {
   amountOverflowOf,
   AMOUNT_TOO_LARGE_MESSAGE,
 } from "@/lib/entities/document-amounts";
-import { createInvoiceSchema } from "@/lib/entities/invoice";
 import {
   createExpenseFormSchema,
   updateExpenseSchema,
 } from "@/lib/entities/expense";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
-import {
-  invoices,
-  invoiceItems,
-  expenses,
-  expenseItems,
-} from "@opentab/db/schema";
+import { expenses, expenseItems } from "@opentab/db/schema";
 
 const MAX = "9999999999.99";
 const line = (quantity: string, unitPrice: string, taxRate = "0") => ({
@@ -106,13 +100,8 @@ describe("amountOverflowOf: the stored amounts, not the operands", () => {
 });
 
 describe("the stored columns are the ones the check protects", () => {
-  it("every money column of a document and its lines is (12,2)", () => {
+  it("every money column of an expense and its lines is (12,2)", () => {
     const cols = [
-      invoices.subtotal,
-      invoices.taxAmount,
-      invoices.total,
-      invoiceItems.taxAmount,
-      invoiceItems.lineTotal,
       expenses.subtotal,
       expenses.taxAmount,
       expenses.total,
@@ -123,18 +112,13 @@ describe("the stored columns are the ones the check protects", () => {
   });
 
   it("no column holds an amount converted to the base currency", () => {
-    for (const table of [invoices, expenses])
+    for (const table of [expenses])
       expect(Object.keys(table).filter((k) => /base|convert/i.test(k))).toEqual(
         [],
       );
   });
 });
 
-const invoice = {
-  contactId: "11111111-1111-4111-8111-111111111111",
-  issueDate: "2026-03-10",
-  contactName: "Acme",
-};
 const expense = { categoryId: "c", expenseDate: "2026-03-10" };
 
 function issuesOf(
@@ -150,7 +134,6 @@ function issuesOf(
 }
 
 describe.each([
-  ["createInvoiceSchema", createInvoiceSchema, invoice],
   [
     "createExpenseFormSchema",
     createExpenseFormSchema,

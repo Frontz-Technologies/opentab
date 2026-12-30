@@ -10,19 +10,11 @@ import {
   type AnyColumn,
   type SQL,
 } from "drizzle-orm";
-import {
-  creditNotes,
-  CREDIT_NOTE_STATUS,
-  documents,
-  invoices,
-  INVOICE_STATUS,
-} from "@opentab/db/schema";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import type { Kind } from "@/lib/books";
 import { DUPLICATE_DAYS } from "./decide";
 import { identityOfSale } from "./identity-sale";
 import type { Candidate, DocumentIdentity } from "./reconcile-types";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 import { windowOf } from "./sql-window";
 import { documentTaxIdKeySql } from "./tax-id-key";
 import { hasTaxId } from "./normalize-number";
@@ -78,16 +70,18 @@ function candidateFilter(
   return found.length > 0 ? or(...found) : undefined;
 }
 
-/** The invoices or credit notes of `document` the arriving sale may be; none for a kind not read from there. */
-async function loadDocumentCandidates(
+/**
+ * Invoices or credit notes of the org the arriving sale may be. A cancelled
+ * external credit note gave up its number, so it is no candidate. Every query
+ * is scoped to orgId; there is no row limit.
+ */
+export async function loadSaleCandidates(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
   countryCode: string | null,
-  documentKinds: readonly Kind[],
 ): Promise<Candidate[]> {
   const kind = id.docType === "credit_note" ? "credit_note" : "invoice";
-  if (!documentKinds.includes(kind)) return [];
   const filter = candidateFilter(
     {
       number: documents.number,
@@ -128,106 +122,6 @@ async function loadDocumentCandidates(
         total: r.taxInclusiveTotal,
         taxAmount: r.vatTotal,
         cancelled: r.status === "void",
-      },
-      countryCode,
-    ),
-  }));
-}
-
-/**
- * Invoices or credit notes of the org the arriving sale may be. A cancelled
- * external credit note gave up its number, so it is no candidate. Every query is scoped to orgId; there is no row
- * limit. For kinds in `documentKinds`, rows of `document` follow the old ones.
- */
-export async function loadSaleCandidates(
-  db: Db,
-  orgId: string,
-  id: DocumentIdentity,
-  countryCode: string | null,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
-): Promise<Candidate[]> {
-  const old = await loadOldSaleCandidates(db, orgId, id, countryCode);
-  if (documentKinds.length === 0) return old;
-  return [
-    ...old,
-    ...(await loadDocumentCandidates(
-      db,
-      orgId,
-      id,
-      countryCode,
-      documentKinds,
-    )),
-  ];
-}
-
-/** Candidates from the `invoice` and `credit_note` tables. */
-async function loadOldSaleCandidates(
-  db: Db,
-  orgId: string,
-  id: DocumentIdentity,
-  countryCode: string | null,
-): Promise<Candidate[]> {
-  if (id.docType === "credit_note") {
-    const filter = candidateFilter(
-      {
-        number: creditNotes.creditNoteNumber,
-        taxId: creditNotes.contactVatNumber,
-        date: creditNotes.issueDate,
-      },
-      id,
-      countryCode,
-    );
-    if (!filter) return [];
-    const rows = await db
-      .select()
-      .from(creditNotes)
-      .where(
-        and(
-          eq(creditNotes.orgId, orgId),
-          or(
-            ne(creditNotes.status, CREDIT_NOTE_STATUS.CANCELLED),
-            ne(creditNotes.origin, "external"),
-          ),
-          filter,
-        ),
-      )
-      .orderBy(asc(creditNotes.createdAt));
-    return rows.map((r) => ({
-      target: { type: "credit_note", id: r.id },
-      identity: identityOfSale(
-        "credit_note",
-        {
-          ...r,
-          number: r.creditNoteNumber,
-          cancelled: r.status === CREDIT_NOTE_STATUS.CANCELLED,
-        },
-        countryCode,
-      ),
-    }));
-  }
-  const filter = candidateFilter(
-    {
-      number: invoices.invoiceNumber,
-      taxId: invoices.contactVatNumber,
-      date: invoices.issueDate,
-    },
-    id,
-    countryCode,
-  );
-  if (!filter) return [];
-  const rows = await db
-    .select()
-    .from(invoices)
-    .where(and(eq(invoices.orgId, orgId), filter))
-    .orderBy(asc(invoices.createdAt));
-  return rows.map((r) => ({
-    target: { type: "invoice", id: r.id },
-    identity: identityOfSale(
-      "invoice",
-      {
-        ...r,
-        number: r.invoiceNumber,
-        cancelled: r.status === INVOICE_STATUS.CANCELLED,
       },
       countryCode,
     ),

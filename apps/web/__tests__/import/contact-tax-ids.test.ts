@@ -1,10 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { and, count, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -28,6 +24,11 @@ vi.mock("next-intl/server", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -139,7 +140,7 @@ describe("contact import stores tax IDs as identifiers", () => {
       itemName: "Hours",
       quantity: "1",
       unitPrice: "100.00",
-      taxRate: "24",
+      taxRate: "0",
     });
     const rows = [
       row("Unreadable Ltd", "ΑΒΓ", "T-1"),
@@ -160,7 +161,7 @@ describe("contact import stores tax IDs as identifiers", () => {
       autoCreateToggles: {},
     })) as { created: number; failed: number; errorCsv: string | null };
     expect(result).toMatchObject({ created: 1, failed: 1 });
-    expect(result.errorCsv).toContain("not part of a tax ID");
+    expect(result.errorCsv).toContain("errorContactTaxIdUnreadable");
     const names = (
       await dbHolder.current
         .select({ name: contacts.displayName })

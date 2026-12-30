@@ -7,12 +7,10 @@ import {
 } from "drizzle-orm";
 import {
   contacts,
-  creditNotes,
   documentFlags,
   expenseItems,
   expenses,
   inboundDocuments,
-  invoices,
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -34,7 +32,7 @@ import {
   type PrepareFromRow,
 } from "./draft-source-record";
 import { allowsAction, cardFactsOf } from "./card-actions";
-import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
+import { cardTarget } from "./card-target";
 import { linkDocumentToExpense, type Tx } from "./link";
 import { resolveSuggested } from "./suggest";
 import type { Difference, FlagReason } from "./reconcile-types";
@@ -202,8 +200,6 @@ async function loadCard(
         .select({
           direction: inboundDocuments.direction,
           matchedExpenseId: inboundDocuments.matchedExpenseId,
-          matchedInvoiceId: inboundDocuments.matchedInvoiceId,
-          matchedCreditNoteId: inboundDocuments.matchedCreditNoteId,
         })
         .from(inboundDocuments)
         .where(
@@ -213,45 +209,37 @@ async function loadCard(
           ),
         )
     : [];
-  const matched = matchedTargetOf(row);
-  const idsOf = (pick: (t: CardTarget) => string | null) =>
-    [pick(flag), pick(matched)].filter((id): id is string => id !== null);
-  const present = async (
-    table: typeof expenses | typeof invoices | typeof creditNotes,
-    ids: string[],
-  ) =>
-    new Set(
-      ids.length
-        ? (
-            await db
-              .select({ id: table.id })
-              .from(table)
-              .where(and(eq(table.orgId, orgId), inArray(table.id, ids)))
-          ).map((r) => r.id)
-        : [],
-    );
-  const [e, i, c] = await Promise.all([
-    present(
-      expenses,
-      idsOf((t) => t.expenseId),
-    ),
-    present(
-      invoices,
-      idsOf((t) => t.invoiceId),
-    ),
-    present(
-      creditNotes,
-      idsOf((t) => t.creditNoteId),
-    ),
-  ]);
+  const ids = [flag.expenseId, row?.matchedExpenseId].filter(
+    (id): id is string => !!id,
+  );
+  const present = new Set(
+    ids.length
+      ? (
+          await db
+            .select({ id: expenses.id })
+            .from(expenses)
+            .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, ids)))
+        ).map((r) => r.id)
+      : [],
+  );
+  const slot = (expenseId: string | null) => ({
+    expenseId,
+    invoiceId: null,
+    creditNoteId: null,
+  });
+  // Only an expense decides what a card allows: a document link needs none.
   return {
     direction:
       row?.direction === "sale" ? ("sale" as const) : ("purchase" as const),
-    target: cardTarget(flag, matched, {
-      expense: (id) => e.has(id),
-      invoice: (id) => i.has(id),
-      creditNote: (id) => c.has(id),
-    }),
+    target: cardTarget(
+      slot(flag.expenseId),
+      slot(row?.matchedExpenseId ?? null),
+      {
+        expense: (id) => present.has(id),
+        invoice: () => false,
+        creditNote: () => false,
+      },
+    ),
   };
 }
 
@@ -412,7 +400,6 @@ export async function raiseAmountMismatch(
   orgId: string,
   target: {
     expenseId: string | null;
-    invoiceId?: string | null;
     /** The bill in `document` the card is about, instead of an expense. */
     documentId?: string | null;
     inboundDocumentId: string;
@@ -445,7 +432,6 @@ export async function raiseAmountMismatch(
           orgId,
           kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
           expenseId: target.expenseId,
-          invoiceId: target.invoiceId ?? null,
           documentId: target.documentId ?? null,
           inboundDocumentId: target.inboundDocumentId,
           detailJson: {

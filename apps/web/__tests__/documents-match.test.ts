@@ -6,10 +6,10 @@ import {
   documentFlags,
   expenses,
   inboundDocuments,
-  invoices,
   contacts,
   organisations,
 } from "@opentab/db/schema";
+import { insertInvoices } from "./helpers/sale-rows";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -348,20 +348,17 @@ describe("stored rows against the books", () => {
       .insert(contacts)
       .values({ orgId, displayName: "Client" })
       .returning();
-    const [invoice] = await dbHolder.current
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Client",
-        issueDate: "2026-03-10",
-      })
-      .returning();
+    const [invoice] = await insertInvoices(dbHolder.current, {
+      orgId,
+      contactId: contact.id,
+      contactName: "Client",
+      issueDate: "2026-03-10",
+    });
     await dbHolder.current.insert(countryIntegrationSubmissions).values({
       orgId,
       countryCode: "GR",
       kind: "mydata",
-      invoiceId: invoice.id,
+      documentId: invoice.id,
       externalId: "400001234567890",
     });
 

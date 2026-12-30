@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { documents, creditNotes } from "@opentab/db/schema";
 
 const h = vi.hoisted(() => ({
-  kinds: [] as string[],
   from: [] as unknown[],
   rows: [{ total: 0 }] as unknown[],
   role: "owner",
@@ -12,11 +10,6 @@ const h = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/lib/documents", () => ({
-  get DOCUMENT_READ_KINDS() {
-    return h.kinds;
-  },
-}));
 vi.mock("@/lib/capabilities", () => ({
   runAction: h.runAction,
   contextForWeb: async () => ({}),
@@ -53,11 +46,6 @@ vi.mock("@/lib/invoicing", () => ({
 vi.mock("@/app/(app)/documents/user-number-format", () => ({
   getUserNumberFormat: async () => "eu",
 }));
-// The old credit note page renders this client component; stub it so its
-// server actions (and their imports) are never loaded here.
-vi.mock("@/app/(app)/credit-notes/[id]/credit-note-actions", () => ({
-  CreditNoteActions: () => null,
-}));
 // Records every table a query reads; each query resolves to an empty page.
 vi.mock("@/lib/db", () => {
   const chain = (): unknown =>
@@ -79,13 +67,11 @@ import CreditNoteDetailPage from "@/app/(app)/credit-notes/[id]/page";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
 import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
 import { SaleDetailPage } from "@/app/(app)/invoices/[id]/sale-detail-page";
-import { InvoiceList } from "@/app/(app)/invoices/invoice-list";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const empty = { ok: true, data: { items: [], total: 0, nextCursor: null } };
 
 beforeEach(() => {
-  h.kinds = [];
   h.from = [];
   h.rows = [{ total: 0 }];
   h.role = "owner";
@@ -114,53 +100,8 @@ function walk(
   return out;
 }
 
-describe("with the switch off", () => {
-  it("renders the old list and asks nothing of the document tables", async () => {
-    const tree = walk(
-      await expand(await InvoicesPage({ searchParams: Promise.resolve({}) })),
-    );
-    expect(tree.some((e) => e.type === InvoiceList)).toBe(true);
-    expect(tree.some((e) => e.type === SaleList)).toBe(false);
-    expect(h.runAction).not.toHaveBeenCalled();
-    expect(h.from).not.toContain(documents);
-  });
-
-  it("reads the old table for the detail page and asks nothing of document", async () => {
-    h.rows = [];
-    await expect(
-      InvoiceDetailPage({ params: Promise.resolve({ id: ID }) }).then(expand),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(h.runAction).not.toHaveBeenCalled();
-    expect(h.from.length).toBeGreaterThan(0);
-    expect(h.from).not.toContain(documents);
-  });
-
-  it("renders the old credit note list and asks nothing of the document tables", async () => {
-    const tree = walk(
-      await CreditNotesPage({ searchParams: Promise.resolve({}) }),
-    );
-    expect(tree.some((e) => e.type === SaleList)).toBe(false);
-    expect(h.runAction).not.toHaveBeenCalled();
-    expect(h.from).toContain(creditNotes);
-  });
-
-  it("reads the old table for the credit note detail page and asks nothing of document", async () => {
-    h.rows = [];
-    await expect(
-      CreditNoteDetailPage({ params: Promise.resolve({ id: ID }) }),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(h.runAction).not.toHaveBeenCalled();
-    expect(h.from.length).toBeGreaterThan(0);
-    expect(h.from).not.toContain(documents);
-  });
-});
-
-describe("with the switch on", () => {
-  beforeEach(() => {
-    h.kinds = ["invoice", "credit_note"];
-  });
-
-  it("reads the list through the capability and not the old table", async () => {
+describe("the sale pages", () => {
+  it("reads the list through the capability and no table", async () => {
     h.runAction.mockResolvedValue(empty);
     const tree = walk(
       await expand(
@@ -177,7 +118,7 @@ describe("with the switch on", () => {
     expect(h.from).toHaveLength(0);
   });
 
-  it("reads the credit note list through the capability and not the old table", async () => {
+  it("reads the credit note list through the capability and no table", async () => {
     h.runAction.mockResolvedValue(empty);
     const tree = walk(
       await expand(

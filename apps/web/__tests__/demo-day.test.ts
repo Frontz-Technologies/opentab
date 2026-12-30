@@ -7,7 +7,6 @@ import { getOutstanding } from "@/lib/reports";
 import { populateOrgDemo } from "../lib/demo/populate";
 import { resetDemoOrg } from "../lib/demo/reset";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
-import { oldSaleTableCounts } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
 
 // The demo day on the document tables: populate, the reset the capability
@@ -52,12 +51,6 @@ async function openBalanceSum(): Promise<number> {
 }
 
 async function expectDemoDay() {
-  expect(await oldSaleTableCounts(db)).toMatchObject({
-    invoices: 0,
-    items: 0,
-    notes: 0,
-    note_items: 0,
-  });
   const issued = await db
     .select({ id: documents.id })
     .from(documents)

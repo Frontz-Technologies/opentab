@@ -20,8 +20,6 @@ import {
   expenseItems,
   expenses,
   inboundDocuments,
-  invoiceAttachments,
-  invoices,
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -41,8 +39,6 @@ import {
   type DocumentIssues,
   type IssueRow,
 } from "./document-issues";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
-import type { Kind } from "@/lib/books";
 
 /** Merges two lists that are each newest first (then id) into one, as one query would. */
 function mergeNewest<T extends { id: string; date: string | null }>(
@@ -207,28 +203,9 @@ async function missingVatExceptions(
   );
 }
 
-async function invoiceExceptions(
-  db: Db,
-  orgId: string,
-  period?: ExceptionPeriod,
-  fromDocument: IssueRow[] = [],
-): Promise<ExceptionRow[]> {
-  const conditions = [
-    eq(invoices.orgId, orgId),
-    eq(invoices.origin, "external"),
-  ];
-  if (period?.from) conditions.push(gte(invoices.issueDate, period.from));
-  if (period?.to) conditions.push(lte(invoices.issueDate, period.to));
-  const hasAttachment = db
-    .select({ one: sql`1` })
-    .from(invoiceAttachments)
-    .where(eq(invoiceAttachments.invoiceId, invoices.id));
-  const missing = await db
-    .select({ id: invoices.id, date: invoices.issueDate })
-    .from(invoices)
-    .where(and(...conditions, notExists(hasAttachment)))
-    .orderBy(...newestFirst(invoices.issueDate, invoices.id));
-  return mergeNewest(missing, fromDocument).map((i) =>
+/** External invoices with no file. */
+function invoiceExceptions(missing: IssueRow[]): ExceptionRow[] {
+  return missing.map((i) =>
     row("issued_missing_pdf", { invoiceId: i.id, date: i.date }),
   );
 }
@@ -238,7 +215,6 @@ async function sourceExceptions(
   orgId: string,
   period?: ExceptionPeriod,
   keepUndated = false,
-  documentKinds: readonly Kind[] = [],
 ): Promise<ExceptionRow[]> {
   const openFlag = db
     .select({ one: sql`1` })
@@ -276,8 +252,6 @@ async function sourceExceptions(
       id: documentFlags.id,
       expenseId: documentFlags.expenseId,
       relatedExpenseId: documentFlags.relatedExpenseId,
-      invoiceId: documentFlags.invoiceId,
-      creditNoteId: documentFlags.creditNoteId,
       inboundDocumentId: documentFlags.inboundDocumentId,
       kind: documentFlags.kind,
       detail: documentFlags.detailJson,
@@ -296,7 +270,6 @@ async function sourceExceptions(
     db,
     orgId,
     flags.map((f) => f.id),
-    documentKinds,
   );
   return [
     ...unprocessed.map((d) =>
@@ -310,8 +283,6 @@ async function sourceExceptions(
         flagId: f.id,
         expenseId: f.expenseId,
         relatedExpenseId: f.relatedExpenseId,
-        invoiceId: f.invoiceId,
-        creditNoteId: f.creditNoteId,
         ...onDocument.get(f.id),
         inboundDocumentId: f.inboundDocumentId,
         flagKind: f.kind,
@@ -328,29 +299,22 @@ async function sourceExceptions(
  */
 export async function listExceptions(
   orgId: string,
-  options: { period?: ExceptionPeriod; documentKinds?: readonly Kind[] } = {},
+  options: { period?: ExceptionPeriod } = {},
   db: Db = sharedDb,
 ): Promise<ExceptionRow[]> {
   const { period } = options;
-  const fromDocument = await documentIssueRows(
-    db,
-    orgId,
-    period,
-    options.documentKinds ?? DOCUMENT_READ_KINDS,
-  );
-  const [expenseRows, vatRows, invoiceRows, sourceRows] = await Promise.all([
+  const fromDocument = await documentIssueRows(db, orgId, period);
+  const [expenseRows, vatRows, sourceRows] = await Promise.all([
     expenseExceptions(db, orgId, period, fromDocument),
     missingVatExceptions(db, orgId, period, fromDocument.vat),
-    invoiceExceptions(db, orgId, period, fromDocument.externalPdf),
-    sourceExceptions(
-      db,
-      orgId,
-      period,
-      false,
-      options.documentKinds ?? DOCUMENT_READ_KINDS,
-    ),
+    sourceExceptions(db, orgId, period),
   ]);
-  return [...expenseRows, ...vatRows, ...invoiceRows, ...sourceRows];
+  return [
+    ...expenseRows,
+    ...vatRows,
+    ...invoiceExceptions(fromDocument.externalPdf),
+    ...sourceRows,
+  ];
 }
 
 /**
@@ -360,15 +324,9 @@ export async function listExceptions(
  */
 export async function listInbox(
   orgId: string,
-  options: { period?: ExceptionPeriod; documentKinds?: readonly Kind[] } = {},
+  options: { period?: ExceptionPeriod } = {},
 ): Promise<ExceptionRow[]> {
   return sortByGroup(
-    await sourceExceptions(
-      sharedDb,
-      orgId,
-      options.period,
-      true,
-      options.documentKinds ?? DOCUMENT_READ_KINDS,
-    ),
+    await sourceExceptions(sharedDb, orgId, options.period, true),
   );
 }

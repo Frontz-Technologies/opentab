@@ -10,9 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
-import { invoices } from "./invoices";
 import { expenses } from "./expenses";
-import { creditNotes } from "./credit-notes";
 import { inboundDocuments } from "./country-integrations";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
@@ -43,9 +41,6 @@ export const documentFlags = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
     kind: varchar("kind", { length: 50 }).notNull(),
-    invoiceId: uuid("invoice_id").references(() => invoices.id, {
-      onDelete: "cascade",
-    }),
     expenseId: uuid("expense_id").references(() => expenses.id, {
       onDelete: "cascade",
     }),
@@ -53,14 +48,10 @@ export const documentFlags = pgTable(
     relatedExpenseId: uuid("related_expense_id").references(() => expenses.id, {
       onDelete: "cascade",
     }),
-    creditNoteId: uuid("credit_note_id").references(() => creditNotes.id, {
-      onDelete: "cascade",
-    }),
     inboundDocumentId: uuid("inbound_document_id").references(
       () => inboundDocuments.id,
       { onDelete: "cascade" },
     ),
-    // Bridge to the document model. These stay; #817 F3 drops the four old id columns beside them.
     documentId: uuid("document_id"),
     relatedDocumentId: uuid("related_document_id"),
     detailJson: jsonb("detail_json"),

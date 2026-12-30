@@ -96,6 +96,24 @@ export function docScope(
 }
 
 /**
+ * The lines of one document and the VAT row of one line, as two lateral lookups
+ * over the tables read as aliases `l` and `t`. Each document looks up only its
+ * own lines, each line only its own VAT row. The `OFFSET 0` in each lookup is
+ * what keeps the planner from turning it into a join over all lines of the
+ * organisation when the statistics are stale (a fresh bulk import has none):
+ * without it the planner may start from every line instead of the document.
+ */
+export const docLineVat: SQL = sql`CROSS JOIN LATERAL (
+    SELECT x.org_id, x.document_id, x.id, x.net_amount
+    FROM document_line x
+    WHERE x.org_id = d.org_id AND x.document_id = d.id OFFSET 0) l
+  LEFT JOIN LATERAL (
+    SELECT y.rate, y.base_amount, y.amount
+    FROM document_line_tax y
+    WHERE y.org_id = l.org_id AND y.document_id = l.document_id
+      AND y.line_id = l.id AND y.tax_type = 'vat' OFFSET 0) t ON true`;
+
+/**
  * Revenue rule: an issued document counts; a void invoice counts only when issued
  * credits cover it; a credit counts by its share (zero when every document it
  * credits is void and not covered).

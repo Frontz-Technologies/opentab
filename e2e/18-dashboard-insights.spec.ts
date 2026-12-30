@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
-import { seedSentInvoices } from "./mydata-sync-rows";
+import { insertSale } from "./sale-document-rows";
 
 // Regression guard for the dashboard insight icon serialization.
 // InsightCard.icon is a `LucideIcon` (a function reference); the
@@ -22,14 +22,32 @@ test.describe("Dashboard insights — RSC regression guard", () => {
     page = await browser.newPage();
     const account = await signUp(page);
     // One overdue invoice, so the overdue insight card is always produced.
-    await seedSentInvoices(account.email, [
-      {
-        number: "E2E-INSIGHT-1",
-        issueDate: "2026-01-10",
-        total: "100.00",
-        origin: "opentab",
+    await insertSale(account.email, {
+      kind: "invoice",
+      number: "E2E-INSIGHT-1",
+      status: "issued",
+      issuer: "opentab",
+      contactName: "E2E overdue client",
+      issueDate: "2026-01-10",
+      dueDate: "2026-01-10",
+      totals: {
+        net: "100.00",
+        vat: "0.00",
+        gross: "100.00",
+        payable: "100.00",
       },
-    ]);
+      lines: [
+        {
+          description: "E2E service",
+          quantity: "1",
+          unitPrice: "100.00",
+          net: "100.00",
+          vatCategory: "Z",
+          vatRate: "0.00",
+          vat: "0.00",
+        },
+      ],
+    });
   });
 
   test.afterAll(async () => {

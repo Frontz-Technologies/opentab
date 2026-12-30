@@ -3,16 +3,16 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  invoices,
-  invoiceItems,
-  creditNotes,
-  creditNoteItems,
   expenses,
   expenseItems,
-  INVOICE_STATUS as S,
-  CREDIT_NOTE_STATUS as CN,
-  CREDIT_NOTE_REASON,
 } from "@opentab/db/schema";
+import {
+  SALE,
+  insertCreditNotes,
+  insertInvoices,
+  insertSaleLines,
+  type SaleStatus,
+} from "./helpers/sale-rows";
 import { getOutputVat, getInputVat, getRevenue } from "@/lib/reports/queries";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
@@ -32,7 +32,7 @@ describe("VAT report base and documents (AC-6)", () => {
 
   async function invoice(v: {
     orgId?: string;
-    status: number;
+    status: SaleStatus;
     date: string;
     rate?: string;
     inclusive?: boolean;
@@ -41,26 +41,23 @@ describe("VAT report base and documents (AC-6)", () => {
     const orgId = v.orgId ?? ORG;
     const total = v.lines.reduce((s, l) => s + Number(l.lineTotal), 0);
     const tax = v.lines.reduce((s, l) => s + Number(l.tax), 0);
-    const [inv] = await db
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: orgId === ORG ? contactId : otherContactId,
-        contactName: "C",
-        invoiceNumber: `V-${++seq}`,
-        issueDate: v.date,
-        status: v.status,
-        exchangeRate: v.rate ?? "1.000000",
-        usesInclusiveTax: v.inclusive ?? false,
-        subtotal: (total - tax).toFixed(2),
-        taxAmount: tax.toFixed(2),
-        total: total.toFixed(2),
-        balance: total.toFixed(2),
-      })
-      .returning();
-    await db.insert(invoiceItems).values(
+    const [inv] = await insertInvoices(db, {
+      orgId,
+      contactId: orgId === ORG ? contactId : otherContactId,
+      contactName: "C",
+      number: `V-${++seq}`,
+      issueDate: v.date,
+      status: v.status,
+      exchangeRate: v.rate ?? "1.000000",
+      subtotal: (total - tax).toFixed(2),
+      taxAmount: tax.toFixed(2),
+      total: total.toFixed(2),
+      balance: total.toFixed(2),
+    });
+    await insertSaleLines(
+      db,
       v.lines.map((l, i) => ({
-        invoiceId: inv.id,
+        saleId: inv.id,
         sortOrder: i,
         name: "Line",
         quantity: "1",
@@ -74,30 +71,28 @@ describe("VAT report base and documents (AC-6)", () => {
   }
 
   async function creditNote(v: {
-    status: number;
+    status: SaleStatus;
     date: string;
     lines: { taxRate: string; tax: string; lineTotal: string; price: string }[];
   }) {
     const total = v.lines.reduce((s, l) => s + Number(l.lineTotal), 0);
     const tax = v.lines.reduce((s, l) => s + Number(l.tax), 0);
-    const [cn] = await db
-      .insert(creditNotes)
-      .values({
-        orgId: ORG,
-        contactId,
-        contactName: "C",
-        creditNoteNumber: `VCN-${++seq}`,
-        issueDate: v.date,
-        status: v.status,
-        subtotal: (total - tax).toFixed(2),
-        taxAmount: tax.toFixed(2),
-        total: total.toFixed(2),
-        reason: CREDIT_NOTE_REASON.RETURN,
-      })
-      .returning();
-    await db.insert(creditNoteItems).values(
+    const [cn] = await insertCreditNotes(db, {
+      orgId: ORG,
+      contactId,
+      contactName: "C",
+      number: `VCN-${++seq}`,
+      issueDate: v.date,
+      status: v.status,
+      subtotal: (total - tax).toFixed(2),
+      taxAmount: tax.toFixed(2),
+      total: total.toFixed(2),
+      reason: "return",
+    });
+    await insertSaleLines(
+      db,
       v.lines.map((l, i) => ({
-        creditNoteId: cn.id,
+        saleId: cn.id,
         sortOrder: i,
         name: "Line",
         quantity: "1",
@@ -131,7 +126,7 @@ describe("VAT report base and documents (AC-6)", () => {
 
   it("exclusive prices: base unchanged, VAT unchanged", async () => {
     await invoice({
-      status: S.SENT,
+      status: SALE.SENT,
       date: "2026-04-02",
       lines: [
         {
@@ -154,7 +149,7 @@ describe("VAT report base and documents (AC-6)", () => {
   it("tax-inclusive price: base is the net amount, base + VAT is the line total", async () => {
     // Gross 25.93 at 6%: net 24.46, VAT 1.47. The unit price is the gross.
     await invoice({
-      status: S.PAID,
+      status: SALE.PAID,
       date: "2026-04-03",
       inclusive: true,
       lines: [
@@ -170,7 +165,7 @@ describe("VAT report base and documents (AC-6)", () => {
 
   it("foreign currency: base and VAT convert by the stored rate", async () => {
     await invoice({
-      status: S.SENT,
+      status: SALE.SENT,
       date: "2026-04-04",
       rate: "0.500000",
       lines: [
@@ -191,7 +186,7 @@ describe("VAT report base and documents (AC-6)", () => {
   it("a published invoice adds its VAT; drafts and cancelled change nothing", async () => {
     const before = await getOutputVat(ORG, APRIL_START, APRIL_END, db);
     await invoice({
-      status: S.PUBLISHED,
+      status: SALE.PUBLISHED,
       date: "2026-04-05",
       lines: [
         {
@@ -203,7 +198,7 @@ describe("VAT report base and documents (AC-6)", () => {
       ],
     });
     await invoice({
-      status: S.DRAFT,
+      status: SALE.DRAFT,
       date: "2026-04-05",
       lines: [
         {
@@ -215,7 +210,7 @@ describe("VAT report base and documents (AC-6)", () => {
       ],
     });
     await invoice({
-      status: S.CANCELLED,
+      status: SALE.CANCELLED,
       date: "2026-04-05",
       lines: [
         {
@@ -235,7 +230,7 @@ describe("VAT report base and documents (AC-6)", () => {
   it("a credit note in the same period takes its base and VAT off at the same rate", async () => {
     const before = await getOutputVat(ORG, APRIL_START, APRIL_END, db);
     await creditNote({
-      status: CN.PUBLISHED,
+      status: SALE.PUBLISHED,
       date: "2026-04-20",
       lines: [
         {
@@ -247,7 +242,7 @@ describe("VAT report base and documents (AC-6)", () => {
       ],
     });
     await creditNote({
-      status: CN.DRAFT,
+      status: SALE.DRAFT,
       date: "2026-04-20",
       lines: [
         {
@@ -259,7 +254,7 @@ describe("VAT report base and documents (AC-6)", () => {
       ],
     });
     await creditNote({
-      status: CN.CANCELLED,
+      status: SALE.CANCELLED,
       date: "2026-04-20",
       lines: [
         {
@@ -283,7 +278,7 @@ describe("VAT report base and documents (AC-6)", () => {
     };
     await invoice({
       orgId: OTHER,
-      status: S.PUBLISHED,
+      status: SALE.PUBLISHED,
       date: "2026-04-10",
       lines: [
         {
@@ -296,23 +291,20 @@ describe("VAT report base and documents (AC-6)", () => {
     });
     expect(await at()).toMatchObject({ taxableBase: 300, vatAmount: 72 });
     // The credit note helper writes to ORG; insert the other org's by hand.
-    const [cn] = await db
-      .insert(creditNotes)
-      .values({
-        orgId: OTHER,
-        contactId: otherContactId,
-        contactName: "O",
-        creditNoteNumber: "OCN-1",
-        issueDate: "2026-04-11",
-        status: CN.SENT,
-        subtotal: "300.00",
-        taxAmount: "72.00",
-        total: "372.00",
-        reason: CREDIT_NOTE_REASON.RETURN,
-      })
-      .returning();
-    await db.insert(creditNoteItems).values({
-      creditNoteId: cn.id,
+    const [cn] = await insertCreditNotes(db, {
+      orgId: OTHER,
+      contactId: otherContactId,
+      contactName: "O",
+      number: "OCN-1",
+      issueDate: "2026-04-11",
+      status: SALE.SENT,
+      subtotal: "300.00",
+      taxAmount: "72.00",
+      total: "372.00",
+      reason: "return",
+    });
+    await insertSaleLines(db, {
+      saleId: cn.id,
       name: "Line",
       quantity: "1",
       unitPrice: "300.00",
@@ -325,7 +317,7 @@ describe("VAT report base and documents (AC-6)", () => {
 
   it("a credit note in a later period reduces that period and can go negative", async () => {
     await creditNote({
-      status: CN.PUBLISHED,
+      status: SALE.PUBLISHED,
       date: "2026-05-05",
       lines: [
         {

@@ -1,13 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import {
-  CREDIT_NOTE_STATUS,
-  creditNotes,
   expenseAttachments,
   files,
   type Document,
   inboundDocuments,
-  invoices,
-  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -22,12 +18,10 @@ import {
 } from "@/lib/books";
 import { lockExpense } from "@/lib/expenses";
 import type { SaleFields } from "./identity-sale";
-import { DOCUMENT_READ_KINDS } from "./read-kinds";
 
 export type Tx = Db;
 
-type LockTarget =
-  { expenseId: string } | { invoiceId: string } | { documentId: string };
+type LockTarget = { expenseId: string } | { documentId: string };
 
 /** Locks a document of the org that is not deleted; false when there is none. */
 async function lockLiveDocument(tx: Tx, orgId: string, id: string) {
@@ -42,7 +36,7 @@ async function lockLiveDocument(tx: Tx, orgId: string, id: string) {
 /**
  * The lock order for writers holding a record and its linked target: target
  * (expense or invoice) first, then the record, then any flag. deleteExpense,
- * deleteInvoice and the link functions follow it, so no two writers wait on
+ * the document delete and the link functions follow it, so no two writers wait on
  * each other. Returns null when the target or record is not in the org.
  */
 export async function lockRecordAndTarget(
@@ -56,10 +50,7 @@ export async function lockRecordAndTarget(
 export async function lockRecordAndTarget(
   tx: Tx,
   orgId: string,
-  args: {
-    rowId: string;
-    target: { invoiceId: string } | { documentId: string };
-  },
+  args: { rowId: string; target: { documentId: string } },
 ): Promise<{ row: InboundDocument } | null>;
 export async function lockRecordAndTarget(
   tx: Tx,
@@ -71,15 +62,8 @@ export async function lockRecordAndTarget(
   if ("expenseId" in target) {
     expense = await lockExpense(tx, orgId, target.expenseId);
     if (!expense) return null;
-  } else if ("documentId" in target) {
-    if (!(await lockLiveDocument(tx, orgId, target.documentId))) return null;
-  } else {
-    const [invoice] = await tx
-      .select({ id: invoices.id })
-      .from(invoices)
-      .where(and(eq(invoices.id, target.invoiceId), eq(invoices.orgId, orgId)))
-      .for("update");
-    if (!invoice) return null;
+  } else if (!(await lockLiveDocument(tx, orgId, target.documentId))) {
+    return null;
   }
   const [row] = await tx
     .select()
@@ -96,18 +80,12 @@ async function linkedTo(
   tx: Tx,
   orgId: string,
   docId: string,
-  target:
-    | { expenseId: string }
-    | { invoiceId: string }
-    | { creditNoteId: string }
-    | { documentId: string },
+  target: LockTarget,
 ): Promise<boolean> {
   const [row] = await tx
     .select({
       documentId: inboundDocuments.documentId,
       expenseId: inboundDocuments.matchedExpenseId,
-      invoiceId: inboundDocuments.matchedInvoiceId,
-      creditNoteId: inboundDocuments.matchedCreditNoteId,
     })
     .from(inboundDocuments)
     .where(
@@ -115,9 +93,7 @@ async function linkedTo(
     );
   if (!row) return false;
   if ("documentId" in target) return row.documentId === target.documentId;
-  if ("expenseId" in target) return row.expenseId === target.expenseId;
-  if ("invoiceId" in target) return row.invoiceId === target.invoiceId;
-  return row.creditNoteId === target.creditNoteId;
+  return row.expenseId === target.expenseId;
 }
 
 /**
@@ -194,12 +170,12 @@ export async function linkDocumentToExpense(
 }
 
 /**
- * Links a source row to a sale in `document`. Locks the document first so
- * `agrees` checks its current values, then claims the row only while UNMATCHED.
- * Null when the id is no live document of `kind`; the caller then tries the
- * old table.
+ * Links a source row to an invoice or credit note of the org; no file attached.
+ * Locks the document first so `agrees` checks its current values, then claims
+ * the row only while UNMATCHED; a repeat link returns "linked". "lost" when the
+ * id is no live document of `kind`, or the row was ignored or linked elsewhere.
  */
-async function linkRowToSaleDocument(
+export async function linkRowToSaleDocument(
   tx: Tx,
   orgId: string,
   args: {
@@ -209,16 +185,16 @@ async function linkRowToSaleDocument(
     method: string;
     agrees?: (sale: SaleFields) => boolean;
   },
-): Promise<"linked" | "lost" | "differs" | null> {
+): Promise<"linked" | "lost" | "differs"> {
   const { kind, rowId, documentId: id, method, agrees } = args;
   let sale;
   try {
     sale = await lockDocument(tx, orgId, id);
   } catch (e) {
-    if (e instanceof DocumentNotFoundError) return null;
+    if (e instanceof DocumentNotFoundError) return "lost";
     throw e;
   }
-  if (sale.kind !== kind || sale.deletedAt) return null;
+  if (sale.kind !== kind || sale.deletedAt) return "lost";
   if (
     agrees &&
     !agrees({
@@ -254,136 +230,6 @@ async function linkRowToSaleDocument(
     .returning({ id: inboundDocuments.id });
   return claimed.length > 0 ||
     (await linkedTo(tx, orgId, rowId, { documentId: id }))
-    ? "linked"
-    : "lost";
-}
-
-/**
- * Links a source row to an invoice in the same org; no file attached. Claims
- * the row only while UNMATCHED. Locks the invoice first; `agrees` re-checks it,
- * and a disagreement links nothing and returns "differs".
- */
-export async function linkDocumentToInvoice(
-  tx: Tx,
-  orgId: string,
-  docId: string,
-  invoiceId: string,
-  method: string,
-  agrees?: (sale: SaleFields) => boolean,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
-): Promise<"linked" | "lost" | "differs"> {
-  if (documentKinds.includes("invoice")) {
-    const done = await linkRowToSaleDocument(tx, orgId, {
-      kind: "invoice",
-      rowId: docId,
-      documentId: invoiceId,
-      method,
-      agrees,
-    });
-    if (done) return done;
-  }
-  const [invoice] = await tx
-    .select({
-      number: invoices.invoiceNumber,
-      contactVatNumber: invoices.contactVatNumber,
-      contactName: invoices.contactName,
-      issueDate: invoices.issueDate,
-      currencyCode: invoices.currencyCode,
-      total: invoices.total,
-      taxAmount: invoices.taxAmount,
-      status: invoices.status,
-    })
-    .from(invoices)
-    .where(and(eq(invoices.id, invoiceId), eq(invoices.orgId, orgId)))
-    .for("update");
-  if (!invoice) return "lost";
-  const cancelled = invoice.status === INVOICE_STATUS.CANCELLED;
-  if (agrees && !agrees({ ...invoice, cancelled })) return "differs";
-
-  const claimed = await tx
-    .update(inboundDocuments)
-    .set({
-      matchedInvoiceId: invoiceId,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      linkMethod: method,
-      buildFailure: null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(inboundDocuments.id, docId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-      ),
-    )
-    .returning({ id: inboundDocuments.id });
-  return claimed.length > 0 || (await linkedTo(tx, orgId, docId, { invoiceId }))
-    ? "linked"
-    : "lost";
-}
-
-/**
- * Links a source row to a credit note in the same org; no file attached. Locks
- * the credit note first, `agrees` re-checks, and claims the row only while
- * UNMATCHED. Returns "lost" when the credit note is out of org or the row was
- * ignored or linked elsewhere; a repeat link returns "linked".
- */
-export async function linkDocumentToCreditNote(
-  tx: Tx,
-  orgId: string,
-  docId: string,
-  creditNoteId: string,
-  method: string,
-  agrees?: (sale: SaleFields) => boolean,
-  documentKinds: readonly Kind[] = DOCUMENT_READ_KINDS,
-): Promise<"linked" | "lost" | "differs"> {
-  if (documentKinds.includes("credit_note")) {
-    const done = await linkRowToSaleDocument(tx, orgId, {
-      kind: "credit_note",
-      rowId: docId,
-      documentId: creditNoteId,
-      method,
-      agrees,
-    });
-    if (done) return done;
-  }
-  const [creditNote] = await tx
-    .select({
-      number: creditNotes.creditNoteNumber,
-      contactVatNumber: creditNotes.contactVatNumber,
-      contactName: creditNotes.contactName,
-      issueDate: creditNotes.issueDate,
-      currencyCode: creditNotes.currencyCode,
-      total: creditNotes.total,
-      taxAmount: creditNotes.taxAmount,
-      status: creditNotes.status,
-    })
-    .from(creditNotes)
-    .where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.orgId, orgId)))
-    .for("update");
-  if (!creditNote) return "lost";
-  const cancelled = creditNote.status === CREDIT_NOTE_STATUS.CANCELLED;
-  if (agrees && !agrees({ ...creditNote, cancelled })) return "differs";
-
-  const claimed = await tx
-    .update(inboundDocuments)
-    .set({
-      matchedCreditNoteId: creditNoteId,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      linkMethod: method,
-      buildFailure: null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(inboundDocuments.id, docId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-      ),
-    )
-    .returning({ id: inboundDocuments.id });
-  return claimed.length > 0 ||
-    (await linkedTo(tx, orgId, docId, { creditNoteId }))
     ? "linked"
     : "lost";
 }

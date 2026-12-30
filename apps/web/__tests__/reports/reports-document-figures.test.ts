@@ -5,7 +5,6 @@ import {
   documentLines,
   documentLineTaxes,
   expenses,
-  invoices,
 } from "@opentab/db/schema";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -203,40 +202,6 @@ describe("reports read document: hand-calculated figures", () => {
           { rate: 3.7, label: "3.7%", taxableBase: 100, vatAmount: 3.65 },
           { rate: 0, label: "0%", taxableBase: 20, vatAmount: 0 },
         ],
-      );
-    });
-  });
-
-  describe("MM-3 a client in both stores", () => {
-    it("takes the current name of the contact, one row, both totals", async () => {
-      const a = await org();
-      const c = a.contactIds[0];
-      await put(db, a.orgId, { kind: "invoice", net: 10000, contactId: c });
-      await db.insert(invoices).values({
-        orgId: a.orgId,
-        contactId: c,
-        contactName: "Frozen old name",
-        invoiceNumber: "INV-OLD",
-        issueDate: "2026-02-10",
-        dueDate: "2026-03-01",
-        status: 2,
-        currencyCode: "EUR",
-        exchangeRate: "1",
-        subtotal: "50.00",
-        taxAmount: "0.00",
-        total: "50.00",
-        amountPaid: "0.00",
-        balance: "50.00",
-      });
-      await db
-        .update(contacts)
-        .set({ displayName: "Current name" })
-        .where(eq(contacts.id, c));
-      const rows = await as(a.orgId, (tx) =>
-        getRevenueByClient(a.orgId, S, E, tx),
-      );
-      expect(rows.map((r) => [r.displayName, r.total, r.invoiceCount])).toEqual(
-        [["Current name", 150, 2]],
       );
     });
   });

@@ -15,9 +15,6 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("@/lib/documents", () => ({
-  DOCUMENT_READ_KINDS: ["invoice", "credit_note"],
-}));
 
 import { GET as invoiceCsv } from "@/app/api/invoices/[id]/activity.csv/route";
 import { GET as creditCsv } from "@/app/api/credit-notes/[id]/activity.csv/route";
@@ -64,6 +61,30 @@ describe.each([
     expect(csv).toContain("issued");
     expect(csv).not.toContain("old_row");
     expect(csv).not.toContain("b_row");
+  });
+
+  it("names the file by a Greek number, and by the id of a draft", async () => {
+    const numbered = await createDocument(db, orgA, kind, {
+      number: "ΤΙΜ-0007",
+    });
+    const header =
+      (await call(route, orgA, numbered)).headers.get("Content-Disposition") ??
+      "";
+    expect(header).toContain(
+      `filename*=UTF-8''${encodeURIComponent("activity-ΤΙΜ-0007.csv")}`,
+    );
+    expect(header).toMatch(/^[\x20-\x7e]*$/);
+
+    const draft = await createDocument(db, orgA, kind, {
+      status: "draft",
+      number: null,
+    });
+    const prefix = kind === "invoice" ? "draft" : "draft-cn";
+    expect(
+      (await call(route, orgA, draft)).headers.get("Content-Disposition"),
+    ).toBe(
+      `attachment; filename="activity-${prefix}-${draft.slice(0, 8)}.csv"`,
+    );
   });
 
   it("another organisation gets 404 for it", async () => {

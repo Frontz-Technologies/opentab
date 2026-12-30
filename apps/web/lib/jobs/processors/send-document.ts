@@ -9,7 +9,7 @@ import {
 } from "@/lib/config";
 import { cancelDocument } from "@/lib/country/cancel-document";
 import { submitDocument } from "@/lib/country/submit-document";
-import type { SubmitInvoiceResult } from "@/lib/country/submit-invoice";
+import type { SubmitInvoiceResult } from "@/lib/country/submit-outcome";
 import { AfterAttemptError } from "@/lib/country/submit-outcome";
 import { createLogger } from "@/lib/logging";
 import type { inOrg } from "@/lib/tenancy";

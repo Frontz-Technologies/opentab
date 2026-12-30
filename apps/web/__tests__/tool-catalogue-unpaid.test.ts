@@ -1,14 +1,17 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { eq } from "drizzle-orm";
-import { invoices, creditNotes, CREDIT_NOTE_REASON } from "@opentab/db/schema";
+import { and, eq } from "drizzle-orm";
+import { documentLinks, documents } from "@opentab/db/schema";
+import { recordPayment } from "@/lib/books";
 import { getOutstanding, OUTSTANDING_BASIS } from "@/lib/reports";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import {
   setupToolDb,
   ctxFor,
   addContact,
+  addCreditNote,
   addInvoice,
   INVOICE_STATUS as S,
+  CREDIT_NOTE_STATUS as CN,
   ORG_A,
   ORG_B,
   type TestDb,
@@ -193,10 +196,14 @@ describe("list_unpaid_invoices", () => {
   });
 
   it("drops an invoice once it is marked paid", async () => {
-    await db
-      .update(invoices)
-      .set({ status: S.PAID, amountPaid: "100.00", balance: "0.00" })
-      .where(eq(invoices.id, p1));
+    await recordPayment(db as never, {
+      orgId: ORG_A,
+      direction: "in",
+      paidOn: TODAY,
+      amount: "100.00",
+      currencyCode: "EUR",
+      allocations: [{ documentId: p1, amount: "100.00" }],
+    });
     const out = await run();
     expect(out.totals.outstanding).toBe(2949);
     expect(out.totals.overdue).toBe(2049);
@@ -238,21 +245,30 @@ describe("list_unpaid_invoices", () => {
   it("lowers the figures by a published credit note, as the dashboard does", async () => {
     const before = await run();
     const target = before.invoices.find((i: any) => i.dueDate === "2026-07-15");
-    const [row] = await db
-      .select()
-      .from(invoices)
-      .where(eq(invoices.id, target.id));
-    await db.insert(creditNotes).values({
+    const [targetDoc] = await db
+      .select({ contactId: documents.contactId })
+      .from(documents)
+      .where(eq(documents.id, target.id));
+    await addCreditNote(db, {
       orgId: ORG_A,
-      contactId: row.contactId,
-      invoiceId: target.id,
-      contactName: "Client",
+      contactId: targetDoc.contactId as string,
       issueDate: "2026-07-10",
-      status: 2,
-      subtotal: "40.00",
-      taxAmount: "0.00",
+      status: CN.PUBLISHED,
       total: "40.00",
-      reason: CREDIT_NOTE_REASON.RETURN,
+      taxAmount: "0.00",
+    });
+    const [credit] = await db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(
+        and(eq(documents.orgId, ORG_A), eq(documents.kind, "credit_note")),
+      );
+    await db.insert(documentLinks).values({
+      orgId: ORG_A,
+      fromDocumentId: credit.id,
+      toDocumentId: target.id,
+      type: "credits",
+      amount: "40.00",
     });
     const out = await run();
     const ref = await getOutstanding(ORG_A, db as never, { today: TODAY });
