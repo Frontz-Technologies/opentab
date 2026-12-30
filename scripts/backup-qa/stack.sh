@@ -100,16 +100,18 @@ select 'defacl '||pg_get_userbyid(defaclrole)||' '||defaclobjtype::text||' '||de
 SQL
 }
 
-# The app role sees its own organisation's invoice and not the other one's.
+# The app role sees its own organisation's invoice and document, not the other org's.
 app_reads() { # project
-  local got
-  got=$(sqlin "$1" <<SQL | tail -n 1
+  local t got
+  for t in invoice document; do
+    got=$(sqlin "$1" <<SQL | tail -n 1
 set role opentab_app;
 select set_config('app.org_id', '$ORG1', false);
-select (count(*) filter (where org_id = '$ORG1'))||'/'||count(*) from invoice;
+select (count(*) filter (where org_id = '$ORG1'))||'/'||count(*) from $t;
 SQL
-  )
-  [ "$got" = "1/1" ] || fail "$1: app role saw '$got' invoices (own/all), wanted 1/1"
+    )
+    [ "$got" = "1/1" ] || fail "$1: app role saw '$got' $t rows (own/all), wanted 1/1"
+  done
 }
 
 # The stored rights must be the listed ones, not only equal on both sides of the restore.
@@ -129,6 +131,8 @@ check_rights() {
     || fail "missing grant: public.job_outbox opentab_system=rwd/"
   grep -Eq '^rel public\.invoice .*opentab_app=arwd/' "$f" \
     || fail "missing grant: public.invoice opentab_app=arwd/"
+  grep -Eq '^rel public\.document .*opentab_app=arwd/' "$f" \
+    || fail "missing grant: public.document opentab_app=arwd/"
 }
 # backup_now <project>: a real job in that project's worker; sets $key. A hung job is cut at 120 s
 # and the failure handler prints the service logs.
@@ -152,6 +156,8 @@ insert into organisation (name, slug) values ('Org One', 'stack-one'), ('Org Two
 insert into contact (org_id, display_name) select id, 'Customer of '||slug from organisation;
 insert into invoice (org_id, contact_id, invoice_number, issue_date, contact_name)
   select org_id, id, 'STACK-'||display_name, current_date, display_name from contact;
+insert into document (org_id, contact_id, kind, direction, type_code, origin, issuer, status, number, counterparty_name, issue_date, currency_code, exchange_rate, amounts_mode, line_net_total, tax_exclusive_total, vat_total, tax_inclusive_total, payable_total)
+  select org_id, id, 'invoice', 'sale', '380', 'manual', 'opentab', 'issued', 'STACK-DOC-'||display_name, display_name, current_date, 'EUR', 1, 'recorded', '20.00', '20.00', '4.80', '24.80', '24.80' from contact;
 SQL
 ORG1=$(echo "select id from organisation where slug = 'stack-one'" | sqlin stka)
 app_reads stka
@@ -167,6 +173,7 @@ dc stka stop web worker
 counts stka >"$work/a.counts"
 rights stka >"$work/a.rights"
 grep -q '^public.invoice 2$' "$work/a.counts" || fail "seed missing: $(cat "$work/a.counts")"
+grep -q '^public.document 2$' "$work/a.counts" || fail "seed missing: $(cat "$work/a.counts")"
 check_rights "$work/a.rights"
 
 say "login checks"

@@ -6,6 +6,7 @@ import {
   aiSettings,
   contacts,
   countryIntegrationCredentials,
+  documents,
   expenseAttachments,
   expenses,
   invoices,
@@ -19,6 +20,7 @@ import { pruneRecoveryPoints } from "../lib/jobs/backup/repository";
 import { backupSet } from "../lib/jobs/backup/tools";
 
 const invoiceNumber = "BACKUP-QA-001";
+const documentNumber = "BACKUP-QA-DOC-001";
 const expenseId = "34740d1f-6aec-42b8-a5d8-3ecd4b7849a6";
 const attachmentBytes = Buffer.from(
   "%PDF-1.4\nSynthetic backup drill receipt\n",
@@ -52,6 +54,27 @@ async function seed(uploads: string) {
     issueDate: "2026-01-02",
     contactName: contact.displayName,
     total: "24.80",
+  });
+  await db.insert(documents).values({
+    orgId,
+    kind: "invoice",
+    direction: "sale",
+    typeCode: "380",
+    origin: "manual",
+    issuer: "opentab",
+    status: "issued",
+    number: documentNumber,
+    contactId: contact.id,
+    counterpartyName: contact.displayName,
+    issueDate: "2026-01-02",
+    currencyCode: "EUR",
+    exchangeRate: "1",
+    amountsMode: "recorded",
+    lineNetTotal: "20.00",
+    taxExclusiveTotal: "20.00",
+    vatTotal: "4.80",
+    taxInclusiveTotal: "24.80",
+    payableTotal: "24.80",
   });
   await db.insert(expenses).values({
     id: expenseId,
@@ -90,16 +113,23 @@ async function check() {
     .select()
     .from(invoices)
     .where(eq(invoices.invoiceNumber, invoiceNumber));
+  const [document] = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.number, documentNumber));
   const [ai] = await db.select().from(aiSettings);
   const [tax] = await db.select().from(countryIntegrationCredentials);
   assert.equal(invoice?.total, "24.80");
+  assert.equal(document?.payableTotal, "24.80");
   assert.ok(ai?.apiKeyEncrypted && ai.apiKeyIv);
   assert.ok(decryptApiKey(ai.apiKeyEncrypted, ai.apiKeyIv) === aiKey);
   const config = tax?.configJson as { subscriptionKey?: string } | undefined;
   assert.ok(
     config?.subscriptionKey && decryptField(config.subscriptionKey) === taxKey,
   );
-  console.log("Restored invoice and both encrypted credentials verified");
+  console.log(
+    "Restored invoice, document and both encrypted credentials verified",
+  );
 }
 
 const command = process.argv[2];
