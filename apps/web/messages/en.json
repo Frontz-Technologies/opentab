@@ -1464,7 +1464,13 @@
     "validAtAuthority": "The tax authority still holds a valid copy of this cancelled credit note.",
     "maybeValidAtAuthority": "The tax authority may still hold a valid copy of this cancelled credit note.",
     "creditAmountUnknown": "This credit note is linked to an invoice without a stored amount.",
-    "creditPartlyUnlinked": "Part of this credit note belongs to no invoice."
+    "creditPartlyUnlinked": "Part of this credit note belongs to no invoice.",
+    "searchPlaceholder": "Search credit notes...",
+    "noResultsMatch": "No credit notes match your search or filter.",
+    "filterAll": "All",
+    "filterDraft": "Draft",
+    "filterIssued": "Published",
+    "filterVoid": "Cancelled"
   },
   "quotes": {
     "title": "Quotes",

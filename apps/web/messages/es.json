@@ -1464,7 +1464,13 @@
     "validAtAuthority": "La administración tributaria aún tiene una copia válida de esta nota de crédito cancelada.",
     "maybeValidAtAuthority": "Es posible que la administración tributaria aún tenga una copia válida de esta nota de crédito cancelada.",
     "creditAmountUnknown": "Esta nota de crédito está vinculada a una factura sin importe guardado.",
-    "creditPartlyUnlinked": "Parte de esta nota de crédito no corresponde a ninguna factura."
+    "creditPartlyUnlinked": "Parte de esta nota de crédito no corresponde a ninguna factura.",
+    "searchPlaceholder": "Buscar notas de crédito...",
+    "noResultsMatch": "Ninguna nota de crédito coincide con tu búsqueda o filtro.",
+    "filterAll": "Todas",
+    "filterDraft": "Borrador",
+    "filterIssued": "Publicadas",
+    "filterVoid": "Canceladas"
   },
   "quotes": {
     "title": "Cotizaciones",
