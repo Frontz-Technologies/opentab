@@ -278,9 +278,12 @@ describe("saleImportKey", () => {
     );
   });
 
-  it("compares contact names by their key", () => {
-    expect(key(unnumbered({ contactName: "ACME  Ltd" }))).toBe(
+  it("counts a contact name as written", () => {
+    expect(key(unnumbered({ contactName: "ACME Ltd" }))).not.toBe(
       key(unnumbered({ contactName: "Acme Ltd" })),
+    );
+    expect(key(unnumbered({ contactName: "ACME Ltd " }))).toBe(
+      key(unnumbered({ contactName: "ACME Ltd" })),
     );
   });
 });
@@ -414,6 +417,18 @@ describe("saleImportKey, every part of an unnumbered row's key", () => {
     const first = keysOf([row({ contactVatNumber: "ask client" }), row()]);
     const corrected = keysOf([row({ contactVatNumber: "EL123456789" }), row()]);
     expect(corrected[0]).not.toBe(first[0]);
+    expect(corrected[1]).toBe(first[1]);
+  });
+
+  it("keeps the key of a row when the other's contact name is corrected", () => {
+    const first = keysOf([
+      row({ contactName: "acme" }),
+      row({ contactName: "ACME" }),
+    ]);
+    const corrected = keysOf([
+      row({ contactName: "acme", contactVatNumber: "EL123456789" }),
+      row({ contactName: "ACME" }),
+    ]);
     expect(corrected[1]).toBe(first[1]);
   });
 });
