@@ -118,6 +118,29 @@ async function restoreUploads(
   }
 }
 
+/** Reads the newest invoice row, unioning public.document once new invoices land there. */
+async function readRestoredInvoice(
+  args: string[],
+  options: { env: NodeJS.ProcessEnv },
+) {
+  const hasDocumentTable = await runBackupTool(
+    "Checking restored document table",
+    "psql",
+    [...args, "-c", "select to_regclass('public.document') is not null"],
+    options,
+  );
+  const query =
+    hasDocumentTable.trim() === "t"
+      ? "select id, issue_date, total from (select id, issue_date, total, created_at from public.invoice union all select id, issue_date, payable_total, created_at from public.document where kind = 'invoice') s order by created_at desc, id desc limit 1"
+      : "select id, issue_date, total from public.invoice order by created_at desc, id desc limit 1";
+  return runBackupTool(
+    "Reading restored invoice data",
+    "psql",
+    [...args, "-c", query],
+    options,
+  );
+}
+
 async function verifyDatabase(
   database: ReturnType<typeof recoveryTarget>,
   manifest: BackupManifest,
@@ -126,16 +149,7 @@ async function verifyDatabase(
 ) {
   const args = ["--dbname", database.target, "-XqAt", "-v", "ON_ERROR_STOP=1"];
   const options = { env: database.env };
-  const invoice = await runBackupTool(
-    "Reading restored invoice data",
-    "psql",
-    [
-      ...args,
-      "-c",
-      "select id, issue_date, total from public.invoice order by created_at desc, id desc limit 1",
-    ],
-    options,
-  );
+  const invoice = await readRestoredInvoice(args, options);
   if (drill && !invoice.trim())
     throw new Error("Restore drill found no invoices");
 
