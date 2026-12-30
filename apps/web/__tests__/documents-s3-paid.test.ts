@@ -12,6 +12,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
+  fiscalPeriods,
   mailboxAccounts,
   payments,
   users,
@@ -97,8 +98,13 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { processSourceRecord } =
   await import("@/lib/jobs/processors/process-source-record");
-const { describeExceptions, listExceptions, resolveFlag, stageSourceFile } =
-  await import("@/lib/documents");
+const {
+  claimUnsettledSources,
+  describeExceptions,
+  listExceptions,
+  resolveFlag,
+  stageSourceFile,
+} = await import("@/lib/documents");
 const { voidPayment } = await import("@/lib/books");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 
@@ -344,6 +350,24 @@ describe("a mailed file with proof of payment", () => {
   it("B59: a supplier credit is never paid by a file", async () => {
     await mail({ documentType: "credit_note" });
     expect(await paymentsOf()).toEqual([]);
+  });
+
+  it("a closed month costs no retries, and reopening books the file by itself", async () => {
+    await closePeriod(db(), orgId, `${year}-03-01`, `${year}-03-31`);
+    // The job ends without asking the queue to try again.
+    await mail();
+    const later = new Date(Date.now() + 60_000);
+    for (let run = 0; run < 6; run += 1) {
+      expect(await claimUnsettledSources(orgId, later)).toEqual([]);
+    }
+
+    await db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
+    const [id] = await claimUnsettledSources(orgId, later);
+    await processSourceRecord(
+      { orgId, inboundDocumentId: id },
+      { finalAttempt: false },
+    );
+    expect(await only()).toMatchObject({ paidTotal: "124.00" });
   });
 
   it("the same mail twice makes one bill and one payment", async () => {

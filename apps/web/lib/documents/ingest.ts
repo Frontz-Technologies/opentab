@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
+  fiscalPeriods,
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
@@ -11,6 +12,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
+import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import type { AfterLink } from "./missing-vat";
@@ -188,6 +190,15 @@ async function hasOpenFlag(
   return !!flag;
 }
 
+async function inClosedPeriod(orgId: string, date: string): Promise<boolean> {
+  const [hit] = await db
+    .select({ id: fiscalPeriods.id })
+    .from(fiscalPeriods)
+    .where(closedPeriodsOn(orgId, date))
+    .limit(1);
+  return !!hit;
+}
+
 /**
  * Whether an UNMATCHED row is meant to stay that way: a credit note (unless
  * `buildsCreditNotes`), an open flag, or no real exchange rate. The sync repair
@@ -212,6 +223,10 @@ export async function isLegitimatelyUnmatched(
       and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
     );
   if (!row) return true;
+  // Waits for a person to reopen the month; the sweep takes it up afterwards.
+  if (row.issueDate && (await inClosedPeriod(orgId, row.issueDate))) {
+    return true;
+  }
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE && !buildsCreditNotes) {
     return true;
   }

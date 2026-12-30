@@ -13,10 +13,12 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  fiscalPeriods,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
+import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
 import { READ_STATE, type StoredReadState } from "./read-state";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -222,6 +224,13 @@ const unsettled = (orgId: string, before: Date) =>
     sql`coalesce(${inboundDocuments.rawPayloadJson} #>> '{read,settled}', '') <> 'true'`,
     sql`${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.DONE}`,
     sql`coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) < ${MAX_SETTLE_TRIES}`,
+    // A closed month is not tried: its tries would be spent before it reopens.
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(fiscalPeriods)
+        .where(closedPeriodsOn(orgId, inboundDocuments.issueDate)),
+    ),
     // A flag of any status means a person has been or is being asked.
     notExists(
       db
