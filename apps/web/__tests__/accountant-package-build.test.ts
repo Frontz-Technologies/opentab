@@ -1,21 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { mkdtemp, readFile, rm, stat } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  accountantPackages,
-  userPreferences,
-  CREDIT_NOTE_STATUS,
-  INVOICE_STATUS,
-} from "@opentab/db/schema";
+import { accountantPackages, userPreferences } from "@opentab/db/schema";
 import { readZip } from "./helpers/read-zip";
 import {
   attachToExpense,
@@ -94,15 +83,17 @@ describe("accountant package build", () => {
 
     // Issued in March: one OpenTab invoice (rendered), two external with files.
     const own = await seedInvoice(db, a, {
-      invoiceNumber: "INV-1",
-      contactName: "Acme",
+      number: "INV-1",
+      counterpartyName: "Acme",
     });
     opentabInvoiceId = own.id;
     for (const [i, name] of ["Alpha", "Βήτα Α.Ε."].entries()) {
       const inv = await seedInvoice(db, a, {
-        origin: "external",
-        invoiceNumber: `EXT-${i + 1}`,
-        contactName: name,
+        issuer: "external",
+        origin: "integration",
+        integration: "mydata",
+        number: `EXT-${i + 1}`,
+        counterpartyName: name,
         issueDate: "2026-03-20",
       });
       const key = `${a.orgId}/sources/ext-${i}.pdf`;
@@ -111,8 +102,8 @@ describe("accountant package build", () => {
     }
     creditNoteId = (
       await seedCreditNote(db, a, {
-        contactName: "Acme",
-        creditNoteNumber: "CN-1",
+        counterpartyName: "Acme",
+        number: "CN-1",
       })
     ).id;
 
@@ -120,12 +111,12 @@ describe("accountant package build", () => {
     await seedInvoice(db, a, { issueDate: "2026-02-28" });
     await seedInvoice(db, a, { issueDate: "2026-04-01" });
     await seedInvoice(db, a, {
-      status: INVOICE_STATUS.DRAFT,
-      invoiceNumber: null,
+      status: "draft",
+      number: null,
     });
-    await seedInvoice(db, a, { status: INVOICE_STATUS.CANCELLED });
-    await seedCreditNote(db, a, { status: CREDIT_NOTE_STATUS.DRAFT });
-    await seedCreditNote(db, a, { status: CREDIT_NOTE_STATUS.CANCELLED });
+    await seedInvoice(db, a, { status: "void" });
+    await seedCreditNote(db, a, { status: "draft" });
+    await seedCreditNote(db, a, { status: "void" });
 
     // Received: three with a file, one without.
     for (let i = 1; i <= 3; i++) {
@@ -143,7 +134,7 @@ describe("accountant package build", () => {
     });
 
     // Another org: must never appear.
-    await seedInvoice(db, b, { contactName: "Other Org Client" });
+    await seedInvoice(db, b, { counterpartyName: "Other Org Client" });
     const otherExp = await seedReceived(db, b.orgId, {
       contactName: "Other Org Supplier",
     });

@@ -107,7 +107,7 @@ const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
     ...over,
   });
 const fifty = (over: Partial<typeof creditNotes.$inferInsert> = {}) =>
-  seedCreditNote(db(), orgId, { total: "50.00", taxAmount: "9.68", ...over });
+  seedCreditNote(db(), orgId, { total: "50.00", vat: "9.68", ...over });
 
 const fmt = { numberFormat: undefined, day: (d: string | null) => d };
 /** The lines of the card, one per fact, as the page prints them. */
@@ -212,7 +212,7 @@ describe("the card of a sale invoice review", () => {
 
   it("F8: a cancelled invoice is cancelled, and the date that differs is shown", async () => {
     await seedInvoice(db(), orgId, {
-      status: INVOICE_STATUS.CANCELLED,
+      status: "void",
       issueDate: "2026-03-12",
     });
     await settle(await saleRow(db(), orgId));
@@ -222,8 +222,8 @@ describe("the card of a sale invoice review", () => {
   });
 
   it("F9: two typed invoices of one number say that several fit", async () => {
-    await seedInvoice(db(), orgId, { invoiceNumber: "A 901" });
-    await seedInvoice(db(), orgId, { invoiceNumber: "A-901" });
+    await seedInvoice(db(), orgId, { number: "A 901" });
+    await seedInvoice(db(), orgId, { number: "A-901" });
     await settle(
       await saleRow(db(), orgId, {
         documentNumber: "A 901",
@@ -324,7 +324,7 @@ describe("every flag kind, reason and target has a card text", () => {
               target === "invoice"
                 ? (
                     await seedInvoice(db(), orgId, {
-                      invoiceNumber: `T${wanted.size}`,
+                      number: `T${wanted.size}`,
                     })
                   ).id
                 : null;
@@ -334,7 +334,7 @@ describe("every flag kind, reason and target has a card text", () => {
               target === "credit_note"
                 ? (
                     await seedCreditNote(db(), orgId, {
-                      creditNoteNumber: `C${wanted.size}`,
+                      number: `C${wanted.size}`,
                     })
                   ).id
                 : null;

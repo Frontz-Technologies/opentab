@@ -86,8 +86,8 @@ beforeEach(async () => {
 describe("reconcileDocument, sales: finding the invoice", () => {
   it("SL-1 links an invoice written A-0040 to a record A 0040, with no client tax ID on either", async () => {
     const i = await seedInvoice(db(), orgId, {
-      invoiceNumber: "A-0040",
-      contactVatNumber: null,
+      number: "A-0040",
+      counterpartyTaxId: null,
     });
     const row = await saleRow(db(), orgId, { counterpartyTaxId: null });
     expect(await decideRow(row)).toEqual({
@@ -109,7 +109,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
 
   it("SL-3 reviews number_missing: same client, invoice without a number, 3 days", async () => {
     const i = await seedInvoice(db(), orgId, {
-      invoiceNumber: null,
+      number: null,
       issueDate: "2026-03-13",
     });
     expect(await decideRow(await saleRow(db(), orgId))).toMatchObject({
@@ -121,7 +121,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
 
   it("SL-4 is new at 8 days", async () => {
     await seedInvoice(db(), orgId, {
-      invoiceNumber: null,
+      number: null,
       issueDate: "2026-03-18",
     });
     expect(await decideRow(await saleRow(db(), orgId))).toEqual({
@@ -180,14 +180,16 @@ describe("reconcileDocument, sales: finding the invoice", () => {
 
   it("SL-7 skips a cancelled external credit note and reviews a cancelled own one", async () => {
     const external = await seedCreditNote(db(), orgId, {
-      status: CREDIT_NOTE_STATUS.CANCELLED,
-      origin: "external",
+      status: "void",
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
     });
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     expect(await decideRow(row)).toEqual({ kind: "new" });
     await db().delete(creditNotes).where(eq(creditNotes.id, external.id));
     const own = await seedCreditNote(db(), orgId, {
-      status: CREDIT_NOTE_STATUS.CANCELLED,
+      status: "void",
     });
     expect(await decideRow(row)).toMatchObject({
       kind: "review",
@@ -199,7 +201,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
 describe("reconcileDocument, sales: siblings and pending", () => {
   it("SL-8 links a record to the document of its UID sibling, by column", async () => {
     const i = await seedInvoice(db(), orgId);
-    const c = await seedCreditNote(db(), orgId, { creditNoteNumber: "B 1" });
+    const c = await seedCreditNote(db(), orgId, { number: "B 1" });
     await saleRow(db(), orgId, { sourceUid: "UID-A", matchedInvoiceId: i.id });
     await saleRow(db(), orgId, {
       kind: "credit_note",
@@ -242,11 +244,11 @@ describe("reconcileDocument, sales: siblings and pending", () => {
 
   it("SL-8 reviews a record whose UID sibling's invoice was cancelled since", async () => {
     const i = await seedInvoice(db(), orgId, {
-      status: INVOICE_STATUS.CANCELLED,
+      status: "void",
     });
     const c = await seedCreditNote(db(), orgId, {
-      creditNoteNumber: "B 1",
-      status: CREDIT_NOTE_STATUS.CANCELLED,
+      number: "B 1",
+      status: "void",
     });
     await saleRow(db(), orgId, { sourceUid: "UID-A", matchedInvoiceId: i.id });
     await saleRow(db(), orgId, {
@@ -292,8 +294,16 @@ describe("reconcileDocument, sales: siblings and pending", () => {
 
 describe("reconcileDocument, sales: a typed arrival (order B)", () => {
   it("SL-11 links to the invoice or credit note a record built, and reviews another amount", async () => {
-    const i = await seedInvoice(db(), orgId, { origin: "external" });
-    const c = await seedCreditNote(db(), orgId, { origin: "external" });
+    const i = await seedInvoice(db(), orgId, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
+    const c = await seedCreditNote(db(), orgId, {
+      issuer: "external",
+      origin: "integration",
+      integration: "mydata",
+    });
     await saleRow(db(), orgId, { matchedInvoiceId: i.id });
     expect(await reconcileDocument(dbHolder.current, orgId, typed())).toEqual({
       kind: "link",
@@ -333,7 +343,7 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
 
   it("SL-13 reads EL 987654321 and 987654321 as one tax ID", async () => {
     const i = await seedInvoice(db(), orgId, {
-      contactVatNumber: "EL987654321",
+      counterpartyTaxId: "EL987654321",
     });
     expect(
       await reconcileDocument(
@@ -347,7 +357,7 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
   it("SL-14 links a stored credit note of -50.00 to a record of 50.00", async () => {
     const c = await seedCreditNote(db(), orgId, {
       total: "-50.00",
-      taxAmount: "-9.68",
+      vat: "-9.68",
     });
     const row = await saleRow(db(), orgId, {
       kind: "credit_note",
@@ -370,7 +380,7 @@ describe("reconcileDocument, sales: a number with no digits", () => {
 
   it("SL-15 loads and matches one of another client, or older than 7 days", async () => {
     const old = await seedInvoice(db(), orgId, {
-      invoiceNumber: "ABC",
+      number: "ABC",
       issueDate: "2020-01-01",
     });
     expect(await decideRow(await saleRow(db(), orgId, letters))).toMatchObject({
@@ -379,8 +389,8 @@ describe("reconcileDocument, sales: a number with no digits", () => {
     });
     await db().delete(invoices).where(eq(invoices.id, old.id));
     const other = await seedInvoice(db(), orgId, {
-      invoiceNumber: "ABC",
-      contactVatNumber: "111111111",
+      number: "ABC",
+      counterpartyTaxId: "111111111",
     });
     expect(await decideRow(await saleRow(db(), orgId, letters))).toMatchObject({
       kind: "review",
@@ -391,8 +401,8 @@ describe("reconcileDocument, sales: a number with no digits", () => {
 
   it("SL-15 matches a Greek-letter number and a number of only zeros", async () => {
     const greek = await seedInvoice(db(), orgId, {
-      invoiceNumber: "���",
-      contactVatNumber: "111111111",
+      number: "���",
+      counterpartyTaxId: "111111111",
     });
     expect(
       await decideRow(
@@ -405,8 +415,8 @@ describe("reconcileDocument, sales: a number with no digits", () => {
     ).toMatchObject({ kind: "review", candidates: [{ id: greek.id }] });
     await db().delete(invoices).where(eq(invoices.id, greek.id));
     const zero = await seedInvoice(db(), orgId, {
-      invoiceNumber: "A 0",
-      contactVatNumber: "111111111",
+      number: "A 0",
+      counterpartyTaxId: "111111111",
     });
     expect(
       await decideRow(
@@ -421,7 +431,7 @@ describe("reconcileDocument, sales: a number with no digits", () => {
 
   it("SL-15 finds the same client's invoice written with other separators", async () => {
     const i = await seedInvoice(db(), orgId, {
-      invoiceNumber: "A B",
+      number: "A B",
       issueDate: "2020-01-01",
     });
     const row = await saleRow(db(), orgId, {

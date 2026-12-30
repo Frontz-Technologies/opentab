@@ -9,10 +9,6 @@ import {
 } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -220,7 +216,7 @@ describe("sales settle through the engine, in the sync", () => {
     const note = (n: number, uid: string, spec: InvoiceSpec = {}) =>
       sale(n, uid, { type: "5.1", aa: "0001", ...spec });
     const typed = await seedCreditNote(db(), orgId, {
-      creditNoteNumber: "A 0001",
+      number: "A 0001",
     });
     nextSales(note(1, "UID-C1"));
     await sync();

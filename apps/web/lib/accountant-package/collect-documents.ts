@@ -64,7 +64,7 @@ function storedSource(
   };
 }
 
-/** What each kind of `document` is called in the package. */
+/** What each kind of `document` the package lists is called in it. */
 const PACKAGE_TYPE: Partial<Record<Kind, DocumentType>> = {
   invoice: "invoice",
   credit_note: "credit-note",
@@ -72,18 +72,7 @@ const PACKAGE_TYPE: Partial<Record<Kind, DocumentType>> = {
   supplier_credit: "expense",
 };
 
-/** A kind without a name above is listed as its direction's main document. */
-const typeOf = (doc: Document): DocumentType =>
-  PACKAGE_TYPE[doc.kind as Kind] ??
-  (doc.direction === "purchase" ? "expense" : "invoice");
-
-/** The kinds of `document` the package lists. */
-export const PACKAGE_KINDS: readonly Kind[] = [
-  "invoice",
-  "credit_note",
-  "bill",
-  "supplier_credit",
-];
+export const PACKAGE_KINDS = Object.keys(PACKAGE_TYPE) as Kind[];
 
 /** Pages of the books' search until none follows. */
 async function issuedDocuments(
@@ -168,7 +157,7 @@ async function documentEntries(
         doc.direction === "purchase"
           ? ("received" as const)
           : ("issued" as const),
-      documentType: typeOf(doc),
+      documentType: PACKAGE_TYPE[doc.kind as Kind]!,
       documentId: doc.id,
       date: doc.issueDate,
       counterparty: doc.counterpartyName,

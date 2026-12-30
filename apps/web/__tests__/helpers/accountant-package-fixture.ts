@@ -1,18 +1,18 @@
 import { mkdir, writeFile } from "fs/promises";
 import { dirname, join } from "path";
+import { eq } from "drizzle-orm";
 import {
   contacts,
-  creditNotes,
+  documentAttachments,
+  documents,
   expenseAttachments,
   expenses,
-  invoiceAttachments,
-  invoices,
+  files,
   organisations,
   users,
-  CREDIT_NOTE_STATUS,
-  INVOICE_STATUS,
 } from "@opentab/db/schema";
 import type { createTestDb } from "@opentab/db/test-utils";
+import { seedSaleDocument } from "./sale-document-fixtures";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -46,24 +46,20 @@ export async function writeUpload(
   await writeFile(path, content);
 }
 
+type SaleFields = NonNullable<Parameters<typeof seedSaleDocument>[2]>;
+
 export async function seedInvoice(
   db: TestDb,
   org: { orgId: string; contactId: string },
-  fields: Partial<typeof invoices.$inferInsert> = {},
+  fields: SaleFields = {},
 ) {
-  const [invoice] = await db
-    .insert(invoices)
-    .values({
-      orgId: org.orgId,
-      contactId: org.contactId,
-      contactName: "Client",
-      invoiceNumber: `INV-${next()}`,
-      issueDate: "2026-03-10",
-      status: INVOICE_STATUS.SENT,
-      ...fields,
-    })
-    .returning();
-  return invoice;
+  const id = await seedSaleDocument(db, org.orgId, {
+    contactId: org.contactId,
+    counterpartyName: "Client",
+    number: `INV-${next()}`,
+    ...fields,
+  });
+  return { id };
 }
 
 export async function attachToInvoice(
@@ -73,35 +69,41 @@ export async function attachToInvoice(
   fileName = "scan.pdf",
   mimeType = "application/pdf",
 ) {
-  await db.insert(invoiceAttachments).values({
-    invoiceId,
-    filePath,
-    fileName,
-    mimeType,
-    fileSize: 10,
-    fileHash: `hash-${next()}`,
+  const [{ orgId }] = await db
+    .select({ orgId: documents.orgId })
+    .from(documents)
+    .where(eq(documents.id, invoiceId));
+  const [file] = await db
+    .insert(files)
+    .values({
+      orgId,
+      storageKey: filePath,
+      sha256: String(next()).padStart(64, "0"),
+      mimeType,
+      size: 10,
+      originalName: fileName,
+    })
+    .returning();
+  await db.insert(documentAttachments).values({
+    orgId,
+    documentId: invoiceId,
+    fileId: file.id,
+    provenance: "original",
   });
 }
 
 export async function seedCreditNote(
   db: TestDb,
   org: { orgId: string; contactId: string },
-  fields: Partial<typeof creditNotes.$inferInsert> = {},
+  fields: SaleFields = {},
 ) {
-  const [note] = await db
-    .insert(creditNotes)
-    .values({
-      orgId: org.orgId,
-      contactId: org.contactId,
-      contactName: "Client",
-      creditNoteNumber: `CN-${next()}`,
-      issueDate: "2026-03-12",
-      status: CREDIT_NOTE_STATUS.PUBLISHED,
-      reason: "return",
-      ...fields,
-    })
-    .returning();
-  return note;
+  return seedInvoice(db, org, {
+    kind: "credit_note",
+    number: `CN-${next()}`,
+    issueDate: "2026-03-12",
+    reason: "return",
+    ...fields,
+  });
 }
 
 export async function seedReceived(

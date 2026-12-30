@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 const kinds = vi.hoisted(() => ({ current: [] as string[] }));
-vi.mock("@/lib/documents/read-kinds", () => ({
-  get DOCUMENT_READ_KINDS() {
-    return kinds.current;
-  },
-}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: vi.fn(),
 }));

@@ -135,10 +135,12 @@ describe("reconcileDocument keeps unreadable tax IDs apart from none", () => {
   it.each(cases)("$name", async ({ arriving, invoiceTaxId, links }) => {
     const a = await seedOrg(db(), `tax-key-a-${++slug}`);
     const b = await seedOrg(db(), `tax-key-b-${slug}`);
-    const mine = await seedInvoice(db(), a, { contactVatNumber: invoiceTaxId });
+    const mine = await seedInvoice(db(), a, {
+      counterpartyTaxId: invoiceTaxId,
+    });
     // The same invoice in another organisation is never a candidate.
     const theirs = await seedInvoice(db(), b, {
-      contactVatNumber: invoiceTaxId,
+      counterpartyTaxId: invoiceTaxId,
     });
     const decision = await reconcileDocument(db(), a, arriving());
     expect(JSON.stringify(decision)).not.toContain(theirs.id);

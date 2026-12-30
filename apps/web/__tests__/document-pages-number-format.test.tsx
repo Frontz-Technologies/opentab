@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { renderToStaticMarkup } from "react-dom/server";
 
 // The document's row and its line, by the table a query reads; any other table is empty.

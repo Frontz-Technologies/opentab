@@ -204,7 +204,7 @@ describe("sales on document: the gate", () => {
   it("closed: only the old tables answer, though a matching document exists", async () => {
     const { a } = await twoOrgs();
     const inv = await seedInvoice(db, a);
-    await seedCreditNote(db, a, { creditNoteNumber: "A 0041" });
+    await seedCreditNote(db, a, { number: "A 0041" });
     await seedSaleDocument(db, a, {
       number: "A 0040",
       issueDate: "2026-03-11",
@@ -255,7 +255,7 @@ describe("sales on document: the same business gives the same answers", () => {
   it("candidates: same identity, number match, client within the window", async () => {
     const { a, b } = await twoOrgs();
     await seedInvoice(db, a);
-    await seedInvoice(db, a, { invoiceNumber: null, issueDate: "2026-03-12" });
+    await seedInvoice(db, a, { number: null, issueDate: "2026-03-12" });
     await seedSaleDocument(db, b);
     const row = await saleRow(db, a);
     const oldOnes = await inOrg(a, (tx) =>

@@ -297,7 +297,7 @@ describe("the decision for a sale credit note", () => {
 
 describe("sale cases with a changed rule", () => {
   it("a credit note of another VAT is a review", async () => {
-    await seedCreditNote(db(), orgId, { taxAmount: "10.00" });
+    await seedCreditNote(db(), orgId, { vat: "10.00" });
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     const next = await decide(row);
     expect(next).toMatchObject({ kind: "review", reason: "values_differ" });
@@ -306,7 +306,7 @@ describe("sale cases with a changed rule", () => {
   it("a credit note stored with a negative total links", async () => {
     const n = await seedCreditNote(db(), orgId, {
       total: "-124.00",
-      taxAmount: "-24.00",
+      vat: "-24.00",
     });
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     const next = await decide(row);
@@ -324,8 +324,8 @@ describe("sale cases with a changed rule", () => {
   });
 
   it("a cancelled own credit note next to a live equal one: the live one links", async () => {
-    await seedCreditNote(db(), orgId, { status: CREDIT_NOTE_STATUS.CANCELLED });
-    await seedCreditNote(db(), orgId, { creditNoteNumber: "A-0040" });
+    await seedCreditNote(db(), orgId, { status: "void" });
+    await seedCreditNote(db(), orgId, { number: "A-0040" });
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
     const next = await decide(row);
     expect(next.kind).toBe("link");

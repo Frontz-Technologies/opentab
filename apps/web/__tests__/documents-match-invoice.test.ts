@@ -120,10 +120,10 @@ beforeEach(async () => {
 describe("issued document matches an invoice that exists", () => {
   it("links an invoice with the same number, VAT number and total (CSV or typed in)", async () => {
     const csv = await seedInvoice(orgId, {
-      invoiceNumber: "A-0030",
-      contactVatNumber: "EL987654321",
+      number: "A-0030",
+      counterpartyTaxId: "EL987654321",
       total: "124.00",
-      taxAmount: "24.00",
+      vat: "24.00",
       importIdempotencyKey: "csv-key",
     });
     const outcome = await ingest(
@@ -144,10 +144,10 @@ describe("issued document matches an invoice that exists", () => {
 
   it("links when the invoice holds the amount before withholding", async () => {
     const mine = await seedInvoice(orgId, {
-      invoiceNumber: "A 0031",
-      contactVatNumber: "987654321",
+      number: "A 0031",
+      counterpartyTaxId: "987654321",
       total: "1240.00",
-      taxAmount: "240.00",
+      vat: "240.00",
     });
     const outcome = await ingest(
       orgId,
@@ -163,10 +163,10 @@ describe("issued document matches an invoice that exists", () => {
 
   it("links when the invoice holds the amount after withholding", async () => {
     const mine = await seedInvoice(orgId, {
-      invoiceNumber: "A 0034",
-      contactVatNumber: "987654321",
+      number: "A 0034",
+      counterpartyTaxId: "987654321",
       total: "1040.00",
-      taxAmount: "240.00",
+      vat: "240.00",
     });
     const outcome = await ingest(
       orgId,
@@ -182,10 +182,10 @@ describe("issued document matches an invoice that exists", () => {
 
   it("links by the bare number when the series is not part of the local number", async () => {
     const mine = await seedInvoice(orgId, {
-      invoiceNumber: "INV-0032",
-      contactVatNumber: "987654321",
+      number: "INV-0032",
+      counterpartyTaxId: "987654321",
       total: "124.00",
-      taxAmount: "24.00",
+      vat: "24.00",
     });
     const outcome = await ingest(
       orgId,
@@ -196,8 +196,8 @@ describe("issued document matches an invoice that exists", () => {
 
   it("raises number_conflict, and creates nothing, for the same number with another total", async () => {
     const mine = await seedInvoice(orgId, {
-      invoiceNumber: "A 0033",
-      contactVatNumber: "987654321",
+      number: "A 0033",
+      counterpartyTaxId: "987654321",
       total: "200.00",
     });
     const outcome = await ingest(orgId, issued(33, { aa: "0033" }));
@@ -220,10 +220,10 @@ describe("issued document matches an invoice that exists", () => {
 
   it("flags, and does not link, an invoice of the same number and total whose VAT differs", async () => {
     const mine = await seedInvoice(orgId, {
-      invoiceNumber: "A 0036",
-      contactVatNumber: "987654321",
+      number: "A 0036",
+      counterpartyTaxId: "987654321",
       total: "124.00",
-      taxAmount: "20.67",
+      vat: "20.67",
     });
     const outcome = await ingest(orgId, issued(36, { aa: "0036" }));
     expect(outcome.kind).toBe("flagged");
@@ -244,10 +244,10 @@ describe("issued document matches an invoice that exists", () => {
 
   it("flags, and does not link, a cancelled invoice of the same number sent again", async () => {
     const cancelled = await seedInvoice(orgId, {
-      invoiceNumber: "A 0035",
-      contactVatNumber: "987654321",
+      number: "A 0035",
+      counterpartyTaxId: "987654321",
       total: "124.00",
-      status: INVOICE_STATUS.CANCELLED,
+      status: "void",
     });
     const outcome = await ingest(orgId, issued(35, { aa: "0035" }));
     expect(outcome.kind).toBe("flagged");
@@ -266,8 +266,8 @@ describe("issued document matches an invoice that exists", () => {
 
   it("raises number_conflict for the same number with another VAT number", async () => {
     await seedInvoice(orgId, {
-      invoiceNumber: "A 0034",
-      contactVatNumber: "111111111",
+      number: "A 0034",
+      counterpartyTaxId: "111111111",
       total: "124.00",
     });
     const outcome = await ingest(orgId, issued(34, { aa: "0034" }));
@@ -277,8 +277,8 @@ describe("issued document matches an invoice that exists", () => {
 
   it("raises possible_duplicate for the same VAT number and total within 7 days when a number is missing", async () => {
     await seedInvoice(orgId, {
-      invoiceNumber: null,
-      contactVatNumber: "987654321",
+      number: null,
+      counterpartyTaxId: "987654321",
       total: "124.00",
       issueDate: "2026-03-12",
     });
@@ -293,8 +293,8 @@ describe("issued document matches an invoice that exists", () => {
 
   it("does not call it a duplicate when the dates are far apart", async () => {
     await seedInvoice(orgId, {
-      invoiceNumber: null,
-      contactVatNumber: "987654321",
+      number: null,
+      counterpartyTaxId: "987654321",
       total: "124.00",
       issueDate: "2026-05-01",
     });
@@ -306,8 +306,8 @@ describe("issued document matches an invoice that exists", () => {
   it("never matches the invoices of another organisation", async () => {
     const other = await seedOrg(db(), `issued-other-${slug}`);
     await seedInvoice(other, {
-      invoiceNumber: "A 0037",
-      contactVatNumber: "987654321",
+      number: "A 0037",
+      counterpartyTaxId: "987654321",
       total: "124.00",
     });
     const outcome = await ingest(orgId, issued(37, { aa: "0037" }));
@@ -327,18 +327,18 @@ describe("issued document matches an invoice that exists", () => {
 describe("a cancelled and a live invoice with the same number", () => {
   it("links the live one", async () => {
     await seedInvoice(orgId, {
-      invoiceNumber: "A 0050",
-      contactVatNumber: "987654321",
+      number: "A 0050",
+      counterpartyTaxId: "987654321",
       total: "124.00",
-      taxAmount: "24.00",
-      status: INVOICE_STATUS.CANCELLED,
+      vat: "24.00",
+      status: "void",
     });
     // The same number once normalised: the stored numbers are unique per org.
     const live = await seedInvoice(orgId, {
-      invoiceNumber: "A0050",
-      contactVatNumber: "987654321",
+      number: "A0050",
+      counterpartyTaxId: "987654321",
       total: "124.00",
-      taxAmount: "24.00",
+      vat: "24.00",
     });
     const outcome = await ingest(orgId, issued(50, { aa: "0050" }));
     expect(outcome).toMatchObject({ kind: "linked", invoiceId: live.id });
@@ -356,10 +356,10 @@ describe("a sale is checked again under the invoice lock before it is linked", (
     "flags instead of linking when the invoice %s changed after the match",
     async (_name, edit) => {
       const mine = await seedInvoice(orgId, {
-        invoiceNumber: "A 0040",
-        contactVatNumber: "987654321",
+        number: "A 0040",
+        counterpartyTaxId: "987654321",
         total: "124.00",
-        taxAmount: "24.00",
+        vat: "24.00",
       });
       afterMatch.run = async () => {
         await db().update(invoices).set(edit).where(eq(invoices.id, mine.id));

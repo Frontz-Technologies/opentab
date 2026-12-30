@@ -22,10 +22,6 @@ vi.mock("next/headers", () => ({
 
 // The gate the read screens follow: the test fills and empties it.
 const { gate } = vi.hoisted(() => ({ gate: [] as string[] }));
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load()),
-  DOCUMENT_READ_KINDS: gate,
-}));
 
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";

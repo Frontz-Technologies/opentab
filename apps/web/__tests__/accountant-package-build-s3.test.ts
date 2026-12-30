@@ -1,10 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { Readable } from "stream";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -73,7 +67,7 @@ describe("accountant package build on S3 storage", () => {
     teardown = ctx.teardown;
     process.env.S3_ENDPOINT = "http://s3.invalid";
     org = await seedOrgWithUser(db, "pkg-s3");
-    await seedInvoice(db, org, { invoiceNumber: "INV-S3" });
+    await seedInvoice(db, org, { number: "INV-S3" });
     renderInvoiceMock.mockResolvedValue({ pdf: Buffer.from("%PDF-s3") });
   });
 
