@@ -249,7 +249,11 @@ describe("a received record becomes a bill", () => {
     m.received.mockResolvedValueOnce(
       page([], {
         cancelledInvoices: [
-          { invoiceMark: mark(1), cancellationMark: mark(99) },
+          {
+            invoiceMark: mark(1),
+            cancellationMark: mark(99),
+            cancellationDate: `${year}-04-01`,
+          },
         ],
       }),
     );

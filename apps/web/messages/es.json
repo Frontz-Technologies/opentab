@@ -2177,6 +2177,7 @@
     "aiConfig": "La IA no está configurada para el modelo que eligió su organización. Pida a su administrador que revise la configuración de IA.",
     "errorMixedCurrencies": "{number}: no se importó porque las filas {rows} usan monedas distintas",
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
+    "errorSupplierRequired": "un gasto sin pagar necesita un proveedor: añade un proveedor o una fecha de pago",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
     "errorPeriodClosed": "{date} está en un periodo cerrado",
     "errorCreditInvoice": "La factura {number} no se puede abonar: falta, no está emitida o tiene otro cliente u otra moneda. Impórtala primero o deja vacía esta columna.",

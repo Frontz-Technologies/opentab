@@ -2177,6 +2177,7 @@
     "aiConfig": "AI is not set up for the model your organisation chose. Ask your administrator to check the AI settings.",
     "errorMixedCurrencies": "{number}: not imported because rows {rows} use different currencies",
     "errorNoRate": "no exchange rate from {currency} to {base} for {date}",
+    "errorSupplierRequired": "an unpaid expense needs a supplier: add a supplier or a payment date",
     "errorRowRefused": "this row was refused by the database and was not imported",
     "errorPeriodClosed": "{date} is in a closed period",
     "errorCreditInvoice": "Invoice {number} cannot be credited: it is missing, not issued, or has another client or currency. Import it first, or empty this column.",

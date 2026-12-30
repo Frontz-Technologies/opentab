@@ -13,7 +13,7 @@ import {
 } from "@/lib/expenses/file-storage";
 import { parseCsv } from "@/lib/import/core/parser";
 import { isValidImportId } from "@/lib/import/import-id";
-import { contacts, expenses } from "@opentab/db/schema";
+import { contacts } from "@opentab/db/schema";
 import { recordActivity } from "@/lib/activities/record";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
@@ -33,11 +33,10 @@ import {
   type AiSuggestionsInput,
   type AmountMessages,
   documentSettler,
-  resolveExpenseRows,
 } from "@/lib/import";
+import { commitBills } from "./import-bills";
 import { commitSales, SALE_KINDS } from "./import-sales";
 
-import { nextSequenceNumbers } from "@/lib/sequences";
 import type { ImportRunResult, RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { StorageLimitError } from "@/lib/storage";
@@ -116,7 +115,6 @@ export async function uploadImportCsv(
 
 const TABLE_BY_ENTITY: Record<string, PgTable> = {
   contacts,
-  expenses,
 };
 
 // The texts for an amount, a line total or a name that a row cannot hold.
@@ -158,25 +156,6 @@ function buildInsertForEntity(entityKey: string, orgId: string) {
         city: row.city ?? null,
         postalCode: row.postalCode ?? null,
         defaultPaymentTerms: row.defaultPaymentTerms ?? 30,
-      });
-    case "expenses":
-      return (row: Record<string, unknown>) => ({
-        orgId,
-        expenseDate: row.expenseDate,
-        paymentDate: row.paymentDate ?? null,
-        currencyCode: row.currencyCode ?? "EUR",
-        exchangeRate: row.__exchangeRate ?? "1.000000",
-        categoryId: row.__categoryId ?? null,
-        subtotal: row.subtotal ?? row.total,
-        taxAmount: row.taxAmount ?? "0.00",
-        total: row.total,
-        contactName: row.supplierName ?? null,
-        contactVatNumber: row.supplierVat ?? null,
-        // The expense number comes from the organisation's sequence, set
-        // by the runner (`numbering`).
-        supplierInvoiceNumber: row.supplierInvoiceNumber ?? null,
-        source: "import",
-        description: row.notes ?? null,
       });
     default:
       throw new Error(`unknown entity: ${entityKey}`);
@@ -296,7 +275,9 @@ export async function commitImport(args: CommitArgs) {
   const unticked = validated.length - settled.length;
 
   const kind = SALE_KINDS[args.entityKey];
-  const sales = kind !== undefined;
+  const bills = args.entityKey === "expenses";
+  // Both save one document per transaction.
+  const documents = kind !== undefined || bills;
   const result: CommitOutcome = kind
     ? await commitSales({
         orgId,
@@ -309,7 +290,15 @@ export async function commitImport(args: CommitArgs) {
         createContacts: args.autoCreateToggles.contact !== false,
         pricesIncludeTax: args.pricesIncludeTax === true,
       })
-    : await commitRows(args, orgId, parsed.rows, settled, t);
+    : bills
+      ? await commitBills({
+          orgId,
+          userId: principal.userId,
+          rows: settled,
+          fileRows: parsed.rows,
+          t,
+        })
+      : await commitRows(args, orgId, parsed.rows, settled, t);
   result.skippedByUser += unticked;
 
   try {
@@ -328,8 +317,8 @@ export async function commitImport(args: CommitArgs) {
       },
     });
   } catch (err) {
-    // The sales documents are saved already; the counts matter more.
-    if (!sales) throw err;
+    // The documents are saved already; the counts matter more.
+    if (!documents) throw err;
     log.error("import activity not recorded", {
       orgId,
       entityKey: args.entityKey,
@@ -346,7 +335,7 @@ export async function commitImport(args: CommitArgs) {
     failed: result.failed,
   });
 
-  if (sales) {
+  if (kind) {
     // A credit note changes the open amount of the invoice it names.
     revalidatePath("/invoices", "layout");
     revalidatePath("/credit-notes", "layout");
@@ -359,7 +348,7 @@ export async function commitImport(args: CommitArgs) {
   return { success: true, ...result };
 }
 
-// Contacts and expenses: resolve the rows and write them.
+// Contacts: resolve the rows and write them.
 async function commitRows(
   args: CommitArgs,
   orgId: string,
@@ -367,32 +356,14 @@ async function commitRows(
   settled: CommitRows,
   t: Awaited<ReturnType<typeof getTranslations<"import">>>,
 ): Promise<CommitOutcome> {
-  const resolved =
-    args.entityKey === "expenses"
-      ? await resolveExpenseRows(
-          orgId,
-          settled,
-          fileRows,
-          (currency, base, date) => t("errorNoRate", { currency, base, date }),
-        )
-      : settled;
-
   const orgCountryCode = await organisationCountry(db, orgId);
   return runImport({
     orgId,
     descriptor: getImporter(args.entityKey),
-    rows: resolved,
+    rows: settled,
     skippedByUser: new Set<number>(),
     table: TABLE_BY_ENTITY[args.entityKey],
     buildInsert: buildInsertForEntity(args.entityKey, orgId),
-    numbering:
-      args.entityKey === "expenses"
-        ? {
-            column: "expenseNumber",
-            next: (tx, count) =>
-              nextSequenceNumbers(tx, orgId, "expense", count),
-          }
-        : undefined,
     afterInsert:
       args.entityKey === "contacts"
         ? (exec, landed, values) =>
