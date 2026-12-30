@@ -90,6 +90,7 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "test:affected": { "cache": false },
     "lint": {
       "dependsOn": ["^build"]
     },

@@ -1,5 +1,7 @@
 import { vi, describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import elMessages from "../messages/el.json";
+import enMessages from "../messages/en.json";
+import esMessages from "../messages/es.json";
 
 vi.mock("next-intl/server", () => ({
   getLocale: vi.fn(),
@@ -16,9 +18,9 @@ import { groupKey, sortByGroup } from "@/lib/documents/group-exceptions";
 import type { ExceptionView } from "@/lib/documents";
 
 type Messages = Record<string, unknown>;
+const MESSAGES = { en: enMessages, el: elMessages, es: esMessages };
 const load = (locale: string) =>
-  JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"))
-    .documents as Messages;
+  MESSAGES[locale as keyof typeof MESSAGES].documents as Messages;
 const lookup = (m: Messages, key: string) =>
   key.split(".").reduce<unknown>((o, k) => (o as Messages)?.[k], m);
 const en = load("en");

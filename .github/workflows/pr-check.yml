@@ -61,7 +61,7 @@ jobs:
         run: pnpm format:check
 
       - name: Docs reference existing files
-        run: pnpm --filter @opentab/web exec vitest run __tests__/docs-references.test.ts
+        run: pnpm --filter @opentab/web exec vitest run __tests__/docs-references.repo.test.ts
 
       - name: Docs name real commands, variables and routes
         run: node scripts/docs-check.mjs
@@ -204,7 +204,18 @@ jobs:
       - name: Typecheck e2e specs
         run: pnpm e2e:typecheck
 
+      - name: Affected unit tests
+        if: github.event_name == 'pull_request'
+        # Tests the diff to the base branch reaches, plus every *.repo.test.ts.
+        # The merge queue and main run all tests, with coverage (next step).
+        run: pnpm test:affected "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          DATABASE_URL: postgresql://opentab:test@localhost:5432/opentab_test
+          REDIS_URL: redis://localhost:6379
+
       - name: Run tests with coverage
+        if: github.event_name != 'pull_request'
         # *.pg.test.ts run in the next step, against a real Postgres.
         run: pnpm test -- --coverage --exclude "**/*.pg.test.ts"
         env:

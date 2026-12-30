@@ -15,6 +15,6 @@ Rules and layout: `apps/web/lib/capabilities/AGENTS.md`. Overview: `docs/ARCHITE
 4. Make the server action a wrapper: `runAction("name", input)`. The form reads `result.ok` and shows `capabilityErrorMessage`. Add the export to `__tests__/helpers/action-permissions.ts` as `{ capability: "name" }`.
 5. Outside calls: a lookup before the transaction goes in `prepare`; mail and queue calls go in `ctx.afterCommit`; a job that must not be lost goes through `enqueueInTx(ctx.db, ...)`.
 6. Secrets: `secretInput: true` when the input holds one, `secretOutput: true` when the answer does (web only, a keyed call is refused).
-7. Tests: PGlite with `__tests__/helpers/capability-fixtures.ts`. Cover the refused role, a second organisation, and what is written. Run `registry-contract.test.ts`, `capability-coverage.test.ts` and `server-action-roles.test.ts`.
+7. Tests: PGlite with `__tests__/helpers/capability-fixtures.ts`. Cover the refused role, a second organisation, and what is written. Run `registry-contract.test.ts`, `capability-coverage.repo.test.ts` and `server-action-roles.repo.test.ts`.
 
 Agent and MCP exposure is a separate decision (it adds a live chat tool); start with `surfaces: ["web"]`.

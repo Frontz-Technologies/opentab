@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:affected": "vitest run --changed",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {

@@ -16,6 +16,8 @@ node scripts/quality-gate.mjs
 
 `pnpm check` runs each package's `check` script through turbo: lint, typecheck and unit tests for `apps/web`, typecheck and unit tests for `packages/db`. `pnpm lint:count` fails when warnings go above the `--max-warnings` ceiling. `node scripts/quality-gate.mjs` is the CI gate on changed files (see "Quality reports"): it compares your commits with `origin/main`, so commit first and fetch if `origin/main` is old. If formatting fails, run `pnpm format` and run all four again.
 
+`pnpm check` stays the full check before a pull request. While working, use `pnpm test:affected origin/main` as the quick check: it runs the unit tests the changed files reach plus every `*.repo.test.ts`, the same as pull request CI.
+
 ## Workflow
 
 1. Run all four commands.
@@ -43,7 +45,7 @@ Fix any failures before recording the SHA for the VM. The size script excludes m
 - Unit tests use in-process PGlite and are slow on small machines. Stop dev servers and builds on the same machine before running them.
 - Turbo replays a cached result when nothing it tracks has changed. To force a real run, use `pnpm check --force`.
 - CI skips "Lint, Test & Build" and "Playwright e2e" on pull requests that only change markdown or `docs/` (the `changes` job in `pr-check.yml` and `e2e.yml`, using `dorny/paths-filter`). Format and the docs-reference test always run. Both jobs also run on `main` after every merge, docs-only ones included.
-- CI runs `pnpm test -- --coverage` and fails below the thresholds in `apps/web/vitest.config.ts` and `packages/db/vitest.config.ts`; `pnpm check` does not measure coverage. After adding schema files or new modules, run `pnpm test -- --coverage` (slow, so not every time) and compare with the thresholds.
+- The merge queue and `main` run `pnpm test -- --coverage` and fail below the thresholds in `apps/web/vitest.config.ts` and `packages/db/vitest.config.ts`; `pnpm check` does not measure coverage. After adding schema files or new modules, run `pnpm test -- --coverage` (slow, so not every time) and compare with the thresholds.
 - E2E is not part of `pnpm check`. Run it per the writing-e2e-tests skill when the change is user-visible.
 - Schema changes also need `pnpm db:generate` and the committed migration. CI fails otherwise.
 - `git push` runs `.husky/pre-push`: `pnpm lint:count` (warning ceiling, ESLint cache), the web typecheck and the quality gate (`scripts/quality-gate.mjs`), plus the db typecheck when `packages/` changed. It is skipped when the push changes nothing under `apps/web` or `packages/`. Fix what it reports; don't skip it.

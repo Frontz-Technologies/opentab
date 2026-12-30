@@ -22,8 +22,9 @@ guide: [AGENTS.md](AGENTS.md), which links to the project skills in
 ## What CI checks
 
 Every PR runs formatting, lint (including the project rules in
-`apps/web/eslint-rules/`), typecheck, unit tests with coverage thresholds, the
-build, the e2e suite, and security scans. A PR merges when all of them pass.
+`apps/web/eslint-rules/`), typecheck, the unit tests your change can affect, the
+build, the e2e suite, and security scans. The merge queue then runs all unit
+tests with coverage thresholds. A PR merges when all of them pass.
 
 ## Releases
 

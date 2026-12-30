@@ -5,7 +5,7 @@ import {
 } from "../../../scripts/docs-check-lib.mjs";
 
 // The pure parts of scripts/docs-check.mjs: what the docs name, and whether a
-// documented route exists. docs-references.test.ts runs the checks on the real
+// documented route exists. docs-references.repo.test.ts runs the checks on the real
 // docs.
 
 const ROUTE_FILES = [

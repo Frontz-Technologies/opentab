@@ -6,6 +6,7 @@
     "dev": "turbo run dev worker --parallel",
     "build": "turbo build",
     "test": "turbo test",
+    "test:affected": "turbo run test:affected --",
     "lint": "turbo lint",
     "check": "turbo run check",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",

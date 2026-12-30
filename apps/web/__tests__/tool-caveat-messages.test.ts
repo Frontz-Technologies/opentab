@@ -1,20 +1,18 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CAVEAT_TEXT } from "@/lib/capabilities/areas/insights/meta";
+import elMessages from "../messages/el.json";
+import enMessages from "../messages/en.json";
+import esMessages from "../messages/es.json";
 
 // Every caveat code a tool can return needs a card line in each locale.
 // The card falls back to the English text when a key is missing.
-const messagesDir = path.resolve(__dirname, "../messages");
+const MESSAGES = { en: enMessages, el: elMessages, es: esMessages };
 const codes = Object.keys(CAVEAT_TEXT);
 // Codes no tool returns now. Their lines stay for tool results saved in old threads.
 const RETIRED = ["supplier_credit_notes_not_modelled"];
 
 function cardCaveats(locale: string): Record<string, unknown> {
-  const tree = JSON.parse(
-    fs.readFileSync(path.join(messagesDir, `${locale}.json`), "utf-8"),
-  );
-  return tree.ai.tool.card.caveat;
+  return MESSAGES[locale as keyof typeof MESSAGES].ai.tool.card.caveat;
 }
 
 describe.each(["en", "el", "es"])("caveat messages (%s)", (locale) => {
