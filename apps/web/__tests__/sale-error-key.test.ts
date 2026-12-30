@@ -185,6 +185,7 @@ describe("the texts of the sale errors", () => {
     "noPermission",
     "voidPaymentFirst",
     "voidCreditFirst",
+    "voidSupplierCreditFirst",
     "notFound",
     "generic",
   ]);
