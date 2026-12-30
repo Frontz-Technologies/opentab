@@ -47,6 +47,25 @@ function cleanQuote(quote: string): string {
  * This alone never pays anything: see
  * `paidProofOf`.
  */
+/** A balance of nothing: every figure is zero, written as money. */
+const isZeroBalance = (words: string): boolean => {
+  const figures = words.match(/\d+(?:[.,]\d+)*/g) ?? [];
+  return (
+    figures.every((f) => /^0+(?:[.,]0+)*$/.test(f)) &&
+    figures.some((f) => /^0+[.,]00$/.test(f))
+  );
+};
+
+/**
+ * Whether a file that shows no proof of payment speaks against one: it asks
+ * for money, or says the payment failed or came back.
+ */
+export function saysStillOwed(data: ExtractedExpenseData): boolean {
+  if (data.paymentStatus === "failed_or_refunded") return true;
+  const demand = data.paymentDemand?.trim();
+  return !!demand && !isZeroBalance(demand);
+}
+
 export function proofQuoteOf(
   data: ExtractedExpenseData,
   total: string | null,

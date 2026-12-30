@@ -8,6 +8,7 @@ import {
   completeSourceRecord,
   fileCurrencyOf,
   paidProofOf,
+  saysStillOwed,
   getStagedSource,
   isLegitimatelyUnmatched,
   ignoreStagedSource,
@@ -201,7 +202,7 @@ async function readAndSettle(
       id,
       verdict.record,
       proof,
-      !proof && !!data.paymentDemand?.trim(),
+      !proof && saysStillOwed(data),
     );
   } catch (err) {
     // A reading the schema rejects never gets better: it becomes a to-do.

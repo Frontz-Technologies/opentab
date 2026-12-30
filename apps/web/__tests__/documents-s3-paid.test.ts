@@ -692,6 +692,25 @@ describe("a later copy that speaks against the proof", () => {
     expect(await flagStatuses()).toEqual(["resolved"]);
   });
 
+  it.each(["Balance due 0.00", "AMOUNT DUE: €0,00", "Υπόλοιπο 0,00 EUR"])(
+    "a copy that states %j asks for nothing",
+    async (paymentDemand) => {
+      await mail();
+      await mail({ ...asksToPay, paymentStatus: "not_stated", paymentDemand });
+      expect(await doubts()).toEqual([]);
+    },
+  );
+
+  it("a copy that says the payment failed, with no demand, asks", async () => {
+    await mail();
+    await mail({
+      paymentStatus: "failed_or_refunded",
+      paymentProof: "",
+      paymentDemand: "",
+    });
+    expect(await doubts()).toHaveLength(1);
+  });
+
   it("a payment the record made is not doubted by a file that asks to pay", async () => {
     await sync(bought(1, card));
     await mail(asksToPay);
