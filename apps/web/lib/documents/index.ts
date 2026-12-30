@@ -96,12 +96,7 @@ export type {
   GroupKey,
   KnownFlagKind,
 } from "./group-exceptions";
-export {
-  amountsChanged,
-  hasOpenAmountMismatch,
-  isAmountEditBlocked,
-  isAmountLocked,
-} from "./amount-lock";
+export { hasOpenAmountMismatch, isAmountLocked } from "./amount-lock";
 export {
   createExpenseFromSourceRecord,
   ignoreSourceRecord,

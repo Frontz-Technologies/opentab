@@ -110,36 +110,3 @@ export async function hasOpenAmountMismatch(
     .limit(1);
   return Boolean(flag);
 }
-
-/**
- * Whether an expense edit must be refused: the edit changes the gross total
- * or currency of an expense whose amounts come from a linked source record.
- */
-export async function isAmountEditBlocked(
-  orgId: string,
-  expenseId: string,
-  existing: { total: string; currencyCode: string },
-  next: { total: string; currencyCode: string },
-  reader: Reader = db,
-): Promise<boolean> {
-  return (
-    amountsChanged(existing, next) &&
-    (await isAmountLocked(orgId, { expenseId }, reader))
-  );
-}
-
-const cents = (amount: string) => Math.round(Number(amount) * 100);
-
-/**
- * True when the gross total or the currency differs. The VAT split and line
- * items may change freely, so a drafted expense can still get its VAT rate.
- */
-export function amountsChanged(
-  existing: { total: string; currencyCode: string },
-  next: { total: string; currencyCode: string },
-): boolean {
-  return (
-    cents(existing.total) !== cents(next.total) ||
-    existing.currencyCode.toUpperCase() !== next.currencyCode.toUpperCase()
-  );
-}

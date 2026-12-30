@@ -43,7 +43,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  amountsChanged,
   createExpenseFromSourceRecord,
   describeExceptions,
   describeGroups,
@@ -1036,19 +1035,6 @@ describe("documents: create expense and ignore from a source record", () => {
           ),
         );
       expect(await isAmountLocked(orgId, { expenseId: linked.id })).toBe(false);
-    });
-
-    it("compares total in cents and currency, not the VAT split", () => {
-      const existing = { total: "124.00", currencyCode: "EUR" };
-      expect(
-        amountsChanged(existing, { total: "124.0", currencyCode: "eur" }),
-      ).toBe(false);
-      expect(
-        amountsChanged(existing, { total: "124.01", currencyCode: "EUR" }),
-      ).toBe(true);
-      expect(
-        amountsChanged(existing, { total: "124.00", currencyCode: "USD" }),
-      ).toBe(true);
     });
   });
 });
