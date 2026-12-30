@@ -1,7 +1,11 @@
 import { getTranslations } from "next-intl/server";
-import { importSales, resolveRates, type SaleKind } from "@/lib/import";
+import {
+  importSales,
+  resolveRates,
+  type RowResult,
+  type SaleKind,
+} from "@/lib/import";
 import { inOrg } from "@/lib/tenancy";
-import type { RowResult } from "@/lib/import/core/types";
 
 type SettledRows = RowResult<Record<string, unknown>>[];
 
