@@ -32,7 +32,11 @@ export const sync = (over: Partial<SourceRecordInput> = {}) =>
   });
 
 /** What a provider's fill gives for a record of `net` + `vat`. */
-export const fillOfLines = (net: string, vat: string): AfterLink => {
+export const fillOfLines = (
+  net: string,
+  vat: string,
+  rate = "24.00",
+): AfterLink => {
   const replacement = prepareLineReplacement([
     {
       sortOrder: 0,
@@ -40,7 +44,7 @@ export const fillOfLines = (net: string, vat: string): AfterLink => {
       description: "",
       quantity: "1",
       unitPrice: net,
-      taxRate: "24.00",
+      taxRate: rate,
       taxAmount: vat,
     },
   ]);

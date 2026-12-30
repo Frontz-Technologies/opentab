@@ -1602,6 +1602,8 @@
       "diff": {
         "amount": "Importe: el tuyo {yours}, origen {source}",
         "vat": "IVA: el tuyo {yours}, origen {source}",
+        "owed": "A pagar: el tuyo {yours}, origen {source}",
+        "withheld": "Retención: la tuya {yours}, origen {source}",
         "currency": "Moneda: la tuya {yours}, origen {source}",
         "date": "Fecha: la tuya {yours}, origen {source}",
         "number": "Número: el tuyo {yours}, origen {source}",
@@ -1656,7 +1658,7 @@
       "build_period_closed": "Este registro corresponde a un período cerrado, por lo que no se guardó. Abre el período y vuelve a sincronizar.",
       "supplier_required": "Indica primero el proveedor: un gasto sin pagar se debe a alguien.",
       "already_settled": "Esta tarjeta ya estaba resuelta.",
-      "merge_refused": "Estas dos facturas no se pueden combinar. Revisa sus pagos y su moneda, o elige Diferente.",
+      "merge_refused": "Estas dos facturas no se pueden combinar. Revisa sus totales, IVA, pagos, proveedor y moneda, o elige Diferente.",
       "total_below_committed": "Los pagos o abonos de esta factura superan el nuevo total, por eso no se ha modificado. Revísalos primero.",
       "build_exemption_reason": "Una línea sin IVA no tiene motivo de exención, por lo que este registro no se guardó. OpenTab no puede añadir el motivo por sí solo.",
       "build_kept_back": "El importe retenido es mayor que el total, por lo que este registro no se guardó. Revisa los importes en el origen.",

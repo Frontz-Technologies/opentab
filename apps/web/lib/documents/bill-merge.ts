@@ -14,6 +14,7 @@ import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
 import {
   InvalidContentError,
+  InvalidLinkError,
   mergeBills,
   Money,
   PeriodClosedError,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { canFillBillVat, fillBillVat, writeBillContent } from "./bill-fill";
+import { billGross } from "./bill-total";
 import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";
 import { lockBill, type Tx } from "./link";
@@ -120,22 +122,33 @@ const billById = async (tx: Tx, orgId: string, id: string) =>
       .where(and(eq(documents.orgId, orgId), eq(documents.id, id)))
   )[0];
 
+const refuseMerge = (why: string): never => {
+  throw new InvalidContentError("cannot_merge", why);
+};
+
 /**
- * A bill that stays without VAT takes the lines of the newer one that has it,
- * over the same amount owed. One that may not take them refuses the merge: VAT
- * is never lost by voiding the bill that states it.
+ * The bill that stays takes the newer one's lines for VAT or withheld tax that
+ * only the newer one states, over the same total on the supplier's paper. One
+ * that may not take them refuses the merge, as do different totals: nothing
+ * stated is lost by voiding the bill that states it.
  */
-async function keepVat(tx: Tx, orgId: string, keep: Document, drop: Document) {
-  if (!new Money(keep.vatTotal).isZero()) return;
-  if (new Money(drop.vatTotal).isZero()) return;
-  const fits =
-    new Money(keep.payableTotal).eq(drop.payableTotal) &&
-    (await canFillBillVat(tx, orgId, keep, drop.withholdingTotal));
-  if (!fits) {
-    throw new InvalidContentError(
-      "cannot_merge",
-      "The bill that stays cannot take the VAT of the other one",
-    );
+async function keepStated(
+  tx: Tx,
+  orgId: string,
+  keep: Document,
+  drop: Document,
+) {
+  const owedDiffers = !new Money(keep.payableTotal).eq(drop.payableTotal);
+  if (owedDiffers && billGross(keep) !== billGross(drop)) {
+    refuseMerge("The two bills do not state the same total");
+  }
+  const vatArrives =
+    new Money(keep.vatTotal).isZero() && !new Money(drop.vatTotal).isZero();
+  const withheldArrives =
+    owedDiffers && !new Money(drop.withholdingTotal).isZero();
+  if (!vatArrives && !withheldArrives) return;
+  if (!(await canFillBillVat(tx, orgId, keep, drop.withholdingTotal))) {
+    refuseMerge("The bill that stays cannot take the lines of the other one");
   }
   const content = await storedAmounts(tx, orgId, drop.id);
   await writeBillContent(tx, orgId, keep, content, {
@@ -159,7 +172,7 @@ async function moveWithin(
   }
   const keep = await lockBill(tx, orgId, ids.keepId);
   if (keep) {
-    await keepVat(tx, orgId, keep, await billById(tx, orgId, ids.dropId));
+    await keepStated(tx, orgId, keep, await billById(tx, orgId, ids.dropId));
   }
 }
 
@@ -192,8 +205,8 @@ async function recordMerge(
 
 /**
  * "Same document" on two bills: the older one stays and takes the newer one's
- * files, records, credits and payment, and its VAT when it has none. All or
- * nothing, in one transaction.
+ * files, records, credits and payment, and the VAT or withheld tax it lacks.
+ * All or nothing, in one transaction.
  */
 export async function mergeSuggestedBills(
   db: Db,
@@ -236,7 +249,10 @@ export async function mergeSuggestedBills(
       if (err instanceof PeriodClosedError) {
         return { kind: "unsupported", reason: "build_period_closed" };
       }
-      if (err instanceof InvalidContentError) {
+      if (
+        err instanceof InvalidContentError ||
+        err instanceof InvalidLinkError
+      ) {
         return { kind: "unsupported", reason: "merge_refused" };
       }
       throw err;

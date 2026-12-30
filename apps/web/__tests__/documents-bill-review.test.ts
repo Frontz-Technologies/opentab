@@ -8,13 +8,16 @@ import {
 } from "@opentab/db/test-utils";
 import {
   activities,
+  contacts,
   documentFlags,
+  documentLinks,
   documents,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   payments,
   users,
 } from "@opentab/db/schema";
+import { createDocument as rawDocument } from "./books/writer-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { fill, fillOfLines, mail, sync } from "./helpers/bill-engine-fixtures";
@@ -59,6 +62,7 @@ import {
   createExpenseFromSourceRecord,
   ingestSourceRecord,
   prepareBillOfRow,
+  type AfterLink,
   resolveFlag,
   type SourceRecordInput,
 } from "@/lib/documents";
@@ -222,7 +226,18 @@ describe("withheld tax of a tax record", () => {
     expect((await billOf(bill.id)).payableTotal).toBe("1040.00");
     expect(
       (await flagsOf(org)).filter((f) => f.status === "open"),
-    ).toMatchObject([{ kind: "amount_mismatch", documentId: bill.id }]);
+    ).toMatchObject([
+      {
+        kind: "amount_mismatch",
+        documentId: bill.id,
+        detailJson: {
+          differences: [
+            { field: "owed", ours: "1040.00", theirs: "1240.00" },
+            { field: "withheld", ours: "200.00", theirs: "0.00" },
+          ],
+        },
+      },
+    ]);
   });
 });
 
@@ -354,6 +369,130 @@ describe('"same document" keeps the VAT', () => {
       kind: "unsupported",
       reason: "already_settled",
     });
+  });
+});
+
+/** An older mailed bill at no VAT and a newer synced one that owes less. */
+async function lessOwed(
+  slug: string,
+  amount: string,
+  vat: string,
+  lines: AfterLink,
+) {
+  const { org, bill: older } = await booked(slug, mail({ amount }));
+  const record = sync({
+    amount,
+    bookedVat: vat,
+    withheldAmount: "200.00",
+    documentNumber: null,
+  });
+  await ingest(org, record, { afterLink: lines });
+  const newer = (await billsOf(org)).find((b) => b.id !== older.id)!;
+  const [flag] = await flagsOf(org);
+  expect(flag).toMatchObject({ kind: "suggested_match" });
+  return { org, older, newer, flag };
+}
+
+describe('"same document" on two bills that owe differently', () => {
+  it("takes the withheld 200.00 of a newer bill at no VAT", async () => {
+    const lines = fillOfLines("1000.00", "0.00", "0.00");
+    const { org, older, newer, flag } = await lessOwed(
+      "rv-owed-novat",
+      "1000.00",
+      "0.00",
+      lines,
+    );
+    expect(newer).toMatchObject({ payableTotal: "800.00", vatTotal: "0.00" });
+
+    expect(await resolveFlag(org, flag.id, "same_document", lines)).toEqual({
+      kind: "resolved",
+    });
+
+    expect(await billOf(older.id)).toMatchObject({
+      payableTotal: "800.00",
+      withholdingTotal: "200.00",
+    });
+  });
+
+  it("takes the VAT and the withheld tax of a newer bill of 1,240.00", async () => {
+    const { org, older, flag } = await lessOwed(
+      "rv-owed-vat",
+      "1240.00",
+      "240.00",
+      fill1240,
+    );
+
+    expect(await resolveFlag(org, flag.id, "same_document", fill1240)).toEqual({
+      kind: "resolved",
+    });
+
+    expect(await billOf(older.id)).toMatchObject({
+      vatTotal: "240.00",
+      payableTotal: "1040.00",
+      withholdingTotal: "200.00",
+    });
+  });
+
+  it("is refused when the supplier's papers state other totals", async () => {
+    const { org, newerId, older, flag } = await typedPair("rv-owed-other");
+    await db
+      .update(documents)
+      .set({
+        lineNetTotal: "130.00",
+        taxExclusiveTotal: "130.00",
+        taxInclusiveTotal: "130.00",
+        payableTotal: "130.00",
+      })
+      .where(eq(documents.id, older.id));
+
+    expect(await merge(org, flag.id)).toEqual({
+      kind: "unsupported",
+      reason: "merge_refused",
+    });
+    expect((await billOf(newerId)).status).toBe("booked");
+  });
+
+  it("is refused for a supplier credit on another supplier's bill", async () => {
+    const org = await seedOrg(db, "rv-owed-supplier");
+    const contact = async (displayName: string) =>
+      (
+        await db
+          .insert(contacts)
+          .values({ orgId: org, displayName })
+          .returning()
+      )[0].id;
+    const supplier = await contact("Acme");
+    const other = await contact("Other");
+    const target = await rawDocument(db, org, "bill", { contactId: other });
+    const [keep, drop] = [
+      await rawDocument(db, org, "supplier_credit", { contactId: supplier }),
+      await rawDocument(db, org, "supplier_credit", { contactId: other }),
+    ];
+    await db.insert(documentLinks).values({
+      orgId: org,
+      fromDocumentId: drop,
+      toDocumentId: target,
+      type: "credits",
+      amount: "50.00",
+    });
+    const [flag] = await db
+      .insert(documentFlags)
+      .values({
+        orgId: org,
+        kind: "suggested_match",
+        documentId: drop,
+        relatedDocumentId: keep,
+      })
+      .returning();
+
+    expect(
+      await mergeSuggestedBills(db as unknown as Db, org, {
+        id: flag.id,
+        documentId: drop,
+        relatedDocumentId: keep,
+      }),
+    ).toEqual({ kind: "unsupported", reason: "merge_refused" });
+    expect((await billOf(drop)).status).toBe("booked");
   });
 });
 

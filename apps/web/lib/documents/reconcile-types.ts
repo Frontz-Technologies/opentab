@@ -41,7 +41,16 @@ export interface DocumentIdentity {
 }
 
 export interface Difference {
-  field: "amount" | "vat" | "currency" | "date" | "number" | "party";
+  /** `owed` and `withheld` are told of a bill alone. */
+  field:
+    | "amount"
+    | "vat"
+    | "owed"
+    | "withheld"
+    | "currency"
+    | "date"
+    | "number"
+    | "party";
   /** The value already in OpenTab. */
   ours: string | null;
   /** The value on the arriving document. */

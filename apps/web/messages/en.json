@@ -1602,6 +1602,8 @@
       "diff": {
         "amount": "Amount: yours {yours}, source {source}",
         "vat": "VAT: yours {yours}, source {source}",
+        "owed": "To pay: yours {yours}, source {source}",
+        "withheld": "Withheld tax: yours {yours}, source {source}",
         "currency": "Currency: yours {yours}, source {source}",
         "date": "Date: yours {yours}, source {source}",
         "number": "Number: yours {yours}, source {source}",
@@ -1656,7 +1658,7 @@
       "build_period_closed": "This record falls in a closed period, so it was not saved. Open the period, then sync again.",
       "supplier_required": "Name the supplier first: somebody must be owed an unpaid bill.",
       "already_settled": "This card was already settled.",
-      "merge_refused": "These two bills cannot be merged. Check their payments and currency, or choose Different.",
+      "merge_refused": "These two bills cannot be merged. Check their totals, VAT, payments, supplier and currency, or choose Different.",
       "total_below_committed": "The payments or credits on this bill are higher than the new total, so it was not changed. Check them first.",
       "build_exemption_reason": "A VAT-free line has no exemption reason, so this record was not saved. OpenTab cannot add the reason itself.",
       "build_kept_back": "The withheld amount is higher than the total, so this record was not saved. Check the amounts at the source.",
