@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useTransition } from "react";
+import { useEffect, useReducer, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -19,12 +19,9 @@ import {
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { WizardStepper } from "@/components/import/wizard-stepper";
 import { UploadDropzone } from "@/components/import/upload-dropzone";
-import {
-  MappingPanel,
-  type AiSuggestion,
-} from "@/components/import/mapping-panel";
-import { ReviewList } from "@/components/import/review-list";
+import { type AiSuggestion } from "@/components/import/mapping-panel";
 import { DoneSummary } from "@/components/import/done-summary";
+import { ReviewStep, type ParsedImport } from "./review-step";
 
 interface WizardProps {
   entityKey: string;
@@ -48,12 +45,7 @@ type Step = "upload" | "review" | "done";
 interface State {
   step: Step;
   parsing: boolean;
-  parsed: {
-    importId: string;
-    headers: string[];
-    rowCount: number;
-    sample: Record<string, string>[];
-  } | null;
+  parsed: ParsedImport | null;
   mapping: Record<string, string | null>;
   skipped: Set<number>;
   autoCreateContact: boolean;
@@ -262,22 +254,34 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
     URL.revokeObjectURL(url);
   }
 
+  // A ref, not state: two clicks can arrive before the next render.
+  const commitInFlight = useRef(false);
+
   function handleCommit() {
-    if (!state.parsed) return;
+    if (!state.parsed || commitInFlight.current) return;
+    commitInFlight.current = true;
     startTransition(async () => {
-      const result = await commitImport({
-        entityKey,
-        importId: state.parsed!.importId,
-        mapping: state.mapping,
-        skippedByUser: Array.from(state.skipped),
-        autoCreateToggles: { contact: state.autoCreateContact },
-        pricesIncludeTax: state.pricesIncludeTax,
-      });
-      if (isForbidden(result)) {
-        toast.error(tCommon("noPermission"));
-        return;
+      try {
+        const result = await commitImport({
+          entityKey,
+          importId: state.parsed!.importId,
+          mapping: state.mapping,
+          skippedByUser: Array.from(state.skipped),
+          autoCreateToggles: { contact: state.autoCreateContact },
+          pricesIncludeTax: state.pricesIncludeTax,
+        });
+        if (isForbidden(result)) {
+          toast.error(tCommon("noPermission"));
+          return;
+        }
+        if (!("success" in result)) {
+          toast.error(t("notRun"));
+          return;
+        }
+        dispatch({ type: "RESULT", result });
+      } finally {
+        commitInFlight.current = false;
       }
-      dispatch({ type: "RESULT", result });
     });
   }
 
@@ -317,59 +321,30 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
       )}
 
       {state.step === "review" && state.parsed && (
-        <div className="flex flex-col md:flex-row gap-6">
-          <MappingPanel
-            headers={state.parsed.headers}
-            fields={fields}
-            mapping={state.mapping}
-            onChange={(m) => dispatch({ type: "MAP", mapping: m })}
-            showAutoCreateContact={
-              entityKey === "invoices" || entityKey === "credit-notes"
-            }
-            autoCreateContact={state.autoCreateContact}
-            onAutoCreateContactChange={(v) =>
-              dispatch({ type: "TOGGLE_AUTO_CREATE_CONTACT", value: v })
-            }
-            {...(salesImport
-              ? {
-                  pricesIncludeTax: {
-                    checked: state.pricesIncludeTax,
-                    onChange: (v: boolean) =>
-                      dispatch({
-                        type: "TOGGLE_PRICES_INCLUDE_TAX",
-                        value: v,
-                      }),
-                  },
-                }
-              : {})}
-            onContinue={handleCommit}
-            aiLoading={state.aiLoading}
-            aiSuggestions={state.aiSuggestions}
-          />
-          <div className="flex-1 min-w-0 space-y-2">
-            {state.parsed.rowCount > state.parsed.sample.length && (
-              <p className="text-xs text-on-surface-variant">
-                {t("reviewSampleHint", {
-                  shown: state.parsed.sample.length,
-                  total: state.parsed.rowCount,
-                })}
-              </p>
-            )}
-            <ReviewList
-              entityKey={entityKey}
-              rows={state.parsed.sample}
-              mapping={state.mapping}
-              skipped={state.skipped}
-              onToggleSkip={(rn) =>
-                dispatch({ type: "TOGGLE_SKIP", rowNumber: rn })
-              }
-            />
-          </div>
-        </div>
-      )}
-
-      {state.step === "review" && isPending && (
-        <div className="text-sm text-on-surface-variant">{t("committing")}</div>
+        <ReviewStep
+          entityKey={entityKey}
+          salesImport={salesImport}
+          fields={fields}
+          parsed={state.parsed}
+          mapping={state.mapping}
+          skipped={state.skipped}
+          autoCreateContact={state.autoCreateContact}
+          pricesIncludeTax={state.pricesIncludeTax}
+          aiLoading={state.aiLoading}
+          aiSuggestions={state.aiSuggestions}
+          pending={isPending}
+          onMappingChange={(m) => dispatch({ type: "MAP", mapping: m })}
+          onAutoCreateContactChange={(v) =>
+            dispatch({ type: "TOGGLE_AUTO_CREATE_CONTACT", value: v })
+          }
+          onPricesIncludeTaxChange={(v) =>
+            dispatch({ type: "TOGGLE_PRICES_INCLUDE_TAX", value: v })
+          }
+          onToggleSkip={(rn) =>
+            dispatch({ type: "TOGGLE_SKIP", rowNumber: rn })
+          }
+          onContinue={handleCommit}
+        />
       )}
 
       {state.step === "done" && state.result && (

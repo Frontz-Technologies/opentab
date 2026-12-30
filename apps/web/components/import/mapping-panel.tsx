@@ -41,6 +41,7 @@ interface MappingPanelProps {
   autoCreateContact: boolean;
   onAutoCreateContactChange: (v: boolean) => void;
   onContinue: () => void;
+  pending?: boolean;
   pricesIncludeTax?: { checked: boolean; onChange: (v: boolean) => void };
   aiLoading?: boolean;
   aiSuggestions?: AiSuggestion[];
@@ -55,6 +56,7 @@ export function MappingPanel({
   autoCreateContact,
   onAutoCreateContactChange,
   onContinue,
+  pending,
   pricesIncludeTax,
   aiLoading,
   aiSuggestions,
@@ -248,7 +250,7 @@ export function MappingPanel({
 
             <Button
               onClick={onContinue}
-              disabled={continueDisabled}
+              disabled={continueDisabled || pending}
               className="w-full"
             >
               {t("continueToReview")}

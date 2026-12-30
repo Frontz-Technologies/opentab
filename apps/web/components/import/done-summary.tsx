@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,9 @@ export function DoneSummary({
   onDone,
 }: DoneSummaryProps) {
   const t = useTranslations("import");
+  // The heading takes the focus, so a keyboard or screen reader user hears it.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
   const stopped = typeof result.stoppedAtRow === "number";
   const draftRows = result.existingDraftRows ?? [];
   const shownRows = draftRows.slice(0, MAX_SHOWN_ROWS).join(", ");
@@ -54,7 +58,11 @@ export function DoneSummary({
         ) : (
           <CheckCircle2 className="h-12 w-12 text-primary" />
         )}
-        <h2 className="font-headline text-2xl font-bold text-on-surface">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-headline text-2xl font-bold text-on-surface outline-none"
+        >
           {stopped ? t("importStopped") : t("importComplete")}
         </h2>
       </div>
@@ -68,7 +76,14 @@ export function DoneSummary({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard label={t("created")} value={result.created} />
         <StatCard label={t("skippedDup")} value={result.skippedDup} />
-        <StatCard label={t("skippedByUser")} value={result.skippedByUser} />
+        <StatCard
+          label={
+            result.stoppedAtRow !== undefined
+              ? t("skippedRows")
+              : t("skippedByUser")
+          }
+          value={result.skippedByUser}
+        />
         <StatCard
           label={
             result.stoppedAtRow !== undefined ? t("failedRows") : t("failed")

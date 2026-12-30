@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import el from "../../messages/el.json";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 
 import { DoneSummary } from "@/components/import/done-summary";
 
@@ -18,9 +20,14 @@ const baseResult: Result = {
   errorCsv: null,
 };
 
-function renderSummary(result: Partial<Result>) {
+const messages = { el, en, es } as const;
+
+function renderSummary(
+  result: Partial<Result>,
+  locale: "el" | "en" | "es" = "en",
+) {
   return render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={messages[locale]}>
       <DoneSummary
         result={{ ...baseResult, ...result }}
         entityName="Invoices"
@@ -33,8 +40,9 @@ function renderSummary(result: Partial<Result>) {
 
 describe("DoneSummary", () => {
   it("shows the complete heading and documents wording by default", () => {
-    renderSummary({});
+    const { container } = renderSummary({});
     expect(screen.getByRole("heading").textContent).toBe("Import complete");
+    expect(container.querySelector("svg.lucide-circle-check")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("Failed")).toBeTruthy();
   });
@@ -43,19 +51,45 @@ describe("DoneSummary", () => {
     renderSummary({ stoppedAtRow: null });
     expect(screen.getByRole("heading").textContent).toBe("Import complete");
     expect(screen.getByText("Rows refused")).toBeTruthy();
+    expect(screen.getByText("Rows you left out")).toBeTruthy();
     expect(screen.queryByText("Failed")).toBeNull();
   });
 
-  it("shows the stopped heading, warning icon and alert when it stopped", () => {
+  it("shows the stopped heading, triangle icon and alert when it stopped", () => {
     const { container } = renderSummary({ stoppedAtRow: 7 });
     expect(screen.getByRole("heading").textContent).toBe("Import stopped");
     const icon = container.querySelector("svg.text-warning");
     expect(icon).toBeTruthy();
-    expect(container.querySelector("svg.lucide-check-circle2")).toBeNull();
+    expect(container.querySelector("svg.lucide-triangle-alert")).toBeTruthy();
+    expect(container.querySelector("svg.lucide-circle-check")).toBeNull();
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain(
-      "The connection was lost. 3 documents are saved.",
+      "The import stopped before the end. 3 documents are saved.",
     );
+  });
+
+  it.each([
+    ["en", "1 document is saved", "2 documents are saved"],
+    ["el", "Αποθηκεύτηκε 1 παραστατικό", "Αποθηκεύτηκαν 2 παραστατικά"],
+    ["es", "Se guardó 1 documento", "Se guardaron 2 documentos"],
+  ] as const)("pluralizes the stopped count in %s", (locale, one, two) => {
+    const first = renderSummary(
+      { created: 1, skippedDup: 0, stoppedAtRow: 3 },
+      locale,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(one);
+    first.unmount();
+    const second = renderSummary(
+      { created: 2, skippedDup: 0, stoppedAtRow: 3 },
+      locale,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(two);
+    second.unmount();
+  });
+
+  it("moves the focus to the heading", () => {
+    renderSummary({});
+    expect(document.activeElement).toBe(screen.getByRole("heading"));
   });
 
   it("lists the first 20 existing draft rows and the rest marker", () => {

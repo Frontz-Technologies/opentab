@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/app/(app)/import/[entity]/actions", () => ({
   cleanupImport: vi.fn(),
   commitImport: vi.fn(async () => ({
+    success: true,
     created: 1,
     skippedDup: 0,
     skippedByUser: 0,
