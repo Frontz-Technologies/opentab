@@ -1,16 +1,22 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import {
   documentAttachments,
   documentLinks,
   paymentAllocations,
   payments,
   type Document,
+  type DocumentLink,
   type Payment,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { applyTransition } from "./actions";
 import { openBalance } from "./balance";
-import { creditedAmount } from "./credits";
+import {
+  assertOwnTarget,
+  committedAmount,
+  creditedAmount,
+  room,
+} from "./credits";
 import { InvalidContentError } from "./errors";
 import { PURCHASE_KINDS } from "./basis";
 import type { Kind } from "./kinds";
@@ -80,7 +86,8 @@ const historyOf = async (db: Db, orgId: string, documentId: string) =>
 
 /**
  * The locks of a merge, in the order every writer takes them: both bills'
- * payments by id, then both bills and the credits on them in one statement.
+ * payments by id, then both documents, the credits on them and the bills they
+ * credit in one statement.
  */
 async function lockPair(
   db: Db,
@@ -98,17 +105,24 @@ async function lockPair(
       .orderBy(asc(payments.id))
       .for("update");
   }
-  const credits = await db
-    .select({ id: documentLinks.fromDocumentId })
+  const links = await db
+    .select({
+      from: documentLinks.fromDocumentId,
+      to: documentLinks.toDocumentId,
+    })
     .from(documentLinks)
     .where(
       and(
         eq(documentLinks.orgId, orgId),
         eq(documentLinks.type, "credits"),
-        inArray(documentLinks.toDocumentId, ids),
+        or(
+          inArray(documentLinks.toDocumentId, ids),
+          inArray(documentLinks.fromDocumentId, ids),
+        ),
       ),
     );
-  await lockDocuments(db, orgId, [...ids, ...credits.map((c) => c.id)]);
+  const linked = links.flatMap((l) => [l.from, l.to]);
+  await lockDocuments(db, orgId, [...ids, ...linked]);
   // A payment made while we waited cannot be locked in order any more.
   for (const id of ids) {
     const now = await activePayments(db, orgId, id);
@@ -162,12 +176,91 @@ async function assertFits(
     credits,
   });
   const credited = credits.reduce((sum, c) => sum.plus(c), new Money(0));
-  if (credited.gt(keep.doc.payableTotal)) {
+  // A credit from a source may be over by the rounding the links allow.
+  if (credited.gt(room(keep.doc.payableTotal, "0", true))) {
     refuse("The supplier credits are larger than the bill that stays");
   }
   if (moving && new Money(moving.amount).gt(open)) {
     refuse("The payment does not fit what is open on the bill that stays");
   }
+}
+
+/** The credit links that start at a document: what a supplier credit is used for. */
+const linksFrom = (db: Db, orgId: string, documentId: string) =>
+  db
+    .select()
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        eq(documentLinks.type, "credits"),
+        eq(documentLinks.fromDocumentId, documentId),
+      ),
+    );
+
+/**
+ * The newer supplier credit's links go to the older one, which must be unused
+ * and large enough for them; else the two stay apart.
+ */
+async function moveOwnLinks(db: Db, keep: Document, drop: Document) {
+  const { orgId } = keep;
+  const moving = await linksFrom(db, orgId, drop.id);
+  if (moving.length === 0) return;
+  if ((await linksFrom(db, orgId, keep.id)).length > 0) {
+    refuse("Both supplier credits are linked to bills");
+  }
+  const used = new Money(await committedAmount(db, orgId, drop.id));
+  if (used.gt(room(keep.payableTotal, "0", true))) {
+    refuse("The supplier credit that stays is smaller than what is linked");
+  }
+  for (const link of moving) {
+    const target = await lockDocument(db, orgId, link.toDocumentId);
+    await assertOwnTarget(db, keep, target);
+  }
+  await db
+    .update(documentLinks)
+    .set({ fromDocumentId: keep.id })
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        inArray(
+          documentLinks.id,
+          moving.map((l) => l.id),
+        ),
+      ),
+    );
+}
+
+const summed = (a: string | null, b: string | null) =>
+  a === null || b === null ? (a ?? b) : new Money(a).plus(b).toFixed(2);
+
+/** One credit's link to the newer bill, moved; its two parts become one link. */
+async function moveLinkTo(db: Db, link: DocumentLink, keepId: string) {
+  const { orgId, fromDocumentId } = link;
+  const [held] = await db
+    .select()
+    .from(documentLinks)
+    .where(
+      and(
+        eq(documentLinks.orgId, orgId),
+        eq(documentLinks.type, "credits"),
+        eq(documentLinks.fromDocumentId, fromDocumentId),
+        eq(documentLinks.toDocumentId, keepId),
+      ),
+    );
+  const own = and(
+    eq(documentLinks.orgId, orgId),
+    eq(documentLinks.id, link.id),
+  );
+  if (!held) {
+    await db.update(documentLinks).set({ toDocumentId: keepId }).where(own);
+    return;
+  }
+  await db.delete(documentLinks).where(own);
+  await db
+    .update(documentLinks)
+    .set({ amount: summed(held.amount, link.amount) })
+    .where(and(eq(documentLinks.orgId, orgId), eq(documentLinks.id, held.id)));
 }
 
 /** Files, credit links and the empty header fields go to the bill that stays. */
@@ -197,9 +290,9 @@ async function moveContents(db: Db, keep: Document, drop: Document) {
     .update(documentAttachments)
     .set({ documentId: keep.id })
     .where(of(drop.id));
-  await db
-    .update(documentLinks)
-    .set({ toDocumentId: keep.id })
+  const onDrop = await db
+    .select()
+    .from(documentLinks)
     .where(
       and(
         eq(documentLinks.orgId, orgId),
@@ -207,9 +300,16 @@ async function moveContents(db: Db, keep: Document, drop: Document) {
         eq(documentLinks.toDocumentId, drop.id),
       ),
     );
+  for (const link of onDrop) await moveLinkTo(db, link, keep.id);
+  await moveOwnLinks(db, keep, drop);
   const changes: HeaderChanges = {};
   if (!keep.number && drop.number) changes.number = drop.number;
   if (!keep.categoryId && drop.categoryId) changes.categoryId = drop.categoryId;
+  if (!keep.notes && drop.notes) changes.notes = drop.notes;
+  // A due date before the older bill's own date would be refused.
+  if (!keep.dueDate && drop.dueDate && drop.dueDate >= keep.issueDate) {
+    changes.dueDate = drop.dueDate;
+  }
   if (Object.keys(changes).length > 0) {
     await updateDocumentHeader(db, { orgId, documentId: keep.id, changes });
   }
