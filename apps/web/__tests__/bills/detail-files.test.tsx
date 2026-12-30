@@ -21,10 +21,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
   addReceiptToDocument: vi.fn(),
 }));
-vi.mock("@/app/(app)/expenses/bill-file-actions", () => ({
-  addExpenseFile: vi.fn(),
-  removeExpenseFile: vi.fn(),
-}));
 
 const { BillFiles } = await import("@/app/(app)/expenses/[id]/bill-files");
 const { BillFacts } = await import("@/app/(app)/expenses/[id]/bill-facts");

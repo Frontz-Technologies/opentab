@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import { NumberFormatProvider } from "../../components/providers/number-format-provider";
+import { storedBill } from "./bill-detail-fixture";
 import type { BillDetail } from "@/app/(app)/expenses/[id]/bill-load";
 
 const h = vi.hoisted(() => ({
   bill: null as unknown,
   locked: false,
+  mismatch: false,
+  role: "owner",
   remove: vi.fn(),
 }));
 
@@ -32,7 +35,7 @@ vi.mock("next-intl/server", async () => {
 });
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
-    role: "owner",
+    role: h.role,
     user: { id: "u1" },
     org: { id: "o1", defaultCurrency: "EUR", countryCode: "GR" },
   }),
@@ -53,6 +56,7 @@ vi.mock("@/lib/tenancy", () => ({
       },
     ],
     locked: h.locked,
+    mismatch: h.mismatch,
   }),
 }));
 vi.mock("@/app/(app)/expenses/active-categories", () => ({
@@ -71,6 +75,15 @@ vi.mock("@/app/(app)/expenses/bill-actions", () => ({
 }));
 
 // Server parts are async: the page is resolved by awaiting each of them.
+vi.mock("@/app/(app)/expenses/[id]/bill-credit-links", () => ({
+  BillCreditLinks: () => null,
+}));
+vi.mock("@/app/(app)/expenses/[id]/save-supplier-banner", () => ({
+  SaveSupplierBanner: () => <button>keep supplier</button>,
+}));
+vi.mock("@/app/(app)/documents/category-picker", () => ({
+  CategoryPicker: () => <button>pick category</button>,
+}));
 vi.mock("@/app/(app)/expenses/[id]/bill-files", () => ({
   BillFiles: () => null,
 }));
@@ -78,6 +91,8 @@ vi.mock("@/app/(app)/expenses/[id]/bill-files", () => ({
 const { ExpenseActions } =
   await import("@/app/(app)/expenses/[id]/expense-actions");
 const { BillNotices } = await import("@/app/(app)/expenses/[id]/bill-facts");
+
+const { default: ExpensePage } = await import("@/app/(app)/expenses/[id]/page");
 
 const bill = (over: Partial<BillDetail> = {}) =>
   ({
@@ -186,9 +201,66 @@ describe("delete on the expense page", () => {
     fireEvent.click(screen.getByText(en.expenses.delete));
     expect(h.remove).not.toHaveBeenCalled();
   });
+});
 
-  it("offers a payment only while something is open", () => {
-    render(wrap(actions(true)));
-    expect(screen.queryByText(en.saleActions.recordPayment)).toBeNull();
+describe("the expense page", () => {
+  const page = async () => {
+    const stream = await renderToReadableStream(
+      wrap(await ExpensePage({ params: Promise.resolve({ id: "b1" }) })),
+    );
+    await stream.allReady;
+    const box = document.createElement("div");
+    box.innerHTML = await new Response(stream).text();
+    return box;
+  };
+  const stored = (over: Partial<BillDetail> = {}) =>
+    storedBill({
+      paymentState: "unpaid",
+      payments: [],
+      links: [],
+      ...over,
+    } as never);
+
+  beforeEach(() => {
+    h.role = "owner";
+    h.locked = false;
+    h.bill = stored();
+  });
+
+  it("shows the state and what an owner may do", async () => {
+    const out = (await page()).textContent;
+    expect(out).toContain(en.expenses.state.unpaid);
+    expect(out).toContain(en.saleActions.recordPayment);
+    expect(out).toContain(en.expenses.delete);
+    expect(out).toContain("keep supplier");
+  });
+
+  it("gives a reader no action", async () => {
+    h.role = "accountant";
+    const out = (await page()).textContent;
+    expect(out).toContain(en.expenses.state.unpaid);
+    expect(out).not.toContain(en.saleActions.recordPayment);
+    expect(out).not.toContain(en.expenses.delete);
+    expect(out).not.toContain("keep supplier");
+  });
+
+  it("says credited, and offers no payment when the books allow none", async () => {
+    h.bill = stored({
+      paymentState: "credited",
+      openBalance: "0.00",
+      credited: "124.00",
+      allowedActions: [],
+    });
+    const out = (await page()).textContent;
+    expect(out).toContain(en.expenses.state.credited);
+    expect(out).not.toContain(en.saleActions.recordPayment);
+  });
+
+  it("changes nothing on a deleted one", async () => {
+    h.bill = stored({ status: "void", allowedActions: [] });
+    const box = await page();
+    const out = box.textContent;
+    expect(out).toContain(en.expenses.state.void);
+    expect(box.querySelectorAll("button")).toHaveLength(0);
   });
 });
