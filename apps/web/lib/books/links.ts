@@ -5,6 +5,7 @@ import {
   assertOwnTarget,
   committedAmount,
   creditedAmount,
+  isFromSource,
   room,
 } from "./credits";
 import { InvalidLinkError, translateDbError } from "./errors";
@@ -47,8 +48,8 @@ function targetOf(byId: Map<string, Document>, id: string): Document {
  * The links are stored in the order given, each checked against the ones before
  * it. Only the date of the linking document is checked against closed periods.
  * Linking the same pair again replaces the amount, or keeps it when no amount
- * is given. A credit note issued elsewhere that goes over a cap is stored with
- * no amount (beyond a 0.05 tolerance).
+ * is given. A credit read from a source that goes over a cap is stored with no
+ * amount (beyond a 0.05 tolerance); a typed one is refused (`isFromSource`).
  */
 export async function createDocumentLinks(
   db: Db,
@@ -120,7 +121,7 @@ async function storeLink(
       `A ${from.kind} cannot ${type} a ${to.kind}`,
     );
   }
-  if (type === "credits") assertOwnTarget(from, to);
+  if (type === "credits") await assertOwnTarget(db, from, to);
   if (
     type === "credits" &&
     (to.deletedAt !== null || !isRecordStatus(to.status))
@@ -155,7 +156,7 @@ async function storeLink(
         "A void document takes no credit",
       );
     }
-    const external = from.issuer === "external";
+    const external = isFromSource(from);
     // The same pair is replaced, so it is not counted.
     const leftOnCredit = room(
       from.payableTotal,

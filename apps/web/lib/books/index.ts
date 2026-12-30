@@ -115,7 +115,7 @@ export {
 } from "./update";
 export type { HeaderChanges } from "./update";
 export { attachFile, detachFile } from "./attachments";
-export { creditedAmount } from "./credits";
+export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";
 export { createBill } from "./create-bill";

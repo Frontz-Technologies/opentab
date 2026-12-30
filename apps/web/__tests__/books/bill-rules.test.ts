@@ -648,8 +648,11 @@ describe("another organisation (as opentab_app)", () => {
 
 /** A supplier credit of `amount`, linked to the bill for all of it. */
 const credit = async (billId: string, amount: string) => {
+  const of = await rowOf(billId);
   const id = await createDocument(db, org, "supplier_credit", {
     payable: amount,
+    contactId: of.contactId,
+    counterpartyName: of.counterpartyName,
   });
   await asApp(db, org, (tx) =>
     createDocumentLink(tx, {

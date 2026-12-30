@@ -16,28 +16,12 @@ import {
   createDocumentLink,
   creditedAmount,
   InvalidLinkError,
+  linkAmount,
   PeriodClosedError,
 } from "@/lib/books";
-import { fromCents, toCents, ZERO } from "./money-cents";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Parent = { id: string; payableTotal: string };
-
-/**
- * What a credit note takes off one invoice: the smaller of its own payable
- * total and what the invoice can still take. Nothing left: null. A fee or tax
- * withheld that the credit note does not cover stays open.
- */
-export function linkAmount(
-  creditPayable: string,
-  invoicePayable: string,
-  alreadyCredited: string,
-): string | null {
-  const room = toCents(invoicePayable) - toCents(alreadyCredited);
-  const credit = toCents(creditPayable);
-  const amount = credit < room ? credit : room;
-  return amount <= ZERO ? null : fromCents(amount);
-}
 
 /**
  * The stored invoices named by these MARKs: read from the source, or our own

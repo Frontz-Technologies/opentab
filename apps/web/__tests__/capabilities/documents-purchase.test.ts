@@ -831,7 +831,7 @@ describe("supplier_credit", () => {
     ...over,
   });
 
-  it("T-19 a credit of 24.80 on the bill leaves 37.20 open; 62.05 keeps its amount; 62.06 is stored without one with a notice", async () => {
+  it("T-19 a credit of 24.80 on the bill leaves 37.20 open; 62.00 is taken, 62.01 refused", async () => {
     const b = await ok("create_bill", bill());
     const small = await ok(
       "create_supplier_credit",
@@ -840,29 +840,32 @@ describe("supplier_credit", () => {
     expect(small.totals.payableTotal).toBe("24.80");
     expect((await get(b.id)).openBalance).toBe("37.20");
     const b2 = await ok("create_bill", bill());
-    const near = await ok(
+    const whole = await ok(
       "create_supplier_credit",
-      credit("62.05", [{ documentId: b2.id, amount: "62.05" }]),
+      credit("62.00", [{ documentId: b2.id, amount: "62.00" }]),
     );
-    expect(near.links[0].amount).toBe("62.05");
+    expect(whole.links[0].amount).toBe("62.00");
+    // A typed credit has no tolerance.
     const b3 = await ok("create_bill", bill());
-    const over = await ok(
+    const before = await countDocs();
+    const over = await refusal(
       "create_supplier_credit",
-      credit("62.06", [{ documentId: b3.id }]),
+      credit("62.01", [{ documentId: b3.id }]),
     );
-    expect(over.notices).toContain("credit_amount_unknown");
+    expect(why(over)).toBe("over_credit");
+    expect(await countDocs()).toBe(before);
     expect((await get(b3.id)).openBalance).toBe("62.00");
   });
 
-  it("a credit over the bill keeps no amount; one to another organisation's bill or a void bill is refused and saves nothing", async () => {
+  it("a typed credit over the bill, or to another organisation's bill or a void bill, is refused and saves nothing", async () => {
     const b = await ok("create_bill", bill());
     const before = await countDocs();
-    // A credit issued elsewhere is never refused for its size: past the cap it keeps no amount.
-    const over = await ok(
+    const over = await refusal(
       "create_supplier_credit",
       credit("70", [{ documentId: b.id, amount: "70.00" }]),
     );
-    expect(over.notices).toContain("credit_amount_unknown");
+    expect(why(over)).toBe("over_credit");
+    expect(over.issues).toContainEqual({ path: "remaining", message: "62.00" });
     expect((await get(b.id)).openBalance).toBe("62.00");
     const voided = await ok("create_bill", bill());
     await ok("void_bill", { id: voided.id });
@@ -877,7 +880,7 @@ describe("supplier_credit", () => {
       credit("10", [{ documentId: foreignBill.id, amount: "10.00" }]),
     );
     expect(f.message).not.toMatch(/violates|constraint|sql/i);
-    expect(await countDocs()).toBe(before + 2);
+    expect(await countDocs()).toBe(before + 1);
   });
 
   it("update replaces the links; a save of the notes alone keeps them; the reason is one of the allowed words", async () => {

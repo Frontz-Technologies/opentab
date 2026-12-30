@@ -146,7 +146,10 @@ describe("a void target takes no credit", () => {
   });
 
   it("keeps an external credit note: its link stays", async () => {
-    const bill = await createDocument(db, org, "bill");
+    const bill = await createDocument(db, org, "bill", {
+      contactId: null,
+      counterpartyName: "Supplier",
+    });
     const credit = await createDocument(db, org, "supplier_credit", {
       contactId: null,
       counterpartyName: "Supplier",
@@ -164,6 +167,8 @@ describe("a void target takes no credit", () => {
     await expect(save(credit, "30.00")).resolves.toBeDefined();
   });
 });
+
+const fromSource = { origin: "integration", integration: "mydata" };
 
 describe("an external credit note above the cap", () => {
   const linkRaw = (from: string, to: string, amount?: string) =>
@@ -324,6 +329,7 @@ describe("R-10: the total covers paid plus credited", () => {
     const bill = await createDocument(db, org, "bill");
     const credit = await createDocument(db, org, "supplier_credit", {
       payable: "500.00",
+      ...fromSource,
     });
     const send = (amount?: string) =>
       run((tx) =>
@@ -351,6 +357,7 @@ describe("U-4: the 0.05 tolerance does not block an unchanged total", () => {
     const bill = await createDocument(db, org, "bill");
     const credit = await createDocument(db, org, "supplier_credit", {
       payable: "500.00",
+      ...fromSource,
     });
     await link(credit, bill, "100.04");
     await expect(save(bill, "100.00")).resolves.toBeDefined();
@@ -362,7 +369,7 @@ describe("U-4: the 0.05 tolerance does not block an unchanged total", () => {
   it("saves a 100.00 supplier credit linked 100.04 over two bills, and refuses a lower total", async () => {
     const a = await createDocument(db, org, "bill");
     const b = await createDocument(db, org, "bill");
-    const credit = await createDocument(db, org, "supplier_credit");
+    const credit = await createDocument(db, org, "supplier_credit", fromSource);
     await link(credit, a, "60.00");
     await link(credit, b, "40.04");
     await expect(save(credit, "100.00")).resolves.toBeDefined();
