@@ -7,29 +7,27 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   activities,
   contacts,
-  creditNotes,
-  CREDIT_NOTE_REASON,
   countryIntegrationCredentials,
-  invoiceItems,
-  invoices,
+  documentLineTaxes,
+  documentLines,
+  documents,
   organisations,
+  paymentAllocations,
+  payments,
   users,
 } from "@opentab/db/schema";
+import { recordPayment } from "@/lib/books";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { credits } from "./reports/doc-put";
 
 // Bulk "mark imported invoices before a date as paid": scope, one transaction,
 // stale previews, roles. Matches single mark-paid; never calls the tax authority.
+// Sales issued elsewhere: issuer external, origin integration, integration mydata.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {
@@ -65,50 +63,78 @@ const queries = await import("../lib/reports/queries");
 const lib = await import("../lib/country/providers/gr/integrations/mydata");
 const bulk =
   await import("../app/(app)/settings/integrations/mydata/sync-actions");
-const single = await import("../app/(app)/invoices/actions");
 
 const db = () => dbHolder.current;
 const CUTOFF = "2026-03-01";
+const TODAY = "2026-12-25";
 
 describe("mark imported invoices as paid", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
-  let contactId: string;
   let n = 0;
 
+  // draft = draft; sent, published, paid, partially paid = issued with
+  // paid_total = what was paid; cancelled = void.
+  const STATUS: Record<number, string> = { 1: "draft", 5: "void" };
+
   async function seed(
-    values: Partial<typeof invoices.$inferInsert> = {},
+    values: {
+      total?: string;
+      balance?: string;
+      amountPaid?: string;
+      status?: number;
+      origin?: string;
+      issueDate?: string;
+      dueDate?: string;
+      currencyCode?: string;
+      exchangeRate?: string;
+    } = {},
     org = orgId,
   ) {
-    const [contact] =
-      org === orgId
-        ? [{ id: contactId }]
-        : await db()
-            .insert(contacts)
-            .values({ orgId: org, displayName: "Other client" })
-            .returning();
+    const total = values.total ?? "100.00";
+    const paid =
+      values.amountPaid ??
+      (Number(total) - Number(values.balance ?? total)).toFixed(2);
+    const own = values.origin !== "opentab";
+    const [contact] = await db()
+      .insert(contacts)
+      .values({ orgId: org, displayName: "Client" })
+      .returning();
     const [row] = await db()
-      .insert(invoices)
+      .insert(documents)
       .values({
         orgId: org,
+        kind: "invoice",
+        direction: "sale",
+        typeCode: "380",
+        origin: own ? "integration" : "manual",
+        integration: own ? "mydata" : null,
+        issuer: own ? "external" : "opentab",
+        status: STATUS[values.status ?? 2] ?? "issued",
+        number: `INV-${++n}`,
         contactId: contact.id,
-        contactName: "Client",
-        invoiceNumber: `INV-${++n}`,
-        issueDate: "2026-02-10",
-        status: 2,
-        origin: "external",
-        total: "100.00",
-        balance: "100.00",
-        ...values,
+        issueDate: values.issueDate ?? "2026-02-10",
+        dueDate: values.dueDate ?? null,
+        currencyCode: values.currencyCode ?? "EUR",
+        exchangeRate: values.exchangeRate ?? "1",
+        amountsMode: "recorded",
+        lineNetTotal: total,
+        taxExclusiveTotal: total,
+        vatTotal: "0.00",
+        taxInclusiveTotal: total,
+        payableTotal: total,
+        paidTotal: paid,
       })
       .returning();
     return row;
   }
   const row = async (id: string) =>
-    (await db().select().from(invoices).where(eq(invoices.id, id)))[0];
+    (await db().select().from(documents).where(eq(documents.id, id)))[0];
   const activityRows = () =>
     db().select().from(activities).where(eq(activities.orgId, orgId));
+  const fingerprint = async () =>
+    (await lib.previewMarkPaid(orgId, CUTOFF)).fingerprint;
 
   beforeAll(async () => {
     const ctx = await createTestDb();
@@ -124,10 +150,6 @@ describe("mark imported invoices as paid", () => {
   beforeEach(async () => {
     orgId = await seedOrg(db(), `mark-paid-${++n}`);
     otherOrgId = await seedOrg(db(), `mark-paid-other-${n}`);
-    [{ id: contactId }] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Client" })
-      .returning();
     await db().insert(countryIntegrationCredentials).values({
       orgId,
       countryCode: "GR",
@@ -164,31 +186,49 @@ describe("mark imported invoices as paid", () => {
         total: "220.00",
         oldest: "2026-01-05",
         newest: "2026-02-10",
+        fingerprint: expect.any(String),
       });
     });
 
     it("uses the balance left after credit notes and skips a fully credited invoice", async () => {
-      const credit = (invoiceId: string, total: string) =>
-        db().insert(creditNotes).values({
-          orgId,
-          contactId,
-          invoiceId,
-          contactName: "Client",
-          issueDate: "2026-02-20",
-          status: 3,
-          origin: "external",
-          subtotal: total,
-          taxAmount: "0.00",
-          total,
-          reason: CREDIT_NOTE_REASON.RETURN,
-        });
+      const credit = async (
+        invoiceId: string,
+        total: string,
+        cents: number,
+      ) => {
+        const [cn] = await db()
+          .insert(documents)
+          .values({
+            orgId,
+            kind: "credit_note",
+            direction: "sale",
+            typeCode: "381",
+            origin: "integration",
+            integration: "mydata",
+            issuer: "external",
+            status: "issued",
+            number: `CN-${++n}`,
+            issueDate: "2026-02-20",
+            currencyCode: "EUR",
+            exchangeRate: "1",
+            amountsMode: "recorded",
+            reason: "return",
+            lineNetTotal: total,
+            taxExclusiveTotal: total,
+            vatTotal: "0.00",
+            taxInclusiveTotal: total,
+            payableTotal: total,
+          })
+          .returning();
+        await credits(db(), orgId, cn.id, invoiceId, cents);
+      };
       const partlyCredited = await seed({ balance: "100.00" });
-      await credit(partlyCredited.id, "40.00");
+      await credit(partlyCredited.id, "40.00", 4000);
       const fullyCredited = await seed({
         total: "1250.00",
         balance: "1250.00",
       });
-      await credit(fullyCredited.id, "1249.99");
+      await credit(fullyCredited.id, "1249.99", 124999);
       expect(await lib.previewMarkPaid(orgId, CUTOFF)).toMatchObject({
         count: 1,
         total: "60.00",
@@ -200,12 +240,17 @@ describe("mark imported invoices as paid", () => {
         {
           count: 1,
           total: "60.00",
+          fingerprint: await fingerprint(),
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
       expect(result).toMatchObject({ status: "done", count: 1 });
-      expect((await row(fullyCredited.id)).status).toBe(2);
-      expect((await row(partlyCredited.id)).status).toBe(4);
+      expect((await row(fullyCredited.id)).status).toBe("issued");
+      expect((await row(fullyCredited.id)).paidTotal).toBe("0.00");
+      expect(await row(partlyCredited.id)).toMatchObject({
+        status: "issued",
+        paidTotal: "60.00",
+      });
     });
 
     it("converts a foreign balance to the organisation currency", async () => {
@@ -233,14 +278,14 @@ describe("mark imported invoices as paid", () => {
         {
           count: 1,
           total: "60.00",
+          fingerprint: await fingerprint(),
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
       expect(result).toMatchObject({ status: "done", count: 1 });
       expect(await row(partial.id)).toMatchObject({
-        status: 4,
-        amountPaid: "100.00",
-        balance: "0.00",
+        status: "issued",
+        paidTotal: "100.00",
       });
     });
 
@@ -259,38 +304,41 @@ describe("mark imported invoices as paid", () => {
         {
           count: 2,
           total: "180.00",
+          fingerprint: await fingerprint(),
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
       expect(result).toMatchObject({ status: "done", count: 2 });
 
       for (const id of [plain.id, withheld.id]) {
         expect(await row(id)).toMatchObject({
-          status: 4,
-          amountPaid: "100.00",
-          balance: "0.00",
+          status: "issued",
+          paidTotal: "100.00",
         });
-        expect((await row(id)).paidAt).toBeInstanceOf(Date);
       }
+      const paidRows = await db()
+        .select()
+        .from(payments)
+        .where(eq(payments.orgId, orgId));
+      expect(paidRows.map((p) => p.paidOn)).toEqual([TODAY, TODAY]);
       expect(await row(untouched.id)).toMatchObject({
-        status: 2,
-        balance: "100.00",
+        status: "issued",
+        paidTotal: "0.00",
       });
 
       const rows = await activityRows();
-      const paid = rows.filter((r) => r.type === "invoice.paid");
+      const paid = rows.filter((r) => r.type === "document.paid");
       expect(paid).toHaveLength(2);
       const w = paid.find((r) => r.entityId === withheld.id)!;
       expect(w.userId).toBe("u1");
       expect(w.payload).toMatchObject({
-        from: 2,
-        to: 4,
-        amount: "100.00",
+        kind: "invoice",
+        amount: "80.00",
         currency: "EUR",
-        previousAmountPaid: "20.00",
         bulk: true,
         cutoff: CUTOFF,
       });
+      expect(paidRows.map((p) => p.id)).toContain(w.payload?.paymentId);
       const summary = rows.filter((r) => r.type === "mydata.bulk_paid");
       expect(summary).toHaveLength(1);
       expect(summary[0].payload).toMatchObject({
@@ -318,8 +366,9 @@ describe("mark imported invoices as paid", () => {
         {
           count: 1,
           total: "100.00",
+          fingerprint: await fingerprint(),
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
       const [summary] = (await activityRows()).filter(
         (r) => r.type === "mydata.bulk_paid",
@@ -330,7 +379,15 @@ describe("mark imported invoices as paid", () => {
     it("writes the same payment state as the single-invoice action", async () => {
       const a = await seed({ amountPaid: "20.00", balance: "80.00" });
       const b = await seed({ amountPaid: "20.00", balance: "80.00" });
-      expect(await single.markAsPaid(a.id)).toEqual({ success: true });
+      const single = await recordPayment(db(), {
+        orgId,
+        direction: "in",
+        paidOn: TODAY,
+        amount: "80.00",
+        currencyCode: "EUR",
+        allocations: [{ documentId: a.id, amount: "80.00" }],
+      });
+      expect(single.paymentId).toBeTruthy();
       await lib.confirmMarkPaid(
         orgId,
         "u1",
@@ -338,38 +395,48 @@ describe("mark imported invoices as paid", () => {
         {
           count: 1,
           total: "80.00",
+          fingerprint: await fingerprint(),
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
-      const pick = (r: typeof a) => ({
+      const payOf = async (id: string) => {
+        const [alloc] = await db()
+          .select()
+          .from(paymentAllocations)
+          .where(eq(paymentAllocations.documentId, id));
+        if (!alloc) return null;
+        const [p] = await db()
+          .select()
+          .from(payments)
+          .where(eq(payments.id, alloc.paymentId));
+        return p.paidOn;
+      };
+      const pick = async (r: typeof a) => ({
         status: r.status,
-        amountPaid: r.amountPaid,
-        balance: r.balance,
-        hasPaidAt: r.paidAt instanceof Date,
+        paidTotal: r.paidTotal,
+        paidOn: await payOf(r.id),
       });
-      expect(pick(await row(b.id))).toEqual(pick(await row(a.id)));
-      const rows = await activityRows();
-      const payload = (id: string) =>
-        rows.find((r) => r.entityId === id && r.type === "invoice.paid")!
-          .payload!;
-      const { amount, currency, from, to } = payload(a.id);
-      expect(payload(b.id)).toMatchObject({ amount, currency, from, to });
+      expect(await pick(await row(b.id))).toEqual(await pick(await row(a.id)));
     });
 
     it("a second run changes nothing", async () => {
       await seed();
-      const expected = { count: 1, total: "100.00" };
+      const expected = {
+        count: 1,
+        total: "100.00",
+        fingerprint: await fingerprint(),
+      };
       expect(
         (
           await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
-            today: "2026-12-25",
+            today: TODAY,
           })
         ).status,
       ).toBe("done");
       const before = (await activityRows()).length;
       expect(
         await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
-          today: "2026-12-25",
+          today: TODAY,
         }),
       ).toEqual({
         status: "nothing",
@@ -381,18 +448,22 @@ describe("mark imported invoices as paid", () => {
     // result of overlapping calls, not the row lock. The lock needs real Postgres.
     it("two overlapping calls pay and log once", async () => {
       await seed();
-      const expected = { count: 1, total: "100.00" };
+      const expected = {
+        count: 1,
+        total: "100.00",
+        fingerprint: await fingerprint(),
+      };
       const results = await Promise.all([
         lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
-          today: "2026-12-25",
+          today: TODAY,
         }),
         lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
-          today: "2026-12-25",
+          today: TODAY,
         }),
       ]);
       expect(results.map((r) => r.status).sort()).toEqual(["done", "nothing"]);
       const paid = (await activityRows()).filter(
-        (r) => r.type === "invoice.paid",
+        (r) => r.type === "document.paid",
       );
       expect(paid).toHaveLength(1);
     });
@@ -408,7 +479,7 @@ describe("mark imported invoices as paid", () => {
           count: 1,
           total: "100.00",
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
       expect(result).toEqual({
         status: "changed",
@@ -417,9 +488,10 @@ describe("mark imported invoices as paid", () => {
           total: "200.00",
           oldest: "2026-02-10",
           newest: "2026-02-10",
+          fingerprint: expect.any(String),
         },
       });
-      expect((await row(first.id)).status).toBe(2);
+      expect((await row(first.id)).paidTotal).toBe("0.00");
       expect(await activityRows()).toHaveLength(0);
     });
 
@@ -433,7 +505,7 @@ describe("mark imported invoices as paid", () => {
           count: 1,
           total: "99.00",
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
       expect(result.status).toBe("changed");
     });
@@ -449,11 +521,12 @@ describe("mark imported invoices as paid", () => {
           {
             count: 2,
             total: "200.00",
+            fingerprint: await fingerprint(),
           },
-          { today: "2026-12-25" },
+          { today: TODAY },
         ),
       ).rejects.toThrow();
-      expect((await row(a.id)).status).toBe(2);
+      expect((await row(a.id)).paidTotal).toBe("0.00");
       expect(await activityRows()).toHaveLength(0);
     });
 
@@ -467,10 +540,11 @@ describe("mark imported invoices as paid", () => {
         {
           count: 1,
           total: "100.00",
+          fingerprint: await fingerprint(),
         },
-        { today: "2026-12-25" },
+        { today: TODAY },
       );
-      expect((await row(foreign.id)).status).toBe(2);
+      expect((await row(foreign.id)).paidTotal).toBe("0.00");
       expect(
         await db()
           .select()
@@ -489,15 +563,31 @@ describe("mark imported invoices as paid", () => {
         amountPaid: "20.00",
         dueDate: "2999-01-01",
       });
-      for (const inv of [a, b]) {
-        await db().insert(invoiceItems).values({
-          invoiceId: inv.id,
-          name: "Service",
-          unitPrice: inv.total,
-          taxRate: "24.00",
-          taxAmount: "10.00",
-          lineTotal: inv.total,
-        });
+      for (const doc of [a, b]) {
+        const [line] = await db()
+          .insert(documentLines)
+          .values({
+            orgId,
+            documentId: doc.id,
+            position: 1,
+            name: "Service",
+            quantity: "1",
+            unitPrice: doc.payableTotal,
+            netAmount: (Number(doc.payableTotal) - 10).toFixed(2),
+          })
+          .returning();
+        await db()
+          .insert(documentLineTaxes)
+          .values({
+            orgId,
+            documentId: doc.id,
+            lineId: line.id,
+            taxType: "vat",
+            categoryCode: "S",
+            rate: "24.0000",
+            baseAmount: (Number(doc.payableTotal) - 10).toFixed(2),
+            amount: "10.00",
+          });
       }
       const range = [new Date("2026-01-01"), new Date("2026-12-31")] as const;
       const snapshot = async () => ({
@@ -510,7 +600,7 @@ describe("mark imported invoices as paid", () => {
       const before = await snapshot();
       const preview = await lib.previewMarkPaid(orgId, CUTOFF);
       await lib.confirmMarkPaid(orgId, "u1", CUTOFF, preview, {
-        today: "2026-12-25",
+        today: TODAY,
       });
       const after = await snapshot();
 
@@ -547,9 +637,10 @@ describe("mark imported invoices as paid", () => {
         }),
       ).toEqual({ ok: false, error: "forbidden" });
       expect(
-        (await db().select().from(invoices).where(eq(invoices.orgId, orgId)))[0]
-          .status,
-      ).toBe(2);
+        (
+          await db().select().from(documents).where(eq(documents.orgId, orgId))
+        )[0].paidTotal,
+      ).toBe("0.00");
     });
 
     it.each(["2999-01-01", "2026-02-30", "2026-13-01", "yesterday", ""])(
@@ -585,16 +676,23 @@ describe("mark imported invoices as paid", () => {
 
     it("owner previews, confirms, and a repeat says nothing to change", async () => {
       await seed();
-      expect(await bulk.previewMarkImportedPaid(CUTOFF)).toEqual({
+      const first = await bulk.previewMarkImportedPaid(CUTOFF);
+      expect(first).toEqual({
         ok: true,
         preview: {
           count: 1,
           total: "100.00",
           oldest: "2026-02-10",
           newest: "2026-02-10",
+          fingerprint: expect.any(String),
         },
       });
-      const input = { date: CUTOFF, count: 1, total: "100.00" };
+      const input = {
+        date: CUTOFF,
+        count: 1,
+        total: "100.00",
+        fingerprint: first.ok ? first.preview.fingerprint : undefined,
+      };
       expect(await bulk.confirmMarkImportedPaid(input)).toEqual({
         ok: true,
         count: 1,

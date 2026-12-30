@@ -1,26 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
+import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
+import { documents, expenseItems, organisations } from "@opentab/db/schema";
 import {
-  creditNoteItems,
-  creditNotes,
-  expenseItems,
-  invoiceItems,
-  organisations,
-  CREDIT_NOTE_STATUS as CN,
-  INVOICE_STATUS as S,
-} from "@opentab/db/schema";
-import {
-  seedCreditNote,
-  seedInvoice,
   seedOrgWithUser,
   seedReceived,
 } from "./helpers/accountant-package-fixture";
+import { credits, put } from "./reports/doc-put";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -87,39 +73,47 @@ describe("credit notes: every reader agrees (AC-7)", () => {
     org = await seedOrgWithUser(db, "agree");
     await db.update(organisations).set({ vatRegistered: true });
 
-    const invoice = async (net: string, vat: string, f = {}) => {
-      const inv = await seedInvoice(db, org, {
-        origin: "external",
-        ...header(net, vat),
-        ...f,
-      });
-      await db
-        .insert(invoiceItems)
-        .values({ invoiceId: inv.id, ...line(net, vat) });
-      return inv;
-    };
-    const credit = async (net: string, vat: string, f = {}) => {
-      const note = await seedCreditNote(db, org, {
-        origin: "external",
-        status: CN.SENT,
-        ...header(net, vat),
-        ...f,
-      });
-      await db
-        .insert(creditNoteItems)
-        .values({ creditNoteId: note.id, ...line(net, vat) });
-      return note;
-    };
     // March: a 1,000 sale, a 100 credit of it, a 50 credit that falls in April,
     // a cancelled credit, and a cancelled sale whose 500 credit must count as nothing.
-    await invoice("1000.00", "240.00");
-    await credit("100.00", "24.00");
-    await credit("50.00", "12.00", { issueDate: "2026-04-05" });
-    await credit("999.00", "239.76", { status: CN.CANCELLED });
-    const cancelled = await invoice("500.00", "120.00", {
-      status: S.CANCELLED,
+    await put(db, org.orgId, {
+      kind: "invoice",
+      net: 100_000,
+      vat: 24_000,
+      date: "2026-03-10",
     });
-    await credit("200.00", "48.00", { invoiceId: cancelled.id });
+    await put(db, org.orgId, {
+      kind: "credit_note",
+      net: 10_000,
+      vat: 2_400,
+      date: "2026-03-12",
+    });
+    await put(db, org.orgId, {
+      kind: "credit_note",
+      net: 5_000,
+      vat: 1_200,
+      date: "2026-04-05",
+    });
+    await put(db, org.orgId, {
+      kind: "credit_note",
+      net: 99_900,
+      vat: 23_976,
+      status: "void",
+      date: "2026-03-12",
+    });
+    const cancelled = await put(db, org.orgId, {
+      kind: "invoice",
+      net: 50_000,
+      vat: 12_000,
+      status: "void",
+      date: "2026-03-10",
+    });
+    const creditOfCancelled = await put(db, org.orgId, {
+      kind: "credit_note",
+      net: 20_000,
+      vat: 4_800,
+      date: "2026-03-12",
+    });
+    await credits(db, org.orgId, creditOfCancelled, cancelled, 24_800);
     // Purchases: a 400 expense and a supplier credit stored as a negative expense.
     const expense = async (net: string, vat: string) => {
       const e = await seedReceived(db, org.orgId, header(net, vat));
@@ -179,6 +173,11 @@ describe("credit notes: every reader agrees (AC-7)", () => {
     expect(checklist.counts.issued).toBe(3);
     // All come from the tax office: no file to add.
     expect(checklist.counts.unavailable).toBe(3);
-    expect(await db.select().from(creditNotes)).toHaveLength(4);
+    expect(
+      await db
+        .select()
+        .from(documents)
+        .where(eq(documents.kind, "credit_note")),
+    ).toHaveLength(4);
   });
 });
