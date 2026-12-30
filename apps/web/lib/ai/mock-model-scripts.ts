@@ -193,7 +193,7 @@ export function buildMockScript(
         {
           type: "tool-call",
           toolCallId: "call-expense-1",
-          toolName: "createDraftExpense",
+          toolName: "bookExpense",
           input: JSON.stringify({
             expenseDate: "2026-01-15",
             contactName: "E2E Supplier",

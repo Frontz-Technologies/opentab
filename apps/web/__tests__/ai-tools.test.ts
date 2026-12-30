@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
-const { createDraftInvoiceMock, runApprovedMock } = vi.hoisted(() => ({
+const { createDraftInvoiceMock, proposeMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),
-  runApprovedMock: vi.fn(),
+  proposeMock: vi.fn(),
 }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
@@ -12,8 +12,9 @@ vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: createDraftInvoiceMock,
 }));
 
-vi.mock("@/lib/ai/tools/run-approved", () => ({
-  runApproved: runApprovedMock,
+vi.mock("@/lib/capabilities", async (original) => ({
+  ...(await original<typeof import("@/lib/capabilities")>()),
+  propose: proposeMock,
 }));
 
 const ctx = buildToolContext({
@@ -34,7 +35,9 @@ describe("AI tools", () => {
   it("offers the shared tools for reading, and no write call among them", async () => {
     const { createTools } = await import("@/lib/ai/tools");
     const names = Object.keys(createTools(ctx, { role: "owner" }));
-    const shared = names.filter((n) => !n.startsWith("createDraft"));
+    const shared = names.filter(
+      (n) => !n.startsWith("createDraft") && n !== "bookExpense",
+    );
 
     expect(shared.sort()).toEqual(["describe", "get", "report", "search"]);
     // The named tools of earlier versions are gone.
@@ -58,9 +61,9 @@ describe("AI tools", () => {
     const accountantTools = createTools(ctx, { role: "accountant" });
 
     expect(ownerTools).toHaveProperty("createDraftInvoice");
-    expect(ownerTools).toHaveProperty("createDraftExpense");
+    expect(ownerTools).toHaveProperty("bookExpense");
     expect(accountantTools).not.toHaveProperty("createDraftInvoice");
-    expect(accountantTools).not.toHaveProperty("createDraftExpense");
+    expect(accountantTools).not.toHaveProperty("bookExpense");
   });
 
   it("creates the draft invoice when the tool executes", async () => {

@@ -115,20 +115,13 @@
       "title": "Confirmation required",
       "approve": "Approve",
       "reject": "Reject",
-      "createDraftExpense": "Create draft expense",
       "createDraftInvoice": "Create draft invoice",
       "runTool": "Run {tool}",
-      "expenseDate": "Expense date: {date}",
-      "noSupplier": "No supplier linked",
-      "supplierNotLinked": "Supplier: <n>{name}</n> (not linked to a contact)",
-      "supplierVat": "Supplier tax number: <n>{value}</n>",
       "contactEmpty": "This contact has no name, city or tax number to check. Reject this and ask again.",
       "retry": "Retry",
       "contact": "Contact: <n>{name}</n>",
-      "supplierLinked": "Supplier: <n>{name}</n>",
       "contactUnknown": "Contact: not loaded",
       "contactUnnamed": "Unnamed contact",
-      "supplierUnknown": "Supplier: not loaded",
       "taxIdEnd": "tax number ending {end}",
       "contactLoading": "Checking the contact...",
       "contactMissing": "This contact no longer exists or is not in your organisation. Reject this and ask again.",
@@ -141,11 +134,8 @@
       "pricesInclude": "Prices include VAT",
       "pricesExclude": "Prices exclude VAT",
       "dueDate": "Due date: {date}",
-      "paymentDate": "Payment date: {date}",
       "notes": "Notes: <n>{value}</n>",
-      "terms": "Terms: <n>{value}</n>",
-      "description": "Description: <n>{value}</n>",
-      "supplierInvoiceNumber": "Supplier invoice number: <n>{value}</n>"
+      "terms": "Terms: <n>{value}</n>"
     },
     "tool": {
       "label": "Tool",
@@ -156,7 +146,6 @@
       "resultLoaded": "Data loaded from your books for this answer.",
       "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
       "names": {
-        "createDraftExpense": "Create draft expense",
         "createDraftInvoice": "Create draft invoice",
         "get_revenue_summary": "Revenue summary",
         "list_top_clients": "Top clients by revenue",
@@ -174,7 +163,8 @@
         "search_expense_category": "Search expense categories",
         "search_contacts": "Search contacts",
         "get_tax_set_aside": "Tax set-aside estimate",
-        "get_accountant_checklist": "Accountant checklist"
+        "get_accountant_checklist": "Accountant checklist",
+        "bookExpense": "Book expense"
       },
       "card": {
         "unnamedClient": "Unnamed client",
@@ -373,7 +363,8 @@
       "title": {
         "create": {
           "contact": "Create contact",
-          "product": "Create product"
+          "product": "Create product",
+          "bill": "Book an expense"
         },
         "update": {
           "contact": "Change contact",
@@ -440,7 +431,38 @@
         "unit": "Unit",
         "taxCategory": "Tax category",
         "vatRate": "VAT rate",
-        "active": "Active"
+        "active": "Active",
+        "kind": "Document",
+        "status": "Status",
+        "number": "Supplier invoice number",
+        "contact": "Contact",
+        "counterpartyName": "Supplier",
+        "taxId": "Supplier tax number",
+        "country": "Country",
+        "category": "Category",
+        "issueDate": "Date",
+        "dueDate": "Due date",
+        "currency": "Currency",
+        "exchangeRate": "Exchange rate",
+        "pricesIncludeTax": "Prices include VAT",
+        "amountsMode": "Amounts",
+        "netTotal": "Net total",
+        "vatTotal": "VAT",
+        "grossTotal": "Total with VAT",
+        "withholdingTotal": "Withholding",
+        "otherTaxTotal": "Other taxes",
+        "payableTotal": "Amount to pay",
+        "paidTotal": "Paid",
+        "openBalance": "Still open",
+        "paymentState": "Payment",
+        "paidOn": "Paid on",
+        "internalNotes": "Internal notes",
+        "lineCount": "Number of lines",
+        "quantity": "Quantity",
+        "netAmount": "Net amount",
+        "taxes": "Taxes",
+        "file": "Attached file",
+        "product": "Product"
       },
       "waiting": "Approve switches on in a moment, so you can read the values first.",
       "recordFailed": "This record no longer exists or could not be checked.",
@@ -467,7 +489,23 @@
       "saveEdit": "Save changes",
       "editYesNo": "Yes/no fields cannot be changed here. Reject this change and ask again to change them.",
       "editNothing": "Nothing would change with these values. Reject this change, or change a value.",
-      "editNotNumber": "This is not a number. Use digits only"
+      "editNotNumber": "This is not a number. Use digits only",
+      "payment": {
+        "none": "No payment is recorded.",
+        "recorded": "Approving also records the full amount, {amount} {currency}, as paid on {date}."
+      },
+      "values": {
+        "bill": "Expense",
+        "supplierCredit": "Supplier credit",
+        "booked": "Booked",
+        "paid": "Paid",
+        "unpaid": "Unpaid",
+        "computed": "Computed from the lines",
+        "recorded": "As stated"
+      },
+      "lineField": "Line {line}: {field}",
+      "paymentsItem": "Payment {number}",
+      "linksItem": "Link {number}"
     }
   },
   "auth": {

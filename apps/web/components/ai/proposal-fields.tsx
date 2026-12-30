@@ -29,12 +29,12 @@ function showInvisible(text: string) {
   ));
 }
 
-const DATE_FIELD = /(^|[a-z])Date$|^date$/;
+const DATE_FIELD = /(^|[a-z])Date$|^date$|^paidOn$/;
 export const MONEY_FIELD = /(price|amount|total|balance|fee|cost)$/i;
 export const RATE_FIELD = /rate$/i;
 
 /** The user's own format for money, rates and numbers, and for date fields only. */
-function formatted(field: string, v: string | number, ctx: Ctx) {
+export function formatted(field: string, v: string | number, ctx: Ctx) {
   if (typeof v === "number") return formatDecimal(v, ctx.numberFormat);
   const n = Number(v);
   const numeric = v.trim() !== "" && Number.isFinite(n);
@@ -71,6 +71,19 @@ export const CHOICES: Record<string, Record<string, string>> = {
     service: "products.unitService",
     kg: "products.unitKg",
     unit: "products.unitUnit",
+  },
+  kind: {
+    bill: "ai.proposal.values.bill",
+    supplier_credit: "ai.proposal.values.supplierCredit",
+  },
+  status: { booked: "ai.proposal.values.booked" },
+  paymentState: {
+    paid: "ai.proposal.values.paid",
+    unpaid: "ai.proposal.values.unpaid",
+  },
+  amountsMode: {
+    computed: "ai.proposal.values.computed",
+    recorded: "ai.proposal.values.recorded",
   },
   taxCategory: {
     standard: "products.taxStandard",
@@ -116,8 +129,20 @@ export function ProposalValue({
 /** The label of a field; an unknown key shows its own name, never nothing. */
 export function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
+  const known = (key: string) => t.has(`fields.${key}`);
+  const nth = (index: string) => Number(index) + 1;
+  const line = /^lines\.(\d+)\.([A-Za-z]+)$/.exec(field);
+  if (line && known(line[2])) {
+    const name = t(`fields.${line[2] as "city"}`);
+    return <>{t("lineField", { line: nth(line[1]), field: name })}</>;
+  }
+  const item = /^(payments|links)\.(\d+)$/.exec(field);
+  if (item) {
+    const key = `${item[1] as "payments" | "links"}Item` as const;
+    return <>{t(key, { number: nth(item[2]) })}</>;
+  }
   // Only plain words are looked up: a key with dots would walk the messages.
-  if (/^[A-Za-z]+$/.test(field) && t.has(`fields.${field}`))
+  if (/^[A-Za-z]+$/.test(field) && known(field))
     return <>{t(`fields.${field as "city"}`)}</>;
   return (
     <code className="font-mono text-xs" title={t("unlabelled")}>

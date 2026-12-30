@@ -1,5 +1,5 @@
-// AI chat: streamed replies, stream errors and the approve/reject card for
-// write tools. The server answers from a scripted mock model
+// AI chat: streamed replies, stream errors and the card of a
+// proposed expense. The server answers from a scripted mock model
 // (OPENTAB_E2E_MOCK_MODEL=1, set in playwright.config.ts and e2e.yml); the
 // marker in the prompt picks the script. No real model key is involved: the
 // spec saves a dummy key for its own organisation on the AI settings page.
@@ -24,7 +24,7 @@ async function send(page: Page, text: string) {
 const assistantBubbles = (page: Page) =>
   page.getByTestId("ai-assistant-message");
 
-// Draft expenses the mock tool created, as listed on /expenses.
+// Expenses the mock tool booked, as listed on /expenses.
 async function countMockExpenses(page: Page): Promise<number> {
   await goReady(page, "/expenses");
   await page.getByPlaceholder(/Search/i).fill(EXPENSE_DESCRIPTION);
@@ -83,7 +83,7 @@ test.describe("AI chat streaming", () => {
     await expect(assistantBubbles(page).last()).toHaveText(DEFAULT_TEXT);
   });
 
-  test("reject creates no draft expense, approve creates exactly one", async ({
+  test("reject books no expense, approve books exactly one", async ({
     page,
   }) => {
     const listPage = await page.context().newPage();
@@ -92,17 +92,18 @@ test.describe("AI chat streaming", () => {
     await openChat(page);
 
     await send(page, "[e2e:expense] add an expense");
-    await expect(page.getByText("Confirmation required")).toBeVisible();
-    await expect(page.getByText("Create draft expense")).toBeVisible();
+    await expect(page.getByText("Book an expense")).toBeVisible();
+    await expect(page.getByText("No payment is recorded.")).toBeVisible();
     await page.getByRole("button", { name: "Reject" }).click();
-    await expect(page.getByText(/You rejected this action/)).toBeVisible();
-    await expect(page.getByText("Done.")).toBeVisible();
+    await page.getByRole("button", { name: "Reject change" }).click();
+    await expect(
+      page.getByText("You rejected this change. Nothing was saved."),
+    ).toBeVisible();
     expect(await countMockExpenses(listPage)).toBe(before);
 
     await send(page, "[e2e:expense] add it again");
-    await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
     await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText("Draft created.")).toBeVisible();
+    await expect(page.getByText("Approved and saved.")).toBeVisible();
     expect(await countMockExpenses(listPage)).toBe(before + 1);
     await listPage.close();
   });

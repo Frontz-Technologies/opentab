@@ -101,41 +101,6 @@ describe("DraftInputList: an invoice", () => {
   });
 });
 
-describe("DraftInputList: an expense", () => {
-  afterEach(cleanup);
-
-  it("shows its date, payment date, supplier invoice number, description and notes", () => {
-    show("createDraftExpense", {
-      expenseDate: "2026-07-01",
-      paymentDate: "2026-07-03",
-      supplierInvoiceNumber: "INV-9",
-      description: "Printer paper",
-      notes: "Urgent",
-      currencyCode: "USD",
-      usesInclusiveTax: true,
-      items: [line({ name: "Paper" })],
-    });
-    for (const part of [
-      "Expense date: 2026-07-01",
-      "Payment date: 2026-07-03",
-      "Supplier invoice number: INV-9",
-      "Description: Printer paper",
-      "Notes: Urgent",
-      "Prices include VAT",
-      "Paper: 3 × $50.00, VAT 24%",
-    ])
-      expect(text()).toContain(part);
-  });
-
-  it("leaves out what is not set", () => {
-    show("createDraftExpense", {
-      expenseDate: "2026-07-01",
-      items: [line()],
-    });
-    expect(text()).not.toMatch(/Payment date|Notes|Description|Due date/);
-  });
-});
-
 describe("DraftInputList: many lines", () => {
   afterEach(cleanup);
   const many = Array.from({ length: 8 }, (_, i) =>
@@ -213,7 +178,7 @@ describe("DraftInputList: every key it claims to show is shown", () => {
     "contactVatNumber",
   ]);
 
-  it.each(["createDraftInvoice", "createDraftExpense"] as const)(
+  it.each(["createDraftInvoice"] as const)(
     "%s: a value in each text key reaches the screen",
     (name) => {
       const input: Record<string, unknown> = {

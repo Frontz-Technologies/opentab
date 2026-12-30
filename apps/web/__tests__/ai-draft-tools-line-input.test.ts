@@ -6,17 +6,18 @@ import { buildToolContext } from "./helpers/tool-catalogue-db";
 // A wrong line in a draft tool call stops at the tool's input check, before the
 // approval step, with an error that names the line and the field.
 
-const { createDraftInvoiceMock, runApprovedMock } = vi.hoisted(() => ({
+const { createDraftInvoiceMock, proposeMock } = vi.hoisted(() => ({
   createDraftInvoiceMock: vi.fn(),
-  runApprovedMock: vi.fn(),
+  proposeMock: vi.fn(),
 }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: createDraftInvoiceMock,
 }));
-vi.mock("@/lib/ai/tools/run-approved", () => ({
-  runApproved: runApprovedMock,
+vi.mock("@/lib/capabilities", async (original) => ({
+  ...(await original<typeof import("@/lib/capabilities")>()),
+  propose: proposeMock,
 }));
 
 const ctx = buildToolContext({
@@ -44,7 +45,7 @@ const expense = (items: unknown[]) => ({
 async function tools() {
   const { createTools } = await import("@/lib/ai/tools");
   return createTools(ctx, { role: "owner" }) as unknown as Record<
-    "createDraftInvoice" | "createDraftExpense",
+    "createDraftInvoice" | "bookExpense",
     {
       inputSchema: {
         jsonSchema: unknown;
@@ -85,7 +86,6 @@ async function modelSees(name: string, input: unknown) {
     prompt: "go",
     tools: createTools(ctx, { role: "owner" }),
     toolApproval: {
-      createDraftExpense: "user-approval",
       createDraftInvoice: "user-approval",
     },
   } as never);
@@ -98,11 +98,14 @@ async function modelSees(name: string, input: unknown) {
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  proposeMock.mockResolvedValue({ status: "pending", id: "p-1" });
+});
 
 describe.each([
   ["createDraftInvoice", invoice],
-  ["createDraftExpense", expense],
+  ["bookExpense", expense],
 ] as const)("%s input check", (name, build) => {
   it.each([
     ["taxRate", { ...good, taxRate: undefined }, "taxRate"],
@@ -195,12 +198,14 @@ describe.each([
     expect(failed).toBeTruthy();
     expect(text(failed?.error)).toMatch(/Line 1[^\n]*taxRate/);
     expect(createDraftInvoiceMock).not.toHaveBeenCalled();
-    expect(runApprovedMock).not.toHaveBeenCalled();
+    expect(proposeMock).not.toHaveBeenCalled();
   });
 
-  it("still asks for approval when every line is fine", async () => {
+  it("asks the person when every line is fine", async () => {
     const seen = await modelSees(name, build([good]));
-    expect(seen.map((p) => p.type)).toContain("tool-approval-request");
+    // The invoice pauses for approval; the expense stores a proposal.
+    if (name === "bookExpense") expect(proposeMock).toHaveBeenCalledTimes(1);
+    else expect(seen.map((p) => p.type)).toContain("tool-approval-request");
   });
 });
 
@@ -252,9 +257,7 @@ describe("an expense linked to a contact", () => {
     ["contactVatNumber", { contactVatNumber: "EL999999999" }],
   ])("refuses %s with a contactId, and saves nothing", async (field, over) => {
     const t = await tools();
-    const result = await t.createDraftExpense.inputSchema.validate(
-      linked(over),
-    );
+    const result = await t.bookExpense.inputSchema.validate(linked(over));
     expect(result.success).toBe(false);
     const message = text(result.error);
     expect(message).toContain(
@@ -262,15 +265,15 @@ describe("an expense linked to a contact", () => {
     );
     expect(message).toMatch(/Leave it out/);
     await expect(
-      (t.createDraftExpense as any).execute(linked(over), {}),
+      (t.bookExpense as any).execute(linked(over), {}),
     ).rejects.toThrow();
-    expect(runApprovedMock).not.toHaveBeenCalled();
+    expect(proposeMock).not.toHaveBeenCalled();
   });
 
   it("says up front in the field text that contactId excludes the name and tax number", async () => {
     const t = await tools();
     const props = (
-      (await t.createDraftExpense.inputSchema.jsonSchema) as {
+      (await t.bookExpense.inputSchema.jsonSchema) as {
         properties: Record<string, { description?: string }>;
       }
     ).properties;
@@ -286,16 +289,16 @@ describe("an expense linked to a contact", () => {
       linked({}),
       { ...expense([good]), contactName: "Cafe", contactVatNumber: "1" },
     ]) {
-      expect(
-        (await t.createDraftExpense.inputSchema.validate(input)).success,
-      ).toBe(true);
+      expect((await t.bookExpense.inputSchema.validate(input)).success).toBe(
+        true,
+      );
     }
   });
 });
 
 it("an empty items list is refused before the approval card", async () => {
   const t = await tools();
-  for (const name of ["createDraftInvoice", "createDraftExpense"] as const) {
+  for (const name of ["createDraftInvoice", "bookExpense"] as const) {
     const build = name === "createDraftInvoice" ? invoice : expense;
     const result = await t[name].inputSchema.validate(build([]));
     expect(result.success).toBe(false);
@@ -305,7 +308,7 @@ it("an empty items list is refused before the approval card", async () => {
 
 it("publishes its lines as number or text, with no default", async () => {
   const t = await tools();
-  const schema = (await t.createDraftExpense.inputSchema.jsonSchema) as {
+  const schema = (await t.bookExpense.inputSchema.jsonSchema) as {
     properties: { items: { items: { required: string[] } } };
   };
   expect(schema.properties.items.items.required).toEqual(

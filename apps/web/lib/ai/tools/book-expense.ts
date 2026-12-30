@@ -1,18 +1,13 @@
-import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { contacts } from "@opentab/db/schema";
-import type { ExecutionContext } from "@/lib/capabilities";
+import { propose, type ExecutionContext } from "@/lib/capabilities";
 import { firstNonPositiveQuantity } from "@/lib/books";
 import { toDocumentLines } from "@/lib/invoicing";
-import { ContactNotFoundError } from "@/lib/security";
 import { defineTool } from "./define-tool";
 import { draftExpenseLines, checkDraftAmounts } from "./draft-lines";
-import { runApproved } from "./run-approved";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-const createDraftExpenseParameters = z
+const bookExpenseParameters = z
   .object({
     contactId: z
       .string()
@@ -25,7 +20,7 @@ const createDraftExpenseParameters = z
     paymentDate: date
       .optional()
       .describe(
-        "The day it was paid. Send it only when the user said it is paid and gave the day; never guess it. Without it the bill is unpaid.",
+        "The day it was paid. Send it only when the user said it is paid and gave the day; never guess it. With it, approving also records the full amount as paid on that day. Without it the expense is unpaid.",
       ),
     currencyCode: z.string().length(3).optional(),
     usesInclusiveTax: z.boolean().optional(),
@@ -84,7 +79,7 @@ const createDraftExpenseParameters = z
   });
 
 /** The arguments as the input of `create_bill`; a field that was not said is left out. */
-function billInput(args: z.infer<typeof createDraftExpenseParameters>) {
+function billInput(args: z.infer<typeof bookExpenseParameters>) {
   const said = {
     contactId: args.contactId,
     counterpartyName: args.contactName,
@@ -106,48 +101,34 @@ function billInput(args: z.infer<typeof createDraftExpenseParameters>) {
   };
 }
 
-/** The card showed this contact; one that is gone since is a refusal the chat names. */
-async function assertContactStillThere(ctx: ExecutionContext, id: string) {
-  const [found] = await ctx.db
-    .select({ id: contacts.id })
-    .from(contacts)
-    .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)));
-  if (!found) throw new ContactNotFoundError();
-}
-
-function safeRevalidate(path: string) {
-  try {
-    revalidatePath(path);
-  } catch {
-    // Tool tests run outside Next's request cache context.
-  }
-}
-
 /**
- * Books a supplier bill. Runs only after the user approved the call: the chat
- * route lists this tool under `toolApproval`, so the SDK pauses before
- * `execute`.
+ * Proposes a supplier bill. It books nothing: the person decides on the card of
+ * the stored proposal, and that stored input is what runs.
  */
-export function createCreateDraftExpenseTool(ctx: ExecutionContext) {
+export function createBookExpenseTool(ctx: ExecutionContext) {
   return defineTool({
     description:
-      "Create a draft expense after the user explicitly approves it.",
-    parameters: createDraftExpenseParameters,
+      "Book an expense (a supplier bill). The user gets a card with what will be booked and nothing is saved until they approve it there. With paymentDate, approving also records the full amount as paid on that date.",
+    parameters: bookExpenseParameters,
     execute: async (rawArgs) => {
-      const args = createDraftExpenseParameters.parse(rawArgs);
-      if (args.contactId) await assertContactStillThere(ctx, args.contactId);
-      const bill = await runApproved<{
-        id: string;
-        number: string | null;
-        totals: { payableTotal: string };
-      }>(ctx, "create_bill", billInput(args));
-      safeRevalidate("/expenses");
-
+      const args = bookExpenseParameters.parse(rawArgs);
+      // Money always asks, also when the organisation lets other writes run.
+      const asked = await propose(
+        { ...ctx, approvalMode: "manual" },
+        "create_bill",
+        billInput(args),
+      );
+      if (asked.status === "failed") {
+        const { code, message } = asked.error;
+        return { error: { code, message } };
+      }
+      if (asked.status !== "pending") {
+        throw new Error("The expense could not be proposed.");
+      }
       return {
-        created: true,
-        expenseId: bill.id,
-        expenseNumber: bill.number,
-        total: bill.totals.payableTotal,
+        proposalId: asked.id,
+        status: "waiting_for_approval",
+        note: "Nothing is booked yet. The user decides on the card; do not say it is booked.",
       };
     },
   });

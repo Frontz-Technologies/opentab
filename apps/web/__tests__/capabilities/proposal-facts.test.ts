@@ -7,7 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@opentab/db";
-import { contacts, products, proposals } from "@opentab/db/schema";
+import {
+  contacts,
+  expenseCategories,
+  files,
+  products,
+  proposals,
+} from "@opentab/db/schema";
 import {
   createExecutor,
   createProposals,
@@ -95,12 +101,50 @@ const SAMPLES: Record<string, Record<string, unknown>> = {
   },
 };
 
+const FILE = "99999999-9999-4999-8999-999999999997";
+const CATEGORY = "99999999-9999-4999-8999-999999999996";
+
+SAMPLES.create_bill = {
+  contactId: CONTACT,
+  counterpartyName: "Acme Studio",
+  counterpartyTaxId: "999999993",
+  counterpartyCountry: "DE",
+  number: "A-7",
+  issueDate: "2026-02-02",
+  dueDate: "2026-03-01",
+  categoryId: CATEGORY,
+  currencyCode: "GBP",
+  exchangeRate: "0.9",
+  pricesIncludeTax: true,
+  notes: "Paper",
+  terms: "On delivery",
+  internalNotes: "For the archive",
+  paidOn: "2026-02-03",
+  amountsMode: "recorded",
+  lines: [{ name: "Ink", quantity: "1", unitPrice: "20", taxes: [] }],
+  fileId: FILE,
+};
+
+/** Where the card shows a field under another name than the input's. */
+const SHOWN_AS: Record<string, string> = {
+  contactId: "contact",
+  counterpartyTaxId: "taxId",
+  counterpartyCountry: "country",
+  categoryId: "category",
+  currencyCode: "currency",
+  lines: "lines.0.name",
+  fileId: "file",
+};
+
 /** Fields that are not a change, each with its reason. */
 const OMITTED: Record<string, Record<string, string>> = {
   update_contact: { id: "selects the record, it is not a change" },
   update_product: { id: "selects the record, it is not a change" },
   create_contact: {},
   create_product: {},
+  create_bill: {
+    attemptId: "stops a second save of one form; it changes no record",
+  },
 };
 
 /** A create needs these to be valid; each sample replaces one of them or adds a field. */
@@ -118,6 +162,22 @@ const BASE: Record<string, Record<string, unknown>> = {
   },
   update_contact: { id: CONTACT },
   update_product: { id: PRODUCT },
+  create_bill: {
+    counterpartyName: "Base Ltd",
+    issueDate: "2026-01-01",
+    // A foreign currency with its rate: nothing is looked up.
+    currencyCode: "USD",
+    exchangeRate: "0.8",
+    lines: [
+      {
+        name: "Base",
+        quantity: "1",
+        unitPrice: "10",
+        netAmount: "10",
+        taxes: [],
+      },
+    ],
+  },
 };
 
 const proposable = registry.capabilities.filter(
@@ -154,6 +214,22 @@ beforeEach(async () => {
     unit: "item",
     taxCategory: "standard",
     active: true,
+  });
+  await db.insert(expenseCategories).values({
+    id: CATEGORY,
+    orgId: ORG,
+    groupCode: "other",
+    code: "other",
+    name: "Other",
+  });
+  await db.insert(files).values({
+    id: FILE,
+    orgId: ORG,
+    storageKey: "k/receipt.pdf",
+    sha256: "a".repeat(64),
+    mimeType: "application/pdf",
+    size: 1,
+    originalName: "receipt.pdf",
   });
 });
 afterEach(() => {
@@ -202,8 +278,9 @@ describe("facts show every input field", () => {
     async (name, field, value) => {
       const base = await diffOf(name, BASE[name]).catch(() => ({}));
       const changed = await diffOf(name, { ...BASE[name], [field]: value });
-      expect(changed[field], `${field} missing from the diff`).toBeDefined();
-      expect(changed[field]).not.toEqual((base as typeof changed)[field]);
+      const key = (name === "create_bill" && SHOWN_AS[field]) || field;
+      expect(changed[key], `${field} missing from the diff`).toBeDefined();
+      expect(changed[key]).not.toEqual((base as typeof changed)[key]);
     },
   );
 
@@ -357,21 +434,21 @@ describe("facts show every input field", () => {
     async (_name, cap) => {
       const modes: string[] = [];
       const done = Promise.resolve([]);
-      const fake = {
-        select: () => ({
-          from: () => ({
-            where: () => ({
-              for: (mode: string) => {
-                modes.push(mode);
-                return done;
-              },
-            }),
-          }),
-        }),
+      // Every query finds nothing; only the locks it asks for are kept.
+      const query: Record<string, unknown> = {
+        then: done.then.bind(done),
+        for: (mode: string) => {
+          modes.push(mode);
+          return done;
+        },
       };
+      for (const step of ["from", "where", "innerJoin", "orderBy"]) {
+        query[step] = () => query;
+      }
+      const fake = { select: () => query };
       const ctx = { ...agent(), db: fake } as never;
       await cap.facts!(ctx, { id: CONTACT } as never, { id: CONTACT } as never);
-      expect(modes).toEqual(["update"]);
+      expect(new Set(modes)).toEqual(new Set(["update"]));
     },
   );
 });

@@ -3,8 +3,10 @@ import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
   contacts,
+  documentAttachments,
   documentLinks,
   documents,
+  files,
   organisations,
   paymentAllocations,
   payments,
@@ -46,6 +48,7 @@ export const ALWAYS_SHOWN = [
   "payableTotal",
   "openBalance",
   "paidOn",
+  "file",
   "lineCount",
   "notices",
   "sentBefore",
@@ -248,6 +251,28 @@ async function destinationOf(db: Db, orgId: string, kind: string) {
   return sendDestinations({ integrations }, kind).join(",") || "none";
 }
 
+/** The names of the files attached to the document. */
+async function fileNames(db: Db, orgId: string, id: string) {
+  const rows = await db
+    .select({ name: files.originalName })
+    .from(documentAttachments)
+    .innerJoin(
+      files,
+      and(
+        eq(files.orgId, documentAttachments.orgId),
+        eq(files.id, documentAttachments.fileId),
+      ),
+    )
+    .where(
+      and(
+        eq(documentAttachments.orgId, orgId),
+        eq(documentAttachments.documentId, id),
+      ),
+    )
+    .orderBy(asc(files.originalName));
+  return rows.map((r) => r.name).join(", ") || null;
+}
+
 type Options = {
   /** A write that names the version it read: any later save by someone else is a change. */
   version?: boolean;
@@ -341,6 +366,9 @@ async function documentFacts(
     names,
     before,
   );
+  if (PURCHASE_KINDS.includes(kind)) {
+    f.file = await fileNames(db, orgId, id);
+  }
   if (credited.length > 0) f._credits = credited.join(",");
   if (opts.version)
     f._version = before ? (before._version ?? null) : view.version;

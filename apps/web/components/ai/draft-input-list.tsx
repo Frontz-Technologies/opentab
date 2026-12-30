@@ -18,13 +18,6 @@ const FIELDS = {
     ["notes", "notes", "value"],
     ["terms", "terms", "value"],
   ],
-  createDraftExpense: [
-    ["expenseDate", "expenseDate", "date"],
-    ["paymentDate", "paymentDate", "date"],
-    ["supplierInvoiceNumber", "supplierInvoiceNumber", "value"],
-    ["description", "description", "value"],
-    ["notes", "notes", "value"],
-  ],
 } as const;
 
 /**
@@ -39,18 +32,10 @@ export const SHOWN_INPUT_KEYS = {
     ...KEYS_SHOWN_ELSEWHERE,
     "contactId",
   ],
-  createDraftExpense: [
-    ...FIELDS.createDraftExpense.map(([key]) => key),
-    ...KEYS_SHOWN_ELSEWHERE,
-    "contactId",
-    "contactName",
-    "contactVatNumber",
-  ],
 } as const;
 const LINE_KEYS = ["name", "description", "quantity", "unitPrice", "taxRate"];
 export const SHOWN_LINE_KEYS = {
   createDraftInvoice: [...LINE_KEYS, "unit"],
-  createDraftExpense: LINE_KEYS,
 } as const;
 
 type Fields = (typeof FIELDS)[keyof typeof FIELDS];

@@ -22,6 +22,13 @@ const { listMock, loadMock, deleteMock } = vi.hoisted(() => ({
   deleteMock: vi.fn(),
 }));
 
+vi.mock("@/app/(app)/contacts/actions", () => ({
+  getContactForCard: async () => ({
+    ok: true,
+    data: { name: "Stored Ltd", city: null, taxIdEnd: null },
+  }),
+}));
+
 vi.mock("@/lib/actions/ai-threads", () => ({
   // The mocks below answer in the thread's own shape; wrap it as a result.
   listAiThreads: async () => ({
@@ -95,6 +102,13 @@ function deferred<T>() {
 }
 
 // The panel is open, as it is when the user can type. Threads load on open.
+const buttonReady = (name: string) =>
+  vi.waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name }) as HTMLButtonElement).disabled,
+    ).toBe(false),
+  );
+
 async function renderChat() {
   act(() => useAiChatStore.setState({ isOpen: true }));
   const view = render(
@@ -215,8 +229,12 @@ describe("AI chat client", () => {
       first.push({
         type: "tool-input-available",
         toolCallId: "call-1",
-        toolName: "createDraftExpense",
-        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+        toolName: "createDraftInvoice",
+        input: {
+          contactId: "11111111-1111-4111-8111-111111111111",
+          issueDate: "2026-04-13",
+          items: [{ name: "Pens" }],
+        },
       });
       first.push({
         type: "tool-approval-request",
@@ -229,11 +247,12 @@ describe("AI chat client", () => {
       first.close();
     });
 
-    expect(await screen.findByText("Create draft expense")).toBeTruthy();
+    expect(await screen.findByText("Create draft invoice")).toBeTruthy();
     expect(
       (screen.getByPlaceholderText(/Ask about revenue/) as HTMLTextAreaElement)
         .disabled,
     ).toBe(true);
+    await buttonReady(label);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
     });
@@ -242,7 +261,7 @@ describe("AI chat client", () => {
     const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
     expect(Object.keys(body).sort()).toEqual(["id", "message"]);
     const part = body.message.parts.find(
-      (p: { type: string }) => p.type === "tool-createDraftExpense",
+      (p: { type: string }) => p.type === "tool-createDraftInvoice",
     );
     expect(part.state).toBe("approval-responded");
     expect(part.approval).toMatchObject({ id: "approval-1", approved });
@@ -265,8 +284,12 @@ describe("AI chat client", () => {
       first.push({
         type: "tool-input-available",
         toolCallId: "call-1",
-        toolName: "createDraftExpense",
-        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+        toolName: "createDraftInvoice",
+        input: {
+          contactId: "11111111-1111-4111-8111-111111111111",
+          issueDate: "2026-04-13",
+          items: [{ name: "Pens" }],
+        },
       });
       first.push({
         type: "tool-approval-request",
@@ -278,7 +301,7 @@ describe("AI chat client", () => {
       first.push("[DONE]");
       first.close();
     });
-    expect(await screen.findByText("Create draft expense")).toBeTruthy();
+    expect(await screen.findByText("Create draft invoice")).toBeTruthy();
 
     // The server still waits for the answer: its copy has the card pending.
     loadMock.mockResolvedValue({
@@ -292,16 +315,21 @@ describe("AI chat client", () => {
           parts: [
             { type: "text", text: "Server copy" },
             {
-              type: "tool-createDraftExpense",
+              type: "tool-createDraftInvoice",
               toolCallId: "call-1",
               state: "approval-requested",
-              input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+              input: {
+                contactId: "11111111-1111-4111-8111-111111111111",
+                issueDate: "2026-04-13",
+                items: [{ name: "Pens" }],
+              },
               approval: { id: "approval-1" },
             },
           ],
         },
       ],
     });
+    await buttonReady("Approve");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     });
@@ -384,8 +412,12 @@ describe("AI chat client", () => {
       first.push({
         type: "tool-input-available",
         toolCallId: "call-1",
-        toolName: "createDraftExpense",
-        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+        toolName: "createDraftInvoice",
+        input: {
+          contactId: "11111111-1111-4111-8111-111111111111",
+          issueDate: "2026-04-13",
+          items: [{ name: "Pens" }],
+        },
       });
       first.push({
         type: "tool-approval-request",
@@ -397,8 +429,10 @@ describe("AI chat client", () => {
       first.push("[DONE]");
       first.close();
     });
-    await screen.findByText("Create draft expense");
+    await screen.findByText("Create draft invoice");
     loadMock.mockRejectedValue(new Error("offline"));
+
+    await buttonReady("Approve");
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -407,6 +441,7 @@ describe("AI chat client", () => {
     await vi.waitFor(() =>
       expect(screen.queryByText("Answer sent")).toBeNull(),
     );
+    await buttonReady("Approve");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     });
@@ -429,8 +464,12 @@ describe("AI chat client", () => {
       first.push({
         type: "tool-input-available",
         toolCallId: "call-1",
-        toolName: "createDraftExpense",
-        input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+        toolName: "createDraftInvoice",
+        input: {
+          contactId: "11111111-1111-4111-8111-111111111111",
+          issueDate: "2026-04-13",
+          items: [{ name: "Pens" }],
+        },
       });
       first.push({
         type: "tool-approval-request",
@@ -442,7 +481,7 @@ describe("AI chat client", () => {
       first.push("[DONE]");
       first.close();
     });
-    await screen.findByText("Create draft expense");
+    await screen.findByText("Create draft invoice");
     return fetchMock;
   }
 
@@ -460,10 +499,14 @@ describe("AI chat client", () => {
           role: "assistant",
           parts: [
             {
-              type: "tool-createDraftExpense",
+              type: "tool-createDraftInvoice",
               toolCallId: "call-1",
               state: "output-available",
-              input: { expenseDate: "2026-04-13", items: [{ name: "Pens" }] },
+              input: {
+                contactId: "11111111-1111-4111-8111-111111111111",
+                issueDate: "2026-04-13",
+                items: [{ name: "Pens" }],
+              },
               output: { created: true },
               approval: { id: "approval-1", approved: true },
             },
@@ -472,6 +515,8 @@ describe("AI chat client", () => {
         },
       ],
     });
+
+    await buttonReady("Approve");
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -486,6 +531,8 @@ describe("AI chat client", () => {
     const fetchMock = await approvalCardThenFail(
       new Response("Not Found", { status: 404 }),
     );
+
+    await buttonReady("Approve");
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
