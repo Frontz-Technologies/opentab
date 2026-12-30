@@ -56,7 +56,8 @@ describe("populateOrgDemo on the document tables", () => {
       .select()
       .from(documentLinks)
       .where(eq(documentLinks.orgId, orgId));
-    expect(links).toHaveLength(3);
+    // Three credit notes, and the supplier credit of the purchases.
+    expect(links).toHaveLength(4);
     expect(
       (await db.select().from(payments).where(eq(payments.orgId, orgId)))
         .length,
