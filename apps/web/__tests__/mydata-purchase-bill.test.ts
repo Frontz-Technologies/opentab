@@ -177,19 +177,53 @@ describe("a received record becomes a bill", () => {
     ]);
   });
 
+  it("B9: under reverse charge the supplier is owed the price, our VAT is no input VAT", async () => {
+    const doc = bought(1, {
+      type: "14.1",
+      issuerCountry: "DE",
+      // The second line repeats the price with the VAT we work out ourselves.
+      lines: [
+        { net: "500.00", vat: "0.00", cat: "7" },
+        { net: "500.00", vat: "120.00", cat: "1" },
+      ],
+    });
+    doc.invoiceDetails[0]!.expensesClassification = [
+      {
+        classificationType: "E3_102_001",
+        classificationCategory: "category2_1",
+      },
+    ];
+    doc.invoiceDetails[1]!.expensesClassification = [
+      { classificationType: "VAT_361", classificationCategory: "category2_95" },
+    ];
+    m.transmitted.mockResolvedValueOnce(page([doc]));
+    await sync();
+    expect(await only()).toMatchObject({
+      kind: "bill",
+      taxExclusiveTotal: "500.00",
+      vatTotal: "0.00",
+      payableTotal: "500.00",
+    });
+    expect(await flagsOf()).toEqual([]);
+  });
+
   it("B10: a foreign supplier's VAT is part of the price", async () => {
     m.transmitted.mockResolvedValueOnce(
       page([
         bought(1, {
-          type: "14.3",
+          type: "14.30",
           issuerCountry: "DE",
           lines: [{ net: "100.00", vat: "20.00" }],
         }),
       ]),
     );
     await sync();
-    const [bill] = await billsOf();
-    expect((await rowsOf())[0].documentId ?? null).toBe(bill?.id ?? null);
+    expect(await only()).toMatchObject({
+      kind: "bill",
+      taxExclusiveTotal: "120.00",
+      vatTotal: "0.00",
+      payableTotal: "120.00",
+    });
   });
 
   it("B44: deductions are not booked; the difference is flagged and noted", async () => {
