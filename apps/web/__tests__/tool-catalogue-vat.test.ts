@@ -4,8 +4,6 @@ import {
   contacts,
   documentFlags,
   documents,
-  expenseItems,
-  expenses,
   inboundDocuments,
   organisations,
 } from "@opentab/db/schema";
@@ -117,28 +115,17 @@ describe("get_vat_position", () => {
   async function expense(date: string, lines: Line[], orgId = ORG_A) {
     const total = lines.reduce((s, l) => s + Number(l.total), 0);
     const tax = lines.reduce((s, l) => s + Number(l.tax), 0);
-    const [e] = await db
-      .insert(expenses)
-      .values({
-        orgId,
-        expenseNumber: `VE-${++seq}`,
-        expenseDate: date,
-        subtotal: (total - tax).toFixed(2),
-        taxAmount: tax.toFixed(2),
-        total: total.toFixed(2),
-      })
-      .returning();
-    await db.insert(expenseItems).values(
-      lines.map((l) => ({
-        expenseId: e.id,
-        name: "Item",
-        unitPrice: l.price,
-        taxRate: l.rate,
-        taxAmount: l.tax,
-        lineTotal: l.total,
+    const bill = await seedBill(db, orgId, {
+      expenseDate: date,
+      total: total.toFixed(2),
+      taxAmount: tax.toFixed(2),
+      lines: lines.map((l) => ({
+        net: (Number(l.total) - Number(l.tax)).toFixed(2),
+        vat: l.tax,
+        rate: l.rate,
       })),
-    );
-    return e.id;
+    });
+    return bill.id;
   }
 
   beforeAll(async () => {

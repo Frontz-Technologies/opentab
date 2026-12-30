@@ -81,6 +81,8 @@ export interface TypedPurchase {
   subtotal?: string;
   taxAmount?: string;
   taxRate?: string;
+  /** More than one rate; the amounts above must be their sums. */
+  lines?: { net: string; vat: string; rate: string }[];
   currencyCode?: string;
   exchangeRate?: string;
   categoryId?: string | null;
@@ -141,23 +143,23 @@ export async function seedBill(
     internalNotes: overrides.internalNotes ?? null,
     content: {
       mode: "recorded",
-      lines: [
-        {
-          name: "Item",
-          quantity: "1",
-          unitPrice: amount,
-          netAmount: amount,
-          taxes: [
-            {
-              taxType: "vat",
-              categoryCode: Number(rate) === 0 ? "Z" : "S",
-              rate,
-              baseAmount: amount,
-              amount: vat.toFixed(2),
-            },
-          ],
-        },
-      ],
+      lines: (
+        overrides.lines ?? [{ net: amount, vat: vat.toFixed(2), rate }]
+      ).map((l) => ({
+        name: "Item",
+        quantity: "1",
+        unitPrice: l.net,
+        netAmount: l.net,
+        taxes: [
+          {
+            taxType: "vat",
+            categoryCode: Number(l.rate) === 0 ? "Z" : "S",
+            rate: l.rate,
+            baseAmount: l.net,
+            amount: l.vat,
+          },
+        ],
+      })),
     },
   } satisfies Parameters<typeof createBill>[1]["document"];
   const importIdempotencyKey = overrides.importKey;

@@ -8,12 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import {
-  expenseItems,
-  expenses,
-  organisations,
-  users,
-} from "@opentab/db/schema";
+import { expenses, organisations, users } from "@opentab/db/schema";
 import { SALE, insertInvoices, insertSaleLines } from "./helpers/sale-rows";
 import {
   setupToolDb,
@@ -66,6 +61,7 @@ import { getVatReport } from "@/__tests__/helpers/report-actions";
 import { sql } from "drizzle-orm";
 import { getVatPosition, resolveReclaimsVat } from "@/lib/reports";
 import { loadVatCardData } from "@/lib/capabilities/areas/dashboard-vat-card";
+import { seedBill } from "./helpers/purchase-view";
 
 // VAT by month (net = output minus input):
 //   December 2026: sales 12            -> 12
@@ -113,24 +109,10 @@ describe("the dashboard's VAT card", () => {
     });
   }
   async function purchase(date: string, tax: string) {
-    const [e] = await db
-      .insert(expenses)
-      .values({
-        orgId: ORG_A,
-        expenseNumber: `E-${date}`,
-        expenseDate: date,
-        subtotal: "100.00",
-        taxAmount: tax,
-        total: (100 + Number(tax)).toFixed(2),
-      })
-      .returning();
-    await db.insert(expenseItems).values({
-      expenseId: e.id,
-      name: "Item",
-      unitPrice: "100.00",
-      taxRate: "24.00",
+    await seedBill(db, ORG_A, {
+      expenseDate: date,
+      total: (100 + Number(tax)).toFixed(2),
       taxAmount: tax,
-      lineTotal: (100 + Number(tax)).toFixed(2),
     });
   }
 

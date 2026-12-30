@@ -16,7 +16,8 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
-import { seedExpense, sourceRecord } from "./helpers/documents-fixtures";
+import { sourceRecord } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 // Tools that use the documents module read the global db, so it is replaced
 // by the PGlite database the other tools get through their context.
@@ -121,7 +122,7 @@ describe("tool catalogue contract", () => {
     );
     own[key].ids.add(
       (
-        await seedExpense(db, orgId, {
+        await seedBill(db, orgId, {
           contactName: `${marker} Supplier`,
           expenseDate: "2026-07-05",
         })
@@ -129,7 +130,7 @@ describe("tool catalogue contract", () => {
     );
     own[key].ids.add(
       (
-        await seedExpense(db, orgId, {
+        await seedBill(db, orgId, {
           contactName: `${marker} Old Supplier`,
           expenseDate: "2026-06-05",
         })

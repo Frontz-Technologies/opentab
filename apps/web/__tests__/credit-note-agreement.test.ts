@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documents, expenseItems, organisations } from "@opentab/db/schema";
+import { documents, organisations } from "@opentab/db/schema";
 import {
   seedOrgWithUser,
   seedReceived,
@@ -116,10 +116,10 @@ describe("credit notes: every reader agrees (AC-7)", () => {
     await credits(db, org.orgId, creditOfCancelled, cancelled, 24_800);
     // Purchases: a 400 expense and a supplier credit stored as a negative expense.
     const expense = async (net: string, vat: string) => {
-      const e = await seedReceived(db, org.orgId, header(net, vat));
-      await db
-        .insert(expenseItems)
-        .values({ expenseId: e.id, ...line(net, vat) });
+      await seedReceived(db, org.orgId, {
+        ...header(net, vat),
+        expenseDate: "2026-03-15",
+      });
     };
     await expense("400.00", "96.00");
     await expense("-100.00", "-24.00");

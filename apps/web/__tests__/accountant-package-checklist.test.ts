@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboundDocuments } from "@opentab/db/schema";
 import {
-  attachToExpense,
+  attachToDocument,
   seedCreditNote,
   seedInvoice,
   seedOrgWithUser,
@@ -55,7 +55,7 @@ describe("getMonthChecklist", () => {
     const received = await seedReceived(db, org.orgId, {
       contactName: "Has file",
     });
-    await attachToExpense(db, received.id, `${org.orgId}/expenses/x.pdf`);
+    await attachToDocument(db, received.id, `${org.orgId}/expenses/x.pdf`);
     // A bill: the to-dos of purchases are read from documents.
     await seedBill(db, org.orgId, {
       contactName: "No receipt",
@@ -115,12 +115,12 @@ describe("getMonthChecklist", () => {
       {
         orgId: flagOrg.orgId,
         kind: "possible_duplicate",
-        expenseId: inMonth.id,
+        documentId: inMonth.id,
       },
       {
         orgId: flagOrg.orgId,
         kind: "possible_duplicate",
-        expenseId: otherMonth.id,
+        documentId: otherMonth.id,
       },
     ]);
     const inv = await seedInvoice(db, flagOrg, { issueDate: "2026-03-09" });

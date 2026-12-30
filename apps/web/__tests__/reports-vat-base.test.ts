@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  contacts,
-  expenses,
-  expenseItems,
-} from "@opentab/db/schema";
+import { organisations, contacts } from "@opentab/db/schema";
 import {
   SALE,
   insertCreditNotes,
@@ -14,6 +9,7 @@ import {
   type SaleStatus,
 } from "./helpers/sale-rows";
 import { getOutputVat, getInputVat, getRevenue } from "@/lib/reports/queries";
+import { seedBill } from "./helpers/purchase-view";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -350,32 +346,18 @@ describe("VAT report base and documents (AC-6)", () => {
     expect(cents(base)).toBe(cents(rev.total));
   });
 
-  it("input VAT uses the net base for tax-inclusive expenses and stays org scoped", async () => {
+  it("input VAT uses the net base for tax-inclusive purchases and stays org scoped", async () => {
     const add = async (
       orgId: string,
       total: string,
       tax: string,
       rate: string,
     ) => {
-      const [e] = await db
-        .insert(expenses)
-        .values({
-          orgId,
-          expenseNumber: `X-${++seq}`,
-          expenseDate: "2026-04-09",
-          subtotal: (Number(total) - Number(tax)).toFixed(2),
-          taxAmount: tax,
-          total,
-        })
-        .returning();
-      await db.insert(expenseItems).values({
-        expenseId: e.id,
-        name: "L",
-        quantity: "1",
-        unitPrice: total, // inclusive: price is gross
-        taxRate: rate,
+      await seedBill(db, orgId, {
+        expenseDate: "2026-04-09",
+        total,
         taxAmount: tax,
-        lineTotal: total,
+        taxRate: rate,
       });
     };
     await add(ORG, "25.93", "1.47", "6.00");

@@ -7,7 +7,6 @@ import { and, eq } from "drizzle-orm";
 import {
   contacts,
   documents,
-  expenses,
   inboundDocuments,
   payments,
 } from "@opentab/db/schema";
@@ -58,6 +57,7 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 
 import { commitImport } from "../app/(app)/import/[entity]/actions";
+import { seedBill } from "./helpers/purchase-view";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
@@ -244,14 +244,11 @@ describe("the second half of the day: an imported sale", () => {
   });
 
   it("4. a December expense leaves the sale figures", async () => {
-    await db.insert(expenses).values({
-      orgId: ORG,
-      expenseNumber: "EXP-1",
+    await seedBill(db, ORG, {
       expenseDate: "2026-12-15",
       contactName: "Supplier",
-      subtotal: "100.00",
-      taxAmount: "24.00",
       total: "124.00",
+      taxAmount: "24.00",
     });
     expect(await figures(db)).toEqual({
       revenue: "900.00",

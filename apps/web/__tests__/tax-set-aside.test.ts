@@ -48,6 +48,7 @@ import {
   annualise,
   dayOfYear,
 } from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
+import { seedBill } from "./helpers/purchase-view";
 
 const ORG_C = "33333333-3333-4333-8333-333333333333";
 const NOW = "2026-03-14T12:00:00Z";
@@ -119,15 +120,10 @@ describe("get_tax_set_aside", () => {
     total: string,
     tax: string,
   ) => {
-    n += 1;
-    return db.insert(expenses).values({
-      orgId,
-      expenseNumber: `TX-${n}`,
+    return seedBill(db, orgId, {
       expenseDate: date,
-      subtotal: (Number(total) - Number(tax)).toFixed(2),
-      taxAmount: tax,
       total,
-      source: EXPENSE_SOURCE.MANUAL,
+      taxAmount: tax,
     });
   };
 

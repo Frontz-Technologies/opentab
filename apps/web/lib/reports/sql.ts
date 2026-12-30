@@ -17,20 +17,3 @@ export function rowsOf(result: unknown): Record<string, unknown>[] {
   }
   return [];
 }
-
-/**
- * Net base-currency amount of a document, excluding VAT. `alias` is a table
- * alias such as "e", or "" for an unaliased table.
- */
-export function netBaseAmount(alias: "" | "e" = ""): SQL {
-  const p = alias ? `${alias}.` : "";
-  return sql.raw(
-    `(${p}total::numeric - ${p}tax_amount::numeric) * ${p}exchange_rate::numeric`,
-  );
-}
-
-/** Amount of a document in the base currency, VAT included. */
-export function grossBaseAmount(alias: "" | "e" = ""): SQL {
-  const p = alias ? `${alias}.` : "";
-  return sql.raw(`${p}total::numeric * ${p}exchange_rate::numeric`);
-}
