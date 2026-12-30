@@ -9,7 +9,6 @@ import {
   documents,
   expenseAttachments,
   expenses,
-  invoices,
   orgMemberships,
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
@@ -19,7 +18,6 @@ import { db } from "../lib/db";
 import { pruneRecoveryPoints } from "../lib/jobs/backup/repository";
 import { backupSet } from "../lib/jobs/backup/tools";
 
-const invoiceNumber = "BACKUP-QA-001";
 const documentNumber = "BACKUP-QA-DOC-001";
 const expenseId = "34740d1f-6aec-42b8-a5d8-3ecd4b7849a6";
 const attachmentBytes = Buffer.from(
@@ -47,14 +45,6 @@ async function seed(uploads: string) {
     .insert(contacts)
     .values({ orgId, displayName: "Example Customer" })
     .returning();
-  await db.insert(invoices).values({
-    orgId,
-    contactId: contact.id,
-    invoiceNumber,
-    issueDate: "2026-01-02",
-    contactName: contact.displayName,
-    total: "24.80",
-  });
   await db.insert(documents).values({
     orgId,
     kind: "invoice",
@@ -109,17 +99,12 @@ async function seed(uploads: string) {
 }
 
 async function check() {
-  const [invoice] = await db
-    .select()
-    .from(invoices)
-    .where(eq(invoices.invoiceNumber, invoiceNumber));
   const [document] = await db
     .select()
     .from(documents)
     .where(eq(documents.number, documentNumber));
   const [ai] = await db.select().from(aiSettings);
   const [tax] = await db.select().from(countryIntegrationCredentials);
-  assert.equal(invoice?.total, "24.80");
   assert.equal(document?.payableTotal, "24.80");
   assert.ok(ai?.apiKeyEncrypted && ai.apiKeyIv);
   assert.ok(decryptApiKey(ai.apiKeyEncrypted, ai.apiKeyIv) === aiKey);
@@ -127,9 +112,7 @@ async function check() {
   assert.ok(
     config?.subscriptionKey && decryptField(config.subscriptionKey) === taxKey,
   );
-  console.log(
-    "Restored invoice, document and both encrypted credentials verified",
-  );
+  console.log("Restored document and both encrypted credentials verified");
 }
 
 const command = process.argv[2];

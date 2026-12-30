@@ -4,10 +4,8 @@ import { activities } from "@opentab/db/schema";
 export { activities };
 export type { Activity, NewActivity } from "@opentab/db/schema";
 
-// Polymorphic entity tag. Invoice, credit_note, expense, import and accountant_package are written today; document is for #817.
+// Polymorphic entity tag.
 export const ENTITY_TYPE = {
-  INVOICE: "invoice",
-  CREDIT_NOTE: "credit_note",
   EXPENSE: "expense",
   IMPORT: "import",
   ACCOUNTANT_PACKAGE: "accountant_package",
@@ -17,20 +15,8 @@ export const ENTITY_TYPE = {
 export type EntityType = (typeof ENTITY_TYPE)[keyof typeof ENTITY_TYPE];
 
 // Closed union of audit events v1 emits; strict so a writer typo fails to
-// compile. Names follow `<entity>.<verb>` (invoice.*, mydata.*).
+// compile. Names follow `<entity>.<verb>` (document.*, mydata.*).
 export const ACTIVITY_TYPE = {
-  INVOICE_CREATED: "invoice.created",
-  INVOICE_UPDATED: "invoice.updated",
-  INVOICE_PUBLISHED: "invoice.published",
-  INVOICE_SENT: "invoice.sent",
-  INVOICE_PAID: "invoice.paid",
-  INVOICE_CANCELLED: "invoice.cancelled",
-  INVOICE_DELETED: "invoice.deleted",
-  CREDIT_NOTE_CREATED: "credit_note.created",
-  CREDIT_NOTE_PUBLISHED: "credit_note.published",
-  CREDIT_NOTE_SENT: "credit_note.sent",
-  CREDIT_NOTE_CANCELLED: "credit_note.cancelled",
-  CREDIT_NOTE_DELETED: "credit_note.deleted",
   MYDATA_SUBMITTED: "mydata.submitted",
   MYDATA_CONFIRMED: "mydata.confirmed",
   MYDATA_FAILED: "mydata.failed",
@@ -60,8 +46,6 @@ export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];
 export const createActivitySchema = z.object({
   orgId: z.string().uuid(),
   entityType: z.enum([
-    ENTITY_TYPE.INVOICE,
-    ENTITY_TYPE.CREDIT_NOTE,
     ENTITY_TYPE.EXPENSE,
     ENTITY_TYPE.IMPORT,
     ENTITY_TYPE.ACCOUNTANT_PACKAGE,
