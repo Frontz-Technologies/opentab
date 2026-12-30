@@ -3,7 +3,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  contacts,
   countryIntegrationSubmissions,
   documentFlags,
   DOCUMENT_FLAG_KIND,
@@ -22,6 +21,7 @@ import {
   seedOrg,
   sourceRecord,
   storedRow,
+  seedInvoice as seedSaleInvoice,
 } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
@@ -488,7 +488,7 @@ describe("settling a stored purchase row, production paths", () => {
       contactVatNumber: "555555555",
       total: "-50.00",
       subtotal: "-50.00",
-      taxAmount: "0.00",
+      vat: "0.00",
       taxRate: "0.00",
     });
     const credit = await ingestSourceRecord(
@@ -541,24 +541,12 @@ describe("settling a stored purchase row, production paths", () => {
 
   it("P-12 a purchase record whose MARK is a submission of an invoice OpenTab sent links to that invoice", async () => {
     const orgId = await newOrg();
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Client" })
-      .returning();
-    const [inv] = await db()
-      .insert(invoices)
-      .values({
-        orgId,
-        contactId: contact.id,
-        contactName: "Client",
-        issueDate: "2026-03-10",
-      })
-      .returning();
+    const inv = await seedSaleInvoice(db(), orgId);
     await db().insert(countryIntegrationSubmissions).values({
       orgId,
       countryCode: "GR",
       kind: "mydata",
-      invoiceId: inv.id,
+      documentId: inv.id,
       externalId: "400000000000555",
     });
     const out = await ingestSourceRecord(
