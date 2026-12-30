@@ -374,6 +374,15 @@ describe("acts that change the status", () => {
     ).toContain("issue");
   });
 
+  it("says a document that is not deleted is already restored", async () => {
+    const made = await create("invoice");
+    const err = await refusal("restore_invoice", { id: made.id });
+    expect(err).toMatchObject({
+      code: "invalid_state",
+      issues: [{ path: "reason", message: "already_restored_invoice" }],
+    });
+  });
+
   it("does not act on a document of another kind", async () => {
     const made = await create("invoice");
     for (const name of ["issue_credit_note", "delete_proforma", "void_bill"]) {
@@ -500,13 +509,21 @@ describe("create", () => {
     });
     expect(closed).toMatchObject({
       code: "invalid_state",
-      issues: [{ message: "period_closed" }],
+      issues: [
+        { message: "period_closed" },
+        { path: "periodStart", message: "2020-01-01" },
+        { path: "periodEnd", message: "2020-12-31" },
+      ],
     });
     const draft = await create("invoice", { issueDate: "2020-06-01" });
     const issue = await refusal("issue_invoice", { id: draft.id });
     expect(issue).toMatchObject({
       code: "invalid_state",
-      issues: [{ message: "period_closed" }],
+      issues: [
+        { message: "period_closed" },
+        { path: "periodStart", message: "2020-01-01" },
+        { path: "periodEnd", message: "2020-12-31" },
+      ],
     });
   });
 

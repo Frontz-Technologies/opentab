@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -118,6 +119,7 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
       onChange,
       footerTotals,
       lineErrors,
+      renderRowExtra,
     }: {
       items: Array<{
         id: string;
@@ -126,6 +128,7 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
       }>;
       onChange: (items: unknown[]) => void;
       footerTotals?: { subtotal: number; tax: number; total: number };
+      renderRowExtra?: (item: never, index: number) => ReactNode;
       lineErrors?: {
         rows: Array<string[] | undefined>;
         total: boolean;
@@ -159,6 +162,7 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
                   : undefined
               }
             >{`${item.taxAmount}|${item.lineTotal}`}</p>
+            {renderRowExtra?.(item as never, i)}
           </Fragment>
         ))}
       </>
@@ -168,8 +172,15 @@ vi.mock("@/components/invoicing/line-items-builder", async () => {
 
 vi.mock("@/components/ui/select", () => ({
   Select: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  SelectTrigger: ({ children }: { children: React.ReactNode }) => (
-    <button type="button">{children}</button>
+  SelectTrigger: ({
+    children,
+    ...rest
+  }: {
+    children: React.ReactNode;
+  } & Record<string, unknown>) => (
+    <button type="button" {...rest}>
+      {children}
+    </button>
   ),
   SelectValue: () => null,
   SelectContent: ({ children }: { children: React.ReactNode }) => (
@@ -306,6 +317,20 @@ describe("the valid-until date", () => {
 });
 
 describe("saving", () => {
+  it("refuses a 0% line without its reason, at that line's field", async () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    addLines(item("1", "10.00", "0", "a"));
+    fireEvent.click(draftBtn());
+    expect(
+      screen.getByText(en.vatExemption.required.replace("{line}", "1")),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(`${en.vatExemption.label} 1`),
+    );
+    expect(h.quote).not.toHaveBeenCalled();
+  });
+
   it("refuses a foreign currency without a rate and marks the rate field", async () => {
     h.rate.mockResolvedValue({ ok: false });
     renderForm();
@@ -358,21 +383,6 @@ describe("saving", () => {
       { timeout: 5_000 },
     );
     expect(h.quote).not.toHaveBeenCalled();
-  });
-
-  it("lets a line that would ask an exemption reason through", async () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
-    ready();
-    addLines(item("2", "50.00", "24"), item("1", "10.00", "0", "a"));
-    fireEvent.click(draftBtn());
-    await vi.waitFor(() => expect(h.quote).toHaveBeenCalledTimes(1), {
-      timeout: 5_000,
-    });
-    const lines = (h.quote.mock.calls[0][0] as { lines: unknown[] }).lines;
-    expect(lines[1]).toMatchObject({
-      exemptionReasonCode: null,
-      exemptionReasonText: null,
-    });
   });
 });
 
@@ -441,7 +451,10 @@ describe("the shared line builder behaviours", () => {
     h.quote.mockResolvedValue({ ok: true, id: "q1" });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
-    addLines(item("1", "9999999999.99", "0"));
+    addLines({
+      ...item("1", "9999999999.99", "0"),
+      taxCategory: "zero_rated",
+    });
     fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.quote).toHaveBeenCalledTimes(1), {
       timeout: 5_000,

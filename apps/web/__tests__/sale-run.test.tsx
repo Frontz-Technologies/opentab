@@ -56,4 +56,20 @@ describe("useSaleRun", () => {
     );
     expect(text).not.toContain("Line");
   });
+
+  it("says the page shows the current state after a change elsewhere, and tells the caller", async () => {
+    h.act.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+    const changed = vi.fn();
+    const { result } = renderHook(() => useSaleRun(), { wrapper });
+
+    await act(async () => {
+      result.current.run(h.act, undefined, changed);
+    });
+
+    expect(h.toastError).toHaveBeenCalledWith(
+      "This document was changed elsewhere. The page now shows its current state.",
+    );
+    expect(h.refresh).toHaveBeenCalled();
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
 });

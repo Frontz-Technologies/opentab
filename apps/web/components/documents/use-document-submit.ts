@@ -10,6 +10,9 @@ export type DocumentSaveResult =
       ok: false;
       key: string;
       amount?: string;
+      /** The closed period of a refusal, as the user writes dates. */
+      start?: string;
+      end?: string;
       line?: number;
       field?: string;
       documentId?: string;

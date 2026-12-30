@@ -72,6 +72,7 @@ describe("document tables foreign keys", () => {
     expect(targets(fiscalPeriods)).toEqual([
       ["org_id", "organisation"],
       ["closed_by_user_id", "user"],
+      ["reopened_by_user_id", "user"],
     ]);
     expect(targets(files)).toEqual([["org_id", "organisation"]]);
     expect(targets(documentAttachments)).toEqual([

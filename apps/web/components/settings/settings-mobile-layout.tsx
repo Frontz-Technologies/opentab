@@ -24,6 +24,7 @@ export function SettingsMobileLayout() {
   // Determine the current section label
   const sectionLabels: Record<string, string> = {
     "/settings/organisation": t("organisation"),
+    "/settings/periods": t("periods"),
     "/settings/general": t("general"),
     "/settings/account": t("account"),
     "/settings/appearance": t("appearance"),

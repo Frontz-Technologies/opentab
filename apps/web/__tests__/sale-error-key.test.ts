@@ -30,6 +30,9 @@ const REASONS: [string, string][] = [
   ["exemption_reason_required", "exemptionReason"],
   ["quantity_not_positive", "quantityNotPositive"],
   ["quote_rate_outdated", "quoteRateOutdated"],
+  ["already_restored_invoice", "alreadyRestored"],
+  ["already_restored_credit_note", "alreadyRestoredCreditNote"],
+  ["already_restored_quote", "alreadyRestoredQuote"],
   ["replayed_draft", "savedAsDraft"],
   ["replayed_void", "alreadySavedGone"],
   ["replayed_deleted", "alreadySavedGone"],
@@ -124,6 +127,19 @@ describe("saleErrorKey", () => {
     },
   );
 
+  it("carries the closed period that the text names", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        issues: [
+          { path: "reason", message: "period_closed" },
+          { path: "periodStart", message: "2026-11-01" },
+          { path: "periodEnd", message: "2026-11-30" },
+        ],
+      }),
+    ).toEqual({ key: "periodClosed", start: "2026-11-01", end: "2026-11-30" });
+  });
+
   it("maps invalid_state with nextAction void_credit_note to voidCreditFirst", () => {
     expect(
       saleErrorKey({
@@ -197,6 +213,8 @@ describe("the texts of the sale errors", () => {
     "voidSupplierCreditFirst",
     "notFound",
     "generic",
+    // said by useSaleRun, which has reloaded the page by then
+    "changedElsewhereShown",
   ]);
   const texts = { en, el, es } as Record<string, Record<string, unknown>>;
 

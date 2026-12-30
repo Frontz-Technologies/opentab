@@ -85,7 +85,8 @@ export async function closePeriod(
     orgId,
     startsOn,
     endsOn,
-    closedAt: closed ? new Date() : null,
+    closedAt: new Date(),
+    reopenedAt: closed ? null : new Date(),
   });
 }
 

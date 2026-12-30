@@ -59,6 +59,8 @@ export function DocumentOutcomeNotice({
       currencyCode && outcome.amount !== undefined
         ? formatMoney(Number(outcome.amount), currencyCode, { numberFormat })
         : (outcome.amount ?? ""),
+    start: outcome.start ?? "",
+    end: outcome.end ?? "",
   });
   const message = outcome.field
     ? t("onField", { field: t(`field.${outcome.field}`), message: text })

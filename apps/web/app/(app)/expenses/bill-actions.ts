@@ -1,5 +1,6 @@
 "use server";
 
+import { saleRefusal } from "../invoices/sale-refusal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { contextForWeb, execute } from "@/lib/capabilities";
@@ -27,6 +28,9 @@ export type BillSaveResult =
       ok: false;
       key: string;
       amount?: string;
+      /** The closed period of a refusal, as the user writes dates. */
+      start?: string;
+      end?: string;
       line?: number;
       field?: string;
       documentId?: string;
@@ -131,7 +135,8 @@ export async function createBillAction(
   }
   const input = toBillInput(form.values, session.org.defaultCurrency);
   const made = await execute("create_bill", input, await contextForWeb());
-  if (!made.ok) return { ok: false, ...purchaseErrorKey(made.error) };
+  if (!made.ok)
+    return { ok: false, ...(await saleRefusal(made.error, purchaseErrorKey)) };
   const { id } = made.data;
   const replayed = "replayed" in made.data && made.data.replayed === true;
   refresh(id);
@@ -169,7 +174,8 @@ export async function createSupplierCreditAction(
     { ...input, ...(bill.data && { credits: [{ documentId: bill.data }] }) },
     await contextForWeb(),
   );
-  if (!made.ok) return { ok: false, ...purchaseErrorKey(made.error) };
+  if (!made.ok)
+    return { ok: false, ...(await saleRefusal(made.error, purchaseErrorKey)) };
   const { id } = made.data;
   refresh(id);
   if (bill.data) refresh(bill.data);
@@ -202,7 +208,8 @@ export async function updateBillAction(
     { ...changes, id, version },
     await contextForWeb(),
   );
-  if (!saved.ok) return { ok: false, ...purchaseErrorKey(saved.error) };
+  if (!saved.ok)
+    return { ok: false, ...(await saleRefusal(saved.error, purchaseErrorKey)) };
   refresh(id);
   return { ok: true, id };
 }
@@ -231,7 +238,11 @@ async function act(
     input,
     attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
   );
-  if (!result.ok) return { ok: false, ...purchaseErrorKey(result.error) };
+  if (!result.ok)
+    return {
+      ok: false,
+      ...(await saleRefusal(result.error, purchaseErrorKey)),
+    };
   refresh(documentId);
   revalidatePath("/dashboard");
   revalidatePath("/reports");

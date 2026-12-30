@@ -20,3 +20,4 @@ export * from "./quote-form";
 export * from "./credit-form";
 export * from "./bill-form";
 export * from "./vat-exemption";
+export * from "./fiscal-period";

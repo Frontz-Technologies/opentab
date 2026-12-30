@@ -68,6 +68,7 @@ export function QuoteForm({
     inclusive,
     setInclusive,
     figures,
+    reasonMissing,
   } = useSaleLines(currencyCode);
 
   const { save, pending, outcome } = useSaleSubmit("quote");
@@ -86,7 +87,8 @@ export function QuoteForm({
     validEmpty ||
     validBefore ||
     rateMissing ||
-    !!lineErrors;
+    !!lineErrors ||
+    reasonMissing;
 
   function onRateType(v: string) {
     setRate(v);
@@ -193,7 +195,6 @@ export function QuoteForm({
         attempted={attempts > 0}
         exemptions={exemptions}
         onExemption={setExemption}
-        publishAttempted={false}
       />
 
       <div className="bg-surface-container rounded-xl p-6 space-y-4">

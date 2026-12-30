@@ -1,6 +1,6 @@
 {
-  "id": "2d97820b-d794-43c7-9af0-509cdd16f972",
-  "prevId": "336d89a1-76b9-422d-a40d-b3c8853a4062",
+  "id": "ad7b64ab-91d9-4255-a4bb-896ad8a54250",
+  "prevId": "6d74a410-90b9-4575-849b-1fc83879d54f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4813,10 +4813,22 @@
           "name": "closed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "closed_by_user_id": {
           "name": "closed_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reopened_at": {
+          "name": "reopened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reopened_by_user_id": {
+          "name": "reopened_by_user_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -4847,6 +4859,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"fiscal_period\".\"reopened_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4867,6 +4880,15 @@
           "tableFrom": "fiscal_period",
           "tableTo": "user",
           "columnsFrom": ["closed_by_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "fiscal_period_reopened_by_user_id_user_id_fk": {
+          "name": "fiscal_period_reopened_by_user_id_user_id_fk",
+          "tableFrom": "fiscal_period",
+          "tableTo": "user",
+          "columnsFrom": ["reopened_by_user_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"

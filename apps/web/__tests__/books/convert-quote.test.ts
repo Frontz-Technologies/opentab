@@ -131,7 +131,15 @@ describe("convertQuote", () => {
             name: "Fee",
             quantity: "1",
             unitPrice: "5.00",
-            taxes: vat("Z", "0"),
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "E",
+                rate: "0",
+                exemptionReasonCode: "VATEX-EU-132-1I",
+                exemptionReasonText: "Teaching",
+              },
+            ],
           },
         ]),
       }),
@@ -170,7 +178,14 @@ describe("convertQuote", () => {
           netAmount: l.netAmount,
           taxes: taxes
             .filter((t) => t.lineId === l.id)
-            .map((t) => [t.categoryCode, t.rate, t.baseAmount, t.amount]),
+            .map((t) => [
+              t.categoryCode,
+              t.rate,
+              t.baseAmount,
+              t.amount,
+              t.exemptionReasonCode,
+              t.exemptionReasonText,
+            ]),
         })),
       };
     };
@@ -186,6 +201,10 @@ describe("convertQuote", () => {
       taxInclusiveTotal: "46.27",
       payableTotal: "46.27",
     });
+    expect(made.lines[2].taxes[0].slice(4)).toEqual([
+      "VATEX-EU-132-1I",
+      "Teaching",
+    ]);
     expect(made.lines.map((l) => l.netAmount)).toEqual([
       "24.17",
       "10.00",

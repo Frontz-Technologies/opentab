@@ -54,6 +54,7 @@ import {
   documents,
   jobOutbox,
   organisations,
+  fiscalPeriods,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { KINDS, applyTransition } from "@/lib/books";
@@ -220,6 +221,44 @@ describe("create_quote", () => {
   });
 });
 
+describe("a quote and a closed period", () => {
+  it("is no booking: it is written, accepted and converted, and only issuing the invoice is refused", async () => {
+    const at = ctxFor(db, { now: () => new Date("2026-03-20T12:00:00Z") });
+    const run = async (name: string, input: unknown) => {
+      const r = await execute(name, input, at);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return (r as { data: Out }).data;
+    };
+    await asOwner(async () => {
+      await db.insert(fiscalPeriods).values({
+        orgId: ORG,
+        startsOn: "2026-03-01",
+        endsOn: "2026-03-20",
+        closedAt: new Date("2026-03-20T12:00:00Z"),
+      });
+    });
+    try {
+      const q = await quote();
+      await run("send_quote", { id: q.id });
+      await run("accept_quote", { id: q.id });
+      const { invoiceId } = await run("convert_quote", { id: q.id });
+      const issued = await execute("issue_invoice", { id: invoiceId }, at);
+      expect(issued).toMatchObject({
+        ok: false,
+        error: {
+          issues: expect.arrayContaining([
+            { path: "reason", message: "period_closed" },
+          ]),
+        },
+      });
+    } finally {
+      await asOwner(async () => {
+        await db.delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, ORG));
+      });
+    }
+  });
+});
+
 describe("convert_quote", () => {
   it("says to make a new quote when the company's currency has changed", async () => {
     const q = await quote({ currencyCode: "USD", exchangeRate: "0.92" });
@@ -334,6 +373,35 @@ const bigLine = (quantity: string, unitPrice: string) => ({
 });
 
 describe("send_quote", () => {
+  it("refuses a 0% line without its reason, as issuing an invoice does", async () => {
+    const lines = [
+      {
+        name: "Work",
+        quantity: "1",
+        unitPrice: "100",
+        taxes: [{ taxType: "vat", categoryCode: "E", rate: "0" }],
+      },
+    ];
+    // A draft may wait for its reason.
+    const q = await quote({ lines });
+    const sent = await refusal("send_quote", { id: q.id });
+    expect(sent.issues).toContainEqual({
+      path: "reason",
+      message: "exemption_reason_required",
+    });
+    expect(sent.issues).toContainEqual({ path: "line", message: "1" });
+    expect((await ok("get_quote", { id: q.id })).status).toBe("draft");
+
+    const invoice = await ok("create_invoice", {
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      lines,
+    });
+    const issued = await refusal("issue_invoice", { id: invoice.id });
+    expect([sent.code, sent.message]).toEqual([issued.code, issued.message]);
+  });
+
   it("marks the quote sent and queues no delivery", async () => {
     const q = await quote();
     const sent = await ok("send_quote", { id: q.id });

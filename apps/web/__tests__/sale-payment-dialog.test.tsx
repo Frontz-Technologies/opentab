@@ -94,12 +94,17 @@ describe("the repeat key of the payment dialog", () => {
   });
 
   it("shows the refusal of the server and keeps the fields", async () => {
-    h.pay.mockResolvedValue({ ok: false, key: "periodClosed" });
+    h.pay.mockResolvedValue({
+      ok: false,
+      key: "periodClosed",
+      start: "01/11/2026",
+      end: "30/11/2026",
+    });
     dialog();
     fireEvent.change(input("Amount"), { target: { value: "10.00" } });
     save();
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "This period is closed.",
+      "01/11/2026 to 30/11/2026 is closed. Use a date outside it, or ask an owner or admin to reopen it in Settings, Periods.",
     );
     expect(input("Amount").value).toBe("10.00");
   });
