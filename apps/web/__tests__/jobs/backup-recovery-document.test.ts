@@ -1,8 +1,25 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { recoverBackup } from "@/lib/jobs/backup/recovery";
+import { sql } from "drizzle-orm";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import { documents, invoices } from "@opentab/db/schema";
+import {
+  recoverBackup,
+  restoredInvoiceQuery,
+} from "@/lib/jobs/backup/recovery";
 import { runBackupTool, withBackupScratch } from "@/lib/jobs/backup/tools";
+import { seedOrg, seedInvoice } from "../helpers/documents-fixtures";
+import { seedSaleDocument } from "../helpers/sale-document-fixtures";
 
 vi.mock("@/lib/jobs/backup/tools", async (original) => ({
   ...(await original<typeof import("@/lib/jobs/backup/tools")>()),
@@ -97,5 +114,42 @@ describe("recovery of invoice data with the document table", () => {
     await expect(recoverBackup({ drill: true })).rejects.toThrow(
       "Restore drill found no invoices",
     );
+  });
+});
+
+describe("the query on the real tables", () => {
+  let db: TestDatabase;
+  let teardown: () => Promise<void>;
+
+  beforeAll(async () => {
+    ({ db, teardown } = await createTestDb());
+  });
+  beforeEach(async () => {
+    await db.delete(documents);
+    await db.delete(invoices);
+  });
+  afterAll(async () => {
+    await teardown();
+  });
+
+  it("finds an invoice that exists only in document", async () => {
+    const orgId = await seedOrg(db, "doc-only");
+    await seedSaleDocument(db, orgId);
+    const rows = await db.execute(sql.raw(restoredInvoiceQuery(true)));
+    expect(rows.rows).toHaveLength(1);
+    expect(Object.values(rows.rows[0]).at(-1)).toBe("124.00");
+  });
+
+  it("finds an old invoice that exists only in invoice", async () => {
+    const orgId = await seedOrg(db, "invoice-only");
+    const invoice = await seedInvoice(db, orgId);
+    const rows = await db.execute(sql.raw(restoredInvoiceQuery(true)));
+    expect(rows.rows).toHaveLength(1);
+    expect(rows.rows[0]).toMatchObject({ id: invoice.id, total: "124.00" });
+  });
+
+  it("finds no row when both tables are empty", async () => {
+    const rows = await db.execute(sql.raw(restoredInvoiceQuery(true)));
+    expect(rows.rows).toHaveLength(0);
   });
 });

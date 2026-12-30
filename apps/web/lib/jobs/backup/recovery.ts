@@ -118,6 +118,13 @@ async function restoreUploads(
   }
 }
 
+/** The query that picks the newest invoice row, unioning public.document once new invoices land there. */
+export function restoredInvoiceQuery(hasDocumentTable: boolean): string {
+  return hasDocumentTable
+    ? "select id, issue_date, total from (select id, issue_date, total, created_at from public.invoice union all select id, issue_date, payable_total, created_at from public.document where kind = 'invoice') s order by created_at desc, id desc limit 1"
+    : "select id, issue_date, total from public.invoice order by created_at desc, id desc limit 1";
+}
+
 /** Reads the newest invoice row, unioning public.document once new invoices land there. */
 async function readRestoredInvoice(
   args: string[],
@@ -129,10 +136,7 @@ async function readRestoredInvoice(
     [...args, "-c", "select to_regclass('public.document') is not null"],
     options,
   );
-  const query =
-    hasDocumentTable.trim() === "t"
-      ? "select id, issue_date, total from (select id, issue_date, total, created_at from public.invoice union all select id, issue_date, payable_total, created_at from public.document where kind = 'invoice') s order by created_at desc, id desc limit 1"
-      : "select id, issue_date, total from public.invoice order by created_at desc, id desc limit 1";
+  const query = restoredInvoiceQuery(hasDocumentTable.trim() === "t");
   return runBackupTool(
     "Reading restored invoice data",
     "psql",
