@@ -45,9 +45,17 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
     counter: initial.counter,
   });
 
-  // The number is the server's: asked 300 ms after the last change, with the
-  // schema the save uses. The last answer stays while waiting; a late answer
-  // for an older format is dropped.
+  // A format the save would refuse shows no number.
+  const valid = updateInvoiceNumberingSchema.safeParse({
+    prefix,
+    digitCount,
+    includeYear,
+    pattern,
+  }).success;
+  const shown = valid ? answer : null;
+
+  // The number is the server's: asked 300 ms after the last change. The last
+  // answer stays while waiting; a late answer for an older format is dropped.
   const requestSeq = useRef(0);
   const askedOnce = useRef(false);
   useEffect(() => {
@@ -56,16 +64,7 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
       return;
     }
     const id = ++requestSeq.current;
-    const parsed = updateInvoiceNumberingSchema.safeParse({
-      prefix,
-      digitCount,
-      includeYear,
-      pattern,
-    });
-    if (!parsed.success) {
-      setAnswer(null);
-      return;
-    }
+    if (!valid) return;
     const timer = setTimeout(async () => {
       const formData = new FormData();
       formData.set("prefix", prefix);
@@ -81,7 +80,7 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
       );
     }, 300);
     return () => clearTimeout(timer);
-  }, [prefix, digitCount, includeYear, pattern]);
+  }, [prefix, digitCount, includeYear, pattern, valid]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -164,10 +163,10 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
           {t("includeYear")}
         </label>
 
-        {answer && (
+        {shown && (
           <p className="text-sm text-on-surface-variant">
             {t("nextNumber")}:{" "}
-            <span className="font-mono">{answer.counter}</span>
+            <span className="font-mono">{shown.counter}</span>
           </p>
         )}
       </section>
@@ -210,7 +209,7 @@ export function NumberingForm({ initial }: { initial: InitialState }) {
           data-testid="numbering-preview"
           className="font-mono text-xl font-bold text-primary"
         >
-          {answer?.number ?? ""}
+          {shown?.number ?? ""}
         </p>
       </section>
 
