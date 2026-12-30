@@ -9,6 +9,7 @@ import { createRng, type Rng } from "./rng";
 import {
   seedDocumentCreditNotes,
   seedDocumentInvoice,
+  seedDocumentQuotes,
 } from "./populate-documents";
 import {
   DEMO_ORG,
@@ -103,6 +104,7 @@ export interface PopulateResult {
   productCount: number;
   invoiceCount: number;
   creditNoteCount: number;
+  quoteCount: number;
   expenseCount: number;
 }
 
@@ -143,6 +145,12 @@ export async function populateOrgDemo(
     CREDIT_NOTE_COUNT,
     CREDIT_NOTE_REASONS,
   );
+  const quoteCount = await seedDocumentQuotes(
+    db,
+    orgId,
+    insertedContacts.clients,
+    today,
+  );
   await seedExpenses(
     db,
     orgId,
@@ -158,6 +166,7 @@ export async function populateOrgDemo(
     productCount: insertedProducts.length,
     invoiceCount: INVOICE_COUNT,
     creditNoteCount,
+    quoteCount,
     expenseCount: EXPENSE_COUNT,
   };
 
@@ -581,6 +590,7 @@ async function assertPopulateResult(
     );
   const invoiceN = await countKind("invoice");
   const creditN = await countKind("credit_note");
+  const quoteN = await countKind("quote");
   if (invoiceN !== expected.invoiceCount)
     diffs.push(
       `invoices: expected=${expected.invoiceCount} actual=${invoiceN}`,
@@ -589,6 +599,8 @@ async function assertPopulateResult(
     diffs.push(
       `creditNotes: expected=${expected.creditNoteCount} actual=${creditN}`,
     );
+  if (quoteN !== expected.quoteCount)
+    diffs.push(`quotes: expected=${expected.quoteCount} actual=${quoteN}`);
   if (expenseRow.n !== expected.expenseCount)
     diffs.push(
       `expenses: expected=${expected.expenseCount} actual=${expenseRow.n}`,
@@ -688,13 +700,6 @@ export async function clearOrgData(
   await db
     .delete(schema.documentSeries)
     .where(eq(schema.documentSeries.orgId, orgId));
-
-  // Quotes name a contact, so they go before the contacts.
-  await db.execute(sql`
-    DELETE FROM ${schema.quoteItems}
-    WHERE quote_id IN (SELECT id FROM ${schema.quotes} WHERE org_id = ${orgId})
-  `);
-  await db.delete(schema.quotes).where(eq(schema.quotes.orgId, orgId));
 
   // Products and contacts (leaf rows now that documents and expenses are gone).
   const deletedProducts = await db

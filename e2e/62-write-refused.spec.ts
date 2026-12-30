@@ -1,6 +1,6 @@
 import { expect, test, goReady } from "./fixtures";
 import { createContact, fillLineItem, pickClient } from "./helpers";
-import { savedSale } from "./sale-form";
+import { fillVat, savedSale } from "./sale-form";
 import { setTestUserRole } from "./seed";
 
 // A role that lost the permission after the page was opened: the action
@@ -14,6 +14,8 @@ test("an accountant who deletes an invoice sees the permission message and the i
   await pickClient(page, "Refusal Client");
   await page.getByRole("button", { name: "Add item" }).click();
   await fillLineItem(page, { name: "Refusal work", qty: "1", price: "50" });
+  // A fresh account has no country: the 0% default would need its reason.
+  await fillVat(page, "24");
   await page.getByRole("button", { name: /Save|Draft/i }).click();
   // The app opens the saved invoice, not the list.
   await savedSale(page);

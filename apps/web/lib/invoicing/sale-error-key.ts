@@ -20,11 +20,16 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["exchange_rate_required", "rateRequired"],
   ["exchange_rate_invalid", "rateRequired"],
   ["due_before_issue", "dueBeforeIssue"],
+  ["valid_until_before_issue", "validBeforeIssue"],
   ["empty_document", "noLines"],
   ["too_many_lines", "tooManyLines"],
   ["period_closed", "periodClosed"],
   ["exemption_reason_required", "exemptionReason"],
   ["quantity_not_positive", "quantityNotPositive"],
+  ["quote_rate_outdated", "quoteRateOutdated"],
+  ["already_restored_invoice", "alreadyRestored"],
+  ["already_restored_credit_note", "alreadyRestoredCreditNote"],
+  ["already_restored_quote", "alreadyRestoredQuote"],
   ["replayed_draft", "savedAsDraft"],
   ["replayed_void", "alreadySavedGone"],
   ["replayed_deleted", "alreadySavedGone"],
@@ -99,7 +104,10 @@ function contextOf(issues: Issues) {
   )?.message;
   const line = lineOf(issues);
   const documentId = issues?.find((i) => i.path === "documentId")?.message;
+  const start = issues?.find((i) => i.path === "periodStart")?.message;
+  const end = issues?.find((i) => i.path === "periodEnd")?.message;
   return {
+    ...(start !== undefined && end !== undefined && { start, end }),
     ...(amount !== undefined && { amount }),
     ...(line !== undefined && { line }),
     ...(documentId !== undefined && { documentId }),
@@ -112,6 +120,9 @@ export function saleErrorKey(e: SaleError): {
   amount?: string;
   line?: number;
   documentId?: string;
+  /** The closed period, as YYYY-MM-DD until the action formats it. */
+  start?: string;
+  end?: string;
 } {
   const reason = e.issues?.find((i) => i.path === "reason")?.message;
   return { key: keyOf(e, reason), ...contextOf(e.issues) };

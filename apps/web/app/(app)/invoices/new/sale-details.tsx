@@ -26,6 +26,12 @@ interface SaleDetailsProps {
   onRateType: (rate: string) => void;
   /** the user pressed a save button at least once */
   attempted: boolean;
+  /** label of the second date when the form means something else than the due date */
+  secondDateLabel?: string;
+  /** the second date must be filled: the label carries the required mark */
+  secondDateRequired?: boolean;
+  /** error of the second date; replaces the due date error */
+  secondDateError?: string;
 }
 
 /** The details card of the sale form: issue and due date, currency and the exchange rate. */
@@ -44,10 +50,15 @@ export function SaleDetails({
   onRateFill,
   onRateType,
   attempted,
+  secondDateLabel,
+  secondDateRequired,
+  secondDateError,
 }: SaleDetailsProps) {
   const t = useTranslations("invoices");
   const te = useTranslations("saleErrors");
-  const dueError = dueBefore ? te("dueBeforeIssue") : undefined;
+  const secondLabel = secondDateLabel ?? t("dueDate");
+  const dueError =
+    secondDateError ?? (dueBefore ? te("dueBeforeIssue") : undefined);
 
   return (
     <div className="bg-surface-container rounded-xl p-6 space-y-4">
@@ -70,13 +81,14 @@ export function SaleDetails({
         </div>
         <div>
           <label className="block text-sm font-label text-on-surface/60 mb-1">
-            {t("dueDate")}
+            {secondLabel}
+            {secondDateRequired && <span className="text-tertiary"> *</span>}
           </label>
           <DatePicker
             value={dueDate ? parseISO(dueDate) : undefined}
             onChange={(d) => onDueDate(d ? format(d, "yyyy-MM-dd") : "")}
             name="dueDate"
-            ariaLabel={t("dueDate")}
+            ariaLabel={secondLabel}
             clearable
             invalid={!!dueError}
             ariaDescribedBy="sale-due-error"

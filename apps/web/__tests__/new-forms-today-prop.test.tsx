@@ -7,7 +7,10 @@ import en from "../messages/en.json";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
-vi.mock("../app/(app)/quotes/actions", () => ({ createQuote: vi.fn() }));
+vi.mock("../app/(app)/invoices/sale-form-actions", () => ({
+  createQuote: vi.fn(),
+}));
+vi.mock("../app/(app)/invoices/sale-actions", () => ({ saleRate: vi.fn() }));
 vi.mock("../app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 
 import { QuoteForm } from "../app/(app)/quotes/new/quote-form";
@@ -15,7 +18,7 @@ import { QuoteForm } from "../app/(app)/quotes/new/quote-form";
 const props = {
   contacts: [],
   products: [],
-  defaultCurrency: "EUR",
+  baseCurrency: "EUR",
   defaultTaxRate: "24",
   today: "2027-01-01",
 };

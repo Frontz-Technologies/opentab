@@ -115,6 +115,8 @@ const { user, session: sessionData } = session;
 
 Table definitions live in `packages/db/src/schema/` (one file per table or table group, exported from `schema/index.ts`). Line items are separate tables, not JSON. Expense groups are a global, string-keyed system table; expense categories are per-org.
 
+Sale documents, quotes included, are rows of `document`. Converting an accepted quote (`lib/books/convert-quote.ts`) makes one draft invoice linked to it as `converted_from` and marks the quote converted.
+
 Better Auth manages its own session/account/verification tables alongside these. Drizzle schema types are exported and used throughout `apps/web` for type-safe queries.
 
 ### Source records for received documents

@@ -42,6 +42,8 @@ export const extras = z.object({
       taxInclusiveTotal: z.string(),
       payableTotal: z.string(),
       currencyCode: z.string(),
+      /** A deleted document keeps its link; it has no page until restored. */
+      deletedAt: isoDate.nullable(),
     }),
   ),
   payments: z.array(

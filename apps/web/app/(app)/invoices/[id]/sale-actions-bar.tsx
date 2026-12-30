@@ -14,14 +14,14 @@ import {
   sendSale,
 } from "../sale-actions";
 import type { SaleDetail } from "../sale-load";
-import { SALE_SCREENS, saleKindOf, type SaleKind } from "../sale-screen";
+import { SALE_SCREENS, type IssuedSaleKind } from "../sale-screen";
 import { useSaleRun } from "../sale-run";
 import { CancelDialog } from "./cancel-dialog";
 import { saleButtons } from "./sale-buttons";
 import { PaymentDialog } from "./payment-dialog";
 
 /** The toast and confirm keys of the send button and the delete toast, per kind. */
-function barTexts(kind: SaleKind) {
+function barTexts(kind: IssuedSaleKind) {
   return kind === "credit_note"
     ? {
         group: "creditNotes",
@@ -50,7 +50,8 @@ export function SaleActionsBar(p: {
   sendsToTaxAuthority: boolean;
 }) {
   const { sale } = p;
-  const kind = saleKindOf(sale.kind);
+  const kind: IssuedSaleKind =
+    sale.kind === "credit_note" ? "credit_note" : "invoice";
   const screen = SALE_SCREENS[kind];
   const t = useTranslations("invoices");
   const tk = useTranslations(screen.texts);
@@ -169,12 +170,10 @@ export function SaleActionsBar(p: {
           confirmKey={cancelKey}
           validCopy={validCopy && kind === "invoice"}
           pending={pending}
-          onConfirm={() =>
-            run(
-              () => cancelSale(act),
-              () => setDialog(null),
-            )
-          }
+          onConfirm={() => {
+            const close = () => setDialog(null);
+            run(() => cancelSale(act), close, close);
+          }}
           onClose={() => setDialog(null)}
         />
       )}

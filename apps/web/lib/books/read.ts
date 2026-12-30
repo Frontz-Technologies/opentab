@@ -102,6 +102,7 @@ export async function linksOf(db: Db, orgId: string, id: string) {
         taxInclusiveTotal: documents.taxInclusiveTotal,
         payableTotal: documents.payableTotal,
         currencyCode: documents.currencyCode,
+        deletedAt: documents.deletedAt,
       })
       .from(documentLinks)
       .innerJoin(
@@ -110,7 +111,13 @@ export async function linksOf(db: Db, orgId: string, id: string) {
       )
       .where(and(eq(documentLinks.orgId, orgId), eq(mine, id)))
       .orderBy(asc(documents.id));
-    links.push(...rows.map((r) => ({ ...r, direction })));
+    links.push(
+      ...rows.map((r) => ({
+        ...r,
+        deletedAt: r.deletedAt?.toISOString() ?? null,
+        direction,
+      })),
+    );
   }
   return links;
 }

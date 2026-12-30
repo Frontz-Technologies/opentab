@@ -189,3 +189,11 @@ export class InvalidSearchError extends Error {
     this.name = "InvalidSearchError";
   }
 }
+
+/** A new closed period would share a day with one that is already closed. */
+export class PeriodOverlapError extends Error {
+  constructor() {
+    super("The period overlaps a closed period");
+    this.name = "PeriodOverlapError";
+  }
+}

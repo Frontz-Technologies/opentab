@@ -7,6 +7,7 @@ import el from "../messages/el.json";
 import es from "../messages/es.json";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
+import { saleBadge } from "@/app/(app)/invoices/sale-state";
 import type { SaleRow } from "@/lib/invoicing/sale-row";
 
 const push = vi.fn();
@@ -22,6 +23,7 @@ const row = (over: Partial<SaleRow>): SaleRow => ({
   name: "Acme Ltd",
   issueDate: "2026-11-01",
   dueDate: "2026-11-30",
+  validUntil: null,
   total: "124.00",
   openBalance: "124.00",
   currencyCode: "EUR",
@@ -342,5 +344,114 @@ describe("SaleList of credit notes", () => {
       { kind: "credit_note" },
     );
     expect(screen.getAllByText("CN-9")).toHaveLength(2);
+  });
+});
+
+describe("SaleList of quotes", () => {
+  it("offers the chips All, Draft, Sent, Accepted, Rejected and Converted", () => {
+    renderList([row({ state: "sent", dueDate: null })], { kind: "quote" });
+    for (const l of [
+      "All",
+      "Draft",
+      "Sent",
+      "Accepted",
+      "Rejected",
+      "Converted",
+    ]) {
+      expect(
+        screen.getByText(l, { selector: "button *, button" }),
+      ).toBeTruthy();
+    }
+  });
+
+  it("opens the page of a chip and keeps the search text", () => {
+    renderList([row({ state: "sent", dueDate: null })], {
+      kind: "quote",
+      q: "acme",
+    });
+    fireEvent.click(
+      screen.getByText("Accepted", { selector: "button *, button" }),
+    );
+    expect(push).toHaveBeenCalledWith("/quotes?status=accepted&q=acme");
+  });
+
+  it("links a row to the quote page, has no due date and no open amount", () => {
+    renderList(
+      [
+        row({
+          id: "q1",
+          number: "QTE-1",
+          state: "sent",
+          dueDate: null,
+          openBalance: "74.00",
+        }),
+      ],
+      {
+        kind: "quote",
+      },
+    );
+    expect(
+      screen.getAllByRole("link", { name: "QTE-1" })[0].getAttribute("href"),
+    ).toBe("/quotes/q1");
+    expect(screen.queryByText(en.invoices.dueDate)).toBeNull();
+    expect(screen.queryByTestId("open-balance")).toBeNull();
+  });
+
+  it("shows the empty state with a new-quote link only to a writer", () => {
+    renderList([], { kind: "quote", canWrite: true });
+    expect(screen.getByText(en.quotes.noQuotes)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /New Quote/ }).getAttribute("href"),
+    ).toBe("/quotes/new");
+    cleanup();
+    renderList([], { kind: "quote", canWrite: false });
+    expect(screen.queryByRole("link", { name: /New Quote/ })).toBeNull();
+  });
+
+  it("says nothing matches when a search leaves no row", () => {
+    renderList([], { kind: "quote", q: "zzz" });
+    expect(screen.getByText(en.quotes.noResultsMatch)).toBeTruthy();
+  });
+});
+
+describe("saleBadge of a quote", () => {
+  it("calls a sent quote with no due date sent, never overdue", () => {
+    expect(
+      saleBadge(
+        { state: "sent", openBalance: "124.00", dueDate: null },
+        "2026-12-10",
+      ),
+    ).toBe("sent");
+  });
+
+  it.each(["accepted", "rejected", "converted"] as const)(
+    "keeps the quote state %s",
+    (state) => {
+      expect(
+        saleBadge(
+          { state, openBalance: "124.00", dueDate: "2026-12-01" },
+          "2026-12-10",
+        ),
+      ).toBe(state);
+    },
+  );
+
+  it("shows a quote's valid-until day in its own column and on the card", () => {
+    renderList(
+      [row({ dueDate: null, validUntil: "2026-11-30", state: "sent" })],
+      { kind: "quote" },
+    );
+    expect(
+      screen.getByRole("columnheader", { name: en.quotes.validUntil }),
+    ).toBeTruthy();
+    // Once in the table and once on the phone card.
+    expect(screen.getAllByText(/2026-11-30/)).toHaveLength(2);
+  });
+
+  it("has no valid-until column for invoices", () => {
+    renderList([row({})]);
+    expect(
+      screen.queryByRole("columnheader", { name: en.quotes.validUntil }),
+    ).toBeNull();
   });
 });

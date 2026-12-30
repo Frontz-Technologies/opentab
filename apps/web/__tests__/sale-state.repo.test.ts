@@ -18,6 +18,9 @@ describe("the words and colours of a sale state", () => {
       "sent",
       "paid",
       "cancelled",
+      "accepted",
+      "rejected",
+      "converted",
       "overdue",
     ];
     expect(Object.keys(SALE_COLORS).sort()).toStrictEqual([...states].sort());
