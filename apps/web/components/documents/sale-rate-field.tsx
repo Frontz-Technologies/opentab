@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
-import { saleRate } from "../sale-actions";
+import { saleRate } from "@/app/(app)/invoices/sale-actions";
 
 type Props = {
   currency: string;

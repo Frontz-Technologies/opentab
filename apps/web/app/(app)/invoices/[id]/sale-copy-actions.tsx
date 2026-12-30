@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cancelCopyAgain } from "../sale-actions";
 import { copyOf } from "../sale-copy";
-import { useSaleRun } from "../sale-run";
+import { useSaleRun } from "@/components/documents/sale-run";
 import type { SaleDetail } from "../sale-load";
 import { saleKindOf } from "../sale-screen";
 import { ResolveSendDialog } from "./resolve-send-dialog";

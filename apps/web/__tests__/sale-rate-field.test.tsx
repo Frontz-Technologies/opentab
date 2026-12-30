@@ -7,7 +7,7 @@ import en from "../messages/en.json";
 const h = vi.hoisted(() => ({ rate: vi.fn() }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: h.rate }));
 
-import { SaleRateField } from "@/app/(app)/invoices/new/sale-rate-field";
+import { SaleRateField } from "@/components/documents/sale-rate-field";
 
 afterEach(() => {
   cleanup();

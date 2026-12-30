@@ -14,8 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { recordSalePayment, saleRate } from "../sale-actions";
-import { checkAmount } from "../sale-payment-check";
+import { recordSalePayment, saleRate } from "@/app/(app)/invoices/sale-actions";
+import { checkAmount } from "@/app/(app)/invoices/sale-payment-check";
 
 type Props = {
   id: string;

@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: h.refresh }),
 }));
 
-import { useSaleRun } from "@/app/(app)/invoices/sale-run";
+import { useSaleRun } from "@/components/documents/sale-run";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <NextIntlClientProvider locale="en" messages={en}>

@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import type { SaleResult } from "./sale-actions";
+import type { SaleResult } from "@/app/(app)/invoices/sale-actions";
 
 /**
  * Runs one sale action. A refusal is shown in words. A refusal and a lost
