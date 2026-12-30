@@ -29,6 +29,11 @@ export const lineSchema = z.object({
   taxRate: decimalInput(2, MOST.taxRate),
 });
 
+/** A supplier's line: their price can be finer than a cent. */
+export const billLineSchema = lineSchema.extend({
+  unitPrice: decimalInput(6, MOST.unitPrice),
+});
+
 /** A sales document line: also the catalogue product, unit and tax category. */
 export const salesLineSchema = lineSchema.extend({
   productId: z.string().uuid().optional().or(z.literal("")),

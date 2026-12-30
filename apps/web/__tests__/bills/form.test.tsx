@@ -303,6 +303,36 @@ describe("editing an expense", () => {
   });
 });
 
+describe("a price with more than 2 decimals", () => {
+  const bill = () => {
+    const stored = storedBill();
+    return storedBill({
+      lines: [
+        { ...stored.lines[0], quantity: "1000.0000", unitPrice: "0.123400" },
+      ],
+    });
+  };
+
+  it("is shown whole, and lets the expense be saved", async () => {
+    show(editOf(bill()));
+    const price = screen.getByRole("textbox", { name: "Unit price" });
+    expect((price as HTMLInputElement).value).toBe("0.1234");
+    await type(screen.getByLabelText(en.expenses.notes), "kept price");
+    await save();
+    expect(h.update.mock.calls[0][0].lines[0].unitPrice).toBe("0.1234");
+  });
+
+  it("can be typed", async () => {
+    show();
+    await type(supplier(), "Acme");
+    await addLine("Power", "0.1234");
+    await type(screen.getByRole("textbox", { name: "Qty" }), "1000");
+    expect(screen.getAllByText(/123\.40/).length).toBeGreaterThan(0);
+    await save();
+    expect(h.create.mock.calls[0][0].lines[0].unitPrice).toBe("0.1234");
+  });
+});
+
 describe("a supplier credit", () => {
   const bills = [
     {

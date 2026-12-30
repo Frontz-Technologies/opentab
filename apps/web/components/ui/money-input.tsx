@@ -20,7 +20,7 @@ import {
 type MoneyInputProps = {
   value: string;
   onChange: (next: string) => void;
-  decimalScale?: 2 | 4;
+  decimalScale?: 2 | 4 | 6;
   allowNegative?: boolean;
   placeholder?: string;
   disabled?: boolean;
@@ -41,7 +41,7 @@ type MoneyInputProps = {
 function readDraft(
   text: string,
   format: NumberFormat,
-  decimalScale: 2 | 4,
+  decimalScale: 2 | 4 | 6,
   allowNegative: boolean,
 ): string {
   const own = SEPARATORS[format].decimal;
@@ -67,7 +67,7 @@ function cleanDraft(text: string, allowNegative: boolean): string {
 function cutDraft(
   text: string,
   format: NumberFormat,
-  decimalScale: 2 | 4,
+  decimalScale: 2 | 4 | 6,
 ): string {
   const own = SEPARATORS[format].decimal;
   const fraction = readMoneyText(text, format, decimalScale).split(own)[1];

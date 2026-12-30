@@ -91,7 +91,7 @@ export const NUMBER_FORMATS: readonly NumberFormat[] = ["us", "eu", "fr"];
 export function readMoneyText(
   text: string,
   format: NumberFormat,
-  decimalScale: 2 | 4,
+  decimalScale: 2 | 4 | 6,
 ): string {
   // A currency word and its dot ("kr. 500", "Fr. 500") is not a decimal sign.
   const kept = text.replace(/\p{L}{2,}\.?/gu, "").replace(/[^0-9.,-]/g, "");
