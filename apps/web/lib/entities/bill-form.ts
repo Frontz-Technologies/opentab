@@ -1,18 +1,18 @@
 import { z } from "zod";
+import { documentTaxSchema, MAX_LINE_TAXES } from "./document";
 import { saleFormLineSchema } from "./sale-form";
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 
+/** An amount as the columns hold it. */
+const storedAmount = z.string().regex(/^-?\d{1,13}(\.\d{1,2})?$/);
+
 /** A tax row of the stored bill that the form does not edit: it goes back as it came. */
-const keptTaxSchema = z.strictObject({
-  taxType: z.string(),
-  categoryCode: z.string().nullable(),
-  rate: z.string().nullable(),
-  exemptionReasonCode: z.string().nullable().optional(),
-  exemptionReasonText: z.string().nullable().optional(),
-  amount: z.string().optional(),
-  baseAmount: z.string().optional(),
+const keptTaxSchema = documentTaxSchema.extend({
+  amount: storedAmount.optional(),
+  baseAmount: storedAmount.optional(),
 });
+const keptTaxes = z.array(keptTaxSchema).max(MAX_LINE_TAXES);
 
 export const billFormLineSchema = saleFormLineSchema.extend({
   /** Recorded bills only: the amounts as the document states them. */
@@ -21,7 +21,7 @@ export const billFormLineSchema = saleFormLineSchema.extend({
   vatAmount: money.optional(),
   /** Only when the VAT is not on the whole net. */
   vatBase: money.optional(),
-  otherTaxes: z.array(keptTaxSchema).optional(),
+  otherTaxes: keptTaxes.optional(),
   /** The VAT row of the stored line, sent back while its VAT is untouched; null: it had none. */
   storedVat: keptTaxSchema
     .omit({ taxType: true, amount: true, baseAmount: true })
@@ -56,7 +56,7 @@ const fields = z.strictObject({
   /** `recorded`: the amounts are typed as printed, never computed. Absent: computed. */
   amountsMode: z.enum(["computed", "recorded"]).optional(),
   /** Taxes on the whole of a computed bill, such as tax withheld. */
-  documentTaxes: z.array(keptTaxSchema).optional(),
+  documentTaxes: keptTaxes.optional(),
   /** The total on the paper, to check the typed amounts against. */
   totalAsPrinted: money.optional(),
   lines: z.array(billFormLineSchema).min(1).max(1000),

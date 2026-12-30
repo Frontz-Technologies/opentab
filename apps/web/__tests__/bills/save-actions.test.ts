@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { BillFormValues } from "@/lib/entities";
+import { billFormSchema, type BillFormValues } from "@/lib/entities";
 
 const h = vi.hoisted(() => ({
   session: { org: { defaultCurrency: "EUR" } } as unknown,
@@ -91,5 +91,65 @@ describe("saving an expense", () => {
     expect(await createBillAction(form())).toMatchObject({
       key: "noPermission",
     });
+  });
+});
+
+describe("numbers of the stored tax rows", () => {
+  const row = {
+    taxType: "fee" as const,
+    categoryCode: null,
+    rate: null,
+    amount: "-2.50",
+    baseAmount: "-100.00",
+  };
+  const vat = { categoryCode: "S", rate: "24.0000" };
+  const [line] = form().lines;
+  const withRows = (over: {
+    storedVat?: object;
+    other?: object;
+    document?: object;
+  }) =>
+    form({
+      documentTaxes: [{ ...row, ...over.document }],
+      lines: [
+        {
+          ...line,
+          storedVat: { ...vat, ...over.storedVat },
+          otherTaxes: [{ ...row, ...over.other }],
+        },
+      ],
+    });
+
+  it("takes ordinary stored rows, negative ones too", () => {
+    expect(billFormSchema.safeParse(withRows({})).success).toBe(true);
+  });
+
+  const huge = "1e400000000";
+  it.each([
+    ["the stored VAT rate", { storedVat: { rate: huge } }],
+    ["another tax's rate", { other: { rate: huge } }],
+    ["another tax's amount", { other: { amount: huge } }],
+    ["another tax's base", { other: { baseAmount: huge } }],
+    ["a document tax's amount", { document: { amount: huge } }],
+    ["a document tax's base", { document: { baseAmount: huge } }],
+    ["an amount with three decimals", { document: { amount: "1.005" } }],
+    ["a long code", { other: { categoryCode: "ABCDEFGHIJK" } }],
+  ])("refuses %s in both save actions", async (_name, over) => {
+    const bad = withRows(over);
+    expect(await createBillAction(bad)).toMatchObject({ ok: false });
+    expect(await updateBillAction(bad, edit)).toMatchObject({ ok: false });
+    expect(
+      await updateBillAction(form(), { ...edit, opened: bad }),
+    ).toMatchObject({ ok: false });
+    expect(h.execute).not.toHaveBeenCalled();
+  });
+
+  it("refuses more rows than a line holds", () => {
+    const many = Array.from({ length: 6 }, () => row);
+    expect(
+      billFormSchema.safeParse(form({ documentTaxes: many })).success,
+    ).toBe(false);
+    const lines = [{ ...line, otherTaxes: many }];
+    expect(billFormSchema.safeParse(form({ lines })).success).toBe(false);
   });
 });

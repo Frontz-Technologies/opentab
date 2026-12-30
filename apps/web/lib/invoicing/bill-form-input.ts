@@ -21,6 +21,7 @@ function headerOf(form: BillFormValues) {
 }
 
 type FormLine = BillFormValues["lines"][number];
+type TaxType = NonNullable<FormLine["otherTaxes"]>[number]["taxType"];
 type StoredVat = FormLine["storedVat"];
 
 /** What the form's VAT controls show for a stored VAT row (null: no row). */
@@ -139,7 +140,10 @@ export function billFormAmounts(
   return {
     amountsMode: recorded ? "recorded" : "computed",
     ...(documentTaxes.length > 0 && {
-      documentTaxes: documentTaxes.map(({ baseAmount: _base, ...t }) => t),
+      documentTaxes: documentTaxes.map(({ baseAmount: _base, ...t }) => ({
+        ...t,
+        taxType: t.taxType as TaxType,
+      })),
     }),
     lines: lines.map((line) => {
       const vat = line.taxes.find((t) => t.taxType === "vat");
@@ -169,6 +173,7 @@ export function billFormAmounts(
         ...(others.length > 0 && {
           otherTaxes: others.map(({ baseAmount, amount, ...t }) => ({
             ...t,
+            taxType: t.taxType as TaxType,
             ...(recorded && { baseAmount, amount }),
           })),
         }),
