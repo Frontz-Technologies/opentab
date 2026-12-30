@@ -1,26 +1,13 @@
 import { z } from "zod";
 import { salesLineSchema } from "./document-line";
-import {
-  addAmountIssues,
-  amountOverflowOf,
-  type SavedFigures,
-} from "./document-amounts";
+import { addAmountIssues, amountOverflowOf } from "./document-amounts";
 import { isSupportedCurrency } from "@/lib/currency";
-// Client-safe file of the books module: its index also holds server-only code.
-import { quoteFigures } from "@/lib/books/quote-figures";
+import { savedFiguresOf } from "./sale-form";
 import { quotes, quoteItems, QUOTE_STATUS } from "@opentab/db/schema";
 
 export { quotes, quoteItems, QUOTE_STATUS };
 
 export const quoteLineItemSchema = salesLineSchema;
-
-/** The amounts a quote save stores, as `amountOverflowOf` wants them. */
-export const quoteSavedFigures =
-  (currency: string): SavedFigures =>
-  (lines, inclusive) => {
-    const { lines: rows, totals } = quoteFigures(lines, inclusive, currency);
-    return { lines: rows, totals };
-  };
 
 export const createQuoteSchema = z
   .object({
@@ -52,7 +39,7 @@ export const createQuoteSchema = z
       amountOverflowOf(
         data.items,
         data.usesInclusiveTax,
-        quoteSavedFigures(data.currencyCode),
+        savedFiguresOf(data.currencyCode),
       ),
       ctx,
     );

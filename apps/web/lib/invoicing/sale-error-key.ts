@@ -20,6 +20,7 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["exchange_rate_required", "rateRequired"],
   ["exchange_rate_invalid", "rateRequired"],
   ["due_before_issue", "dueBeforeIssue"],
+  ["valid_until_before_issue", "validBeforeIssue"],
   ["empty_document", "noLines"],
   ["too_many_lines", "tooManyLines"],
   ["period_closed", "periodClosed"],

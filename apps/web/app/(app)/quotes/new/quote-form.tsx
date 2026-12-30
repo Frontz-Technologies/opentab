@@ -29,7 +29,7 @@ import { EmptyEntityHint } from "@/components/forms/empty-entity-hint";
 import { DateField } from "@/components/forms/date-field";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { lineFormErrors } from "@/lib/entities/document-amounts";
-import { quoteSavedFigures } from "@/lib/entities/quote";
+import { savedFiguresOf } from "@/lib/entities/sale-form";
 // Client-safe file of the books module: its index also holds server-only code.
 import { quoteFigures } from "@/lib/books/quote-figures";
 import { createQuote } from "../actions";
@@ -70,7 +70,7 @@ export function QuoteForm({
   const lineErrors = lineFormErrors(
     { items, usesInclusiveTax },
     undefined,
-    quoteSavedFigures(currencyCode),
+    savedFiguresOf(currencyCode),
   );
   // Lines and footer come from the calculation the save uses.
   const figures = quoteFigures(items, usesInclusiveTax, currencyCode);

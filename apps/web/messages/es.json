@@ -2460,6 +2460,7 @@
       "contactId": "Cliente",
       "issueDate": "Fecha de emisión",
       "dueDate": "Fecha de vencimiento",
+      "validUntil": "Válida hasta",
       "currencyCode": "Moneda",
       "unit": "Unidad"
     },
@@ -2481,6 +2482,7 @@
     "creditOtherClient": "La nota de crédito y la factura deben tener el mismo cliente.",
     "rateRequired": "No hay tipo de cambio para esta fecha. Elija otra fecha o inténtelo más tarde.",
     "dueBeforeIssue": "La fecha de vencimiento es anterior a la fecha de emisión.",
+    "validBeforeIssue": "La fecha de validez es anterior a la fecha de emisión.",
     "noLines": "Añada al menos una línea.",
     "tooManyLines": "Un documento puede tener hasta 1.000 líneas.",
     "periodClosed": "Este periodo está cerrado.",

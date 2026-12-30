@@ -2460,6 +2460,7 @@
       "contactId": "Client",
       "issueDate": "Issue date",
       "dueDate": "Due date",
+      "validUntil": "Valid until",
       "currencyCode": "Currency",
       "unit": "Unit"
     },
@@ -2500,6 +2501,7 @@
     "creditOtherClient": "The credit note and the invoice must have the same client.",
     "rateRequired": "There is no exchange rate for this date. Pick another date or try again later.",
     "dueBeforeIssue": "The due date is before the issue date.",
+    "validBeforeIssue": "The valid-until date is before the issue date.",
     "noLines": "Add at least one line.",
     "tooManyLines": "A document can have up to 1,000 lines.",
     "periodClosed": "This period is closed.",
