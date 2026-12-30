@@ -1445,7 +1445,8 @@
     "editQuote": "Editar cotización",
     "noQuotes": "Aún no hay cotizaciones",
     "noQuotesDescription": "Cree su primera cotización para enviar presupuestos a clientes.",
-    "noQuotesMatch": "Ninguna cotización coincide con sus filtros",
+    "noResultsMatch": "Ninguna cotización coincide con su búsqueda o filtro.",
+    "draftHeading": "Borrador de cotización",
     "number": "Número",
     "client": "Cliente",
     "issueDate": "Fecha de emisión",
@@ -1461,6 +1462,8 @@
     "filterDraft": "Borrador",
     "filterSent": "Enviada",
     "filterAccepted": "Aceptada",
+    "filterRejected": "Rechazada",
+    "filterConverted": "Convertida",
     "searchPlaceholder": "Buscar cotizaciones...",
     "saveAsDraft": "Guardar borrador",
     "saving": "Guardando...",
@@ -2474,7 +2477,10 @@
     "lostAnswer": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda factura.",
     "firstContentKeptCredit": "Esta nota de crédito ya se emitió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda.",
     "lostAnswerCredit": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda nota de crédito.",
-    "openCredit": "Abrir la nota de crédito"
+    "openCredit": "Abrir la nota de crédito",
+    "firstContentKeptQuote": "Esta oferta ya se guardó y se envió con lo que guardaste primero. Los cambios posteriores no se guardaron y no se creó una segunda oferta.",
+    "lostAnswerQuote": "No llegó respuesta. Vuelve a pulsar el botón: no se creará una segunda oferta.",
+    "openQuote": "Abrir la oferta"
   },
   "saleErrors": {
     "changedElsewhere": "Este documento se modificó en otro lugar. Vuelva a cargar la página e inténtelo de nuevo.",

@@ -328,6 +328,11 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/invoices/sale-form-actions.ts#createQuote": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
   "app/(app)/invoices/sale-form-actions.ts#createCreditDraft": {
     permission: "books.write",
     kind: "write",
@@ -359,6 +364,36 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/invoices/sale-actions.ts#restoreSale": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#sendQuote": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#acceptQuote": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#rejectQuote": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#deleteQuote": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#restoreQuote": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/invoices/sale-actions.ts#convertQuoteToInvoice": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",

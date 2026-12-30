@@ -25,6 +25,15 @@ describe("saleState", () => {
       saleState({ status: "booked", sentAt: null, paymentState: null }),
     ).toThrow("unknown sale status: booked");
   });
+
+  it.each(["sent", "accepted", "rejected", "converted"])(
+    "keeps the quote status %s",
+    (status) => {
+      expect(saleState({ status, sentAt: null, paymentState: null })).toBe(
+        status,
+      );
+    },
+  );
 });
 
 describe("toSaleRow", () => {

@@ -20,7 +20,7 @@ const DOCUMENT_ACTS: Record<string, string[]> = {
   debit_note: [...SALE, "record_payment"],
   credit_note: SALE,
   proforma: SALE.filter((a) => a !== "send"),
-  quote: ["update", "delete", "restore", "send", "accept", "reject"],
+  quote: ["update", "delete", "restore", "send", "accept", "reject", "convert"],
   bill: ["update", "void", "record_payment"],
   supplier_credit: ["update", "void"],
 };

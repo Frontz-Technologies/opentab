@@ -1,4 +1,12 @@
-export type SaleState = "draft" | "published" | "sent" | "paid" | "cancelled";
+export type SaleState =
+  | "draft"
+  | "published"
+  | "sent"
+  | "paid"
+  | "cancelled"
+  | "accepted"
+  | "rejected"
+  | "converted";
 
 /** Maps a document summary to its display state. */
 export function saleState(d: {
@@ -6,6 +14,9 @@ export function saleState(d: {
   sentAt: string | null;
   paymentState: string | null;
 }): SaleState {
+  // These are the statuses of a quote.
+  if (["sent", "accepted", "rejected", "converted"].includes(d.status))
+    return d.status as SaleState;
   if (d.status === "draft") {
     return "draft";
   }

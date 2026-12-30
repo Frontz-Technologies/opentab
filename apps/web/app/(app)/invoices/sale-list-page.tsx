@@ -17,7 +17,14 @@ import { SALE_SCREENS, type SaleKind } from "./sale-screen";
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** The invoice or credit note list read from `document`; used once the switch is on. */
+/** The label key of the "new" button of each kind. */
+const ADD_KEYS: Record<SaleKind, string> = {
+  invoice: "addInvoice",
+  credit_note: "addCreditNote",
+  quote: "addQuote",
+};
+
+/** The invoice, credit note or quote list, read from `document`. */
 export async function SaleListPage({
   session,
   params,
@@ -43,8 +50,10 @@ export async function SaleListPage({
   const q = typeof params.q === "string" ? params.q.slice(0, 100) : "";
   const canWrite = can(session.role, "books.write");
   const screen = SALE_SCREENS[kind];
-  const addKey = kind === "invoice" ? "addInvoice" : "addCreditNote";
+  const addKey = ADD_KEYS[kind];
+  // A quote never comes from the tax authority, so no import link and no myDATA column.
   const showMyData =
+    kind !== "quote" &&
     isDirectSubmissionEnabled() &&
     (await enabledIntegrations(ctx.db, session.org)).some(
       (i) => i.kind === "mydata",
@@ -64,14 +73,16 @@ export async function SaleListPage({
         actions={
           canWrite ? (
             <div className="flex items-center gap-2">
-              <Link
-                href={`/import${screen.path}`}
-                aria-label={t("import")}
-                className={`${link} border border-on-surface/20 text-on-surface hover:bg-surface-container-low`}
-              >
-                <Upload className="h-[18px] w-[18px]" />
-                <span className="hidden sm:inline">{t("import")}</span>
-              </Link>
+              {kind !== "quote" && (
+                <Link
+                  href={`/import${screen.path}`}
+                  aria-label={t("import")}
+                  className={`${link} border border-on-surface/20 text-on-surface hover:bg-surface-container-low`}
+                >
+                  <Upload className="h-[18px] w-[18px]" />
+                  <span className="hidden sm:inline">{t("import")}</span>
+                </Link>
+              )}
               <Link
                 href={`${screen.path}/new`}
                 aria-label={t(addKey)}

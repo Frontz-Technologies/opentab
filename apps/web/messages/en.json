@@ -1445,7 +1445,8 @@
     "editQuote": "Edit Quote",
     "noQuotes": "No quotes yet",
     "noQuotesDescription": "Create your first quote to send estimates to clients.",
-    "noQuotesMatch": "No quotes match your filters",
+    "noResultsMatch": "No quotes match your search or filter.",
+    "draftHeading": "Draft Quote",
     "number": "Number",
     "client": "Client",
     "issueDate": "Issue date",
@@ -1461,6 +1462,8 @@
     "filterDraft": "Draft",
     "filterSent": "Sent",
     "filterAccepted": "Accepted",
+    "filterRejected": "Rejected",
+    "filterConverted": "Converted",
     "searchPlaceholder": "Search quotes...",
     "saveAsDraft": "Save draft",
     "saving": "Saving...",
@@ -2474,7 +2477,10 @@
     "lostAnswer": "No answer came back. Press the button again: it will not make a second invoice.",
     "firstContentKeptCredit": "This credit note was already issued with what you saved first. What you changed since was not saved, and no second credit note was made.",
     "lostAnswerCredit": "No answer came back. Press the button again: it will not make a second credit note.",
-    "openCredit": "Open the credit note"
+    "openCredit": "Open the credit note",
+    "firstContentKeptQuote": "This quote was already saved and sent on with what you saved first. What you changed since was not saved, and no second quote was made.",
+    "lostAnswerQuote": "No answer came back. Press the button again: it will not make a second quote.",
+    "openQuote": "Open the quote"
   },
   "saleErrors": {
     "demo": "The demo account can't do this.",
