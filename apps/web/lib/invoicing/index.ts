@@ -11,6 +11,7 @@ export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";
 export { saleErrorKey } from "./sale-error-key";
 export { saleFormRefusal, toSaleInput } from "./sale-form-input";
+export { toBillChanges, toBillInput } from "./bill-form-input";
 export { toCreditInput, creditFormStart } from "./credit-form";
 export type { CreditSource, CreditFormStart } from "./credit-form";
 export { saleState, toSaleRow } from "./sale-row";
