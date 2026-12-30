@@ -64,6 +64,8 @@ import {
   resolveFlag,
   stageSourceFile,
   type ReadRecord,
+  describeExceptions,
+  listExceptions,
 } from "@/lib/documents";
 import type { Tx } from "@/lib/documents/link";
 import type { InboundDocument } from "@opentab/db/schema";
@@ -197,7 +199,10 @@ describe("filling in the VAT of an expense that a mail made", () => {
       }
       await dispatchInvoice(ctx(orgId), taxOffice());
       const { expense: after, items } = await expense(orgId);
-      expect(after.taxAmount).toBe(before.taxAmount);
+      // 124.00 with 13% entered by hand holds 14.27 VAT, and keeps it.
+      expect(after.taxAmount).toBe(
+        touch === "has_vat" ? "14.27" : before.taxAmount,
+      );
       expect(after.total).toBe("124.00");
       expect(items).toHaveLength(1);
       expect(items[0].taxRate).toBe(touch === "has_vat" ? "13.00" : "0.00");
@@ -242,7 +247,10 @@ describe("filling in the VAT of an expense that a mail made", () => {
       fillMissingVat,
     );
     expect(first).toEqual({ kind: "dismissed" });
-    expect(second).toEqual({ kind: "not_found" });
+    expect(second).toEqual({
+      kind: "unsupported",
+      reason: "already_settled",
+    });
     const { expense: e, items } = await expense(orgId);
     expect(e.total).toBe("124.00");
     expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
@@ -264,6 +272,18 @@ describe("filling in the VAT of an expense that a mail made", () => {
         .from(documentFlags)
         .where(eq(documentFlags.orgId, orgId));
       expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
+
+      // The card offers the button, naming the bill's amounts and the record's.
+      const rows = (await listExceptions(orgId)).filter(
+        (r) => r.flagId === flag.id,
+      );
+      const [card] = await describeExceptions(orgId, rows, fillMissingVat);
+      expect(card.sourceChange).toEqual({
+        expenseTotal: "130.00",
+        expenseVat: hasVat ? "14.96" : "0.00",
+        recordTotal: "124.00",
+        recordVat: "24.00",
+      });
 
       const out = await resolveWithShownAmounts(
         db(),

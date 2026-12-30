@@ -11,6 +11,7 @@ import { recordActivityInTx } from "@/lib/activities";
 import { InvalidContentError, Money, PeriodClosedError } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import type { OverwriteContext } from "./apply-source";
+import type { SourceChange } from "./source-overwrite";
 import { recordedContent, writeBillContent } from "./bill-fill";
 import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";
@@ -48,6 +49,35 @@ function fits(
   );
 }
 
+/**
+ * What "Use myDATA values" would change on a bill, signed as the bill; null when
+ * the record's lines cannot replace it.
+ */
+export function billSourceChange(
+  row: InboundDocument,
+  bill: Document,
+  fill: PreparedVatFill | null | undefined,
+): { change: SourceChange; fill: PreparedVatFill } | null {
+  if (!fits(row, bill, fill)) return null;
+  const sign = bill.kind === "supplier_credit" ? -1 : 1;
+  const signed = (amount: string) => new Money(amount).times(sign).toFixed(2);
+  return {
+    fill,
+    change: {
+      expenseTotal: signedBillTotal(bill),
+      expenseVat: signedVat(bill),
+      recordTotal: signed(fill.replacement.total),
+      recordVat: signed(fill.replacement.taxAmount),
+    },
+  };
+}
+
+/** The bill's amounts as its cards show them now. */
+export const billAmounts = (bill: Document) => ({
+  total: signedBillTotal(bill),
+  taxAmount: signedVat(bill),
+});
+
 /** The record, locked after the bill, as every writer of the pair does. */
 async function lockRow(tx: Tx, orgId: string, id: string) {
   const [row] = await tx
@@ -83,13 +113,10 @@ async function overwrite(
   ) {
     return { kind: "changed" };
   }
-  const fill = afterLink?.prepare?.(row);
-  if (!fits(row, bill, fill)) return { kind: "unsupported" };
-  const sign = bill.kind === "supplier_credit" ? -1 : 1;
-  const recordTotal = new Money(fill.replacement.total).times(sign).toFixed(2);
-  const recordVat = new Money(fill.replacement.taxAmount)
-    .times(sign)
-    .toFixed(2);
+  const next = billSourceChange(row, bill, afterLink?.prepare?.(row));
+  if (!next) return { kind: "unsupported" };
+  const { fill } = next;
+  const { recordTotal, recordVat } = next.change;
   if (
     !same(expected.recordTotal, recordTotal) ||
     !same(expected.recordVat, recordVat)

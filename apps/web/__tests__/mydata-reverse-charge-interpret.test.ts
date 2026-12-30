@@ -283,7 +283,7 @@ describe("AC-5: a USD record", () => {
     expect(e).toMatchObject({
       currencyCode: "USD",
       total: "100.00",
-      exchangeRate: "1.084200",
+      exchangeRate: "1.08420000",
     });
     // The lookup asked for the issue date, USD against the org's EUR default.
     expect(m.fx).toHaveBeenCalledWith(

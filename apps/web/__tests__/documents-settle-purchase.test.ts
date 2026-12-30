@@ -227,7 +227,7 @@ describe("settlePurchase", () => {
     const e2 = await seedBill(db(), org, {
       total: "186.00",
       taxAmount: "36.00",
-      importIdempotencyKey: "own-key-1",
+      importKey: "own-key-1",
     });
     await storedRow(db(), org, {
       sourceUid: u,

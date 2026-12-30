@@ -154,7 +154,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     );
     const [expense] = await expensesOf(org);
     expect(expense.counterpartyName).toBe("Fictional Corner Shop");
-    expect(expense.contactVatNumber ?? "").toBe("");
+    expect(expense.counterpartyTaxId ?? "").toBe("");
     expect(expense.contactId ?? null).toBeNull();
   });
 
@@ -219,7 +219,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       currencyCode: "USD",
       total: "150.00",
       expenseDate: "2026-03-13",
-      source: "mailbox",
+      fromMail: true,
     });
     const row = await seedTransmitted(org, "14.2");
 

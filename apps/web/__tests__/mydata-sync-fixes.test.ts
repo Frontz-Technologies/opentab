@@ -185,7 +185,8 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     });
     expect(exp.total).toBe("124.00");
     expect(items).toHaveLength(1);
-    expect(exp.internalNotes).toContain("withheld 20.00");
+    expect(exp.withholdingTotal).toBe("20.00");
+    expect(exp.payableTotal).toBe("104.00");
   });
 
   it("stores what the document cost (gross + withheld), not what was paid", async () => {

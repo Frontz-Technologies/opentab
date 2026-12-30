@@ -216,7 +216,10 @@ describe("runMydataSync", () => {
   });
 
   it("AC-2: a run that stops after the source row is completed by the next run, with no second expense", async () => {
-    m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
+    // The check that a rate exists passes; reading it for the bill then fails.
+    m.fx
+      .mockResolvedValueOnce({ rate: 1.1 })
+      .mockRejectedValueOnce(new Error("rates unavailable"));
     m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
     let [row] = await rows();
