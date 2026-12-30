@@ -111,7 +111,10 @@ const contact = (currency: string) => ({
   vatNumber: "EL123456789",
   defaultCurrency: currency,
 });
-const later = () => act(() => new Promise((r) => setTimeout(r, 450)));
+// The tax ID lookup is debounced: waiting is how a test proves it did not run.
+const later = () =>
+  // eslint-disable-next-line no-restricted-syntax -- proves nothing happened
+  act(() => new Promise((r) => setTimeout(r, 450)));
 const type = (el: Element, value: string) =>
   act(async () => fireEvent.change(el, { target: { value } }));
 const save = () =>
