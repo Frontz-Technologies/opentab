@@ -431,8 +431,8 @@ export async function commitImport(args: CommitArgs) {
       },
     });
   } catch (err) {
-    // A stopped run may have lost the database; the counts matter more.
-    if (!(sales && result.stoppedAtRow !== null)) throw err;
+    // The sales documents are saved already; the counts matter more.
+    if (!sales) throw err;
     log.error("import activity not recorded", {
       orgId,
       entityKey: args.entityKey,

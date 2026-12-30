@@ -2222,6 +2222,7 @@
     "errorTextInvalid": "{number}: {field} holds a character that cannot be saved",
     "errorDocumentTooLong": "{number}: not imported because it has more than {max} rows",
     "errorContactNotCreated": "this contact could not be created, so the row was not imported",
+    "errorContactUnknown": "{name} is not among your contacts. Add the contact, or switch on \"Create missing contacts automatically\".",
     "downloadErrorCsv": "Download error CSV",
     "import": "Import",
     "autoCreateContactToggle": "Create missing contacts automatically (recommended for migrations)",

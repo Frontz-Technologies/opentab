@@ -11,7 +11,7 @@ import {
   type SaleKind,
 } from "./input";
 import { contactFor, type ContactIndex, type SavedContact } from "./contacts";
-import { linkCredit } from "./credit";
+import { linkCredit, linkMissing } from "./credit";
 import { SaleRefused } from "./refusal";
 import { cellText } from "../core/cell-text";
 
@@ -43,6 +43,8 @@ type SavedSale = {
   issueDate: string;
   currencyCode: string;
   payableTotal: string;
+  issuer: string;
+  status: string;
 };
 
 // Keys: every stored number as stored, plus its lower case when that is free;
@@ -55,6 +57,8 @@ const cols = {
   issueDate: documents.issueDate,
   currencyCode: documents.currencyCode,
   payableTotal: documents.payableTotal,
+  issuer: documents.issuer,
+  status: documents.status,
 };
 
 type StoredRow = NonNullable<Awaited<ReturnType<typeof byKey>>>;
@@ -73,6 +77,27 @@ function findNumber(
   number: string,
 ): SavedSale | undefined {
   return numbers.get(number) ?? numbers.get(number.toLowerCase());
+}
+
+/**
+ * Looks an invoice number up: the exact spelling wins; without one, when two
+ * or more different stored invoices match in lower case the answer is
+ * undefined, so the row is refused rather than linked to the first read.
+ */
+export function findInvoice(
+  numbers: NumberIndex,
+  number: string,
+): SavedSale | undefined {
+  const exact = numbers.get(number);
+  if (exact !== undefined && exact.number === number) return exact;
+  const lower = number.toLowerCase();
+  let found: SavedSale | undefined;
+  for (const saved of numbers.values()) {
+    if (saved.number === null || saved.number.toLowerCase() !== lower) continue;
+    if (found !== undefined && found.id !== saved.id) return undefined;
+    found = saved;
+  }
+  return found;
 }
 
 /**
@@ -130,7 +155,7 @@ async function neededContact(tx: Db, input: SaleWrite) {
     taxIdDiffers: ["errorContactTaxIdDiffers", { name, contact: names[0] }],
     taxIdsInFile: ["errorContactTaxIdsInFile", { name }],
     taxIdUnreadable: ["errorContactTaxIdUnreadable", { name }],
-    notFound: ["errorContactNotCreated", {}],
+    notFound: ["errorContactUnknown", { name }],
   } as const;
   const [key, values] = fail[found.refused];
   throw new SaleRefused(key, values);
@@ -148,6 +173,29 @@ function alreadyThere(stored: StoredRow, input: SaleWrite): SaleWritten {
     date: stored.issueDate,
     total: stored.payableTotal,
   });
+}
+
+/** The answer of a stored document: `alreadyThere`, plus the link a credit note gains when its row now names its invoice. */
+async function existsAnswer(
+  tx: Db,
+  stored: StoredRow,
+  input: SaleWrite,
+): Promise<SaleWritten> {
+  const answer = alreadyThere(stored, input);
+  const parent =
+    input.kind === "credit_note"
+      ? cellText(input.group.header.parentInvoiceNumber)
+      : "";
+  if (parent !== "")
+    await linkMissing(tx, {
+      orgId: input.orgId,
+      creditId: stored.id,
+      creditIssuer: stored.issuer,
+      creditStatus: stored.status,
+      invoiceId: findInvoice(input.invoices, parent)?.id,
+      invoiceNumber: parent,
+    });
+  return answer;
 }
 
 /** The cell checks of one group, in order: blank required cells, header agreement, positive quantities, due dates not before the issue date. */
@@ -203,6 +251,9 @@ function createdAnswer(
             issueDate: cellText(group.header.issueDate),
             currencyCode: cellText(group.header.currencyCode),
             payableTotal: cellText(group.header.total),
+            // A numbered import is always an issued document of another system.
+            issuer: "external",
+            status: "issued",
           },
         }),
   };
@@ -244,7 +295,7 @@ export async function writeSale(
   let stored: StoredRow | undefined = await byKey(tx, input);
   if (!stored && group.number !== null)
     stored = findNumber(input.numbers, group.number);
-  if (stored) return alreadyThere(stored, input);
+  if (stored) return await existsAnswer(tx, stored, input);
 
   const contact = await neededContact(tx, input);
 
@@ -261,12 +312,12 @@ export async function writeSale(
       await linkCredit(tx, {
         orgId: input.orgId,
         creditId: made.id,
-        invoiceId: findNumber(input.invoices, parent)?.id,
+        invoiceId: findInvoice(input.invoices, parent)?.id,
         invoiceNumber: parent,
       });
     return createdAnswer(made.id, input, contact);
   }
 
   const winner = await byKey(tx, input);
-  return { ...alreadyThere(winner!, input), added: contact.added };
+  return { ...(await existsAnswer(tx, winner!, input)), added: contact.added };
 }

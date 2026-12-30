@@ -313,6 +313,7 @@ describe("a credit note import links the invoice it names", () => {
     async ({ parent, row, docs, setup }) => {
       const org = await newOrg();
       await setup(org);
+      const before = await contactsOf(org);
       const res = await importCreditNotes(org, [
         cn({
           creditNoteNumber: "CE-1",
@@ -327,9 +328,7 @@ describe("a credit note import links the invoice it names", () => {
       expect(lines).toHaveLength(2);
       expect(lines[1]).toContain("errorCreditInvoice");
       expect(await docsOf(org)).toHaveLength(docs);
-      expect((await contactsOf(org)).map((c) => c.displayName)).not.toContain(
-        "CE Other Ltd",
-      );
+      expect(await contactsOf(org)).toHaveLength(before.length);
     },
   );
 
@@ -455,5 +454,152 @@ describe("a credit note import links the invoice it names", () => {
     const links = await linksOf(credit.id);
     expect(links).toHaveLength(1);
     expect(links[0].toDocumentId).toBe(inv.id);
+  });
+
+  it("links a stored credit note when a later import names its invoice", async () => {
+    const org = await newOrg();
+    await importInvoice(org, [
+      { invoiceNumber: "INV-1", contactName: "CA2 Ltd" },
+    ]);
+    const inv = await docByNumber(org, "INV-1");
+    const first = await importCreditNotes(org, [
+      cn({ creditNoteNumber: "CA2-1", contactName: "CA2 Ltd" }),
+    ]);
+    expect(first.created).toBe(1);
+    const credit = await docByNumber(org, "CA2-1");
+    expect(await linksOf(credit.id)).toHaveLength(0);
+    const second = await importCreditNotes(org, [
+      cn({
+        creditNoteNumber: "CA2-1",
+        contactName: "CA2 Ltd",
+        parentInvoiceNumber: "INV-1",
+      }),
+    ]);
+    expect(second.created).toBe(0);
+    expect(second.skippedDup).toBe(1);
+    const links = await linksOf(credit.id);
+    expect(links).toHaveLength(1);
+    expect(links[0].toDocumentId).toBe(inv.id);
+    expect(links[0].amount).toBe("124.00");
+    expect(await creditedAmount(db, org, inv.id)).toBe("124.00");
+    const third = await importCreditNotes(org, [
+      cn({
+        creditNoteNumber: "CA2-1",
+        contactName: "CA2 Ltd",
+        parentInvoiceNumber: "INV-1",
+      }),
+    ]);
+    expect(third.created).toBe(0);
+    expect(third.skippedDup).toBe(1);
+    expect(third.failed).toBe(0);
+    const again = await linksOf(credit.id);
+    expect(again).toHaveLength(1);
+    expect(again[0].toDocumentId).toBe(inv.id);
+  });
+
+  it("keeps the link of a stored credit note that names another invoice", async () => {
+    const org = await newOrg();
+    await importInvoice(org, [
+      { invoiceNumber: "INV-1", contactName: "CA3 Ltd" },
+      { invoiceNumber: "INV-2", contactName: "CA3 Ltd" },
+    ]);
+    const inv2 = await docByNumber(org, "INV-2");
+    await importCreditNotes(org, [
+      cn({
+        creditNoteNumber: "CA3-1",
+        contactName: "CA3 Ltd",
+        parentInvoiceNumber: "INV-2",
+      }),
+    ]);
+    const credit = await docByNumber(org, "CA3-1");
+    const res = await importCreditNotes(org, [
+      cn({
+        creditNoteNumber: "CA3-1",
+        contactName: "CA3 Ltd",
+        parentInvoiceNumber: "INV-1",
+      }),
+    ]);
+    expect(res.created).toBe(0);
+    expect(res.skippedDup).toBe(1);
+    const links = await linksOf(credit.id);
+    expect(links).toHaveLength(1);
+    expect(links[0].toDocumentId).toBe(inv2.id);
+  });
+
+  it("refuses a re-import that names a missing invoice and adds no contact", async () => {
+    const org = await newOrg();
+    await importCreditNotes(org, [
+      cn({ creditNoteNumber: "CA4-1", contactName: "CA4 Ltd" }),
+    ]);
+    const before = await contactsOf(org);
+    const res = await importCreditNotes(org, [
+      cn({
+        creditNoteNumber: "CA4-1",
+        contactName: "CA4 Ltd",
+        parentInvoiceNumber: "NOPE-9",
+      }),
+    ]);
+    expect(res.created).toBe(0);
+    expect(res.failed).toBe(1);
+    expect(csvLines(res.errorCsv)[1]).toContain("errorCreditInvoice");
+    expect(await contactsOf(org)).toHaveLength(before.length);
+  });
+
+  it("refuses an invoice number two stored invoices match in lower case", async () => {
+    const org = await newOrg();
+    await importInvoice(org, [
+      { invoiceNumber: "INV-5", contactName: "CA5 Ltd" },
+    ]);
+    const [client] = await db
+      .select()
+      .from(contacts)
+      .where(and(eq(contacts.orgId, org), eq(contacts.displayName, "CA5 Ltd")));
+    await db.insert(documents).values({
+      orgId: org,
+      kind: "invoice",
+      direction: "sale",
+      typeCode: "380",
+      origin: "manual",
+      issuer: "opentab",
+      status: "issued",
+      number: "Inv-5",
+      contactId: client.id,
+      issueDate: "2026-03-01",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      amountsMode: "computed",
+      taxExclusiveTotal: "100.00",
+      vatTotal: "24.00",
+      taxInclusiveTotal: "124.00",
+      payableTotal: "124.00",
+    });
+    const before = await contactsOf(org);
+    const refused = await importCreditNotes(org, [
+      cn({
+        creditNoteNumber: "CA5-1",
+        contactName: "CA5 Ltd",
+        parentInvoiceNumber: "inv-5",
+      }),
+    ]);
+    expect(refused.created).toBe(0);
+    expect(refused.failed).toBe(1);
+    expect(csvLines(refused.errorCsv)[1]).toContain("errorCreditInvoice");
+    expect(await contactsOf(org)).toHaveLength(before.length);
+    const [inv5] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.orgId, org), eq(documents.number, "Inv-5")));
+    const linked = await importCreditNotes(org, [
+      cn({
+        creditNoteNumber: "CA5-2",
+        contactName: "CA5 Ltd",
+        parentInvoiceNumber: "Inv-5",
+      }),
+    ]);
+    expect(linked.created).toBe(1);
+    const credit = await docByNumber(org, "CA5-2");
+    const links = await linksOf(credit.id);
+    expect(links).toHaveLength(1);
+    expect(links[0].toDocumentId).toBe(inv5.id);
   });
 });

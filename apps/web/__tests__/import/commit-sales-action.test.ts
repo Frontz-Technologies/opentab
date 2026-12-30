@@ -17,6 +17,7 @@ import {
   documentLines,
   documentLinks,
 } from "@opentab/db/schema";
+import { creditedAmount } from "@/lib/books";
 
 // Commit through importSales: the documents table takes invoices and credit
 // notes once DOCUMENT_READ_KINDS names their kinds.
@@ -99,8 +100,10 @@ type CommitResult = {
   created: number;
   failed: number;
   skippedByUser: number;
+  skippedDup?: number;
   errorCsv: string | null;
   stoppedAtRow?: number | null;
+  existingDraftRows?: number[];
   success?: boolean;
   ok?: boolean;
   error?: string;
@@ -325,6 +328,7 @@ describe("commitImport through importSales", () => {
       }),
     ]);
     expect(result).toMatchObject({ created: 1, failed: 0 });
+    const invoice = await docByNumber("SA-PINV");
     const credit = await docByNumber("SA-CN");
     const links = await db()
       .select()
@@ -332,20 +336,108 @@ describe("commitImport through importSales", () => {
       .where(eq(documentLinks.fromDocumentId, credit!.id));
     expect(links).toHaveLength(1);
     expect(links[0].type).toBe("credits");
+    expect(links[0].amount).toBe("50.00");
+    expect(await creditedAmount(db(), orgId, invoice!.id)).toBe("50.00");
     expect(revalidatePathMock).toHaveBeenCalledWith("/invoices", "layout");
     expect(revalidatePathMock).toHaveBeenCalledWith("/credit-notes", "layout");
   });
 
-  it("a stopped run returns; a normal run throws", async () => {
-    poolHolder.failAt = 2;
+  it("contact creation off: an unknown contact refuses the row, no contact added", async () => {
+    const before = (await db().select().from(contacts)).length;
+    const result = await commit(
+      "invoices",
+      [line({ invoiceNumber: "SA-NOCREATE", contactName: "Never Created Co" })],
+      [],
+      { autoCreateToggles: { contact: false } },
+    );
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect(result.errorCsv).toContain("errorContactUnknown");
+    expect((await db().select().from(contacts)).length).toBe(before);
+  });
+
+  it("the same unnumbered file twice: the second run names the draft rows", async () => {
+    const data = [line({ itemName: "A" }), line({ itemName: "B" })];
+    const first = await commit("invoices", data);
+    expect(first).toMatchObject({ created: 2, failed: 0 });
+    const second = await commit("invoices", data);
+    expect(second).toMatchObject({
+      created: 0,
+      skippedDup: 2,
+      failed: 0,
+    });
+    expect(second.existingDraftRows).toEqual([2, 3]);
+  });
+
+  it("two equal unnumbered rows make two drafts, the rerun creates none", async () => {
+    const data = [line({}), line({})];
+    const first = await commit("invoices", data);
+    expect(first).toMatchObject({ created: 2, failed: 0 });
+    const second = await commit("invoices", data);
+    expect(second).toMatchObject({ created: 0, skippedDup: 2, failed: 0 });
+  });
+
+  it("a credit note of 150.00 on an invoice of 124.00 links 124.00, a second one none", async () => {
+    await commit("invoices", [line({ invoiceNumber: "SA-CAP" })]);
+    const big = (over: Record<string, string>) =>
+      line({
+        unitPrice: "150.00",
+        taxRate: "0",
+        total: "150.00",
+        reason: "return",
+        ...over,
+      });
+    const first = await commit("credit-notes", [
+      big({ creditNoteNumber: "SA-CAP-1", parentInvoiceNumber: "SA-CAP" }),
+    ]);
+    expect(first).toMatchObject({ created: 1, failed: 0 });
+    const c1 = await docByNumber("SA-CAP-1");
+    const links1 = await db()
+      .select()
+      .from(documentLinks)
+      .where(eq(documentLinks.fromDocumentId, c1!.id));
+    expect(links1[0].amount).toBe("124.00");
+    const second = await commit("credit-notes", [
+      big({ creditNoteNumber: "SA-CAP-2", parentInvoiceNumber: "SA-CAP" }),
+    ]);
+    expect(second).toMatchObject({ created: 1, failed: 0 });
+    const c2 = await docByNumber("SA-CAP-2");
+    const links2 = await db()
+      .select()
+      .from(documentLinks)
+      .where(eq(documentLinks.fromDocumentId, c2!.id));
+    expect(links2[0].amount).toBeNull();
+  });
+
+  it("a credit note naming a void invoice is refused", async () => {
+    await commit("invoices", [line({ invoiceNumber: "SA-VOID2" })]);
+    await db()
+      .update(documents)
+      .set({ status: "void" })
+      .where(eq(documents.number, "SA-VOID2"));
+    const result = await commit("credit-notes", [
+      line({
+        creditNoteNumber: "SA-VOID2-CN",
+        parentInvoiceNumber: "SA-VOID2",
+        reason: "return",
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect(result.errorCsv).toContain("errorCreditInvoice");
+  });
+
+  it("a failing recordActivity is logged for sales and thrown for the old tables", async () => {
     recordActivityMock.mockRejectedValue(new Error("connection lost"));
+    poolHolder.failAt = 2;
     const stopped = await commit("invoices", [
       line({ invoiceNumber: "SA-STOP" }),
     ]);
     expect(stopped).toMatchObject({ success: true, stoppedAtRow: 2 });
     poolHolder.failAt = null;
+    const fine = await commit("invoices", [line({ invoiceNumber: "SA-FINE" })]);
+    expect(fine).toMatchObject({ success: true, created: 1 });
+    expect(recordActivityMock).toHaveBeenCalled();
     await expect(
-      commit("invoices", [line({ invoiceNumber: "SA-FINE" })]),
+      commit("contacts", [{ company: "Activity Co" }]),
     ).rejects.toThrow("connection lost");
   });
 });

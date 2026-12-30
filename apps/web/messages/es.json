@@ -2222,6 +2222,7 @@
     "errorTextInvalid": "{number}: {field} contiene un carácter que no se puede guardar",
     "errorDocumentTooLong": "{number}: no se importó porque tiene más de {max} filas",
     "errorContactNotCreated": "no se pudo crear este contacto, así que la fila no se importó",
+    "errorContactUnknown": "{name} no está entre tus contactos. Añádelo o activa la creación automática de contactos.",
     "downloadErrorCsv": "Descargar CSV de errores",
     "import": "Importar",
     "autoCreateContactToggle": "Crear contactos faltantes automáticamente (recomendado para migraciones)",
