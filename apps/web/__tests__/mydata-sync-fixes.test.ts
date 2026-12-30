@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -16,7 +17,7 @@ import {
   expenses,
   inboundDocuments,
 } from "@opentab/db/schema";
-import { seedOrg, seedExpense } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -94,8 +95,7 @@ const inv = (n: number, spec: InvoiceSpec = {}) => invoice(mark(n), spec);
 
 const rows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const cursor = async () => (await readSyncState(orgId, R))?.cursor ?? null;
@@ -144,10 +144,7 @@ async function seedCursor(patch: Record<string, unknown>) {
 
 async function onlyExpense() {
   const [exp] = await expenseRows();
-  const items = await db()
-    .select()
-    .from(expenseItems)
-    .where(eq(expenseItems.expenseId, exp!.id));
+  const items = await purchaseLines(db(), exp!.id);
   return { exp: exp!, items };
 }
 
@@ -166,7 +163,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(exp.taxAmount).toBe("24.00");
     expect(exp.subtotal).toBe("103.00");
     const extra = items.find((i) => i.taxRate === "0.00")!;
-    expect(extra.unitPrice).toBe("3.00");
+    expect(extra.netAmount).toBe("3.00");
     expect(extra.taxAmount).toBe("0.00");
     expect(items).toHaveLength(2);
   });
@@ -203,7 +200,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
   });
 
   it("links an existing expense of 124.00 to a document with 20.00 withheld: no second expense, no flag", async () => {
-    const existing = await seedExpense(db(), orgId, {
+    const existing = await seedBill(db(), orgId, {
       total: "124.00",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
@@ -219,11 +216,11 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     expect(await expenseRows()).toHaveLength(1);
     expect(await flagRows()).toEqual([]);
     const [row] = await rows();
-    expect(row!.matchedExpenseId).toBe(existing.id);
+    expect(row!.documentId).toBe(existing.id);
   });
 
   it("books beside a typed-in expense of the amount paid (104.00), with a suggestion card", async () => {
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       total: "104.00",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "",
@@ -355,7 +352,7 @@ describe("a document that is already cancelled when first seen", () => {
   });
 
   it("still links to the expense the user already has, and flags it", async () => {
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       supplierInvoiceNumber: "A 0001",
       contactVatNumber: "123456789",
       expenseDate: `${new Date().getUTCFullYear()}-03-10`,
@@ -366,7 +363,7 @@ describe("a document that is already cancelled when first seen", () => {
     );
     await sync();
     const [row] = await rows();
-    expect(row!.matchedExpenseId).not.toBeNull();
+    expect(row!.documentId).not.toBeNull();
     expect(await expenseRows()).toHaveLength(1);
     expect((await flagRows()).map((f) => f.kind)).toEqual([
       "cancelled_in_source",

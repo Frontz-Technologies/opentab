@@ -244,7 +244,7 @@ describe("prepareReceived through the documents engine", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, second.id));
-    expect(stored.matchedExpenseId).toBeNull();
+    expect(stored.documentId).toBeNull();
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -299,7 +299,7 @@ describe("prepareReceived through the documents engine", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, second.id));
-    expect(stored.matchedExpenseId).toBeNull();
+    expect(stored.documentId).toBeNull();
   });
 
   it("books its own expense when a person says a duplicate card on a credit note is no duplicate", async () => {
@@ -406,11 +406,11 @@ describe("prepareReceived through the documents engine", () => {
     expect(
       rows.every((r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED),
     ).toBe(true);
-    expect(new Set(rows.map((r) => r.matchedExpenseId)).size).toBe(1);
+    expect(new Set(rows.map((r) => r.documentId)).size).toBe(1);
     const booked = await dbHolder.current
       .select()
       .from(expenses)
-      .where(eq(expenses.id, rows[0].matchedExpenseId!));
+      .where(eq(expenses.id, rows[0].documentId!));
     expect(booked).toHaveLength(1);
   });
 });

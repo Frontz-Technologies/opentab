@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
 import { and, asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -101,18 +102,12 @@ const WITH_VAT: InvoiceSpec["lines"] = [{ net: "100.00", vat: "24.00" }];
 const bought = (n: number, spec: InvoiceSpec = {}) =>
   invoice(mark(n), { type: "14.2", lines: NO_VAT, ...spec });
 
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-const itemsOf = (expenseId: string) =>
-  db()
-    .select()
-    .from(expenseItems)
-    .where(eq(expenseItems.expenseId, expenseId))
-    .orderBy(asc(expenseItems.sortOrder));
+const itemsOf = (expenseId: string) => purchaseLines(db(), expenseId);
 const failed = async () => {
   const [row] = await db()
     .select({ c: connectorSyncStates.lastCountsJson })
@@ -153,16 +148,16 @@ describe("AC-1: the issuer is the supplier", () => {
     await sync();
     const [e] = await expenseRows();
     expect(e).toMatchObject({
-      contactName: "Supplier SA",
+      counterpartyName: "Supplier SA",
       total: "100.00",
       taxAmount: "0.00",
-      source: "mydata",
+      origin: "mydata",
     });
     const [row] = await sourceRows();
     expect(row).toMatchObject({
       counterpartyName: "Supplier SA",
       counterpartyTaxId: "123456789",
-      matchedExpenseId: e.id,
+      documentId: e.id,
     });
   });
 
@@ -170,7 +165,7 @@ describe("AC-1: the issuer is the supplier", () => {
     next(bought(1, { type: "13.1", issuerVat: "", lines: WITH_VAT }));
     await sync();
     const [e] = await expenseRows();
-    expect(e.contactName).toBe("Supplier SA");
+    expect(e.counterpartyName).toBe("Supplier SA");
     expect(e.contactId).toBeNull();
     expect(await failed()).toEqual([]);
   });
@@ -182,7 +177,7 @@ describe("AC-1: the issuer is the supplier", () => {
   });
 
   it("a same-supplier expense with another number is another bill: both are booked, no flag", async () => {
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: null,
       expenseDate: `${year}-03-12`,
@@ -195,7 +190,7 @@ describe("AC-1: the issuer is the supplier", () => {
   });
 
   it("a same-supplier expense within 7 days with no number is booked beside, with a suggestion card", async () => {
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: null,
       supplierInvoiceNumber: null,
@@ -211,7 +206,7 @@ describe("AC-1: the issuer is the supplier", () => {
 
 describe("use the source total on a transmitted purchase", () => {
   it("sets the expense to the tax office record's lines and total", async () => {
-    const mine = await seedExpense(db(), orgId, {
+    const mine = await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       supplierInvoiceNumber: "A 0001",
       expenseDate: `${year}-03-10`,
@@ -236,7 +231,7 @@ describe("use the source total on a transmitted purchase", () => {
 
 describe("use the source total rebuilds the VAT of a purchase", () => {
   const mismatch = async (spec: InvoiceSpec) => {
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       supplierInvoiceNumber: "A 0001",
       expenseDate: `${year}-03-10`,
@@ -289,7 +284,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
 
 describe("a purchase that needs a person is never turned into amounts", () => {
   it("use the source total on a reverse-charge document with VAT is refused", async () => {
-    const mine = await seedExpense(db(), orgId, {
+    const mine = await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       supplierInvoiceNumber: "A 0001",
       expenseDate: `${year}-03-10`,
@@ -365,7 +360,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
   });
 
   it("is not linked to an expense of the same supplier and total: flagged instead", async () => {
-    const mine = await seedExpense(db(), orgId, {
+    const mine = await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
@@ -378,7 +373,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     next(bought(1, { lines: WITH_VAT }));
     await sync();
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).toBeNull();
+    expect(row.documentId).toBeNull();
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
@@ -476,7 +471,7 @@ describe("AC-4: VAT only where the law supports it", () => {
       "124.00",
     ]);
     const [item] = await itemsOf(e.id);
-    expect([item.unitPrice, item.taxRate, item.taxAmount]).toEqual([
+    expect([item.netAmount, item.taxRate, item.taxAmount]).toEqual([
       "124.00",
       "0.00",
       "0.00",

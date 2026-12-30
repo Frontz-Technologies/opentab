@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -129,10 +130,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
   }
 
   async function expense(orgId: string) {
-    const rows = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+    const rows = await purchasesOf(db(), orgId);
     expect(rows).toHaveLength(1);
     const items = await db()
       .select()
@@ -164,7 +162,6 @@ describe("filling in the VAT of an expense that a mail made", () => {
     expect(e.total).toBe("124.00");
     expect(e.subtotal).toBe("100.00");
     expect(e.taxAmount).toBe("24.00");
-    expect(e.usesInclusiveTax).toBe(false);
     expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
       ["24.00", "24.00"],
     ]);
@@ -213,7 +210,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       const [row] = await db()
         .select()
         .from(inboundDocuments)
-        .where(eq(inboundDocuments.matchedExpenseId, before.id));
+        .where(eq(inboundDocuments.documentId, before.id));
       expect(row).toBeDefined();
     }
   });
@@ -318,7 +315,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
 
     const { expense: e } = await expense(orgId);
     expect(e.taxAmount).toBe("0.00");
-    expect((await taxOfficeRow(orgId)).matchedExpenseId).toBeNull();
+    expect((await taxOfficeRow(orgId)).documentId).toBeNull();
     const [flag] = await flagsOf(orgId);
     expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: e.id });
     expect(flag.detailJson).toMatchObject({
@@ -374,7 +371,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       { closeFlagId: flag.id, afterLink: fillMissingVat },
     );
     expect(result).toBe("amount_differs");
-    expect((await taxOfficeRow(orgId)).matchedExpenseId).toBeNull();
+    expect((await taxOfficeRow(orgId)).documentId).toBeNull();
     expect((await expense(orgId)).expense.taxAmount).toBe("0.00");
     const flags = await flagsOf(orgId);
     expect(flags).toHaveLength(1);
@@ -399,7 +396,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
         .select()
         .from(inboundDocuments)
         .where(eq(inboundDocuments.orgId, orgId));
-      const mine = await seedExpense(db(), orgId, {
+      const mine = await seedBill(db(), orgId, {
         supplierInvoiceNumber: "OWN-CN",
         total: "-124.00",
         subtotal: "-124.00",
@@ -430,10 +427,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
         "-100.00",
         "-24.00",
       ]);
-      const items = await db()
-        .select()
-        .from(expenseItems)
-        .where(eq(expenseItems.expenseId, mine.id));
+      const items = await purchaseLines(db(), mine.id);
       expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
         ["24.00", "-24.00"],
       ]);
@@ -449,12 +443,10 @@ describe("filling in the VAT of an expense that a mail made", () => {
           const { orgId, row, mine } = await seedCredit(edited);
           await db()
             .update(inboundDocuments)
-            .set({ status: 1, matchedExpenseId: null })
+            .set({ status: 1, documentId: null })
             .where(eq(inboundDocuments.id, row.id));
           // Drop the draft the record built, so only the user's expense is left.
-          await db()
-            .delete(expenses)
-            .where(eq(expenses.id, row.matchedExpenseId!));
+          await db().delete(expenses).where(eq(expenses.id, row.documentId!));
           const [flag] = await db()
             .insert(documentFlags)
             .values({

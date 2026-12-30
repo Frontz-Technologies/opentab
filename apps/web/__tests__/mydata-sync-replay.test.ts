@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf } from "./helpers/purchase-view";
 
 // The old sale tables: deleted with their code right after the switch (#817).
 import { and, eq } from "drizzle-orm";
@@ -114,8 +115,7 @@ const storedDocs = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const finalRows = async (dir: Dir) =>
   dir === "received"
-    ? (await db().select().from(expenses).where(eq(expenses.orgId, orgId)))
-        .length
+    ? (await purchasesOf(db(), orgId)).length
     : (await db().select().from(documents).where(eq(documents.orgId, orgId)))
         .length;
 const cursorOf = async (dir: Dir) =>

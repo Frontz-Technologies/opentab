@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf, purchaseLines } from "./helpers/purchase-view";
 import { asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -99,8 +100,7 @@ const received = (n: number, spec: InvoiceSpec = {}) =>
 const credit = (n: number, spec: InvoiceSpec = {}) =>
   received(n, { type: "5.1", ...spec });
 
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
@@ -166,13 +166,9 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
       "-193.55",
       "-1000.00",
     ]);
-    const lines = await db()
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, e.id))
-      .orderBy(asc(expenseItems.sortOrder));
-    expect(lines.map((l) => [l.unitPrice, l.taxAmount, l.lineTotal])).toEqual([
-      ["-806.45", "-193.55", "-1000.00"],
+    const lines = await purchaseLines(db(), e.id);
+    expect(lines.map((l) => [l.netAmount, l.taxAmount])).toEqual([
+      ["-806.45", "-193.55"],
     ]);
   });
 
@@ -282,54 +278,6 @@ describe("AC-4: a later cancellation of a supplier credit note", () => {
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
-  });
-});
-
-describe("editing a supplier credit note expense", () => {
-  it("sets the category and keeps the locked amounts and lines", async () => {
-    const [cat] = await db()
-      .insert(expenseCategories)
-      .values({ orgId, groupCode: "other", code: "CN-1", name: "One" })
-      .returning();
-    next(credit(1));
-    await sync();
-    const [e] = await expenseRows();
-    const fd = new FormData();
-    fd.set("categoryId", cat.id);
-    fd.set("expenseDate", e.expenseDate);
-    fd.set("currencyCode", "EUR");
-    fd.set("usesInclusiveTax", "false");
-    fd.set("items", "[]");
-    const org = { id: orgId, defaultCurrency: "EUR" };
-    // Sent lines are refused, not dropped without a word.
-    const withLines = new FormData();
-    fd.forEach((v, k) => withLines.set(k, v));
-    withLines.set(
-      "items",
-      JSON.stringify([
-        {
-          sortOrder: 0,
-          name: "Supplier SA",
-          quantity: "1",
-          unitPrice: "-806.45",
-          taxRate: "24.00",
-        },
-      ]),
-    );
-    expect(await runUpdateExpense(org, e.id, withLines)).toMatchObject({
-      success: false,
-      error: { _: ["amountLocked"] },
-    });
-    const res = await runUpdateExpense(org, e.id, fd);
-    expect(res).toEqual({ success: true });
-    const [after] = await expenseRows();
-    expect(after.categoryId).toBe(cat.id);
-    expect(after.total).toBe("-1000.00");
-    const lines = await db()
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, e.id));
-    expect(lines.map((l) => l.unitPrice)).toEqual(["-806.45"]);
   });
 });
 

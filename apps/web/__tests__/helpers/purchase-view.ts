@@ -1,0 +1,136 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import {
+  documentLines,
+  documentLineTaxes,
+  documents,
+} from "@opentab/db/schema";
+import type { createTestDb } from "@opentab/db/test-utils";
+import { createBill, createDocument, Money } from "@/lib/books";
+
+type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
+
+/** A supplier credit reduces what was bought, so it reads with a minus. */
+const signed = (kind: string, value: string) =>
+  kind === "supplier_credit" && !new Money(value).isZero()
+    ? new Money(value).negated().toFixed(2)
+    : new Money(value).toFixed(2);
+
+/** The organisation's bills and supplier credits, with the amounts they cost. */
+export async function purchasesOf(db: TestDb, orgId: string) {
+  const rows = await db
+    .select()
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        inArray(documents.kind, ["bill", "supplier_credit"]),
+      ),
+    )
+    .orderBy(asc(documents.createdAt), asc(documents.id));
+  return rows.map((d) => ({
+    ...d,
+    total: signed(d.kind, d.taxInclusiveTotal),
+    subtotal: signed(d.kind, d.taxExclusiveTotal),
+    taxAmount: signed(d.kind, d.vatTotal),
+  }));
+}
+
+/** The lines of one purchase, each with its VAT and every other tax it carries. */
+export async function purchaseLines(db: TestDb, documentId: string) {
+  const lines = await db
+    .select()
+    .from(documentLines)
+    .where(eq(documentLines.documentId, documentId))
+    .orderBy(asc(documentLines.position));
+  const taxes = await db
+    .select()
+    .from(documentLineTaxes)
+    .where(eq(documentLineTaxes.documentId, documentId));
+  return lines.map((line) => {
+    const own = taxes.filter((t) => t.lineId === line.id);
+    const vat = own.find((t) => t.taxType === "vat");
+    return {
+      name: line.name,
+      netAmount: new Money(line.netAmount).toFixed(2),
+      taxRate: new Money(vat?.rate ?? "0").toFixed(2),
+      taxAmount: new Money(vat?.amount ?? "0").toFixed(2),
+      others: own
+        .filter((t) => t.taxType !== "vat")
+        .map((t) => [t.taxType, new Money(t.amount).toFixed(2)]),
+    };
+  });
+}
+
+export interface TypedPurchase {
+  contactId?: string | null;
+  contactName?: string | null;
+  contactVatNumber?: string | null;
+  supplierInvoiceNumber?: string | null;
+  expenseDate?: string;
+  total?: string;
+  subtotal?: string;
+  taxAmount?: string;
+  taxRate?: string;
+  currencyCode?: string;
+  categoryId?: string | null;
+}
+
+/** A bill a person typed; a minus total makes a supplier credit. */
+export async function seedBill(
+  db: TestDb,
+  orgId: string,
+  overrides: TypedPurchase = {},
+) {
+  const total = new Money(overrides.total ?? "124.00");
+  const vat = new Money(overrides.taxAmount ?? "24.00").abs();
+  const net = new Money(
+    overrides.subtotal ?? total.abs().minus(vat).toFixed(2),
+  ).abs();
+  const taxId =
+    overrides.contactVatNumber === undefined
+      ? "123456789"
+      : overrides.contactVatNumber;
+  const amount = net.toFixed(2);
+  const document = {
+    orgId,
+    kind: total.isNegative() ? "supplier_credit" : "bill",
+    origin: "manual",
+    contactId: overrides.contactId ?? null,
+    counterpartyName: overrides.contactName ?? "Typed supplier",
+    counterpartyTaxId: taxId,
+    number:
+      overrides.supplierInvoiceNumber === undefined
+        ? "TPY12"
+        : overrides.supplierInvoiceNumber || null,
+    issueDate: overrides.expenseDate ?? "2026-03-10",
+    currencyCode: overrides.currencyCode ?? "EUR",
+    exchangeRate: "1",
+    categoryId: overrides.categoryId ?? null,
+    content: {
+      mode: "recorded",
+      lines: [
+        {
+          name: "Item",
+          quantity: "1",
+          unitPrice: amount,
+          netAmount: amount,
+          taxes: [
+            {
+              taxType: "vat",
+              categoryCode: vat.isZero() ? "Z" : "S",
+              rate: overrides.taxRate ?? (vat.isZero() ? "0.00" : "24.00"),
+              baseAmount: amount,
+              amount: vat.toFixed(2),
+            },
+          ],
+        },
+      ],
+    },
+  } satisfies Parameters<typeof createBill>[1]["document"];
+  const made = await db.transaction((tx) =>
+    total.isNegative()
+      ? createDocument(tx as never, document)
+      : createBill(tx as never, { document }),
+  );
+  return { id: made.id };
+}

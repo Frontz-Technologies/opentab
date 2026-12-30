@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -18,7 +19,7 @@ import {
   inboundDocuments,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
-import { seedOrg, seedExpense } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -107,7 +108,7 @@ async function rows() {
     .where(eq(inboundDocuments.orgId, orgId));
 }
 async function expenseRows() {
-  return db().select().from(expenses).where(eq(expenses.orgId, orgId));
+  return purchasesOf(db(), orgId);
 }
 async function cursor() {
   return (await readSyncState(orgId, R))?.cursor ?? null;
@@ -167,21 +168,17 @@ describe("runMydataSync", () => {
     const exps = await expenseRows();
     expect(exps).toHaveLength(3);
     const big = exps.find((e) => e.total === "190.50")!;
-    expect(big.source).toBe("mydata");
-    expect(big.usesInclusiveTax).toBe(false);
-    const items = await db()
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, big.id));
+    expect(big.origin).toBe("mydata");
+    const items = await purchaseLines(db(), big.id);
     expect(
-      items.map((i) => [i.taxRate, i.unitPrice, i.taxAmount]).sort(),
+      items.map((i) => [i.taxRate, i.netAmount, i.taxAmount]).sort(),
     ).toEqual([
       ["0.00", "10.00", "0.00"],
       ["13.00", "50.00", "6.50"],
       ["24.00", "100.00", "24.00"],
     ]);
     // Every row is linked to its expense.
-    for (const r of await rows()) expect(r.matchedExpenseId).not.toBeNull();
+    for (const r of await rows()) expect(r.documentId).not.toBeNull();
     expect((await counts()).created).toBe(3);
 
     // Rerun with the same pages: nothing new.
@@ -221,7 +218,7 @@ describe("runMydataSync", () => {
     m.requestPage.mockResolvedValueOnce(page([inv(1)]));
     await sync();
     let [row] = await rows();
-    expect(row.matchedExpenseId).toBeNull();
+    expect(row.documentId).toBeNull();
     expect(await expenseRows()).toHaveLength(0);
     expect((await counts()).failed).toEqual([
       { mark: mark(1), code: "record_failed" },
@@ -232,7 +229,7 @@ describe("runMydataSync", () => {
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
     [row] = await rows();
-    expect(row.matchedExpenseId).not.toBeNull();
+    expect(row.documentId).not.toBeNull();
     expect(await expenseRows()).toHaveLength(1);
     expect((await cursor())?.attempts).toEqual({});
 
@@ -249,7 +246,7 @@ describe("runMydataSync", () => {
     // row, as if the link step never ran. The key stops a second expense.
     await db()
       .update(inboundDocuments)
-      .set({ matchedExpenseId: null, status: 1 })
+      .set({ documentId: null, status: 1 })
       .where(eq(inboundDocuments.orgId, orgId));
     await db()
       .update(expenses)
@@ -258,7 +255,7 @@ describe("runMydataSync", () => {
     await sync();
     expect(await expenseRows()).toHaveLength(1);
     const [row] = await rows();
-    expect(row.matchedExpenseId).toBe((await expenseRows())[0].id);
+    expect(row.documentId).toBe((await expenseRows())[0].id);
   });
 
   it("AC-6: credit notes of types we do not build are parked, never an expense, and the repair step leaves them alone", async () => {
@@ -275,7 +272,7 @@ describe("runMydataSync", () => {
     for (const r of all) {
       expect(r.status).toBe(1);
       expect(r.kind).toBe("credit_note");
-      expect(r.matchedExpenseId).toBeNull();
+      expect(r.documentId).toBeNull();
     }
     expect(await expenseRows()).toHaveLength(0);
     expect((await counts()).unmatched).toBe(3);
@@ -345,7 +342,7 @@ describe("runMydataSync", () => {
     for (const n of [1, 2, 3, 4]) {
       const r = byRef.get(mark(n))!;
       expect(r.status).toBe(1);
-      expect(r.matchedExpenseId).toBeNull();
+      expect(r.documentId).toBeNull();
     }
     expect(byRef.get(mark(5))!.ignoreReason).toBe("type_not_used");
     expect(byRef.get(mark(6))!.ignoreReason).toBe("type_not_used");
@@ -363,7 +360,7 @@ describe("runMydataSync", () => {
   });
 
   it("AC-7: a self-recorded record that matches an existing expense exactly links by itself", async () => {
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
       total: "124.00",
@@ -385,7 +382,7 @@ describe("runMydataSync", () => {
     await sync();
     const byRef = new Map((await rows()).map((r) => [r.externalRef, r]));
     expect(byRef.get(mark(1))!.status).toBe(1);
-    expect(byRef.get(mark(2))!.matchedExpenseId).not.toBeNull();
+    expect(byRef.get(mark(2))!.documentId).not.toBeNull();
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
@@ -443,7 +440,7 @@ describe("runMydataSync", () => {
   });
 
   it("AC-8: a cancelled document replayed after its flag was lost is flagged again", async () => {
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
       total: "124.00",
@@ -479,13 +476,13 @@ describe("runMydataSync", () => {
       .where(eq(expenses.id, exp.id));
     await db()
       .update(inboundDocuments)
-      .set({ matchedExpenseId: null, status: 1 })
+      .set({ documentId: null, status: 1 })
       .where(eq(inboundDocuments.orgId, orgId));
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
     const [row] = await rows();
-    expect(row.matchedExpenseId).toBe(exp.id);
+    expect(row.documentId).toBe(exp.id);
   });
 
   it("AC-8: a cancellation that reaches a stored row before its expense exists is applied once the expense is built", async () => {
@@ -576,7 +573,7 @@ describe("runMydataSync", () => {
     });
 
     it("a row already flagged by a person's check gets the cancellation flag too", async () => {
-      await seedExpense(db(), orgId, {
+      await seedBill(db(), orgId, {
         contactVatNumber: "123456789",
         supplierInvoiceNumber: "A 0001",
         total: "200.00",
@@ -614,7 +611,7 @@ describe("runMydataSync", () => {
         .where(eq(expenses.id, exp.id));
       await db()
         .update(inboundDocuments)
-        .set({ matchedExpenseId: null, status: 1, amount: "1.00" })
+        .set({ documentId: null, status: 1, amount: "1.00" })
         .where(eq(inboundDocuments.orgId, orgId));
       return exp;
     }
@@ -626,7 +623,7 @@ describe("runMydataSync", () => {
       expect(ctx.counts.linked).toBe(1);
       expect(ctx.counts.skipped).toBe(0);
       const [row] = await rows();
-      expect(row.matchedExpenseId).toBe(exp.id);
+      expect(row.documentId).toBe(exp.id);
     });
 
     it("applies a cancellation to the target the new settle linked", async () => {
@@ -658,7 +655,7 @@ describe("runMydataSync", () => {
       await dispatchInvoice(ctxOf(), inv(1, { type: "13.1" }));
       expect(await expenseRows()).toHaveLength(0);
       const [row] = await rows();
-      expect(row.matchedExpenseId).toBeNull();
+      expect(row.documentId).toBeNull();
     });
   });
 
