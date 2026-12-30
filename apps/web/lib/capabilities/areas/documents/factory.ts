@@ -500,7 +500,8 @@ export function documentKindCapabilities(
 }
 
 /** Where each kind is offered; the PR with its screens adds it (`invoice: ["web", "agent", "mcp"]`). */
-export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = {};
+// prettier-ignore
+export const DOCUMENT_SURFACES: Partial<Record<Kind, readonly Surface[]>> = { invoice: ["web"], credit_note: ["web"] };
 
 export const documentArea = {
   entities: [
@@ -520,6 +521,6 @@ export const documentArea = {
         surfaces: DOCUMENT_SURFACES[kind] ?? [],
       }),
     ),
-    ...(paymentCapabilities({ surfaces: [] }) as Capability[]),
+    ...(paymentCapabilities({ surfaces: ["web"] }) as Capability[]),
   ],
 };

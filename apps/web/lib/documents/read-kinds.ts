@@ -15,7 +15,7 @@ import { PURCHASE_KINDS, type Kind } from "@/lib/books";
  * (old expenses only), the matching engine candidates and links, and the
  * missing-VAT fill after a link.
  */
-export const DOCUMENT_READ_KINDS: readonly Kind[] = [];
+export const DOCUMENT_READ_KINDS: readonly Kind[] = ["invoice", "credit_note"];
 
 /** Sale kinds the list shows. Credit and debit notes stay off until they have detail pages. */
 const LISTED_SALE_KINDS: readonly Kind[] = ["invoice"];
