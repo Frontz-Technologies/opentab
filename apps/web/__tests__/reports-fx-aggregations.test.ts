@@ -20,6 +20,7 @@ import {
   getExpenseTotal,
   getExpensesByCategory,
   getOutstanding,
+  listOutstandingInvoices,
   getOutputVat,
   getInputVat,
   getExpensesByPeriod,
@@ -291,6 +292,50 @@ describe("reports/queries — exchange_rate conversion", () => {
     expect(result.total).toBeCloseTo(100, 2);
     expect(result.count).toBe(1);
     expect(result.overdueCount).toBe(0);
+  });
+
+  it("open balance: each foreign-currency invoice at its own rate, the paid part left out", async () => {
+    const usd = (number: string, over: Record<string, string>) => ({
+      orgId: ORG_ID,
+      contactId: CONTACT_ID,
+      contactName: "Foreign Customer",
+      number,
+      issueDate: "2026-04-10",
+      status: "issued" as const,
+      currencyCode: "USD",
+      total: "200.00",
+      dueDate: "2026-05-01",
+      balance: "200.00",
+      exchangeRate: "1",
+      ...over,
+    });
+    await insertInvoices(db, [
+      // 150 USD open at 0.5 = 75
+      usd("INV-500", { balance: "150.00", exchangeRate: "0.500000" }),
+      // 60 USD open at 0.8 = 48
+      usd("INV-501", {
+        balance: "60.00",
+        exchangeRate: "0.800000",
+        dueDate: "2026-05-02",
+      }),
+    ]);
+
+    const result = await getOutstanding(ORG_ID, db, { today: "2026-06-01" });
+    expect(result).toMatchObject({
+      total: 123,
+      overdueTotal: 123,
+      count: 2,
+      overdueCount: 2,
+    });
+    const list = await listOutstandingInvoices(
+      ORG_ID,
+      { today: "2026-06-01", filter: "all", limit: 10, offset: 0 },
+      db,
+    );
+    expect(list.rows.map((r) => [r.balanceOriginal, r.balance])).toEqual([
+      [150, 75],
+      [60, 48],
+    ]);
   });
 
   it("getOutputVat: VAT lines convert taxable_base and vat_amount", async () => {
