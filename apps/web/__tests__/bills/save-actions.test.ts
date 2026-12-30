@@ -10,6 +10,10 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/permissions", () => ({
   authorizeSession: async () => h.session,
 }));
+const match = vi.hoisted(() => ({ find: vi.fn() }));
+vi.mock("@/app/(app)/expenses/bill-match", () => ({
+  findBillMatch: match.find,
+}));
 vi.mock("@/lib/capabilities", () => ({
   contextForWeb: async () => ({ ctx: true }),
   execute: h.execute,
@@ -51,6 +55,8 @@ const edit = { id: ID, kind: "bill", version: "1", opened: form() };
 beforeEach(() => {
   h.session = { org: { defaultCurrency: "EUR" } };
   h.execute.mockReset();
+  match.find.mockReset();
+  match.find.mockResolvedValue(null);
   h.execute.mockResolvedValue({ ok: true, data: { id: ID } });
 });
 
@@ -84,6 +90,38 @@ describe("saving an expense", () => {
       "update_bill",
       { internalNotes: "seen", id: ID, version: "1" },
     ]);
+  });
+
+  it("shows an expense the user has already, unless saved as new (B21)", async () => {
+    const view = { kind: "same", intro: "x", items: [], more: 0 };
+    match.find.mockResolvedValue(view);
+    expect(await createBillAction(form())).toMatchObject({
+      ok: false,
+      match: view,
+    });
+    expect(h.execute).not.toHaveBeenCalled();
+    expect((await createBillAction(form(), { separate: true })).ok).toBe(true);
+  });
+
+  it("books no 0.00 expense from a receipt", async () => {
+    const free = form({
+      amountsMode: undefined,
+      fileId: ID,
+      lines: [
+        {
+          name: "Goods",
+          quantity: "1",
+          unitPrice: "0",
+          taxCategory: "standard",
+          taxRate: "24",
+        },
+      ],
+    });
+    expect(await createBillAction(free)).toEqual({
+      ok: false,
+      key: "zeroTotal",
+    });
+    expect(h.execute).not.toHaveBeenCalled();
   });
 
   it("refuses a role that may not write", async () => {

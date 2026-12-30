@@ -163,11 +163,88 @@ async function attachUpload(
   return { kind: "added", fileId };
 }
 
-function refusalOf(err: unknown): AddDocumentFileResult {
+function refusalOf(err: unknown): ReturnType<typeof refused> {
   if (err instanceof FileInUseError) {
     return refused("usedElsewhere", err.documentId);
   }
   throw err;
+}
+
+/** Checks the bytes and puts them in storage; the `file` row is the caller's to write. */
+async function putUpload(
+  orgId: string,
+  file: { bytes: Buffer; name: string },
+): Promise<{ row: NewFile } | ReturnType<typeof refused>> {
+  const check = checkReceiptFile(file.bytes);
+  if (!check.ok) return refused(check.code);
+  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+  // Named by content, so the same upload twice writes the same object.
+  const storageKey = `${orgId}/files/${sha256}.${check.ext}`;
+  try {
+    await putObject(storageKey, file.bytes);
+  } catch (err) {
+    if (err instanceof StorageLimitError) return refused("demoStorage");
+    log.error("expense file store failed", {
+      orgId,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    return refused("failed");
+  }
+  return {
+    row: {
+      orgId,
+      storageKey,
+      sha256,
+      mimeType: check.mime,
+      size: file.bytes.length,
+      // Only the base name: the client path is not stored.
+      originalName: (file.name.split(/[\\/]/).pop() || "file").slice(0, 255),
+    },
+  };
+}
+
+/** No document has this id: `assertFileFree` then refuses a holder of any id. */
+const NO_DOCUMENT = "00000000-0000-0000-0000-000000000000";
+
+export type StoreReceiptResult =
+  { kind: "stored"; fileId: string; row: NewFile } | ReturnType<typeof refused>;
+
+/**
+ * Stores a receipt before its expense exists: the bill takes it in the
+ * transaction that makes it. A file of another expense is refused at once,
+ * with the id of that expense.
+ */
+export async function storeReceiptFile(
+  scope: FileScope,
+  orgId: string,
+  file: { bytes: Buffer; name: string },
+): Promise<StoreReceiptResult> {
+  const stored = await putUpload(orgId, file);
+  if (!("row" in stored)) return stored;
+  const { row } = stored;
+  return scope(async (db) => {
+    const fileId = await fileRow(db, row);
+    await assertFileFree(db, { orgId, documentId: NO_DOCUMENT, fileId });
+    return { kind: "stored" as const, fileId, row };
+  }).catch((err) => refusalOf(err));
+}
+
+/** "Add my file to it": a stored receipt goes to an expense the user already has. */
+export async function attachReceiptFile(
+  scope: FileScope,
+  orgId: string,
+  documentId: string,
+  fileId: string,
+): Promise<AddDocumentFileResult> {
+  return scope(async (db) => {
+    if (!(await isPurchase(db, orgId, documentId))) return refused("notFound");
+    const [row] = await db
+      .select()
+      .from(files)
+      .where(and(eq(files.orgId, orgId), eq(files.id, fileId)));
+    if (!row) return refused("notFound");
+    return attachUpload(db, documentId, row);
+  }).catch((err) => refusalOf(err));
 }
 
 /**
@@ -184,30 +261,9 @@ export async function addDocumentFile(
   if (!(await scope((db) => isPurchase(db, orgId, documentId)))) {
     return refused("notFound");
   }
-  const check = checkReceiptFile(file.bytes);
-  if (!check.ok) return refused(check.code);
-  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
-  // Named by content, so the same upload twice writes the same object.
-  const storageKey = `${orgId}/files/${sha256}.${check.ext}`;
-  try {
-    await putObject(storageKey, file.bytes);
-  } catch (err) {
-    if (err instanceof StorageLimitError) return refused("demoStorage");
-    log.error("expense file store failed", {
-      orgId,
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
-    return refused("failed");
-  }
-  const row: NewFile = {
-    orgId,
-    storageKey,
-    sha256,
-    mimeType: check.mime,
-    size: file.bytes.length,
-    // Only the base name: the client path is not stored.
-    originalName: (file.name.split(/[\\/]/).pop() || "file").slice(0, 255),
-  };
+  const stored = await putUpload(orgId, file);
+  if (!("row" in stored)) return stored;
+  const { row } = stored;
   return scope((db) =>
     attachUpload(db, documentId, row).catch((err) => refusalOf(err)),
   );

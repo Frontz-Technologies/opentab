@@ -75,3 +75,32 @@ export const billFormSchema = fields.superRefine((form, ctx) => {
 });
 
 export type BillFormValues = z.infer<typeof billFormSchema>;
+
+/** What the check for an expense the user already has compares; client input. */
+export const billCheckSchema = z.object({
+  kind: z.enum(["bill", "supplier_credit"]),
+  attemptId: z.uuid(),
+  contactId: z.uuid().nullable(),
+  supplierName: z.string().max(255),
+  supplierTaxId: z.string().max(50),
+  number: z.string().max(100),
+  /** A date that is no real day counts as not read, so the rest still runs. */
+  issueDate: z.string().max(10).pipe(z.iso.date().catch("")),
+  currencyCode: z.string().regex(/^[A-Z]{3}$/),
+  pricesIncludeTax: z.boolean(),
+  /** Differences whose value the receipt gave, so the panel can say so. */
+  receiptFields: z
+    .array(z.enum(["number", "date", "currency", "party", "amount", "vat"]))
+    .max(6),
+  lines: z
+    .array(
+      z.object({
+        quantity: z.string().max(20),
+        unitPrice: z.string().max(20),
+        taxRate: z.string().max(10),
+      }),
+    )
+    .max(1000),
+});
+
+export type BillCheckValues = z.infer<typeof billCheckSchema>;

@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { contextForWeb, execute } from "@/lib/capabilities";
-import { billFormSchema, type BillFormValues } from "@/lib/entities";
+import {
+  billCheckSchema,
+  billFormSchema,
+  saleFormFigures,
+  type BillFormValues,
+} from "@/lib/entities";
 import {
   saleErrorKey,
   saleFormRefusal,
@@ -12,6 +17,8 @@ import {
   toBillInput,
 } from "@/lib/invoicing";
 import { authorizeSession } from "@/lib/permissions";
+import { findBillMatch } from "./bill-match";
+import type { MatchView } from "./match-view";
 
 /** What the expense form gets back: the saved document, or the key of the text to show. */
 export type BillSaveResult =
@@ -24,6 +31,8 @@ export type BillSaveResult =
       field?: string;
       documentId?: string;
       code?: string;
+      /** The user has this expense already; nothing was saved. */
+      match?: MatchView;
     };
 
 const editSchema = z.strictObject({
@@ -64,12 +73,54 @@ function refresh(id: string) {
   revalidatePath("/inbox");
 }
 
-/** A new bill; a repeat of the same open form answers with the first one and says its content was kept. */
-export async function createBillAction(raw: unknown): Promise<BillSaveResult> {
+/** True when a new expense with a receipt would book nothing: an unread total is never 0.00. */
+function booksNothing(form: BillFormValues): boolean {
+  if (!form.fileId || form.amountsMode === "recorded") return false;
+  const { totals } = saleFormFigures(
+    form.lines,
+    form.pricesIncludeTax,
+    form.currencyCode,
+  );
+  return Number(totals.total) === 0;
+}
+
+/** The expense as the duplicate check reads it. */
+const checkOf = (form: BillFormValues) =>
+  billCheckSchema.parse({
+    ...form,
+    kind: "bill",
+    receiptFields: [],
+  });
+
+/**
+ * Before a receipt just read fills the form: the panel for an expense the user
+ * has already, or null. Also null when the check fails: the save checks again.
+ */
+export async function checkBillMatch(raw: unknown): Promise<MatchView | null> {
+  const session = await authorizeSession("books.write");
+  if (!session) return null;
+  const parsed = billCheckSchema.safeParse(raw);
+  return parsed.success ? findBillMatch(session, parsed.data) : null;
+}
+
+/**
+ * A new bill; a repeat of the same open form answers with the first one and says
+ * its content was kept. An expense the user may have already is answered with
+ * the panel instead, unless they chose to save it as a new one (`separate`).
+ */
+export async function createBillAction(
+  raw: unknown,
+  options?: { separate?: boolean },
+): Promise<BillSaveResult> {
   const session = await authorizeSession("books.write");
   if (!session) return refused("noPermission");
   const form = read(raw);
   if ("refusal" in form) return form.refusal;
+  if (booksNothing(form.values)) return { ok: false, key: "zeroTotal" };
+  if (options?.separate !== true) {
+    const match = await findBillMatch(session, checkOf(form.values));
+    if (match) return { ok: false, key: "alreadyRecorded", match };
+  }
   const input = toBillInput(form.values, session.org.defaultCurrency);
   const made = await execute("create_bill", input, await contextForWeb());
   if (!made.ok) return { ok: false, ...saleErrorKey(made.error) };

@@ -19,8 +19,10 @@ vi.mock("@/lib/storage", async (original) => ({
 
 const {
   addDocumentFile,
+  attachReceiptFile,
   listDocumentFiles,
   removeDocumentFile,
+  storeReceiptFile,
   MAX_DOCUMENT_FILES,
 } = await import("@/lib/expenses/document-files");
 
@@ -192,5 +194,47 @@ describe("files of an expense", () => {
     expect(await removeDocumentFile(scope(org), org, id, file.fileId)).toBe(
       "periodClosed",
     );
+  });
+});
+
+const store = (text: string, orgId = org) =>
+  storeReceiptFile(scope(orgId), orgId, pdf(text));
+
+describe("a receipt uploaded before its expense exists", () => {
+  it("stores it once and hands out the id the save takes", async () => {
+    const first = await store("new-form");
+    const again = await store("new-form");
+    expect(first.kind).toBe("stored");
+    expect(again).toMatchObject({
+      kind: "stored",
+      fileId: (first as { fileId: string }).fileId,
+    });
+  });
+
+  it("refuses the file of another expense at once and names it (B22)", async () => {
+    const holder = await bill();
+    await add(holder, "held");
+    expect(await store("held")).toEqual({
+      kind: "refused",
+      code: "usedElsewhere",
+      documentId: holder,
+    });
+    expect((await store("held", other)).kind).toBe("stored");
+  });
+
+  it("goes to an expense the user already has, never across organisations (B21)", async () => {
+    const id = await bill();
+    const up = (await store("mine")) as { fileId: string };
+    expect(
+      await attachReceiptFile(scope(other), other, id, up.fileId),
+    ).toMatchObject({ kind: "refused", code: "notFound" });
+    expect(await attachReceiptFile(scope(org), org, id, up.fileId)).toEqual({
+      kind: "added",
+      fileId: up.fileId,
+    });
+    expect(
+      await attachReceiptFile(scope(org), org, id, up.fileId),
+    ).toMatchObject({ kind: "refused", code: "alreadyAttached" });
+    expect((await list(id)).map((f) => f.fileId)).toEqual([up.fileId]);
   });
 });
