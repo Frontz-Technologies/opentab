@@ -15,13 +15,14 @@ import {
 /** Asks before cancelling; a copy the tax authority holds as valid also offers a credit note instead. */
 export function CancelDialog(p: {
   id: string;
+  texts: "invoices" | "creditNotes";
   confirmKey: string;
   validCopy: boolean;
   pending: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const t = useTranslations("invoices");
+  const t = useTranslations(p.texts);
   const ta = useTranslations("saleActions");
   const router = useRouter();
   return (
