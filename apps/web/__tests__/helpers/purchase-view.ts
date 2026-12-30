@@ -10,7 +10,8 @@ import {
 } from "@opentab/db/schema";
 import type { createTestDb } from "@opentab/db/test-utils";
 import { createBill, createDocument, Money, voidBill } from "@/lib/books";
-import { updateRecordsAfterAct } from "@/lib/documents";
+import { updateRecordsAfterAct } from "@/lib/documents/delete-hook";
+import { writeBillContent } from "@/lib/documents/bill-fill";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -194,4 +195,41 @@ export async function voidedByPerson(
       purchase: true,
     });
   });
+}
+
+/** A person entered a VAT split on a purchase; without `net`, over the same amount owed. */
+export async function vatEntered(
+  db: TestDb,
+  orgId: string,
+  documentId: string,
+  typed: { rate: string; vat: string; net?: string },
+) {
+  const [bill] = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.id, documentId));
+  const { rate, vat } = typed;
+  const net = typed.net ?? new Money(bill.payableTotal).minus(vat).toFixed(2);
+  await db.transaction((tx) =>
+    writeBillContent(tx as never, orgId, bill, {
+      mode: "recorded",
+      lines: [
+        {
+          name: "Item",
+          quantity: "1",
+          unitPrice: net,
+          netAmount: net,
+          taxes: [
+            {
+              taxType: "vat",
+              categoryCode: "S",
+              rate,
+              baseAmount: net,
+              amount: vat,
+            },
+          ],
+        },
+      ],
+    }),
+  );
 }

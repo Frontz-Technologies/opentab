@@ -1,13 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses } from "@opentab/db/schema";
+import { documents } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, page } from "./helpers/mydata-sync-fixtures";
 
-// Lock order must match the documents engine: lock the source row, then take
-// the expense number from the sequence. PGlite has one connection, so the test
-// pins call order instead.
+// Lock order must match the documents engine: claim the source row, then write
+// the bill. PGlite has one connection, so the test pins call order instead.
 
 const { dbHolder, m, calls } = vi.hoisted(() => ({
   dbHolder: {
@@ -26,34 +25,33 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 // Marks the claim of the source row: an UPDATE of inbound_document inside a
 // transaction takes the row lock (`claimRow`).
 vi.mock("@/lib/db", async () => {
-  const { inboundDocuments } = await import("@opentab/db/schema");
+  const { documents, inboundDocuments } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   };
-  const probeTx = (tx: object) =>
-    new Proxy(tx, {
-      get: (target, key) =>
-        key === "update"
-          ? (table: unknown) => {
-              if (table === inboundDocuments) calls.push("lock-row");
-              return (target as { update: (t: unknown) => unknown }).update(
-                table,
-              );
-            }
-          : bound(target, key),
-    });
-  const probe = (real: object) =>
+  type Run = (f: (tx: object) => unknown) => unknown;
+  // Savepoints are probed too: the books write the bill in one.
+  const probe = (real: object): object =>
     new Proxy(real, {
-      get: (target, key) =>
-        key === "transaction"
-          ? (fn: (tx: object) => unknown) =>
-              (
-                target as {
-                  transaction: (f: (tx: object) => unknown) => unknown;
-                }
-              ).transaction((tx) => fn(probeTx(tx)))
-          : bound(target, key),
+      get: (target, key) => {
+        if (key === "transaction") {
+          return (fn: (tx: object) => unknown) =>
+            (target as { transaction: Run }).transaction((tx) => fn(probe(tx)));
+        }
+        if (key === "update" || key === "insert") {
+          return (table: unknown) => {
+            if (table === inboundDocuments && key === "update") {
+              calls.push("lock-row");
+            }
+            if (table === documents && key === "insert") {
+              calls.push("insert-bill");
+            }
+            return (bound(target, key) as (t: unknown) => unknown)(table);
+          };
+        }
+        return bound(target, key);
+      },
     });
   return {
     get db() {
@@ -69,19 +67,6 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/sequences/sequence-numbers", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/lib/sequences/sequence-numbers")>();
-  return {
-    ...actual,
-    nextSequenceNumbers: (
-      ...args: Parameters<typeof actual.nextSequenceNumbers>
-    ) => {
-      calls.push(`sequence:${args[2]}`);
-      return actual.nextSequenceNumbers(...args);
-    },
-  };
-});
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
   () => ({ loadMydataConfig: m.loadMydataConfig }),
@@ -112,7 +97,7 @@ afterAll(async () => {
 });
 
 describe("received document engine lock order", () => {
-  it("locks the source row before it takes the expense number", async () => {
+  it("claims the source row before it writes the bill", async () => {
     const orgId = await seedOrg(dbHolder.current, "builder-lock-order");
     m.received.mockResolvedValue(page([]));
     m.loadMydataConfig.mockResolvedValue({
@@ -135,11 +120,11 @@ describe("received document engine lock order", () => {
 
     const made = await dbHolder.current
       .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+      .from(documents)
+      .where(eq(documents.orgId, orgId));
     expect(made).toHaveLength(1);
     expect(calls.indexOf("lock-row")).toBeGreaterThanOrEqual(0);
-    expect(calls.indexOf("sequence:expense")).toBeGreaterThan(
+    expect(calls.indexOf("insert-bill")).toBeGreaterThan(
       calls.indexOf("lock-row"),
     );
   });

@@ -1,24 +1,26 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
+import {
+  editedByPerson,
+  purchaseFiles,
+  purchaseLines,
+  purchasesOf,
+  seedBill,
+  vatEntered,
+} from "./helpers/purchase-view";
+import { fillBillVat } from "@/lib/documents/bill-fill";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseAttachments,
-  expenseItems,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
   documents,
+  activities,
 } from "@opentab/db/schema";
-import {
-  resolveWithShownAmounts,
-  seedExpense,
-  seedOrg,
-} from "./helpers/documents-fixtures";
+import { resolveWithShownAmounts, seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -163,10 +165,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
       ["24.00", "24.00"],
     ]);
-    const attachments = await db()
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, e.id));
+    const attachments = await purchaseFiles(db(), e.id);
     expect(attachments).toHaveLength(1);
 
     const vat = await vatOf(mailFirst);
@@ -182,10 +181,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       await mail(orgId);
       const { expense: before } = await expense(orgId);
       if (touch === "edited") {
-        await db()
-          .update(expenses)
-          .set({ updatedAt: new Date(Date.now() + 5000) })
-          .where(eq(expenses.id, before.id));
+        await editedByPerson(db(), orgId, before.id);
       } else if (touch === "no_vat") {
         await db().insert(documentFlags).values({
           orgId,
@@ -194,10 +190,10 @@ describe("filling in the VAT of an expense that a mail made", () => {
           status: DOCUMENT_FLAG_STATUS.RESOLVED,
         });
       } else {
-        await db()
-          .update(expenseItems)
-          .set({ taxRate: "13.00", taxAmount: "14.27" })
-          .where(eq(expenseItems.expenseId, before.id));
+        await vatEntered(db(), orgId, before.id, {
+          rate: "13.00",
+          vat: "14.27",
+        });
       }
       await dispatchInvoice(ctx(orgId), taxOffice());
       const { expense: after, items } = await expense(orgId);
@@ -260,10 +256,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       await mail(orgId, { ...read, amount: "130.00" });
       if (hasVat) {
         const { expense: e } = await expense(orgId);
-        await db()
-          .update(expenseItems)
-          .set({ taxRate: "13.00", taxAmount: "14.96" })
-          .where(eq(expenseItems.expenseId, e.id));
+        await vatEntered(db(), orgId, e.id, { rate: "13.00", vat: "14.96" });
       }
       await dispatchInvoice(ctx(orgId), taxOffice());
       const [flag] = await db()
@@ -289,12 +282,6 @@ describe("filling in the VAT of an expense that a mail made", () => {
     }
   });
 
-  // Edits an expense (sets updated_at) so the fill must leave it alone.
-  const edit = (id: string) =>
-    db()
-      .update(expenses)
-      .set({ updatedAt: new Date(Date.now() + 5000) })
-      .where(eq(expenses.id, id));
   const flagsOf = (orgId: string) =>
     db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
   const taxOfficeRow = async (orgId: string) => {
@@ -308,7 +295,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
   it("an edited 0% expense is flagged with the VAT difference, not linked with no VAT", async () => {
     const orgId = await seedOrg(db(), `fill-${++slug}`);
     await mail(orgId);
-    await edit((await expense(orgId)).expense.id);
+    await editedByPerson(db(), orgId, (await expense(orgId)).expense.id);
     await dispatchInvoice(ctx(orgId), taxOffice());
 
     const { expense: e } = await expense(orgId);
@@ -326,14 +313,11 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const orgId = await seedOrg(db(), `fill-${++slug}`);
     await mail(orgId);
     const { expense: mine } = await expense(orgId);
-    await edit(mine.id);
+    await editedByPerson(db(), orgId, mine.id);
     await dispatchInvoice(ctx(orgId), taxOffice());
     const [flag] = await flagsOf(orgId);
     // The edit is undone: the expense is untouched again.
-    await db()
-      .update(expenses)
-      .set({ updatedAt: mine.createdAt })
-      .where(eq(expenses.id, mine.id));
+    await db().delete(activities).where(eq(activities.entityId, mine.id));
 
     // The card is settled by hand: a number match is no longer a reason to
     // link when a person answers "Not a duplicate", so this call has no card.
@@ -355,7 +339,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const orgId = await seedOrg(db(), `fill-${++slug}`);
     await mail(orgId);
     const { expense: mine } = await expense(orgId);
-    await edit(mine.id);
+    await editedByPerson(db(), orgId, mine.id);
     await dispatchInvoice(ctx(orgId), taxOffice());
     const [flag] = await flagsOf(orgId);
     const row = await taxOfficeRow(orgId);
@@ -399,27 +383,30 @@ describe("filling in the VAT of an expense that a mail made", () => {
         total: "-124.00",
         subtotal: "-124.00",
         taxAmount: "0.00",
-        ...(edited ? { updatedAt: new Date(Date.now() + 5000) } : {}),
       });
-      await db()
-        .update(expenseItems)
-        .set({ taxRate: "0.00", taxAmount: "0.00" })
-        .where(eq(expenseItems.expenseId, mine.id));
+      if (edited) await editedByPerson(db(), orgId, mine.id);
       return { orgId, row, mine };
     }
 
-    const fillIn = (row: InboundDocument, expenseId: string) =>
-      db().transaction((tx) =>
-        fillMissingVat(tx as unknown as Tx, row, expenseId),
-      );
+    const mineNow = async (orgId: string, id: string) =>
+      (await purchasesOf(db(), orgId)).find((b) => b.id === id)!;
+    // What a link does with a bill: the record's lines, over the same total.
+    const fillIn = (row: InboundDocument, billId: string) =>
+      db().transaction(async (tx) => {
+        const fill = fillMissingVat.prepare!(row)!;
+        await fillBillVat(
+          tx as unknown as Tx,
+          row.orgId,
+          billId,
+          row,
+          fill.replacement,
+        );
+      });
 
     it("an untouched credit note expense gets the record's VAT, negative", async () => {
-      const { row, mine } = await seedCredit(false);
+      const { orgId, row, mine } = await seedCredit(false);
       await fillIn(row, mine.id);
-      const [after] = await db()
-        .select()
-        .from(expenses)
-        .where(eq(expenses.id, mine.id));
+      const after = await mineNow(orgId, mine.id);
       expect([after.total, after.subtotal, after.taxAmount]).toEqual([
         "-124.00",
         "-100.00",
@@ -427,7 +414,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       ]);
       const items = await purchaseLines(db(), mine.id);
       expect(items.map((i) => [i.taxRate, i.taxAmount])).toEqual([
-        ["24.00", "-24.00"],
+        ["24.00", "24.00"],
       ]);
     });
 
@@ -458,10 +445,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
           expect(
             await resolveFlag(orgId, flag.id, action, fillMissingVat),
           ).toEqual({ kind: outcome });
-          const [after] = await db()
-            .select()
-            .from(expenses)
-            .where(eq(expenses.id, mine.id));
+          const after = await mineNow(orgId, mine.id);
           expect(after.taxAmount).toBe(edited ? "0.00" : "-24.00");
           expect(after.total).toBe("-124.00");
         }
@@ -469,12 +453,9 @@ describe("filling in the VAT of an expense that a mail made", () => {
     );
 
     it("an edited credit note expense is left as it is", async () => {
-      const { row, mine } = await seedCredit(true);
+      const { orgId, row, mine } = await seedCredit(true);
       await fillIn(row, mine.id);
-      const [after] = await db()
-        .select()
-        .from(expenses)
-        .where(eq(expenses.id, mine.id));
+      const after = await mineNow(orgId, mine.id);
       expect(after.taxAmount).toBe("0.00");
     });
   });

@@ -14,8 +14,8 @@ import {
   connectorSyncStates,
   countryIntegrationSubmissions,
   documentFlags,
+  documents,
   expenseItems,
-  expenses,
   inboundDocuments,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
@@ -100,6 +100,8 @@ let slugCounter = 0;
 const db = () => dbHolder.current;
 const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
 const inv = (n: number, spec: InvoiceSpec = {}) => invoice(mark(n), spec);
+/** A foreign amount waits for its rate. */
+const foreign = (n: number) => inv(n, { currency: "USD" });
 
 async function rows() {
   return db()
@@ -215,7 +217,7 @@ describe("runMydataSync", () => {
 
   it("AC-2: a run that stops after the source row is completed by the next run, with no second expense", async () => {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
-    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
     let [row] = await rows();
     expect(row.documentId).toBeNull();
@@ -234,7 +236,7 @@ describe("runMydataSync", () => {
     expect((await cursor())?.attempts).toEqual({});
 
     // The same MARK comes back on a later page: still one expense.
-    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
   });
@@ -248,10 +250,6 @@ describe("runMydataSync", () => {
       .update(inboundDocuments)
       .set({ documentId: null, status: 1 })
       .where(eq(inboundDocuments.orgId, orgId));
-    await db()
-      .update(expenses)
-      .set({ source: "mydata" })
-      .where(eq(expenses.orgId, orgId));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
     const [row] = await rows();
@@ -471,9 +469,9 @@ describe("runMydataSync", () => {
     const [exp] = await expenseRows();
     // The user's own expense, as if entered by hand before the row was linked.
     await db()
-      .update(expenses)
-      .set({ source: "manual", importIdempotencyKey: null })
-      .where(eq(expenses.id, exp.id));
+      .update(documents)
+      .set({ origin: "manual", integration: null, importIdempotencyKey: null })
+      .where(eq(documents.id, exp.id));
     await db()
       .update(inboundDocuments)
       .set({ documentId: null, status: 1 })
@@ -487,7 +485,7 @@ describe("runMydataSync", () => {
 
   it("AC-8: a cancellation that reaches a stored row before its expense exists is applied once the expense is built", async () => {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
-    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
     expect(await expenseRows()).toHaveLength(0);
     m.requestPage.mockResolvedValueOnce(
@@ -606,9 +604,13 @@ describe("runMydataSync", () => {
       await sync();
       const [exp] = await expenseRows();
       await db()
-        .update(expenses)
-        .set({ source: "manual", importIdempotencyKey: null })
-        .where(eq(expenses.id, exp.id));
+        .update(documents)
+        .set({
+          origin: "manual",
+          integration: null,
+          importIdempotencyKey: null,
+        })
+        .where(eq(documents.id, exp.id));
       await db()
         .update(inboundDocuments)
         .set({ documentId: null, status: 1, amount: "1.00" })
@@ -632,13 +634,13 @@ describe("runMydataSync", () => {
       const flags = await db()
         .select()
         .from(documentFlags)
-        .where(eq(documentFlags.expenseId, exp.id));
+        .where(eq(documentFlags.documentId, exp.id));
       expect(flags.length).toBeGreaterThan(0);
     });
 
     it("settles with the dispatcher's options: a record of the direction's type is built", async () => {
       await unlinkedRowWithManualExpense();
-      await db().delete(expenses).where(eq(expenses.orgId, orgId));
+      await db().delete(documents).where(eq(documents.orgId, orgId));
       const ctx = ctxOf();
       await dispatchInvoice(ctx, inv(1));
       expect(ctx.counts.created).toBe(1);
@@ -930,7 +932,7 @@ describe("runMydataSync", () => {
   it("AC-13 prerequisite: a repair for one org never touches another org's rows", async () => {
     const other = await seedOrg(db(), `sync-other-${slugCounter}`);
     m.fx.mockRejectedValueOnce(new Error("down"));
-    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
     const otherRowsBefore = await db()
       .select()
@@ -940,11 +942,7 @@ describe("runMydataSync", () => {
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
-    const otherExpenses = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, other));
-    expect(otherExpenses).toHaveLength(0);
+    expect(await purchasesOf(db(), other)).toHaveLength(0);
   });
 });
 

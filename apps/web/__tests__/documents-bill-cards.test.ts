@@ -22,6 +22,7 @@ import {
 } from "./helpers/bill-matching-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
+import { purchasesOf } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
 }));
@@ -156,11 +157,11 @@ describe("N-1: a card on a bill names the document", () => {
     });
     const out = await settle(org, row);
     expect(out.kind).toBe("created");
-    const [draft] = await expensesOf(org);
+    const draft = (await purchasesOf(db, org)).find((b) => b.id !== id)!;
     const [flag] = await flagsOf(org);
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
-      expenseId: draft.id,
+      documentId: draft.id,
       relatedDocumentId: id,
       relatedExpenseId: null,
     });

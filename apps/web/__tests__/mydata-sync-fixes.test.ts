@@ -155,17 +155,16 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     return onlyExpense();
   };
 
-  it("adds fees as one 0% item so the total is what the supplier charged", async () => {
+  it("adds fees as a tax row so the total is what the supplier charged", async () => {
     const { exp, items } = await run({
       summary: { totalFeesAmount: "3.00", totalGrossValue: "127.00" },
     });
     expect(exp.total).toBe("127.00");
     expect(exp.taxAmount).toBe("24.00");
-    expect(exp.subtotal).toBe("103.00");
-    const extra = items.find((i) => i.taxRate === "0.00")!;
-    expect(extra.netAmount).toBe("3.00");
-    expect(extra.taxAmount).toBe("0.00");
-    expect(items).toHaveLength(2);
+    expect(exp.subtotal).toBe("100.00");
+    expect(items).toMatchObject([
+      { netAmount: "100.00", taxAmount: "24.00", others: [["fee", "3.00"]] },
+    ]);
   });
 
   it("adds stamp duty and other taxes", async () => {
@@ -186,7 +185,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     });
     expect(exp.total).toBe("124.00");
     expect(items).toHaveLength(1);
-    expect(exp.notes).toContain("withheld 20.00");
+    expect(exp.internalNotes).toContain("withheld 20.00");
   });
 
   it("stores what the document cost (gross + withheld), not what was paid", async () => {
@@ -255,7 +254,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     });
     expect(exp.total).toBe("124.00");
     expect(items).toHaveLength(1);
-    expect(exp.notes).toContain("deductions 5.00");
+    expect(exp.internalNotes).toContain("deductions 5.00");
   });
 
   it("a formula that does not hold adds no item and writes the amounts in the notes", async () => {
@@ -264,14 +263,14 @@ describe("received expense total with fees, stamp duty and withholding", () => {
     });
     expect(exp.total).toBe("124.00");
     expect(items).toHaveLength(1);
-    expect(exp.notes).toContain("fees 3.00");
+    expect(exp.internalNotes).toContain("fees 3.00");
   });
 
   it("a document with no extras keeps one item per VAT group and no notes", async () => {
     const { exp, items } = await run({});
     expect(exp.total).toBe("124.00");
     expect(items).toHaveLength(1);
-    expect(exp.notes ?? "").toBe("");
+    expect(exp.internalNotes).not.toMatch(/fees|deductions|withheld/);
     expect(await flagRows()).toEqual([]);
   });
 
@@ -282,7 +281,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
       expect(flags[0]).toMatchObject({
         kind: "amount_mismatch",
         status: "open",
-        expenseId,
+        documentId: expenseId,
       });
       expect(flags[0]!.inboundDocumentId).toBeTruthy();
       return flags[0]!;
@@ -372,7 +371,8 @@ describe("a document that is already cancelled when first seen", () => {
 
   it("repair does not draft a stored row whose payload says it was cancelled", async () => {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
-    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    // A foreign amount waits for its rate.
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { currency: "USD" })]));
     await sync();
     expect(await expenseRows()).toHaveLength(0);
     await db()
@@ -458,7 +458,8 @@ describe("records are never lost on a full attempts map", () => {
 describe("repair is not starved by rows that stay unmatched on purpose", () => {
   it("reaches a row that needs an expense behind 500 manual-type rows", async () => {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
-    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    // A foreign amount waits for its rate.
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { currency: "USD" })]));
     await sync();
     expect(await expenseRows()).toHaveLength(0);
     const [target] = await rows();

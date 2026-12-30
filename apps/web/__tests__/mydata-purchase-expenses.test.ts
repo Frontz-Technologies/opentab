@@ -14,7 +14,6 @@ import {
   connectorSyncStates,
   documentFlags,
   expenseItems,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
@@ -151,7 +150,7 @@ describe("AC-1: the issuer is the supplier", () => {
       counterpartyName: "Supplier SA",
       total: "100.00",
       taxAmount: "0.00",
-      origin: "mydata",
+      integration: "mydata",
     });
     const [row] = await sourceRows();
     expect(row).toMatchObject({
@@ -496,7 +495,7 @@ describe("AC-4: VAT only where the law supports it", () => {
     expect(taxes).toEqual(["0.00", "24.00"]);
   });
 
-  it("16.1 keeps the VAT as sent and adds the stamp duty as an extra line", async () => {
+  it("16.1 keeps the VAT as sent and adds the stamp duty as a tax row", async () => {
     next(
       bought(1, {
         type: "16.1",
@@ -508,7 +507,9 @@ describe("AC-4: VAT only where the law supports it", () => {
     await sync();
     const [e] = await expenseRows();
     expect([e.taxAmount, e.total]).toEqual(["24.00", "126.00"]);
-    expect(await itemsOf(e.id)).toHaveLength(2);
+    expect(await itemsOf(e.id)).toMatchObject([
+      { netAmount: "100.00", others: [["stamp_duty", "2.00"]] },
+    ]);
   });
 });
 

@@ -7,14 +7,18 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
+import {
+  purchasesOf,
+  purchaseLines,
+  seedBill,
+  editedByPerson,
+} from "./helpers/purchase-view";
 import { and, asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
   expenseItems,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   documents,
@@ -518,10 +522,7 @@ describe("an expense with no VAT stated yet takes the record's VAT", () => {
 
   it("an edited 124 at 0% is flagged with the VAT, not linked with no VAT", async () => {
     const mine = await seedMine("124.00");
-    await db()
-      .update(expenses)
-      .set({ updatedAt: new Date(Date.now() + 5000) })
-      .where(eq(expenses.id, mine.id));
+    await editedByPerson(db(), orgId, mine.id);
     next(
       invoice(mark(1), {
         type: "13.1",

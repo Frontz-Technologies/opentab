@@ -460,7 +460,10 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         "resolved",
         "resolved",
       ]);
-      expect(await resolve(f2.id)).toEqual({ kind: "not_found" });
+      expect(await resolve(f2.id)).toEqual({
+        kind: "unsupported",
+        reason: "already_settled",
+      });
     });
 
     it("a later record of the own-key amount links to that expense and raises no flag", async () => {

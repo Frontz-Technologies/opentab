@@ -133,28 +133,22 @@ export async function resolveWithShownAmounts(
   const rows = (await listExceptions(orgId)).filter((r) => r.flagId === flagId);
   const [row] = await describeExceptions(orgId, rows, afterLink);
   let expected: SourceChange | null = row?.sourceChange ?? null;
-  if (!expected && row?.expenseId) {
-    const [expense] = await db
-      .select({ total: expenses.total, taxAmount: expenses.taxAmount })
-      .from(expenses)
-      .where(eq(expenses.id, row.expenseId));
-    expected = {
-      expenseTotal: expense.total,
-      expenseVat: expense.taxAmount,
-      recordTotal: expense.total,
-      recordVat: expense.taxAmount,
-    };
-  }
-  if (!expected && row?.documentId) {
+  const billId = row?.documentId ?? row?.expenseId;
+  if (!expected && billId) {
     const [bill] = await db
       .select({ total: documents.payableTotal, vat: documents.vatTotal })
       .from(documents)
-      .where(eq(documents.id, row.documentId));
+      .where(eq(documents.id, billId));
+    const [expense] = await db
+      .select({ total: expenses.total, vat: expenses.taxAmount })
+      .from(expenses)
+      .where(eq(expenses.id, billId));
+    const mine = bill ?? expense;
     expected = {
-      expenseTotal: bill.total,
-      expenseVat: bill.vat,
-      recordTotal: bill.total,
-      recordVat: bill.vat,
+      expenseTotal: mine.total,
+      expenseVat: mine.vat,
+      recordTotal: mine.total,
+      recordVat: mine.vat,
     };
   }
   return resolveFlag(orgId, flagId, "use_source", afterLink, {

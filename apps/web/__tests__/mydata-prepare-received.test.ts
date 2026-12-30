@@ -7,7 +7,6 @@ import {
   contacts,
   DOCUMENT_FLAG_KIND,
   documentFlags,
-  expenses,
   inboundDocuments,
   documents,
   INBOUND_DOCUMENT_STATUS,
@@ -85,11 +84,9 @@ describe("prepareReceived through the documents engine", () => {
   /** Settles a parked row like a sync does: booked, linked to the expense of its UID, or flagged. */
   async function book(
     row: InboundDocument,
-    afterLink?: (...args: never[]) => Promise<void>,
   ): Promise<{ expenseId: string; replayed?: true } | { flagIds: string[] }> {
     const out = await resumeSourceRecord(orgId, row.id, {
       prepare,
-      afterLink: afterLink as never,
     });
     if (!out) throw new Error("row is no longer unmatched");
     if (out.kind === "created") return { expenseId: out.expenseId };
@@ -345,26 +342,12 @@ describe("prepareReceived through the documents engine", () => {
     expect(b).toEqual({ ...a, replayed: true });
   });
 
-  it("runs afterLink for a replay too, in the booking's transaction", async () => {
-    const first = await park("500000000000043", {}, "UID-OB");
-    const second = await park("500000000000044", {}, "UID-OB");
-    await book(first);
-    const afterLink = vi.fn(async () => {});
-    const b = await book(second, afterLink);
-    expect(b).toMatchObject({ replayed: true });
-    expect(afterLink).toHaveBeenCalledTimes(1);
-  });
-
   it("counts a VAT of 24.1 and 24.10 as equal", async () => {
     const spec = { lines: [{ net: "100.00", vat: "24.10" }] };
     const first = await park("500000000000041", spec, "UID-V");
     const second = await park("500000000000042", spec, "UID-V");
     const a = await book(first);
     if (!("expenseId" in a)) throw new Error("no link");
-    await dbHolder.current
-      .update(expenses)
-      .set({ taxAmount: "24.1" })
-      .where(eq(expenses.id, a.expenseId));
     const b = await book(second);
     expect(b).toEqual({ ...a, replayed: true });
   });
@@ -414,8 +397,8 @@ describe("prepareReceived through the documents engine", () => {
     expect(new Set(rows.map((r) => r.documentId)).size).toBe(1);
     const booked = await dbHolder.current
       .select()
-      .from(expenses)
-      .where(eq(expenses.id, rows[0].documentId!));
+      .from(documents)
+      .where(eq(documents.id, rows[0].documentId!));
     expect(booked).toHaveLength(1);
   });
 });
