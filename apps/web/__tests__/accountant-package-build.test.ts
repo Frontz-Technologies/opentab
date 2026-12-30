@@ -1,4 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+
+// The old sale tables: deleted with their code right after the switch (#817).
+vi.mock("@/lib/documents/read-kinds", async (load) => ({
+  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
+  DOCUMENT_READ_KINDS: [],
+}));
 import { mkdtemp, readFile, rm, stat } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";

@@ -48,6 +48,8 @@ afterEach(() => {
 });
 
 const ID = "11111111-1111-4111-8111-111111111111";
+const CREDIT_TEXT =
+  "Cancel the credit note first, then the invoice. A credit note received from the tax authority is cancelled in the program that issued it.";
 const sale = (over: Record<string, unknown> = {}) =>
   ({
     id: ID,
@@ -163,11 +165,7 @@ describe("the buttons of an invoice", () => {
       }),
     );
     expect(labels()).not.toContain("Cancel Invoice");
-    expect(
-      screen.getByText(
-        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(CREDIT_TEXT)).toBeTruthy();
   });
 
   it("says to cancel the credit note first with no credited amount and no Cancel button", () => {
@@ -178,11 +176,7 @@ describe("the buttons of an invoice", () => {
       }),
     );
     expect(labels()).not.toContain("Cancel Invoice");
-    expect(
-      screen.getByText(
-        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(CREDIT_TEXT)).toBeTruthy();
   });
 
   it("prefers the payment text over the credit note text", () => {
@@ -197,11 +191,7 @@ describe("the buttons of an invoice", () => {
     expect(
       screen.getByText("Cancel the payment first, then the invoice."),
     ).toBeTruthy();
-    expect(
-      screen.queryByText(
-        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
-      ),
-    ).toBeNull();
+    expect(screen.queryByText(CREDIT_TEXT)).toBeNull();
   });
 
   it("says nothing when a credit does not block the cancel", () => {
@@ -215,11 +205,7 @@ describe("the buttons of an invoice", () => {
     expect(
       screen.queryByText("Cancel the payment first, then the invoice."),
     ).toBeNull();
-    expect(
-      screen.queryByText(
-        "Cancel the credit note first, then the invoice. A credit note issued in another program is cancelled there.",
-      ),
-    ).toBeNull();
+    expect(screen.queryByText(CREDIT_TEXT)).toBeNull();
   });
 
   it("offers a credit note instead when the authority holds a valid copy", () => {

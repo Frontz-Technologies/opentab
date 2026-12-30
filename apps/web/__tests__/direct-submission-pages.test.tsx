@@ -9,6 +9,12 @@ import {
   afterEach,
   vi,
 } from "vitest";
+
+// The old sale tables: deleted with their code right after the switch (#817).
+vi.mock("@/lib/documents/read-kinds", async (load) => ({
+  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
+  DOCUMENT_READ_KINDS: [],
+}));
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { createTestDb } from "@opentab/db/test-utils";
