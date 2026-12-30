@@ -10,15 +10,13 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  CREDIT_NOTE_STATUS,
-  creditNotes,
   DOCUMENT_FLAG_KIND,
   documentFlags,
   inboundDocuments,
-  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import {
   saleRow,
   seedCreditNote,
@@ -172,7 +170,7 @@ describe("the card of a sale credit note review", () => {
 
   it("F8: a cancelled credit note is cancelled, and the date that differs is shown", async () => {
     await fifty({
-      status: CREDIT_NOTE_STATUS.CANCELLED,
+      status: SALE.CANCELLED,
       issueDate: "2026-03-12",
     });
     await settle(await credit());

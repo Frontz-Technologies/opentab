@@ -8,14 +8,8 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  CREDIT_NOTE_STATUS,
-  contacts,
-  creditNotes,
-  invoices,
-  inboundDocuments,
-  INVOICE_STATUS,
-} from "@opentab/db/schema";
+import { contacts, inboundDocuments } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import { eq } from "drizzle-orm";
 import {
   saleRow,
@@ -162,7 +156,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
         Array.from({ length: 1005 }, (_, n) => ({
           orgId,
           contactId: contact[0].id,
-          status: INVOICE_STATUS.SENT,
+          status: SALE.SENT,
           invoiceNumber: `X ${1000 + n}`,
           issueDate: "2026-03-10",
           contactName: "Bulk client",

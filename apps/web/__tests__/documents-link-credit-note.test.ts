@@ -3,12 +3,11 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
-  CREDIT_NOTE_STATUS,
-  creditNotes,
   inboundDocuments,
   organisations,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
+import { SALE, insertCreditNotes } from "./helpers/sale-rows";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -49,17 +48,14 @@ async function seed() {
     .insert(contacts)
     .values({ orgId: org.id, displayName: "Client" })
     .returning();
-  const [cn] = await db
-    .insert(creditNotes)
-    .values({
-      orgId: org.id,
-      contactId: contact.id,
-      issueDate: "2026-03-10",
-      contactName: "Client",
-      reason: "correction",
-      origin: "external",
-    })
-    .returning();
+  const [cn] = await insertCreditNotes(db, {
+    orgId: org.id,
+    contactId: contact.id,
+    issueDate: "2026-03-10",
+    contactName: "Client",
+    reason: "correction",
+    external: true,
+  });
   const [doc] = await db
     .insert(inboundDocuments)
     .values({
@@ -114,16 +110,13 @@ describe("linkDocumentToCreditNote", () => {
 
   it("does not claim a row that is already linked to another credit note", async () => {
     const a = await seed();
-    const [other] = await a.db
-      .insert(creditNotes)
-      .values({
-        orgId: a.org.id,
-        contactId: a.cn.contactId,
-        issueDate: "2026-03-11",
-        contactName: "Client",
-        reason: "correction",
-      })
-      .returning();
+    const [other] = await insertCreditNotes(a.db, {
+      orgId: a.org.id,
+      contactId: a.cn.contactId,
+      issueDate: "2026-03-11",
+      contactName: "Client",
+      reason: "correction",
+    });
     expect(await link(a.db, a.org.id, a.doc.id, a.cn.id)).toBe("linked");
     expect(await link(a.db, a.org.id, a.doc.id, other.id)).toBe("lost");
   });
@@ -155,7 +148,7 @@ describe("linkDocumentToCreditNote", () => {
     const { db, org, cn, doc } = await seed();
     await db
       .update(creditNotes)
-      .set({ status: CREDIT_NOTE_STATUS.CANCELLED })
+      .set({ status: SALE.CANCELLED })
       .where(eq(creditNotes.id, cn.id));
     let cancelled: boolean | undefined;
     await link(db, org.id, doc.id, cn.id, (sale) => {

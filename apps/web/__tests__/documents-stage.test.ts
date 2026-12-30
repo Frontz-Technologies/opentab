@@ -3,13 +3,14 @@ import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  contacts,
   expenseAttachments,
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
-  invoiceAttachments,
+  files as fileRows,
+  documentAttachments,
 } from "@opentab/db/schema";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -158,30 +159,25 @@ describe("stage and complete a mailbox file", () => {
         fileSize: 10,
         fileHash: sha(onExpense),
       });
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId: orgA, displayName: "Client" })
-      .returning();
-    const [invoice] = await db()
-      .insert(invoices)
+    const invoice = await seedSaleDocument(db(), orgA, { number: "ST-1" });
+    const onInvoice = pdf("on invoice");
+    const [held] = await db()
+      .insert(fileRows)
       .values({
         orgId: orgA,
-        contactId: contact.id,
-        contactName: "Client",
-        issueDate: "2026-03-10",
+        storageKey: "x/i.pdf",
+        sha256: sha(onInvoice),
+        mimeType: "application/pdf",
+        size: 10,
+        originalName: "i.pdf",
       })
       .returning();
-    const onInvoice = pdf("on invoice");
-    await db()
-      .insert(invoiceAttachments)
-      .values({
-        invoiceId: invoice.id,
-        filePath: "x/i.pdf",
-        fileName: "i.pdf",
-        mimeType: "application/pdf",
-        fileSize: 10,
-        fileHash: sha(onInvoice),
-      });
+    await db().insert(documentAttachments).values({
+      orgId: orgA,
+      documentId: invoice,
+      fileId: held.id,
+      provenance: "original",
+    });
     expect(await stageSourceFile(orgA, input(onExpense))).toEqual({
       kind: "duplicate",
     });

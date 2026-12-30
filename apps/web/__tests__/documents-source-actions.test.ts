@@ -607,7 +607,7 @@ describe("documents: create expense and ignore from a source record", () => {
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "number_conflict",
-        invoiceId: sale.id,
+        documentId: sale.id,
         inboundDocumentId: doc.id,
         detailJson: {
           reason: "values_differ",

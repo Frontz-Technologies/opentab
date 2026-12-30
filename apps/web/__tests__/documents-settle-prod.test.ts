@@ -5,7 +5,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   countryIntegrationSubmissions,
-  invoices,
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,

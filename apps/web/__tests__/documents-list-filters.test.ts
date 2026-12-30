@@ -68,7 +68,7 @@ describe("listDocuments filters, count and badges", () => {
         contactId: contact.id,
         contactName: "Client",
         issueDate: "2026-03-05",
-        origin: "opentab",
+        external: false,
       },
       {
         orgId,

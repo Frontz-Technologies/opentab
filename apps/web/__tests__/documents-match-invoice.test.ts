@@ -13,10 +13,9 @@ import {
   contacts,
   documentFlags,
   inboundDocuments,
-  invoices,
-  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
@@ -351,7 +350,7 @@ describe("a sale is checked again under the invoice lock before it is linked", (
     ["VAT", { total: "124.00", taxAmount: "0.00" }],
     ["number", { invoiceNumber: "B 0099" }],
     ["client VAT number", { contactVatNumber: "111222333" }],
-    ["status (cancelled)", { status: INVOICE_STATUS.CANCELLED }],
+    ["status (cancelled)", { status: SALE.CANCELLED }],
   ])(
     "flags instead of linking when the invoice %s changed after the match",
     async (_name, edit) => {

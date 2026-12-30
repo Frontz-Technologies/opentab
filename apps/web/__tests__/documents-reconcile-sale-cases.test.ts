@@ -8,11 +8,8 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  CREDIT_NOTE_STATUS,
-  INVOICE_STATUS,
-  type InboundDocument,
-} from "@opentab/db/schema";
+import { type InboundDocument } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import {
   saleRow,
   seedCreditNote,
@@ -136,7 +133,7 @@ describe("the decision for a sale invoice", () => {
     {
       name: "same number, cancelled invoice",
       expected: "number_conflict",
-      invoice: { status: INVOICE_STATUS.CANCELLED },
+      invoice: { status: SALE.CANCELLED },
     },
     {
       name: "same number, another client",
@@ -256,12 +253,12 @@ describe("the decision for a sale credit note", () => {
     {
       name: "same number, cancelled own credit note",
       expected: "number_conflict",
-      credit: { status: CREDIT_NOTE_STATUS.CANCELLED },
+      credit: { status: SALE.CANCELLED },
     },
     {
       name: "same number, cancelled external credit note",
       expected: "none",
-      credit: { status: CREDIT_NOTE_STATUS.CANCELLED, origin: "external" },
+      credit: { status: SALE.CANCELLED, origin: "external" },
     },
     {
       name: "number with no digits, another client",

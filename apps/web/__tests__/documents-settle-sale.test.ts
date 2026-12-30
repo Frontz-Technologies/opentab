@@ -10,16 +10,13 @@ import {
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  CREDIT_NOTE_STATUS,
-  creditNotes,
   documentFlags,
   expenses,
   inboundDocuments,
-  invoices,
-  INVOICE_STATUS,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
+import { SALE } from "./helpers/sale-rows";
 import {
   saleRow,
   seedCreditNote,
@@ -285,7 +282,7 @@ describe("settleSale: invoices", () => {
     afterDecide.run = async () => {
       await db()
         .update(invoices)
-        .set({ status: INVOICE_STATUS.CANCELLED })
+        .set({ status: SALE.CANCELLED })
         .where(eq(invoices.id, inv.id));
     };
     expect(await settle(second)).toMatchObject({ kind: "flagged" });
@@ -477,7 +474,7 @@ describe("settleSale: the recheck under the lock", () => {
           .set({
             ...rest,
             ...(number ? { invoiceNumber: number as string } : {}),
-            ...(status ? { status: INVOICE_STATUS.CANCELLED } : {}),
+            ...(status ? { status: SALE.CANCELLED } : {}),
           })
           .where(eq(invoices.id, inv.id));
       };
@@ -516,7 +513,7 @@ describe("settleSale: the recheck under the lock", () => {
               ? { total: "60.00", taxAmount: taxAmount as string }
               : {}),
             ...(number ? { creditNoteNumber: number as string } : {}),
-            ...(status ? { status: CREDIT_NOTE_STATUS.CANCELLED } : {}),
+            ...(status ? { status: SALE.CANCELLED } : {}),
           })
           .where(eq(creditNotes.id, cn.id));
       };
@@ -601,7 +598,7 @@ describe("settleSale: credit notes", () => {
 
   it("SS-10 builds a credit note when nothing matches, and frees a cancelled external number", async () => {
     await seedFifty({
-      status: CREDIT_NOTE_STATUS.CANCELLED,
+      status: SALE.CANCELLED,
       origin: "external",
     });
     const row = await credit({ bookedVat: "9.68" });
@@ -614,7 +611,7 @@ describe("settleSale: credit notes", () => {
 
   it("SS-10 a live credit note beats a cancelled one of the same number", async () => {
     await seedFifty({
-      status: CREDIT_NOTE_STATUS.CANCELLED,
+      status: SALE.CANCELLED,
       creditNoteNumber: "A-0040",
     });
     const live = await seedFifty();
@@ -666,7 +663,7 @@ describe("settleSale: credit notes", () => {
     });
     await db()
       .update(creditNotes)
-      .set({ status: CREDIT_NOTE_STATUS.CANCELLED })
+      .set({ status: SALE.CANCELLED })
       .where(eq(creditNotes.id, cn.id));
     const second = await credit({ sourceUid: "UID-C2" });
     expect(await settle(second)).toMatchObject({ kind: "flagged" });
@@ -727,7 +724,7 @@ describe("settleSale: every review gives the person something to read", () => {
     });
     await db()
       .update(invoices)
-      .set({ status: INVOICE_STATUS.CANCELLED })
+      .set({ status: SALE.CANCELLED })
       .where(and(eq(invoices.id, own.id)));
     await settle(
       await saleRow(db(), orgId, {
