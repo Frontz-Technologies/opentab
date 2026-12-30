@@ -9,11 +9,12 @@ import {
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
-import { billHeldBy } from "./bill-draft";
+import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { applyReconciled, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
 import { createFlag } from "./create-flag";
 import {
+  baseCurrency,
   canDraftWithRealRate,
   draftKeyFor,
   plannedTotals,
@@ -283,6 +284,17 @@ async function planOf(
       issueDate: row.issueDate ?? today(),
       amount: row.amount ?? "0",
     }),
+  };
+}
+
+/** The bill plan of a stored row, for a caller that books records as bills. */
+export async function prepareBillOfRow(
+  row: InboundDocument,
+): Promise<{ bill: BillPlan }> {
+  const record = { ...row, issueDate: row.issueDate ?? today() };
+  const base = await baseCurrency(db, row.orgId);
+  return {
+    bill: await prepareBillFromRecord(db, row.orgId, record, base),
   };
 }
 

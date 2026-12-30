@@ -106,8 +106,8 @@ describe("a bill typed for a file in the inbox", () => {
   it("books the bill with the file and takes the item off (B77)", async () => {
     const { org, row } = await waiting("in-save");
 
-    const first = await saveBillForInboxItem(org, row.id, typed(org));
-    const again = await saveBillForInboxItem(org, row.id, typed(org));
+    const first = await saveBillForInboxItem(db, org, row.id, typed(org));
+    const again = await saveBillForInboxItem(db, org, row.id, typed(org));
 
     expect(first.kind).toBe("saved");
     expect(again).toEqual(first);
@@ -130,8 +130,9 @@ describe("a bill typed for a file in the inbox", () => {
 
   it("answers another person with the bill (B77)", async () => {
     const { org, row } = await waiting("in-two");
-    const first = await saveBillForInboxItem(org, row.id, typed(org));
+    const first = await saveBillForInboxItem(db, org, row.id, typed(org));
     const second = await saveBillForInboxItem(
+      db,
       org,
       row.id,
       typed(org, { attemptId: "b1" }),
@@ -146,6 +147,7 @@ describe("a bill typed for a file in the inbox", () => {
   it("is paid on the date the person gives", async () => {
     const { org, row } = await waiting("in-paid");
     await saveBillForInboxItem(
+      db,
       org,
       row.id,
       typed(org, { paidOn: "2026-12-15" }),
@@ -160,7 +162,7 @@ describe("a bill typed for a file in the inbox", () => {
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
       ignoreReason: "not_invoice",
     });
-    const out = await saveBillForInboxItem(org, row.id, typed(org));
+    const out = await saveBillForInboxItem(db, org, row.id, typed(org));
     expect(out.kind).toBe("saved");
     expect(await rowOf(row.id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
@@ -174,7 +176,7 @@ describe("a bill typed for a file in the inbox", () => {
   ])("is refused with %s, and nothing changes (B76, B78)", async (_, over) => {
     const { org, row } = await waiting(`in-refused-${n}`);
     await expect(
-      saveBillForInboxItem(org, row.id, typed(org, over)),
+      saveBillForInboxItem(db, org, row.id, typed(org, over)),
     ).rejects.toMatchObject({ name: "InvalidContentError" });
     expect(await billsOf(org)).toHaveLength(0);
     expect(await rowOf(row.id)).toMatchObject({
@@ -188,7 +190,7 @@ describe("a bill typed for a file in the inbox", () => {
 
   it("asks for the file again when it is gone (B92)", async () => {
     const { org, row } = await waiting("in-gone", { filePath: null });
-    expect(await saveBillForInboxItem(org, row.id, typed(org))).toEqual({
+    expect(await saveBillForInboxItem(db, org, row.id, typed(org))).toEqual({
       kind: "file_gone",
     });
     expect(await billsOf(org)).toHaveLength(0);
@@ -199,7 +201,7 @@ describe("a bill typed for a file in the inbox", () => {
     const held = await db.transaction((tx) =>
       createBill(tx, { document: typed(org).document }),
     );
-    expect(await saveBillForInboxItem(org, row.id, typed(org))).toEqual({
+    expect(await saveBillForInboxItem(db, org, row.id, typed(org))).toEqual({
       kind: "booked",
       id: held.id,
     });
@@ -207,6 +209,7 @@ describe("a bill typed for a file in the inbox", () => {
     expect((await rowOf(row.id)).documentId).toBeNull();
 
     const anyway = await saveBillForInboxItem(
+      db,
       org,
       row.id,
       typed(org, { isNew: true }),
@@ -222,7 +225,7 @@ describe("a bill typed for a file in the inbox", () => {
       kind: "ambiguous",
       inboundDocumentId: row.id,
     });
-    await saveBillForInboxItem(org, row.id, typed(org));
+    await saveBillForInboxItem(db, org, row.id, typed(org));
     expect(
       await db.select().from(documentFlags).where(eq(documentFlags.orgId, org)),
     ).toMatchObject([{ status: "resolved" }]);
@@ -231,7 +234,7 @@ describe("a bill typed for a file in the inbox", () => {
   it("does not see the item of another organisation", async () => {
     const { row } = await waiting("in-mine");
     const { org } = await waiting("in-theirs");
-    expect(await saveBillForInboxItem(org, row.id, typed(org))).toEqual({
+    expect(await saveBillForInboxItem(db, org, row.id, typed(org))).toEqual({
       kind: "not_found",
     });
   });

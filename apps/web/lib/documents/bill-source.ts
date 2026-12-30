@@ -6,7 +6,7 @@ import {
   type Document,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
 import {
   InvalidContentError,
@@ -139,6 +139,7 @@ async function overwrite(
  * the total. Refused whole: a total below what a person paid, a closed period.
  */
 export async function overwriteBillWithSource(
+  db: Db,
   orgId: string,
   flag: { id: string; documentId: string; inboundDocumentId: string },
   status: string,

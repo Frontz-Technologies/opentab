@@ -24,6 +24,7 @@ import {
 } from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
+import { confirmNoVatWith } from "./confirm-no-vat";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
@@ -366,6 +367,7 @@ export async function resolveFlag(
   const { documentId, relatedDocumentId } = flag;
   if (action === "same_document" && documentId && relatedDocumentId) {
     return mergeSuggestedBills(
+      db,
       orgId,
       { id: flag.id, documentId, relatedDocumentId },
       afterLink,
@@ -388,6 +390,7 @@ export async function resolveFlag(
     const rowId = flag.inboundDocumentId;
     if (billId && rowId && (await isBill(db, orgId, billId))) {
       return overwriteBillWithSource(
+        db,
         orgId,
         { id: flag.id, documentId: billId, inboundDocumentId: rowId },
         status,
@@ -419,3 +422,7 @@ export async function resolveFlag(
   }
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }
+
+/** Records that a zero-VAT expense or bill is correct. */
+export const confirmNoVat = (orgId: string, expenseId: string) =>
+  confirmNoVatWith(db, orgId, expenseId);

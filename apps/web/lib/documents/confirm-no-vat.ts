@@ -6,7 +6,7 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { isBill } from "./bill-candidates";
 import { missingVat } from "./document-issues";
 import { isUuid } from "./ids";
@@ -20,13 +20,14 @@ export type ConfirmNoVatResult =
  * Records that a zero-VAT expense is correct. Idempotent under parallel calls:
  * the expense row is locked while the flag is checked and added.
  */
-export async function confirmNoVat(
+export async function confirmNoVatWith(
+  db: Db,
   orgId: string,
   expenseId: string,
 ): Promise<ConfirmNoVatResult> {
   if (!isUuid(expenseId)) return { kind: "not_found" };
   if (await isBill(db, orgId, expenseId)) {
-    return confirmNoVatOnBill(orgId, expenseId);
+    return confirmNoVatOnBill(db, orgId, expenseId);
   }
   return db.transaction(async (tx) => {
     const [expense] = await tx
@@ -71,6 +72,7 @@ export async function confirmNoVat(
 }
 
 async function confirmNoVatOnBill(
+  db: Db,
   orgId: string,
   billId: string,
 ): Promise<ConfirmNoVatResult> {

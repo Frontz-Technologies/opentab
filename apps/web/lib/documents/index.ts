@@ -27,7 +27,7 @@ export {
   lockRecordAndTarget,
 } from "./link";
 export { draftKeyFor } from "./draft-expense";
-export { prepareBillOfRow } from "./bill-draft";
+export { prepareBillOfRow } from "./settle-purchase";
 export {
   saveBillForInboxItem,
   type InboxBillInput,
@@ -117,9 +117,9 @@ export type {
   PrepareFromRow,
 } from "./draft-source-record";
 export type { DocumentBadge } from "./badges";
-export { resolveFlag } from "./flags";
+export { resolveFlag, confirmNoVat } from "./flags";
 export { raiseAmountMismatch } from "./amount-mismatch";
-export { confirmNoVat, type ConfirmNoVatResult } from "./confirm-no-vat";
+export type { ConfirmNoVatResult } from "./confirm-no-vat";
 export type { FlagAction, ResolveFlagResult } from "./flags";
 export {
   markSourceRecordsDeleted,

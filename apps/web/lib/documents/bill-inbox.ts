@@ -8,7 +8,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import {
   createBill,
   FileInUseError,
@@ -51,7 +51,7 @@ const isOpen = (row: InboundDocument) =>
   (row.status === INBOUND_DOCUMENT_STATUS.IGNORED &&
     row.ignoreReason === NOT_INVOICE_REASON);
 
-async function matchingBill(orgId: string, input: InboxBillInput) {
+async function matchingBill(db: Db, orgId: string, input: InboxBillInput) {
   const { document, total } = input;
   const decision = await reconcileDocument(
     db,
@@ -81,6 +81,7 @@ async function matchingBill(orgId: string, input: InboxBillInput) {
 
 /** Books, links and attaches in one transaction; a refusal leaves the item as it was. */
 async function write(
+  db: Db,
   orgId: string,
   row: InboundDocument,
   input: InboxBillInput,
@@ -128,6 +129,7 @@ async function write(
 }
 
 async function saveLocked(
+  db: Db,
   orgId: string,
   rowId: string,
   input: InboxBillInput,
@@ -148,9 +150,9 @@ async function saveLocked(
   if (row.documentId) return { kind: "booked", id: row.documentId };
   if (!isOpen(row)) return { kind: "not_found" };
   if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
-  const match = input.isNew ? null : await matchingBill(orgId, input);
+  const match = input.isNew ? null : await matchingBill(db, orgId, input);
   if (match) return { kind: "booked", id: match };
-  return write(orgId, row, input, key).catch((e: unknown) => {
+  return write(db, orgId, row, input, key).catch((e: unknown) => {
     if (e instanceof FileInUseError) {
       return { kind: "booked", id: e.documentId } as const;
     }
@@ -164,6 +166,7 @@ async function saveLocked(
  * the organisation's turn.
  */
 export function saveBillForInboxItem(
+  db: Db,
   orgId: string,
   inboundDocumentId: string,
   input: InboxBillInput,
@@ -174,5 +177,7 @@ export function saveBillForInboxItem(
       new InvalidContentError("supplier_required", "A bill needs a supplier"),
     );
   }
-  return withOrgLock(orgId, () => saveLocked(orgId, inboundDocumentId, input));
+  return withOrgLock(orgId, () =>
+    saveLocked(db, orgId, inboundDocumentId, input),
+  );
 }

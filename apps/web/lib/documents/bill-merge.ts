@@ -14,7 +14,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import {
   InvalidContentError,
   mergeBills,
@@ -84,6 +84,7 @@ async function moveRecordsAndCards(
  * nothing, in one transaction.
  */
 export async function mergeSuggestedBills(
+  db: Db,
   orgId: string,
   flag: { id: string; documentId: string; relatedDocumentId: string },
   afterLink?: AfterLink,

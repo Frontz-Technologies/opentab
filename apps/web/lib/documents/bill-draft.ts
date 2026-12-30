@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { documents, type InboundDocument } from "@opentab/db/schema";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   createBill,
@@ -12,9 +12,7 @@ import { matchSupplier } from "@/lib/expenses";
 import { getFxRateWithFallback } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
-import { db } from "@/lib/db";
 import { billFromRecord, type BillRecord } from "./bill-from-record";
-import { baseCurrency } from "./draft-expense";
 
 /** What is written for a record that becomes a bill or a supplier credit. */
 export interface BillPlan {
@@ -61,20 +59,6 @@ export async function prepareBillFromRecord(
       exchangeRate: rate,
       contactId: supplier?.contactId ?? null,
     }),
-  };
-}
-
-/** The bill plan of a stored row, for a caller that books records as bills. */
-export async function prepareBillOfRow(
-  row: InboundDocument,
-): Promise<{ bill: BillPlan }> {
-  const record = {
-    ...row,
-    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
-  };
-  const base = await baseCurrency(db, row.orgId);
-  return {
-    bill: await prepareBillFromRecord(db, row.orgId, record, base),
   };
 }
 
