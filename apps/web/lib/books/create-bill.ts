@@ -6,6 +6,7 @@ import {
   createDocumentWith,
   type NewDocument,
 } from "./create";
+import { attachFile } from "./attachments";
 import { InvalidContentError, ReplayedDocumentError } from "./errors";
 import { hasSupplier } from "./input";
 import { Money } from "./money";
@@ -54,6 +55,8 @@ export async function createBill(
   input: {
     document: NewDocument;
     paidOn?: string;
+    /** A stored file of the organisation, attached as the bill is made. */
+    fileId?: string;
     importIdempotencyKey?: string;
   },
 ): Promise<{
@@ -62,7 +65,7 @@ export async function createBill(
   totals: Totals;
   created: boolean;
 }> {
-  const { document, paidOn, importIdempotencyKey: key } = input;
+  const { document, paidOn, fileId, importIdempotencyKey: key } = input;
   if (document.kind !== "bill") {
     throw new InvalidContentError("invalid_status", "A bill has the kind bill");
   }
@@ -86,6 +89,14 @@ export async function createBill(
           ...(await createDocumentWith(tx, document, opts)),
           created: true,
         };
+    if (made.created && fileId) {
+      await attachFile(tx, {
+        orgId: document.orgId,
+        documentId: made.id,
+        fileId,
+        provenance: "manual",
+      });
+    }
     if (made.created && paying) {
       await payInFull(tx, {
         orgId: document.orgId,

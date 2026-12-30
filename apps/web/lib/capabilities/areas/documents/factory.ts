@@ -210,8 +210,8 @@ function createCap(k: Kit, issued = false) {
       }),
     handler: async (ctx, input, rate) => {
       const { orgId } = ctx.principal;
-      const { lines, attemptId, credits, paidOn, amountsMode, ...header } =
-        input;
+      const { lines, attemptId, credits, paidOn, amountsMode, ...rest } = input;
+      const { fileId, ...header } = rest;
       try {
         const doc = {
           ...compact(header),
@@ -228,6 +228,7 @@ function createCap(k: Kit, issued = false) {
             ? await createBill(ctx.db, {
                 document: doc,
                 paidOn: paidOn ?? undefined,
+                fileId,
                 importIdempotencyKey: key,
               })
             : await createSale(ctx.db, {
@@ -239,11 +240,10 @@ function createCap(k: Kit, issued = false) {
                 issue: issued,
                 now: ctx.now(),
               });
-        const { id } = made;
         if (made.created) {
           await recordDocumentActivity(ctx, {
             kind,
-            id,
+            id: made.id,
             type: issued
               ? ACTIVITY_TYPE.DOCUMENT_ISSUED
               : ACTIVITY_TYPE.DOCUMENT_CREATED,
@@ -254,7 +254,7 @@ function createCap(k: Kit, issued = false) {
           });
         }
         return {
-          ...(await viewOf(ctx.db, orgId, id, kind)),
+          ...(await viewOf(ctx.db, orgId, made.id, kind)),
           replayed: !made.created,
         };
       } catch (e) {

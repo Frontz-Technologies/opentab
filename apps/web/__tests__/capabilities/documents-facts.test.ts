@@ -522,6 +522,8 @@ const OMITTED: Record<string, string> = {
   version: "a guard against a newer save; it changes nothing on the record",
   attemptId:
     "only makes a second save of the same form give the first document",
+  fileId:
+    "attaches a file the organisation already holds; no figure or party changes",
   seriesId:
     "picks the numbering series; a draft has no number and the number shows once issued",
 };
