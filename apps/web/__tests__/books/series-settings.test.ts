@@ -99,7 +99,7 @@ describe("saveSeries and readSeries", () => {
     expect(await read(empty, "invoice")).toBeNull();
   });
 
-  it("two first saves at the same time give exactly one row", async () => {
+  it("a second first save updates the row of the first", async () => {
     const org = await createOrg(db);
     await Promise.all([
       save(org, "invoice", { prefix: "A-" }),

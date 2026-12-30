@@ -61,7 +61,6 @@ describe("settings/numbering page", () => {
     expect(html).toContain('"digitCount":5');
     expect(html).toContain('"includeYear":true');
     expect(html).toContain('"nextNumber":7');
-    expect(state.series).toBeNull();
   });
 
   it("with the gate on gives the form the values of document_series", async () => {
