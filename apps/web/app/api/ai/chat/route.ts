@@ -11,6 +11,7 @@ import { getAiSettingsSecret, getAiSetupState } from "@/lib/ai/settings";
 import {
   dropStaleReasoning,
   dropUnknownToolParts,
+  withProposalOutcomes,
   isFeatureEnabled,
 } from "@/lib/ai";
 import {
@@ -198,8 +199,11 @@ export async function POST(req: Request): Promise<Response> {
   const tools = createTools(threadContext, { role: session.role });
   // Saved threads can hold results of tools this version no longer offers.
   // Reasoning from before the last question may come from another provider.
-  const history = dropStaleReasoning(
-    dropUnknownToolParts(turn.messages, new Set(Object.keys(tools))),
+  const history = await withProposalOutcomes(
+    dropStaleReasoning(
+      dropUnknownToolParts(turn.messages, new Set(Object.keys(tools))),
+    ),
+    threadContext,
   );
   const messages = await convertToModelMessages(history, {
     tools,

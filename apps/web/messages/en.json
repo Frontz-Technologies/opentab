@@ -462,7 +462,8 @@
         "netAmount": "Net amount",
         "taxes": "Taxes",
         "file": "Attached file",
-        "product": "Product"
+        "product": "Product",
+        "possibleDuplicate": "Maybe already recorded"
       },
       "waiting": "Approve switches on in a moment, so you can read the values first.",
       "recordFailed": "This record no longer exists or could not be checked.",

@@ -463,7 +463,8 @@
         "netAmount": "Importe neto",
         "taxes": "Impuestos",
         "file": "Archivo adjunto",
-        "product": "Producto"
+        "product": "Producto",
+        "possibleDuplicate": "Quizá ya está registrada"
       },
       "recordFailed": "Este registro ya no existe o no se pudo verificar.",
       "tooLarge": "Este cambio era demasiado grande para mostrarlo.",
