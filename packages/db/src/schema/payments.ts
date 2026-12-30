@@ -39,6 +39,12 @@ export const payments = pgTable(
     reference: varchar("reference", { length: 140 }),
     contactId: uuid("contact_id"),
     notes: text("notes"),
+    /** `manual`: a person says it was paid. `record` (the tax authority's) and `file` (proof read in a file): automatic. */
+    origin: text("origin").notNull(),
+    /** The words of the file that show it was paid. */
+    proof: varchar("proof", { length: 200 }),
+    /** The document an automatic payment was made for: at most one in its whole life, void rows counted. */
+    autoDocumentId: uuid("auto_document_id"),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -70,6 +76,24 @@ export const payments = pgTable(
     check(
       "payment_reference_not_blank",
       sql`${t.reference} IS NULL OR btrim(${t.reference}) <> ''`,
+    ),
+    foreignKey({
+      name: "payment_auto_document_fk",
+      columns: [t.orgId, t.autoDocumentId],
+      foreignColumns: [documents.orgId, documents.id],
+    }).onDelete("restrict"),
+    uniqueIndex("payment_auto_document_idx").on(t.orgId, t.autoDocumentId),
+    check(
+      "payment_origin_valid",
+      sql`${t.origin} in ('manual','record','file')`,
+    ),
+    check(
+      "payment_auto_document",
+      sql`(${t.origin} = 'manual') = (${t.autoDocumentId} IS NULL)`,
+    ),
+    check(
+      "payment_proof",
+      sql`(${t.origin} = 'file') = (${t.proof} IS NOT NULL) AND (${t.proof} IS NULL OR btrim(${t.proof}) <> '')`,
     ),
     orgIsolation(t.orgId),
   ],

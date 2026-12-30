@@ -316,6 +316,7 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
         amount: "500.00",
         currencyCode: "EUR",
         exchangeRate: "1",
+        origin: "manual",
       })
       .returning();
     await db()
