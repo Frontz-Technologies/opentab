@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import { createContact, pickClient, fillLineItem } from "./helpers";
+import { fillVat, publishDraft, savedSale } from "./sale-form";
 
 test.describe.configure({ mode: "serial" });
 
@@ -46,7 +47,9 @@ test.describe("Invoices", () => {
     await expect(page.getByPlaceholder("Search invoices...")).toBeVisible();
     await expect(page.getByRole("button", { name: "All" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Draft" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sent" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open", exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Paid" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Overdue" })).toBeVisible();
   });
@@ -109,12 +112,15 @@ test.describe("Invoices", () => {
       qty: "2",
       price: "100",
     });
+    // A fresh account has no country, so the line defaults to 0% VAT, which
+    // cannot be published without a reason.
+    await fillVat(page, "24");
 
     await page.screenshot({ path: "e2e/screenshots/invoice-create-form.png" });
 
-    // Save as draft
+    // Save as draft: the app opens the saved invoice, not the list.
     await page.getByRole("button", { name: /Save|Draft/i }).click();
-    await page.waitForURL("**/invoices", { timeout: 15000 });
+    await savedSale(page);
   });
 
   test("created invoice appears in list with draft status", async () => {
@@ -139,6 +145,9 @@ test.describe("Invoices", () => {
 
   test("invoice detail shows line items", async () => {
     await expect(page.getByText("Consulting work")).toBeVisible();
+    // 2 x 100 at 24% VAT: the totals carry the tax.
+    await expect(page.getByText(/48[,.]00/).first()).toBeVisible();
+    await expect(page.getByText(/248[,.]00/).first()).toBeVisible();
   });
 
   test("draft invoice has Publish and Delete actions", async () => {
@@ -155,36 +164,56 @@ test.describe("Invoices", () => {
 
   test("send invoice — transition from draft to sent", async () => {
     // Publish the draft, then send it. Both use native confirm() dialogs.
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: /Publish/i }).click();
+    await publishDraft(page);
     await expect(
       page.getByRole("button", { name: /Send Invoice/i }),
     ).toBeVisible({ timeout: 10000 });
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: /Send Invoice/i }).click();
 
-    // Wait for status to update — the page refreshes
-    await page.waitForTimeout(2000);
-
-    // After sending, Send button should disappear, Mark as Paid should appear
+    // The invoice is marked sent: the toast says so and Send is gone.
+    await expect(page.getByText("The invoice is marked as sent.")).toBeVisible({
+      timeout: 10000,
+    });
     await expect(
-      page.getByRole("button", { name: /Mark as Paid|Paid/i }),
-    ).toBeVisible({ timeout: 10000 });
+      page.getByRole("button", { name: /Send Invoice/i }),
+    ).toBeHidden({ timeout: 10000 });
 
     await page.screenshot({ path: "e2e/screenshots/invoice-detail-sent.png" });
   });
 
-  test("mark invoice as paid — transition from sent to paid", async () => {
+  test("record a part payment, then cancel it", async () => {
+    // All open: no open-balance row yet.
+    await expect(page.getByText("Open balance")).toBeHidden();
+
+    await page
+      .getByRole("button", { name: "Record payment", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("#pay-amount").fill("100");
+    await dialog
+      .getByRole("button", { name: "Record payment", exact: true })
+      .click();
+    await expect(page.getByText("Payment recorded")).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(dialog).toBeHidden();
+
+    // The open amount fell: 248.00 total, 100 paid, 148 left open.
+    await expect(page.getByText("Open balance")).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.getByText(/148[,.]00/).first()).toBeVisible();
+
+    // Cancel the payment: the open amount rises back to the full total.
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: /Mark as Paid|Paid/i }).click();
-
-    await page.waitForTimeout(2000);
-
-    // After marking as paid, neither Send nor Mark as Paid should be visible
-    // Only PDF download should remain
-    await expect(
-      page.getByRole("button", { name: /Download.*PDF|PDF/i }),
-    ).toBeVisible({ timeout: 10000 });
+    await page
+      .getByRole("button", { name: "Cancel payment", exact: true })
+      .click();
+    await expect(page.getByText("Open balance")).toBeHidden({
+      timeout: 15000,
+    });
+    await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
 
     await page.screenshot({ path: "e2e/screenshots/invoice-detail-paid.png" });
   });
