@@ -1,5 +1,5 @@
-import { taxIdText } from "@/lib/contacts";
-import type { SourceReviewReason } from "@/lib/documents";
+import { canonicalTaxId, taxIdText } from "@/lib/contacts";
+import { documentTaxIdKey, type SourceReviewReason } from "@/lib/documents";
 import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
@@ -78,10 +78,17 @@ function cleanText(value: string, max: number): string {
 /**
  * The tax ID of the other party. A foreign party carries its country's prefix,
  * the way older documents wrote it; a Greek party keeps the number as sent.
+ * A sale differs: it is matched against `document` rows keyed by
+ * `documentTaxIdKey`, which keeps the prefix of a party outside the EU too
+ * ("US123456789"), so the sale stores that key; a purchase is matched against
+ * the old tables and keeps the prefix text.
  */
-function partyTaxIdText(party: ParsedInvoice["issuer"]): string {
+function partyTaxIdText(party: ParsedInvoice["issuer"], sale: boolean): string {
   const sent = party?.vatNumber ? cleanText(party.vatNumber, 50) : "";
   if (!sent || !party || party.country === "GR") return sent;
+  if (sale && canonicalTaxId(sent, party.country, "GR") !== null) {
+    return cleanText(documentTaxIdKey(sent, party.country, "GR"), 50);
+  }
   return cleanText(taxIdText(sent, party.country, "GR"), 50);
 }
 
@@ -96,6 +103,7 @@ export function toSourceRecord(
 ): MydataSourceRecord {
   const header = invoice.invoiceHeader;
   const purchase = isPurchase(invoice, direction);
+  const sale = direction === "transmitted" && !purchase;
   const party =
     direction === "received" || purchase ? invoice.issuer : invoice.counterpart;
   const documentNumber = cleanText(
@@ -108,12 +116,12 @@ export function toSourceRecord(
   const bareNumber = cleanText(header.aa, 100);
   const sourceUid = cleanText(invoice.uid ?? "", 100);
   const name = party?.name === undefined ? "" : cleanText(party.name, 255);
-  const taxId = partyTaxIdText(party);
+  const taxId = partyTaxIdText(party, sale);
 
   return {
     source: direction === "received" ? "mydata_received" : "mydata_transmitted",
     externalRef: invoice.mark,
-    direction: direction === "transmitted" && !purchase ? "sale" : "purchase",
+    direction: sale ? "sale" : "purchase",
     sourceUid: sourceUid === "" ? null : sourceUid,
     bareNumber: bareNumber === "" ? null : bareNumber,
     withheldAmount: invoice.invoiceSummary.totalWithheldAmount,

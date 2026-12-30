@@ -33,12 +33,14 @@ export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
     "listExpenseIssueKinds",
     "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
+    "inbound_document has no counterparty country: a party outside the EU, GB and XI is keyed as the organisation's own country on the record but with its country on the document, so the two never meet; add the column, fill it in the myDATA mapper and key the three writers and loadWaiting with it (a migration, D2a and E2)",
   ],
   supplier_credit: [
     "lib/books calls delete-hook.ts on void, delete and restore: a mail copy without UID is not booked again after a void; a restore makes the link and the amount lock active again",
     "flags.ts resolveFlag, use_source and the suggestion actions on bills",
     "listExpenseIssueKinds",
     "insertKeyedDraft, insertAndLinkWaiting, the VAT fill, vat-stated.ts, document-fetch",
+    "inbound_document has no counterparty country: a party outside the EU, GB and XI is keyed as the organisation's own country on the record but with its country on the document, so the two never meet; add the column, fill it in the myDATA mapper and key the three writers and loadWaiting with it (a migration, D2a and E2)",
   ],
 };
 
@@ -46,9 +48,7 @@ export const PENDING_CONVERSION: Partial<Record<Kind, string[]>> = {
 const NEAR = 10;
 
 /** Duties every kind shares, beside the lists below. */
-export const SHARED_DUTIES = [
-  "inbound_document has no counterparty country: a party outside the EU, GB and XI is keyed as the organisation's own country on the record but with its country on the document, so the two never meet; add the column, fill it in the myDATA mapper and key the three writers and loadWaiting with it (a migration, D2a and E2)",
-];
+export const SHARED_DUTIES: string[] = [];
 
 /**
  * The files where some line names `column` and no line within `NEAR` lines of
