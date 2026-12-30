@@ -43,10 +43,6 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/documents", async (original) => ({
-  ...(await original<object>()),
-  DOCUMENT_READ_KINDS: ["invoice", "credit_note"],
-}));
 // The page's own capability call, run for real on the test database.
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),

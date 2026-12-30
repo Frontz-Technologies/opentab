@@ -86,36 +86,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/contacts/actions.ts#getContactForCard": {
     capability: "get_contact",
   },
-  "app/(app)/credit-notes/actions.ts#createCreditNote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/credit-notes/actions.ts#updateCreditNote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/credit-notes/actions.ts#publishCreditNote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/credit-notes/actions.ts#sendCreditNote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/credit-notes/actions.ts#cancelCreditNote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/credit-notes/actions.ts#deleteCreditNote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
   "app/(app)/dashboard/actions.ts#getDashboardData": {
     capability: "get_dashboard_data",
   },
@@ -271,51 +241,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/import/[entity]/actions.ts#getAiSuggestions": {
     permission: "settings.manage",
     kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/actions.ts#createInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/actions.ts#updateInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/actions.ts#sendInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/actions.ts#publishInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/actions.ts#markAsPaid": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/actions.ts#cancelInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/actions.ts#deleteInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/integration-actions.ts#retryIntegrationSubmission": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/integration-actions.ts#cancelIntegrationSubmission": {
-    permission: "books.write",
-    kind: "write",
     demo: "allowed",
   },
   "app/(app)/invoices/sale-form-actions.ts#createSaleDraft": {

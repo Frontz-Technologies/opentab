@@ -119,7 +119,7 @@ Better Auth manages its own session/account/verification tables alongside these.
 
 ### Source records for received documents
 
-`inbound_document` is the source record for documents received from outside (myDATA, a mailbox): `source`, `external_ref` (unique per org with `source`), the stored file (`file_path`, `content_sha256`, `file_name`, `mime_type`, `file_size`), and how it was linked (`link_method`, `matched_*`, `ignore_reason`). Related tables: `document_flag` (review flags such as possible duplicates), `invoice_attachment` and `expense_attachment` (both can point back to the source via `inbound_document_id`, with `provenance` of `original` or `manual`), and `connector_sync_state` (cursor and last-run status per org and connector). `invoice.origin` is `opentab` for invoices issued here and `external` for received ones; external invoices are never submitted to a country integration (`submit-invoice.ts`, `submit-credit-note.ts`).
+`inbound_document` is the source record for documents received from outside (myDATA, a mailbox): `source`, `external_ref` (unique per org with `source`), the stored file (`file_path`, `content_sha256`, `file_name`, `mime_type`, `file_size`), and how it was linked (`link_method`, `matched_*`, `ignore_reason`). Related tables: `document_flag` (review flags such as possible duplicates), `document_attachment` and `expense_attachment` (the files of a document and of an expense, with `provenance` of `original` or `manual`), and `connector_sync_state` (cursor and last-run status per org and connector). `document.issuer` is `opentab` for sales issued here and `external` for ones issued elsewhere; external documents are never submitted to a country integration (`submit-document.ts`).
 
 ### Documents module (`lib/documents/`)
 
@@ -127,7 +127,7 @@ Better Auth manages its own session/account/verification tables alongside these.
 
 **Inbox** (`/inbox`; `/documents` redirects to it). One flat list of what needs a decision: open flags first, then unmatched source records, newest first, built by `listInbox` and `describeExceptions`. The number in the heading is the length of the whole list, so a page and its total agree. Checks on booked expenses (missing receipt, category or VAT) are not listed here; they are the "Needs attention" filter on the Expenses list. The actions are amount-mismatch flags (`use_source`, `keep`), possible duplicates (`not_duplicate` drafts the received record as its own expense and closes the flag in one transaction; `dismiss` ignores it), and unprocessed source records (create an expense through the same drafting code ingest uses, only for received invoices and receipts in a convertible currency; or ignore, for every kind). Create and ignore claim the source row with a conditional update, so a double click or a second tab produces one expense. The actions are in `app/(app)/documents/actions.ts`: session, Zod and org from the session; accountants are read-only. The page issues and submits nothing.
 
-**Amount lock.** `isAmountLocked` is true for an expense with a live source link and for an external invoice. `updateExpense` then refuses a changed gross total or currency (category, VAT split and notes stay editable so a drafted expense can get its VAT rate), and `updateInvoice` refuses any edit of an external invoice.
+**Amount lock.** `isAmountLocked` is true for an expense with a live source link and for a sale issued elsewhere. `updateExpense` then refuses a changed gross total or currency (category, VAT split and notes stay editable so a drafted expense can get its VAT rate).
 
 ### myDATA inbound sync (`lib/country/providers/gr/integrations/mydata/inbound/`)
 
@@ -141,7 +141,7 @@ The cursor is one row per direction in `connector_sync_state` (`mydata:received`
 
 ### File storage keys
 
-Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. Both key shapes are accepted by the backup manifest (`lib/jobs/backup/manifest.ts`), and the manifest and restore drill list files from `expense_attachment` and `inbound_document`. Invoice attachment files are not in the manifest yet.
+Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. Both key shapes are accepted by the backup manifest (`lib/jobs/backup/manifest.ts`), and the manifest and restore drill list files from `expense_attachment` and `inbound_document`. Document attachment files are not in the manifest yet.
 
 ### Accountant package (`lib/accountant-package/`)
 
@@ -397,16 +397,17 @@ All credentials, submissions, and inbound payloads flow through the three generi
 ### Runtime flow (invoice submission)
 
 ```
-User publishes invoice
-  └─▶ submitInvoice(invoice, org)
-        └─▶ provider = getCountryProvider(org.countryCode)
-              └─▶ for each integration in provider.integrations:
-                    ├─ integration.validate(invoice, org)    → stop on error
-                    ├─ integration.submit(invoice, org)      → row in country_integration_submission
-                    └─ revalidate /invoices
+User issues a sale
+  └─▶ send-document job
+        └─▶ submitDocument({ orgId, documentId, userId })
+              └─▶ provider of the organisation's country
+                    └─▶ for each integration in provider.integrations:
+                          ├─ claim a row in country_integration_submission
+                          ├─ send with no database scope open
+                          └─ record the outcome on that row
 ```
 
-The core `submitInvoice` service iterates `provider.integrations`; there are no `=== "GR"` branches outside provider code.
+The core `submitDocument` service iterates `provider.integrations`; there are no `=== "GR"` branches outside provider code.
 
 Direct submission is off by default. A deployment turns it on with `EINVOICING_DIRECT_SUBMISSION=on` (`true` and `1` also work; unset, empty and any other value mean off). While it is off, the submit and cancel services return a failed result with the stable code `DIRECT_SUBMISSION_DISABLED` without calling any integration, no job or retry sends anything, and the invoice and credit note pages hide the submission controls and status. Sending a document still sets its status and number and the PDF can be downloaded; no e-mail is sent. Waiting, failed and retryable documents are not sent, and a document the tax system already confirmed stays valid there: the cancel dialog says it must be cancelled there. Credential settings, test connection and inbound reads are not affected. Whether an operator may send documents to a tax system this way is for the operator to check. When it is on, the send dialogs and the invoice cancel dialog say that the document or the cancellation goes to the tax authority.
 
@@ -459,11 +460,10 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 
 `lib/reports/basis.ts` states what the queries count; the SQL reads the same constants.
 
-- **Revenue is net of VAT**: `SUM((total - tax_amount) * exchange_rate)` over invoices in status sent, paid or published, minus published or sent credit notes, by issue date. A credit note reduces revenue once. A cancelled invoice counts only when published or sent credit notes (same currency) credit it in full: it then counts in its own period and the notes in theirs. Any other cancelled invoice, and credit notes linked to it, count as nothing.
+- **Revenue is net of VAT**: `SUM(tax_exclusive_total * exchange_rate)` over issued sale documents (`lib/reports/document-sql.ts`), credit notes subtracted, by issue date. A credit note reduces revenue once. A void invoice counts only when credit notes credit it in full: it then counts in its own period and the notes in theirs. Any other void invoice, and credit notes linked to it, count as nothing.
 - **Expenses** are net of VAT only when the business reclaims VAT. `organisation.vat_registered` decides (true, false, or null = detect: the business has issued an invoice that charged VAT). A business that does not reclaim VAT keeps expenses at the full amount, because VAT paid is a cost for it. `resolveReclaimsVat()` in `vat-status.ts` is the one place that answers this.
-- **Outstanding and overdue stay gross** (`balance`, what the client still owes) and count published and sent invoices.
-- **VAT report**: output VAT counts the same invoices as revenue and subtracts credit notes; the taxable base is `line_total - tax_amount`, so base plus VAT equals the line totals also for tax-inclusive prices. Input VAT comes from expense lines; an expense without lines (for example imported) counts from its header, at the nearest known rate within one cent, and is left out when its tax is not below its total.
-- Read `total - tax_amount`, not `subtotal`: imported rows may leave `subtotal` unreliable.
+- **Outstanding and overdue stay gross** (the open balance, what the client still owes) and count issued invoices.
+- **VAT report**: output VAT counts the same documents as revenue and subtracts credit notes; base and VAT come from the stored line taxes, also for tax-inclusive prices. Input VAT comes from expense lines; an expense without lines (for example imported) counts from its header, at the nearest known rate within one cent, and is left out when its tax is not below its total.
 
 ### Cache Strategy
 

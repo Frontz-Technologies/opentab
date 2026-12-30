@@ -124,7 +124,7 @@ export const voidedResult = (
 });
 
 /** Writes the end of an attempt (one call was made); false when the attempt is no longer the one this call opened. */
-export async function finish(
+async function finish(
   db: Db,
   orgId: string,
   { submissionId, token }: Pick<Attempt, "submissionId" | "token">,

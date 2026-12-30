@@ -92,10 +92,7 @@ export function useFocusFirstInvalid(
 const mobileLabel =
   "md:hidden block text-xs font-label text-on-surface/60 mb-1";
 
-export function createEmptyItem(
-  sortOrder: number,
-  defaultTaxRate: string,
-): LineItem {
+function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
     id: randomUUID(),
     productId: "",

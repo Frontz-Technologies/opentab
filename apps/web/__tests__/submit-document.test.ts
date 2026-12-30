@@ -176,8 +176,6 @@ describe("submitDocument", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       status: STATUS.CONFIRMED,
-      invoiceId: null,
-      creditNoteId: null,
       orgId: orgA,
     });
   });

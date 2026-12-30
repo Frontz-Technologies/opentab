@@ -52,7 +52,7 @@ const flagsOf = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 
 describe("a flag names its credit note", () => {
-  it("CT-1 createFlag stores credit_note_id and the credit note's own amounts", async () => {
+  it("CT-1 createFlag stores the credit note and the credit note's own amounts", async () => {
     const cn = await seedCreditNote(db(), orgId, {
       total: "50.00",
       vat: "9.68",
@@ -67,8 +67,7 @@ describe("a flag names its credit note", () => {
     );
     const [flag] = await flagsOf();
     expect(flag).toMatchObject({
-      creditNoteId: cn.id,
-      invoiceId: null,
+      documentId: cn.id,
       expenseId: null,
     });
     expect(flag.detailJson).toMatchObject({
@@ -105,7 +104,7 @@ describe("a flag names its credit note", () => {
     await applyCancelledTarget(orgId, target);
     await applyCancelledTarget(orgId, target);
     expect(await flagsOf()).toMatchObject([
-      { kind: "cancelled_in_source", creditNoteId: cn.id },
+      { kind: "cancelled_in_source", documentId: cn.id },
     ]);
   });
 });

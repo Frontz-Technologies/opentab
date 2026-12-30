@@ -52,7 +52,7 @@ export async function buildSaleDocument(
   ) {
     throw new BuildError("currency_not_eur");
   }
-  await assertEuroOrganisation(orgId);
+  await assertEuroOrganisation(db, orgId);
   const contact = await clientContactFor(
     orgId,
     invoice.counterpart,

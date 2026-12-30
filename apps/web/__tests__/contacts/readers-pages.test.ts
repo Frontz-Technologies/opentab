@@ -39,7 +39,6 @@ vi.mock("@/lib/expenses/seed-from-source", () => ({
 vi.mock("@/lib/documents", () => ({
   hasOpenAmountMismatch: vi.fn(async () => false),
   isAmountLocked: vi.fn(async () => false),
-  DOCUMENT_READ_KINDS: [],
 }));
 vi.mock("@/app/(app)/expenses/update-expense", () => ({
   expenseVersion: () => "v1",

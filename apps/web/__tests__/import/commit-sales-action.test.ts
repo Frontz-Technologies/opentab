@@ -18,8 +18,7 @@ import {
 } from "@opentab/db/schema";
 import { creditedAmount } from "@/lib/books";
 
-// Commit through importSales: the documents table takes invoices and credit
-// notes once DOCUMENT_READ_KINDS names their kinds.
+// Commit through importSales: invoices and credit notes become documents.
 
 const {
   dbHolder,

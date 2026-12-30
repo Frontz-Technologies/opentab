@@ -83,8 +83,8 @@ their WHERE clause by `orgId` even when a preceding SELECT was scoped
 (defence-in-depth — closes the TOCTOU window).
 
 **Org-owned tables** (non-exhaustive): `expenses`, `expense_attachment`,
-`expense_category`, `invoices`, `invoice_item`, `quotes`, `quote_item`,
-`credit_notes`, `credit_note_item`, `contacts`, `products`,
+`expense_category`, `documents`, `document_line`, `quotes`, `quote_item`,
+`contacts`, `products`,
 `country_integration_credential`,
 `country_integration_submission`, `ai_settings`. Per-user tables like
 `user_preferences` filter by `userId`; the user belonging to the right
@@ -96,7 +96,7 @@ org is implied by `getSession()`.
 (uses `orgId` as a key by design).
 
 **Foreign-key same-org validation:** Cross-table FKs (`*.contactId`,
-`*.categoryId`, `*.invoiceId`, `*.productId`) MUST be validated as
+`*.categoryId`, `*.documentId`, `*.productId`) MUST be validated as
 same-org on insert / update. The audit at #274 fixed read-path leaks
 caused by this gap; the write-side validation tracks separately.
 
