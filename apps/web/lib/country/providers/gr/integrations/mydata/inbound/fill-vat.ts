@@ -21,8 +21,44 @@ import {
 import {
   BuildError,
   payloadAsInvoice,
-  receivedExpenseLines,
+  receivedRecordInput,
 } from "./received-builder";
+import { fromCents, toCents, ZERO } from "./money-cents";
+
+type Content = PreparedVatFill["content"];
+
+/**
+ * The record's lines as expense items: the tax rows beside VAT become one item
+ * at no VAT, and what is withheld stays off the cost.
+ */
+function expenseItemsOf({ lines }: Content) {
+  const items = lines.map((line) => {
+    const vat = line.taxes.find((t) => t.taxType === "vat");
+    return {
+      name: line.name,
+      description: line.description ?? "",
+      quantity: "1",
+      unitPrice: line.netAmount,
+      taxRate: vat?.rate ?? "0.00",
+      taxAmount: vat?.amount ?? "0.00",
+    };
+  });
+  const charges = lines
+    .flatMap((line) => line.taxes)
+    .filter((t) => t.taxType !== "vat" && t.taxType !== "withholding")
+    .reduce((sum, t) => sum + toCents(t.amount), ZERO);
+  if (charges > ZERO) {
+    items.push({
+      name: lines[0].name,
+      description: "Fees, stamp duty and other charges",
+      quantity: "1",
+      unitPrice: fromCents(charges),
+      taxRate: "0.00",
+      taxAmount: "0.00",
+    });
+  }
+  return items.map((item, sortOrder) => ({ ...item, sortOrder }));
+}
 
 /**
  * What a fill would write, prepared without a transaction. Null when the row is
@@ -38,16 +74,20 @@ function prepareFill(row: InboundDocument): PreparedVatFill | null {
     return null;
   }
   if (row.reviewReason !== null) return null;
+  let content: Content;
   let prepared;
   try {
-    prepared = prepareLineReplacement(
-      receivedExpenseLines(row, payloadAsInvoice(row.rawPayloadJson)).items,
-    );
+    ({ content } = receivedRecordInput(
+      row,
+      payloadAsInvoice(row.rawPayloadJson),
+    ));
+    prepared = prepareLineReplacement(expenseItemsOf(content));
   } catch (err) {
     if (err instanceof BuildError || err instanceof ZodError) return null;
     throw err;
   }
   return {
+    content,
     total: prepared.total,
     taxAmount: prepared.taxAmount,
     replacement: prepared,

@@ -185,8 +185,7 @@ async function linkRecordToExpense(
       if (link === linkDocumentToBill) {
         const fill = afterLink?.prepare?.(doc);
         if (fill) {
-          const { replacement } = fill;
-          await tryFillBillVat(tx, orgId, flag.expenseId, doc, replacement);
+          await tryFillBillVat(tx, orgId, flag.expenseId, doc, fill);
         }
       } else {
         await afterLink?.(tx, doc, flag.expenseId);

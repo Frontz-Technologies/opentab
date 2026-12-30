@@ -5,6 +5,7 @@ import {
   DOCUMENT_FLAG_KIND,
   type InboundDocument,
 } from "@opentab/db/schema";
+import type { ContentInput } from "@/lib/books";
 import { lockExpense, type PreparedLineReplacement } from "@/lib/expenses";
 import type { Tx } from "./link";
 import { allItemsZeroRate } from "./vat-rule";
@@ -16,7 +17,9 @@ import { allItemsZeroRate } from "./vat-rule";
 export interface PreparedVatFill {
   total: string;
   taxAmount: string;
-  /** The lines and sums of the record, positive: what "Use myDATA values" writes. */
+  /** The record's lines as a bill states them, fees and withholding as rows. */
+  content: Extract<ContentInput, { mode: "recorded" }>;
+  /** The same lines and sums for an expense, positive. */
   replacement: PreparedLineReplacement;
   apply: (tx: Tx, row: InboundDocument, expenseId: string) => Promise<boolean>;
 }

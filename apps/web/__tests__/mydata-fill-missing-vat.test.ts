@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
+  documentLineTaxes,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -212,6 +213,52 @@ describe("filling in the VAT of an expense that a mail made", () => {
         .where(eq(inboundDocuments.documentId, before.id));
       expect(row).toBeDefined();
     }
+  });
+
+  async function billAfterMail(amount: string, record = taxOffice()) {
+    const orgId = await seedOrg(db(), `fill-${++slug}`);
+    await mail(orgId, { ...read, amount });
+    await dispatchInvoice(ctx(orgId), record);
+    const [bill] = await purchasesOf(db(), orgId);
+    const items = await purchaseLines(db(), bill.id);
+    const taxes = await db()
+      .select()
+      .from(documentLineTaxes)
+      .where(eq(documentLineTaxes.documentId, bill.id));
+    return { bill, items, taxes };
+  }
+
+  it("three lines of 33.33 fill 100.00 and 24.00, as the sync books them", async () => {
+    const record = invoice("400000000000002", {
+      series: "A",
+      aa: "0001",
+      date: "2026-03-10",
+      lines: [1, 2, 3].map(() => ({ net: "33.33", vat: "8.00", cat: "1" })),
+      net: "100.00",
+      gross: "124.00",
+    });
+    const { bill } = await billAfterMail("124.00", record);
+    expect(bill).toMatchObject({
+      subtotal: "100.00",
+      taxAmount: "24.00",
+      total: "124.00",
+    });
+  });
+
+  it("a 2.00 fee fills as a fee row, not as a line at no VAT", async () => {
+    const record = invoice("400000000000003", {
+      series: "A",
+      aa: "0001",
+      date: "2026-03-10",
+      gross: "126.00",
+      summary: { totalFeesAmount: "2.00" },
+    });
+    const { items, taxes } = await billAfterMail("126.00", record);
+    expect(items).toHaveLength(1);
+    expect(taxes.map((t) => [t.taxType, t.amount]).sort()).toEqual([
+      ["fee", "2.00"],
+      ["vat", "24.00"],
+    ]);
   });
 
   it("a different total or currency is left alone", async () => {
@@ -414,13 +461,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const fillIn = (row: InboundDocument, billId: string) =>
       db().transaction(async (tx) => {
         const fill = fillMissingVat.prepare!(row)!;
-        await fillBillVat(
-          tx as unknown as Tx,
-          row.orgId,
-          billId,
-          row,
-          fill.replacement,
-        );
+        await fillBillVat(tx as unknown as Tx, row.orgId, billId, row, fill);
       });
 
     it("an untouched credit note expense gets the record's VAT, negative", async () => {

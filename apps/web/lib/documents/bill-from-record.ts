@@ -54,7 +54,7 @@ export interface BillFacts {
 export function withWithholding(
   content: Extract<ContentInput, { mode: "recorded" }>,
   withheld: string | null | undefined,
-): ContentInput {
+): Extract<ContentInput, { mode: "recorded" }> {
   if (!withheld || !new Money(withheld).gt(0)) return content;
   const base = content.lines
     .reduce((sum, l) => sum.plus(l.netAmount), new Money(0))

@@ -160,7 +160,7 @@ export async function createExpenseFromRecord(
   const result = await createExpenseFromSourceRecord(
     input.orgId,
     input.inboundDocumentId,
-    { afterLink: fillMissingVat },
+    { afterLink: fillMissingVat, prepare: prepareReceivedFromRow },
   );
   refresh();
   if (result.kind === "created") {

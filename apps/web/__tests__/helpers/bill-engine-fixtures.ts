@@ -1,4 +1,7 @@
 /** Records and provider fills for tests of the engine that books bills. */
+import type { InboundDocument } from "@opentab/db/schema";
+import { withWithholding } from "@/lib/documents/bill-from-record";
+import { statedContent } from "./documents-fixtures";
 import { prepareLineReplacement } from "@/lib/expenses";
 import type { AfterLink, SourceRecordInput } from "@/lib/documents";
 
@@ -49,10 +52,15 @@ export const fillOfLines = (
     },
   ]);
   return Object.assign(async () => {}, {
-    prepare: () => ({
+    // As a provider does: what the record says is withheld is a row of its own.
+    prepare: (row: InboundDocument) => ({
       total: replacement.total,
       taxAmount: replacement.taxAmount,
       replacement,
+      content: withWithholding(
+        statedContent("Acme", net, vat, rate),
+        row.withheldAmount,
+      ),
       apply: async () => false,
     }),
   });

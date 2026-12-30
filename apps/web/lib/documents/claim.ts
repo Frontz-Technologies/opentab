@@ -173,7 +173,7 @@ async function fillAndLinkBill(
     return "lost";
   }
   const fill = afterLink?.prepare?.(row);
-  if (fill) await fillBillVat(tx, orgId, bill.id, row, fill.replacement);
+  if (fill) await fillBillVat(tx, orgId, bill.id, row, fill);
   const after = await lockBill(tx, orgId, bill.id);
   return after && bookedVatAgrees(row, { taxAmount: after.vatTotal })
     ? "linked"

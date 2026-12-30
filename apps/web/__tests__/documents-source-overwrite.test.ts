@@ -9,6 +9,7 @@ import { prepareSourceOverwrite } from "@/lib/documents/source-overwrite";
 const fillOf = (total: string, taxAmount: string): PreparedVatFill => ({
   total,
   taxAmount,
+  content: { mode: "recorded", lines: [] },
   replacement: {
     items: [],
     lines: [],

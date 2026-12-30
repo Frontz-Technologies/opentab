@@ -143,66 +143,16 @@ function supplierLabel(row: InboundDocument): string {
 }
 
 /**
- * Expense lines of a received document, one per VAT group with AADE's VAT.
- * to_cost purchases have tax 0, VAT in the unit price; reverse charge uses
- * expense lines only. Throws BuildError("totals_mismatch") when lines do not
- * match the totals.
+ * The lines, amounts and note of a stored record: the one reading that a sync,
+ * the button and a fill all book. Throws BuildError ("totals_mismatch") when
+ * line sums differ by over a cent, ("kept_back_exceeds_total") when more is
+ * withheld than the document is worth, and ("vat_without_rate") for VAT on a
+ * line with no rate.
  */
-export function receivedExpenseLines(
+export function receivedRecordInput(
   row: InboundDocument,
   invoice: ParsedInvoice,
 ) {
-  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
-    throw new BuildError("totals_mismatch");
-  }
-  const reading = purchaseReading(row, invoice);
-  const groups = groupDetailsByVat(
-    reading?.expenseLines ?? invoice.invoiceDetails,
-  );
-  const toCost = reading !== null && reading.treatment !== "book";
-  const extras = receivedExpenseExtras(invoice.invoiceSummary);
-  const label = supplierLabel(row);
-  const items = [
-    ...groups.map((g, i) => ({
-      sortOrder: i,
-      name: label,
-      description: g.rateKnown ? "" : `VAT category ${g.categoryCode}`,
-      quantity: "1",
-      unitPrice: toCost ? fromCents(toCents(g.net) + toCents(g.vat)) : g.net,
-      taxRate: toCost ? "0.00" : g.taxRate,
-      taxAmount: toCost ? "0.00" : g.vat,
-    })),
-    ...(extras.itemAmount
-      ? [
-          {
-            sortOrder: groups.length,
-            name: label,
-            description: "Fees, stamp duty and other charges",
-            quantity: "1",
-            unitPrice: extras.itemAmount,
-            taxRate: "0.00",
-            taxAmount: "0.00",
-          },
-        ]
-      : []),
-  ];
-  return { items, extras };
-}
-
-/**
- * The bill (or supplier credit) of a received document, planned before any
- * write. Returns null when a person must review. Books the document's own VAT,
- * so the link skips the VAT agreement check. Throws BuildError
- * ("totals_mismatch") when line sums differ by over a cent, and
- * ("kept_back_exceeds_total") when more is withheld than the document is worth,
- * and ("vat_without_rate") for VAT on a line with no rate.
- */
-export async function prepareReceived(
-  orgId: string,
-  row: InboundDocument,
-  invoice: ParsedInvoice,
-): Promise<DraftPlan | null> {
-  if (row.reviewReason) return null;
   if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
     throw new BuildError("totals_mismatch");
   }
@@ -212,6 +162,21 @@ export async function prepareReceived(
     supplierLabel(row),
   );
   if (typeof input === "string") throw new BuildError(input);
+  return input;
+}
+
+/**
+ * The bill (or supplier credit) of a received document, planned before any
+ * write. Returns null when a person must review. Books the document's own VAT,
+ * so the link skips the VAT agreement check. Throws as `receivedRecordInput`.
+ */
+export async function prepareReceived(
+  orgId: string,
+  row: InboundDocument,
+  invoice: ParsedInvoice,
+): Promise<DraftPlan | null> {
+  if (row.reviewReason) return null;
+  const input = receivedRecordInput(row, invoice);
 
   const contactId = await supplierContactId(
     orgId,

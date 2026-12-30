@@ -12,7 +12,7 @@ import { InvalidContentError, Money, PeriodClosedError } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import type { OverwriteContext } from "./apply-source";
 import type { SourceChange } from "./source-overwrite";
-import { recordedContent, writeBillContent } from "./bill-fill";
+import { writeBillContent } from "./bill-fill";
 import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
@@ -135,8 +135,7 @@ async function overwrite(
   ) {
     return { kind: "not_found" };
   }
-  const content = recordedContent(fill.replacement, row.withheldAmount);
-  await writeBillContent(tx, orgId, bill, content);
+  await writeBillContent(tx, orgId, bill, fill.content);
   await recordActivityInTx(tx, {
     orgId,
     entityType: ENTITY_TYPE.DOCUMENT,

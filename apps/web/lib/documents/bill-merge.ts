@@ -167,7 +167,7 @@ async function moveWithin(
   for (const row of moved.sort((a, b) => a.id.localeCompare(b.id))) {
     const fill = afterLink?.prepare?.(row);
     if (fill) {
-      await fillBillVat(tx, orgId, ids.keepId, row, fill.replacement);
+      await fillBillVat(tx, orgId, ids.keepId, row, fill);
     }
   }
   const keep = await lockBill(tx, orgId, ids.keepId);

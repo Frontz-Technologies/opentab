@@ -11,7 +11,7 @@ import {
   payments,
   users,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, statedContent } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { closePeriod } from "./books/writer-fixtures";
 
@@ -96,6 +96,7 @@ const fill: AfterLink = Object.assign(async () => {}, {
     return {
       total: replacement.total,
       taxAmount: replacement.taxAmount,
+      content: statedContent("Acme", "100.00", "24.00", "24.00"),
       replacement,
       apply: async () => false,
     };
@@ -137,6 +138,7 @@ const fillOfLines = (net: string, vat: string): AfterLink => {
     prepare: () => ({
       total: replacement.total,
       taxAmount: replacement.taxAmount,
+      content: statedContent("Acme", net, vat, "24.00"),
       replacement,
       apply: async () => false,
     }),

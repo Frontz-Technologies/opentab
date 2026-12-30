@@ -1,3 +1,4 @@
+import type { PreparedVatFill } from "@/lib/documents";
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
@@ -34,20 +35,51 @@ export async function seedOrg(db: TestDb, slug: string, countryCode = "GR") {
 
 let counter = 0;
 
+/** One stated line, as a provider's fill gives a bill. */
+export function statedContent(
+  name: string,
+  net: string,
+  vat: string,
+  rate: string,
+): PreparedVatFill["content"] {
+  return {
+    mode: "recorded",
+    lines: [
+      {
+        name,
+        quantity: "1",
+        unitPrice: net,
+        netAmount: net,
+        taxes: [
+          {
+            taxType: "vat",
+            categoryCode: Number(rate) > 0 ? "S" : "Z",
+            rate,
+            baseAmount: net,
+            amount: vat,
+          },
+        ],
+      },
+    ],
+  };
+}
+
 /** The country's fill, as it prepares a record whose lines have this total and VAT. */
 export function fillOf(total: string, taxAmount: string) {
   const net = (Number(total) - Number(taxAmount)).toFixed(2);
+  // A bill refuses VAT at 0%, so the rate is the one the amounts make.
+  const rate = ((Number(taxAmount) / Number(net)) * 100).toFixed(2);
   const fill = {
     total,
     taxAmount,
+    content: statedContent("Item", net, taxAmount, rate),
     replacement: prepareLineReplacement([
       {
         sortOrder: 0,
         name: "Item",
         quantity: "1",
         unitPrice: net,
-        // A bill refuses VAT at 0%, so the rate is the one the amounts make.
-        taxRate: ((Number(taxAmount) / Number(net)) * 100).toFixed(2),
+        taxRate: rate,
         taxAmount,
       },
     ]),

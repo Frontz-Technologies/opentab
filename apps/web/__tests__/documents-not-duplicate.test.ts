@@ -12,10 +12,11 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
+// Before anything that reaches lib/documents: the lock mock below needs it.
+import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
