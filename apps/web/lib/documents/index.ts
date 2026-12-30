@@ -73,6 +73,7 @@ export {
   listExpenseIssueKinds,
 } from "./expense-issues";
 export type { ExpenseIssueFilter, ExpenseIssueKind } from "./expense-issues";
+export { documentIssueConditions } from "./document-issues";
 export { getScorecard } from "./scorecard";
 export type { Scorecard, ScorecardMonth } from "./scorecard";
 export { sourceDateSql } from "./source-date";
