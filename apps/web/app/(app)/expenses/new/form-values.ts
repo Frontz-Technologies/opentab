@@ -170,7 +170,10 @@ export function recordedErrors(
         /^\d{1,8}(\.\d{1,4})?$/.test(item.quantity) &&
         Number(item.quantity) > 0,
       unitPrice: /^\d{1,10}(\.\d{1,6})?$/.test(item.unitPrice),
-      taxRate: /^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/.test(item.taxRate),
+      // VAT above 0 needs a rate above 0.
+      taxRate:
+        /^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/.test(item.taxRate) &&
+        (Number(item.taxRate) > 0 || !(Number(stated?.vatAmount) > 0)),
       netAmount: MONEY.test(stated?.netAmount ?? ""),
       // A line with a VAT row keeps one: 0 is typed, never left empty.
       vatAmount: stored.extras[item.id]?.storedVat

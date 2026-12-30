@@ -323,3 +323,58 @@ describe("stored VAT rows go back as they were", () => {
     ).toEqual([{ taxType: "vat", categoryCode: "S", rate: "24" }]);
   });
 });
+
+describe("a recorded bill's amounts as the person corrected them", () => {
+  const recorded = (over: Partial<BillFormValues["lines"][number]>) =>
+    form({
+      amountsMode: "recorded",
+      lines: [
+        {
+          name: "Rent",
+          quantity: "1",
+          unitPrice: "100",
+          taxCategory: "zero_rated",
+          taxRate: "0",
+          netAmount: "100.00",
+          ...over,
+        },
+      ],
+    });
+
+  it.each([
+    ["no VAT row", null],
+    [
+      "a 0% row",
+      {
+        categoryCode: "Z",
+        rate: "0.0000",
+        exemptionReasonCode: null,
+        exemptionReasonText: null,
+      },
+    ],
+  ])("refuses VAT of 24.00 at a rate of 0 (%s)", (_name, storedVat) => {
+    const parsed = billFormSchema.safeParse(
+      recorded({ vatAmount: "24.00", storedVat }),
+    );
+    expect(parsed.error?.issues[0]).toMatchObject({
+      path: ["lines", 0, "taxRate"],
+    });
+    expect(
+      billFormSchema.safeParse(recorded({ vatAmount: "0", storedVat })).success,
+    ).toBe(true);
+  });
+
+  it("sends the lines again with another currency", () => {
+    const opened = recorded({ vatAmount: "0" });
+    const changes = toBillChanges(
+      { ...opened, currencyCode: "USD", exchangeRate: "0.90" },
+      opened,
+      "EUR",
+    );
+    expect(changes).toMatchObject({
+      currencyCode: "USD",
+      exchangeRate: "0.90",
+      lines: [{ netAmount: "100.00" }],
+    });
+  });
+});

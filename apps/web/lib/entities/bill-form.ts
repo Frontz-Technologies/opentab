@@ -64,13 +64,18 @@ const fields = z.strictObject({
 
 export const billFormSchema = fields.superRefine((form, ctx) => {
   if (form.amountsMode !== "recorded") return;
-  form.lines.forEach((line, i) => {
-    if (line.netAmount !== undefined) return;
+  const refuse = (i: number, field: string) =>
     ctx.addIssue({
       code: "custom",
-      path: ["lines", i, "netAmount"],
+      path: ["lines", i, field],
       message: "recorded_amounts",
     });
+  form.lines.forEach((line, i) => {
+    if (line.netAmount === undefined) refuse(i, "netAmount");
+    // VAT needs its rate: without one it would be dropped, or booked at 0%.
+    if (Number(line.vatAmount ?? 0) > 0 && Number(line.taxRate) === 0) {
+      refuse(i, "taxRate");
+    }
   });
 });
 

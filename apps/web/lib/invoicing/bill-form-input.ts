@@ -256,7 +256,10 @@ export function toBillChanges(
       ? form.exchangeRate
       : undefined;
   const lines = linesOf(form);
+  // A recorded bill's amounts are in its currency: they go with a new one.
   const linesChanged =
+    (form.amountsMode === "recorded" &&
+      form.currencyCode !== opened.currencyCode) ||
     form.pricesIncludeTax !== opened.pricesIncludeTax ||
     JSON.stringify(lines) !== JSON.stringify(linesOf(opened));
   const out = {

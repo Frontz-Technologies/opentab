@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { billFormSchema } from "@/lib/entities";
 import { toBillChanges } from "@/lib/invoicing";
-import { emptyFields, toValues } from "@/app/(app)/expenses/new/form-values";
+import {
+  emptyFields,
+  recordedErrors,
+  toValues,
+} from "@/app/(app)/expenses/new/form-values";
 import {
   fieldsLike,
   fieldsOfBill,
@@ -72,5 +76,18 @@ describe("a stored expense in the form", () => {
       paidOn: "",
       items: [],
     });
+  });
+});
+
+describe("VAT without a rate on a recorded bill", () => {
+  it("is marked at the rate", () => {
+    const bill = storedBill({ amountsMode: "recorded" });
+    const { fields, stored } = fieldsOfBill(bill, "EUR");
+    const [item] = fields.items;
+    const wrong = recordedErrors(
+      { ...fields, items: [{ ...item, taxRate: "0" }] },
+      stored,
+    );
+    expect([...wrong]).toEqual([`${item.id}.taxRate`]);
   });
 });
