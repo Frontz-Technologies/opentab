@@ -224,7 +224,9 @@ describe("a tax record paid on the spot", () => {
     ["all card", ["7"]],
     ["cash and card", ["3", "7"]],
   ])("B51: %s pays 124.00 on the bill's date", async (_, paymentTypes) => {
-    await sync(bought(1, { paymentTypes }));
+    const paymentAmounts =
+      paymentTypes.length > 1 ? ["24.00", "100.00"] : undefined;
+    await sync(bought(1, { paymentTypes, paymentAmounts }));
     expect(await only()).toMatchObject({ paidTotal: "124.00" });
     expect(await live()).toMatchObject([
       { amount: "124.00", paidOn: DAY, origin: "record", proof: null },
@@ -250,6 +252,7 @@ describe("a tax record paid on the spot", () => {
     await sync(
       bought(1, {
         ...card,
+        paymentAmounts: ["1240.00"],
         lines: [{ net: "1000.00", vat: "240.00", cat: "1" }],
         summary: {
           totalWithheldAmount: "200.00",
@@ -261,6 +264,56 @@ describe("a tax record paid on the spot", () => {
       payableTotal: "1040.00",
       paidTotal: "1040.00",
     });
+  });
+
+  it.each([
+    ["card 50.00 of 124.00", ["7"], ["50.00"]],
+    ["card 50.00 and 74.00 on credit", ["7", "5"], ["50.00", "74.00"]],
+    ["card 200.00 of 124.00", ["7"], ["200.00"]],
+    ["cash and card of 124.00 each", ["3", "7"], ["124.00", "124.00"]],
+    ["an amount nobody can read", ["7"], ["all of it"]],
+  ])("%s stays unpaid", async (_, paymentTypes, paymentAmounts) => {
+    await sync(bought(1, { paymentTypes, paymentAmounts }));
+    expect(await only()).toMatchObject({ paidTotal: "0.00" });
+    expect(await paymentsOf()).toEqual([]);
+  });
+
+  it.each([
+    ["1040.00, what is owed", "1040.00", "1040.00"],
+    ["1100.00, neither figure", "1100.00", "0.00"],
+  ])("with 200.00 withheld, card %s", async (_, amount, paid) => {
+    await sync(
+      bought(1, {
+        ...card,
+        paymentAmounts: [amount],
+        lines: [{ net: "1000.00", vat: "240.00", cat: "1" }],
+        summary: { totalWithheldAmount: "200.00", totalGrossValue: "1040.00" },
+      }),
+    );
+    expect(await only()).toMatchObject({ paidTotal: paid });
+  });
+
+  it("a record that states 50.00 of 124.00 paid by card asks about a bill a file paid", async () => {
+    await mail();
+    await sync(bought(1, { ...card, paymentAmounts: ["50.00"] }));
+    expect(await only()).toMatchObject({ paidTotal: "124.00" });
+    expect(await doubts()).toHaveLength(1);
+  });
+
+  it("a credit of 62.00 paid in cash exists and is never paid", async () => {
+    await sync(
+      bought(1, {
+        type: "5.2",
+        paymentTypes: ["3"],
+        lines: [{ net: "50.00", vat: "12.00", cat: "1" }],
+      }),
+    );
+    expect(await only()).toMatchObject({
+      kind: "supplier_credit",
+      payableTotal: "62.00",
+      paidTotal: "0.00",
+    });
+    expect(await paymentsOf()).toEqual([]);
   });
 
   it("an amount in doubt is not paid by itself", async () => {

@@ -32,6 +32,8 @@ export interface InvoiceSpec {
   counterpartCountry?: string;
   /** AADE payment method codes, one detail each. */
   paymentTypes?: string[];
+  /** What each method states; by default they share the gross. */
+  paymentAmounts?: string[];
   /** Extra summary fields, for example fees or withholding. */
   summary?: Partial<ParsedInvoice["invoiceSummary"]>;
 }
@@ -70,10 +72,17 @@ export function invoice(mark: string, spec: InvoiceSpec = {}): ParsedInvoice {
         }),
     ...(spec.paymentTypes
       ? {
-          paymentMethods: spec.paymentTypes.map((type) => ({
-            type,
-            amount: gross,
-          })),
+          paymentMethods: spec.paymentTypes.map((type, i, all) => {
+            const owed = cents(spec.gross ?? gross);
+            const share = Math.floor(owed / all.length);
+            const rest = owed - share * (all.length - 1);
+            return {
+              type,
+              amount:
+                spec.paymentAmounts?.[i] ??
+                money(i === all.length - 1 ? rest : share),
+            };
+          }),
         }
       : {}),
     invoiceHeader: {
