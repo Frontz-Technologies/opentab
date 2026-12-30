@@ -63,6 +63,7 @@ import {
   type SourceRecordInput,
 } from "@/lib/documents";
 import { saveBillForInboxItem } from "@/lib/documents/bill-inbox";
+import { mergeSuggestedBills } from "@/lib/documents/bill-merge";
 import { refreshStoredRow } from "@/lib/documents/refresh-stored-row";
 import { claimAndFill } from "@/lib/documents/claim";
 import { withOrgLock } from "@/lib/documents/lock";
@@ -330,6 +331,20 @@ describe('"same document" keeps the VAT', () => {
     expect(await on(newer.id)).toMatchObject([
       { payload: { action: "merged", lines: false } },
     ]);
+  });
+
+  it("merges as the application's role", async () => {
+    const { org, older, newerId, flag } = await typedPair("rv-m-role");
+    const out = await asApp(org, (tx) =>
+      mergeSuggestedBills(
+        tx,
+        org,
+        { id: flag.id, documentId: newerId, relatedDocumentId: older.id },
+        fill,
+      ),
+    );
+    expect(out).toEqual({ kind: "resolved" });
+    expect((await billOf(older.id)).vatTotal).toBe("24.00");
   });
 
   it('says "already settled" on the second click', async () => {
