@@ -23,6 +23,16 @@ test.describe("A sale day", () => {
   let invoiceId: string;
   let creditNoteId: string;
 
+  /**
+   * One row of the totals block under the lines: the label and the amount
+   * share one row div, so an amount is read from its own row, never from
+   * anywhere on the page.
+   */
+  const totalsRow = (label: string) =>
+    page
+      .locator("div.w-64 > div")
+      .filter({ has: page.getByText(label, { exact: true }) });
+
   test.beforeAll(async ({ browser, baseURL }, testInfo) => {
     page = await browser.newPage({
       baseURL,
@@ -77,7 +87,7 @@ test.describe("A sale day", () => {
     );
     // All open: the total is the open amount, no open-balance row yet.
     await expect(page.getByText("Open balance")).toBeHidden();
-    await expect(page.getByText(/248\.00/).first()).toBeVisible();
+    await expect(totalsRow("Total")).toContainText(/248\.00/);
   });
 
   test("payment 100.00: 148.00 open", async () => {
@@ -92,8 +102,7 @@ test.describe("A sale day", () => {
     await expect(page.getByText("Payment recorded")).toBeVisible({
       timeout: 15000,
     });
-    await expect(page.getByText("Open balance")).toBeVisible();
-    await expect(page.getByText(/148\.00/).first()).toBeVisible();
+    await expect(totalsRow("Open balance")).toContainText(/148\.00/);
   });
 
   test("cancel that payment: 248.00 open again", async () => {
@@ -104,7 +113,7 @@ test.describe("A sale day", () => {
     await expect(page.getByText("Open balance")).toBeHidden({
       timeout: 15000,
     });
-    await expect(page.getByText(/248\.00/).first()).toBeVisible();
+    await expect(totalsRow("Total")).toContainText(/248\.00/);
   });
 
   test("payment 100.00 again: 148.00 open", async () => {
@@ -119,8 +128,7 @@ test.describe("A sale day", () => {
     await expect(page.getByText("Payment recorded")).toBeVisible({
       timeout: 15000,
     });
-    await expect(page.getByText("Open balance")).toBeVisible();
-    await expect(page.getByText(/148\.00/).first()).toBeVisible();
+    await expect(totalsRow("Open balance")).toContainText(/148\.00/);
   });
 
   test("credit note 50.00 + VAT from the invoice: CN-0001, 86.00 open", async () => {
@@ -147,11 +155,13 @@ test.describe("A sale day", () => {
       { timeout: 15000 },
     );
     // The invoice now carries 248.00 total, 100.00 paid, 62.00 credited.
+    // "Open balance" stands twice now, in the totals and in the credit
+    // section; read it from the credit section row and its amount there.
     await goReady(page, `/invoices/${invoiceId}`);
-    await expect(page.getByText("Open balance")).toBeVisible({
-      timeout: 15000,
-    });
-    await expect(page.getByText(/86\.00/).first()).toBeVisible();
+    const credit = page.getByRole("region", { name: "Credit notes" });
+    await expect(
+      credit.getByText("Open balance").locator("xpath=following-sibling::dd"),
+    ).toContainText(/86\.00/);
   });
 
   test("publish 1 x 100.00: INV-0002 with 124.00 open, then cancel it", async () => {
@@ -165,7 +175,7 @@ test.describe("A sale day", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "INV-0002",
     );
-    await expect(page.getByText(/124\.00/).first()).toBeVisible();
+    await expect(totalsRow("Total")).toContainText(/124\.00/);
     await page
       .getByRole("button", { name: "Cancel Invoice", exact: true })
       .click();

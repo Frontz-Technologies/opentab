@@ -53,12 +53,12 @@ test.describe("Invoice activity log CSV", () => {
     expect(lines[0]).toBe(
       "timestamp_iso,actor_email,actor_kind,type,payload_json",
     );
-    // The draft creation alone should have written an `invoice.created`
+    // The draft creation alone should have written a `document.created`
     // row; we don't assert exact count here because the test seed for
     // contacts may also write activity in the future, and the test
     // would brittle on it. We assert presence by line content.
     const dataLines = lines.slice(1);
     expect(dataLines.length).toBeGreaterThanOrEqual(1);
-    expect(dataLines.some((l) => l.includes("invoice.created"))).toBe(true);
+    expect(dataLines.some((l) => l.includes("document.created"))).toBe(true);
   });
 });

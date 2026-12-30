@@ -227,19 +227,37 @@ test.describe("Phone and tablet layout", () => {
     });
   }
 
-  test("the credit note list scrolls inside its card at 375 px in Greek", async () => {
-    await setLocale(page, "en");
-    await page.setViewportSize({ width: 375, height: 812 });
+  test("the credit note list shows cards, not a table, at 375 px in Greek", async () => {
     await setLocale(page, "el");
+    await page.setViewportSize({ width: 375, height: 812 });
     await goReady(page, "/credit-notes");
-    const card = page.locator("main table").first().locator("..");
+    // Below md the list is cards; the table wrapper is hidden md:block.
+    const card = page
+      .locator(`a[href="${new URL(creditNoteUrl).pathname}"]`)
+      .first();
     await expect(card).toBeVisible();
-    // overflow-x auto: a wide table scrolls inside the card, not clipped.
-    expect(await card.evaluate((el) => getComputedStyle(el).overflowX)).toBe(
-      "auto",
-    );
+    await expect(page.locator("main table")).toBeHidden();
     await expectNoSidewaysScroll(page, "/credit-notes el 375");
   });
+
+  for (const path of ["/invoices", "/credit-notes"]) {
+    test(`the sale table is not cut off at 768 px in Greek on ${path}`, async () => {
+      await setLocale(page, "el");
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await goReady(page, path);
+      const table = page.locator("main table").first();
+      await expect(table).toBeVisible();
+      // Not cut off: the table fits its card, or the card scrolls it.
+      const cut = await table.evaluate((el) => {
+        const parent = el.parentElement!;
+        return (
+          el.scrollWidth > parent.clientWidth &&
+          getComputedStyle(parent).overflowX !== "auto"
+        );
+      });
+      expect(cut, `${path}: the table is cut off inside its card`).toBe(false);
+    });
+  }
 
   for (const locale of ["en", "el", "es"]) {
     for (const width of [320, 360, 375]) {

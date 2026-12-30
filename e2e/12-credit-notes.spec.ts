@@ -121,11 +121,9 @@ test.describe("Credit notes happy path", () => {
       "timestamp_iso,actor_email,actor_kind,type,payload_json",
     );
     const dataLines = lines.slice(1);
-    expect(dataLines.some((l) => l.includes("credit_note.created"))).toBe(true);
-    expect(dataLines.some((l) => l.includes("credit_note.published"))).toBe(
-      true,
-    );
-    expect(dataLines.some((l) => l.includes("credit_note.sent"))).toBe(true);
+    expect(dataLines.some((l) => l.includes("document.created"))).toBe(true);
+    expect(dataLines.some((l) => l.includes("document.issued"))).toBe(true);
+    expect(dataLines.some((l) => l.includes("document.sent"))).toBe(true);
   });
 
   test("PDF endpoint returns 200 application/pdf", async () => {
