@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
 import { createContact, fillLineItem, pickClient } from "./helpers";
+import { fillVat, savedSale } from "./sale-form";
 
 const CLIENT = "Single Number Client";
 
@@ -46,14 +47,19 @@ async function pickDueDate(daysAgo: number) {
     .click();
 }
 
+// Prices are net; at 24% VAT the gross is 100 -> 124.00, 250 -> 310.00,
+// 40 -> 49.60 (40 x 0.24 = 9.60).
 async function publishInvoice(price: string, dueDaysAgo: number | null) {
   await goReady(page, "/invoices/new");
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price });
+  // A fresh account has no country, so the line defaults to 0% VAT, which cannot be published.
+  await fillVat(page, "24");
   if (dueDaysAgo !== null) await pickDueDate(dueDaysAgo);
   await page.getByRole("button", { name: /^Publish$/ }).click();
-  await page.waitForURL("**/invoices", { timeout: 15000 });
+  // The app opens the saved invoice, not the list; the tests go to the list themselves.
+  await savedSale(page);
 }
 
 // One per invoice of this spec's client: a table row on desktop, a card on
