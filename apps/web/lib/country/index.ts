@@ -65,6 +65,15 @@ function countryRegistry(): CountryRegistry {
   return registry;
 }
 
+/** The VAT rate a new sale line starts with: 0 for a company not registered for VAT. */
+export function newLineVatRate(org: {
+  countryCode: string | null;
+  vatRegistered: boolean | null;
+}): string {
+  if (org.vatRegistered === false) return "0";
+  return String(getCountryProvider(org.countryCode).getDefaultVatRate());
+}
+
 export function getCountryProvider(code: string | null): CountryProvider {
   if (!code) return internationalProvider;
   return (
