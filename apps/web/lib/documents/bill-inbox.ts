@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import {
   documentFlags,
   documents,
@@ -45,18 +45,42 @@ export type InboxBillResult =
   /** The stored file is gone: it has to be uploaded again. */
   | { kind: "file_gone" };
 
+/** The item was taken while its bill was being written. */
+class ItemTaken extends Error {}
+
+/** `isOpen` with no document yet, as the write's own condition. */
+const stillOpen = (orgId: string, rowId: string) =>
+  and(
+    eq(inboundDocuments.orgId, orgId),
+    eq(inboundDocuments.id, rowId),
+    isNull(inboundDocuments.documentId),
+    isNull(inboundDocuments.matchedExpenseId),
+    or(
+      eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      and(
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
+        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
+      ),
+    ),
+  );
+
 /** Waiting for a person: unmatched, or set aside as no invoice. */
 const isOpen = (row: InboundDocument) =>
   row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED ||
   (row.status === INBOUND_DOCUMENT_STATUS.IGNORED &&
     row.ignoreReason === NOT_INVOICE_REASON);
 
-async function matchingBill(db: Db, orgId: string, input: InboxBillInput) {
+async function matchingBill(
+  db: Db,
+  orgId: string,
+  rowId: string,
+  input: InboxBillInput,
+) {
   const { document, total } = input;
-  const decision = await reconcileDocument(
-    db,
-    orgId,
-    identityFromFields(
+  const decision = await reconcileDocument(db, orgId, {
+    // The item itself is not a waiting record of this purchase.
+    rowId,
+    ...identityFromFields(
       {
         direction: "purchase",
         partyTaxId: document.counterpartyTaxId,
@@ -68,7 +92,7 @@ async function matchingBill(db: Db, orgId: string, input: InboxBillInput) {
       },
       null,
     ),
-  );
+  });
   // Without a number a match is only a suggestion; a person still sees it first.
   if (decision.kind === "new") {
     return decision.suggestion?.document ? decision.suggestion.expenseId : null;
@@ -104,12 +128,12 @@ async function write(
         "A bill from a file needs a total above 0",
       );
     }
-    await tx
+    const taken = await tx
       .update(inboundDocuments)
       .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED, ignoreReason: null })
-      .where(
-        and(eq(inboundDocuments.orgId, orgId), eq(inboundDocuments.id, row.id)),
-      );
+      .where(stillOpen(orgId, row.id))
+      .returning({ id: inboundDocuments.id });
+    if (taken.length === 0) throw new ItemTaken();
     await tx
       .update(documentFlags)
       .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED })
@@ -122,7 +146,7 @@ async function write(
       );
     const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
     if (!(await linkDocumentToBill(tx, orgId, row, made.id, method))) {
-      throw new Error("The item left the inbox while it was being booked");
+      throw new ItemTaken();
     }
     return { kind: "saved", id: made.id };
   });
@@ -140,24 +164,39 @@ async function saveLocked(
   if (held) {
     return held.gone ? { kind: "not_found" } : { kind: "saved", id: held.id };
   }
-  const [row] = await db
-    .select()
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
-    );
+  const read = async () =>
+    (
+      await db
+        .select()
+        .from(inboundDocuments)
+        .where(
+          and(
+            eq(inboundDocuments.id, rowId),
+            eq(inboundDocuments.orgId, orgId),
+          ),
+        )
+    )[0];
+  const row = await read();
   if (!row) return { kind: "not_found" };
   if (row.documentId) return { kind: "booked", id: row.documentId };
   if (!isOpen(row)) return { kind: "not_found" };
   if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
-  const match = input.isNew ? null : await matchingBill(db, orgId, input);
+  const match = input.isNew
+    ? null
+    : await matchingBill(db, orgId, row.id, input);
   if (match) return { kind: "booked", id: match };
-  return write(db, orgId, row, input, key).catch((e: unknown) => {
-    if (e instanceof FileInUseError) {
-      return { kind: "booked", id: e.documentId } as const;
-    }
-    throw e;
-  });
+  return write(db, orgId, row, input, key).catch(
+    async (e: unknown): Promise<InboxBillResult> => {
+      if (e instanceof FileInUseError) {
+        return { kind: "booked", id: e.documentId };
+      }
+      if (!(e instanceof ItemTaken)) throw e;
+      const now = await read();
+      return now?.documentId
+        ? { kind: "booked", id: now.documentId }
+        : { kind: "not_found" };
+    },
+  );
 }
 
 /**

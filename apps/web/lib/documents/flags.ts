@@ -34,9 +34,11 @@ import {
 import { allowsAction, cardFactsOf } from "./card-actions";
 import { cardTarget } from "./card-target";
 import { isBill, liveBillIds } from "./bill-candidates";
+import { tryFillBillVat } from "./bill-fill";
 import { mergeSuggestedBills } from "./bill-merge";
 import { overwriteBillWithSource } from "./bill-source";
 import { linkDocumentToBill, linkDocumentToExpense, type Tx } from "./link";
+import { withOrgLock } from "./lock";
 import { resolveSuggested } from "./suggest";
 import type { AfterLink } from "./missing-vat";
 
@@ -179,7 +181,16 @@ async function linkRecordToExpense(
       }
       // Settled elsewhere meanwhile: the link is undone with the rest.
       if (!(await closeFlag(tx, orgId, flag.id, status))) tx.rollback();
-      await afterLink?.(tx, doc, flag.expenseId);
+      // The provider's hook fills an expense; a bill takes the same lines.
+      if (link === linkDocumentToBill) {
+        const fill = afterLink?.prepare?.(doc);
+        if (fill) {
+          const { replacement } = fill;
+          await tryFillBillVat(tx, orgId, flag.expenseId, doc, replacement);
+        }
+      } else {
+        await afterLink?.(tx, doc, flag.expenseId);
+      }
       return true;
     })
     .catch((err: unknown) => {
@@ -340,11 +351,12 @@ function decideSuggestion(
   flag: typeof documentFlags.$inferSelect,
   action: "same_document" | "different",
   afterLink?: AfterLink,
+  userId?: string,
 ): Promise<ResolveFlagResult> {
   const { documentId, relatedDocumentId } = flag;
   if (action === "same_document" && documentId && relatedDocumentId) {
     const pair = { id: flag.id, documentId, relatedDocumentId };
-    return mergeSuggestedBills(db, orgId, pair, afterLink);
+    return mergeSuggestedBills(db, orgId, pair, afterLink, userId);
   }
   return resolveSuggested(orgId, flag, action, afterLink);
 }
@@ -374,8 +386,9 @@ async function takeSource(
 }
 
 /**
- * Settles one open flag with the action of a card button. An action the card
- * does not allow is `unsupported` and changes nothing.
+ * Settles one open flag with the action of a card button, in the organisation's
+ * turn (`withOrgLock`): an answer never meets a sync, a mail or a form halfway.
+ * An action the card does not allow is `unsupported` and changes nothing.
  */
 export async function resolveFlag(
   orgId: string,
@@ -388,13 +401,29 @@ export async function resolveFlag(
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
+  return withOrgLock(orgId, () =>
+    resolveLocked(orgId, flagId, action, afterLink, context, prepare),
+  );
+}
 
+async function resolveLocked(
+  orgId: string,
+  flagId: string,
+  action: FlagAction,
+  afterLink?: AfterLink,
+  context?: Partial<OverwriteContext>,
+  prepare?: PrepareFromRow,
+): Promise<ResolveFlagResult> {
   const [flag] = await db
     .select()
     .from(documentFlags)
     .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
-  if (!flag || flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
-    return { kind: "not_found" };
+  if (!flag) return { kind: "not_found" };
+  if (flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
+    // A second click on a bill's card: the first one did it.
+    return flag.documentId && (await isBill(db, orgId, flag.documentId))
+      ? { kind: "unsupported", reason: "already_settled" }
+      : { kind: "not_found" };
   }
   // The page shows buttons for the target it checked; judge the same one.
   const card = await loadCard(orgId, flag);
@@ -404,7 +433,7 @@ export async function resolveFlag(
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
   if (action === "same_document" || action === "different") {
-    return decideSuggestion(orgId, flag, action, afterLink);
+    return decideSuggestion(orgId, flag, action, afterLink, context?.userId);
   }
   if (action === "not_duplicate") {
     const rejected = { ...flag, expenseId: card.own };
