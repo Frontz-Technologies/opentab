@@ -1,0 +1,392 @@
+import { and, eq, inArray } from "drizzle-orm";
+import {
+  contacts,
+  contactIdentifiers,
+  organisations,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { contactNameKey } from "@/lib/documents";
+import {
+  addContactTaxFields,
+  addImportedTaxFields,
+  canonicalTaxId,
+} from "@/lib/contacts";
+import { computeIdempotencyKey } from "../core/idempotency";
+
+export interface TaxId {
+  number: string;
+  country: string | null;
+}
+
+export interface SavedContact {
+  id: string;
+  displayName: string;
+  type: "client" | "supplier" | "both";
+  taxIds: TaxId[];
+}
+
+export interface ContactIndex {
+  orgCountry: string | null;
+  byKey: Map<string, SavedContact[]>;
+  byTax: Map<string, SavedContact[]>;
+  /** Name keys the file uses with different tax IDs. */
+  severalTaxIds: Set<string>;
+}
+
+export type Match =
+  | { kind: "found"; contact: SavedContact }
+  | { kind: "ambiguous"; contacts: SavedContact[] }
+  | { kind: "taxIdDiffers"; contact: SavedContact }
+  | { kind: "taxIdsInFile" }
+  | { kind: "none" };
+
+// The only contact, else the one with the same spelling, else ambiguous.
+function pick(list: SavedContact[], name: string): Match {
+  const spelled = list.filter((c) => c.displayName === name);
+  const contact =
+    spelled.length === 1 ? spelled[0] : list.length === 1 ? list[0] : null;
+  return contact
+    ? { kind: "found", contact }
+    : { kind: "ambiguous", contacts: list };
+}
+
+/**
+ * Finds the contact for a row. The tax ID comes first, whatever the name:
+ * among several contacts with it, the ones with the row's name key. With no
+ * contact of that tax ID the name decides: a contact with another tax ID is
+ * no match.
+ */
+function matchContact(
+  withTaxId: SavedContact[],
+  sameKey: SavedContact[],
+  name: string,
+  taxId: string,
+  tax: (c: SavedContact) => string,
+): Match {
+  if (withTaxId.length > 0) {
+    const key = contactNameKey(name);
+    const named = withTaxId.filter(
+      (c) => contactNameKey(c.displayName) === key,
+    );
+    return pick(named.length > 0 ? named : withTaxId, name);
+  }
+  if (sameKey.length === 0) return { kind: "none" };
+  const match = pick(sameKey, name);
+  if (match.kind !== "found") return match;
+  const own = tax(match.contact);
+  return taxId && own && own !== taxId
+    ? { kind: "taxIdDiffers", contact: match.contact }
+    : match;
+}
+
+/**
+ * A normalised tax ID, or "" for a filler such as 000000000 or N/A: under five
+ * characters, no digit, or one digit repeated. No country checksum: a real
+ * number with a typo must not fall back to the name.
+ */
+function usableTaxId(normalised: string): string {
+  const usable =
+    normalised.length >= 5 &&
+    /\d/.test(normalised) &&
+    !/^(\d)\1*$/.test(normalised);
+  return usable ? normalised : "";
+}
+
+// A supplier-only contact is a customer of last resort.
+const customersFirst = (list: SavedContact[]) =>
+  list.some((c) => c.type !== "supplier")
+    ? list.filter((c) => c.type !== "supplier")
+    : list;
+
+/** A tax ID as the import reads it: canonical, or null for filler text. */
+export function readTaxId(
+  raw: string,
+  country: string | null,
+  orgCountry: string | null,
+): TaxId | null {
+  const id = canonicalTaxId(raw, country, orgCountry);
+  return id && usableTaxId(id.number) ? id : null;
+}
+
+/** Adds a contact to the index: by name key, and once per different number. */
+export function indexContact(index: ContactIndex, contact: SavedContact): void {
+  const key = contactNameKey(contact.displayName);
+  index.byKey.set(key, [...(index.byKey.get(key) ?? []), contact]);
+  for (const number of new Set(contact.taxIds.map((t) => t.number))) {
+    index.byTax.set(number, [...(index.byTax.get(number) ?? []), contact]);
+  }
+}
+
+/** The organisation's contacts as saved, with their vat/tin identifiers, one or all. */
+async function savedContacts(
+  db: Db,
+  orgId: string,
+  orgCountry: string | null,
+  id?: string,
+): Promise<SavedContact[]> {
+  const saved = await db
+    .select({
+      id: contacts.id,
+      displayName: contacts.displayName,
+      type: contacts.type,
+    })
+    .from(contacts)
+    .where(
+      and(eq(contacts.orgId, orgId), ...(id ? [eq(contacts.id, id)] : [])),
+    );
+  if (saved.length === 0) return [];
+  const identifiers = await db
+    .select({
+      contactId: contactIdentifiers.contactId,
+      value: contactIdentifiers.value,
+      countryCode: contactIdentifiers.countryCode,
+    })
+    .from(contactIdentifiers)
+    .where(
+      and(
+        eq(contactIdentifiers.orgId, orgId),
+        inArray(contactIdentifiers.scheme, ["vat", "tin"]),
+      ),
+    );
+  const taxIdsOf = new Map<string, TaxId[]>();
+  for (const row of identifiers) {
+    const taxId = readTaxId(row.value, row.countryCode, orgCountry);
+    if (!taxId) continue;
+    const list = taxIdsOf.get(row.contactId) ?? [];
+    list.push(taxId);
+    taxIdsOf.set(row.contactId, list);
+  }
+  return saved.map((row) => ({
+    id: row.id,
+    displayName: row.displayName,
+    type: row.type,
+    taxIds: taxIdsOf.get(row.id) ?? [],
+  }));
+}
+
+/** The organisation's contacts, read in three queries, indexed once. */
+export async function loadContactIndex(
+  db: Db,
+  orgId: string,
+): Promise<ContactIndex> {
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const orgCountry = org?.countryCode ?? null;
+  const index: ContactIndex = {
+    orgCountry,
+    byKey: new Map(),
+    byTax: new Map(),
+    severalTaxIds: new Set(),
+  };
+  for (const saved of await savedContacts(db, orgId, orgCountry)) {
+    indexContact(index, saved);
+  }
+  return index;
+}
+
+/**
+ * Notes the names a file uses with different tax IDs: such a row is matched by
+ * its tax ID only.
+ */
+export function noteSeveralTaxIds(
+  index: ContactIndex,
+  clients: { name: string; taxId?: string }[],
+): void {
+  const byKey = new Map<string, TaxId[]>();
+  for (const client of clients) {
+    const taxId = readTaxId(client.taxId ?? "", null, index.orgCountry);
+    if (!taxId) continue;
+    const key = contactNameKey(client.name);
+    const list = byKey.get(key) ?? [];
+    list.push(taxId);
+    byKey.set(key, list);
+  }
+  for (const [key, list] of byKey) {
+    const first = list[0];
+    if (list.some((id) => !sameTaxId(first, id))) index.severalTaxIds.add(key);
+  }
+}
+
+/** Inserts the client and stores its tax ID, with or without an import key. */
+async function insertClient(
+  tx: Db,
+  orgId: string,
+  orgCountry: string | null,
+  client: { name: string; taxId?: string },
+  stated: string,
+  taxId: TaxId | null,
+  key: string | null,
+): Promise<string> {
+  const [landed] = await tx
+    .insert(contacts)
+    .values({
+      orgId,
+      type: "client",
+      classification: "business",
+      displayName: client.name,
+      importIdempotencyKey: key,
+    })
+    .onConflictDoNothing()
+    .returning({ id: contacts.id });
+  if (!landed) return "";
+  if (key) {
+    await addImportedTaxFields(
+      tx,
+      orgId,
+      orgCountry,
+      [{ id: landed.id, key }],
+      [{ importIdempotencyKey: key, __vatNumber: taxId ? stated : null }],
+    );
+  } else {
+    await addContactTaxFields(
+      tx,
+      orgId,
+      landed.id,
+      { vatNumber: taxId ? stated : null },
+      orgCountry,
+    );
+  }
+  return landed.id;
+}
+
+/**
+ * The contact for a document of an import: the saved one the index holds, or,
+ * when `create` and none was found, a new one inserted in `tx`. The caller adds
+ * `added` to the index with indexContact only AFTER its transaction commits;
+ * contactFor itself never changes the index.
+ */
+export async function contactFor(
+  tx: Db,
+  index: ContactIndex,
+  orgId: string,
+  client: { name: string; taxId?: string },
+  create: boolean,
+): Promise<
+  | { id: string; added?: SavedContact }
+  | {
+      refused:
+        | "ambiguous"
+        | "taxIdDiffers"
+        | "notFound"
+        | "taxIdUnreadable"
+        | "taxIdsInFile";
+      names: string[];
+    }
+> {
+  const stated = client.taxId?.trim() ?? "";
+  if (stated && canonicalTaxId(stated, null, null) === null)
+    return { refused: "taxIdUnreadable", names: [] };
+  const taxId = stated ? readTaxId(stated, null, index.orgCountry) : null;
+  const match = findContact(index, client.name, taxId);
+  if (match.kind === "found") return { id: match.contact.id };
+  if (match.kind === "ambiguous")
+    return {
+      refused: "ambiguous",
+      names: match.contacts.map((c) => c.displayName),
+    };
+  if (match.kind === "taxIdDiffers")
+    return { refused: "taxIdDiffers", names: [match.contact.displayName] };
+  if (match.kind === "taxIdsInFile")
+    return { refused: "taxIdsInFile", names: [] };
+  if (!create) return { refused: "notFound", names: [] };
+  const key = computeIdempotencyKey([
+    orgId,
+    "auto-contact",
+    contactNameKey(client.name),
+    taxId?.number ?? "",
+  ]);
+  const landed = await insertClient(
+    tx,
+    orgId,
+    index.orgCountry,
+    client,
+    stated,
+    taxId,
+    key,
+  );
+  if (landed)
+    return {
+      id: landed,
+      added: {
+        id: landed,
+        displayName: client.name,
+        type: "client",
+        taxIds: taxId ? [taxId] : [],
+      },
+    };
+  const [{ id }] = await tx
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(eq(contacts.orgId, orgId), eq(contacts.importIdempotencyKey, key)),
+    );
+  const [stale] = await savedContacts(tx, orgId, index.orgCountry, id);
+  // The contact under this key may have been changed since: does it still match the row?
+  const alone: ContactIndex = {
+    orgCountry: index.orgCountry,
+    byKey: new Map(),
+    byTax: new Map(),
+    severalTaxIds: new Set(),
+  };
+  if (stale) indexContact(alone, stale);
+  const recheck = findContact(alone, client.name, taxId);
+  if (recheck.kind === "found" && stale)
+    return { id: recheck.contact.id, added: stale };
+  const newId = await insertClient(
+    tx,
+    orgId,
+    index.orgCountry,
+    client,
+    stated,
+    taxId,
+    null,
+  );
+  return {
+    id: newId,
+    added: {
+      id: newId,
+      displayName: client.name,
+      type: "client",
+      taxIds: taxId ? [taxId] : [],
+    },
+  };
+}
+
+/** Two TaxIds are the same when the numbers match and their countries do not clash. */
+const sameTaxId = (a: TaxId, b: TaxId) =>
+  a.number === b.number &&
+  !(a.country !== null && b.country !== null && a.country !== b.country);
+
+/** The saved contact for a name and tax ID: the tax ID first, then the name. */
+export function findContact(
+  index: ContactIndex,
+  name: string,
+  taxId: TaxId | null,
+): Match {
+  const withTaxId = customersFirst(
+    taxId
+      ? (index.byTax.get(taxId.number) ?? []).filter((c) =>
+          c.taxIds.some((t) => sameTaxId(t, taxId)),
+        )
+      : [],
+  );
+  const sameKey = customersFirst(index.byKey.get(contactNameKey(name)) ?? []);
+  if (withTaxId.length === 0 && index.severalTaxIds.has(contactNameKey(name)))
+    return { kind: "taxIdsInFile" };
+  return matchContact(
+    withTaxId,
+    sameKey,
+    name,
+    taxId ? taxId.number : "",
+    (contact) => {
+      const own = taxId
+        ? contact.taxIds.find((t) => sameTaxId(t, taxId))
+        : undefined;
+      if (own) return own.number;
+      const first = contact.taxIds[0];
+      return first ? `${first.country}:${first.number}` : "";
+    },
+  );
+}
