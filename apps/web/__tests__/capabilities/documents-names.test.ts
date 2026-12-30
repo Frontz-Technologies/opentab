@@ -10,6 +10,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       "void_bill",
       "restore_quote",
       "accept_quote",
+      "convert_quote",
       "record_payment_bill",
       "get_payment",
     ];
@@ -19,9 +20,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
     const noPay: CapabilityName = "issue_supplier_credit";
     // @ts-expect-error a credit note takes no payment
     const noMoney: CapabilityName = "record_payment_credit_note";
-    // @ts-expect-error convert has no capability yet
-    const convert: CapabilityName = "convert_quote";
-    expect([names.length, bad, noPay, noMoney, convert].length).toBe(5);
+    expect([names.length, bad, noPay, noMoney].length).toBe(4);
   });
 
   it("types the output by the prefix of the name", () => {
@@ -50,6 +49,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       "resolve_send_invoice",
       "resolve_send_credit_note",
       "cancel_copy_invoice",
+      "convert_quote",
     ]);
     const registered = registry.capabilities
       .filter((c) => (KINDS as readonly string[]).includes(c.entity))
