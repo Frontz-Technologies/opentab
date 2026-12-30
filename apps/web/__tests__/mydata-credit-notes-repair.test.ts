@@ -7,18 +7,12 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
-  creditNotes,
   documentFlags,
+  documents,
   expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
@@ -83,7 +77,8 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { toSourceRecord } = await import(`${base}/mapper`);
-const { ingestSourceRecord } = await import("@/lib/documents");
+const { documentTaxIdKey, ingestSourceRecord } =
+  await import("@/lib/documents");
 const { getRevenue } = await import("../lib/reports/queries");
 
 const production = {
@@ -121,7 +116,15 @@ const sourceRows = () =>
 const expenseRows = () =>
   db().select().from(expenses).where(eq(expenses.orgId, orgId));
 const creditRows = () =>
-  db().select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
+  db()
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.kind, "credit_note")));
+// The stored bare number and country read as the text a client sees.
+const taxText = (d: {
+  counterpartyTaxId: string | null;
+  counterpartyCountry: string | null;
+}) => documentTaxIdKey(d.counterpartyTaxId ?? "", d.counterpartyCountry, "GR");
 const lastCounts = async (connector: string) => {
   const [row] = await db()
     .select({ c: connectorSyncStates.lastCountsJson })
@@ -218,12 +221,12 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
       credit(2, { counterpartVat: "811111111", counterpartCountry: "DE" }),
     );
     await sync();
-    const texts = (await creditRows()).map((c) => c.contactVatNumber).sort();
+    const texts = (await creditRows()).map((c) => taxText(c)).sort();
     expect(texts).toEqual(["987654321", "DE811111111"].sort());
     // Another organisation's credit notes are not read.
     const other = await seedOrg(db(), `credit-other-${++slug}`);
     expect(
-      await db().select().from(creditNotes).where(eq(creditNotes.orgId, other)),
+      await db().select().from(documents).where(eq(documents.orgId, other)),
     ).toHaveLength(0);
   });
 
@@ -232,7 +235,7 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     await sync();
     const rows = await creditRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0].origin).toBe("external");
+    expect(rows[0].issuer).toBe("external");
     expect(await lastCounts(MYDATA_CONNECTOR.transmitted)).toMatchObject({
       created: 0,
       createdCredit: 1,

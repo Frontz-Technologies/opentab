@@ -7,35 +7,31 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-
-// The old sale tables: deleted with their code right after the switch (#817).
-vi.mock("@/lib/documents/read-kinds", async (load) => ({
-  ...(await load<typeof import("@/lib/documents/read-kinds")>()),
-  DOCUMENT_READ_KINDS: [],
-}));
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
-  contacts,
-  CREDIT_NOTE_STATUS,
-  documentFlags,
   countryIntegrationSubmissions,
-  creditNoteItems,
-  creditNotes,
+  documentFlags,
+  documentLineTaxes,
+  documentLinks,
+  documentLines,
+  documents,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import {
   invoice,
   page,
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 
-// Synced sales credit notes (5.1, 5.2, 11.4) become read-only credit notes that
-// lower revenue and VAT in their own month; the tax call is stubbed.
+// Synced sales credit notes (5.1, 5.2, 11.4) become read-only credit notes in
+// `document` that lower revenue and VAT in their own month; the tax call is
+// stubbed.
 
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {
@@ -87,6 +83,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { getOutputVat, getRevenue } = await import("../lib/reports/queries");
+const { documentTaxIdKey } = await import("@/lib/documents");
 
 const production = {
   aadeUserId: "user1",
@@ -109,11 +106,21 @@ const credit = (n: number, spec: InvoiceSpec = {}) =>
   issued(n, { type: "5.1", lines: THOUSAND, ...spec });
 
 const creditRows = () =>
-  db().select().from(creditNotes).where(eq(creditNotes.orgId, orgId));
+  db()
+    .select()
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.kind, "credit_note")));
+const linkRows = () =>
+  db().select().from(documentLinks).where(eq(documentLinks.orgId, orgId));
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
+// The stored bare number and country read as the text a client sees.
+const taxText = (d: {
+  counterpartyTaxId: string | null;
+  counterpartyCountry: string | null;
+}) => documentTaxIdKey(d.counterpartyTaxId ?? "", d.counterpartyCountry, "GR");
 const counts = async () => {
   const [row] = await db()
     .select({ c: connectorSyncStates.lastCountsJson })
@@ -171,7 +178,7 @@ describe("the tax ID text on a sales credit note", () => {
     );
     await sync();
     const byName = Object.fromEntries(
-      (await creditRows()).map((c) => [c.contactName, c.contactVatNumber]),
+      (await creditRows()).map((c) => [c.counterpartyName, taxText(c)]),
     );
     expect(byName).toMatchObject({
       "Berlin GmbH": "DE811111111",
@@ -213,23 +220,26 @@ describe("AC-1: a sales credit note lowers revenue and VAT in its own month", ()
     await sync();
     const [cn] = await creditRows();
     expect(cn).toMatchObject({
-      subtotal: "33.34",
-      taxAmount: "8.00",
-      total: "41.34",
-      status: CREDIT_NOTE_STATUS.SENT,
-      origin: "external",
+      lineNetTotal: "33.34",
+      vatTotal: "8.00",
+      taxInclusiveTotal: "41.34",
+      status: "issued",
+      issuer: "external",
       currencyCode: "EUR",
-      invoiceId: null,
     });
-    const items = await db()
+    const lines = await db()
       .select()
-      .from(creditNoteItems)
-      .where(eq(creditNoteItems.creditNoteId, cn.id));
-    const sum = items.reduce(
-      (s, i) => s + Math.round(Number(i.lineTotal) * 100),
-      0,
-    );
+      .from(documentLines)
+      .where(eq(documentLines.documentId, cn.id));
+    const taxes = await db()
+      .select()
+      .from(documentLineTaxes)
+      .where(eq(documentLineTaxes.documentId, cn.id));
+    const sum =
+      lines.reduce((s, l) => s + Math.round(Number(l.netAmount) * 100), 0) +
+      taxes.reduce((s, t) => s + Math.round(Number(t.amount) * 100), 0);
     expect(sum).toBe(4134);
+    expect(await linkRows()).toHaveLength(0);
   });
 
   it("links the stored invoice it is correlated with", async () => {
@@ -241,7 +251,12 @@ describe("AC-1: a sales credit note lowers revenue and VAT in its own month", ()
       (r) => r.externalRef === mark(1),
     );
     const [cn] = await creditRows();
-    expect(cn.invoiceId).toBe(invoiceRow.matchedInvoiceId);
+    const [link] = await linkRows();
+    expect(link).toMatchObject({
+      fromDocumentId: cn.id,
+      toDocumentId: invoiceRow.documentId,
+      type: "credits",
+    });
   });
 
   it("builds only 5.1, 5.2 and 11.4 as credit notes: 8.5 stays for the user, 13.31 and 14.31 are the buyer's", async () => {
@@ -271,58 +286,58 @@ describe("AC-2: the same credit note counts once", () => {
     expect(await creditRows()).toHaveLength(1);
   });
 
-  async function seedTyped(values: Partial<typeof creditNotes.$inferInsert>) {
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId, displayName: "Own client" })
-      .returning();
-    const [row] = await db()
-      .insert(creditNotes)
-      .values({
-        orgId,
-        contactId: contact.id,
-        status: CREDIT_NOTE_STATUS.SENT,
-        issueDate: `${year}-03-10`,
-        contactName: "Own client",
-        contactVatNumber: "987654321",
-        reason: "correction",
-        creditNoteNumber: "A 0001",
-        total: "1000.00",
-        taxAmount: "193.55",
-        ...values,
-      })
-      .returning();
-    return row;
+  /** A credit note of the org typed in or imported: number "A 0001", 1,000.00 with 193.55 VAT. */
+  async function seedTyped(
+    values: Omit<Partial<typeof documents.$inferInsert>, "kind"> = {},
+  ): Promise<string> {
+    return seedSaleDocument(db(), orgId, {
+      kind: "credit_note",
+      number: "A 0001",
+      issueDate: `${year}-03-10`,
+      counterpartyName: "Own client",
+      counterpartyTaxId: "987654321",
+      lineNetTotal: "806.45",
+      taxExclusiveTotal: "806.45",
+      vatTotal: "193.55",
+      taxInclusiveTotal: "1000.00",
+      payableTotal: "1000.00",
+      ...values,
+    });
   }
 
   it("one typed in or imported by CSV is linked, and no second one is made", async () => {
-    const typed = await seedTyped({});
+    const typed = await seedTyped();
     nextIssued(credit(1));
     await sync();
     const all = await creditRows();
     expect(all).toHaveLength(1);
-    expect(all[0].origin).toBe("opentab");
+    expect(all[0].issuer).toBe("opentab");
     const [source] = await sourceRows();
     expect(source).toMatchObject({
-      matchedCreditNoteId: typed.id,
+      documentId: typed,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
     });
   });
 
   it("the same number with another total is left for the user, and nothing is made", async () => {
-    await seedTyped({ total: "999.00" });
+    await seedTyped({
+      lineNetTotal: "805.45",
+      taxExclusiveTotal: "805.45",
+      taxInclusiveTotal: "999.00",
+      payableTotal: "999.00",
+    });
     nextIssued(credit(1));
     await sync();
     expect(await creditRows()).toHaveLength(1);
     const [source] = await sourceRows();
     expect(source.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(source.matchedCreditNoteId).toBeNull();
+    expect(source.documentId).toBeNull();
     expect((await flagRows()).map((f) => f.kind)).toEqual(["number_conflict"]);
     expect((await counts()).failed).toEqual([]);
   });
 
   it("a cancelled note of the same number is not linked, and nothing is made", async () => {
-    await seedTyped({ status: CREDIT_NOTE_STATUS.CANCELLED });
+    await seedTyped({ status: "void" });
     nextIssued(credit(1));
     await sync();
     expect(await creditRows()).toHaveLength(1);
@@ -331,20 +346,20 @@ describe("AC-2: the same credit note counts once", () => {
 
   it("a retail credit note (11.4, no tax ID) finds the typed note when only the separators differ", async () => {
     const typed = await seedTyped({
-      creditNoteNumber: "A-0001",
-      contactVatNumber: null,
+      number: "A-0001",
+      counterpartyTaxId: null,
     });
     nextIssued(credit(1, { type: "11.4", counterpartVat: null, aa: "0001" }));
     await sync();
     const all = await creditRows();
     expect(all).toHaveLength(1);
     const [source] = await sourceRows();
-    expect(source.matchedCreditNoteId).toBe(typed.id);
+    expect(source.documentId).toBe(typed);
     expect(await flagRows()).toHaveLength(0);
   });
 
   it("a typed-in note without a number, same client, total and week, is left for the user", async () => {
-    await seedTyped({ creditNoteNumber: null });
+    await seedTyped({ number: null, status: "draft" });
     nextIssued(credit(1));
     await sync();
     expect(await creditRows()).toHaveLength(1);
@@ -365,23 +380,17 @@ describe("AC-2: the same credit note counts once", () => {
         countryCode: "GR",
       })
       .returning();
-    const [contact] = await db()
-      .insert(contacts)
-      .values({ orgId: other.id, displayName: "Theirs" })
-      .returning();
-    await db()
-      .insert(creditNotes)
-      .values({
-        orgId: other.id,
-        contactId: contact.id,
-        status: CREDIT_NOTE_STATUS.SENT,
-        issueDate: `${year}-03-10`,
-        contactName: "Theirs",
-        contactVatNumber: "987654321",
-        reason: "correction",
-        creditNoteNumber: "A 0001",
-        total: "999.00",
-      });
+    await seedSaleDocument(db(), other.id, {
+      kind: "credit_note",
+      number: "A 0001",
+      issueDate: `${year}-03-10`,
+      counterpartyName: "Theirs",
+      counterpartyTaxId: "987654321",
+      lineNetTotal: "975.00",
+      taxExclusiveTotal: "975.00",
+      taxInclusiveTotal: "999.00",
+      payableTotal: "999.00",
+    });
     nextIssued(credit(1));
     await sync();
     expect(await creditRows()).toHaveLength(1);
@@ -389,21 +398,21 @@ describe("AC-2: the same credit note counts once", () => {
   });
 
   it("without a submission of its own, the same note is built", async () => {
-    await seedTyped({ creditNoteNumber: "CN-1" });
+    await seedTyped({ number: "CN-1" });
     nextIssued(credit(1));
     await sync();
     expect(await creditRows()).toHaveLength(2);
   });
 
   it("a credit note OpenTab submitted itself is ignored, not built again", async () => {
-    const own = await seedTyped({ creditNoteNumber: "CN-1" });
+    const own = await seedTyped({ number: "CN-1" });
     await db()
       .insert(countryIntegrationSubmissions)
       .values({
         orgId,
         countryCode: "GR",
         kind: "mydata",
-        creditNoteId: own.id,
+        documentId: own,
         externalId: mark(1),
         status: 2, // submission status: submitted
       });
@@ -436,7 +445,7 @@ describe("cancellation at the tax authority", () => {
     await sync();
     const all = await creditRows();
     expect(all).toHaveLength(1);
-    expect(all[0].creditNoteNumber).toBe("A 0001");
+    expect(all[0].number).toBe("A 0001");
     nextIssued(issued(3, { lines: THOUSAND }));
     await sync();
     expect(await revenue(3)).toBe(0);
@@ -453,9 +462,7 @@ describe("cancellation at the tax authority", () => {
     );
     await sync();
     const all = await creditRows();
-    expect(all.map((c) => c.status).sort()).toEqual(
-      [CREDIT_NOTE_STATUS.CANCELLED, CREDIT_NOTE_STATUS.SENT].sort(),
-    );
+    expect(all.map((c) => c.status).sort()).toEqual(["void", "issued"].sort());
     expect(await flagRows()).toHaveLength(0);
     expect((await counts()).failed).toEqual([]);
     expect(await revenue(3)).toBe(0);
@@ -478,14 +485,8 @@ describe("cancellation at the tax authority", () => {
     await sync();
     const all = await creditRows();
     expect(all).toHaveLength(3);
-    expect(
-      all.filter((c) => c.status === CREDIT_NOTE_STATUS.SENT),
-    ).toHaveLength(1);
-    expect(all.map((c) => c.creditNoteNumber)).toEqual([
-      "A 0002",
-      "A 0002",
-      "A 0002",
-    ]);
+    expect(all.filter((c) => c.status === "issued")).toHaveLength(1);
+    expect(all.map((c) => c.number)).toEqual(["A 0002", "A 0002", "A 0002"]);
     expect(await flagRows()).toHaveLength(0);
     expect((await counts()).failed).toEqual([]);
   });
@@ -499,7 +500,7 @@ describe("cancellation at the tax authority", () => {
     );
     await sync();
     const [cn] = await creditRows();
-    expect(cn.status).toBe(CREDIT_NOTE_STATUS.CANCELLED);
+    expect(cn.status).toBe("void");
     expect(await revenue(3)).toBeCloseTo(806.45, 2);
     expect(await vat(3)).toBeCloseTo(193.55, 2);
   });
