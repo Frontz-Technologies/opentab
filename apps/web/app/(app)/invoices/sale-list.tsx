@@ -175,7 +175,7 @@ function EmptyList({
       </p>
       {canWrite && (
         <Link
-          href={invoice ? "/invoices/new" : "/credit-notes/new"}
+          href={`${SALE_SCREENS[kind].path}/new`}
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 font-label text-sm font-medium text-on-primary transition-colors hover:bg-primary/90"
         >
           <Plus className="h-[18px] w-[18px]" />

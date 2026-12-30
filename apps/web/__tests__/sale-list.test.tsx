@@ -309,6 +309,25 @@ describe("SaleList of credit notes", () => {
     expect(screen.getByText(en.creditNotes.noResultsMatch)).toBeTruthy();
   });
 
+  it("shows a credit note in a foreign currency minus in both currencies, on the table and the phone card", () => {
+    renderList(
+      [
+        row({
+          id: "cn3",
+          state: "published",
+          dueDate: null,
+          openBalance: "0.00",
+          currencyCode: "USD",
+          exchangeRate: "0.920000",
+          total: "124.00",
+        }),
+      ],
+      { kind: "credit_note" },
+    );
+    expect(screen.getAllByText("-$124,00")).toHaveLength(2);
+    expect(screen.getAllByText("-€114,08")).toHaveLength(2);
+  });
+
   it("shows a row as a card too", () => {
     renderList(
       [
