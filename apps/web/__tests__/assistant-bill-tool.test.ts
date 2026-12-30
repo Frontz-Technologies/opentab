@@ -15,6 +15,7 @@ import {
   buildContext,
   createExecutor,
   createProposals,
+  propose,
   registry,
 } from "@/lib/capabilities";
 import { getExpenseTotal } from "@/lib/reports";
@@ -234,6 +235,50 @@ describe("bookExpense asks before it books a bill", () => {
 
     expect(result.error).toBeDefined();
     expect(await db.select().from(proposals)).toEqual([]);
+  });
+});
+
+describe("the card shows every line that will be booked", () => {
+  const items = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ...ITEMS[0], name: `L${i}` }));
+  const billOf = (n: number) => ({
+    counterpartyName: "Acme",
+    issueDate: "2026-12-01",
+    currencyCode: "EUR",
+    pricesIncludeTax: false,
+    lines: items(n).map((l) => ({
+      name: l.name,
+      quantity: "1",
+      unitPrice: "1",
+      taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+    })),
+  });
+
+  it("takes 50 lines, all of them on the card", async () => {
+    const { proposalId } = await run({ contactName: "Acme", items: items(50) });
+
+    const diff = (await stored(proposalId)).diff as Record<string, unknown>;
+    expect(diff["lines.49.name"]).toBeDefined();
+  });
+
+  it("refuses 51 lines from the assistant", async () => {
+    await expect(
+      run({ contactName: "Acme", items: items(51) }),
+    ).rejects.toThrow();
+
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+
+  it("refuses to propose a new record with a line the card would not show, whoever asks", async () => {
+    expect(await propose(ctx(), "create_bill", billOf(51))).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await db.select().from(proposals)).toEqual([]);
+
+    expect(await propose(ctx(), "create_bill", billOf(50))).toMatchObject({
+      status: "pending",
+    });
   });
 });
 
