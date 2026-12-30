@@ -2204,6 +2204,7 @@
     "errorNoRate": "no hay tipo de cambio de {currency} a {base} para {date}",
     "errorRowRefused": "la base de datos rechazó esta fila y no se importó",
     "errorPeriodClosed": "{date} está en un periodo cerrado",
+    "errorBlankCell": "Fila {row}, {field}: falta un valor",
     "errorDueBeforeIssue": "Fila {row}, dueDate: la fecha de vencimiento es anterior a la fecha de emisión",
     "errorQuantityNotPositive": "Fila {row}, quantity: cada línea necesita una cantidad mayor que 0",
     "errorTextInvalid": "{number}: {field} contiene un carácter que no se puede guardar",

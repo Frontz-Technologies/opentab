@@ -2204,6 +2204,7 @@
     "errorNoRate": "δεν υπάρχει ισοτιμία από {currency} σε {base} για {date}",
     "errorRowRefused": "αυτή η γραμμή απορρίφθηκε από τη βάση δεδομένων και δεν εισήχθη",
     "errorPeriodClosed": "Η {date} ανήκει σε κλειστή περίοδο",
+    "errorBlankCell": "Γραμμή {row}, {field}: απαιτείται τιμή",
     "errorDueBeforeIssue": "Γραμμή {row}, dueDate: η ημερομηνία λήξης είναι πριν από την ημερομηνία έκδοσης",
     "errorQuantityNotPositive": "Γραμμή {row}, quantity: κάθε γραμμή χρειάζεται ποσότητα μεγαλύτερη από 0",
     "errorTextInvalid": "{number}: το πεδίο {field} περιέχει χαρακτήρα που δεν αποθηκεύεται",

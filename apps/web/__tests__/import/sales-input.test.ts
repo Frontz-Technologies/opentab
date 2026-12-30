@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { saleAmounts } from "@/lib/import/sales/amounts";
 import { groupSaleRows, type SaleGroup } from "@/lib/import/sales/group";
 import {
+  blankCell,
   saleDocument,
   saleImportKey,
   unreadableField,
@@ -281,6 +282,351 @@ describe("saleImportKey", () => {
     expect(key(unnumbered({ contactName: "ACME  Ltd" }))).toBe(
       key(unnumbered({ contactName: "Acme Ltd" })),
     );
+  });
+});
+
+describe("saleImportKey, every part of an unnumbered row's key", () => {
+  function base(overrides: Record<string, unknown> = {}): SaleGroup {
+    return rowsOf([
+      {
+        contactName: "ACME",
+        contactVatNumber: "EL123456789",
+        issueDate: "2026-03-01",
+        currencyCode: "EUR",
+        total: "12.40",
+        itemName: "A",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "24",
+        ...overrides,
+      },
+    ])[0];
+  }
+
+  const baseGroup = base();
+  const key = (group: SaleGroup, nth = 0) =>
+    saleImportKey(ORG, "invoice", group, nth);
+
+  const changes: [string, () => string][] = [
+    ["orgId", () => saleImportKey("org-2", "invoice", baseGroup, 0)],
+    ["kind", () => saleImportKey(ORG, "credit_note", baseGroup, 0)],
+    ["contactName", () => key(base({ contactName: "Other Co" }))],
+    ["contactVatNumber", () => key(base({ contactVatNumber: "EL987654321" }))],
+    ["issueDate", () => key(base({ issueDate: "2026-03-02" }))],
+    ["currencyCode", () => key(base({ currencyCode: "USD" }))],
+    ["total", () => key(base({ total: "13.00" }))],
+    ["itemName", () => key(base({ itemName: "B" }))],
+    ["quantity", () => key(base({ quantity: "2" }))],
+    ["unitPrice", () => key(base({ unitPrice: "11.00" }))],
+    ["taxRate", () => key(base({ taxRate: "13" }))],
+    ["nth", () => key(baseGroup, 1)],
+  ];
+
+  it.each(changes)("a different %s gives a different key", (_part, other) => {
+    expect(key(baseGroup)).not.toBe(other());
+  });
+
+  it("compares quantity, unitPrice, taxRate and total as numbers", () => {
+    expect(key(base({ quantity: "1.00" }))).toBe(key(base({ quantity: "1" })));
+    expect(key(base({ unitPrice: "10.00" }))).toBe(
+      key(base({ unitPrice: "10" })),
+    );
+    expect(key(base({ taxRate: "24.00" }))).toBe(key(base({ taxRate: "24" })));
+    expect(key(base({ total: "50.00" }))).toBe(key(base({ total: "50" })));
+  });
+
+  it("reads the tax ID canonically: the EL prefix and the bare number are one", () => {
+    expect(key(base({ contactVatNumber: "123456789" }))).toBe(key(base()));
+  });
+
+  it("treats a filler tax ID as no tax ID", () => {
+    expect(key(base({ contactVatNumber: "000000000" }))).toBe(
+      key(base({ contactVatNumber: "" })),
+    );
+  });
+
+  it("gives another key to another number", () => {
+    expect(key(rowsOf([{ invoiceNumber: "57" }])[0])).not.toBe(
+      key(rowsOf([{ invoiceNumber: "58" }])[0]),
+    );
+  });
+});
+
+describe("saleDocument, the whole result", () => {
+  it("records a numbered invoice of two lines exactly", () => {
+    const header = {
+      contactName: "ACME Ltd",
+      contactVatNumber: "EL123456789",
+      issueDate: "2026-03-01",
+      dueDate: "2026-03-15",
+      currencyCode: "USD",
+      invoiceNumber: "INV-10",
+      total: "485.00",
+    };
+    const group = rowsOf([
+      {
+        ...header,
+        itemName: "Consulting",
+        quantity: "3",
+        unitPrice: "100.00",
+        taxRate: "24",
+        unit: "hour",
+      },
+      {
+        ...header,
+        itemName: "Support",
+        quantity: "2",
+        unitPrice: "50.00",
+        taxRate: "13",
+        unit: "pcs",
+      },
+    ])[0];
+    const doc = saleDocument({
+      orgId: ORG,
+      kind: "invoice",
+      group,
+      amounts: [
+        { netAmount: "300.00", categoryCode: "S", taxAmount: "72.00" },
+        { netAmount: "100.00", categoryCode: "S", taxAmount: "13.00" },
+      ],
+      contactId: "contact-42",
+      exchangeRate: "0.920000",
+      pricesIncludeTax: true,
+      key: "key-1",
+    });
+    expect(doc).toEqual({
+      orgId: ORG,
+      kind: "invoice",
+      origin: "import",
+      contactId: "contact-42",
+      issueDate: "2026-03-01",
+      dueDate: "2026-03-15",
+      currencyCode: "USD",
+      exchangeRate: "0.920000",
+      pricesIncludeTax: true,
+      importIdempotencyKey: "key-1",
+      issuer: "external",
+      status: "issued",
+      number: "INV-10",
+      issuedAt: new Date("2026-03-01T00:00:00Z"),
+      counterpartyName: "ACME Ltd",
+      counterpartyTaxId: "EL123456789",
+      content: {
+        mode: "recorded",
+        lines: [
+          {
+            name: "Consulting",
+            quantity: "3",
+            unitPrice: "100.00",
+            unitCode: "HUR",
+            description: null,
+            netAmount: "300.00",
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "S",
+                rate: "24",
+                baseAmount: "300.00",
+                amount: "72.00",
+              },
+            ],
+          },
+          {
+            name: "Support",
+            quantity: "2",
+            unitPrice: "50.00",
+            unitCode: null,
+            description: "pcs",
+            netAmount: "100.00",
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "S",
+                rate: "13",
+                baseAmount: "100.00",
+                amount: "13.00",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("does not store a filler tax ID", () => {
+    const group = rowsOf([
+      {
+        ...HEAD,
+        contactVatNumber: "000000000",
+        invoiceNumber: "INV-11",
+        total: "12.40",
+        itemName: "Work",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "24",
+      },
+    ])[0];
+    const doc = saleDocument({
+      orgId: ORG,
+      kind: "invoice",
+      group,
+      amounts: [{ netAmount: "10.00", categoryCode: "S", taxAmount: "2.40" }],
+      contactId: "contact-1",
+      exchangeRate: "1",
+      pricesIncludeTax: false,
+      key: "key-4",
+    });
+    expect(doc.counterpartyTaxId).toBeNull();
+  });
+
+  it("records a numbered credit note with reason and reasonNote exactly", () => {
+    const group = rowsOf(
+      [
+        {
+          contactName: "ACME Ltd",
+          issueDate: "2026-04-02",
+          currencyCode: "EUR",
+          creditNoteNumber: "CN-10",
+          total: "12.40",
+          itemName: "Refund",
+          quantity: "1",
+          unitPrice: "10.00",
+          taxRate: "24",
+          reason: "Return",
+          reasonNote: "damaged goods",
+        },
+      ],
+      "creditNoteNumber",
+    )[0];
+    const doc = saleDocument({
+      orgId: ORG,
+      kind: "credit_note",
+      group,
+      amounts: [{ netAmount: "10.00", categoryCode: "S", taxAmount: "2.40" }],
+      contactId: "contact-7",
+      exchangeRate: "1",
+      pricesIncludeTax: false,
+      key: "key-2",
+    });
+    expect(doc).toEqual({
+      orgId: ORG,
+      kind: "credit_note",
+      origin: "import",
+      contactId: "contact-7",
+      issueDate: "2026-04-02",
+      dueDate: undefined,
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      pricesIncludeTax: false,
+      importIdempotencyKey: "key-2",
+      issuer: "external",
+      status: "issued",
+      number: "CN-10",
+      issuedAt: new Date("2026-04-02T00:00:00Z"),
+      counterpartyName: "ACME Ltd",
+      counterpartyTaxId: null,
+      reason: "Return",
+      reasonNote: "damaged goods",
+      content: {
+        mode: "recorded",
+        lines: [
+          {
+            name: "Refund",
+            quantity: "1",
+            unitPrice: "10.00",
+            unitCode: null,
+            description: null,
+            netAmount: "10.00",
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "S",
+                rate: "24",
+                baseAmount: "10.00",
+                amount: "2.40",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("makes an unnumbered row a draft with a due date, tax-included prices", () => {
+    const group = rowsOf([
+      {
+        contactName: "ACME Ltd",
+        issueDate: "2026-03-01",
+        dueDate: "2026-03-20",
+        currencyCode: "EUR",
+        total: "12.40",
+        itemName: "Work",
+        quantity: "1",
+        unitPrice: "10.00",
+        taxRate: "24",
+      },
+    ])[0];
+    const doc = saleDocument({
+      orgId: ORG,
+      kind: "invoice",
+      group,
+      amounts: [{ netAmount: "10.00", categoryCode: "S", taxAmount: "2.40" }],
+      contactId: "contact-1",
+      exchangeRate: "1",
+      pricesIncludeTax: true,
+      key: "key-3",
+    });
+    expect(doc).toEqual({
+      orgId: ORG,
+      kind: "invoice",
+      origin: "import",
+      contactId: "contact-1",
+      issueDate: "2026-03-01",
+      dueDate: "2026-03-20",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      pricesIncludeTax: true,
+      importIdempotencyKey: "key-3",
+      issuer: "opentab",
+      content: {
+        mode: "computed",
+        lines: [
+          {
+            name: "Work",
+            quantity: "1",
+            unitPrice: "10.00",
+            unitCode: null,
+            description: null,
+            taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+          },
+        ],
+      },
+    });
+  });
+});
+
+describe("blankCell", () => {
+  it("refuses a contactName of only blanks", () => {
+    const group = rowsOf([{ contactName: "  \u00a0 ", itemName: "Work" }])[0];
+    expect(blankCell(group)).toEqual({ field: "contactName", row: 2 });
+  });
+
+  it("refuses a missing contactName", () => {
+    const group = rowsOf([{ itemName: "Work" }])[0];
+    expect(blankCell(group)).toEqual({ field: "contactName", row: 2 });
+  });
+
+  it("names the row whose itemName is blank", () => {
+    const group = rowsOf([
+      { contactName: "ACME", invoiceNumber: "INV-9", itemName: "Work" },
+      { contactName: "ACME", invoiceNumber: "INV-9", itemName: "\u00a0" },
+    ])[0];
+    expect(blankCell(group)).toEqual({ field: "itemName", row: 3 });
+  });
+
+  it("gives null for a filled group", () => {
+    const group = rowsOf([{ contactName: "ACME", itemName: "Work" }])[0];
+    expect(blankCell(group)).toBeNull();
   });
 });
 
