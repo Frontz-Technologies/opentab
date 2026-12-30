@@ -37,6 +37,8 @@ export function SaveSupplierBanner({
         toast.error(tCommon("noPermission"));
       } else if (result.key === "taxId") {
         toast.error(tContacts("taxIdUnreadable"));
+      } else if (result.key === "periodClosed") {
+        toast.error(t("supplierPeriodClosed"));
       } else toast.error(t("needs.error"));
       router.refresh();
     });

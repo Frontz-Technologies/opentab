@@ -87,37 +87,10 @@ describe("the buttons of the expense page", () => {
 });
 
 describe("keeping the named supplier as a contact", () => {
-  const named = {
-    id: ID,
-    kind: "bill",
-    contactId: null,
-    counterpartyName: "Acme",
-    counterpartyTaxId: "123",
-  };
-
-  it("makes the contact from the stored name and puts the expense on it", async () => {
-    bill.current = named;
-    h.execute.mockResolvedValueOnce({ ok: true, data: { id: PAYMENT } });
+  it("is one call, so a refused expense leaves no contact", async () => {
     expect(await saveSupplierContact({ documentId: ID })).toEqual({ ok: true });
     expect(h.execute.mock.calls.map((c) => c.slice(0, 2))).toEqual([
-      [
-        "create_contact",
-        {
-          type: "supplier",
-          classification: "business",
-          company: "Acme",
-          vatNumber: "123",
-        },
-      ],
-      ["update_bill", { id: ID, contactId: PAYMENT }],
+      ["keep_expense_supplier", { documentId: ID }],
     ]);
-  });
-
-  it("makes no second contact for an expense that has one", async () => {
-    bill.current = { ...named, contactId: PAYMENT };
-    expect(await saveSupplierContact({ documentId: ID })).toMatchObject({
-      ok: false,
-    });
-    expect(h.execute).not.toHaveBeenCalled();
   });
 });

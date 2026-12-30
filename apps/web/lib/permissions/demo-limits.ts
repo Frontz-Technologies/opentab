@@ -71,6 +71,7 @@ export const DEMO_LIMITS = {
       ...submissionCapabilities,
     ],
     allowed: [
+      "keep_expense_supplier",
       "get_revenue_summary",
       "list_top_clients",
       "list_unpaid_invoices",

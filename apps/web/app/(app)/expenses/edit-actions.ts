@@ -13,6 +13,7 @@ import {
 } from "@/lib/expenses/document-files";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { authorizeSession } from "@/lib/permissions";
+import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
 import { inOrg } from "@/lib/tenancy";
 
 /** Error codes the file buttons turn into translated text. */
@@ -130,7 +131,8 @@ export async function setExpenseCategory(
   documentId: string,
   categoryId: string,
 ): Promise<
-  { success: true } | { success: false; error: "forbidden" | "notFound" }
+  | { success: true }
+  | { success: false; error: "forbidden" | "notFound" | "periodClosed" }
 > {
   const who = await writer();
   if (!who) return { success: false, error: "forbidden" };
@@ -148,7 +150,11 @@ export async function setExpenseCategory(
     { id: documentId, categoryId },
     await contextForWeb(),
   );
-  if (!saved.ok) return notFound;
+  if (!saved.ok) {
+    return saleErrorKey(saved.error).key === "periodClosed"
+      ? { success: false, error: "periodClosed" }
+      : notFound;
+  }
   refresh(documentId);
   revalidatePath("/reports");
   revalidatePath("/dashboard");

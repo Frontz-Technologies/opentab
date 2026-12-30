@@ -4,6 +4,7 @@ import { accountArea } from "./areas/account";
 import { dashboardArea } from "./areas/dashboard";
 import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
+import { keepExpenseSupplier } from "./areas/keep-supplier";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
@@ -30,6 +31,7 @@ import type {
 const capabilities = [
   ...insightCapabilities,
   ...contactArea.capabilities,
+  keepExpenseSupplier,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,

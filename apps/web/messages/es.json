@@ -1660,7 +1660,8 @@
       "changed": "Los importes han cambiado. Revísalos de nuevo.",
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada.",
-      "sameDocument": "Vinculado al gasto anterior. Se eliminó el nuevo."
+      "sameDocument": "Vinculado al gasto anterior. Se eliminó el nuevo.",
+      "periodClosed": "El periodo de este gasto está cerrado."
     },
     "readState": {
       "waiting_ai": "El archivo espera a que la IA lo lea. Aún puedes crear el gasto a mano.",
@@ -1910,7 +1911,8 @@
       "noBills": "No se encontró ningún gasto",
       "left": "Este gasto aún admite un abono de {amount}.",
       "withoutBill": "Sin un gasto elegido, el abono no reduce ningún importe pendiente."
-    }
+    },
+    "supplierPeriodClosed": "El periodo de este gasto está cerrado, así que no se puede cambiar su proveedor."
   },
   "reports": {
     "title": "Informes",

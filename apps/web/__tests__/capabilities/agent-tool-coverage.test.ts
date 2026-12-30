@@ -20,6 +20,7 @@ import { FACTS_LATER } from "../helpers/capability-contract";
  * only shrinks: a new web-only capability needs a reason here on purpose.
  */
 const WEB_ONLY: Record<string, string> = {
+  keep_expense_supplier: "screen: the button on an expense",
   delete_contact: "never: permanent delete",
   delete_product: "never: permanent delete",
   delete_expense_category: "never: permanent delete",

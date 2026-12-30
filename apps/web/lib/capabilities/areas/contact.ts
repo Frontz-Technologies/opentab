@@ -226,7 +226,7 @@ function patchFor(
   };
 }
 
-const createContact = defineCapability({
+export const createContact = defineCapability({
   name: "create_contact",
   entity: "contact",
   operation: "create",
