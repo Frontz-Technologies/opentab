@@ -475,6 +475,33 @@ describe("salePdfData: state and kind", () => {
     expect(numbers).toEqual([...numbers].sort());
   });
 
+  it("an external invoice imported from a file has a PDF", async () => {
+    const id = await sale(orgA);
+    await db
+      .update(documents)
+      .set({ issuer: "external", origin: "import", seriesId: null })
+      .where(eq(documents.id, id));
+    const [{ number }] = await db
+      .select({ number: documents.number })
+      .from(documents)
+      .where(eq(documents.id, id));
+    expect(await read(orgA, id)).toMatchObject({ state: "issued", number });
+  });
+
+  it("an external invoice from an integration has no PDF", async () => {
+    const id = await sale(orgA);
+    await db
+      .update(documents)
+      .set({
+        issuer: "external",
+        origin: "integration",
+        integration: "mydata",
+        seriesId: null,
+      })
+      .where(eq(documents.id, id));
+    expect(await read(orgA, id)).toBeNull();
+  });
+
   it("an invoice issued elsewhere and a deleted one have no PDF", async () => {
     const external = await sale(orgA, { issuer: "external", issue: false });
     const deleted = await sale(orgA, { issue: false });

@@ -2506,6 +2506,7 @@
     "overCredit": "Only {amount} more can be credited from this invoice.",
     "creditTargetVoid": "This invoice is cancelled, so it can't be credited.",
     "issuedElsewhere": "This document was issued elsewhere and can't be changed here.",
+
     "creditOtherClient": "The credit note and the invoice must have the same client.",
     "rateRequired": "There is no exchange rate for this date. Pick another date or try again later.",
     "dueBeforeIssue": "The due date is before the issue date.",

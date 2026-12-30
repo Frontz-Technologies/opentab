@@ -120,6 +120,13 @@ export async function applyTransition(
   if (to === "void") {
     set.voidedAt = now;
     set.voidReason = input.voidReason ?? null;
+    if (
+      doc.issuer === "external" &&
+      doc.origin === "import" &&
+      DIRECTION[doc.kind as Kind] === "sale"
+    ) {
+      set.importIdempotencyKey = null;
+    }
   }
   await db
     .update(documents)
@@ -142,9 +149,20 @@ async function setDeleted(
   if (action === "restore" && CREDIT_KINDS.includes(doc.kind as Kind)) {
     await assertCreditCaps(db, orgId, doc);
   }
+  const set: Partial<typeof documents.$inferInsert> = {
+    deletedAt,
+    updatedAt: nextUpdatedAt(doc.updatedAt),
+  };
+  if (
+    action === "delete" &&
+    doc.origin === "import" &&
+    DIRECTION[doc.kind as Kind] === "sale"
+  ) {
+    set.importIdempotencyKey = null;
+  }
   await db
     .update(documents)
-    .set({ deletedAt, updatedAt: nextUpdatedAt(doc.updatedAt) })
+    .set(set)
     .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
 }
 

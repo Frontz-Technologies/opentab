@@ -208,6 +208,7 @@ export async function searchDocuments(
           kind: r.doc.kind as Kind,
           status: r.doc.status,
           issuer: r.doc.issuer as "opentab" | "external",
+          origin: r.doc.origin,
           paidTotal: r.doc.paidTotal,
           credited: r.hasCredit,
           openBalance: balance?.openBalance ?? "0.00",
