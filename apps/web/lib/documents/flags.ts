@@ -325,7 +325,7 @@ function decideSuggestion(
   return mergeSuggestedBills(db, orgId, pair, afterLink, userId);
 }
 
-/** "Use the source values" on the card's bill or expense. */
+/** "Use the source values" on the card's bill. */
 async function takeSource(
   orgId: string,
   flag: typeof documentFlags.$inferSelect,
@@ -425,6 +425,6 @@ async function resolveLocked(
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }
 
-/** Records that a zero-VAT expense or bill is correct. */
+/** Records that a zero-VAT bill is correct. */
 export const confirmNoVat = (orgId: string, expenseId: string) =>
   confirmNoVatWith(db, orgId, expenseId);

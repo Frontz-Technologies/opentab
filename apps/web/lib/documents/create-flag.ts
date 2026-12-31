@@ -80,7 +80,7 @@ export async function createFlag(
   const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
     if (!target || target.type !== "expense") {
-      throw new Error("An amount mismatch names an expense or a bill");
+      throw new Error("An amount mismatch names no bill");
     }
     const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
