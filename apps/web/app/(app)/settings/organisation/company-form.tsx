@@ -12,8 +12,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
-import { CurrencyCombobox } from "@/components/ui/currency-combobox";
-import type { SupportedCurrencyCode } from "@/lib/currency";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import {
   Field,
@@ -22,6 +20,7 @@ import {
 } from "@/components/forms/form-field";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
 import { updateCompanySettings } from "./actions";
+import { CurrencyField } from "./currency-field";
 
 const MONTHS = [
   "January",
@@ -98,9 +97,15 @@ interface CompanyFormProps {
   initialData: CompanyFormData;
   /** Set only for countries that have a tax estimate; hides the section if null. */
   efkaOptions: { value: string; label: string }[] | null;
+  /** True once the company has documents or expenses: the currency is then fixed. */
+  currencyLocked: boolean;
 }
 
-export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
+export function CompanyForm({
+  initialData,
+  efkaOptions,
+  currencyLocked,
+}: CompanyFormProps) {
   const t = useTranslations("settings");
   const tCommon = useTranslations("common");
   const [isPending, startTransition] = useTransition();
@@ -172,14 +177,11 @@ export function CompanyForm({ initialData, efkaOptions }: CompanyFormProps) {
                 required
               />
             </Field>
-            <Field label={t("defaultCurrency")}>
-              <CurrencyCombobox
-                value={defaultCurrency as SupportedCurrencyCode}
-                onChange={(v) => setDefaultCurrency(v)}
-                name="defaultCurrency"
-                defaultCurrency={defaultCurrency as SupportedCurrencyCode}
-              />
-            </Field>
+            <CurrencyField
+              value={defaultCurrency}
+              onChange={setDefaultCurrency}
+              locked={currencyLocked}
+            />
             <Field label={t("fiscalYearStart")}>
               <Select
                 value={fiscalYearStart}

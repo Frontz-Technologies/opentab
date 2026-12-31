@@ -25,6 +25,7 @@ import {
 } from "@/lib/invoicing/calculations";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
+import { BaseCurrencyChangedError } from "@/lib/books";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
@@ -145,6 +146,8 @@ export interface PreparedDraftExpense {
   totals: ReturnType<typeof draftTotals>;
   currencyCode: string;
   exchangeRate: string;
+  /** The organisation currency the rate was taken against. */
+  baseCurrency: string;
 }
 
 /** What the reads of a draft found: the input, its contact and the organisation currency. */
@@ -229,6 +232,7 @@ export async function priceDraft({
     totals,
     currencyCode: resolvedCurrency,
     exchangeRate,
+    baseCurrency: orgDefaultCurrency,
   };
 }
 
@@ -248,6 +252,22 @@ export async function prepareDraftExpense(
 
 type Executor = Db;
 
+/** The lock holds the currency still until the expense is saved; a rate taken against another currency is refused. */
+async function assertSameBaseCurrency(
+  db: Db,
+  orgId: string,
+  baseCurrency: string,
+): Promise<void> {
+  const [org] = await db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId))
+    .for("key share");
+  if ((org?.base ?? "EUR") !== baseCurrency) {
+    throw new BaseCurrencyChangedError();
+  }
+}
+
 /**
  * Inserts the expense and items in one transaction, with a placeholder number.
  * A repeat under an idempotency key returns the existing expense; `created`
@@ -261,6 +281,7 @@ export async function insertDraftExpense(
 ) {
   const { data, totals } = prepared;
   const key = options.importIdempotencyKey;
+  await assertSameBaseCurrency(exec, orgId, prepared.baseCurrency);
   const [inserted] = await exec
     .insert(expenses)
     .values({

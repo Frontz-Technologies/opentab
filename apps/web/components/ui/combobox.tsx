@@ -39,6 +39,7 @@ export interface ComboboxProps<T extends string = string> {
   contentClassName?: string;
   disabled?: boolean;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
 }
 
 export function Combobox<T extends string = string>({
@@ -52,6 +53,7 @@ export function Combobox<T extends string = string>({
   contentClassName,
   disabled,
   ariaLabel,
+  ariaDescribedBy,
 }: ComboboxProps<T>) {
   const [open, setOpen] = React.useState(false);
 
@@ -87,6 +89,7 @@ export function Combobox<T extends string = string>({
             aria-haspopup="listbox"
             aria-expanded={open}
             aria-label={ariaLabel}
+            aria-describedby={ariaDescribedBy}
             disabled={disabled}
             className={cn(
               "w-full justify-between font-normal",
