@@ -14,6 +14,7 @@ import { seedOrg } from "../helpers/documents-fixtures";
 import { seedOrg as seedTenant } from "../helpers/tenant-fixture";
 import { seedMailboxAccount } from "../helpers/mailbox-sync";
 import { systemRoleDb } from "../helpers/system-role-db";
+import { seedFile } from "../helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -58,9 +59,19 @@ describe("system lookups", () => {
       "deleteOutboxRow",
       "enabledMailboxes",
       "markOutboxRowFailed",
+      "orgsWithFiles",
       "purgeIdempotencyKeys",
       "purgeProposals",
     ]);
+  });
+
+  it("orgsWithFiles returns each organisation that has a file once", async () => {
+    const db = dbHolder.current;
+    const orgId = await seedOrg(db, "sys-files");
+    await seedOrg(db, "sys-no-files");
+    await seedFile(db, orgId);
+    await seedFile(db, orgId);
+    expect(await system.orgsWithFiles()).toEqual([orgId]);
   });
 
   it("enabledMailboxes returns the routing keys of enabled mailboxes only", async () => {

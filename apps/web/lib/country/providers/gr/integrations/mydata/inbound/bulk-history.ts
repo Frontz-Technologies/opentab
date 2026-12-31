@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { ACTIVITY_TYPE, activities } from "@/lib/entities";
 import { documents, users } from "@opentab/db/schema";
 
@@ -30,7 +30,10 @@ export interface BatchInvoice {
 }
 
 /** The latest batches of the organisation, newest first. */
-export async function listBulkBatches(orgId: string): Promise<BulkBatch[]> {
+export async function listBulkBatches(
+  db: Db,
+  orgId: string,
+): Promise<BulkBatch[]> {
   const rows = await db
     .select({
       batchId: activities.entityId,
@@ -62,6 +65,7 @@ export async function listBulkBatches(orgId: string): Promise<BulkBatch[]> {
 
 /** One page of the invoices a batch marked as paid, and how many there are. */
 export async function listBatchInvoices(
+  db: Db,
   orgId: string,
   batchId: string,
   page: number,

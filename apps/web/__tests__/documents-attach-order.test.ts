@@ -24,10 +24,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "org/sources/a.pdf"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 // Runs after the attach read the record's target and before it takes the lock.
 vi.mock("@/lib/inbox/link", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/link")>();

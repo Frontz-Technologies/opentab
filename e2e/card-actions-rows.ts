@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import { seedItemFile } from "./item-file";
 import { seedBills } from "./bills";
 
 // `postgres` belongs to packages/db, not the root; same loading as global-setup.
@@ -54,16 +55,20 @@ export async function seedActionCards(email: string): Promise<string> {
       number: string | null,
       amount: string,
     ) => {
+      const fileId = await seedItemFile(sql, {
+        orgId,
+        name: ACTION_CARDS.fileName,
+        storageKey: `${orgId}/sources/act-${direction}.pdf`,
+        sha256: (direction === "sale" ? "b" : "a").repeat(64),
+        stored: true,
+      });
       const [row] = await sql`
-        INSERT INTO inbox_item (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, kind, source,
           direction, external_ref, document_number, counterparty_name, amount,
-          currency, issue_date, status, file_path, file_name, mime_type,
-          file_size, content_sha256)
-        VALUES (${orgId}, 'GR', 'invoice', ${source}, ${direction},
+          currency, issue_date, status, file_id)
+        VALUES (${orgId}, ${direction === "sale" ? "invoice" : "bill"}, ${source}, ${direction},
           ${`SEED-ACT-${direction}`}, ${number}, 'Action Supplier', ${amount},
-          'EUR', '2031-05-10', 1, ${`${orgId}/sources/act-${direction}.pdf`},
-          ${ACTION_CARDS.fileName}, 'application/pdf', 10,
-          ${(direction === "sale" ? "b" : "a").repeat(64)})
+          'EUR', '2031-05-10', 1, ${fileId})
         RETURNING id`;
       return row.id;
     };

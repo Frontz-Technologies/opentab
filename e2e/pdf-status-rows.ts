@@ -48,10 +48,10 @@ export async function seedExpenseWithPdfState(
     ]);
     await sql`
       insert into inbox_item
-        (org_id, country_code, kind, direction, external_ref, status,
+        (org_id, kind, direction, external_ref, status,
          document_id, raw_payload_json, pdf_state, pdf_attempts)
       values
-        (${orgId}, 'GR', 'invoice', 'purchase', ${`e2e-pdf-${tag}`}, 2, ${billId},
+        (${orgId}, 'bill', 'purchase', ${`e2e-pdf-${tag}`}, 2, ${billId},
          '{}'::jsonb, ${pdfState}, ${pdfState === "failed" ? 5 : 0})`;
     return billId;
   } finally {

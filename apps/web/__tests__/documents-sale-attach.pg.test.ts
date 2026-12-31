@@ -27,12 +27,12 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 });
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha: string) => `${orgId}/sources/${sha}.pdf`,
-  ),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
@@ -57,7 +57,6 @@ const linkedRow = (org: string, documentId: string) =>
     direction: "sale",
     documentId,
     status: INBOX_ITEM_STATUS.MATCHED,
-    filePath: null,
   });
 const store = (org: string, rowId: string) =>
   storeAndAttachFile(org, rowId, BYTES, "a.pdf", "application/pdf", false);

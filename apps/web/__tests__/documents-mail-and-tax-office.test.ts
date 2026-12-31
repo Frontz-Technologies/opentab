@@ -26,15 +26,14 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
-      files.set(key, buffer);
-      return key;
-    },
-  ),
   getFile: vi.fn(async (key: string) => files.get(key)),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (key, bytes) => files.set(key, bytes),
+  ),
+);
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 vi.mock("@/lib/fx", () => ({

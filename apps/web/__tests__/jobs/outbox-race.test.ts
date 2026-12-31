@@ -53,10 +53,10 @@ describe.skipIf(!enabled)("outbox drain (real PostgreSQL)", () => {
   async function seed(orgId: string, n: number): Promise<string[]> {
     const rows = Array.from({ length: n }, (_, i) => ({
       orgId,
-      queue: "delete-expense-files",
+      queue: "delete-stored-files",
       payload: {
         orgId,
-        expenseId: `e${i}`,
+        ownerId: `e${i}`,
         filePaths: [
           `${orgId}/expenses/f${i}.pdf`,
           `${orgId}/expenses/g${i}.pdf`,

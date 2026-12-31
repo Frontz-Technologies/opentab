@@ -24,7 +24,10 @@ describe("isReceivedCreditNoteRow", () => {
     INBOX_ITEM_SOURCE.MAILBOX,
   ])("P-1..P-3 a purchase credit note from %s is true", () => {
     expect(
-      isReceivedCreditNoteRow({ kind: "credit_note", direction: "purchase" }),
+      isReceivedCreditNoteRow({
+        kind: "supplier_credit",
+        direction: "purchase",
+      }),
     ).toBe(true);
   });
   it("P-4 a sale credit note is false", () => {
@@ -34,12 +37,12 @@ describe("isReceivedCreditNoteRow", () => {
   });
   it("P-5 a purchase invoice is false", () => {
     expect(
-      isReceivedCreditNoteRow({ kind: "invoice", direction: "purchase" }),
+      isReceivedCreditNoteRow({ kind: "bill", direction: "purchase" }),
     ).toBe(false);
   });
   it("P-6 a purchase receipt is false", () => {
     expect(
-      isReceivedCreditNoteRow({ kind: "receipt", direction: "purchase" }),
+      isReceivedCreditNoteRow({ kind: "bill", direction: "purchase" }),
     ).toBe(false);
   });
 });

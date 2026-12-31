@@ -14,6 +14,7 @@ import {
   saleRow,
   sourceRecord,
   storedRow,
+  seedFile,
 } from "./helpers/documents-fixtures";
 import {
   purchaseFiles,
@@ -74,12 +75,10 @@ describe("keep mine and it is a duplicate attach the record", () => {
 
   let n = 0;
   // A storage key belongs to one file row, so each record gets its own.
-  const withFile = () => ({
-    filePath: `org/sources/${(n += 1)}.pdf`,
-    fileName: "a.pdf",
-    mimeType: "application/pdf",
-    fileSize: 10,
-    contentSha256: SHA,
+  const withFile = async (orgId: string) => ({
+    fileId: (
+      await seedFile(db(), orgId, { sha256: SHA, originalName: "a.pdf" })
+    ).id,
   });
 
   /** A user's bill and a myDATA record with other values: an amount_mismatch card. */
@@ -97,7 +96,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     if (out.kind !== "flagged") throw new Error("expected flagged");
     await db()
       .update(inboxItems)
-      .set(withFile())
+      .set(await withFile(orgId))
       .where(eq(inboxItems.id, out.inboxItemId));
     return {
       orgId,
@@ -120,7 +119,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     if (out.kind !== "flagged") throw new Error("expected flagged");
     await db()
       .update(inboxItems)
-      .set(withFile())
+      .set(await withFile(orgId))
       .where(eq(inboxItems.id, out.inboxItemId));
     return {
       orgId,
@@ -306,7 +305,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const orgId = await seedOrg(db(), `l12-${n}`);
     const a = await seedBill(db(), orgId);
     const b = await seedBill(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile());
+    const row = await storedRow(db(), orgId, await withFile(orgId));
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
       documentId: a.id,
@@ -331,7 +330,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     n++;
     const orgId = await seedOrg(db(), `ca5-${n}`);
     const expense = await seedBill(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile());
+    const row = await storedRow(db(), orgId, await withFile(orgId));
     const flag = await seedFlag(db(), orgId, {
       kind: "amount_mismatch",
       documentId: expense.id,
@@ -393,7 +392,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const orgId = await seedOrg(db(), `${slug}-${n}`);
     const expense = await seedBill(db(), orgId);
     const row = await storedRow(db(), orgId, {
-      ...withFile(),
+      ...(await withFile(orgId)),
       status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
     });
@@ -449,7 +448,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     n++;
     const orgId = await seedOrg(db(), `t12-${n}`);
     const a = await seedBill(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile());
+    const row = await storedRow(db(), orgId, await withFile(orgId));
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
       documentId: a.id,
@@ -467,7 +466,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const orgId = await seedOrg(db(), `t15-${n}`);
     const a = await seedBill(db(), orgId);
     const b = await seedBill(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile());
+    const row = await storedRow(db(), orgId, await withFile(orgId));
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
       documentId: a.id,
