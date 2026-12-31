@@ -9,6 +9,11 @@ import { buildToolContext } from "./helpers/tool-catalogue-db";
 const { proposeMock } = vi.hoisted(() => ({ proposeMock: vi.fn() }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
+// No database here: the client's payment terms give no due date.
+vi.mock("@/lib/tenancy", async (original) => ({
+  ...(await original<typeof import("@/lib/tenancy")>()),
+  inOrg: vi.fn(),
+}));
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
   propose: proposeMock,

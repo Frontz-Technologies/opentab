@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { propose, type ExecutionContext } from "@/lib/capabilities";
-import { firstNonPositiveQuantity } from "@/lib/books";
+import { defaultDueDate, firstNonPositiveQuantity } from "@/lib/books";
 import { salesLineSchema } from "@/lib/entities";
 import { toDocumentLines } from "@/lib/invoicing";
+import { inOrg } from "@/lib/tenancy";
 import { defineTool } from "./define-tool";
 import { checkDraftAmounts, proposed } from "./draft-lines";
 
@@ -69,6 +70,25 @@ function invoiceInput(
   };
 }
 
+/** The due date the books give an invoice to this client; none without terms. */
+async function dueByTerms(
+  ctx: ExecutionContext,
+  { contactId, issueDate }: { contactId: string; issueDate: string },
+): Promise<string | undefined> {
+  const { orgId } = ctx.principal;
+  const due = await inOrg(ctx.principal, (db) =>
+    defaultDueDate(db, {
+      orgId,
+      kind: "invoice",
+      origin: "manual",
+      issuer: "opentab",
+      issueDate,
+      contactId,
+    }),
+  );
+  return due ?? undefined;
+}
+
 /**
  * Proposes a draft invoice. It saves nothing: the person decides on the card of
  * the stored proposal, and that stored input is what runs. It never issues or
@@ -81,11 +101,13 @@ export function createCreateDraftInvoiceTool(ctx: ExecutionContext) {
     parameters: createDraftInvoiceParameters,
     execute: async (rawArgs) => {
       const args = createDraftInvoiceParameters.parse(rawArgs);
+      // Proposed, not left to the books: the card edits only what was proposed.
+      const dueDate = args.dueDate ?? (await dueByTerms(ctx, args));
       const asked = await propose(
         // An invoice always asks, also when the organisation lets writes run.
         { ...ctx, approvalMode: "manual" },
         "create_invoice",
-        invoiceInput(args, ctx.org.baseCurrency),
+        invoiceInput({ ...args, dueDate }, ctx.org.baseCurrency),
       );
       return proposed(asked, "Nothing is saved yet.");
     },

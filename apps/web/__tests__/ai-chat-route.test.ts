@@ -84,6 +84,19 @@ vi.mock("@/lib/ai-threads/limits", async (importOriginal) => {
 
 vi.mock("@/lib/reports/queries", () => ({}));
 
+// The draft tool reads the client's payment terms: give it the test db.
+vi.mock("@/lib/tenancy", async (original) => {
+  const real = await original<typeof import("@/lib/tenancy")>();
+  return {
+    ...real,
+    inOrg: (
+      who: Parameters<typeof real.inOrg>[0],
+      fn: never,
+      options?: object,
+    ) => real.inOrg(who, fn, { ...options, base: dbHolder.current }),
+  };
+});
+
 const clock = vi.hoisted(() => ({
   now: new Date("2026-12-10T12:00:00Z"),
   timeZone: "UTC",
