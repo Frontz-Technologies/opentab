@@ -3,7 +3,7 @@
 /**
  * Org-owned tables — every entry below has an `orgId` column in
  * `packages/db/src/schema`. Items / line tables (e.g.
- * `expenseItems`) inherit scope through their parent FK and are NOT in
+ * `documentLineTaxes`) inherit scope through their parent FK and are NOT in
  * this list — they have no `orgId` of their own.
  */
 const ORG_OWNED_TABLES = new Set([
@@ -27,10 +27,8 @@ const ORG_OWNED_TABLES = new Set([
   "expenseCategories",
   "files",
   "fiscalPeriods",
-  "expenses",
   "idempotencyKeys",
   "inboundDocuments",
-  "invoiceSequences",
   "jobOutbox",
   "mailboxAccounts",
   "paymentAllocations",

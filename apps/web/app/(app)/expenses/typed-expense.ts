@@ -1,9 +1,4 @@
-import {
-  identityFromFields,
-  type DocumentIdentity,
-  type ReconciledDoc,
-} from "@/lib/documents";
-import { insertDraftExpense, type PreparedDraftExpense } from "@/lib/expenses";
+import { identityFromFields, type DocumentIdentity } from "@/lib/documents";
 
 /** What the engine compares for an expense a person typed, before any write. */
 export interface TypedFields {
@@ -42,46 +37,4 @@ export function identityOfTyped(
     },
     countryCode,
   );
-}
-
-/** What the engine compares for an expense a person typed. */
-export function typedIdentity(
-  prepared: PreparedDraftExpense,
-  countryCode: string | null,
-): DocumentIdentity {
-  const { data, totals } = prepared;
-  return identityOfTyped(
-    {
-      contactName: data.contactName,
-      contactVatNumber: data.contactVatNumber,
-      contact: {
-        displayName: prepared.contactDisplayName,
-        vatNumber: prepared.contactVatNumber,
-      },
-      supplierInvoiceNumber: data.supplierInvoiceNumber,
-      expenseDate: data.expenseDate,
-      currencyCode: prepared.currencyCode,
-      total: totals.total,
-      taxAmount: totals.taxAmount,
-    },
-    countryCode,
-  );
-}
-
-/** The typed expense as `applyChecked` writes it, in the caller's transaction. */
-export function typedDoc(
-  orgId: string,
-  prepared: PreparedDraftExpense,
-  countryCode: string | null,
-): ReconciledDoc {
-  return {
-    entity: "expense",
-    identity: typedIdentity(prepared, countryCode),
-    insert: async (tx, key) =>
-      (
-        await insertDraftExpense(tx, orgId, prepared, {
-          importIdempotencyKey: key,
-        })
-      ).expense.id,
-  };
 }

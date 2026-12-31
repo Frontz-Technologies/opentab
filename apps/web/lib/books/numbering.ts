@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { documents, documentSeries } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { formatInvoiceNumber } from "@/lib/sequences";
+import { formatInvoiceNumber } from "./number-format";
 import { normalizeDocumentNumber } from "./document-number";
 import { InvalidContentError } from "./errors";
 import type { Kind } from "./kinds";

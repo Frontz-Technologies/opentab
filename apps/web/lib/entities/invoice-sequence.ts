@@ -1,9 +1,5 @@
 import { z } from "zod";
-import { invoiceSequences } from "@opentab/db/schema";
 import { numberInput } from "./number-input";
-
-export { invoiceSequences };
-export type { InvoiceSequence, NewInvoiceSequence } from "@opentab/db/schema";
 
 // Placeholders resolved in a pattern string; all other text stays literal.
 export const PATTERN_PLACEHOLDERS = [

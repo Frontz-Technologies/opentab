@@ -1,6 +1,5 @@
 export * from "./document-line";
 export * from "./number-input";
-export * from "./expense";
 export * from "./contact";
 export * from "./product";
 export * from "./activity";

@@ -1,5 +1,4 @@
 // Pure number formatting: no DB or env reads, usable from client components.
-// Database allocation lives in ./sequence-numbers.ts.
 
 export interface NumberFormatOptions {
   prefix: string;

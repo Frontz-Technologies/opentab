@@ -4,8 +4,8 @@ import {
   nextNumber,
   readSeries,
   saveSeries,
+  formatInvoiceNumber,
 } from "@/lib/books";
-import { formatInvoiceNumber } from "@/lib/sequences";
 import { updateInvoiceNumberingSchema } from "@/lib/entities";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";

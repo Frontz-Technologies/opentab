@@ -29,7 +29,6 @@ const STRICT_LIB_MODULES = [
   "mcp",
   "document-fetch",
   "dashboard-widgets",
-  "sequences",
   "permissions",
   "capabilities",
   "books",
