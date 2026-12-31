@@ -114,6 +114,14 @@ function sizeError(held: {
     : undefined;
 }
 
+/** A new record with more lines than its card lists: approving it would book unseen ones. */
+function hidesNewLines(diff: Diff): boolean {
+  const count = diff.lineCount;
+  if (!count || count.before !== null) return false;
+  const listed = Object.keys(diff).filter((k) => /^lines\.\d+\.name$/.test(k));
+  return Number(count.after) > listed.length;
+}
+
 /**
  * A dry run of the input: its diff, or why it cannot be proposed. `fromClient`
  * is true only while an MCP client proposes: its rules (one answer, a marker,
@@ -151,6 +159,15 @@ async function preview(
       error: {
         code: "invalid_input",
         message: "This change would not change anything.",
+      } as CapabilityErrorDto,
+    };
+  }
+  if (hidesNewLines(shown)) {
+    return {
+      error: {
+        code: "invalid_input",
+        message:
+          "The card cannot show every line of this new record. Split it.",
       } as CapabilityErrorDto,
     };
   }

@@ -39,6 +39,7 @@ const createChatModelMock = vi.fn();
 const getSystemPromptMock = vi.fn();
 const chatRateLimitConsumeMock = vi.fn();
 const proposeMock = vi.fn();
+const outcomesMock = vi.fn();
 const withdrawOpenMock = vi.fn();
 const createDraftInvoiceMock = vi.fn();
 
@@ -93,6 +94,7 @@ const clock = vi.hoisted(() => ({
 vi.mock("@/lib/capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/capabilities")>()),
   propose: proposeMock,
+  proposalOutcomes: outcomesMock,
   withdrawOpen: withdrawOpenMock,
   contextForAgent: async () => ({
     channel: "agent",
@@ -349,6 +351,7 @@ describe("POST /api/ai/chat", () => {
     });
     getSessionMock.mockResolvedValue(makeSession());
     createChatModelMock.mockReturnValue(scriptedModel({ text: "Hi" }));
+    outcomesMock.mockResolvedValue(new Map());
     proposeMock.mockResolvedValue({
       status: "pending",
       id: "p-1",
@@ -654,6 +657,44 @@ describe("POST /api/ai/chat", () => {
         "output-available",
       );
     });
+  });
+
+  it("tells the model what the user decided on an earlier card", async () => {
+    createChatModelMock.mockReturnValue(
+      scriptedModel(
+        {
+          toolCall: {
+            toolName: "bookExpense",
+            input: EXPENSE_INPUT,
+            id: "call-1",
+          },
+        },
+        { text: "Waiting for you." },
+      ),
+    );
+    await (await send(userMessage("book it"))).text();
+    await savedAssistantCount(1);
+    outcomesMock.mockResolvedValue(
+      new Map([["p-1", { status: "done", message: "It is booked." }]]),
+    );
+    const model = scriptedModel({ text: "Noted." });
+    createChatModelMock.mockReturnValue(model);
+
+    await (await send(userMessage("it was paid on 3 Dec"))).text();
+
+    const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(prompt).toContain("It is booked.");
+    expect(prompt).not.toContain("Nothing is booked yet");
+  });
+
+  it("stops the turn cleanly when the open cards cannot be withdrawn", async () => {
+    withdrawOpenMock.mockRejectedValue(new Error("Failed query: Acme"));
+
+    const response = await send(userMessage("hi"));
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("Acme");
+    expectModelNotRun();
   });
 
   it("gives accountants no write tools", async () => {

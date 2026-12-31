@@ -139,10 +139,9 @@ export async function runCase(
     const ctx = { ...base, actor: { kind: "agent" as const, threadId: null } };
     const tools = createTools(ctx, { role: "owner" });
     const system = await getSystemPrompt(SESSION, "2026-07-15");
-    const messages: ModelMessage[] = (c.history ?? []).map((m) => ({
-      role: m.role,
-      content: m.text,
-    }));
+    const messages: ModelMessage[] = (c.history ?? []).map((m) =>
+      "text" in m ? { role: m.role, content: m.text } : m,
+    );
     const turns: TurnRecord[] = [];
     let tokens = 0;
     // A card in a later turn may use an id that an earlier turn searched for.
