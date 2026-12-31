@@ -827,7 +827,6 @@
         "notInvoiceTitle": "Files judged not to be invoices",
         "notInvoiceBody": "The AI did not take these files for invoices. Import anyway puts a file on the to-do list on Documents, where you can create an expense from it. Files left here are removed after 30 days.",
         "importAnyway": "Import anyway",
-        "imported": "Added to the to-do list on Documents.",
         "unnamed": "Unnamed file",
         "errors": {
           "invalid": "That did not work. Reload the page and try again.",
@@ -1710,7 +1709,7 @@
       },
       "suggested": "Possibly the same as {number} ({day}, {amount}).",
       "likeCancelled": "An expense like this was cancelled earlier. Check that this one is not the same purchase.",
-      "paymentDoubted": "A later file says the payment this expense was marked with may not have happened."
+      "paymentDoubted": "A later record says the payment this expense was marked with may not have happened."
     },
     "action": {
       "useSource": "Use myDATA values",
@@ -2057,7 +2056,8 @@
       "openForm": "Open the form",
       "creditNote": "This file is a credit note. Record it as a supplier credit.",
       "creditForm": "Open the supplier credit form",
-      "noPreview": "The preview could not be loaded. Open the file instead."
+      "noPreview": "The preview could not be loaded. Open the file instead.",
+      "uploadAgain": "Upload it again"
     }
   },
   "reports": {

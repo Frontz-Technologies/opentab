@@ -86,8 +86,8 @@ export async function setReadState(
 
 /**
  * Closes an unread row without an expense; the file stays. Only rows still
- * waiting: a read begun before the import must not close a row the user
- * imported anyway (`incomplete`).
+ * waiting: a read begun before the user typed its bill, or stored a total for
+ * it (`incomplete`), must not close it.
  */
 export async function ignoreStagedSource(
   orgId: string,

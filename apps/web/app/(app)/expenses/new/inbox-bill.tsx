@@ -109,9 +109,12 @@ export async function InboxBill({
               ask={ask ? { quote: draft.quote, today } : undefined}
             />
           ) : (
-            <p role="status" className={ALERT}>
-              {t("inbox.fileGone")}
-            </p>
+            <div role="status" className={ALERT}>
+              <p>{t("inbox.fileGone")}</p>
+              <Link href="/expenses/new" className="underline">
+                {t("inbox.uploadAgain")}
+              </Link>
+            </div>
           )}
         </div>
       </div>

@@ -299,6 +299,9 @@ describe("the bill form of an inbox file", () => {
   it("offers no form when the file is gone", async () => {
     await open(draft({ storageKey: null }));
     expect(screen.getByText(en.expenses.inbox.fileGone)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: en.expenses.inbox.uploadAgain }),
+    ).toBeTruthy();
     expect(screen.queryByTestId("expense-save")).toBeNull();
   });
 
