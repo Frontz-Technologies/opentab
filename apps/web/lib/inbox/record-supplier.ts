@@ -5,27 +5,19 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_LINK_METHOD,
-  INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
   type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { inOrg } from "@/lib/tenancy";
 import { billHeldBy } from "./bill-draft";
 import { matchingBill } from "./bill-inbox";
 import { insertKeyedDraft } from "./claim";
-import {
-  draftKeyFor,
-  hasRealRate,
-  plannedTotals,
-  type DraftPlan,
-} from "./draft-expense";
-import { orgCurrencyOf } from "./org-currency";
+import { draftKeyFor, plannedTotals, type DraftPlan } from "./draft-expense";
 import type { PrepareFromRow } from "./draft-source-record";
 import type { InboxBillResult } from "./bill-inbox";
 import { isUuid } from "./ids";
 import { takeOrgTurn } from "./lock";
-import { prepareBillOfRow } from "./settle-purchase";
+import { planRecord } from "./record-plan";
 
 /** Who the person names on a record that names nobody. */
 export interface NamedSupplier {
@@ -49,41 +41,12 @@ async function rowOfRecord(db: Db, orgId: string, id: string) {
   return row;
 }
 
-/** A plan and the version of the record it was made from. */
-export type RecordPlan = (DraftPlan | { refused: string }) & {
-  plannedAt: Date;
-};
-
-/**
- * What the record's bill will hold, but for its supplier. It may ask for a
- * rate over the network, so it runs before the write, outside any
- * transaction. Null when the record does not wait for a supplier.
- */
-export async function planRecordWithoutSupplier(
+/** The plan of a record that waits for a supplier, or null. */
+export const planRecordWithoutSupplier = (
   orgId: string,
   inboxItemId: string,
   prepare: PrepareFromRow,
-): Promise<RecordPlan | null> {
-  if (!isUuid(inboxItemId)) return null;
-  const found = await inOrg({ orgId }, async (db) => {
-    const row = await rowOfRecord(db, orgId, inboxItemId);
-    if (!row || !waitsForSupplier(row) || !row.issueDate) return null;
-    const record = { ...row, issueDate: row.issueDate };
-    return { row, record, base: await orgCurrencyOf(db, orgId) };
-  });
-  if (!found) return null;
-  // A network call: after the scope closed.
-  const { row } = found;
-  const plannedAt = row.updatedAt;
-  if (!(await hasRealRate(found.base, found.record))) {
-    return { refused: "currency", plannedAt };
-  }
-  const plan =
-    row.source === INBOX_ITEM_SOURCE.MAILBOX
-      ? await prepareBillOfRow(row)
-      : await prepare(row);
-  return { ...plan, plannedAt };
-}
+) => planRecord(orgId, inboxItemId, prepare, waitsForSupplier);
 
 /**
  * Books the record as a bill of the supplier the person named and links it, in

@@ -41,22 +41,13 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-// The server action's own pieces: the role of the session, and the web context with the real capabilities behind it.
-vi.mock("@/lib/permissions", async (original) => {
-  const real = await original<typeof import("@/lib/permissions")>();
-  return {
-    ...real,
-    authorizeSession: async (p: Parameters<typeof real.can>[1]) =>
-      real.can(h.role as never, p) ? { org: { defaultCurrency: "EUR" } } : null,
-  };
-});
+// The action runs on the test database, with the role of the test.
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
-  contextForWeb: async () =>
-    (await import("./helpers/capability-fixtures")).ctxFor(h.db as never, {
-      role: h.role as never,
-    }),
-  execute: (n: string, i: unknown, c: unknown) => h.run!(n, i, c),
+  runAction: async (n: string, i: unknown) => {
+    const { ctxFor } = await import("./helpers/capability-fixtures");
+    return h.run!(n, i, ctxFor(h.db as never, { role: h.role as never }));
+  },
 }));
 
 import { randomUUID } from "node:crypto";
@@ -70,7 +61,12 @@ import {
 } from "@opentab/db/test-utils";
 import { contacts, documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
+import { creditFormSchema } from "@/lib/entities";
+import {
+  saleErrorKey,
+  saleFormRefusal,
+  toCreditInput,
+} from "@/lib/invoicing/client";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   documentArea,
@@ -78,13 +74,39 @@ import {
 } from "@/lib/capabilities/areas/documents/factory";
 import { getFxRate } from "@/lib/fx";
 import {
-  createAndPublishCredit,
-  createCreditDraft,
-  createAndPublishSale,
+  createCreditNote,
+  createIssuedCreditNote,
+  createIssuedInvoice,
 } from "@/app/(app)/invoices/sale-form-actions";
+import { said, saleSave } from "./helpers/sale-save";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
+
+const createAndPublishSale = saleSave(createIssuedInvoice);
+
+/** A save of the credit form as the browser does it, over the invoice the page read. */
+const creditSave =
+  (action: typeof createCreditNote) => async (raw: unknown) => {
+    const form = creditFormSchema.safeParse(raw);
+    if (!form.success) {
+      return { ok: false as const, ...saleFormRefusal(form.error.issues) };
+    }
+    const read = await run(
+      "get_invoice",
+      { id: form.data.invoiceId },
+      ctxFor(db),
+    );
+    if (!read.ok) return { ok: false as const, ...saleErrorKey(read.error) };
+    const invoice = read.data as Doc & {
+      contactId: string;
+      pricesIncludeTax: boolean;
+    };
+    const source = { ...invoice, invoiceId: invoice.id };
+    return said(action(toCreditInput(form.data, source, "EUR")));
+  };
+const createCreditDraft = creditSave(createCreditNote);
+const createAndPublishCredit = creditSave(createIssuedCreditNote);
 
 const run = createExecutor(
   defineRegistry(documentArea.entities, [
@@ -610,7 +632,7 @@ describe("credit notes from the invoice form", () => {
     );
   });
 
-  it("25: an invoice that is not there refuses with notFound and stores nothing", async () => {
+  it("25: an invoice that is not there is refused by the books and stores nothing", async () => {
     const inv = await baseInvoice();
     const cn = await idOf(
       createCreditDraft(
@@ -618,10 +640,27 @@ describe("credit notes from the invoice form", () => {
       ),
     );
     const n = await added(async () => {
-      for (const invoiceId of [foreignInvoice, randomUUID(), cn]) {
-        expect(await createCreditDraft(creditForm(invoiceId))).toMatchObject({
+      // The page read the invoice: what the action gets is its id, which the books check again.
+      // A credit note is no target either; the page never offers one.
+      for (const [invoiceId, key] of [
+        [foreignInvoice, "notFound"],
+        [randomUUID(), "notFound"],
+        [cn, "generic"],
+      ]) {
+        const input = toCreditInput(
+          creditFormSchema.parse(creditForm(invoiceId)),
+          {
+            invoiceId,
+            contactId: contact,
+            currencyCode: "EUR",
+            exchangeRate: "1",
+            pricesIncludeTax: false,
+          },
+          "EUR",
+        );
+        expect(await said(createCreditNote(input))).toMatchObject({
           ok: false,
-          key: "notFound",
+          key,
         });
       }
       expect(await createCreditDraft(creditForm("not-a-uuid"))).toMatchObject({

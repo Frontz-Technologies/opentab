@@ -47,6 +47,7 @@ vi.mock("@/lib/fx", () => ({
 import { db as appDb } from "@/lib/db";
 import { sweepOrgFiles } from "@/lib/files";
 import { ingestSourceRecord, stageSourceFile } from "@/lib/inbox";
+import { storeDamagedRecord } from "@/lib/inbox/damaged";
 import { takeOrgTurn } from "@/lib/inbox/lock";
 
 const db = appDb as unknown as TestDatabase;
@@ -140,6 +141,27 @@ describe.skipIf(!enabled)("an ingest and its upload", () => {
       expect(await itemsOf(orgId)).toHaveLength(1);
     },
   );
+
+  it("stores the file of a damaged record read again, outside the turn", async () => {
+    const orgId = await newOrg();
+    await storeDamagedRecord(orgId, {
+      source: "mydata_received",
+      externalRef: "damaged",
+      direction: "purchase",
+    });
+    const release = holdUploads();
+    const running = ingest(orgId, "damaged");
+    await uploading(1);
+
+    await asApp(db, orgId, (tx) => takeOrgTurn(tx as never, orgId));
+    release();
+    await running;
+
+    const [file] = await filesOf(orgId);
+    expect(await itemsOf(orgId)).toMatchObject([
+      { fileId: file.id, reviewReason: null },
+    ]);
+  });
 
   it.each([
     ["a mailed file", stage, "staged"],

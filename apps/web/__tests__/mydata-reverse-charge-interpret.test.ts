@@ -51,6 +51,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -427,8 +435,8 @@ describe("a reconciled record in the other flows", () => {
     await sync();
     const [flag] = await flagRows();
     const [row] = await sourceRows();
-    const { createExpenseFromSourceRecord } = await import("@/lib/inbox");
-    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+    const { createBillFromRecord } = await import("./helpers/inbox-writers");
+    const result = await createBillFromRecord(orgId, row.id, {
       closeFlagId: flag.id,
     });
     expect(result.kind).toBe("created");
@@ -606,7 +614,7 @@ describe("a received document books the VAT it states", () => {
 
 describe("Use myDATA values on a reconciled reverse-charge record", () => {
   const useSource = async (flagId: string) => {
-    const { resolveFlag } = await import("@/lib/inbox");
+    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { fillMissingVat } =
       await import("../lib/country/providers/gr/integrations/mydata/inbound/fill-vat");
     return resolveWithShownAmounts(db(), orgId, flagId, fillMissingVat);
@@ -650,7 +658,8 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     expect([e.id, e.total, e.taxAmount]).toEqual([mine.id, "100.00", "0.00"]);
     expect((await itemsOf(e.id)).map((i) => i.taxRate)).toEqual(["0.00"]);
 
-    const { listExceptions, confirmNoVat } = await import("@/lib/inbox");
+    const { listExceptions } = await import("@/lib/inbox");
+    const { confirmNoVat } = await import("./helpers/inbox-writers");
     const kinds = (await listExceptions(orgId)).map((x) => x.kind);
     expect(kinds).not.toContain("expense_missing_vat");
     expect(await confirmNoVat(orgId, mine.id)).toEqual({

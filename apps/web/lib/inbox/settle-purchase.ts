@@ -8,10 +8,11 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
-import { applyReconciled, type ApplyResult, type ReconciledDoc } from "./apply";
+import { applyLocked, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
 import { createFlag } from "./create-flag";
 import {
@@ -102,6 +103,7 @@ export interface WriteRequest {
  * new draft whose key an earlier record holds reports as linked.
  */
 export async function writeRow(
+  db: Db,
   orgId: string,
   row: InboxItem,
   req: WriteRequest,
@@ -148,7 +150,7 @@ export async function writeRow(
       return result === "linked" ? id : { failed: result };
     },
   };
-  const result = await applyReconciled(db, orgId, doc, {
+  const result = await applyLocked(db, orgId, doc, {
     resolve: req.choice,
     idempotencyKey: req.key,
   });
@@ -383,7 +385,7 @@ async function settleLocked(
   const plan = draft ? await planOf(row, options) : null;
   if (draft && !plan) return settleSourceReview(orgId, row, options);
 
-  const written = writeRow(orgId, row, {
+  const written = writeRow(db, orgId, row, {
     choice,
     method:
       decision.kind === "link"

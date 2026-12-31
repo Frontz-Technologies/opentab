@@ -26,6 +26,14 @@ const { dbHolder, onMatching } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
   onMatching: { run: null as null | ((tx: Db) => Promise<void>) },
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -34,10 +42,22 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 0.92 })),
 }));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
+// PGlite has one connection, so a test cannot hold the turn and answer next to
+// it: the answer is stopped where it asks for the turn.
+const { turn } = vi.hoisted(() => ({
+  turn: { wait: null as null | (() => Promise<void>) },
 }));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    withOrgLock: serialReentrantLock(),
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      await turn.wait?.();
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
 // Lets a test act between the check of an inbox item and its write.
 vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
@@ -59,18 +79,16 @@ import type { Db } from "@opentab/db";
 import { applyTransition, createDocument, recordPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
-  createExpenseFromSourceRecord,
   ingestSourceRecord,
   prepareBillOfRow,
   type AfterLink,
-  resolveFlag,
   type SourceRecordInput,
 } from "@/lib/inbox";
 import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { refreshStoredRow } from "@/lib/inbox/refresh-stored-row";
 import { claimAndFill } from "@/lib/inbox/claim";
-import { withOrgLock } from "@/lib/inbox/lock";
+import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -683,23 +701,22 @@ describe("a form and a card at once", () => {
   it("answers a card only in the organisation's turn", async () => {
     const { org, flag } = await pair("rv-turn");
     let release!: () => void;
+    let asked!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const holding = withOrgLock(org, () => gate);
+    const waiting = new Promise<void>((r) => (asked = r));
+    turn.wait = () => {
+      turn.wait = null;
+      asked();
+      return gate;
+    };
     let done = false;
     const answering = merge(org, flag.id).then((r) => {
       done = true;
       return r;
     });
-    // Enough turns of the loop for an unguarded answer to finish.
-    for (let i = 0; i < 200; i += 1) {
-      await db
-        .select()
-        .from(documentFlags)
-        .where(eq(documentFlags.id, flag.id));
-    }
+    await waiting;
     expect(done).toBe(false);
     release();
-    await holding;
     expect(await answering).toEqual({ kind: "resolved" });
   });
 });
@@ -771,7 +788,7 @@ describe("a record a person books without a supplier", () => {
       })
       .returning();
 
-    const out = await createExpenseFromSourceRecord(org, row.id, {
+    const out = await createBillFromRecord(org, row.id, {
       prepare: async () => ({
         bill: {
           document: {

@@ -19,6 +19,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -28,12 +36,9 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  ingestSourceRecord,
-  reconcileDocument,
-} from "@/lib/inbox";
+import { ingestSourceRecord, reconcileDocument } from "@/lib/inbox";
 import { identityOfRow } from "@/lib/inbox/identity";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 // A stored amount is compared with a record amount in the sign of the
 // record's kind: a supplier credit is negative, its record is not.
@@ -133,7 +138,7 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
     const e = await fillable("800000001", "CN3", "-120.00");
     const row = await record("credit_note", "CN3");
     const before = (await purchasesOf(dbHolder.current, orgId)).length;
-    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+    const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillOf("120.00", "24.00"),
       prepare: vi.fn(),
     });
