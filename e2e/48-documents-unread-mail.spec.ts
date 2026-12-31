@@ -52,7 +52,7 @@ test("a file waiting for AI points to the AI settings and can still become an ex
   await expect(row.getByRole("button", { name: "Ignore" })).toBeVisible();
 });
 
-test.fixme("Create expense on an unread file opens the form, and the amount can be typed", async ({
+test("Create expense on an unread file opens the form, and the amount can be typed", async ({
   page,
   gotoReady,
 }) => {
