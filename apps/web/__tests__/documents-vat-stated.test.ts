@@ -30,13 +30,22 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
   },
 }));
 
-import { confirmNoVat, countExpenseIssues, listExceptions } from "@/lib/inbox";
+import { countExpenseIssues, listExceptions } from "@/lib/inbox";
+import { confirmNoVat } from "./helpers/inbox-writers";
 
 describe("a record that states the VAT", () => {
   let teardown: () => Promise<void>;

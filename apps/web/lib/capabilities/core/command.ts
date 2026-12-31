@@ -6,6 +6,7 @@ import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext, HookScope } from "./context";
 import {
   CapabilityError,
+  reasonError,
   toErrorDto,
   type CapabilityErrorDto,
   type CapabilityResult,
@@ -30,7 +31,7 @@ const log = createLogger("capabilities");
 export type Pending = {
   /** The result of `def.prepare`, the handler's third argument. */
   prepared?: unknown;
-  hooks: ((scope: HookScope) => unknown)[];
+  hooks: { run: (scope: HookScope) => unknown; optional: boolean }[];
   planned?: { value: unknown };
   /** Input and output of a committed command, for `def.revalidate`. */
   committed?: { input: unknown; output: unknown };
@@ -61,7 +62,8 @@ export async function runCommand(
   const hctx: HandlerContext = {
     ...ctx,
     dryRun,
-    afterCommit: (fn) => void pending.hooks.push(fn),
+    afterCommit: (run, options) =>
+      void pending.hooks.push({ run, optional: !!options?.optional }),
     inOrg: scopeFor(ctx).inOrg,
   };
   // The scope covers the handler, not the checks around it.
@@ -98,10 +100,30 @@ export async function runCommand(
   return { ok: true, data: checked.data };
 }
 
+/** Logs a failed hook. The message only outside production, as for `internal`. */
+function logHookFailure(
+  def: Capability,
+  ctx: ExecutionContext,
+  e: unknown,
+  optional: boolean,
+) {
+  log[optional ? "warn" : "error"]("after-commit hook failed", {
+    errorCode: "capability.after_commit_failed",
+    capability: def.name,
+    orgId: ctx.principal.orgId,
+    errorName: e instanceof Error ? e.name : typeof e,
+    ...(process.env.NODE_ENV !== "production" && e instanceof Error
+      ? { errorMessage: e.message }
+      : {}),
+  });
+}
+
 /**
  * After the commit: each hook runs with no transaction open, and gets an
- * `inOrg` bound to the caller's organisation for its own database work. A hook
- * may fail the result with a CapabilityError; any other failure is logged only.
+ * `inOrg` bound to the caller's organisation for its own database work. Every
+ * hook runs. The first failure of one that is not optional is returned: any
+ * error but a CapabilityError (a lost queue, no REDIS_URL) is `unavailable`,
+ * so what did not happen never looks like success.
  */
 async function runHooks(
   registry: Registry,
@@ -110,21 +132,24 @@ async function runHooks(
   hooks: Pending["hooks"],
 ): Promise<CapabilityErrorDto | undefined> {
   const scope = scopeFor(ctx);
-  for (const hook of hooks) {
+  let first: CapabilityError | undefined;
+  for (const { run, optional } of hooks) {
     try {
-      await hook(scope);
+      await run(scope);
     } catch (e) {
-      if (e instanceof CapabilityError) {
-        return cleanNextActions(registry, toErrorDto(e), ctx.channel);
-      }
-      log.error("after-commit hook failed", {
-        errorCode: "capability.after_commit_failed",
-        capability: def.name,
-        orgId: ctx.principal.orgId,
-      });
+      const known = e instanceof CapabilityError;
+      if (optional || !known) logHookFailure(def, ctx, e, optional);
+      if (optional) continue;
+      first ??= known
+        ? e
+        : reasonError(
+            "unavailable",
+            "A service that is needed could not be reached. Try again later.",
+            "unavailable",
+          );
     }
   }
-  return undefined;
+  return first && cleanNextActions(registry, toErrorDto(first), ctx.channel);
 }
 
 /**

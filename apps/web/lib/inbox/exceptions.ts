@@ -98,8 +98,13 @@ const newestFirst = (date: AnyColumn | SQL, id: AnyColumn) => [
 
 /** Bills and supplier credits with no file or no category, newest first. */
 function purchaseExceptions(fromDocument: DocumentIssues): ExceptionRow[] {
-  const purchaseRow = (kind: ExceptionKind, { id, date }: IssueRow) =>
-    row(kind, { expenseId: id, documentId: id, date });
+  const purchaseRow = (kind: ExceptionKind, i: IssueRow) =>
+    row(kind, {
+      expenseId: i.id,
+      documentId: i.id,
+      documentKind: i.kind as "bill" | "supplier_credit",
+      date: i.date,
+    });
   return [
     ...fromDocument.receipt.map((i) =>
       purchaseRow(

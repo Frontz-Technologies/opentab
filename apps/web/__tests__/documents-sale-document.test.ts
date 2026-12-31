@@ -50,7 +50,6 @@ vi.mock("@/lib/tenancy", async (original) => {
 });
 
 import { describeExceptions, listExceptions, labelTargets } from "@/lib/inbox";
-import { resolveFlag } from "@/lib/inbox/flags";
 import {
   buildContext,
   createExecutor,
@@ -67,6 +66,7 @@ import { findSubmittedInvoice } from "@/lib/inbox/match";
 import { identityOfRow } from "@/lib/inbox/identity";
 import { loadSaleCandidates } from "@/lib/inbox/sale-candidates";
 import { settleSale } from "@/lib/inbox/settle-sale";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 const MARK = "400001234567890";
 

@@ -31,6 +31,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -54,10 +62,10 @@ vi.mock("@/lib/fx", () => ({
 import {
   completeSourceRecord,
   ingestSourceRecord,
-  resolveFlag,
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 // A flag on a mail file: only the tax office may overwrite amounts, and
 // "duplicate" or "keep mine" attach the mail's file to the existing bill.

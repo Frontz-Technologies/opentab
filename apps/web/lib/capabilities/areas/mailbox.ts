@@ -155,18 +155,7 @@ const readNow = defineCapability({
       throw reasonError("invalid_state", "No mailbox is on.", "not_configured");
     }
     const { accountId } = plan;
-    ctx.afterCommit(async () => {
-      try {
-        await enqueueMailboxPoll(orgId, accountId);
-      } catch {
-        // The queue did not take the job (for example, it is not reachable).
-        throw reasonError(
-          "external_failed",
-          "The read could not be queued.",
-          "unavailable",
-        );
-      }
-    });
+    ctx.afterCommit(() => enqueueMailboxPoll(orgId, accountId));
     return { queued: true as const };
   },
 });
@@ -204,7 +193,7 @@ const rereadFolder = defineCapability({
       throw reasonError("invalid_state", "No mailbox is on.", "not_configured");
     }
     const at = ctx.now().getTime();
-    ctx.afterCommit(() => void lastReread.set(orgId, at));
+    ctx.afterCommit(() => void lastReread.set(orgId, at), { optional: true });
     return { reset: true as const };
   },
 });

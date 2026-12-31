@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-/** Input of the flag actions on the documents page. */
-export const flagIdSchema = z.object({ flagId: z.string().uuid() });
-
 const signedAmount = z.string().regex(/^-?\d+(\.\d{1,2})?$/);
 
 /**
@@ -21,14 +18,6 @@ export const sourceChangeSchema = z.object({
 export const confirmedPaymentsSchema = z
   .object({ staysId: z.uuid(), goesId: z.uuid() })
   .optional();
-
-/** Input of "Mark as no VAT". */
-export const markNoVatSchema = z.object({ expenseId: z.string().uuid() });
-
-/** Input of "Create expense" and "Ignore" on a source record. */
-export const sourceRecordIdSchema = z.object({
-  inboxItemId: z.string().uuid(),
-});
 
 /** A real calendar date in a range the database stores and the app can show. */
 const validDate = z

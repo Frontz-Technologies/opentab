@@ -34,6 +34,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -163,7 +171,9 @@ describe.each(["received", "transmitted"] as const)(
       expect(await finalRows(dir)).toBe(1);
       const cursor = await cursorOf(dir);
       expect(cursor.replayFrom).toBe(mark(2));
-      const [stored] = await storedDocs();
+      const stored = (await storedDocs()).find(
+        (r) => r.externalRef === mark(1),
+      );
 
       // A scheduled run keeps reading from the baseline.
       mock(dir).mockClear();
@@ -203,7 +213,12 @@ describe.each(["received", "transmitted"] as const)(
       const r = await sync("manual");
       expect(r.status).toBe("partial");
       expect((await cursorOf(dir)).replayFrom).toBe(mark(2));
-      expect(await storedDocs()).toHaveLength(2);
+      // Two good ones, and the one that shows as unreadable.
+      expect((await storedDocs()).map((r) => r.reviewReason).sort()).toEqual([
+        "invalid_source",
+        null,
+        null,
+      ]);
     });
 
     it("a skipped record issued before the start date is counted as before start, not unreadable", async () => {

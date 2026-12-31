@@ -33,6 +33,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -47,9 +55,9 @@ import {
   ingestSourceRecord,
   listExceptions,
   markSourceRecordsDeleted,
-  resolveFlag,
 } from "@/lib/inbox";
 import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { resolveFlag } from "../helpers/inbox-writers";
 
 describe("documents — cross-org isolation", () => {
   let teardown: () => Promise<void>;

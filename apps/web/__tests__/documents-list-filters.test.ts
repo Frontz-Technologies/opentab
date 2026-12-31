@@ -26,7 +26,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-describe("document list rows and badges", () => {
+describe("document list rows", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
@@ -140,22 +140,5 @@ describe("document list rows and badges", () => {
     const rows = await allDocuments(otherOrgId);
     expect(rows).toHaveLength(1);
     expect(rows[0].id).not.toBe(uploadedExpenseId);
-  });
-
-  it("derives the badges per document", async () => {
-    const rows = await allDocuments(orgId);
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    expect(byId.get(linkedExpenseId)?.badges).toEqual(["mydata"]);
-    expect(byId.get(uploadedExpenseId)?.badges).toEqual(["upload"]);
-    const invoiceBadges = rows
-      .filter((r) => r.type === "invoice")
-      .map((r) => r.badges);
-    expect(invoiceBadges).toContainEqual(["opentab"]);
-    expect(invoiceBadges).toContainEqual([]);
-    const sources = rows.filter((r) => r.type === "source");
-    expect(sources.map((r) => r.badges).sort()).toEqual([
-      ["email"],
-      ["mydata"],
-    ]);
   });
 });

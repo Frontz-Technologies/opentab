@@ -79,6 +79,7 @@ export async function SaleCreditPage({
   const invoice: CreditInvoice = {
     id: sale.id,
     number: sale.number,
+    contactId: sale.contactId ?? "",
     clientName: sale.counterpartyName ?? sale.contactName ?? "",
     currencyCode: sale.currencyCode,
     exchangeRate: sale.exchangeRate,
@@ -96,6 +97,7 @@ export async function SaleCreditPage({
       <div className="p-6">
         <SaleCreditForm
           invoice={invoice}
+          baseCurrency={session.org.defaultCurrency}
           start={creditFormStart(sale)}
           today={today}
         />

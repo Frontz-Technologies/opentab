@@ -19,7 +19,7 @@ vi.mock("@/lib/db", async () =>
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { findContactByVat } from "@/app/(app)/expenses/bill-supplier-actions";
+import { findContactByTaxId } from "@/app/(app)/expenses/bill-supplier-actions";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 
 // Two contacts with one tax ID: the oldest one answers, whatever the
@@ -68,7 +68,10 @@ describe("two contacts with one tax ID", () => {
     );
   });
 
-  it("findContactByVat returns the oldest", async () => {
-    expect((await findContactByVat("123456789"))?.id).toBe(oldest);
+  it("findContactByTaxId returns the oldest", async () => {
+    expect(await findContactByTaxId({ taxId: "123456789" })).toMatchObject({
+      ok: true,
+      data: { contact: { id: oldest } },
+    });
   });
 });

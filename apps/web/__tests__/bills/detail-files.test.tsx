@@ -18,8 +18,8 @@ vi.mock("next-intl/server", async () => {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
-vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
-  addReceiptToDocument: vi.fn(),
+vi.mock("@/app/(app)/expenses/upload-actions", () => ({
+  uploadFile: vi.fn(),
 }));
 
 const { BillFiles } = await import("@/app/(app)/expenses/[id]/bill-files");

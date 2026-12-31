@@ -18,6 +18,13 @@ const h = vi.hoisted(() => ({
   rate: vi.fn(),
 }));
 
+// The inputs are built in the browser; `sale-form-input.test.ts` covers them.
+vi.mock("@/lib/invoicing/client", async (original) => ({
+  ...(await original<typeof import("@/lib/invoicing/client")>()),
+  toSaleInput: (form: unknown) => form,
+  toQuoteInput: (form: unknown) => form,
+  toCreditInput: (form: unknown) => form,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
   createQuote: h.quote,
@@ -195,13 +202,13 @@ import { QuoteForm } from "@/app/(app)/quotes/new/quote-form";
 
 const contacts = [
   {
-    id: "c1",
+    id: "00000000-0000-4000-8000-0000000000c1",
     displayName: "Acme",
     defaultCurrency: null,
     defaultPaymentTerms: 30,
   },
   {
-    id: "c2",
+    id: "00000000-0000-4000-8000-0000000000c2",
     displayName: "Beta",
     defaultCurrency: "USD",
     defaultPaymentTerms: null,
@@ -348,6 +355,22 @@ describe("saving", () => {
     expect(h.quote).not.toHaveBeenCalled();
   });
 
+  it("says that a mistyped rate is not a number", async () => {
+    h.rate.mockResolvedValue({ ok: false });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "currency" }), {
+      target: { value: "USD" },
+    });
+    addLines(item("1", "100.00", "24"));
+    fireEvent.change(document.getElementById("sale-rate")!, {
+      target: { value: "0.8.1" },
+    });
+    fireEvent.click(draftBtn());
+    await waitFor(() => expect(alerts()).toContain(en.saleErrors.rateInvalid));
+    expect(h.quote).not.toHaveBeenCalled();
+  });
+
   const ready = () => {
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
@@ -355,7 +378,10 @@ describe("saving", () => {
   };
 
   it("calls createQuote with validUntil and no dueDate", async () => {
-    h.quote.mockResolvedValue({ ok: false, key: "generic" });
+    h.quote.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     ready();
     fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.quote).toHaveBeenCalledTimes(1), {
@@ -364,12 +390,12 @@ describe("saving", () => {
     const arg = h.quote.mock.calls[0][0] as Record<string, unknown>;
     expect(arg.validUntil).toBe("2026-12-31");
     expect("dueDate" in arg).toBe(false);
-    expect(arg.contactId).toBe("c1");
+    expect(arg.contactId).toBe("00000000-0000-4000-8000-0000000000c1");
     expect(arg.issueDate).toBe("2026-12-01");
   });
 
   it("blocks the save when valid until is empty", async () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     ready();
     fireEvent.change(
       screen.getByRole("textbox", { name: en.quotes.validUntil }),
@@ -416,7 +442,7 @@ describe("the shared line builder behaviours", () => {
   });
 
   it("shows the total that is saved", () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(item("3", "33.33", "24"));
@@ -448,7 +474,7 @@ describe("the shared line builder behaviours", () => {
   });
 
   it("saves a line that just fits", async () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines({
@@ -462,7 +488,7 @@ describe("the shared line builder behaviours", () => {
   });
 
   it("shows the same total for several small lines as it saves", async () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     // Two lines of 0.10 at 24%: tax 0.048 rounded once is 0.05, so 0.25.

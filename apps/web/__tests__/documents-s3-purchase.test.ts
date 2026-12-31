@@ -8,6 +8,14 @@ import { serialReentrantLock } from "./helpers/org-lock-stub";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -19,7 +27,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
-import { createExpenseFromSourceRecord, ingestSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord } from "@/lib/inbox";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -64,7 +73,7 @@ describe("an arriving purchase", () => {
       })
       .returning();
 
-    const result = await createExpenseFromSourceRecord(org, row.id);
+    const result = await createBillFromRecord(org, row.id);
 
     expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
     expect(await billsOf(org)).toHaveLength(0);

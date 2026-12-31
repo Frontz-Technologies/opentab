@@ -13,6 +13,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -28,8 +36,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
-import { createExpenseFromSourceRecord } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 describe("create expense from a document: one expense per invoice", () => {
   let teardown: () => Promise<void>;
@@ -86,8 +94,8 @@ describe("create expense from a document: one expense per invoice", () => {
     const first = await seedDoc({ source: "mydata_received" }, org);
     const second = await seedDoc({ source: "mailbox" }, org);
 
-    const a = await createExpenseFromSourceRecord(org, first.id);
-    const b = await createExpenseFromSourceRecord(org, second.id);
+    const a = await createBillFromRecord(org, first.id);
+    const b = await createBillFromRecord(org, second.id);
 
     expect(a.kind).toBe("created");
     expect(b).toEqual({
@@ -106,7 +114,7 @@ describe("create expense from a document: one expense per invoice", () => {
     const typed = await seedBill(dbHolder.current, org);
     const doc = await seedDoc({}, org);
 
-    const result = await createExpenseFromSourceRecord(org, doc.id);
+    const result = await createBillFromRecord(org, doc.id);
 
     expect(result).toEqual({ kind: "exists", expenseId: typed.id });
     expect(await billsOf(org)).toHaveLength(1);
@@ -118,8 +126,8 @@ describe("create expense from a document: one expense per invoice", () => {
     const second = await seedDoc({ source: "mailbox" }, org);
 
     const [a, b] = await Promise.all([
-      createExpenseFromSourceRecord(org, first.id),
-      createExpenseFromSourceRecord(org, second.id),
+      createBillFromRecord(org, first.id),
+      createBillFromRecord(org, second.id),
     ]);
 
     // One makes the bill, the other finds it.
@@ -135,7 +143,7 @@ describe("create expense from a document: one expense per invoice", () => {
     const theirs = await seedBill(dbHolder.current, otherOrgId);
     const doc = await seedDoc({}, org);
 
-    const result = await createExpenseFromSourceRecord(org, doc.id);
+    const result = await createBillFromRecord(org, doc.id);
 
     expect(result.kind).toBe("created");
     if (result.kind === "created") {

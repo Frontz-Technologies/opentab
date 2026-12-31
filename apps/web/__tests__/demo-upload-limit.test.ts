@@ -70,7 +70,6 @@ import {
 import { forgetDemoFlags, putObject } from "@/lib/storage/put";
 import { Readable } from "node:stream";
 import { storeImportTempFile } from "@/lib/expenses/file-storage";
-import { storeReceiptFile } from "@/lib/expenses/document-files";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -227,15 +226,6 @@ describe("what a demo organisation may store", () => {
       storeImportTempFile(demoOrg, "t2", small, "a.pdf"),
     ).rejects.toBeInstanceOf(StorageLimitError);
     expect(s3.put).toHaveLength(1);
-  });
-
-  it("tells the person uploading a receipt", async () => {
-    sparse(demoOrg, "sources/full.pdf", DEMO_UPLOAD_LIMIT_BYTES);
-    const result = await storeReceiptFile((fn) => fn(db as never), demoOrg, {
-      bytes: Buffer.from("%PDF-1.4 add"),
-      name: "a.pdf",
-    });
-    expect(result).toEqual({ kind: "refused", code: "demoStorage" });
   });
 
   describe("every function that stores a file asks", () => {

@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -10,6 +18,7 @@ import { z } from "zod";
 import { contacts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { CapabilityError, defineCapability } from "@/lib/capabilities";
+import { enqueueMailboxPoll } from "@/lib/jobs";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   contactCount,
@@ -124,7 +133,7 @@ describe("after commit", () => {
     expect(order).toEqual(["a", "b"]);
   });
 
-  it("stops at a hook that throws a CapabilityError and returns it", async () => {
+  it("returns a hook's CapabilityError and still runs the later hooks", async () => {
     const later = vi.fn();
     const execute = executorFor(
       createContactDef({
@@ -146,26 +155,73 @@ describe("after commit", () => {
       ok: false,
       error: { code: "external_failed" },
     });
-    expect(later).not.toHaveBeenCalled();
+    expect(later).toHaveBeenCalledOnce();
     expect(await contactCount(db)).toBe(before + 1);
   });
 
-  it("keeps the result when another hook error happens", async () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("is ok when an optional hook fails, and logs it", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const execute = executorFor(
       createContactDef({
         handler: async (ctx) => {
-          ctx.afterCommit(() => {
-            throw new Error("boom");
-          });
+          ctx.afterCommit(
+            () => {
+              throw new CapabilityError("external_failed", "boom");
+            },
+            { optional: true },
+          );
           return { id: "x" };
         },
       }),
     );
     const result = await execute("create_contact", { name: "A" }, ctxFor(db));
     expect(result).toEqual({ ok: true, data: { id: "x" } });
+    expect(String(spy.mock.calls[0]?.[0])).toContain(
+      "capability.after_commit_failed",
+    );
     spy.mockRestore();
   });
+});
+
+describe("after commit, with the job queue gone", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // The real `enqueue`: nothing listens on port 1, and "" is a missing config.
+  it.each([
+    ["Redis is down", "redis://127.0.0.1:1"],
+    ["REDIS_URL is missing", ""],
+  ])(
+    "answers unavailable when %s, and keeps the write",
+    async (_, url) => {
+      vi.stubEnv("REDIS_URL", url);
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const execute = executorFor(
+        createContactDef({
+          handler: async (ctx) => {
+            await ctx.db
+              .insert(contacts)
+              .values({ orgId: ctx.principal.orgId, displayName: "queued" });
+            ctx.afterCommit(() => enqueueMailboxPoll(ctx.principal.orgId, "a"));
+            return { id: "x" };
+          },
+        }),
+      );
+      const before = await contactCount(db);
+      const result = await execute("create_contact", { name: "A" }, ctxFor(db));
+      expect(result).toMatchObject({
+        ok: false,
+        error: {
+          code: "unavailable",
+          issues: [{ path: "reason", message: "unavailable" }],
+        },
+      });
+      expect(await contactCount(db)).toBe(before + 1);
+      error.mockRestore();
+      warn.mockRestore();
+    },
+    15_000,
+  );
 });
 
 describe("output size", () => {

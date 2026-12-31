@@ -50,6 +50,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -89,7 +97,6 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import { ExtractionDeclined } from "@/lib/expenses/ai-extraction";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import {
-  createExpenseFromSourceRecord,
   getStagedSource,
   ignoreStagedSource,
   savedPaidProof,
@@ -98,6 +105,7 @@ import {
   stageSourceFile,
   setReadState,
 } from "@/lib/inbox";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 let n = 0;
 const reading = (over: Record<string, unknown> = {}) => ({
@@ -296,7 +304,7 @@ describe("process-source-record", () => {
     });
     expect(row?.counterpartyTaxId).toBeTruthy();
     expect(savedTotal(row?.rawPayloadJson)).toBe("124");
-    expect(await createExpenseFromSourceRecord(orgA, id)).toEqual({
+    expect(await createBillFromRecord(orgA, id)).toEqual({
       kind: "unsupported",
       reason: "incomplete",
     });
@@ -307,7 +315,7 @@ describe("process-source-record", () => {
     const dup = await stage();
     ai.extract.mockResolvedValue(reading({ date: null }));
     await run(orgA, dup);
-    expect(await createExpenseFromSourceRecord(orgA, dup)).toMatchObject({
+    expect(await createBillFromRecord(orgA, dup)).toMatchObject({
       kind: "unsupported",
     });
 
@@ -320,7 +328,7 @@ describe("process-source-record", () => {
       }),
     );
     await run(orgA, credit);
-    expect(await createExpenseFromSourceRecord(orgA, credit)).toEqual({
+    expect(await createBillFromRecord(orgA, credit)).toEqual({
       kind: "unsupported",
       reason: "credit_note",
     });
@@ -335,7 +343,7 @@ describe("process-source-record", () => {
       }),
     );
     await run(orgA, rsd);
-    expect(await createExpenseFromSourceRecord(orgA, rsd)).toEqual({
+    expect(await createBillFromRecord(orgA, rsd)).toEqual({
       kind: "unsupported",
       reason: "incomplete",
     });

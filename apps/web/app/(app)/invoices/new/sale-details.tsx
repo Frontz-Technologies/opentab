@@ -120,7 +120,11 @@ export function SaleDetails({
           date={issueDate}
           value={rate}
           touched={rateTouched}
-          error={attempted && rateMissing ? te("rateRequired") : undefined}
+          error={
+            attempted && rateMissing
+              ? te(rate ? "rateInvalid" : "rateRequired")
+              : undefined
+          }
           onFill={onRateFill}
           onType={onRateType}
         />

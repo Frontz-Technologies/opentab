@@ -80,15 +80,8 @@ describe("the document branch of the list", () => {
         expect(listed.has(b.id)).toBe(false);
     }
     expect(listed.size).toBeGreaterThan(5);
-    // Linked sources and manual files reach foundIn and the badges.
-    const badges = new Set(whole.flatMap((r) => r.badges));
+    // Linked sources reach foundIn.
     const sources = new Set(whole.flatMap((r) => r.foundIn));
-    expect([...badges].sort()).toEqual([
-      "email",
-      "mydata",
-      "opentab",
-      "upload",
-    ]);
     expect(sources.has("mailbox")).toBe(true);
     expect(sources.has("mydata_received")).toBe(true);
   });

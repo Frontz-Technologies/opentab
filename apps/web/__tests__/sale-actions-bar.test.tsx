@@ -386,7 +386,14 @@ describe("the payment dialog", () => {
 
 describe("a cancel refused because the invoice changed elsewhere", () => {
   it("closes the dialog", async () => {
-    h.cancel.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+    h.cancel.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_state",
+        message: "",
+        issues: [{ path: "reason", message: "changed_elsewhere" }],
+      },
+    });
     bar(sale());
     fireEvent.click(screen.getByRole("button", { name: "Cancel Invoice" }));
     const dialog = screen.getByRole("dialog");
