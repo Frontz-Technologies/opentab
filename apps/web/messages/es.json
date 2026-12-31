@@ -2052,7 +2052,9 @@
       "fileGone": "El archivo ya no está guardado. Súbalo de nuevo.",
       "file": "El archivo",
       "openFile": "Abrir el archivo",
-      "openForm": "Abrir el formulario"
+      "openForm": "Abrir el formulario",
+      "creditNote": "Este archivo es una factura rectificativa. Regístralo como abono de proveedor.",
+      "creditForm": "Abrir el formulario de abono de proveedor"
     }
   },
   "reports": {
@@ -2725,7 +2727,8 @@
     "inboxFileGone": "El archivo ya no está guardado. Súbalo de nuevo.",
     "inboxBooked": "Ya existe un gasto con esta compra.",
     "unreadableTaxId": "No se puede leer este NIF. Revíselo o déjelo vacío.",
-    "inboxZeroTotal": "Introduzca un total mayor que 0."
+    "inboxZeroTotal": "Introduzca un total mayor que 0.",
+    "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

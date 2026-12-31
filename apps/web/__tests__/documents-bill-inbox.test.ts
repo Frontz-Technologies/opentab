@@ -27,7 +27,12 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 }));
 
 import { createBill } from "@/lib/books";
-import { saveBillForInboxItem, type InboxBillInput } from "@/lib/documents";
+import {
+  getInboxDraft,
+  saveBillForInboxItem,
+  waitingItemOfFile,
+  type InboxBillInput,
+} from "@/lib/documents";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -229,6 +234,26 @@ describe("a bill typed for a file in the inbox", () => {
     expect(
       await db.select().from(documentFlags).where(eq(documentFlags.orgId, org)),
     ).toMatchObject([{ status: "resolved" }]);
+  });
+
+  it("never books a half-read credit note of 62.00 as a bill", async () => {
+    const { org, row } = await waiting("in-credit", {
+      kind: "credit_note",
+      rawPayloadJson: { read: { state: "incomplete", total: "62.00" } },
+    });
+
+    expect(await getInboxDraft(db, org, row.id)).toEqual({ creditNote: true });
+    expect(
+      await saveBillForInboxItem(
+        db,
+        org,
+        row.id,
+        typed(org, { price: "62.00" }),
+      ),
+    ).toEqual({ kind: "credit_note" });
+    expect(await billsOf(org)).toHaveLength(0);
+    // Its file uploads as usual: the supplier credit form is the way out.
+    expect(await waitingItemOfFile(db, org, row.contentSha256!)).toBeNull();
   });
 
   it("does not see the item of another organisation", async () => {

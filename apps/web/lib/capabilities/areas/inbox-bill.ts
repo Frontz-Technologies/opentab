@@ -31,7 +31,7 @@ import { lookUpRate } from "./documents/rate";
 
 const answer = z.object({
   /** booked: a bill has this purchase already, and nothing was written. */
-  kind: z.enum(["saved", "booked", "not_found", "file_gone"]),
+  kind: z.enum(["saved", "booked", "not_found", "file_gone", "credit_note"]),
   id: z.uuid().optional(),
 });
 

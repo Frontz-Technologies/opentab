@@ -278,6 +278,15 @@ describe("the bill form of an inbox file", () => {
     expect(screen.queryByTestId("expense-save")).toBeNull();
   });
 
+  it("sends a credit note to the supplier credit form", async () => {
+    await open({ creditNote: true } as never);
+    expect(screen.getByText(en.expenses.inbox.creditNote)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: en.expenses.inbox.creditForm }),
+    ).toHaveProperty("href", expect.stringMatching(/expenses\/new\?credit$/));
+    expect(screen.queryByTestId("expense-save")).toBeNull();
+  });
+
   it("sends a reader back to the inbox", async () => {
     await expect(open(draft(), "accountant")).rejects.toThrow(
       "redirect /inbox",

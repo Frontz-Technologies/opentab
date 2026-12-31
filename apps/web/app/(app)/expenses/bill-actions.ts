@@ -342,6 +342,11 @@ export async function createInboxBillAction(
   return inboxAnswer(made.data);
 }
 
+const INBOX_REFUSAL: Record<string, "inboxFileGone" | "inboxCreditNote"> = {
+  file_gone: "inboxFileGone",
+  credit_note: "inboxCreditNote",
+};
+
 /** What a write on an inbox item answered, as the form and the cards read it. */
 function inboxAnswer(out: { kind: string; id?: string }): BillSaveResult {
   if (out.kind === "saved" && out.id) {
@@ -353,7 +358,7 @@ function inboxAnswer(out: { kind: string; id?: string }): BillSaveResult {
   }
   return {
     ok: false,
-    key: out.kind === "file_gone" ? "inboxFileGone" : "inboxGone",
+    key: INBOX_REFUSAL[out.kind] ?? "inboxGone",
   };
 }
 

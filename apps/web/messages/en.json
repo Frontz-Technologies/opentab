@@ -2052,7 +2052,9 @@
       "fileGone": "The file is no longer stored. Upload it again.",
       "file": "The file",
       "openFile": "Open the file",
-      "openForm": "Open the form"
+      "openForm": "Open the form",
+      "creditNote": "This file is a credit note. Record it as a supplier credit.",
+      "creditForm": "Open the supplier credit form"
     }
   },
   "reports": {
@@ -2725,7 +2727,8 @@
     "inboxFileGone": "The file is no longer stored. Upload it again.",
     "inboxBooked": "An expense with this purchase exists already.",
     "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
-    "inboxZeroTotal": "Enter a total above 0."
+    "inboxZeroTotal": "Enter a total above 0.",
+    "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

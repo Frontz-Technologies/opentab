@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ALERT } from "@/app/(app)/documents/sale-detail-parts";
@@ -67,6 +68,18 @@ export async function InboxBill({
   if ("booked" in draft) redirect(`/expenses/${draft.booked}`);
 
   const t = await getTranslations("expenses");
+  if ("creditNote" in draft) {
+    return (
+      <div className="p-4 space-y-4 sm:p-6">
+        <p role="status" className={ALERT}>
+          {t("inbox.creditNote")}
+        </p>
+        <Link href="/expenses/new?credit" className="text-sm underline">
+          {t("inbox.creditForm")}
+        </Link>
+      </div>
+    );
+  }
   const lists = await loadFormLists(org, user.id);
   const today = todayFor(await contextForWeb());
   const ask = draft.quote || draft.isReceipt;

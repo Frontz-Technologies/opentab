@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   documentFlags,
   documents,
@@ -45,6 +45,8 @@ export type InboxBillResult =
   /** A bill already stands on this item, or looks like this purchase. */
   | { kind: "booked"; id: string }
   | { kind: "not_found" }
+  /** A credit note: it is recorded in the supplier credit form. */
+  | { kind: "credit_note" }
   /** The stored file is gone: it has to be uploaded again. */
   | { kind: "file_gone" };
 
@@ -191,6 +193,9 @@ async function saveLocked(
   if (!row) return { kind: "not_found" };
   if (row.documentId) return { kind: "booked", id: row.documentId };
   if (!isOpen(row)) return { kind: "not_found" };
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    return { kind: "credit_note" };
+  }
   if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
   const match = input.isNew
     ? null
@@ -297,13 +302,14 @@ export async function getInboxDraft(
   db: Db,
   orgId: string,
   inboundDocumentId: string,
-): Promise<InboxDraft | { booked: string } | null> {
+): Promise<InboxDraft | { booked: string } | { creditNote: true } | null> {
   if (!isUuid(inboundDocumentId)) return null;
   const row = await rowOfItem(db, orgId, inboundDocumentId);
   if (!row) return null;
   if (row.documentId) return { booked: row.documentId };
   const mail = row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
   if (!mail || !isOpen(row) || !row.fileName) return null;
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return { creditNote: true };
   const half = savedTotal(row.rawPayloadJson);
   return {
     id: row.id,
@@ -324,7 +330,7 @@ export async function getInboxDraft(
   };
 }
 
-/** The item of the inbox that waits with this file, or null. */
+/** The item of the inbox that waits with this file for a bill, or null. */
 export async function waitingItemOfFile(
   db: Db,
   orgId: string,
@@ -338,6 +344,7 @@ export async function waitingItemOfFile(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.contentSha256, sha256),
         eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        sql`${inboundDocuments.kind} is distinct from ${SOURCE_RECORD_KIND.CREDIT_NOTE}`,
         // Without its file the form cannot save: then an upload is the way.
         isNotNull(inboundDocuments.filePath),
         openItem(),
