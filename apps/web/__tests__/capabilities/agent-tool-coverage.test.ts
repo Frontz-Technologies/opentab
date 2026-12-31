@@ -24,6 +24,10 @@ const WEB_ONLY: Record<string, string> = {
   create_bill_from_inbox: "screen: the form beside a file in the inbox",
   link_inbox_file: "screen: the panel of that form",
   name_record_supplier: "screen: the button on an inbox card",
+  resolve_inbox_flag: "screen: the buttons of an inbox card",
+  create_bill_from_record: "screen: the button on an inbox record",
+  ignore_inbox_item: "screen: the button on an inbox record",
+  confirm_no_vat: "screen: the button on a bill without VAT",
   get_sale_rate: "screen: the rate field of a sale form",
   delete_contact: "never: permanent delete",
   delete_product: "never: permanent delete",
@@ -175,7 +179,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(53);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(57);
   });
 
   it("answering a proposal is never offered to the agent", () => {

@@ -580,8 +580,8 @@ describe("registry", () => {
   );
 
   it("offers sales, quotes, purchases and payments to the web only", () => {
-    // The kinds' own capabilities, the three answers about a send (invoice, credit note), the quote conversion and the three writes of an inbox item.
-    expect(docs.length).toBe(caps.length + 7);
+    // The kinds' own capabilities, the three answers about a send (invoice, credit note), the quote conversion and the seven writes of the inbox.
+    expect(docs.length).toBe(caps.length + 11);
     const capsOf = (entity: string) =>
       registry.capabilities.filter((c) => c.entity === entity);
     const offered = [
