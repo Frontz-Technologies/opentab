@@ -16,6 +16,13 @@ import * as schema from "./schema/index";
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
+/** Tests name an organisation's currency through this, because the column has no default. */
+export function testOrg<T extends object>(
+  values: T,
+): T & { defaultCurrency: string } {
+  return { defaultCurrency: "EUR", ...values };
+}
+
 // `import.meta.dirname` and not `import.meta.url`, which is not a file URL in jsdom tests.
 const migrationsFolder = join(import.meta.dirname, "..", "migrations");
 
