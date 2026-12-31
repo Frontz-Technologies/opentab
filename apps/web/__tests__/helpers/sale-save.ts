@@ -1,9 +1,8 @@
 import type { CapabilityResult } from "@/lib/capabilities";
-import { quoteFormSchema, saleFormSchema } from "@/lib/entities";
+import { saleFormSchema } from "@/lib/entities";
 import {
   saleErrorKey,
   saleFormRefusal,
-  toQuoteInput,
   toSaleInput,
 } from "@/lib/invoicing/client";
 
@@ -30,12 +29,4 @@ export const saleSave = (action: Action) => async (raw: unknown) => {
     return { ok: false as const, ...saleFormRefusal(form.error.issues) };
   }
   return said(action(toSaleInput(form.data, "EUR")));
-};
-
-export const quoteSave = (action: Action) => async (raw: unknown) => {
-  const form = quoteFormSchema.safeParse(raw);
-  if (!form.success) {
-    return { ok: false as const, ...saleFormRefusal(form.error.issues) };
-  }
-  return said(action(toQuoteInput(form.data, "EUR")));
 };
