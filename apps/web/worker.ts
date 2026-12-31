@@ -229,7 +229,11 @@ async function main() {
           defineOrgJob(
             QUEUE.DELETE_STORED_FILES,
             orgPayloadSchema,
-            async (data) => processDeleteStoredFiles(data),
+            async (data, { job }) =>
+              processDeleteStoredFiles(data, {
+                jobId: job.id,
+                finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+              }),
           ),
           { connection: getRedisConnection() },
         ),

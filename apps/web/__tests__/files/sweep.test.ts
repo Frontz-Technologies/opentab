@@ -150,6 +150,30 @@ describe("files nothing uses", () => {
   });
 });
 
+describe("a run", () => {
+  it("takes the oldest files up to its limit and leaves the rest to the next", async () => {
+    const org = await createOrg(db);
+    const [oldest, older, old] = [
+      await newFile(org, { lastUsedAt: daysAgo(60) }),
+      await newFile(org, { lastUsedAt: daysAgo(50) }),
+      await newFile(org, { lastUsedAt: daysAgo(40) }),
+    ];
+    const run = () =>
+      sweepOrgFiles(
+        <T>(fn: (tx: Db) => Promise<T>) => asApp(db, org, fn),
+        org,
+        { now: NOW, limit: 2 },
+      );
+
+    expect(await run()).toEqual({ removed: 2, expired: 0 });
+    expect(await rowOf(oldest.id)).toBeUndefined();
+    expect(await rowOf(older.id)).toBeUndefined();
+    expect(await rowOf(old.id)).toBeDefined();
+
+    expect(await run()).toEqual({ removed: 1, expired: 0 });
+  });
+});
+
 describe("mail that is no invoice", () => {
   it("loses its bytes after 30 days and keeps its row under a new key", async () => {
     const org = await createOrg(db);

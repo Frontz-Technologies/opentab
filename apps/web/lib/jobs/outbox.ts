@@ -1,3 +1,4 @@
+import type { JobsOptions } from "bullmq";
 import type { Db } from "@opentab/db";
 import { jobOutbox } from "@opentab/db/schema";
 import { system } from "@/lib/tenancy/system";
@@ -11,13 +12,21 @@ const log = createLogger("jobs:outbox");
 const OUTBOX_MAX_ATTEMPTS = 10;
 
 /**
- * A lost cancel stays "running" for 15 minutes before another may take it over,
- * so the retries of a send-document job (1, 2, 4 ... 64 minutes apart) must
- * outlast that; the queue default of 3 tries 5 seconds apart does not.
+ * Tries 1, 2, 4 ... 64 minutes apart, for work the queue default of 3 tries
+ * 5 seconds apart would give up on too soon.
  */
-const SEND_DOCUMENT_RETRY = {
+const LONG_RETRY = {
   attempts: 8,
   backoff: { type: "exponential" as const, delay: 60_000 },
+};
+
+/** Job options of the queues that need more than the queue default. */
+const QUEUE_RETRY: Partial<Record<string, JobsOptions>> = {
+  // A lost cancel stays "running" for 15 minutes before another may take it over.
+  [QUEUE.SEND_DOCUMENT]: LONG_RETRY,
+  // Nothing else knows the key of an object to delete: an outage of storage is
+  // waited out, and a job that still failed is kept for a retry by hand.
+  [QUEUE.DELETE_STORED_FILES]: { ...LONG_RETRY, removeOnFail: false },
 };
 
 /**
@@ -59,7 +68,7 @@ export async function drainOutbox(): Promise<{
       }
       await enqueue(row.queue as QueueName, row.payload as never, {
         jobId: row.id,
-        ...(row.queue === QUEUE.SEND_DOCUMENT && SEND_DOCUMENT_RETRY),
+        ...QUEUE_RETRY[row.queue],
       });
       await system.deleteOutboxRow(row);
       sent++;
