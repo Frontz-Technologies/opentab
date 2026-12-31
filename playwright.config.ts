@@ -24,6 +24,8 @@ const LOCAL_E2E_BASE_URL = `http://localhost:${LOCAL_E2E_PORT}`;
 if (!process.env.CI) {
   process.env.E2E_DATABASE_URL = LOCAL_E2E_DB_URL;
   process.env.E2E_BASE_URL = LOCAL_E2E_BASE_URL;
+  // The server inherits it, and the seeds encrypt with the same key.
+  process.env.ENCRYPTION_KEY ||= "0".repeat(64);
 }
 
 export default defineConfig({
