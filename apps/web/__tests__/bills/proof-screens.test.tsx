@@ -271,6 +271,17 @@ describe("the bill form of an inbox file", () => {
     );
   });
 
+  it.each([
+    ["2026-12-30", 1],
+    ["2027-01-05", 0],
+  ])(
+    "asks about payment on %s: %i, never for a day to come",
+    async (day, n) => {
+      await open(draft({ isReceipt: true, issueDate: day }));
+      expect(screen.queryAllByTestId("paid-question")).toHaveLength(n);
+    },
+  );
+
   it("leaves the total of an unreadable file empty, never 0.00", async () => {
     await open(
       draft({ total: null, supplierName: null, number: null, issueDate: null }),

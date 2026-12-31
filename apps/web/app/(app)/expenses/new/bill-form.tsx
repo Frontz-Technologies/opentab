@@ -56,7 +56,8 @@ export interface BillFormProps {
     checkTotal: string | null;
   };
   /** "Paid on <date>?", for a receipt that shows no proof of payment. */
-  ask?: { quote: string | null };
+  /** `today` of the organisation: no payment is offered for a day after it. */
+  ask?: { quote: string | null; today: string };
 }
 
 /** The panel of an expense the user has already: found on a read receipt, or on save. */

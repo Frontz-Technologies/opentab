@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
@@ -49,6 +50,7 @@ export default async function EditExpensePage({
     mismatch: await hasOpenAmountMismatch(org.id, id, db),
   }));
   const lists = await loadFormLists(org, session.user.id);
+  const today = todayFor(await contextForWeb());
   const { fields, stored } = fieldsOfBill(bill, org.defaultCurrency);
 
   return (
@@ -69,7 +71,7 @@ export default async function EditExpensePage({
         {...lists}
         initial={fields}
         stored={stored}
-        ask={asks ?? undefined}
+        ask={asks ? { ...asks, today } : undefined}
         edit={{
           id: bill.id,
           kind: bill.kind as "bill" | "supplier_credit",

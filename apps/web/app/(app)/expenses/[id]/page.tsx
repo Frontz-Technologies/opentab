@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { canBePaidOn } from "@/lib/books/client";
 import { notFound, redirect } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
@@ -74,7 +75,7 @@ export default async function ExpenseDetailPage({
   const { files, locked, mismatch, asks } = await inOrg(tenant, async (db) => ({
     // A payment is never offered for a date in the future.
     asks:
-      open && bill.issueDate <= today
+      open && canBePaidOn(bill.issueDate, today)
         ? await asksPaidOnDocumentDate(db, orgId, id)
         : null,
     files: await listDocumentFiles(db, orgId, id),

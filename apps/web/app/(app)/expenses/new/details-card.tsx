@@ -1,5 +1,6 @@
 "use client";
 
+import { canBePaidOn } from "@/lib/books/client";
 import { format, parseISO } from "date-fns";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
@@ -31,7 +32,7 @@ interface Props {
   baseCurrency: string;
   paidOnMode: PaidOnMode;
   /** A receipt without proof of payment: "Paid on <date>?", with its words. */
-  ask?: { quote: string | null };
+  ask?: { quote: string | null; today: string };
   /** The total of this expense cannot change, nor can its currency. */
   locked: boolean;
   errors: { date?: string; rate?: string };
@@ -151,7 +152,8 @@ function Currency(props: Props) {
 function PaidAsk({ ask, fields, patch }: Props) {
   const t = useTranslations("expenses.proof");
   const format = useFormatter();
-  if (!ask || fields.paidOn || !fields.expenseDate) return null;
+  if (!ask || fields.paidOn) return null;
+  if (!canBePaidOn(fields.expenseDate, ask.today)) return null;
   return (
     <div
       data-testid="paid-question"

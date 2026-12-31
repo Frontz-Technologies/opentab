@@ -106,7 +106,7 @@ export async function InboxBill({
                 id: draft.id,
                 checkTotal: draft.totalUnchecked ? draft.total : null,
               }}
-              ask={ask ? { quote: draft.quote } : undefined}
+              ask={ask ? { quote: draft.quote, today } : undefined}
             />
           ) : (
             <p role="status" className={ALERT}>
