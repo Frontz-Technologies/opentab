@@ -23,7 +23,7 @@ import { files } from "./files";
 import { orgIsolation } from "./tenancy";
 
 /** `ignore_reason` of a mailed file the model judged not to be an invoice. */
-export const INBOX_NOT_INVOICE_REASON = "not_invoice";
+export const NOT_INVOICE_REASON = "not_invoice";
 
 export const INBOX_ITEM_STATUS = {
   UNMATCHED: 1,

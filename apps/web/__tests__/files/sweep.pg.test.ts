@@ -15,7 +15,7 @@ import {
   organisations,
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
-  INBOX_NOT_INVOICE_REASON,
+  NOT_INVOICE_REASON,
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import type { Db } from "@opentab/db";
@@ -66,7 +66,7 @@ async function setAsideMail(org: string) {
   const item = await storedRecord(db, org, {
     source: INBOX_ITEM_SOURCE.MAILBOX,
     status: INBOX_ITEM_STATUS.IGNORED,
-    ignoreReason: INBOX_NOT_INVOICE_REASON,
+    ignoreReason: NOT_INVOICE_REASON,
     amount: null,
     fileId: file.id,
     updatedAt: daysAgo(31),

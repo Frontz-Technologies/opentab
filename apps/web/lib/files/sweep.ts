@@ -16,7 +16,7 @@ import {
   inboxItems,
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
-  INBOX_NOT_INVOICE_REASON,
+  NOT_INVOICE_REASON,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { enqueueInTx, QUEUE } from "@/lib/jobs";
@@ -76,7 +76,7 @@ const expiredMail: Condition = (db, now) => {
   const oldVerdict = and(
     eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
     eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
-    eq(inboxItems.ignoreReason, INBOX_NOT_INVOICE_REASON),
+    eq(inboxItems.ignoreReason, NOT_INVOICE_REASON),
     lt(inboxItems.updatedAt, daysBefore(now, NOT_INVOICE_KEEP_DAYS)),
   );
   return and(

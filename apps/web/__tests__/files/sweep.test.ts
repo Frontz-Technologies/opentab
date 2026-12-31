@@ -6,7 +6,7 @@ import {
   files,
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
-  INBOX_NOT_INVOICE_REASON,
+  NOT_INVOICE_REASON,
   inboxItems,
   jobOutbox,
 } from "@opentab/db/schema";
@@ -50,7 +50,7 @@ const setAside = (
   storedRecord(db, org, {
     source: INBOX_ITEM_SOURCE.MAILBOX,
     status: INBOX_ITEM_STATUS.IGNORED,
-    ignoreReason: INBOX_NOT_INVOICE_REASON,
+    ignoreReason: NOT_INVOICE_REASON,
     amount: null,
     fileId,
     updatedAt: daysAgo(31),

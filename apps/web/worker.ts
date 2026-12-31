@@ -154,7 +154,7 @@ async function registerRepeatables(
   await scheduleIntegrationReconcile();
   log.info("registered repeatable integration-reconcile (every 15 minutes)");
 
-  // The only way saved outbox rows (expense file cleanup) reach the queue.
+  // The only way saved outbox rows (stored file cleanup) reach the queue.
   await scheduleOutboxDrain();
   log.info("registered repeatable outbox-drain (every minute)");
 
