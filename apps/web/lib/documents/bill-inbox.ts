@@ -22,7 +22,7 @@ import {
 import { billHeldBy } from "./bill-draft";
 import { identityFromFields } from "./identity";
 import { isUuid } from "./ids";
-import { linkDocumentToBill, storedFileId } from "./link";
+import { linkDocumentToBill, lockBill, storedFileId } from "./link";
 import { takeOrgTurn } from "./lock";
 import { savedPaidProof, savedPaymentQuote, savedTotal } from "./incomplete";
 import { reconcileDocument } from "./reconcile";
@@ -270,6 +270,8 @@ export async function linkInboxItemToBill(
       }
       if (!isOpen(row)) return { kind: "not_found" };
       if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
+      // The bill first, then the item: the order of every other writer.
+      if (!(await lockBill(tx, orgId, billId))) return { kind: "not_found" };
       await takeItem(tx, orgId, row.id);
       const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
       if (!(await linkDocumentToBill(tx, orgId, row, billId, method))) {

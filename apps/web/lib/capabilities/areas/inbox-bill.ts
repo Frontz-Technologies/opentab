@@ -13,6 +13,7 @@ import { prepareReceivedFromRow } from "@/lib/country";
 import {
   bookRecordForSupplier,
   linkInboxItemToBill,
+  OrgLockTimeoutError,
   planRecordWithoutSupplier,
   saveBillForInboxItem,
   type InboxBillResult,
@@ -39,6 +40,8 @@ const answer = z.object({
     "file_gone",
     "credit_note",
     "changed",
+    /** Another import holds the organisation's turn: try again. */
+    "busy",
     /** The record cannot be booked; `reason` says why. */
     "refused",
   ]),
@@ -100,6 +103,12 @@ async function created(
   }
   return supplier && out.kind === "saved" ? { ...out, supplier } : out;
 }
+
+/** A turn that did not come is an answer, not an error. */
+const busy = (e: unknown) => {
+  if (e instanceof OrgLockTimeoutError) return { kind: "busy" as const };
+  throw translate(e, "bill");
+};
 
 /** The gross total a bill would be booked with: what an existing one is compared by. */
 function grossOf(
@@ -174,7 +183,7 @@ export const createBillFromInbox = defineCapability({
       );
       return await created(ctx, out);
     } catch (e) {
-      throw translate(e, "bill");
+      return busy(e);
     }
   },
 });
@@ -207,9 +216,7 @@ export const linkInboxFile = defineCapability({
       ctx.principal.orgId,
       inboundDocumentId,
       billId,
-    ).catch((e) => {
-      throw translate(e, "bill");
-    }),
+    ).catch(busy),
 });
 
 const supplierInput = z
@@ -343,7 +350,7 @@ export const nameRecordSupplier = defineCapability({
       );
       return await created(ctx, out, owed);
     } catch (e) {
-      throw translate(e, "bill");
+      return busy(e);
     }
   },
 });

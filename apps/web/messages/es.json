@@ -2731,7 +2731,8 @@
     "inboxBooked": "Ya existe un gasto con esta compra.",
     "unreadableTaxId": "No se puede leer este NIF. Revíselo o déjelo vacío.",
     "inboxZeroTotal": "Introduzca un total mayor que 0.",
-    "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor."
+    "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
+    "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

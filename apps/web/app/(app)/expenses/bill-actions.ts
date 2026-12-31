@@ -361,6 +361,7 @@ export async function createInboxBillAction(
 }
 
 const INBOX_REFUSAL: Record<string, string> = {
+  busy: "inboxBusy",
   changed: "changedElsewhere",
   file_gone: "inboxFileGone",
   credit_note: "inboxCreditNote",

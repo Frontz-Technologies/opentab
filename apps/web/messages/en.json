@@ -2731,7 +2731,8 @@
     "inboxBooked": "An expense with this purchase exists already.",
     "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
     "inboxZeroTotal": "Enter a total above 0.",
-    "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form."
+    "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
+    "inboxBusy": "Another import is running. Try again in a moment."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",
