@@ -53,8 +53,10 @@ test("keeps explicit zero VAT after receipt upload and lets the user edit it", a
   const rate = page.getByRole("textbox", { name: "Tax %", exact: true });
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await expect(rate).toHaveValue("24");
-  await page.getByRole("button", { name: "Clear all", exact: true }).click();
-  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  // The receipt fills the lines only while the form has none.
+  await page
+    .getByRole("button", { name: "Remove line 1", exact: true })
+    .click();
   await expect(rate).toHaveCount(0);
 
   await mockReceiptExtraction(page, extractedData);

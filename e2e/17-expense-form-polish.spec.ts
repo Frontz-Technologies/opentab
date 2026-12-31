@@ -18,40 +18,6 @@ test.describe("Expense form polish", () => {
     await page.unrouteAll({ behavior: "wait" });
   });
 
-  // The supplier invoice # input has no name or placeholder; find it by its label.
-  const supplierInvoiceInput = () =>
-    page.getByText("Supplier invoice #").locator("..").locator("input");
-
-  test("clear-all button is disabled while the form is pristine", async () => {
-    await ready("/expenses/new");
-    const clearAll = page.getByRole("button", { name: "Clear all" });
-    await expect(clearAll).toBeVisible();
-    await expect(clearAll).toBeDisabled();
-  });
-
-  test("clear-all opens an in-app confirm dialog and resets fields on Discard", async () => {
-    await ready("/expenses/new");
-    // Fill the supplier-name + supplier invoice number to mark the form dirty.
-    await page.getByPlaceholder("Select or type a supplier").fill("Acme Test");
-    await supplierInvoiceInput().fill("INV-2026-001");
-
-    const clearAll = page.getByRole("button", { name: "Clear all" });
-    await expect(clearAll).toBeEnabled();
-    await clearAll.click();
-
-    // Confirm dialog from the design system, not native confirm().
-    await expect(
-      page.getByRole("heading", { name: "Clear everything?" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Discard" }).click();
-
-    // Fields cleared after confirm.
-    await expect(
-      page.getByPlaceholder("Select or type a supplier"),
-    ).toHaveValue("");
-    await expect(supplierInvoiceInput()).toHaveValue("");
-  });
-
   test("unsaved-changes navigation guard renders the in-app modal, not a native confirm", async () => {
     await ready("/expenses/new");
     // Make the form dirty again.

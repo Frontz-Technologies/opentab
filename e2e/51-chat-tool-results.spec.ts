@@ -40,8 +40,8 @@ async function seedExpense(page: Page) {
   await pickFirstCategory(page);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Office", qty: "1", price: "1000000" });
-  await page.getByRole("button", { name: /Save/i }).click();
-  await page.waitForURL("**/expenses", { timeout: 15000 });
+  await page.getByTestId("expense-save").click();
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15000 });
 }
 
 // Sets a Greek country, VAT registered and a freelancer profile so the VAT
