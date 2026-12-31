@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
-import { useRefusal } from "@/components/forms/use-refusal";
+import { reasonKey, useRefusal } from "@/components/forms/use-refusal";
 import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import type { CapabilityErrorDto } from "@/lib/capabilities";
 import { purchaseErrorKey } from "@/lib/invoicing/client";
@@ -73,5 +73,26 @@ describe("useRefusal", () => {
       purchaseErrorKey,
     );
     expect(found).toMatchObject({ documentId: "d1", key: "changedElsewhere" });
+  });
+
+  it("words a reason from the area's own texts", () => {
+    const area = "integrations.mydata.sync.refused";
+    const wordIn = (error: CapabilityErrorDto) =>
+      renderHook(() => useRefusal(reasonKey, area), { wrapper }).result.current(
+        error,
+      ).text;
+    expect(wordIn(refused({ reason: "busy" }, "conflict"))).toBe(
+      "Another change was in progress. Try again.",
+    );
+    // A reason the area has no text for, or none, gets the general words.
+    expect(wordIn(refused({ reason: "other" }, "unavailable"))).toBe(
+      en.common.capabilityErrors.unavailable,
+    );
+    expect(wordIn(refused({ reason: "demo" }, "forbidden"))).toBe(
+      en.common.demoNotAvailable,
+    );
+    expect(wordIn(refused({ date: "Too small" }, "invalid_input"))).toBe(
+      "Too small",
+    );
   });
 });

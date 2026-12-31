@@ -89,9 +89,7 @@ export function parseEvidenceRows(body) {
   return { tables, covered, empty, lines: tableLines, text: lines };
 }
 
-function relativeImages(source) {
-  // Inline code shows its text, so an image written in it is not an image.
-  const text = source.replace(/`[^`\n]*`/g, "");
+function imageUrls(text) {
   const urls = [];
   for (const m of text.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]*)/g))
     urls.push(m[1]);
@@ -99,7 +97,13 @@ function relativeImages(source) {
     const src = /\ssrc\s*=\s*["']?([^"'\s>]*)/i.exec(tag[0]);
     if (src) urls.push(src[1]);
   }
-  return urls.filter((url) => !/^https?:\/\//i.test(url));
+  return urls;
+}
+
+function relativeImages(source) {
+  // Inline code shows its text, so an image written in it is not an image.
+  const text = source.replace(/`[^`\n]*`/g, "");
+  return imageUrls(text).filter((url) => !/^https?:\/\//i.test(url));
 }
 
 // "Evidence: none (docs only)" is the one way to skip the table. Returns "ok"
@@ -180,4 +184,39 @@ export function checkPrEvidence({ body, base, defaultBranch }) {
     );
   }
   return problems;
+}
+
+const REPLACED_LINE = /^ {0,3}(?:[-*+] +)?pictures replaced:(.*)$/i;
+const UPLOADS = "https://github.com/user-attachments/assets/";
+
+// Every picture a text shows: images, and uploads (a video is a bare link).
+function pictureLinks(source) {
+  const text = stripHidden(source)
+    .join("\n")
+    .replace(/`[^`\n]*`/g, "");
+  const urls = imageUrls(text).filter((url) => /^https?:\/\//i.test(url));
+  const uploads = (text.match(/https:\/\/[^\s"'<>()\]]+/g) ?? [])
+    .map((url) => url.replace(/[.,;:!?*_]+$/, ""))
+    .filter((url) => url.startsWith(UPLOADS));
+  return [...urls, ...uploads];
+}
+
+/**
+ * Problems when a picture of an earlier version of the description is now
+ * neither in the description nor in a comment. `earlier` and `comments` are
+ * lists of texts. A line "Pictures replaced: <why>" in the description passes.
+ */
+export function checkLostPictures({ body, earlier, comments }) {
+  const reasons = stripHidden(body ?? "").flatMap(
+    (line) => REPLACED_LINE.exec(line)?.[1].trim() ?? [],
+  );
+  if (reasons.some((reason) => reason && !reason.startsWith("<"))) return [];
+  const live = [body ?? "", ...comments].map((t) => stripHidden(t).join("\n"));
+  const lost = [...new Set(earlier.flatMap(pictureLinks))].filter(
+    (url) => !live.some((text) => text.includes(url)),
+  );
+  if (lost.length === 0) return [];
+  return [
+    `Pictures of an earlier version of the description are gone from it and from the comments:\n${lost.map((url) => `  ${url}`).join("\n")}\nPut them back, or say why in a line of the description: Pictures replaced: <why>\nMoved to a comment? Re-run this check.`,
+  ];
 }

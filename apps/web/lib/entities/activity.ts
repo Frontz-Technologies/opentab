@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { activities } from "@opentab/db/schema";
 
 export { activities };
@@ -40,18 +39,3 @@ export const ACTIVITY_TYPE = {
 } as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];
-
-export const createActivitySchema = z.object({
-  orgId: z.string().uuid(),
-  entityType: z.enum([
-    ENTITY_TYPE.IMPORT,
-    ENTITY_TYPE.ACCOUNTANT_PACKAGE,
-    ENTITY_TYPE.DOCUMENT,
-  ]),
-  entityId: z.string().uuid(),
-  userId: z.string().nullable(),
-  type: z.enum(
-    Object.values(ACTIVITY_TYPE) as [ActivityType, ...ActivityType[]],
-  ),
-  payload: z.record(z.string(), z.unknown()).optional(),
-});

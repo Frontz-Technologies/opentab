@@ -1,8 +1,5 @@
 import type { ExceptionKind, ExceptionRow } from "./types";
 
-/** Most rows shown per group on the To do tab. */
-export const TODO_GROUP_LIMIT = 50;
-
 /** Flag kinds with a heading and hint of their own. */
 export type KnownFlagKind =
   | "amount_mismatch"
@@ -60,32 +57,4 @@ export function sortByGroup<T extends Pick<ExceptionRow, "kind" | "flagKind">>(
   return [...rows].sort(
     (a, b) => GROUP_ORDER[groupKey(a)] - GROUP_ORDER[groupKey(b)],
   );
-}
-
-export type ExceptionGroup<T> = {
-  key: GroupKey;
-  /** Rows in the group, before the cap. */
-  total: number;
-  /** The first `limit` rows. */
-  rows: T[];
-};
-
-/** Groups rows in display order, keeping at most `limit` rows per group. */
-export function groupExceptions<
-  T extends Pick<ExceptionRow, "kind" | "flagKind">,
->(rows: T[], limit: number = TODO_GROUP_LIMIT): ExceptionGroup<T>[] {
-  const byKey = new Map<GroupKey, T[]>();
-  for (const row of rows) {
-    const key = groupKey(row);
-    const group = byKey.get(key);
-    if (group) group.push(row);
-    else byKey.set(key, [row]);
-  }
-  return [...byKey.entries()]
-    .sort(([a], [b]) => GROUP_ORDER[a] - GROUP_ORDER[b])
-    .map(([key, all]) => ({
-      key,
-      total: all.length,
-      rows: all.slice(0, limit),
-    }));
 }

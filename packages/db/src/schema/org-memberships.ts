@@ -29,7 +29,6 @@ export const orgMemberships = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
     role: orgRoleEnum("role").notNull().default("owner"),
-    invitedAt: timestamp("invited_at"),
     acceptedAt: timestamp("accepted_at"),
   },
   (table) => [

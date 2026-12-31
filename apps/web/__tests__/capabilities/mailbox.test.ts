@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
@@ -224,4 +232,32 @@ describe("mailbox capabilities", () => {
       false,
     );
   });
+});
+
+describe("read now with the job queue gone", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["Redis is down", "redis://127.0.0.1:1"],
+    ["REDIS_URL is missing", ""],
+  ])(
+    "answers unavailable when %s",
+    async (_, url) => {
+      vi.stubEnv("REDIS_URL", url);
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      await execute("save_mailbox", form, ctxFor(db));
+      const result = await execute("read_mailbox_now", {}, ctxFor(db));
+      expect(result).toMatchObject({
+        ok: false,
+        error: {
+          code: "unavailable",
+          issues: [{ path: "reason", message: "unavailable" }],
+        },
+      });
+      error.mockRestore();
+      warn.mockRestore();
+    },
+    15_000,
+  );
 });

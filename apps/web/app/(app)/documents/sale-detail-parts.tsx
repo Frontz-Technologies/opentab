@@ -217,7 +217,6 @@ export function SalePayments({
                   : canWrite && (
                       <VoidPaymentButton
                         paymentId={p.paymentId}
-                        documentId={sale.id}
                         kind={kind}
                         automatic={kind === "bill" && p.origin !== "manual"}
                       />

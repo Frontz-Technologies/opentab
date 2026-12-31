@@ -9,7 +9,8 @@ import { Copy, MinusCircle, Pencil, Trash2 } from "lucide-react";
 import { PaymentDialog } from "@/app/(app)/documents/payment-dialog";
 import { useSaleRun } from "@/app/(app)/documents/sale-run";
 import { Button } from "@/components/ui/button";
-import { deleteExpenseDocument } from "../bill-actions";
+import { voidBill, voidSupplierCredit } from "../bill-actions";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
 
 interface Props {
   id: string;
@@ -28,18 +29,16 @@ export function ExpenseActions(p: Props) {
   const t = useTranslations("expenses");
   const ta = useTranslations("saleActions");
   const router = useRouter();
-  const { run, pending } = useSaleRun();
+  const { run, pending } = useSaleRun(purchaseErrorKey);
   const [paying, setPaying] = useState(false);
 
   function remove() {
     if (!confirm(t(p.paid ? "deletePaidConfirm" : "deleteConfirm"))) return;
     run(
       () =>
-        deleteExpenseDocument({
-          id: p.id,
-          kind: p.kind,
-          withPayment: p.paid,
-        }),
+        p.kind === "bill"
+          ? voidBill({ id: p.id, withPayment: p.paid })
+          : voidSupplierCredit({ id: p.id }),
       () => {
         toast.success(t("needs.done"));
         router.push("/expenses");

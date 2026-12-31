@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
@@ -62,7 +63,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, listDocuments, listExceptions } from "@/lib/inbox";
+import { ingestSourceRecord, listExceptions } from "@/lib/inbox";
 import { getFxRateWithFallback } from "@/lib/fx";
 
 describe("ingestSourceRecord", () => {
@@ -446,13 +447,13 @@ describe("ingestSourceRecord", () => {
       .map((e) => e.kind);
     expect(kinds).toContain("received_missing_pdf");
     expect(kinds).not.toContain("expense_missing_receipt");
-    const doc = (await listDocuments(orgSrc)).find(
+    const doc = (await allDocuments(orgSrc)).find(
       (r) => r.id === fromMailbox.expenseId,
     );
     expect(doc?.foundIn).toEqual(["mailbox"]);
   });
 
-  it("listDocuments returns one row per expense with every source in foundIn", async () => {
+  it("the list returns one row per expense with every source in foundIn", async () => {
     const orgB = await seedOrg(dbHolder.current, "ingest-list");
     const expense = await seedBill(dbHolder.current, orgB, {
       supplierInvoiceNumber: "TPY12",
@@ -467,7 +468,7 @@ describe("ingestSourceRecord", () => {
       sourceRecord({ source: "mailbox", externalRef: "L-2" }),
     );
 
-    const rows = await listDocuments(orgB);
+    const rows = await allDocuments(orgB);
 
     const matching = rows.filter((r) => r.id === expense.id);
     expect(matching).toHaveLength(1);

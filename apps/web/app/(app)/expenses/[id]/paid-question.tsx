@@ -3,7 +3,8 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useSaleRun } from "../../documents/sale-run";
-import { payBillOnDate } from "../bill-actions";
+import { updateBill } from "../bill-actions";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
 
 /**
  * A receipt that shows no proof of payment leaves its expense unpaid: one click
@@ -24,7 +25,7 @@ export function PaidQuestion({
   quote: string | null;
 }) {
   const t = useTranslations("expenses.proof");
-  const { run, pending } = useSaleRun();
+  const { run, pending } = useSaleRun(purchaseErrorKey);
   return (
     <div
       data-testid="paid-question"
@@ -43,7 +44,7 @@ export function PaidQuestion({
         size="sm"
         className="h-auto whitespace-normal"
         disabled={pending}
-        onClick={() => run(() => payBillOnDate({ id, version, paidOn: date }))}
+        onClick={() => run(() => updateBill({ id, version, paidOn: date }))}
       >
         {t("askYes")}
       </Button>

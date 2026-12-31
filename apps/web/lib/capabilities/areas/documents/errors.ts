@@ -35,7 +35,7 @@ export const refuse = (
   reason: string,
   other?: "conflict",
   amount?: {
-    path: "remaining" | "minimum" | "line" | "documentId";
+    path: "remaining" | "minimum" | "line" | "documentId" | "inboxId";
     value?: string;
   },
 ) =>

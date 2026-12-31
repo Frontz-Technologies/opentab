@@ -57,7 +57,6 @@ export function ContactAddressSection({
               type="text"
               name="city"
               className={inputClass}
-              placeholder="Athens"
               value={city}
               onChange={(e) => onCityChange(e.target.value)}
             />
@@ -67,7 +66,6 @@ export function ContactAddressSection({
               type="text"
               name="postalCode"
               className={inputClass}
-              placeholder="10431"
               value={postalCode}
               onChange={(e) => onPostalCodeChange(e.target.value)}
             />

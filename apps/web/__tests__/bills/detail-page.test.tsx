@@ -72,9 +72,9 @@ vi.mock("@/app/(app)/expenses/[id]/expense-pdf-status", () => ({
   ExpensePdfStatus: () => null,
 }));
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  deleteExpenseDocument: h.remove,
+  voidBill: h.remove,
+  voidSupplierCredit: h.remove,
   recordBillPayment: vi.fn(),
-  voidBillPayment: vi.fn(),
 }));
 
 // Server parts are async: the page is resolved by awaiting each of them.
@@ -192,7 +192,6 @@ describe("delete on the expense page", () => {
     await vi.waitFor(() =>
       expect(h.remove).toHaveBeenCalledWith({
         id: "b1",
-        kind: "bill",
         withPayment: paid,
       }),
     );

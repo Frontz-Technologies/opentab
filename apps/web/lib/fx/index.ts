@@ -9,7 +9,7 @@
  *   const result = await getFxRate(date, "EUR", "USD");
  *   if (result.kind === "Hit") use(result.value.rate);
  *
- *   // Legacy throw semantics (drop-in for the old getFxRate):
+ *   // Or the rate alone, throwing when there is none:
  *   const rate = await getFxRateWithFallback(date, "EUR", "USD");
  */
 export { getFxRate, getFxRateWithFallback } from "./orchestrator";

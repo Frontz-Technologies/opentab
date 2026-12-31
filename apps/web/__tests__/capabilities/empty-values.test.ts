@@ -196,6 +196,12 @@ const MAILBOX = {
 const BASES: Record<string, unknown> = {
   ...Object.fromEntries(KINDS.map((k) => [`get_${k}`, { id: UUID }])),
   save_mailbox: MAILBOX,
+  claim_file: {
+    sha256: "a".repeat(64),
+    size: 1,
+    mime: "application/pdf",
+    name: "bill.pdf",
+  },
   mark_mydata_imported_paid: { date: "2026-01-02", count: 1, total: "1.00" },
   get_mydata_batch_invoices: { batchId: UUID, page: 1 },
   test_mailbox_connection: {
@@ -371,6 +377,7 @@ const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
   offset: "ok",
   digitCount: 3,
   port: 1,
+  size: 1,
   page: 1,
   count: 1,
   maxAgeDays: 1,

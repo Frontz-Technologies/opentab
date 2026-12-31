@@ -32,6 +32,7 @@ const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   expenseId: null,
   relatedDocumentId: null,
   related: null,
+  recordRef: null,
   invoiceId: null,
   creditNoteId: null,
   inboxItemId: "d1",
@@ -303,5 +304,17 @@ describe("cardLines", () => {
     const lines = linesOf(row, "amount_mismatch");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toMatch(/^VAT: yours .*0[.,]00.*source .*24[.,]00/);
+  });
+});
+
+describe("a record that could not be read", () => {
+  it("is named by its MARK", () => {
+    const row = view({
+      kind: "unprocessed_source_record",
+      recordRef: "400000000000002",
+    });
+    expect(cardLines(t, row, null, fmt, "unprocessed_source_record")).toEqual([
+      "MARK 400000000000002",
+    ]);
   });
 });

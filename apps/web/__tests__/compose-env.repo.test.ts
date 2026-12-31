@@ -29,7 +29,6 @@ const NOT_FORWARDED: Record<string, string> = {
   OPENTAB_E2E_MOCK_MODEL:
     "test only: turbo-env.repo.test.ts keeps it out of Compose",
   UV_THREADPOOL_SIZE: "set in the images (16); Compose does not override it",
-  OPENROUTER_MODEL: "deprecated: read only to warn that it is no longer used",
   UPLOADS_DIR: "local disk storage; production Compose requires an S3 bucket",
   S3_PUBLIC_ENDPOINT:
     "development only: browser-facing address of the local MinIO",

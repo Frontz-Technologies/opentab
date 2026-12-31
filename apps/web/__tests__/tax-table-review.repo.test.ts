@@ -56,13 +56,17 @@ describe("reviewTaxTables", () => {
       tables: [{ id: "pt.vat", entries: [entry(2025, null, "2025-12-23")] }],
       expected: [
         { table: "pt.vat", kind: "open-ended", year: 2027 },
+        { table: "pt.vat", kind: "unchecked", year: 2026 },
         { table: "pt.vat", kind: "stale" },
       ],
     },
     {
       name: "a review exactly 12 months ago is not stale",
       tables: [{ id: "pt.vat", entries: [entry(2025, null, "2025-12-24")] }],
-      expected: [{ table: "pt.vat", kind: "open-ended", year: 2027 }],
+      expected: [
+        { table: "pt.vat", kind: "open-ended", year: 2027 },
+        { table: "pt.vat", kind: "unchecked", year: 2026 },
+      ],
     },
     {
       name: "an old closed entry is not checked for age",
@@ -92,6 +96,31 @@ describe("reviewTaxTables", () => {
     },
   ])("$name", ({ tables, expected }) => {
     expect(reviewTaxTables(tables, TODAY)).toEqual(expected);
+  });
+
+  it("flags a table whose open entry was not reviewed since the year began", () => {
+    const tables = [
+      { id: "gr.income_tax", entries: [entry(2026, null, "2026-12-21")] },
+    ];
+    expect(reviewTaxTables(tables, "2027-01-02")).toEqual([
+      { table: "gr.income_tax", kind: "unchecked", year: 2027 },
+    ]);
+    const findings = reviewTaxTables(tables, "2026-12-31");
+    expect(findings.some((f) => f.kind === "unchecked")).toBe(false);
+  });
+
+  it("does not flag an entry reviewed inside the current year", () => {
+    const tables = [
+      { id: "gr.income_tax", entries: [entry(2026, null, "2027-01-01")] },
+    ];
+    expect(reviewTaxTables(tables, "2027-01-02")).toEqual([]);
+  });
+
+  it("does not flag a table with its own entry for the current year", () => {
+    const tables = [
+      { id: "gr.income_tax", entries: [entry(2027, null, "2026-12-21")] },
+    ];
+    expect(reviewTaxTables(tables, "2027-01-02")).toEqual([]);
   });
 });
 
@@ -136,5 +165,16 @@ describe("formatReport", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain("- de.vat: ");
     expect(lines[1]).toContain("- pt.vat: ");
+  });
+
+  it("names a table running on an entry not reviewed since the year began", () => {
+    expect(
+      formatReport(
+        [{ table: "gr.vat", kind: "unchecked", year: 2027 }],
+        "2027-01-02",
+      ),
+    ).toContain(
+      "- gr.vat: 2027 runs on an open entry not reviewed since the year began",
+    );
   });
 });

@@ -7,7 +7,11 @@ import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
 import { db } from "@/lib/db";
-import { enabledIntegrations, getCountryProvider } from "@/lib/country";
+import {
+  enabledIntegrations,
+  getCountryProvider,
+  mydataLoginState,
+} from "@/lib/country";
 import { getAiSettings } from "@/lib/ai/settings";
 import { getEnvAiApiKey } from "@/lib/ai";
 import { getMailboxAccountView } from "@/lib/mailbox";
@@ -35,6 +39,12 @@ export default async function IntegrationsPage() {
       ? (await enabledIntegrations(db, session.org)).map((i) => i.kind)
       : [],
   );
+
+  // A stored myDATA login that cannot be read is not shown as connected.
+  const loginLost =
+    configuredByKind.has("mydata") &&
+    (await mydataLoginState(db, session.org.id)) !== "readable";
+  if (loginLost) configuredByKind.delete("mydata");
 
   const aiSettings = isOwnerOrAdmin
     ? await getAiSettings(session.org.id)
@@ -81,7 +91,11 @@ export default async function IntegrationsPage() {
                   ? "connected"
                   : "not_configured"
               }
-              statusLabels={statusLabels}
+              statusLabels={
+                loginLost && integration.kind === "mydata"
+                  ? { ...statusLabels, notConfigured: t("loginProblem") }
+                  : statusLabels
+              }
             />
           ))}
           {isOwnerOrAdmin && (

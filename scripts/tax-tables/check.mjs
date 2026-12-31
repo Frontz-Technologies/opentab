@@ -1,6 +1,7 @@
 // Tax table review: reads the tax table JSON files of every country package
 // and reports tables that have no entry for this or next year, end this year,
-// carry over to next year through an open-ended entry (from October on), or were not reviewed
+// carry over to next year through an open-ended entry (from October on), run
+// this year on an open entry not reviewed this year, or were not reviewed
 // for longer than the limit. Read-only: it changes nothing and calls no
 // website. Usage: node scripts/tax-tables/check.mjs [YYYY-MM-DD]
 import { readdirSync, readFileSync } from "node:fs";
@@ -37,6 +38,16 @@ export function reviewTaxTables(tables, today, maxAgeMonths = 12) {
     if (
       entries.some(
         (e) =>
+          e.toYear === null &&
+          e.fromYear < thisYear &&
+          e.reviewedOn < `${thisYear}-01-01`,
+      )
+    ) {
+      findings.push({ table, kind: "unchecked", year: thisYear });
+    }
+    if (
+      entries.some(
+        (e) =>
           (e.toYear === null || e.toYear >= thisYear) &&
           e.reviewedOn < oldestOk,
       )
@@ -52,6 +63,8 @@ const TEXT = {
   ends: (f) => `the last entry ends this year, no entry for ${f.year}`,
   "open-ended": (f) =>
     `${f.year} uses the open-ended entry, no entry of its own`,
+  unchecked: (f) =>
+    `${f.year} runs on an open entry not reviewed since the year began`,
   stale: () => "an entry in use was not reviewed for over 12 months",
 };
 

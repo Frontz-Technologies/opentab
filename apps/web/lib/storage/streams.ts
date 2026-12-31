@@ -16,13 +16,18 @@ function isS3Enabled(): boolean {
 
 /**
  * Opens a stored object for reading without buffering it. A missing object
- * rejects with an error that `isMissingFileError` recognises.
+ * rejects with an error that `isMissingFileError` recognises. `toBrowser`: the
+ * stream is the body of a response, so a paused reader must not cut it.
  */
-export async function getFileStream(key: string): Promise<Readable> {
+export async function getFileStream(
+  key: string,
+  { toBrowser = false } = {},
+): Promise<Readable> {
   if (isS3Enabled()) {
-    const { s3Client, BUCKET } = await import("./s3-client");
+    const { s3Client, s3BrowserClient, BUCKET } = await import("./s3-client");
     const { GetObjectCommand } = await import("@aws-sdk/client-s3");
-    const response = await s3Client.send(
+    const client = toBrowser ? s3BrowserClient : s3Client;
+    const response = await client.send(
       new GetObjectCommand({ Bucket: BUCKET, Key: key }),
     );
     if (!response.Body) throw new Error("Empty response body");

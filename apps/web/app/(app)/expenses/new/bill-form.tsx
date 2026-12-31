@@ -71,12 +71,13 @@ function MatchPanel({
 }) {
   const router = useRouter();
   const { receipt, saving, fields } = form;
-  const view = upload ? receipt.match?.view : saving.matchFor(fields);
-  if (!view) return null;
+  const match = upload ? receipt.match?.match : saving.matchFor(fields);
+  if (!match) return null;
   return (
     <ExpenseMatchPanel
       mode={upload ? "upload" : "typed"}
-      match={view}
+      match={match}
+      fromReceipt={upload ? receipt.match?.fromReceipt : undefined}
       hasFile={!!receipt.file}
       busy={saving.busy}
       error={upload || !receipt.match ? saving.addError : null}

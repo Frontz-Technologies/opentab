@@ -45,9 +45,6 @@ vi.mock("../../lib/jobs/queues", () => ({
   unscheduleIntegrationSync: async (kind: string, orgId: string) => {
     h.redis.delete(`${kind}|${orgId}`);
   },
-  listLegacyMydataSchedulerOrgIds: async () => [],
-  removeLegacyMydataScheduler: async () => {},
-  removeLegacyMydataReconcile: async () => {},
 }));
 
 import { reconcileIntegrationSchedulers } from "../../lib/jobs/integration-schedulers";

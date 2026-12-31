@@ -1,16 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { expenseCategories } from "@opentab/db/schema";
+import { expenseCategories, users } from "@opentab/db/schema";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { createBill } from "@/lib/books";
 import { asApp, createOrg } from "../books/writer-fixtures";
+import { USER } from "../helpers/capability-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
 
 // What the expense form reads and writes beside saving: the bills a credit can
-// lower, the panel for an expense the user has, and the receipt. Each only ever
+// lower, and the receipt. Each only ever
 // reaches the caller's own organisation.
 
 const h = vi.hoisted(() => ({
   session: null as unknown,
+  db: undefined as unknown,
   keys: [] as string[],
   extract: vi.fn(),
 }));
@@ -22,13 +24,18 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-  getFormatter: async () => ({ dateTime: (d: Date) => d.toISOString() }),
-}));
 vi.mock("@/lib/permissions", async (original) => ({
   ...(await original<typeof import("@/lib/permissions")>()),
   authorizeSession: async () => h.session,
+}));
+vi.mock("@/lib/capabilities/core/context", async (original) => ({
+  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
+  contextForWeb: async () => {
+    const { ctxFor } = await import("../helpers/capability-fixtures");
+    const ctx = ctxFor(h.db as never);
+    const { org } = h.session as { org: { id: string } };
+    return { ...ctx, principal: { ...ctx.principal, orgId: org.id } };
+  },
 }));
 vi.mock("@/lib/storage", async (original) => ({
   ...(await original<typeof import("@/lib/storage")>()),
@@ -43,9 +50,8 @@ vi.mock("@/lib/expenses/ai-extraction", () => ({
 }));
 
 const { creditTargets } = await import("@/lib/expenses/credit-targets");
-const { findBillMatch } = await import("@/app/(app)/expenses/bill-match");
-const { uploadReceipt, addReceiptToDocument } =
-  await import("@/app/(app)/expenses/bill-receipt-actions");
+const { uploadReceipt } = await import("@/app/(app)/expenses/upload-actions");
+const { addDocumentFile } = await import("@/app/(app)/expenses/bill-actions");
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -57,7 +63,6 @@ const signIn = (orgId: string) => {
     user: { id: "u1" },
     org: { id: orgId, countryCode: "GR" },
   };
-  return h.session as Parameters<typeof findBillMatch>[0];
 };
 
 const bill = (orgId: string, issueDate: string, number: string) =>
@@ -96,7 +101,9 @@ let theirs: string;
 
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
+  h.db = db;
   setSharedDb(db);
+  await db.insert(users).values({ id: USER, email: "u@x.test", name: "U" });
   org = await createOrg(db);
   other = await createOrg(db);
   oldest = await bill(org, "2020-01-01", "OLD-1");
@@ -122,29 +129,6 @@ describe("the bills a supplier credit can lower", () => {
   });
 });
 
-describe("the panel for an expense the user has", () => {
-  const check = (number: string) => ({
-    kind: "bill" as const,
-    attemptId: "0b9e0c57-52c4-4a55-9a5a-0f2f4b6d1c22",
-    contactId: null,
-    supplierName: "Acme",
-    supplierTaxId: "",
-    number,
-    issueDate: "2026-12-14",
-    currencyCode: "EUR",
-    pricesIncludeTax: false,
-    receiptFields: [],
-    lines: [{ quantity: "1", unitPrice: "100", taxRate: "0" }],
-  });
-
-  it("finds the same number of the caller's organisation only", async () => {
-    const mine = await findBillMatch(signIn(other), check("THEIRS-1"));
-    expect(mine?.items.map((i) => i.id)).toEqual([theirs]);
-    const elsewhere = await findBillMatch(signIn(org), check("THEIRS-1"));
-    expect((elsewhere?.items ?? []).map((i) => i.id)).not.toContain(theirs);
-  });
-});
-
 describe("the receipt of an expense", () => {
   it("is read with the categories of the caller's organisation", async () => {
     await db.insert(expenseCategories).values([
@@ -160,7 +144,7 @@ describe("the receipt of an expense", () => {
     const read = await upload("read");
     expect(read).toMatchObject({
       ok: true,
-      extractedData: { vendorName: "Acme", categoryId: null },
+      data: { extractedData: { vendorName: "Acme", categoryId: null } },
     });
     expect(h.extract.mock.calls[0][4]).toEqual([
       { code: "mine", name: "Mine" },
@@ -172,22 +156,23 @@ describe("the receipt of an expense", () => {
     h.extract.mockResolvedValue(null);
     signIn(org);
     const mine = await upload("mine");
-    if (!mine.ok) throw new Error(mine.code);
-    expect(
-      await addReceiptToDocument({ documentId: theirs, fileId: mine.fileId }),
-    ).toEqual({ ok: false, code: "notFound" });
+    if (!mine.ok) throw new Error(mine.error.message);
+    const { fileId } = mine.data;
+    expect(await addDocumentFile({ documentId: theirs, fileId })).toMatchObject(
+      { ok: false, error: { code: "not_found" } },
+    );
     signIn(other);
     const [target] = await targets(org);
     expect(
-      await addReceiptToDocument({
-        documentId: target.id,
-        fileId: mine.fileId,
-      }),
+      await addDocumentFile({ documentId: target.id, fileId }),
     ).toMatchObject({ ok: false });
   });
 
   it("is refused to a session without the permission", async () => {
     h.session = null;
-    expect(await upload("none")).toEqual({ ok: false, code: "forbidden" });
+    expect(await upload("none")).toMatchObject({
+      ok: false,
+      error: { code: "forbidden" },
+    });
   });
 });

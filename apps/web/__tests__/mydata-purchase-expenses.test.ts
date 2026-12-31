@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
 import { and, asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -44,6 +45,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -77,7 +86,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
-const { listDocuments, searchDocuments } = await import("@/lib/inbox");
+const { searchDocuments } = await import("@/lib/inbox");
 
 const production = {
   aadeUserId: "user1",
@@ -218,7 +227,7 @@ describe("use the source total on a transmitted purchase", () => {
       kind: "amount_mismatch",
       documentId: mine.id,
     });
-    const { resolveFlag } = await import("@/lib/inbox");
+    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
       await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
@@ -251,7 +260,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
       .update(inboxItems)
       .set({ counterpartyName: "Client SA" })
       .where(eq(inboxItems.orgId, orgId));
-    const { resolveFlag } = await import("@/lib/inbox");
+    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat);
     return (await expenseRows())[0];
@@ -320,7 +329,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
         detailJson: { documentAmount: "124.00", canonicalAmount: "120.00" },
       })
       .returning();
-    const { resolveFlag } = await import("@/lib/inbox");
+    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
       await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
@@ -348,8 +357,8 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
         fetchedAt: new Date(),
       })
       .returning();
-    const { createExpenseFromSourceRecord } = await import("@/lib/inbox");
-    expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
+    const { createBillFromRecord } = await import("./helpers/inbox-writers");
+    expect(await createBillFromRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
       reason: "source_review",
     });

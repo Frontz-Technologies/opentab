@@ -355,6 +355,22 @@ describe("saving", () => {
     expect(h.quote).not.toHaveBeenCalled();
   });
 
+  it("says that a mistyped rate is not a number", async () => {
+    h.rate.mockResolvedValue({ ok: false });
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "currency" }), {
+      target: { value: "USD" },
+    });
+    addLines(item("1", "100.00", "24"));
+    fireEvent.change(document.getElementById("sale-rate")!, {
+      target: { value: "0.8.1" },
+    });
+    fireEvent.click(draftBtn());
+    await waitFor(() => expect(alerts()).toContain(en.saleErrors.rateInvalid));
+    expect(h.quote).not.toHaveBeenCalled();
+  });
+
   const ready = () => {
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));

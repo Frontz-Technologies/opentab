@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { createTestDb } from "@opentab/db/test-utils";
 import { contacts, inboxItems } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
@@ -19,9 +20,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { listDocuments } from "@/lib/inbox";
-
-describe("listDocuments paging", () => {
+describe("document list paging", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
@@ -85,30 +84,20 @@ describe("listDocuments paging", () => {
     await teardown();
   });
 
-  async function allPages(size: number) {
-    const ids: string[] = [];
-    for (let offset = 0; ; offset += size) {
-      const page = await listDocuments(orgId, { limit: size, offset });
-      ids.push(...page.map((r) => `${r.type}:${r.id}`));
-      if (page.length < size) return ids;
-    }
-  }
+  const keys = async (limit: number) =>
+    (await allDocuments(orgId, undefined, limit)).map(
+      (r) => `${r.type}:${r.id}`,
+    );
 
   it("gives every row exactly once across pages of 25", async () => {
-    const ids = await allPages(25);
+    const ids = await keys(25);
 
     expect(ids).toHaveLength(170);
     expect(new Set(ids).size).toBe(170);
   });
 
-  it("returns the same order whatever the page size", async () => {
-    const whole = await listDocuments(orgId, { limit: 200 });
-
-    expect(whole.map((r) => `${r.type}:${r.id}`)).toEqual(await allPages(7));
-  });
-
   it("sorts by date descending with rows that have no issue date by their fetch day", async () => {
-    const rows = await listDocuments(orgId, { limit: 200 });
+    const rows = await allDocuments(orgId);
     const dates = rows.map((r) => r.date);
 
     expect(dates.slice(0, 160)).toEqual(
@@ -118,19 +107,9 @@ describe("listDocuments paging", () => {
   });
 
   it("never shows another organisation's rows", async () => {
-    const rows = await listDocuments(orgId, { limit: 200 });
+    const rows = await allDocuments(orgId);
 
     expect(rows.some((r) => r.number === "EXP-OTHER")).toBe(false);
-    expect(await listDocuments(otherOrgId)).toHaveLength(1);
-  });
-
-  it("treats bad paging options as the defaults", async () => {
-    expect(await listDocuments(orgId, { limit: -5, offset: -1 })).toHaveLength(
-      50,
-    );
-    expect(await listDocuments(orgId, { limit: 0 })).toEqual([]);
-    expect(
-      await listDocuments(orgId, { limit: Number.NaN, offset: Number.NaN }),
-    ).toHaveLength(50);
+    expect(await allDocuments(otherOrgId)).toHaveLength(1);
   });
 });

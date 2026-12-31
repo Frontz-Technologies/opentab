@@ -319,6 +319,7 @@ export function BillList({
       ? (row: BillRow) => (
           <ExpenseFixes
             expenseId={row.id}
+            documentKind={row.kind as "bill" | "supplier_credit"}
             kinds={wanted.filter((k) => row.needs.includes(k))}
             categories={categories}
           />

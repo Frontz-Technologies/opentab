@@ -118,7 +118,6 @@ import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 
 const ENVS = [
   "AI_API_KEY",
-  "OPENROUTER_API_KEY",
   "AI_BASE_URL",
   "AI_ALLOW_PRIVATE_BASE_URL",
   "AI_MODEL_CHAT",

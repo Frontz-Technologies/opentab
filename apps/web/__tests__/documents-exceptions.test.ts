@@ -26,14 +26,23 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
   },
 }));
 
-import { confirmNoVat, listExceptions } from "@/lib/inbox";
+import { listExceptions } from "@/lib/inbox";
 import type { ExceptionKind } from "@/lib/inbox";
+import { confirmNoVat } from "./helpers/inbox-writers";
 
 describe("listExceptions", () => {
   let teardown: () => Promise<void>;

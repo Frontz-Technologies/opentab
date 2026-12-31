@@ -218,6 +218,13 @@
       "when": 1798723219230,
       "tag": "20261231132019_document_flag_inbox_item_fk",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798735311358,
+      "tag": "20261231164151_drop_unread_columns",
+      "breakpoints": true
     }
   ]
 }

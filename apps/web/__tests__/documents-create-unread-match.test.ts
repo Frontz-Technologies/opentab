@@ -20,6 +20,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -35,13 +43,12 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 }));
 
 import {
-  createExpenseFromSourceRecord,
   describeExceptions,
   isAmountLocked,
   listExceptions,
-  resolveFlag,
   saveBillForInboxItem,
 } from "@/lib/inbox";
+import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 // "Create expense" on a mailbox file nobody could read, when the supplier
 // already has a bill with the same number.
@@ -105,7 +112,7 @@ describe("create expense from an unread file that may already be a bill", () => 
     });
     const row = await unread(orgId);
 
-    const first = await createExpenseFromSourceRecord(orgId, row.id);
+    const first = await createBillFromRecord(orgId, row.id);
     expect(first).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await billsOf(orgId)).toHaveLength(1);
     const [flag] = await dbHolder.current
@@ -118,7 +125,7 @@ describe("create expense from an unread file that may already be a bill", () => 
       documentId: old.id,
     });
     // A second click finds the flag: one flag, still no new bill.
-    expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
+    expect(await createBillFromRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
       reason: "flagged",
     });
@@ -190,7 +197,7 @@ describe("create expense from an unread file that may already be a bill", () => 
     // was "1,234": nothing usable was saved.
     const row = await unread(orgId, { issueDate: "2026-03-12" });
 
-    const result = await createExpenseFromSourceRecord(orgId, row.id);
+    const result = await createBillFromRecord(orgId, row.id);
 
     expect(result).toEqual({ kind: "exists", expenseId: existing.id });
     expect(await billsOf(orgId)).toHaveLength(1);
@@ -214,7 +221,7 @@ describe("create expense from an unread file that may already be a bill", () => 
     await seedBill(dbHolder.current, orgId, { supplierInvoiceNumber: "12" });
     const row = await unread(orgId, { issueDate: "2026-03-12" });
 
-    const result = await createExpenseFromSourceRecord(orgId, row.id);
+    const result = await createBillFromRecord(orgId, row.id);
 
     expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
     expect(await billsOf(orgId)).toHaveLength(1);

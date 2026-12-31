@@ -115,30 +115,3 @@ export const creditNotesImporter: ImporterDescriptor<CreditNoteRow> = {
           row.total,
         ],
 };
-
-// Rows sharing a creditNoteNumber become one credit note with several lines.
-// Empty-number rows cannot be grouped: each becomes its own credit note.
-export function groupRowsByCreditNote(
-  rows: CreditNoteRow[],
-): { header: CreditNoteRow; lines: CreditNoteRow[] }[] {
-  const map = new Map<
-    string,
-    { header: CreditNoteRow; lines: CreditNoteRow[] }
-  >();
-  let nonumCounter = 0;
-  for (const row of rows) {
-    if (!row.creditNoteNumber) {
-      const key = `__nonum__${nonumCounter++}`;
-      map.set(key, { header: row, lines: [row] });
-      continue;
-    }
-    const key = row.creditNoteNumber;
-    let entry = map.get(key);
-    if (!entry) {
-      entry = { header: row, lines: [] };
-      map.set(key, entry);
-    }
-    entry.lines.push(row);
-  }
-  return Array.from(map.values());
-}

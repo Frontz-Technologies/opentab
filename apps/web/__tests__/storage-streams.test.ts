@@ -97,6 +97,7 @@ describe("storage streams (S3 backend)", () => {
     UploadCtor.mockReset();
     vi.doMock("../lib/storage/s3-client", () => ({
       s3Client: { send },
+      s3BrowserClient: { send },
       BUCKET: "test-bucket",
     }));
     vi.doMock("@aws-sdk/lib-storage", () => ({

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkLostPictures,
   checkPrEvidence,
   parseEvidenceRows,
 } from "../../../scripts/pr-evidence-lib.mjs";
@@ -273,5 +274,62 @@ describe("parseEvidenceRows", () => {
       "| 2 |  | looked | |",
     ].join("\n");
     expect(parseEvidenceRows(body).covered).toEqual(new Set([2]));
+  });
+});
+
+describe("checkLostPictures", () => {
+  const one = "https://github.com/user-attachments/assets/aaaa-1111";
+  const two = "https://github.com/user-attachments/assets/bbbb-2222";
+  const before = `<a href="${one}"><img src="${one}"></a>\n![two](${two})`;
+  const lost = (body: string, comments: string[] = [], earlier = [before]) =>
+    checkLostPictures({ body, earlier, comments });
+
+  it("lists every picture that is gone", () => {
+    const [problem, ...rest] = lost("New text.");
+    expect(rest).toEqual([]);
+    expect(problem).toContain(one);
+    expect(problem).toContain(two);
+  });
+
+  it("lists only the one that is gone", () => {
+    const [problem] = lost(`![one](${one})`);
+    expect(problem).toContain(two);
+    expect(problem).not.toContain(one);
+  });
+
+  it("passes when the pictures are in the description or a comment", () => {
+    expect(lost(before)).toEqual([]);
+    expect(lost(`![one](${one})`, [`moved: ${two}`])).toEqual([]);
+  });
+
+  it("counts a picture only in a comment of the live text as gone", () => {
+    expect(lost(`<!-- ${one} ${two} -->`)).toHaveLength(1);
+  });
+
+  it("finds an https image and a video link that are not img uploads", () => {
+    const earlier = [`![a](https://x.test/a.png)\n\n${one}`];
+    const [problem] = lost("", [], earlier);
+    expect(problem).toContain("https://x.test/a.png");
+    expect(problem).toContain(one);
+  });
+
+  it("ignores links that were never shown", () => {
+    const earlier = [`<!-- ![a](${one}) -->\n\`![b](${two})\``];
+    expect(lost("", [], earlier)).toEqual([]);
+  });
+
+  it("passes with a line that says why they were replaced", () => {
+    expect(lost("Pictures replaced: the button moved")).toEqual([]);
+    expect(lost("- pictures replaced: new run")).toEqual([]);
+  });
+
+  it("does not take the line without a reason", () => {
+    expect(lost("Pictures replaced:")).toHaveLength(1);
+    expect(lost("Pictures replaced: <why>")).toHaveLength(1);
+    expect(lost("<!-- Pictures replaced: x -->")).toHaveLength(1);
+  });
+
+  it("passes without an edit history", () => {
+    expect(lost("text", [], [])).toEqual([]);
   });
 });

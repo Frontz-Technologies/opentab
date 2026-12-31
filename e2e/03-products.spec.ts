@@ -84,9 +84,6 @@ test.describe("Products", () => {
   });
 
   test("created product appears in list", async () => {
-    if (!page.url().endsWith("/products")) {
-      await goReady(page, "/products");
-    }
     await expect(
       page.getByRole("link", { name: "Web Development" }),
     ).toBeVisible({ timeout: 10000 });
