@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, contacts } from "@opentab/db/schema";
 
 // Freezes the contacts isolation contract: every contact read/write filters on
@@ -49,11 +49,23 @@ describe("contacts actions — cross-org isolation", () => {
 
     const [a] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a-contacts-274", countryCode: "GR" })
+      .values(
+        testOrg({
+          name: "Org A",
+          slug: "org-a-contacts-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     const [b] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b-contacts-274", countryCode: "GR" })
+      .values(
+        testOrg({
+          name: "Org B",
+          slug: "org-b-contacts-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;

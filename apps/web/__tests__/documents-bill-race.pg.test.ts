@@ -32,6 +32,7 @@ import { db as appDb } from "@/lib/db";
 import { applyReconciled } from "@/lib/documents/apply";
 import { claimAndFill } from "@/lib/documents/claim";
 import { linkDocumentToBill } from "@/lib/documents/link";
+import { testOrg } from "@opentab/db/test-utils";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -40,7 +41,7 @@ async function newOrg(): Promise<string> {
   const slug = `bill-race-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   orgs.push(org.id);
   return org.id;

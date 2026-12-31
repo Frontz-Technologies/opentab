@@ -127,7 +127,7 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
     handleA = createDb(process.env.DATABASE_URL!, { max: 4 });
     handleB = createDb(process.env.DATABASE_URL!, { max: 4 });
     await owner.$client.unsafe(
-      `insert into organisation (id, name, slug) values ('${org}', 'Sales Race', 'x-${org}')`,
+      `insert into organisation (id, name, slug, default_currency) values ('${org}', 'Sales Race', 'x-${org}', 'EUR')`,
     );
   });
   afterAll(async () => {

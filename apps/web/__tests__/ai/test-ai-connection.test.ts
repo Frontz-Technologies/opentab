@@ -8,7 +8,7 @@ import {
   beforeEach,
   afterEach,
 } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, aiSettings } from "@opentab/db/schema";
 
 // Verifies the base URL reaches the provider, failures map to message codes
@@ -148,7 +148,7 @@ beforeAll(async () => {
   teardown = ctx.teardown;
   const [org] = await ctx.db
     .insert(organisations)
-    .values({ name: "Org", slug: "ai-test-conn" })
+    .values(testOrg({ name: "Org", slug: "ai-test-conn" }))
     .returning();
   orgId = org.id;
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   countryIntegrationCredentials,
@@ -23,7 +23,7 @@ describe("enabledIntegrations", () => {
   async function makeOrg(slug: string, countryCode: string | null) {
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: slug, slug, countryCode })
+      .values(testOrg({ name: slug, slug, countryCode }))
       .returning();
     return org;
   }

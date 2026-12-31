@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, contacts } from "@opentab/db/schema";
 import { SALE, insertCreditNotes, insertInvoices } from "./helpers/sale-rows";
 import { getRevenue } from "../lib/reports/queries";
@@ -19,11 +19,13 @@ describe("getRevenue", () => {
 
     const [org] = await db
       .insert(organisations)
-      .values({
-        name: "Test Org",
-        slug: "test-org-revenue-cn",
-        countryCode: "GR",
-      })
+      .values(
+        testOrg({
+          name: "Test Org",
+          slug: "test-org-revenue-cn",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     orgId = org.id;
 

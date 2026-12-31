@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   mailboxAccounts,
@@ -101,7 +101,7 @@ describe("mailbox settings actions", () => {
     n++;
     const [org] = await dbHolder.current
       .insert(organisations)
-      .values({ name: `Org ${n}`, slug: `mbx-act-${n}` })
+      .values(testOrg({ name: `Org ${n}`, slug: `mbx-act-${n}` }))
       .returning();
     return org.id;
   }

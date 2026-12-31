@@ -9,6 +9,7 @@ import {
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { totals, vatCents, type Business, type Line } from "./business-gen";
+import { testOrg } from "@opentab/db/test-utils";
 
 const money = (cents: number) => (cents / 100).toFixed(2);
 const rateOf = (c: "EUR" | "USD") => (c === "EUR" ? "1" : "0.9");
@@ -26,11 +27,13 @@ export async function createOrg(
 ): Promise<OrgIds> {
   const [org] = await db
     .insert(organisations)
-    .values({
-      name: tag,
-      slug: `${tag}-${Math.random().toString(36).slice(2)}`,
-      vatRegistered,
-    })
+    .values(
+      testOrg({
+        name: tag,
+        slug: `${tag}-${Math.random().toString(36).slice(2)}`,
+        vatRegistered,
+      }),
+    )
     .returning();
   const cs = await db
     .insert(contacts)

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   expenseGroups,
@@ -25,7 +25,7 @@ describe("seedExpenseCategories race safety", () => {
   it("two concurrent calls for the same org do not throw and leave 16 categories", async () => {
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Race A", slug: "race-a", countryCode: "GR" })
+      .values(testOrg({ name: "Race A", slug: "race-a", countryCode: "GR" }))
       .returning();
 
     await expect(
@@ -48,11 +48,11 @@ describe("seedExpenseCategories race safety", () => {
   it("two concurrent calls for different orgs do not collide on the global expense_group seed", async () => {
     const [orgB] = await db
       .insert(organisations)
-      .values({ name: "Race B", slug: "race-b", countryCode: "GR" })
+      .values(testOrg({ name: "Race B", slug: "race-b", countryCode: "GR" }))
       .returning();
     const [orgC] = await db
       .insert(organisations)
-      .values({ name: "Race C", slug: "race-c", countryCode: null })
+      .values(testOrg({ name: "Race C", slug: "race-c", countryCode: null }))
       .returning();
 
     await expect(
@@ -69,7 +69,7 @@ describe("seedExpenseCategories race safety", () => {
   it("subsequent calls for the same org are idempotent (early-return)", async () => {
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Idem", slug: "idem", countryCode: "GR" })
+      .values(testOrg({ name: "Idem", slug: "idem", countryCode: "GR" }))
       .returning();
 
     await seedExpenseCategories(org.id, "GR", db);
@@ -91,7 +91,13 @@ describe("seedExpenseCategories race safety", () => {
 
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Group Check", slug: "group-check", countryCode: "GR" })
+      .values(
+        testOrg({
+          name: "Group Check",
+          slug: "group-check",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     await seedExpenseCategories(org.id, "GR", db);
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import { organisations, inboundDocuments } from "../schema/index";
 import { and, eq } from "drizzle-orm";
 
@@ -14,7 +14,7 @@ describe("inbound_document number columns", () => {
     teardown = result.teardown;
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a-number" })
+      .values(testOrg({ name: "Org A", slug: "org-a-number" }))
       .returning();
     orgId = org.id;
   });

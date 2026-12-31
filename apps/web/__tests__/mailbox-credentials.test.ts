@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   mailboxAccounts,
@@ -92,7 +92,7 @@ describe("mailbox credentials", () => {
     n++;
     const [org] = await dbHolder.current
       .insert(organisations)
-      .values({ name: `Org ${n}`, slug: `org-${n}` })
+      .values(testOrg({ name: `Org ${n}`, slug: `org-${n}` }))
       .returning();
     return org.id;
   }

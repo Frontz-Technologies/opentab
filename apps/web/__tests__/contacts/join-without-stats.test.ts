@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 
@@ -16,7 +20,7 @@ describe("contacts joined to their VAT row, before the first ANALYZE", () => {
     ({ db, teardown } = await createTestDb());
     const [org] = await db
       .insert(organisations)
-      .values({ name: "O", slug: "no-stats", countryCode: "GR" })
+      .values(testOrg({ name: "O", slug: "no-stats", countryCode: "GR" }))
       .returning();
     await db.execute(sql`
       insert into contact (org_id, display_name, type, country_code)

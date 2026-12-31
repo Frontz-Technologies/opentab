@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, aiSettings } from "@opentab/db/schema";
 
 // Saving the AI base URL (AC-2, AC-4, AC-5, AC-6, AC-7): role gating,
@@ -144,11 +144,15 @@ describe("updateAiSettings base URL", () => {
     teardown = ctx.teardown;
     const [a] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a-ai-375", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org A", slug: "org-a-ai-375", countryCode: "GR" }),
+      )
       .returning();
     const [b] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b-ai-375", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org B", slug: "org-b-ai-375", countryCode: "GR" }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;

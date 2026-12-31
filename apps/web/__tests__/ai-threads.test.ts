@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import type { UIMessage } from "ai";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   aiChatThreads,
   organisations,
@@ -90,11 +90,11 @@ describe("ai threads store", () => {
 
     const [a] = await db
       .insert(organisations)
-      .values({ name: "Org A", slug: "threads-org-a" })
+      .values(testOrg({ name: "Org A", slug: "threads-org-a" }))
       .returning();
     const [b] = await db
       .insert(organisations)
-      .values({ name: "Org B", slug: "threads-org-b" })
+      .values(testOrg({ name: "Org B", slug: "threads-org-b" }))
       .returning();
     orgA = a.id;
     orgB = b.id;
@@ -391,7 +391,7 @@ describe("ai threads store", () => {
   it("removes threads with the organisation and with the user", async () => {
     const [temp] = await db
       .insert(organisations)
-      .values({ name: "Temp", slug: "threads-org-temp" })
+      .values(testOrg({ name: "Temp", slug: "threads-org-temp" }))
       .returning();
     await db.insert(users).values({
       id: "user-temp",

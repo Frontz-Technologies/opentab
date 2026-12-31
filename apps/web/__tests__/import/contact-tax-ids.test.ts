@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
 import { and, count, eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
   contacts,
@@ -72,7 +72,9 @@ describe("contact import stores tax IDs as identifiers", () => {
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "T", slug: "t-import-tax-ids", countryCode: "GR" })
+      .values(
+        testOrg({ name: "T", slug: "t-import-tax-ids", countryCode: "GR" }),
+      )
       .returning();
     orgId = org.id;
     getSessionMock.mockResolvedValue({
@@ -111,7 +113,13 @@ describe("contact import stores tax IDs as identifiers", () => {
   it("refuses a contact row whose tax ID cannot be read, with the reason, and saves the rest", async () => {
     const [other] = await dbHolder.current
       .insert(organisations)
-      .values({ name: "Other", slug: "t-import-tax-ids-b", countryCode: "GR" })
+      .values(
+        testOrg({
+          name: "Other",
+          slug: "t-import-tax-ids-b",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     const result = (await importContacts(
       ["name,vat,country", "Gamma,EL 111222333,GR", "Delta,n/a,GR"].join("\n"),

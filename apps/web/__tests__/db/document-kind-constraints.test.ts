@@ -70,7 +70,7 @@ async function expectRejected(row: Row, constraint: string): Promise<void> {
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   const org = await db.execute(
-    sql`insert into organisation (name, slug) values ('Org', 'org') returning id`,
+    sql`insert into organisation (name, slug, default_currency) values ('Org', 'org', 'EUR') returning id`,
   );
   orgId = org.rows[0].id as string;
   const contact = await db.execute(

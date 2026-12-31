@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
 
 // Sync state is per organisation, and the cursor save is conditional on the
@@ -45,8 +45,8 @@ describe("mydata sync state", () => {
     const rows = await ctx.db
       .insert(organisations)
       .values([
-        { name: "a", slug: "sync-state-a", countryCode: "GR" },
-        { name: "b", slug: "sync-state-b", countryCode: "GR" },
+        testOrg({ name: "a", slug: "sync-state-a", countryCode: "GR" }),
+        testOrg({ name: "b", slug: "sync-state-b", countryCode: "GR" }),
       ])
       .returning();
     orgA = rows[0]!.id;
