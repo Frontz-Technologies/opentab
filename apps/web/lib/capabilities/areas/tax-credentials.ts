@@ -255,11 +255,6 @@ const saveIntegration = defineCapability({
       ),
       { forgetValidation: true },
     );
-    // Lets an integration react to a save. Optional: the worker's reconcile
-    // makes the schedulers match the saved logins.
-    ctx.afterCommit(() => integration.onCredentialsSaved?.(orgId), {
-      optional: true,
-    });
     return { ok: true as const };
   },
 });
@@ -311,9 +306,6 @@ const deleteIntegration = defineCapability({
       orgId,
       countryCode,
       kind: integration.kind,
-    });
-    ctx.afterCommit(() => integration.onCredentialsRemoved?.(orgId), {
-      optional: true,
     });
     return { deleted: true as const };
   },
