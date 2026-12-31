@@ -25,7 +25,9 @@ const source = {
   size: sourceBytes.length,
   sha256: sourceSha,
 };
+const upload = { ...source, path: `${org}/files/${sourceSha}.pdf` };
 const contents = new Map([
+  [upload.path, sourceBytes],
   [attachment.path, "pdf"],
   [source.path, sourceBytes],
 ]);
@@ -51,7 +53,7 @@ beforeEach(() => {
         return JSON.stringify([{ id, time: "2026-01-01" }]);
       case "Restoring recovery point": {
         const directory = args[args.indexOf("--target") + 1];
-        for (const file of [attachment, source]) {
+        for (const file of [attachment, source, upload]) {
           await mkdir(dirname(join(directory, "uploads", file.path)), {
             recursive: true,
           });
@@ -98,6 +100,22 @@ describe("recovery of source files", () => {
     });
     expect(referenceQuery).toContain("public.inbound_document");
     expect(referenceQuery).toContain("public.expense_attachment");
+  });
+
+  it("restores the PDF of a bill, which only the file table names", async () => {
+    references = [attachment, source, upload];
+    manifestFiles = [attachment, source, upload];
+    await withBackupScratch(async (directory) => {
+      vi.stubEnv("BACKUP_RESTORE_UPLOADS_DIR", directory);
+      await expect(recoverBackup({ drill: false })).resolves.toEqual({
+        snapshot: id,
+        files: 3,
+      });
+      expect(await readFile(join(directory, upload.path), "utf8")).toBe(
+        sourceBytes,
+      );
+    });
+    expect(referenceQuery).toContain("public.file");
   });
 
   it("fails when a restored source reference is missing from the manifest", async () => {
