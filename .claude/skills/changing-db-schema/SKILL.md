@@ -49,7 +49,7 @@ Full rules: [docs/CONVENTIONS.md](../../../docs/CONVENTIONS.md) section "Cross-o
 
 ## 5. Demo data and seeds
 
-- `clearOrgData()` in `apps/web/lib/demo/populate.ts` deletes business records in reverse FK order for the demo org. A new table that references (or is referenced by) tables listed there needs a delete added in the right position, otherwise clearing fails on an FK violation or leaves orphans. Child tables without `orgId` are deleted via `WHERE parent_id IN (SELECT id FROM parent WHERE org_id = ...)`.
+- `clearOrgData()` in `apps/web/lib/demo/populate.ts` deletes business records in reverse FK order for the demo org. A new table that references (or is referenced by) tables listed there needs a delete added in the right position, otherwise clearing fails on an FK violation or leaves orphans.
 - If the demo org should show the new data, extend `populateOrgDemo` in the same file. Seed/populate code must throw on unexpected empty dependencies, not silently return.
 - `packages/db/src/seed.ts` holds development seed data; update it only if dev data needs the new table.
 

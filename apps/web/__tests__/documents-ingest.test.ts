@@ -322,7 +322,6 @@ describe("ingestSourceRecord", () => {
     const row = await rowFor(sameAsInvoice.inboundDocumentId);
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
     expect(row.documentId).toBeNull();
-    expect(row.documentId).toBeNull();
     expect(await billsOf(orgCn)).toHaveLength(before);
     expect(
       await dbHolder.current

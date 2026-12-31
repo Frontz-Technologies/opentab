@@ -18,7 +18,6 @@ import { pruneRecoveryPoints } from "../lib/jobs/backup/repository";
 import { backupSet } from "../lib/jobs/backup/tools";
 
 const documentNumber = "BACKUP-QA-DOC-001";
-const expenseId = "34740d1f-6aec-42b8-a5d8-3ecd4b7849a6";
 const attachmentBytes = Buffer.from(
   "%PDF-1.4\nSynthetic backup drill receipt\n",
 );
@@ -65,8 +64,8 @@ async function seed(uploads: string) {
     taxInclusiveTotal: "24.80",
     payableTotal: "24.80",
   });
-  // The key shape of an upload, which the manifest reads back.
-  const relativePath = `${orgId}/expenses/${expenseId}.receipt: copy`;
+  const sha256 = createHash("sha256").update(attachmentBytes).digest("hex");
+  const relativePath = `${orgId}/files/${sha256}.pdf`;
   const localPath = join(uploads, relativePath);
   await mkdir(dirname(localPath), { recursive: true });
   await writeFile(localPath, attachmentBytes);
@@ -76,7 +75,7 @@ async function seed(uploads: string) {
     originalName: "synthetic-receipt.pdf",
     mimeType: "application/pdf",
     size: attachmentBytes.length,
-    sha256: createHash("sha256").update(attachmentBytes).digest("hex"),
+    sha256,
   });
   const key = encryptApiKey(aiKey);
   await db
