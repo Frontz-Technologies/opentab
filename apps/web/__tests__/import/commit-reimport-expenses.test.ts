@@ -424,6 +424,31 @@ describe("commitImport: re-import, category and exchange rate", () => {
     );
   });
 
+  it.each([
+    ["the next year's", "A 1", "A 1", "2025-01-10", "2026-01-10", "124.00"],
+    ["1/12 beside 11/2", "1/12", "11/2", "2026-04-25", "2026-04-26", "124.00"],
+    ["a second with -", "-", "-", "2026-04-25", "2026-04-26", "124.00"],
+    ["a second with 000", "000", "000", "2026-04-25", "2026-04-26", "124.00"],
+    ["another total", "A 2", "A 2", "2026-04-25", "2026-04-26", "62.00"],
+  ])(
+    "books %s bill of a supplier",
+    async (name, number, other, day, otherDay, total) => {
+      const row = { supplierName: `Real ${name}`, total: "124.00" };
+      await commit("expenses", [
+        expenseRow({ ...row, supplierInvoiceNumber: number, expenseDate: day }),
+      ]);
+      const again = await commit("expenses", [
+        expenseRow({
+          ...row,
+          total,
+          supplierInvoiceNumber: other,
+          expenseDate: otherDay,
+        }),
+      ]);
+      expect(again).toMatchObject({ created: 1, failed: 0 });
+    },
+  );
+
   it("skips a row whose number is written with other spaces", async () => {
     const synced = {
       supplierInvoiceNumber: "A 12",

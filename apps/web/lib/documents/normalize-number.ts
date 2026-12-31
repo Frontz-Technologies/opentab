@@ -57,6 +57,23 @@ export function normalizeDocumentNumber(raw: string): string {
 }
 
 /**
+ * Whether two numbers are written in parts that differ, as "1/12" and "11/2":
+ * their matching form is one, the documents are not.
+ */
+export function otherParts(a: string, b: string): boolean {
+  const parts = (raw: string) =>
+    (raw.match(/\p{Nd}+/gu) ?? []).map((run) => run.replace(/^0+/, ""));
+  const [x, y] = [parts(a), parts(b)];
+  return x.length > 1 && y.length > 1 && x.join("/") !== y.join("/");
+}
+
+/** Whether two numbers are one, however spaced or written. "-" and "000" are none. */
+export function sameNumber(a: string, b: string): boolean {
+  const key = normalizeDocumentNumber(a);
+  return !!key && key === normalizeDocumentNumber(b) && !otherParts(a, b);
+}
+
+/**
  * Tax ID prefixes that mean this org's own country. Greece writes EL on VAT
  * numbers but GR is common, so both count. Empty when the country is unknown:
  * nothing is stripped.

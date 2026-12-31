@@ -8,7 +8,12 @@ import {
   ReplayedDocumentError,
   type NewDocument,
 } from "@/lib/books";
-import { billsOfSupplier, sameNumber } from "@/lib/documents";
+import {
+  billsOfSupplier,
+  sameNumber,
+  WINDOW_DAYS,
+  withinDays,
+} from "@/lib/documents";
 import { matchSupplier } from "@/lib/expenses";
 import { lockOrgWork } from "@/lib/tenancy";
 import { cellText } from "../core/cell-text";
@@ -94,13 +99,17 @@ async function documentOf(
   };
 }
 
-/** Whether a bill of the same supplier already carries this number, however it came in. */
+/**
+ * Whether this bill is there already, however it came in: same supplier and
+ * number, same total, and a date near enough to be no next year's invoice.
+ */
 async function billIsThere(
   tx: Db,
   orgId: string,
   document: NewDocument,
+  total: string,
 ): Promise<boolean> {
-  const { number } = document;
+  const { number, issueDate } = document;
   if (!number || !document.counterpartyName) return false;
   const live = await billsOfSupplier(
     tx,
@@ -108,7 +117,13 @@ async function billIsThere(
     document,
     ne(documents.status, "void"),
   );
-  return live.some((bill) => !!bill.number && sameNumber(bill.number, number));
+  return live.some(
+    (bill) =>
+      !!bill.number &&
+      sameNumber(bill.number, number) &&
+      new Money(bill.payableTotal).eq(total) &&
+      withinDays(bill.issueDate, issueDate, WINDOW_DAYS),
+  );
 }
 
 /** A replay of this very row is answered by the books, not refused here. */
@@ -137,7 +152,7 @@ export async function writeBill(
   const document = await documentOf(tx, orgId, row);
   if (
     !(await isReplay(tx, orgId, key)) &&
-    (await billIsThere(tx, orgId, document))
+    (await billIsThere(tx, orgId, document, String(row.total)))
   ) {
     throw new BillRefused("errorBillThere", { number: document.number! });
   }

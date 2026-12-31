@@ -7,7 +7,8 @@ import {
 import type { Db } from "@opentab/db";
 import { Money, type NewDocument } from "@/lib/books";
 import { owedBy } from "./bill-fill";
-import { billsOfSupplier, sameNumber } from "./same-bill";
+import { normalizeDocumentNumber, sameNumber } from "./normalize-number";
+import { billsOfSupplier } from "./same-bill";
 
 /** Void for a reason that is no person's decision. */
 const NOT_BY_A_PERSON = ["duplicate", "cancelled_in_source"];
@@ -39,8 +40,9 @@ export async function cancelledBefore(
   return voided.some(
     (bill) =>
       total.eq(new Money(bill.payableTotal)) &&
-      (bill.number && number
-        ? sameNumber(bill.number, number)
+      (normalizeDocumentNumber(bill.number ?? "") &&
+      normalizeDocumentNumber(number ?? "")
+        ? sameNumber(bill.number!, number!)
         : bill.issueDate === issueDate),
   );
 }
