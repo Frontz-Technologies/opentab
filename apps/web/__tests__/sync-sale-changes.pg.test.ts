@@ -26,10 +26,12 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 });
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "race/file"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));

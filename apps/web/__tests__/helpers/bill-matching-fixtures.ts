@@ -1,6 +1,7 @@
 import { inboxItems, type InboxItem } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { identityFromFields } from "@/lib/inbox/identity";
+import { seedFile } from "./documents-fixtures";
 
 /** What the arriving purchase document says; the base bill agrees with it. */
 export const ARRIVING = identityFromFields({
@@ -65,11 +66,7 @@ export async function storedRecord(
       issueDate: "2026-03-10",
       documentNumber: "INV-77",
       documentNumberNormalized: "INV77",
-      filePath: `bm/${orgId}/${n}.pdf`,
-      fileName: "inv.pdf",
-      mimeType: "application/pdf",
-      fileSize: 10,
-      contentSha256: String(n).padStart(64, "a"),
+      fileId: (await seedFile(db, orgId, { originalName: "inv.pdf" })).id,
       ...over,
     })
     .returning();

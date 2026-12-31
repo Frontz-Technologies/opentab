@@ -10,6 +10,7 @@ import {
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { createBill, createDocument, voidBill } from "@/lib/books";
 import { asApp, createOrg } from "../books/writer-fixtures";
+import { fileOfItem, seedFile } from "../helpers/documents-fixtures";
 
 const stored = vi.hoisted(() => ({ keys: [] as string[] }));
 vi.mock("@/lib/storage", async (original) => ({
@@ -137,7 +138,11 @@ describe("files of an expense", () => {
       kind: "bill",
       direction: "purchase",
       status: INBOX_ITEM_STATUS.UNMATCHED,
-      contentSha256: createHash("sha256").update(bytes).digest("hex"),
+      fileId: (
+        await seedFile(db, org, {
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        })
+      ).id,
     } as typeof inboxItems.$inferInsert);
     expect(await add(id, "waiting")).toEqual({
       kind: "refused",
@@ -267,11 +272,14 @@ describe("the file of a waiting credit note", () => {
         kind: "supplier_credit",
         direction: "purchase",
         status: INBOX_ITEM_STATUS.UNMATCHED,
-        fileName: `${text}.pdf`,
-        mimeType: "application/pdf",
-        fileSize: 62,
-        filePath: `${orgId}/sources/${text}.pdf`,
-        contentSha256: sha,
+        fileId: (
+          await seedFile(db, orgId, {
+            sha256: sha,
+            originalName: `${text}.pdf`,
+            size: 62,
+            storageKey: `${orgId}/files/${text}.pdf`,
+          })
+        ).id,
       } as typeof inboxItems.$inferInsert)
       .returning();
     return row;
@@ -346,7 +354,7 @@ describe("the file of a waiting credit note", () => {
 
   it("books an item whose file the bill form was refused", async () => {
     const item = await waitingCredit(org, "note-refused");
-    // Refused, but the file row is claimed: it has no bytes of its own.
+    // Refused: the claim finds the item's own row, which keeps its key.
     expect((await upload("note-refused", false)).kind).toBe("refused");
     const id = await credit();
 
@@ -354,6 +362,7 @@ describe("the file of a waiting credit note", () => {
       scope(org)((tx) => linkDocumentToBill(tx, org, item, id, "manual")),
     ).resolves.toBe(true);
 
-    expect(await list(id)).toMatchObject([{ storageKey: item.filePath }]);
+    const { storageKey } = await fileOfItem(db, item);
+    expect(await list(id)).toMatchObject([{ storageKey }]);
   });
 });

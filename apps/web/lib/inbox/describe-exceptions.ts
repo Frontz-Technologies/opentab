@@ -33,6 +33,7 @@ import {
   type SourceReviewReason,
 } from "./types";
 import { isCredit } from "./document-kind";
+import { selectItemsWithFile } from "./item-file";
 
 /**
  * What the cards say about an amount mismatch. A stored review reason wins;
@@ -145,10 +146,9 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
     );
   const docIds = ids((r) => r.inboxItemId);
   const docRows = docIds.length
-    ? await db
-        .select()
-        .from(inboxItems)
-        .where(and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, docIds)))
+    ? await selectItemsWithFile(db).where(
+        and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, docIds)),
+      )
     : [];
   // A source row's own links are loaded too, so a card shows them only when they are in this org.
   const documentRows = await loadDocumentRows(

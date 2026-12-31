@@ -4,6 +4,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteBills, seedBills, type E2eBill } from "./bills";
 import { TEST_USER } from "./helpers";
+import { seedItemFile } from "./item-file";
 
 /**
  * Test data for specs that need rows the UI cannot create (documents found
@@ -587,15 +588,22 @@ export async function seedUnreadMail(email: string): Promise<void> {
       const stored = path.join(uploadsDir(), storageKey);
       await mkdir(path.dirname(stored), { recursive: true });
       await writeFile(stored, bytes);
+      const fileId = await seedItemFile(sql, {
+        orgId,
+        name: UNREAD_FILES[key],
+        storageKey,
+        sha256: sha,
+        size: bytes.length,
+        stored: true,
+      });
       // The one that could not be read gave up its date, but no total.
       const issueDate = state === "failed" ? "2031-06-12" : null;
       await sql`
         INSERT INTO inbox_item (org_id, kind, source,
-          direction, external_ref, file_name, mime_type, file_path, file_size,
-          content_sha256, issue_date, status, fetched_at, raw_payload_json)
+          direction, external_ref, file_id, issue_date, status, fetched_at,
+          raw_payload_json)
         VALUES (${orgId}, 'bill', 'mailbox', 'purchase',
-          ${`SEED-MAIL-${tag}-${key}`}, ${UNREAD_FILES[key]}, 'application/pdf',
-          ${storageKey}, ${bytes.length}, ${sha}, ${issueDate},
+          ${`SEED-MAIL-${tag}-${key}`}, ${fileId}, ${issueDate},
           1, now(), ${sql.json({ read: { state }, mail: { date: "2031-06-12" } })})`;
     }
   } finally {

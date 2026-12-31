@@ -1,9 +1,11 @@
+import type { Db } from "@opentab/db";
 import type { PreparedVatFill } from "@/lib/inbox";
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   documentFlags,
   documents,
+  files,
   inboxItems,
   organisations,
   users,
@@ -31,6 +33,46 @@ export async function seedOrg(db: TestDb, slug: string, countryCode = "GR") {
 }
 
 let counter = 0;
+
+/** The `file` row of an item. */
+export async function fileOfItem(
+  db: TestDb | Db,
+  item: { fileId: string | null },
+) {
+  const [row] = await db.select().from(files).where(eq(files.id, item.fileId!));
+  return row;
+}
+
+/**
+ * The `file` row of an item or attachment: with stored bytes unless `storedAt`
+ * is null. The same bytes in one organisation give the same row.
+ */
+export async function seedFile(
+  db: TestDb | Db,
+  orgId: string,
+  over: Partial<typeof files.$inferInsert> = {},
+) {
+  counter += 1;
+  const sha256 = over.sha256 ?? counter.toString(16).padStart(64, "f");
+  const [row] = await db
+    .insert(files)
+    .values({
+      orgId,
+      sha256,
+      storageKey: `${orgId}/files/seed-${counter}.pdf`,
+      mimeType: "application/pdf",
+      size: 10,
+      originalName: "scan.pdf",
+      storedAt: new Date(),
+      ...over,
+    })
+    .onConflictDoUpdate({
+      target: [files.orgId, files.sha256],
+      set: { lastUsedAt: new Date() },
+    })
+    .returning();
+  return row;
+}
 
 /** One stated line, as a provider's fill gives a bill. */
 export function statedContent(

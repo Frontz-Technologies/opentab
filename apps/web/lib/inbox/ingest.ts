@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
@@ -14,7 +13,8 @@ import {
 } from "@opentab/db/schema";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
-import { storeSourceFile } from "@/lib/expenses";
+import { safeExtension } from "@/lib/storage";
+import { uploadFile } from "@/lib/files";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
@@ -51,20 +51,13 @@ async function findExisting(orgId: string, record: SourceRecord) {
 
 async function storeFile(orgId: string, record: SourceRecord) {
   if (!record.file) return null;
-  const sha256 = createHash("sha256").update(record.file.buffer).digest("hex");
-  const filePath = await storeSourceFile(
-    orgId,
-    sha256,
-    record.file.buffer,
-    record.file.name,
-  );
-  return {
-    contentSha256: sha256,
-    filePath,
-    fileName: record.file.name,
-    mimeType: record.file.mimeType,
-    fileSize: record.file.buffer.length,
-  };
+  const { id } = await uploadFile((fn) => db.transaction(fn), orgId, {
+    bytes: record.file.buffer,
+    name: record.file.name,
+    mime: record.file.mimeType,
+    ext: safeExtension(record.file.name),
+  });
+  return { fileId: id };
 }
 
 async function insertRow(

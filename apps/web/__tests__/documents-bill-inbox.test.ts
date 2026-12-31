@@ -5,11 +5,12 @@ import {
   documentAttachments,
   documentFlags,
   documents,
+  files,
   inboxItems,
   INBOX_ITEM_STATUS,
   payments,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, seedFile, fileOfItem } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -63,11 +64,12 @@ async function waiting(
       kind: "bill",
       source: "mailbox",
       externalRef: `inbox-${n}`,
-      fileName: `scan-${n}.pdf`,
-      mimeType: "application/pdf",
-      fileSize: 10,
-      filePath: `${org}/sources/${n}.pdf`,
-      contentSha256: String(n).padStart(64, "a"),
+      fileId: (
+        await seedFile(db, org, {
+          originalName: `scan-${n}.pdf`,
+          sha256: String(n).padStart(64, "a"),
+        })
+      ).id,
       rawPayloadJson: { read: { state: "failed" } },
       ...over,
     })
@@ -193,7 +195,8 @@ describe("a bill typed for a file in the inbox", () => {
   });
 
   it("asks for the file again when it is gone (B92)", async () => {
-    const { org, row } = await waiting("in-gone", { filePath: null });
+    const { org, row } = await waiting("in-gone");
+    await db.update(files).set({ storedAt: null }).where(eq(files.orgId, org));
     expect(await saveBillForInboxItem(db, org, row.id, typed(org))).toEqual({
       kind: "file_gone",
     });
@@ -255,7 +258,9 @@ describe("a bill typed for a file in the inbox", () => {
     ).toEqual({ kind: "credit_note" });
     expect(await billsOf(org)).toHaveLength(0);
     // Its file waits for the supplier credit form.
-    expect(await waitingItemOfFile(db, org, row.contentSha256!)).toEqual({
+    expect(
+      await waitingItemOfFile(db, org, (await fileOfItem(db, row)).sha256),
+    ).toEqual({
       id: row.id,
       creditNote: true,
     });

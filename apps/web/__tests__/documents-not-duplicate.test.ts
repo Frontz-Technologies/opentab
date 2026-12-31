@@ -14,7 +14,12 @@ import {
 } from "@opentab/db/schema";
 // Before anything that reaches lib/inbox: the lock mock below needs it.
 import { serialReentrantLock } from "./helpers/org-lock-stub";
-import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import {
+  planFor,
+  seedOrg,
+  storedRow,
+  seedFile,
+} from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
@@ -443,11 +448,13 @@ describe("not a duplicate, create expense (engine)", () => {
       externalRef: "D10B-MAIL",
       amount: null,
       issueDate: "2026-03-12",
-      fileName: "scan.pdf",
-      mimeType: "application/pdf",
-      fileSize: 10,
-      filePath: `${org}/sources/d10b.pdf`,
-      contentSha256: "d10b".padEnd(64, "0"),
+      fileId: (
+        await seedFile(db(), org, {
+          sha256: "d10b".padEnd(64, "0"),
+          originalName: "scan.pdf",
+          storageKey: `${org}/sources/d10b.pdf`,
+        })
+      ).id,
       fetchedAt: new Date(Date.now() - 2 * 3_600_000),
       rawPayloadJson: { read: { state: "incomplete" } },
     });

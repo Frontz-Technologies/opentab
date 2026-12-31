@@ -36,6 +36,7 @@ import { db as appDb } from "@/lib/db";
 import { applyReconciled } from "@/lib/inbox/apply";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
+import { seedFile } from "./helpers/documents-fixtures";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -228,12 +229,20 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
     const org = await newOrg();
     const id = await newBill(org);
     const mail = await storedRecord(db, org, {
-      contentSha256: "d".repeat(64),
-      filePath: `o/${org}/mail`,
+      fileId: (
+        await seedFile(db, org, {
+          sha256: "d".repeat(64),
+          storageKey: `o/${org}/mail`,
+        })
+      ).id,
     });
     const tax = await storedRecord(db, org, {
-      contentSha256: "e".repeat(64),
-      filePath: `o/${org}/tax`,
+      fileId: (
+        await seedFile(db, org, {
+          sha256: "e".repeat(64),
+          storageKey: `o/${org}/tax`,
+        })
+      ).id,
     });
     const { result, waited } = await overlap(
       org,

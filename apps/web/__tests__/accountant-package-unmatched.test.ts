@@ -38,6 +38,7 @@ vi.mock("@/lib/invoicing", () => ({
 }));
 
 import { buildPackage, getMonthChecklist } from "@/lib/accountant-package";
+import { seedFile } from "./helpers/documents-fixtures";
 
 const PERIOD = "2026-03";
 
@@ -79,9 +80,12 @@ describe("accountant package: unmatched source records", () => {
           issueDate: "2026-03-05",
           counterpartyName: "Supplier X",
           documentNumber: "CN-77",
-          filePath: key,
-          fileName: "credit.pdf",
-          mimeType: "application/pdf",
+          fileId: (
+            await seedFile(db, org.orgId, {
+              storageKey: key,
+              originalName: "credit.pdf",
+            })
+          ).id,
         }),
       )
       .returning();
@@ -94,7 +98,12 @@ describe("accountant package: unmatched source records", () => {
     // No date and no supplier: counts in the month it was fetched, named by file.
     await db.insert(inboxItems).values(
       record(org.orgId, "2", {
-        fileName: "scan-0042.pdf",
+        fileId: (
+          await seedFile(db, org.orgId, {
+            originalName: "scan-0042.pdf",
+            storedAt: null,
+          })
+        ).id,
         fetchedAt: new Date("2026-03-20T10:00:00Z"),
       }),
     );

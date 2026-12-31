@@ -19,6 +19,7 @@ const ids = (org: string) => ({
   line: randomUUID(),
   payment: randomUUID(),
   file: randomUUID(),
+  item: randomUUID(),
   org,
 });
 const a = ids(orgs.A);
@@ -135,6 +136,18 @@ const REFERENCES: [string, string, () => string][] = [
     "inbox_item_document_fk",
     "inbox item to a document",
     () => inboxSql(orgs.A, b.document),
+  ],
+  [
+    "inbox_item_file_fk",
+    "inbox item to a file",
+    () =>
+      `insert into inbox_item (org_id, kind, direction, file_id) values ('${orgs.A}', 'invoice', 'sale', '${b.file}')`,
+  ],
+  [
+    "document_flag_inbox_item_fk",
+    "flag to an inbox item",
+    () =>
+      `insert into document_flag (org_id, kind, inbox_item_id) values ('${orgs.A}', 'test', '${b.item}')`,
   ],
   [
     "document_flag_document_fk",
@@ -254,6 +267,11 @@ async function seed(
     "owner",
     org,
     `insert into file (id, org_id, storage_key, sha256, mime_type, size, original_name) values ('${x.file}', '${org}', 'k/${org}', '${"a".repeat(64)}', 'application/pdf', 1, 'a.pdf')`,
+  );
+  await db.run(
+    "owner",
+    org,
+    `insert into inbox_item (id, org_id, kind, direction) values ('${x.item}', '${org}', 'bill', 'purchase')`,
   );
 }
 

@@ -19,6 +19,7 @@ import {
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { documents } from "./documents";
+import { files } from "./files";
 import { orgIsolation } from "./tenancy";
 
 export const INBOX_ITEM_STATUS = {
@@ -155,11 +156,8 @@ export const inboxItems = pgTable(
     source: varchar("source", { length: 30 })
       .notNull()
       .default(INBOX_ITEM_SOURCE.MYDATA_RECEIVED),
-    contentSha256: varchar("content_sha256", { length: 64 }),
-    filePath: text("file_path"),
-    fileName: varchar("file_name", { length: 255 }),
-    mimeType: varchar("mime_type", { length: 100 }),
-    fileSize: integer("file_size"),
+    /** The file of the record; its bytes are there while `file.stored_at` is set. */
+    fileId: uuid("file_id"),
     fetchedAt: timestamp("fetched_at"),
     // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
     // Null state: no link, or not looked at yet.
@@ -196,7 +194,12 @@ export const inboxItems = pgTable(
       table.source,
       table.externalRef,
     ),
-    index("inbox_item_org_sha256_idx").on(table.orgId, table.contentSha256),
+    index("inbox_item_file_idx").on(table.orgId, table.fileId),
+    foreignKey({
+      name: "inbox_item_file_fk",
+      columns: [table.orgId, table.fileId],
+      foreignColumns: [files.orgId, files.id],
+    }),
     index("inbox_item_pdf_state_idx").on(
       table.pdfState,
       table.pdfNextAttemptAt,

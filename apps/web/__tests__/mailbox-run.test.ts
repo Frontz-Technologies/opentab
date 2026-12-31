@@ -44,6 +44,7 @@ const { dbHolder, lookupMock, logs, queued, files, ai } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
+import { fileOfItem } from "./helpers/documents-fixtures";
 vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
@@ -54,19 +55,20 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      const text = buffer.toString("latin1");
+  getFile: vi.fn(async (key: string) => files.get(key)),
+}));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (_key, bytes) => {
+      const text = bytes.toString("latin1");
       // The store refuses this file: the mail is at fault.
       if (text.includes("BROKEN")) throw new ZodError([]);
       if (text.includes("STORAGE_DOWN")) throw new Error("storage down");
-      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
-      files.set(key, buffer);
-      return key;
+      files.set(_key, bytes);
     },
   ),
-  getFile: vi.fn(async (key: string) => files.get(key)),
-}));
+);
 vi.mock("@/lib/jobs", () => ({
   enqueueSourceRead: vi.fn(async (_org: string, id: string) => {
     queued.push(id);
@@ -270,8 +272,10 @@ describe("mailbox poll job", () => {
     expect(row).toMatchObject({
       source: "mailbox",
       amount: null,
-      fileName: "invoice-secret-name.pdf",
     });
+    expect((await fileOfItem(dbHolder.current, row)).originalName).toBe(
+      "invoice-secret-name.pdf",
+    );
     expect(row.externalRef).toMatch(/^[0-9a-f]{32}#[0-9a-f]{64}$/);
     expect(queued).toEqual([row.id]);
 

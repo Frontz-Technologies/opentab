@@ -27,9 +27,9 @@ async function seed(slug: string) {
     sql`insert into document_attachment (org_id, document_id, file_id, provenance) values (${orgId}, ${documentId}, ${fileId}, 'manual')`,
   );
   const itemId = await idOf(
-    sql`insert into inbox_item (org_id, kind, direction, document_id) values (${orgId}, 'invoice', 'sale', ${documentId}) returning id`,
+    sql`insert into inbox_item (org_id, kind, direction, document_id, file_id) values (${orgId}, 'invoice', 'sale', ${documentId}, ${fileId}) returning id`,
   );
-  return { orgId, documentId, itemId };
+  return { orgId, documentId, itemId, fileId };
 }
 
 beforeAll(async () => {
@@ -57,5 +57,32 @@ describe("an inbox item and its document", () => {
       sql`select count(*)::int as n from inbox_item where id = ${itemId}`,
     );
     expect(left.rows[0]!.n).toBe(0);
+  });
+
+  it("an organisation with 10,000 flags is deleted in seconds", async () => {
+    const { orgId } = await seed("many");
+    await db.execute(
+      sql`insert into inbox_item (org_id, kind, direction, external_ref) select ${orgId}, 'bill', 'purchase', 'M' || n from generate_series(1, 10000) n`,
+    );
+    await db.execute(
+      sql`insert into document_flag (org_id, kind, inbox_item_id) select org_id, 'possible_duplicate', id from inbox_item where org_id = ${orgId}`,
+    );
+    const started = Date.now();
+    await db.execute(sql`delete from organisation where id = ${orgId}`);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe("an inbox item and its file", () => {
+  it("a file that an item points at cannot be deleted", async () => {
+    const { documentId, fileId } = await seed("held");
+    await db.execute(
+      sql`delete from document_attachment where document_id = ${documentId}`,
+    );
+    await expect(
+      db.execute(sql`delete from file where id = ${fileId}`),
+    ).rejects.toMatchObject({
+      cause: { message: expect.stringContaining("inbox_item_file_fk") },
+    });
   });
 });

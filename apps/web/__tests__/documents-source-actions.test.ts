@@ -13,6 +13,7 @@ import {
   fillOf,
   seedOrg,
   resolveWithShownAmounts,
+  seedFile,
 } from "./helpers/documents-fixtures";
 
 import { purchasesOf, seedBill, vatEntered } from "./helpers/purchase-view";
@@ -211,7 +212,9 @@ describe("documents: create bill and ignore from a source record", () => {
       documentNumber: null,
       counterpartyName: null,
       currency: null,
-      fileName: "scan.pdf",
+      fileId: (
+        await seedFile(dbHolder.current, orgId, { originalName: "scan.pdf" })
+      ).id,
     });
     const listed = (await listDocuments(orgId, { limit: 200 })).find(
       (r) => r.id === bare.id,

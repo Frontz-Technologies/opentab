@@ -205,11 +205,19 @@ async function unmatchedEntries(
       date: sourceDateSql,
       counterparty: inboxItems.counterpartyName,
       number: inboxItems.documentNumber,
-      filePath: inboxItems.filePath,
-      fileName: inboxItems.fileName,
-      mimeType: inboxItems.mimeType,
+      filePath: storedFiles.storageKey,
+      storedAt: storedFiles.storedAt,
+      fileName: storedFiles.originalName,
+      mimeType: storedFiles.mimeType,
     })
     .from(inboxItems)
+    .leftJoin(
+      storedFiles,
+      and(
+        eq(storedFiles.orgId, inboxItems.orgId),
+        eq(storedFiles.id, inboxItems.fileId),
+      ),
+    )
     .where(
       and(
         eq(inboxItems.orgId, orgId),
@@ -228,7 +236,7 @@ async function unmatchedEntries(
     number: r.number,
     source: storedSource(
       orgId,
-      r.filePath
+      r.filePath && r.storedAt
         ? {
             filePath: r.filePath,
             mimeType: r.mimeType ?? "application/octet-stream",

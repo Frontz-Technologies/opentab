@@ -19,13 +19,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, _b: Buffer, name: string) =>
-      `${orgId}/sources/${sha256}.${name.split(".").pop()}`,
-  ),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 
 import { getPdfCoverage, runDocumentFetchSweep } from "@/lib/document-fetch";
 import { HostPacer } from "@/lib/document-fetch/host-pacing";

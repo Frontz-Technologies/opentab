@@ -65,18 +65,16 @@ const SYSTEM_RIGHTS = [
     table: "accountant_package",
     columns: ["id", "org_id", "status", "expires_at", "file_path"],
   },
-  // Sweeps: document PDF fetch, and removal of old files of mail that was not an invoice.
+  // Sweep: document PDF fetch.
   {
     table: "inbox_item",
     columns: [
       "org_id",
       "source",
       "status",
-      "file_path",
+      "file_id",
       "pdf_state",
       "pdf_next_attempt_at",
-      "ignore_reason",
-      "amount",
       "created_at",
       "updated_at",
     ],

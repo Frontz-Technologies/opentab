@@ -16,7 +16,7 @@ const attachmentKey = new RegExp(
 // optional 1-10 char extension. Org id is lowercase (Postgres uuids); attachment key is
 // case-insensitive.
 const storedKey = new RegExp(
-  `^${uuid}/(?:sources/[a-f0-9]{64}|files/${uuid})(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
+  `^${uuid}/files/${uuid}(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
 );
 
 const manifestSchema = z

@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentAttachments,
@@ -8,22 +7,15 @@ import {
 } from "@opentab/db/schema";
 import { attachFile } from "@/lib/books";
 import { db } from "@/lib/db";
-import { storeSourceFile } from "@/lib/expenses";
+import { safeExtension } from "@/lib/storage";
+import { uploadFile } from "@/lib/files";
 import { isUuid } from "./ids";
-import { lockRecordAndTarget, storedFileId, type Tx } from "./link";
+import { lockRecordAndTarget, type Tx } from "./link";
 
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
 
 const LINKED = [INBOX_ITEM_STATUS.MATCHED];
-
-interface FileFacts {
-  filePath: string;
-  fileName: string;
-  mimeType: string;
-  fileSize: number;
-  fileHash: string;
-}
 
 /**
  * Adds the `original` attachment to the document the row is linked to, unless
@@ -33,7 +25,7 @@ async function attachToTarget(
   tx: Tx,
   orgId: string,
   documentId: string,
-  file: FileFacts,
+  fileId: string,
 ): Promise<"attached" | "skipped_user_file"> {
   const [any] = await tx
     .select({ id: documentAttachments.id })
@@ -46,13 +38,6 @@ async function attachToTarget(
     )
     .limit(1);
   if (any) return "skipped_user_file";
-  const fileId = await storedFileId(tx, orgId, {
-    filePath: file.filePath,
-    fileName: file.fileName,
-    mimeType: file.mimeType,
-    fileSize: file.fileSize,
-    contentSha256: file.fileHash,
-  });
   await attachFile(tx, { orgId, documentId, fileId, provenance: "original" });
   return "attached";
 }
@@ -73,15 +58,12 @@ export async function storeAndAttachFile(
   markFetched = false,
 ): Promise<AttachResult> {
   if (!isUuid(docId)) return "gone";
-  const sha256 = createHash("sha256").update(buffer).digest("hex");
-  const filePath = await storeSourceFile(orgId, sha256, buffer, fileName);
-  const file: FileFacts = {
-    filePath,
-    fileName,
-    mimeType,
-    fileSize: buffer.length,
-    fileHash: sha256,
-  };
+  const { id: fileId } = await uploadFile((fn) => db.transaction(fn), orgId, {
+    bytes: buffer,
+    name: fileName,
+    mime: mimeType,
+    ext: safeExtension(fileName),
+  });
 
   return db.transaction(async (tx) => {
     // Read without a lock to learn the document; the lock order is the document
@@ -109,18 +91,14 @@ export async function storeAndAttachFile(
     ) {
       return "gone";
     }
-    if (locked.row.filePath) return "already_has_file";
+    if (locked.row.fileId) return "already_has_file";
 
-    const result = await attachToTarget(tx, orgId, documentId, file);
+    const result = await attachToTarget(tx, orgId, documentId, fileId);
     if (result !== "attached") return result;
     await tx
       .update(inboxItems)
       .set({
-        contentSha256: sha256,
-        filePath,
-        fileName,
-        mimeType,
-        fileSize: buffer.length,
+        fileId,
         fetchedAt: new Date(),
         updatedAt: new Date(),
         ...(markFetched

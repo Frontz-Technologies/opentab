@@ -32,6 +32,7 @@ import { db as appDb } from "@/lib/db";
 import { applyReconciled } from "@/lib/inbox/apply";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
+import { seedFile } from "./helpers/documents-fixtures";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -116,12 +117,14 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
       const sha = "c".repeat(64);
       const rows = [
         await storedRecord(db, org, {
-          contentSha256: sha,
-          filePath: `r/${org}/1`,
+          fileId: (
+            await seedFile(db, org, { sha256: sha, storageKey: `r/${org}/1` })
+          ).id,
         }),
         await storedRecord(db, org, {
-          contentSha256: sha,
-          filePath: `r/${org}/2`,
+          fileId: (
+            await seedFile(db, org, { sha256: sha, storageKey: `r/${org}/2` })
+          ).id,
         }),
       ];
       const results = await Promise.all(

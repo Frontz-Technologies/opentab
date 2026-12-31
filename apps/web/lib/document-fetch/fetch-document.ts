@@ -94,7 +94,7 @@ export async function fetchDocumentPdf(
         eq(inboxItems.orgId, orgId),
         inArray(inboxItems.status, LINKED),
         inArray(inboxItems.source, SOURCES),
-        isNull(inboxItems.filePath),
+        isNull(inboxItems.fileId),
         or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),
         or(
           isNull(inboxItems.pdfNextAttemptAt),

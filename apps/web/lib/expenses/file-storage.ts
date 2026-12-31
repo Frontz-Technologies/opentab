@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import { createLogger } from "@/lib/logging";
 import {
   putObject,
@@ -33,42 +32,6 @@ async function fs() {
   const { mkdir, readFile, rename, unlink } = await import("fs/promises");
   const { dirname } = await import("path");
   return { mkdir, readFile, rename, unlink, dirname };
-}
-
-const SHA256_HEX = /^[0-9a-f]{64}$/;
-
-/**
- * Keyed by content hash, not expense id, so a source outlives any expense or
- * invoice referencing it. Idempotent; delete-expense-files skips sources/.
- */
-export async function storeSourceFile(
-  orgId: string,
-  sha256: string,
-  buffer: Buffer,
-  originalName: string,
-): Promise<string> {
-  if (!SHA256_HEX.test(sha256)) {
-    throw new Error("storeSourceFile: sha256 must be 64 lowercase hex chars");
-  }
-  const actual = createHash("sha256").update(buffer).digest("hex");
-  if (actual !== sha256) {
-    throw new Error("storeSourceFile: sha256 does not match the file content");
-  }
-
-  const ext = safeExtension(originalName);
-  const key = `${orgId}/sources/${sha256}.${ext}`;
-  const backend = useS3 ? "s3" : "local";
-
-  log.info("storing source file", {
-    orgId,
-    ext,
-    sizeBytes: buffer.length,
-    backend,
-  });
-
-  await putObject(key, buffer);
-
-  return key;
 }
 
 export async function getFile(relativePath: string): Promise<Buffer> {
@@ -166,20 +129,4 @@ export async function deleteTempFile(key: string): Promise<void> {
     if (isMissingFileError(err)) return;
     throw err;
   }
-}
-
-/**
- * Only keys under the org's own sources/ folder are accepted; anything else
- * throws. A file that is already gone is not an error.
- */
-export async function deleteSourceFile(
-  orgId: string,
-  key: string,
-): Promise<void> {
-  if (!key.startsWith(`${orgId}/sources/`) || key.includes("..")) {
-    throw new Error(
-      "deleteSourceFile: key is not in the organisation's folder",
-    );
-  }
-  await deleteTempFile(key);
 }

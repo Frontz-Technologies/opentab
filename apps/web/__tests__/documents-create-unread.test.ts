@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, seedFile } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -66,11 +66,12 @@ describe("documents: unread mailbox files", () => {
         kind: "bill",
         source: "mailbox",
         externalRef: `unread-${n}`,
-        fileName: `scan-${n}.pdf`,
-        mimeType: "application/pdf",
-        fileSize: 10,
-        filePath: `${forOrg}/sources/${n}.pdf`,
-        contentSha256: `sha-${n}`.padEnd(64, "0"),
+        fileId: (
+          await seedFile(dbHolder.current, forOrg, {
+            originalName: `scan-${n}.pdf`,
+            sha256: String(n).padStart(64, "d"),
+          })
+        ).id,
         fetchedAt: hourAgo(),
         rawPayloadJson: {
           read: { state: "failed" },

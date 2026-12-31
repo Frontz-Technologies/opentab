@@ -42,18 +42,17 @@ vi.mock("@/lib/db", () => ({
 }));
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
-      files.set(key, buffer);
-      return key;
-    },
-  ),
   getFile: vi.fn(async (key: string) => files.get(key)),
   deleteTempFile: vi.fn(async (key: string) => {
     files.delete(key);
   }),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (key, bytes) => files.set(key, bytes),
+  ),
+);
 
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -258,7 +257,7 @@ describe("ingestSourceRecord", () => {
     });
     const created = await ingestSourceRecord(orgId, record);
     if (created.kind !== "created") throw new Error("expected created");
-    const key = `${orgId}/sources/${sha}.pdf`;
+    const key = expect.stringContaining(`${orgId}/files/`);
     expect(await purchaseFiles(dbHolder.current, created.expenseId)).toEqual([
       { storageKey: key, sha256: sha, provenance: "original" },
     ]);
@@ -271,7 +270,9 @@ describe("ingestSourceRecord", () => {
       .where(eq(inboxItems.id, created.inboxItemId));
     expect(doc.status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(doc.ignoreReason).toBe("user_deleted");
-    expect(files.has(key)).toBe(true);
+    expect([...files.keys()].some((k) => k.startsWith(`${orgId}/files/`))).toBe(
+      true,
+    );
 
     const before = await countExpenses();
     const again = await ingestSourceRecord(orgId, record);
@@ -565,7 +566,7 @@ describe("ingestSourceRecord", () => {
       {
         sha256: sha,
         provenance: "original",
-        storageKey: `${orgE}/sources/${sha}.pdf`,
+        storageKey: expect.stringContaining(`${orgE}/files/`),
       },
     ]);
     expect(await billsOf(orgE)).toHaveLength(1);

@@ -211,6 +211,13 @@
       "when": 1798712814657,
       "tag": "20261231102654_document_flag_inbox_item_fk",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798714960511,
+      "tag": "20261231110240_inbox_item_file",
+      "breakpoints": true
     }
   ]
 }

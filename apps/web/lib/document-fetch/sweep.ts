@@ -74,7 +74,7 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
       and(
         inArray(inboxItems.status, LINKED),
         inArray(inboxItems.source, SOURCES),
-        isNull(inboxItems.filePath),
+        isNull(inboxItems.fileId),
         sql`jsonb_typeof(${inboxItems.rawPayloadJson}->'downloadingInvoiceUrl') = 'string'`,
         // Blank the way `trim()` sees it: the database does not count the
         // no-break space or the byte order mark as space.
@@ -128,7 +128,7 @@ async function pauseDocument(c: Candidate): Promise<void> {
         eq(inboxItems.id, c.id),
         eq(inboxItems.orgId, c.orgId),
         inArray(inboxItems.status, LINKED),
-        isNull(inboxItems.filePath),
+        isNull(inboxItems.fileId),
         or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),
         or(
           isNull(inboxItems.pdfNextAttemptAt),

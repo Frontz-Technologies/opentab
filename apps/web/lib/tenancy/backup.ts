@@ -66,24 +66,14 @@ export async function withBackupSnapshot(
         }
       }
       let exported: { snapshot: string }[];
-      let sources: BackupFileRow[];
       let uploads: BackupFileRow[];
       try {
         await tx.execute(sql`set local row_security = off`);
         exported = (await tx.execute(
           sql`select pg_export_snapshot() as snapshot`,
         )) as unknown as { snapshot: string }[];
-        // Must match recovery.ts restore-drill query.
-        sources = await tx
-          .selectDistinct({
-            path: sql<string>`${inboxItems.filePath}`,
-            size: sql<number>`coalesce(${inboxItems.fileSize}, 0)`,
-            sha256: inboxItems.contentSha256,
-          })
-          .from(inboxItems)
-          .where(isNotNull(inboxItems.filePath));
-        // The files of bills and sales; a key may repeat one above, and is
-        // listed once. A row without bytes has no object to copy.
+        // Must match recovery.ts restore-drill query. A row without bytes has
+        // no object to copy.
         uploads = await tx
           .selectDistinct({
             path: storedFiles.storageKey,
@@ -100,7 +90,7 @@ export async function withBackupSnapshot(
         throw err;
       }
       await writeDump(exported[0].snapshot);
-      return [...sources, ...uploads];
+      return uploads;
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

@@ -3,7 +3,6 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { connectorSyncStates, mailboxAccounts } from "@opentab/db/schema";
 import { enqueueMailboxPoll, type SystemJobContext } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
-import { removeExpiredNotInvoiceFiles } from "./expire";
 
 const log = createLogger("job:mailbox-poll-tick");
 
@@ -101,18 +100,10 @@ export async function processMailboxTick(
       }
     }
   });
-  // Retention of old files: every organisation, whatever its mailbox does.
-  let removed = 0;
-  try {
-    removed = await removeExpiredNotInvoiceFiles(now);
-  } catch {
-    log.warn("removing old files failed");
-  }
   log.info("mailbox tick", {
     mailboxes: mailboxes.length,
     due,
     queued,
-    removed,
   });
   return { due, queued };
 }

@@ -43,6 +43,7 @@ import { db as appDb } from "@/lib/db";
 import { resolveFlag } from "@/lib/inbox";
 import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
 import { claimAndFill } from "@/lib/inbox/claim";
+import { seedFile } from "./helpers/documents-fixtures";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -286,7 +287,11 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
       const billId = await newBill(org);
       const row = await storedRecord(db, org, {
         source: "mailbox",
-        contentSha256: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+        fileId: (
+          await seedFile(db, org, {
+            sha256: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+          })
+        ).id,
       });
       const [flag] = await db
         .insert(documentFlags)

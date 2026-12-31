@@ -10,7 +10,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
-import { seedOrg } from "../helpers/documents-fixtures";
+import { seedOrg, seedFile, fileOfItem } from "../helpers/documents-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
@@ -66,11 +66,12 @@ async function waiting(
       kind: "bill",
       source: "mailbox",
       externalRef: `inbox-cap-${n}`,
-      fileName: `scan-${n}.pdf`,
-      mimeType: "application/pdf",
-      fileSize: 10,
-      filePath: `${orgId}/sources/${n}.pdf`,
-      contentSha256: String(n).padStart(64, "b"),
+      fileId: (
+        await seedFile(db, orgId, {
+          originalName: `scan-${n}.pdf`,
+          sha256: String(n).padStart(64, "b"),
+        })
+      ).id,
       rawPayloadJson: { read: { state: "failed" } },
       ...over,
     })
@@ -194,18 +195,7 @@ describe("create_bill_from_inbox with a supplier credit", () => {
 describe("create_supplier_credit with the file of a waiting credit note", () => {
   it("attaches the file and takes the item off", async () => {
     const row = await waiting(ORG, { kind: "supplier_credit" });
-    const [file] = await db
-      .insert(files)
-      .values({
-        storedAt: new Date(),
-        orgId: ORG,
-        storageKey: `${ORG}/files/credit.pdf`,
-        sha256: row.contentSha256!,
-        mimeType: "application/pdf",
-        size: 10,
-        originalName: "credit.pdf",
-      })
-      .returning();
+    const file = await fileOfItem(db, row);
 
     const out = await execute(
       "create_supplier_credit",

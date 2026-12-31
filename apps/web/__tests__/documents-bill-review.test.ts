@@ -18,7 +18,7 @@ import {
   users,
 } from "@opentab/db/schema";
 import { createDocument as rawDocument } from "./books/writer-fixtures";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, seedFile } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { fill, fillOfLines, mail, sync } from "./helpers/bill-engine-fixtures";
 
@@ -614,11 +614,13 @@ async function waitingFile(org: string) {
       kind: "bill",
       source: "mailbox",
       externalRef: `file-${org}`,
-      filePath: `rv/${org}.pdf`,
-      fileName: "a.pdf",
-      mimeType: "application/pdf",
-      fileSize: 3,
-      contentSha256: "f".repeat(64),
+      fileId: (
+        await seedFile(db, org, {
+          sha256: "f".repeat(64),
+          originalName: "a.pdf",
+          storageKey: `rv/${org}.pdf`,
+        })
+      ).id,
     })
     .returning();
   return row;

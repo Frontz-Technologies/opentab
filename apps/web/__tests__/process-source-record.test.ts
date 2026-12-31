@@ -56,18 +56,17 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
-      files.set(key, buffer);
-      return key;
-    },
-  ),
   getFile: vi.fn(async (key: string) => {
     await storage.during?.();
     return files.get(key);
   }),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (key, bytes) => files.set(key, bytes),
+  ),
+);
 vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/expenses/ai-extraction")>()),
   extractReceiptData: (...args: unknown[]) => ai.extract(...args),
@@ -270,7 +269,7 @@ describe("process-source-record", () => {
       ignoreReason: "not_invoice",
       documentId: null,
     });
-    expect((await getStagedSource(orgA, id))?.filePath).toBeTruthy();
+    expect((await getStagedSource(orgA, id))?.storageKey).toBeTruthy();
   });
 
   it("makes a partial or implausible reading a to-do, not an expense", async () => {

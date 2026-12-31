@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  files,
   fiscalPeriods,
   inboxItems,
   INBOX_ITEM_SOURCE,
@@ -20,6 +21,7 @@ import {
 } from "@opentab/db/schema";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
+import { itemFileJoin, selectItemsWithFile } from "./item-file";
 import { READ_STATE, type StoredReadState } from "./read-state";
 
 /** `ignore_reason` of a file the model judged not to be an invoice. */
@@ -41,16 +43,13 @@ export const setReadStateSql = (state: StoredReadState) =>
 
 /** One mailbox row of the organisation, or null for any other id. */
 export async function getStagedSource(orgId: string, id: string) {
-  const [row] = await db
-    .select()
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.id, id),
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
-      ),
-    );
+  const [row] = await selectItemsWithFile(db).where(
+    and(
+      eq(inboxItems.id, id),
+      eq(inboxItems.orgId, orgId),
+      eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+    ),
+  );
   return row ?? null;
 }
 
@@ -116,17 +115,18 @@ export async function listNotInvoiceSources(orgId: string, limit = 20) {
   return db
     .select({
       id: inboxItems.id,
-      fileName: inboxItems.fileName,
+      fileName: files.originalName,
       fetchedAt: inboxItems.fetchedAt,
     })
     .from(inboxItems)
+    .innerJoin(files, itemFileJoin)
     .where(
       and(
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
         eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
         eq(inboxItems.ignoreReason, NOT_INVOICE_REASON),
-        isNotNull(inboxItems.filePath),
+        isNotNull(files.storedAt),
       ),
     )
     .orderBy(desc(inboxItems.fetchedAt))
@@ -149,13 +149,14 @@ export async function listWaitingSources(
   const rows = await db
     .select({ id: inboxItems.id })
     .from(inboxItems)
+    .innerJoin(files, itemFileJoin)
     .where(
       and(
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
         eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
         isNull(inboxItems.amount),
-        isNotNull(inboxItems.filePath),
+        isNotNull(files.storedAt),
         or(
           lt(inboxItems.updatedAt, before),
           sql`${inboxItems.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.STOPPED}`,
