@@ -456,7 +456,22 @@ describe("Use myDATA values: the action", () => {
         fill,
       );
       expect(row.sourceChange).toBeNull();
-      expect((await use(s.flag.id, confirm(), fill)).kind).not.toBe("resolved");
+      const read = async () => ({
+        bills: await db()
+          .select()
+          .from(documents)
+          .where(eq(documents.orgId, orgId))
+          .orderBy(documents.id),
+        flag: await db()
+          .select()
+          .from(documentFlags)
+          .where(eq(documentFlags.id, s.flag.id)),
+      });
+      const before = await read();
+      expect(await use(s.flag.id, confirm(), fill)).toEqual({
+        kind: "unsupported",
+      });
+      expect(await read()).toEqual(before);
       expect((await docOf(s.doc.id)).documentId).toBe(other.id);
     });
   });

@@ -11,7 +11,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { documentFlags, documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { KINDS } from "@/lib/books";
@@ -20,12 +20,16 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
+import { resolveFlag } from "@/lib/documents";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
+vi.mock("@/lib/documents/lock", () => ({
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const { held } = vi.hoisted(() => ({ held: { db: undefined as unknown } }));
 vi.mock("@/lib/tenancy", async (original) => {
@@ -134,5 +138,21 @@ describe("a typed bill that may be one the user has", () => {
     await older();
     await execute("create_bill", bill({}), ctxFor(db), { dryRun: true });
     expect(await cards()).toEqual([]);
+  });
+
+  it("Same document on a typed card keeps the older bill alone", async () => {
+    const first = await older();
+    await save(bill({}));
+    const [card] = await cards();
+
+    expect(await resolveFlag(ORG, card.id, "same_document")).toEqual({
+      kind: "resolved",
+    });
+
+    const live = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.orgId, ORG), ne(documents.status, "void")));
+    expect(live.map((d) => d.id)).toEqual([first]);
   });
 });

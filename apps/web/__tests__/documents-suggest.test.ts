@@ -535,6 +535,41 @@ describe("suggested_match card", () => {
     expect(await filesOf(o.id)).toHaveLength(2);
   });
 
+  it("Same document moves every file of the newer bill, however many", async () => {
+    const org = await newOrg();
+    const { older: o, draft, flag } = await seedSuggestion(org);
+    const added = await db()
+      .insert(files)
+      .values(
+        Array.from({ length: 12 }, (_, i) => ({
+          orgId: org,
+          storageKey: `${org}/${i}.pdf`,
+          originalName: `${i}.pdf`,
+          mimeType: "application/pdf",
+          size: 1,
+          sha256: String(i).padStart(64, "0"),
+        })),
+      )
+      .returning();
+    for (const file of added) {
+      await attachFile(db(), {
+        orgId: org,
+        documentId: draft.id,
+        fileId: file.id,
+        provenance: "manual",
+      });
+    }
+    const before = (await filesOf(o.id)).length;
+    const moving = (await filesOf(draft.id)).length;
+    expect(moving).toBeGreaterThanOrEqual(12);
+
+    expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
+      kind: "resolved",
+    });
+    expect(await filesOf(o.id)).toHaveLength(before + moving);
+    expect(await filesOf(draft.id)).toHaveLength(0);
+  });
+
   it("SG-10 notes and a category filled by the engine do not count as an edit", async () => {
     const org = await newOrg();
     const { draft, flag } = await seedSuggestion(org);

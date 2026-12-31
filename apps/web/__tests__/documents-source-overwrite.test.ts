@@ -27,6 +27,7 @@ const record = (over: Record<string, unknown> = {}) =>
 
 const bill = (over: Record<string, unknown> = {}) =>
   ({
+    id: "bill-1",
     kind: "bill",
     payableTotal: "124.00",
     withholdingTotal: "0.00",
@@ -125,6 +126,14 @@ describe("billSourceChange", () => {
     ["no fill from the country", { fill: null }],
   ])("refuses %s", (_name, over) => {
     expect(run(over)).toBeNull();
+  });
+
+  it("accepts a record linked to this very bill", () => {
+    expect(run({ record: { documentId: "bill-1" } })).not.toBeNull();
+  });
+
+  it("refuses a record linked to another bill", () => {
+    expect(run({ record: { documentId: "bill-2" } })).toBeNull();
   });
 
   it("offers a transmitted record that is a purchase", () => {
