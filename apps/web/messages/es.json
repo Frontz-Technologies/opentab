@@ -1671,6 +1671,7 @@
         "values_differ": "El documento coincidente tiene otros valores, así que no se ha vinculado nada.",
         "no_date": "El registro no tiene fecha, así que no se ha vinculado nada.",
         "series": "El número coincide con un documento que tiene serie, así que no se ha vinculado nada.",
+        "number_differs": "Los números se parecen pero no se escriben igual, así que no se vinculó nada.",
         "no_tax_id": "Falta el NIF en uno de los lados, así que no se ha vinculado nada.",
         "number_missing": "Falta el número en uno de los lados, así que no se ha vinculado nada.",
         "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",

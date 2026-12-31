@@ -760,6 +760,29 @@ describe("a later copy that speaks against the proof", () => {
     expect(await flagStatuses()).toEqual([]);
   });
 
+  it.each([
+    ["mail, then record", true],
+    ["record, then mail", false],
+  ])(
+    "1/12 and 11/2 are two documents (%s): asked, not linked",
+    async (_, first) => {
+      const record = () =>
+        sync(bought(1, { ...onCredit, series: "11", aa: "2" }));
+      const file = () => mail({ documentNumber: "1/12" });
+      await (first ? file() : record());
+      await (first ? record() : file());
+      const rows = await db()
+        .select({ billId: inboundDocuments.documentId })
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.orgId, orgId));
+      expect(rows.filter((r) => r.billId === null)).toHaveLength(1);
+      const reasons = (await listExceptions(orgId))
+        .filter((r) => r.flagKind)
+        .map((r) => r.flagDetail?.reason);
+      expect(reasons).toEqual(["number_differs"]);
+    },
+  );
+
   it("a payment the record made is not doubted by a file that asks to pay", async () => {
     await sync(bought(1, card));
     await mail(asksToPay);

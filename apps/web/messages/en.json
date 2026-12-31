@@ -1671,6 +1671,7 @@
         "values_differ": "The matching document has other values, so nothing was linked.",
         "no_date": "The record has no date, so nothing was linked.",
         "series": "The number matches a document that has a series, so nothing was linked.",
+        "number_differs": "The numbers read alike but are not written alike, so nothing was linked.",
         "no_tax_id": "A tax ID is missing on one side, so nothing was linked.",
         "number_missing": "A number is missing on one side, so nothing was linked.",
         "cancelled": "The matching document is cancelled, so nothing was linked.",
