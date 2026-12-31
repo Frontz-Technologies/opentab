@@ -51,14 +51,6 @@ function renderDefaults(defaultCurrency: string) {
   return { onDefaultCurrencyChange };
 }
 
-// The currency picker is the first picker control of the "Default currency"
-// field. Accept both trigger shapes: the Base UI combobox trigger is a
-// <button> with aria-haspopup="listbox" (currency-combobox.test.tsx pattern),
-// while a Radix Select trigger carries role="combobox".
-const getFirstPickerTrigger = (): HTMLElement =>
-  screen.queryAllByRole("button", { expanded: false })[0] ??
-  (screen.getAllByRole("combobox")[0] as HTMLElement);
-
 const companyInitialData = {
   name: "Acme",
   defaultCurrency: "EUR",
@@ -86,7 +78,7 @@ describe("ContactDefaultsSection currency picker", () => {
 
   it("offers Swedish Krona and calls onDefaultCurrencyChange with SEK", async () => {
     const { onDefaultCurrencyChange } = renderDefaults("");
-    fireEvent.click(getFirstPickerTrigger());
+    fireEvent.click(screen.getByRole("button", { name: "Select currency" }));
     const sekOption = await screen.findByText(/SEK — Swedish Krona/);
     fireEvent.click(sekOption);
     expect(onDefaultCurrencyChange).toHaveBeenCalledWith("SEK");
@@ -94,6 +86,9 @@ describe("ContactDefaultsSection currency picker", () => {
 
   it("shows the current currency in the hidden defaultCurrency input", () => {
     renderDefaults("SEK");
+    expect(
+      screen.getByRole("button", { name: /SEK — Swedish Krona/ }),
+    ).toBeTruthy();
     expect(
       document.querySelector<HTMLInputElement>('input[name="defaultCurrency"]')!
         .value,
@@ -104,6 +99,11 @@ describe("ContactDefaultsSection currency picker", () => {
       document.querySelector<HTMLInputElement>('input[name="defaultCurrency"]')!
         .value,
     ).toBe("");
+  });
+
+  it("shows the code of a stored currency that is not in the list", () => {
+    renderDefaults("XAU");
+    expect(screen.getByRole("button", { name: /XAU/ })).toBeTruthy();
   });
 });
 
