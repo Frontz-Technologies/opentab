@@ -11,6 +11,7 @@ import { safeExtension } from "@/lib/storage";
 import { uploadFile } from "@/lib/files";
 import { isUuid } from "./ids";
 import { lockRecordAndTarget, type Tx } from "./link";
+import { takeOrgTurn } from "./lock";
 
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
@@ -64,6 +65,9 @@ export async function storeAndAttachFile(
   });
 
   return db.transaction(async (tx) => {
+    // A merge of two bills moves the record to the one that stays: in the
+    // organisation's turn it cannot do so between the read and the lock below.
+    await takeOrgTurn(tx, orgId);
     // Read without a lock to learn the document; the lock order is the document
     // first, then the record, and the link is checked again under both.
     const [peek] = await tx

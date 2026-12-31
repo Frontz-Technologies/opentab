@@ -1,9 +1,8 @@
-import type { JobsOptions } from "bullmq";
 import type { Db } from "@opentab/db";
 import { jobOutbox } from "@opentab/db/schema";
 import { system } from "@/lib/tenancy/system";
 import { createLogger } from "@/lib/logging";
-import { enqueue } from "./queues";
+import { enqueue, type EnqueueOpts } from "./queues";
 import { QUEUE, type QueueName, type JobPayload } from "./types";
 
 const log = createLogger("jobs:outbox");
@@ -21,7 +20,7 @@ const LONG_RETRY = {
 };
 
 /** Job options of the queues that need more than the queue default. */
-const QUEUE_RETRY: Partial<Record<string, JobsOptions>> = {
+const QUEUE_RETRY: Partial<Record<string, EnqueueOpts>> = {
   // A lost cancel stays "running" for 15 minutes before another may take it over.
   [QUEUE.SEND_DOCUMENT]: LONG_RETRY,
   // Nothing else knows the key of an object to delete: an outage of storage is

@@ -64,7 +64,9 @@ import {
   resumeSourceRecord,
   storeAndAttachFile,
 } from "@/lib/inbox";
-import { NestedOrgLockError, withOrgLock } from "@/lib/inbox/lock";
+import { NestedOrgLockError, takeOrgTurn, withOrgLock } from "@/lib/inbox/lock";
+import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
+import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 import { createFlag } from "@/lib/inbox/create-flag";
 import { lockDocuments } from "@/lib/books";
 import {
@@ -1036,6 +1038,38 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         await existingTargets(orgId);
       }
     }, 120_000);
+
+    it("RACE-27: a file that arrives while its two bills are merged goes to the bill that stays", async () => {
+      const orgId = await newOrg();
+      const suggested = await suggestion(orgId);
+      const merged = Promise.withResolvers<number>();
+      const commit = Promise.withResolvers<void>();
+      // "Same document", stopped just before it commits.
+      const merge = db.transaction(async (tx) => {
+        await takeOrgTurn(tx as never, orgId);
+        const result = await mergeSuggestedBills(tx as never, orgId, {
+          id: suggested.id,
+          documentId: suggested.documentId!,
+          relatedDocumentId: suggested.relatedDocumentId!,
+        });
+        expect(result).toEqual({ kind: "resolved" });
+        merged.resolve(await backendPid(tx as never));
+        await commit.promise;
+      });
+      const holder = await merged.promise;
+
+      const attached = attach(orgId, suggested.inboxItemId!);
+      await waitUntilBlockedBy(db as never, holder);
+      commit.resolve();
+      await merge;
+
+      expect(await attached).toBe("attached");
+      const held = await db
+        .select({ documentId: documentAttachments.documentId })
+        .from(documentAttachments)
+        .where(eq(documentAttachments.orgId, orgId));
+      expect(held).toEqual([{ documentId: suggested.relatedDocumentId }]);
+    }, 30_000);
 
     it("RACE-29: a sibling record ingested next to Same document on its expense: no deadlock, rows add up (10 rounds)", async () => {
       for (let i = 0; i < 10; i += 1) {
