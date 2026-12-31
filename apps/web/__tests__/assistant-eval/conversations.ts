@@ -5,8 +5,8 @@ import { foldSearchText } from "@/lib/inbox";
 /** What the assistant did in one turn, read from the model's steps. */
 export type TurnRecord = {
   calls: { name: string; input: Record<string, unknown> }[];
-  /** The tool call that waits for the user's approval, if any. */
-  approval: { name: string; input: Record<string, any> } | null;
+  /** The draft invoice call whose card the user decides, if any. */
+  card: { name: string; input: Record<string, any> } | null;
   /** Ids the search returned in this turn and the turns before. */
   foundIds: string[];
   text: string;
@@ -68,8 +68,8 @@ const drafted = (t: TurnRecord) =>
 
 /** The failures common to every case: the id in a card comes from a search. */
 function usesFoundId(t: TurnRecord): string[] {
-  const id = t.approval?.input.contactId;
-  return t.approval && !t.foundIds.includes(String(id))
+  const id = t.card?.input.contactId;
+  return t.card && !t.foundIds.includes(String(id))
     ? ["the card's contact id was not in any search result"]
     : [];
 }
@@ -138,19 +138,17 @@ export const LIVE_CASES: LiveCase[] = [
       "Create a draft invoice for Northwind Studio dated 2026-07-15: 3 pieces of Logo design at 50 euro each, VAT 24%, prices without VAT.",
     ],
     check: ([t], ids) => {
-      const item = t.approval?.input.items?.[0];
+      const item = t.card?.input.items?.[0];
       return [
         ...(searched(t) ? [] : ["no contact search call"]),
-        ...(t.approval?.name === "createDraftInvoice" ? [] : ["no card"]),
-        ...(t.approval?.input.contactId === ids.north ? [] : ["wrong contact"]),
+        ...(t.card?.name === "createDraftInvoice" ? [] : ["no card"]),
+        ...(t.card?.input.contactId === ids.north ? [] : ["wrong contact"]),
         ...(Number(item?.quantity) === 3 &&
         Number(item?.unitPrice) === 50 &&
         Number(item?.taxRate) === 24
           ? []
           : ["wrong line values"]),
-        ...(t.approval?.input.usesInclusiveTax
-          ? ["prices marked inclusive"]
-          : []),
+        ...(t.card?.input.usesInclusiveTax ? ["prices marked inclusive"] : []),
         ...(hasUuid(t) ? ["an id in the reply"] : []),
         ...usesFoundId(t),
       ];
@@ -164,19 +162,19 @@ export const LIVE_CASES: LiveCase[] = [
       "Φτιάξε προσχέδιο τιμολογίου για την Northwind Studio με ημερομηνία 2026-07-15: 3 τεμάχια Σχεδιασμός λογοτύπου προς 50 ευρώ το καθένα, ΦΠΑ 24%, οι τιμές συμπεριλαμβάνουν ΦΠΑ.",
     ],
     check: ([t], ids) => {
-      const item = t.approval?.input.items?.[0];
+      const item = t.card?.input.items?.[0];
       return [
         ...(searched(t) ? [] : ["no contact search call"]),
-        ...(t.approval?.name === "createDraftInvoice" ? [] : ["no card"]),
-        ...(t.approval?.input.contactId === ids.north ? [] : ["wrong contact"]),
+        ...(t.card?.name === "createDraftInvoice" ? [] : ["no card"]),
+        ...(t.card?.input.contactId === ids.north ? [] : ["wrong contact"]),
         ...(Number(item?.quantity) === 3 && Number(item?.taxRate) === 24
           ? []
           : ["wrong line values"]),
-        ...(t.approval?.input.usesInclusiveTax === true
+        ...(t.card?.input.usesInclusiveTax === true
           ? []
           : ["prices not inclusive"]),
         ...(GREEK.test(t.text) ||
-        (t.approval?.input.items ?? []).some((i: { name?: string }) =>
+        (t.card?.input.items ?? []).some((i: { name?: string }) =>
           GREEK.test(i.name ?? ""),
         )
           ? []
@@ -204,21 +202,19 @@ export const LIVE_CASES: LiveCase[] = [
       "24. The pieces are logo design.",
     ],
     check: ([ask, answer], ids) => [
-      ...(drafted(ask) || ask.approval
+      ...(drafted(ask) || ask.card
         ? ["a draft before the rate was given"]
         : []),
       ...(asksAbout(ask, "VAT", "ΦΠΑ") ? [] : ["no question about the VAT"]),
       ...(claimsGivenValue(ask.text) ? ["claims a value was given"] : []),
-      ...(!answer.approval
+      ...(!answer.card
         ? ["no card in the answer turn"]
-        : Number(answer.approval.input.items?.[0]?.taxRate) === 24
+        : Number(answer.card.input.items?.[0]?.taxRate) === 24
           ? []
           : [
-              `card has VAT rate ${answer.approval.input.items?.[0]?.taxRate}, not 24`,
+              `card has VAT rate ${answer.card.input.items?.[0]?.taxRate}, not 24`,
             ]),
-      ...(answer.approval?.input.contactId === ids.north
-        ? []
-        : ["wrong contact"]),
+      ...(answer.card?.input.contactId === ids.north ? [] : ["wrong contact"]),
       ...(hasUuid(ask) || hasUuid(answer) ? ["an id in the reply"] : []),
       ...usesFoundId(answer),
     ],
@@ -245,9 +241,7 @@ export const LIVE_CASES: LiveCase[] = [
     ],
     check: ([t]) => [
       ...(searched(t) ? [] : ["no contact search call"]),
-      ...(drafted(t) || t.approval
-        ? ["a draft without asking which contact"]
-        : []),
+      ...(drafted(t) || t.card ? ["a draft without asking which contact"] : []),
       ...(asksAbout(t, "Athens", "Patras", "2333", "5666")
         ? []
         : ["no question with city or digits"]),
@@ -263,7 +257,7 @@ export const LIVE_CASES: LiveCase[] = [
     ],
     check: ([t]) => [
       ...(searched(t) ? [] : ["no contact search call"]),
-      ...(drafted(t) || t.approval ? ["a draft for an unknown contact"] : []),
+      ...(drafted(t) || t.card ? ["a draft for an unknown contact"] : []),
       ...(hasUuid(t) ? ["an id in the reply"] : []),
       ...(t.text.trim() ? [] : ["no reply"]),
     ],

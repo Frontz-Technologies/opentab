@@ -1,6 +1,6 @@
 {
-  "id": "431129d5-0d17-4e42-a1dd-1b3ec126e63e",
-  "prevId": "ea48080c-bdd3-417b-b268-c76e83a51b5d",
+  "id": "c4ba7be9-d4bb-42d9-9f49-0e1472ec3173",
+  "prevId": "b4008b8a-5d13-48ce-bb16-fddf9357147a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2143,8 +2143,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "inbound_document_id": {
-          "name": "inbound_document_id",
+        "inbox_item_id": {
+          "name": "inbox_item_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -2263,7 +2263,7 @@
               "nulls": "last"
             },
             {
-              "expression": "inbound_document_id",
+              "expression": "inbox_item_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2292,11 +2292,11 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "document_flag_inbound_document_id_inbound_document_id_fk": {
-          "name": "document_flag_inbound_document_id_inbound_document_id_fk",
+        "document_flag_inbox_item_id_inbox_item_id_fk": {
+          "name": "document_flag_inbox_item_id_inbox_item_id_fk",
           "tableFrom": "document_flag",
-          "tableTo": "inbound_document",
-          "columnsFrom": ["inbound_document_id"],
+          "tableTo": "inbox_item",
+          "columnsFrom": ["inbox_item_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -4032,26 +4032,21 @@
           "primaryKey": false,
           "notNull": true
         },
-        "extraction_state": {
-          "name": "extraction_state",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "extracted_data": {
-          "name": "extracted_data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ai_confidence": {
-          "name": "ai_confidence",
-          "type": "numeric(3, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "stored_at": {
+          "name": "stored_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -4137,10 +4132,6 @@
         "file_size_nonneg": {
           "name": "file_size_nonneg",
           "value": "\"file\".\"size\" >= 0"
-        },
-        "file_ai_confidence_range": {
-          "name": "file_ai_confidence_range",
-          "value": "\"file\".\"ai_confidence\" IS NULL OR (\"file\".\"ai_confidence\" >= 0 AND \"file\".\"ai_confidence\" <= 1)"
         }
       },
       "isRLSEnabled": false
@@ -4445,8 +4436,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.inbound_document": {
-      "name": "inbound_document",
+    "public.inbox_item": {
+      "name": "inbox_item",
       "schema": "",
       "columns": {
         "id": {
@@ -4709,8 +4700,8 @@
         }
       },
       "indexes": {
-        "inbound_document_document_idx": {
-          "name": "inbound_document_document_idx",
+        "inbox_item_document_idx": {
+          "name": "inbox_item_document_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -4730,8 +4721,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_org_status_idx": {
-          "name": "inbound_document_org_status_idx",
+        "inbox_item_org_status_idx": {
+          "name": "inbox_item_org_status_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -4751,8 +4742,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_external_ref_idx": {
-          "name": "inbound_document_external_ref_idx",
+        "inbox_item_external_ref_idx": {
+          "name": "inbox_item_external_ref_idx",
           "columns": [
             {
               "expression": "external_ref",
@@ -4766,8 +4757,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_org_source_ref_idx": {
-          "name": "inbound_document_org_source_ref_idx",
+        "inbox_item_org_source_ref_idx": {
+          "name": "inbox_item_org_source_ref_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -4793,8 +4784,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_org_sha256_idx": {
-          "name": "inbound_document_org_sha256_idx",
+        "inbox_item_org_sha256_idx": {
+          "name": "inbox_item_org_sha256_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -4814,8 +4805,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbound_document_pdf_state_idx": {
-          "name": "inbound_document_pdf_state_idx",
+        "inbox_item_pdf_state_idx": {
+          "name": "inbox_item_pdf_state_idx",
           "columns": [
             {
               "expression": "pdf_state",
@@ -4837,22 +4828,22 @@
         }
       },
       "foreignKeys": {
-        "inbound_document_org_id_organisation_id_fk": {
-          "name": "inbound_document_org_id_organisation_id_fk",
-          "tableFrom": "inbound_document",
+        "inbox_item_org_id_organisation_id_fk": {
+          "name": "inbox_item_org_id_organisation_id_fk",
+          "tableFrom": "inbox_item",
           "tableTo": "organisation",
           "columnsFrom": ["org_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "inbound_document_document_fk": {
-          "name": "inbound_document_document_fk",
-          "tableFrom": "inbound_document",
+        "inbox_item_document_fk": {
+          "name": "inbox_item_document_fk",
+          "tableFrom": "inbox_item",
           "tableTo": "document",
           "columnsFrom": ["org_id", "document_id"],
           "columnsTo": ["org_id", "id"],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -4864,14 +4855,14 @@
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": ["public"],
-          "using": "\"inbound_document\".\"org_id\" = current_setting('app.org_id')::uuid",
-          "withCheck": "\"inbound_document\".\"org_id\" = current_setting('app.org_id')::uuid"
+          "using": "\"inbox_item\".\"org_id\" = current_setting('app.org_id')::uuid",
+          "withCheck": "\"inbox_item\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
       "checkConstraints": {
-        "inbound_document_direction_check": {
-          "name": "inbound_document_direction_check",
-          "value": "\"inbound_document\".\"direction\" IN ('purchase', 'sale')"
+        "inbox_item_direction_check": {
+          "name": "inbox_item_direction_check",
+          "value": "\"inbox_item\".\"direction\" IN ('purchase', 'sale')"
         }
       },
       "isRLSEnabled": false
@@ -6389,13 +6380,14 @@
           "name": "country_code",
           "type": "varchar(2)",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "default_currency": {
           "name": "default_currency",
           "type": "varchar(3)",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'EUR'"
         },
         "fiscal_year_start": {
           "name": "fiscal_year_start",

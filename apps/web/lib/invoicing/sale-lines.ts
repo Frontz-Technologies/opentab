@@ -1,5 +1,5 @@
 import { unitCodeFor } from "@/lib/books/client";
-import { vatExemptionByCode } from "@/lib/entities";
+import { plainVatCategory, vatExemptionByCode } from "@/lib/entities";
 
 export interface FormLine {
   productId?: string | null;
@@ -64,9 +64,12 @@ export function toDocumentLines(items: FormLine[]): SaleLine[] {
 
 function vatOf(item: FormLine): SaleLineTax {
   const vat = { taxType: "vat", rate: item.taxRate } as const;
-  if (Number(item.taxRate) > 0) return { ...vat, categoryCode: "S" };
-  if (item.taxCategory !== "exempt" && item.taxCategory !== "reverse_charge")
-    return { ...vat, categoryCode: "Z" };
+  const plain = plainVatCategory(item.taxRate);
+  if (
+    plain === "S" ||
+    (item.taxCategory !== "exempt" && item.taxCategory !== "reverse_charge")
+  )
+    return { ...vat, categoryCode: plain };
   const code =
     item.taxCategory === "reverse_charge"
       ? "VATEX-EU-AE"

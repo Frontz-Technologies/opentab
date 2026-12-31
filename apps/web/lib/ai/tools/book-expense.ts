@@ -3,7 +3,7 @@ import { propose, type ExecutionContext } from "@/lib/capabilities";
 import { firstNonPositiveQuantity } from "@/lib/books";
 import { toDocumentLines } from "@/lib/invoicing";
 import { defineTool } from "./define-tool";
-import { draftExpenseLines, checkDraftAmounts } from "./draft-lines";
+import { draftExpenseLines, checkDraftAmounts, proposed } from "./draft-lines";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -121,18 +121,7 @@ export function createBookExpenseTool(ctx: ExecutionContext) {
         "create_bill",
         billInput(args, ctx.org.baseCurrency),
       );
-      if (asked.status === "failed") {
-        const { code, message } = asked.error;
-        return { error: { code, message } };
-      }
-      if (asked.status !== "pending") {
-        throw new Error("The expense could not be proposed.");
-      }
-      return {
-        proposalId: asked.id,
-        status: "waiting_for_approval",
-        note: "Nothing is booked yet. The user decides on the card; do not say it is booked.",
-      };
+      return proposed(asked, "Nothing is booked yet.");
     },
   });
 }

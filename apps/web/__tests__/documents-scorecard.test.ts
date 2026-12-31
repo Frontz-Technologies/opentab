@@ -119,6 +119,7 @@ describe("getScorecard", () => {
       const [file] = await dbHolder.current
         .insert(files)
         .values({
+          storedAt: new Date(),
           orgId,
           storageKey: `${orgId}/bills/${e.id}.pdf`,
           originalName: "r.pdf",

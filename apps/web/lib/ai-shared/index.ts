@@ -19,12 +19,6 @@ export const AI_CONFIG_TEXT = "ai_config";
  */
 export const AI_INPUT_REFUSED_TEXT = "ai_input_refused";
 
-/**
- * Error text the chat route sends when an approved draft names a contact that
- * is gone. The card says so in the user's language; it is not a failure.
- */
-export const AI_CONTACT_GONE_TEXT = "ai_contact_gone";
-
 /** Code of the chat route's 400 body while the assistant is not set up. */
 export const AI_NOT_SET_UP_CODE = "ai_not_set_up";
 

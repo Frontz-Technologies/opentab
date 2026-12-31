@@ -1,5 +1,5 @@
-// AI chat threads: a reload restores the conversation (including a pending
-// approval card), the browser sends only the newest message, and threads can
+// AI chat threads: a reload restores the conversation (with the card of
+// an open proposal), the browser sends only the newest message, and threads can
 // be started, switched and deleted. The server answers from the scripted mock
 // model (OPENTAB_E2E_MOCK_MODEL=1); the marker in the prompt picks the script.
 import type { Page } from "@playwright/test";
@@ -53,6 +53,7 @@ test.describe("AI chat threads", () => {
     await openChat(page);
     await send(page, `restore me ${tag}`);
     await expect(assistantBubbles(page)).toHaveCount(1);
+    await replyFinished(page);
 
     await reloadReady();
     await openChat(page);

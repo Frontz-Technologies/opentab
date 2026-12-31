@@ -49,8 +49,14 @@ export {
 export {
   countryIntegrationCredentials,
   countryIntegrationSubmissions,
-  inboxItems,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS,
+  type CountryIntegrationCredential,
+  type NewCountryIntegrationCredential,
+  type CountryIntegrationSubmission,
+  type NewCountryIntegrationSubmission,
+} from "./country-integrations";
+export {
+  inboxItems,
   INBOX_ITEM_STATUS,
   INBOX_ITEM_PDF_STATE,
   INBOX_ITEM_SOURCE,
@@ -58,16 +64,12 @@ export {
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
   INBOX_BUILD_FAILURE_CODES,
-  type CountryIntegrationCredential,
   type InboxItemSource,
-  type NewCountryIntegrationCredential,
-  type CountryIntegrationSubmission,
-  type NewCountryIntegrationSubmission,
   type InboxItemDirection,
   type InboxBuildFailure,
   type InboxItem,
   type NewInboxItem,
-} from "./country-integrations";
+} from "./inbox";
 export {
   documentFlags,
   DOCUMENT_FLAG_KIND,

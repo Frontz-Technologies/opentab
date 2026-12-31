@@ -880,6 +880,112 @@ describe("editing", () => {
     );
   });
 
+  it("edits the lines of a new invoice, and no id of it", async () => {
+    const fields = {
+      contactId: "c-1",
+      "lines.0.productId": null,
+      "lines.0.quantity": "2",
+      "lines.0.taxes.0.taxType": "vat",
+      "lines.0.taxes.0.rate": "24",
+    };
+    const api = makeApi();
+    show({
+      initial: base({
+        entity: "invoice",
+        operation: "create",
+        record: { state: "none" },
+        diff: { "lines.0.quantity": { before: null, after: "2.0000" } },
+        fields,
+      }),
+      api,
+    });
+    expect(screen.getByText("Create a draft invoice")).toBeTruthy();
+    fireEvent.click(editBtn());
+    expect(screen.queryByRole("textbox", { name: /contactId|product/i })).toBe(
+      null,
+    );
+    expect(screen.getAllByRole("textbox")).toHaveLength(2);
+    expect(screen.getByLabelText("Line 1: VAT rate")).toBeTruthy();
+    const quantity = screen.getByLabelText("Line 1: Quantity");
+    await userEvent.clear(quantity);
+    await userEvent.type(quantity, "2,5");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        ...fields,
+        "lines.0.quantity": "2.5",
+      }),
+    );
+  });
+
+  it("shows a unit price with the decimals that are saved, and edits it so", async () => {
+    const api = makeApi();
+    show({ initial: priced("0.015000"), api });
+    expect(screen.getByText("0,015")).toBeTruthy();
+    fireEvent.click(editBtn());
+    expect(
+      (screen.getByLabelText("Unit price") as HTMLInputElement).value,
+    ).toBe("0,015");
+  });
+
+  it("offers no field for the VAT category, which follows the rate", () => {
+    show({
+      initial: base({
+        fields: {
+          "lines.0.taxes.0.categoryCode": "S",
+          "lines.0.taxes.0.rate": "24",
+        },
+      }),
+    });
+    fireEvent.click(editBtn());
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  });
+
+  it("shows a draft invoice in the reader's words", () => {
+    show(
+      {
+        initial: base({
+          entity: "invoice",
+          operation: "create",
+          record: { state: "none" },
+          diff: {
+            kind: { before: null, after: "invoice" },
+            status: { before: null, after: "draft" },
+            taxId: { before: null, after: "999999999" },
+          },
+          fields: null,
+        }),
+      },
+      { locale: "el" },
+    );
+    expect(screen.getByText("Τιμολόγιο")).toBeTruthy();
+    expect(screen.getByText("Προσχέδιο")).toBeTruthy();
+    expect(screen.getByText("ΑΦΜ")).toBeTruthy();
+    expect(screen.queryByText(/προμηθευτή/)).toBeNull();
+  });
+
+  it("says why the books refused, in the reader's words", async () => {
+    const api = makeApi({
+      approve: vi.fn(async () => ({
+        ok: false as const,
+        error: {
+          code: "invalid_state",
+          refusal: {
+            key: "periodClosed",
+            start: "2026-01-01",
+            end: "2026-03-31",
+          },
+        },
+      })),
+    });
+    show({ api });
+    arm();
+    fireEvent.click(approveBtn());
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /^01\/01\/2026 to 31\/03\/2026 is closed\./,
+    );
+  });
+
   it("keeps a yes/no field as proposed and says it cannot be changed here", async () => {
     const api = makeApi();
     show({

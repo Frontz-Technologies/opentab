@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   files,
   type Document,
@@ -171,8 +171,14 @@ export async function storedFileId(
       mimeType: doc.mimeType!,
       size: doc.fileSize ?? 0,
       originalName: doc.fileName!,
+      storedAt: new Date(),
     })
-    .onConflictDoNothing({ target: [files.orgId, files.sha256] });
+    // The item's bytes are stored; a row an upload left without them takes its key.
+    .onConflictDoUpdate({
+      target: [files.orgId, files.sha256],
+      set: { storageKey: doc.filePath!, storedAt: new Date() },
+      setWhere: isNull(files.storedAt),
+    });
   const [file] = await tx
     .select({ id: files.id })
     .from(files)

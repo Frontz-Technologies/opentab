@@ -58,6 +58,7 @@ describe("listDocuments filters, count and badges", () => {
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: "x/receipt.pdf",
         originalName: "receipt.pdf",

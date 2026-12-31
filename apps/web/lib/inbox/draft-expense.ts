@@ -82,7 +82,7 @@ export function draftKeyFor(
   return `src:${row.source}:${hash}`;
 }
 
-/** The bill prepared for an inbound record; nothing is written yet. */
+/** The bill prepared for an inbox item; nothing is written yet. */
 export type DraftPlan = {
   /** The VAT was derived from the document itself: link without the VAT agreement check. */
   trusted?: boolean;

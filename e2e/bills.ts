@@ -51,6 +51,7 @@ export async function deleteBills(sql: Sql, ids: string[]): Promise<void> {
     await sql`delete from document_line_tax where document_id = ${id}`;
     await sql`delete from document_line where document_id = ${id}`;
     await sql`delete from document_attachment where document_id = ${id}`;
+    await sql`update inbox_item set document_id = null where document_id = ${id}`;
     await sql`delete from document where id = ${id}`;
   }
 }

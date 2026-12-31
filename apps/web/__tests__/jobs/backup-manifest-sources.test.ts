@@ -7,7 +7,7 @@ describe("parseBackupManifest source files", () => {
   const source = { path: `${org}/sources/${hash}.pdf`, size: 5, sha256: hash };
 
   it("accepts the key of an uploaded receipt", () => {
-    const upload = { ...source, path: `${org}/files/${hash}.pdf` };
+    const upload = { ...source, path: `${org}/files/${org}.pdf` };
     expect(parseBackupManifest({ version: 1, files: [upload] }).files).toEqual([
       upload,
     ]);

@@ -25,7 +25,7 @@ const source = {
   size: sourceBytes.length,
   sha256: sourceSha,
 };
-const upload = { ...source, path: `${org}/files/${sourceSha}.pdf` };
+const upload = { ...source, path: `${org}/files/${org}.pdf` };
 const contents = new Map([
   [upload.path, sourceBytes],
   [attachment.path, "pdf"],
@@ -115,6 +115,7 @@ describe("recovery of source files", () => {
       );
     });
     expect(referenceQuery).toContain("public.file");
+    expect(referenceQuery).toContain("stored_at is not null");
   });
 
   it("fails when a restored source reference is missing from the manifest", async () => {

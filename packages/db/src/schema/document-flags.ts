@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
-import { inboxItems } from "./country-integrations";
+import { inboxItems } from "./inbox";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
 

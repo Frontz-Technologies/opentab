@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
-import { formatDecimal, formatNumber } from "@/lib/currency";
+import { formatDecimal, formatNumber, formatUnitPrice } from "@/lib/currency";
 import { readMoneyText, SEPARATORS } from "@/lib/validation/money";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { Input } from "@/components/ui/input";
@@ -20,10 +20,15 @@ import {
   FieldLabel,
   MONEY_FIELD,
   RATE_FIELD,
+  UNIT_PRICE_FIELD,
 } from "./proposal-fields";
 import type { Prim } from "./proposal-model";
 
 const NOTE_FIELD = /notes?$|description|memo|comment/i;
+/** What a person does not type: ids, and the type and category of a line's tax. */
+const NOT_EDITED =
+  /(^|\.)(id|contactId|productId|categoryId|fileId|taxType|categoryCode)$/;
+const QUANTITY_FIELD = /quantity$/i;
 /** A number as typed: one run of digits or groups of three, then at most one decimal part. "1.2.3" is none. */
 const NUMBER_TEXT = /^-?(\d+|\d{1,3}([.,'\s\u00A0\u202F]\d{3})+)([.,]\d+)?$/;
 
@@ -61,17 +66,22 @@ export function ProposalEdit({
   const [problem, setProblem] = useState<{ text: string; field?: string }>();
   // A yes/no field stays as proposed: reject and ask again to change it.
   const keys = Object.keys(fields).filter(
-    (k) => k !== "id" && typeof fields[k] !== "boolean",
+    (k) => !NOT_EDITED.test(k) && typeof fields[k] !== "boolean",
   );
   const hasYesNo = Object.values(fields).some((v) => typeof v === "boolean");
   const isNumber = (k: string) =>
-    MONEY_FIELD.test(k) || RATE_FIELD.test(k) || typeof fields[k] === "number";
+    MONEY_FIELD.test(k) ||
+    RATE_FIELD.test(k) ||
+    QUANTITY_FIELD.test(k) ||
+    typeof fields[k] === "number";
   const shown = (k: string) => {
     const v = fields[k];
     const n = Number(v);
     const numeric = v !== null && String(v).trim() !== "" && Number.isFinite(n);
+    if (numeric && UNIT_PRICE_FIELD.test(k)) return formatUnitPrice(n, nf);
     if (numeric && MONEY_FIELD.test(k)) return formatNumber(n, nf);
-    if (numeric && RATE_FIELD.test(k)) return formatDecimal(n, nf);
+    if (numeric && (RATE_FIELD.test(k) || QUANTITY_FIELD.test(k)))
+      return formatDecimal(n, nf);
     return String(v ?? "");
   };
   const [draft, setDraft] = useState<Record<string, string>>(() =>
@@ -89,7 +99,7 @@ export function ProposalEdit({
     const plain = readMoneyText(
       text,
       nf,
-      RATE_FIELD.test(k) ? "number" : "amount",
+      RATE_FIELD.test(k) || QUANTITY_FIELD.test(k) ? "number" : "amount",
     ).replace(SEPARATORS[nf].decimal, ".");
     const n = Number(plain);
     if (!Number.isFinite(n)) return null;

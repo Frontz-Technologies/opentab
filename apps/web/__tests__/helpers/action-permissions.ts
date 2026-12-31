@@ -83,12 +83,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/contacts/actions.ts#lookupVat": {
     capability: "lookup_contact_vat",
   },
-  "app/(app)/contacts/actions.ts#getContactForCard": {
-    capability: "get_contact",
-  },
-  "app/(app)/invoices/draft-card-actions.ts#previewDraftForCard": {
-    capability: "preview_draft_invoice",
-  },
   "app/(app)/dashboard/actions.ts#getDashboardData": {
     capability: "get_dashboard_data",
   },

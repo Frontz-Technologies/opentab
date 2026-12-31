@@ -115,44 +115,10 @@
         "tooLong": "Reply too long to keep."
       }
     },
-    "approval": {
-      "title": "Confirmation required",
-      "approve": "Approve",
-      "reject": "Reject",
-      "createDraftInvoice": "Create draft invoice",
-      "runTool": "Run {tool}",
-      "contactEmpty": "This contact has no name, city or tax number to check. Reject this and ask again.",
-      "retry": "Retry",
-      "contact": "Contact: <n>{name}</n>",
-      "contactUnknown": "Contact: not loaded",
-      "contactUnnamed": "Unnamed contact",
-      "taxIdEnd": "tax number ending {end}",
-      "contactLoading": "Checking the contact...",
-      "contactMissing": "This contact no longer exists or is not in your organisation. Reject this and ask again.",
-      "contactFailed": "The contact could not be checked. Reject this and ask again.",
-      "issueDate": "Issue date: {date}",
-      "linesLabel": "Lines",
-      "line": "<n>{name}</n>: <q>{quantity}</q><u>{unit}</u> × <p>{price}</p>, VAT <r>{rate}</r>%",
-      "pricesInclude": "Prices include VAT",
-      "pricesExclude": "Prices exclude VAT",
-      "dueDate": "Due date: {date}",
-      "notes": "Notes: <n>{value}</n>",
-      "terms": "Terms: <n>{value}</n>",
-      "exchangeRate": "Exchange rate: 1 {currency} = {rate} {base}",
-      "netTotal": "Net: {amount}",
-      "vatTotal": "VAT: {amount}",
-      "total": "Total: {amount}",
-      "totalsLoading": "Working out the totals…",
-      "totalsFailed": "The totals could not be worked out."
-    },
     "tool": {
       "label": "Tool",
-      "created": "Draft created. You can find it in the list.",
-      "denied": "You rejected this action. Nothing was created.",
       "failed": "This action failed.",
-      "contactGone": "This contact no longer exists or is not in your organisation, so nothing was created. Ask again with another contact.",
       "resultLoaded": "Data loaded from your books for this answer.",
-      "unknownOutcome": "We could not confirm whether this was made. Check your drafts before asking again.",
       "names": {
         "createDraftInvoice": "Create draft invoice",
         "get_revenue_summary": "Revenue summary",
@@ -339,13 +305,8 @@
       "state": {
         "input-streaming": "Preparing",
         "input-available": "Running",
-        "approval-requested": "Waiting for approval",
-        "approval-responded": "Answer sent",
         "output-available": "Done",
-        "output-error": "Failed",
-        "output-denied": "Rejected",
-        "refused": "Not created",
-        "unknown-outcome": "Not confirmed"
+        "output-error": "Failed"
       }
     },
     "proposal": {
@@ -370,7 +331,8 @@
         "create": {
           "contact": "Create contact",
           "product": "Create product",
-          "bill": "Book an expense"
+          "bill": "Book an expense",
+          "invoice": "Create a draft invoice"
         },
         "update": {
           "contact": "Change contact",
@@ -409,6 +371,7 @@
         "unconfirmed": "We could not confirm this. Reload the page."
       },
       "fields": {
+        "series": "Series",
         "type": "Type",
         "classification": "Classification",
         "company": "Company",
@@ -443,7 +406,7 @@
         "number": "Supplier invoice number",
         "contact": "Contact",
         "counterpartyName": "Supplier",
-        "taxId": "Supplier tax number",
+        "taxId": "Tax number",
         "country": "Country",
         "category": "Category",
         "issueDate": "Date",
@@ -471,7 +434,15 @@
         "product": "Product",
         "possibleDuplicate": "Maybe already recorded",
         "credited": "Credited",
-        "notices": "Note"
+        "notices": "Note",
+        "currencyCode": "Currency",
+        "unitCode": "Unit",
+        "rate": "VAT rate",
+        "categoryCode": "VAT category",
+        "counterpartyTaxId": "Tax ID",
+        "exemptionReasonCode": "Exemption code",
+        "exemptionReasonText": "Exemption reason",
+        "terms": "Terms"
       },
       "waiting": "Approve switches on in a moment, so you can read the values first.",
       "recordFailed": "This record no longer exists or could not be checked.",
@@ -504,6 +475,8 @@
         "recorded": "Approving also records the full amount, {amount} {currency}, as paid on {date}."
       },
       "values": {
+        "invoice": "Invoice",
+        "draft": "Draft",
         "bill": "Expense",
         "supplierCredit": "Supplier credit",
         "booked": "Booked",
@@ -1967,6 +1940,7 @@
       "alreadyAttached": "This file is already attached to this expense.",
       "usedElsewhere": "This file is already attached to another expense or document.",
       "demoStorage": "The demo has no room for more files.",
+      "fileGone": "The file is no longer stored. Upload it again.",
       "failed": "Could not change the file. Try again.",
       "sourceFileLocked": "This is the received original of the expense. It cannot be removed.",
       "periodClosed": "The period of this expense is closed. Its files cannot be removed.",
@@ -2713,6 +2687,7 @@
     "sourceFileLocked": "This file comes from a source document and can't be removed.",
     "voidSupplierCreditFirst": "Cancel the supplier credit first, then the expense.",
     "fileInUse": "This file is already on another expense.",
+    "fileGone": "The file is no longer stored. Upload it again.",
     "notFound": "This document was not found.",
     "generic": "Something went wrong. Try again.",
     "noPermission": "You don't have permission to do this.",

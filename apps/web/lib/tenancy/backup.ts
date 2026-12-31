@@ -83,14 +83,15 @@ export async function withBackupSnapshot(
           .from(inboxItems)
           .where(isNotNull(inboxItems.filePath));
         // The files of bills and sales; a key may repeat one above, and is
-        // listed once.
+        // listed once. A row without bytes has no object to copy.
         uploads = await tx
           .selectDistinct({
             path: storedFiles.storageKey,
             size: storedFiles.size,
             sha256: storedFiles.sha256,
           })
-          .from(storedFiles);
+          .from(storedFiles)
+          .where(isNotNull(storedFiles.storedAt));
       } catch (err) {
         // Without BYPASSRLS this is a row-level security error, which a bare "Failed query" hides.
         log.error("backup could not read the database", {

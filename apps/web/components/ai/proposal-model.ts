@@ -9,6 +9,14 @@ export type ErrorView = {
   reason?: "demo";
   /** The field the service refused, a plain key. */
   field?: string;
+  /** Why the books refused: a text of `saleErrors` and what it names. */
+  refusal?: {
+    key: string;
+    amount?: string;
+    line?: number;
+    start?: string;
+    end?: string;
+  };
 };
 
 export type CardModel = {
