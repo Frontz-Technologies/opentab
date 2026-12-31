@@ -71,6 +71,8 @@ export function billSourceChange(
   bill: Document,
   fill: PreparedVatFill | null | undefined,
 ): { change: SourceChange; fill: PreparedVatFill } | null {
+  // A record linked to another document can never be linked to this bill.
+  if (row.documentId && row.documentId !== bill.id) return null;
   if (!fits(row, bill, fill)) return null;
   const sign = bill.kind === "supplier_credit" ? -1 : 1;
   const signed = (amount: string) => new Money(amount).times(sign).toFixed(2);
