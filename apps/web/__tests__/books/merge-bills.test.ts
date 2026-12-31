@@ -87,8 +87,16 @@ async function bill(how: How, price = "124.00", orgId = org) {
   return id;
 }
 
-const merge = (keepId: string, dropId: string) =>
-  run((tx) => mergeBills(tx, { orgId: org, keepId, dropId }));
+const merge = (keepId: string, dropId: string, voidsPaymentId?: string) =>
+  run((tx) => mergeBills(tx, { orgId: org, keepId, dropId, voidsPaymentId }));
+
+const paymentOn = async (documentId: string) =>
+  (
+    await db
+      .select({ id: paymentAllocations.paymentId })
+      .from(paymentAllocations)
+      .where(eq(paymentAllocations.documentId, documentId))
+  )[0].id;
 
 const stored = async (id: string) =>
   (await db.select().from(documents).where(eq(documents.id, id)))[0];
@@ -128,7 +136,13 @@ describe("same document: which payment stays (B71, B94)", () => {
     const keep = await bill(older);
     const drop = await bill(newer);
 
-    await merge(keep, drop);
+    const bothTyped = older === "typed" && newer === "typed";
+    if (bothTyped) {
+      await expect(merge(keep, drop)).rejects.toMatchObject({
+        code: "unconfirmed_payment",
+      });
+    }
+    await merge(keep, drop, bothTyped ? await paymentOn(drop) : undefined);
 
     expect(await stored(drop)).toMatchObject({
       status: "void",
