@@ -64,7 +64,6 @@
   "lib/inbox/draft-source-record.ts",
   "lib/inbox/exceptions.ts",
   "lib/inbox/expense-issues.ts",
-  "lib/inbox/expire-files.ts",
   "lib/inbox/flags.ts",
   "lib/inbox/incomplete.ts",
   "lib/inbox/ingest.ts",
