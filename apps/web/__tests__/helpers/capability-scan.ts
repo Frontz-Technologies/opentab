@@ -91,9 +91,9 @@ export function factsOf(file: string, source: string): FileFacts {
           ts.isNamedImports(named) &&
           named.elements.every((e) => e.isTypeOnly));
       if (!onlyTypes) {
-        const module = (node.moduleSpecifier as ts.StringLiteral).text;
-        facts.valueImports.push(module);
-        const names = (facts.importedNames[module] ??= []);
+        const from = (node.moduleSpecifier as ts.StringLiteral).text;
+        facts.valueImports.push(from);
+        const names = (facts.importedNames[from] ??= []);
         if (clause?.name || (named && ts.isNamespaceImport(named))) {
           names.push("*");
         }
