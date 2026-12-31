@@ -21,7 +21,7 @@ import {
 } from "./draft-source-record";
 import { allowsAction, cardFactsOf } from "./card-actions";
 import { cardTarget } from "./card-target";
-import { isBill, liveBillIds } from "./bill-candidates";
+import { liveBillIds } from "./bill-candidates";
 import { tryFillBillVat } from "./bill-fill";
 import { mergeSuggestedBills } from "./bill-merge";
 import { overwriteBillWithSource, type OverwriteContext } from "./bill-source";
@@ -379,11 +379,9 @@ async function resolveLocked(
     .from(documentFlags)
     .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
   if (!flag) return { kind: "not_found" };
+  // A second click on a card: the first one did it.
   if (flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
-    // A second click on a bill's card: the first one did it.
-    return flag.documentId && (await isBill(db, orgId, flag.documentId))
-      ? { kind: "unsupported", reason: "already_settled" }
-      : { kind: "not_found" };
+    return { kind: "unsupported", reason: "already_settled" };
   }
   // The page shows buttons for the target it checked; judge the same one.
   const card = await loadCard(orgId, flag);

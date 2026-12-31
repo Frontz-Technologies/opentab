@@ -437,7 +437,8 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
     expect(await files(expense.id)).toHaveLength(0);
     expect(await resolveFlag(orgId, flag.id, "duplicate")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
   });
 
