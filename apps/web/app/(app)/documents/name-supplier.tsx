@@ -87,10 +87,10 @@ function useNaming(itemId: string, close: () => void) {
 /** "Name the supplier": choose a contact or type one; the record is booked at once. */
 export function NameSupplier({
   itemId,
-  suppliers,
+  suppliers = [],
 }: {
   itemId: string;
-  suppliers: SupplierOption[];
+  suppliers?: SupplierOption[];
 }) {
   const t = useTranslations("documents.supplier");
   const [open, setOpen] = useState(false);

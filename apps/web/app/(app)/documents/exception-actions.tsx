@@ -258,7 +258,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           categories={props.categories ?? []}
         />
         {nameable && (
-          <NameSupplier itemId={nameable} suppliers={props.suppliers ?? []} />
+          <NameSupplier itemId={nameable} suppliers={props.suppliers} />
         )}
         {buttons.map((b, i) => (
           <Button
