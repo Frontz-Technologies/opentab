@@ -14,6 +14,9 @@
     "saving": "Saving...",
     "comingSoon": "Coming soon",
     "currencyEmpty": "No currency matches",
+    "countryPlaceholder": "Select country…",
+    "countrySearchPlaceholder": "Search country…",
+    "countryEmpty": "No country matches",
     "currencyPlaceholder": "Select currency",
     "currencySearchPlaceholder": "Search currencies…",
     "rateHint": "1 {from} ≈ {rate} {to} (rate of {date}, ECB)",
@@ -585,7 +588,11 @@
     "rateLimited": "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}.",
     "rateLimitedNoWait": "Too many attempts. Wait a moment, then try again.",
     "invalidEmail": "Enter a valid email address.",
-    "passwordTooLong": "That password is too long."
+    "passwordTooLong": "That password is too long.",
+    "businessCountry": "Country of your business",
+    "booksCurrency": "Currency of your books",
+    "booksCurrencyHint": "Your reports use this currency. You can change it until your first document.",
+    "companyRequired": "Choose the country of your business and the currency of your books."
   },
   "dashboard": {
     "title": "Dashboard",
@@ -639,7 +646,6 @@
       "setup": {
         "not_vat_registered": "You are not set as VAT registered. Set your VAT status to see your VAT position.",
         "tax_profile_missing": "Add your tax profile to see an estimate.",
-        "country_missing": "Set your country to see this estimate.",
         "action": "Open settings"
       },
       "vat": {
@@ -883,8 +889,6 @@
     "taxId": "VAT / Tax ID number",
     "taxAuthority": "Tax authority",
     "country": "Country",
-    "selectCountry": "Select country…",
-    "searchCountry": "Search country…",
     "addressLine1": "Address line 1",
     "addressLine2": "Address line 2",
     "city": "City",

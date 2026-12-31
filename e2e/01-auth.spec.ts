@@ -109,6 +109,11 @@ test.describe("Authentication", () => {
     await page.getByRole("textbox", { name: "Email" }).fill(TEST_USER.email);
     await page.getByLabel("Password", { exact: true }).fill(TEST_USER.password);
     await page.getByLabel("Confirm password").fill(TEST_USER.password);
+    // Greece pre-selects EUR, which enables the submit button.
+    await page
+      .getByRole("button", { name: "Country of your business" })
+      .click();
+    await page.getByRole("option", { name: "Greece" }).click();
     await page.getByRole("button", { name: "Create account" }).click();
     await page.waitForURL("**/dashboard", { timeout: 15000 });
     await expect(
