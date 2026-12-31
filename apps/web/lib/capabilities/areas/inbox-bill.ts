@@ -131,14 +131,21 @@ export const createBillFromInbox = defineCapability({
   title: "Create a bill from a file in the inbox",
   description:
     "Books the bill a person typed for a file waiting in the inbox, links the file and takes the item off.",
-  input: z.object({
-    inboundDocumentId: z.uuid(),
-    bill: createDocumentSchema("bill"),
-    /** The person saw the matching bill and books this one anyway. */
-    isNew: z.boolean().optional(),
-  }),
+  input: z
+    .object({
+      inboundDocumentId: z.uuid(),
+      bill: createDocumentSchema("bill").optional(),
+      /** For a file that is a credit note, in place of `bill`. */
+      supplierCredit: createDocumentSchema("supplier_credit").optional(),
+      /** The person saw the matching bill and books this one anyway. */
+      isNew: z.boolean().optional(),
+    })
+    .refine((v) => !v.bill !== !v.supplierCredit, {
+      path: ["bill"],
+      message: "one_document",
+    }),
   prepare: (input, orgId) => {
-    const bill = input.bill as BillInput;
+    const bill = (input.supplierCredit ?? input.bill) as BillInput;
     return lookUpRate(orgId, {
       currency: bill.currencyCode,
       rate: bill.exchangeRate,
@@ -155,7 +162,8 @@ export const createBillFromInbox = defineCapability({
       credits,
       fileId,
       ...header
-    } = input.bill as BillInput;
+    } = (input.supplierCredit ?? input.bill) as BillInput;
+    const kind = input.supplierCredit ? "supplier_credit" : "bill";
     if (!attemptId) {
       throw new CapabilityError("invalid_input", "attemptId is required");
     }
@@ -170,12 +178,16 @@ export const createBillFromInbox = defineCapability({
           document: {
             ...header,
             orgId,
-            kind: "bill",
+            kind,
             origin: "mailbox",
             exchangeRate: header.exchangeRate ?? rate?.rate,
             content,
           } as never,
           paidOn: paidOn ?? undefined,
+          credits: (credits as Credit[] | undefined)?.map((c) => ({
+            toDocumentId: c.documentId,
+            amount: c.amount,
+          })),
           total: grossOf(header, content),
           attemptId,
           isNew: input.isNew,
@@ -187,6 +199,11 @@ export const createBillFromInbox = defineCapability({
     }
   },
 });
+
+interface Credit {
+  documentId: string;
+  amount?: string;
+}
 
 /** The parsed bill: the schema is per kind, so its type is stated here. */
 interface BillInput {

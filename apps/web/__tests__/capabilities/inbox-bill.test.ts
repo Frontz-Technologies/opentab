@@ -166,6 +166,32 @@ describe("create_bill_from_inbox", () => {
   });
 });
 
+describe("create_bill_from_inbox with a supplier credit", () => {
+  it("books the credit and takes the item off; a bill of it is refused", async () => {
+    const row = await waiting(ORG, { kind: "credit_note" });
+    const credit = bill("Cap Credit", "50.00");
+
+    expect(
+      await create({ inboundDocumentId: row.id, bill: credit }),
+    ).toMatchObject({ ok: true, data: { kind: "credit_note" } });
+    const out = await create({
+      inboundDocumentId: row.id,
+      supplierCredit: credit,
+    });
+
+    const [made] = await billsOf(ORG, "Cap Credit");
+    expect(out).toMatchObject({
+      ok: true,
+      data: { kind: "saved", id: made.id },
+    });
+    expect(made).toMatchObject({
+      kind: "supplier_credit",
+      payableTotal: "62.00",
+    });
+    expect((await rowOf(row.id)).documentId).toBe(made.id);
+  });
+});
+
 describe("link_inbox_file", () => {
   const link = (input: unknown, role?: "accountant") =>
     execute("link_inbox_file", input, ctxFor(db, { role }));

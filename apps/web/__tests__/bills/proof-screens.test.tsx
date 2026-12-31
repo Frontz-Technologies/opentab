@@ -90,6 +90,9 @@ vi.mock("@/lib/capabilities", () => ({
   contextForWeb: async () => ({}),
   todayFor: () => "2026-12-30",
 }));
+vi.mock("@/app/(app)/expenses/new/load-credit-targets", () => ({
+  loadCreditTargets: async () => [],
+}));
 vi.mock("@/app/(app)/expenses/new/load-form", () => ({
   loadFormLists: async () => ({
     contacts: [],
@@ -231,6 +234,7 @@ describe("the bill form of an inbox file", () => {
     totalUnchecked: false,
     quote: null,
     isReceipt: false,
+    creditNote: false,
     ...over,
   });
   const open = async (found: InboxDraft | null, role = "owner") => {
@@ -305,13 +309,20 @@ describe("the bill form of an inbox file", () => {
     expect(screen.queryByTestId("expense-save")).toBeNull();
   });
 
-  it("sends a credit note to the supplier credit form", async () => {
-    await open({ creditNote: true } as never);
+  it("opens the credit form with the file for a credit note", async () => {
+    h.create.mockResolvedValue({ ok: true, id: "c1" });
+    await open(draft({ creditNote: true, total: "62.00" }));
     expect(screen.getByText(en.expenses.inbox.creditNote)).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: en.expenses.inbox.creditForm }),
-    ).toHaveProperty("href", expect.stringMatching(/expenses\/new\?credit$/));
-    expect(screen.queryByTestId("expense-save")).toBeNull();
+    expect(screen.getByRole("img", { name: "scan.jpg" })).toBeTruthy();
+
+    await click(screen.getByRole("button", { name: "No VAT" }));
+    await click(screen.getByTestId("expense-save"));
+
+    expect(h.create).toHaveBeenCalledWith(
+      expect.anything(),
+      "11111111-1111-4111-8111-111111111111",
+      { isNew: false, credit: { billId: undefined } },
+    );
   });
 
   it("sends a reader back to the inbox", async () => {
