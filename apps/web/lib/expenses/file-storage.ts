@@ -261,11 +261,6 @@ export async function storeExpenseFile(
   return key;
 }
 
-/** Deletes one stored file by key. A file that is already gone is not an error. */
-export async function deleteStoredFile(key: string): Promise<void> {
-  await deleteTempFile(key);
-}
-
 export async function deleteTempFile(key: string): Promise<void> {
   const backend = useS3 ? "s3" : "local";
 
