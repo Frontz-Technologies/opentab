@@ -213,6 +213,14 @@ describe("the texts of the sale errors", () => {
     "voidSupplierCreditFirst",
     "notFound",
     "generic",
+    // returned by the actions that book a bill from the inbox
+    "inboxGone",
+    "inboxFileGone",
+    "inboxBooked",
+    "unreadableTaxId",
+    "inboxZeroTotal",
+    "inboxCreditNote",
+    "inboxBusy",
     // said by useSaleRun, which has reloaded the page by then
     "changedElsewhereShown",
   ]);
