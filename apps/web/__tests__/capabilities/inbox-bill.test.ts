@@ -151,7 +151,7 @@ describe("create_bill_from_inbox", () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it.each(["create_bill_from_inbox", "link_inbox_file"])(
+  it.each(["create_bill_from_inbox", "link_inbox_file"] as const)(
     "%s keeps the page for an item that has a document already",
     async (name) => {
       const row = await waiting();
