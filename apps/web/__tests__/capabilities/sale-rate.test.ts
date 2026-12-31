@@ -1,44 +1,49 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fxRateCache } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   exchangeRateEntity,
   getSaleRate,
 } from "@/lib/capabilities/areas/sale-form";
-import { getFxRate } from "@/lib/fx";
-import { ctxFor } from "../helpers/capability-fixtures";
+import { ctxFor, setupDb } from "../helpers/capability-fixtures";
+import { setSharedDb } from "../helpers/shared-db-mock";
 
-vi.mock("@/lib/fx", async (original) => ({
-  ...(await original<typeof import("@/lib/fx")>()),
-  getFxRate: vi.fn(),
-}));
+// The real rate lookup, on the database behind the production guard.
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
 
 const run = createExecutor(defineRegistry([exchangeRateEntity], [getSaleRate]));
-const ask = (role: "owner" | "accountant" = "owner") =>
-  run(
-    "get_sale_rate",
-    { currency: "USD", date: "2026-12-01" },
-    ctxFor({} as never, { role }),
-  );
 
-beforeEach(() => vi.mocked(getFxRate).mockReset());
+let db: Db;
+let teardown: () => Promise<void>;
+beforeEach(async () => {
+  ({ db, teardown } = await setupDb());
+  setSharedDb(db);
+  await db.insert(fxRateCache).values({
+    date: "2026-12-01",
+    fromCurrency: "USD",
+    toCurrency: "EUR",
+    rate: "0.92",
+    source: "test",
+  });
+});
+afterEach(() => teardown());
+
+const ask = (currency = "USD", role: "owner" | "accountant" = "owner") =>
+  run("get_sale_rate", { currency, date: "2026-12-01" }, ctxFor(db, { role }));
 
 describe("get_sale_rate", () => {
   it("gives the day's rate against the company's currency", async () => {
-    vi.mocked(getFxRate).mockResolvedValue({
-      kind: "Hit",
-      value: { rate: 0.92 },
-    } as never);
     expect(await ask()).toEqual({ ok: true, data: { rate: "0.92000000" } });
-    expect(getFxRate).toHaveBeenCalledWith(
-      new Date("2026-12-01T00:00:00Z"),
-      "USD",
-      "EUR",
-    );
   });
 
-  it("says that no rate is known", async () => {
-    vi.mocked(getFxRate).mockResolvedValue({ kind: "Miss" } as never);
-    expect(await ask()).toMatchObject({
+  it("says that no rate is known for a currency nobody quotes", async () => {
+    expect(await ask("XXX")).toMatchObject({
       ok: false,
       error: {
         issues: [{ path: "reason", message: "exchange_rate_required" }],
@@ -46,11 +51,10 @@ describe("get_sale_rate", () => {
     });
   });
 
-  it("refuses a reader before any lookup", async () => {
-    expect(await ask("accountant")).toMatchObject({
+  it("refuses a reader", async () => {
+    expect(await ask("USD", "accountant")).toMatchObject({
       ok: false,
       error: { code: "forbidden" },
     });
-    expect(getFxRate).not.toHaveBeenCalled();
   });
 });
