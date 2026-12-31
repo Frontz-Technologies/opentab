@@ -1,6 +1,6 @@
 import type { Db } from "@opentab/db";
 import { z } from "zod";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { contacts, documents } from "@opentab/db/schema";
 import { Money, PURCHASE_KINDS } from "@/lib/books";
 import { listExceptions } from "@/lib/documents";
@@ -121,6 +121,8 @@ async function readExpenses(
           eq(documents.orgId, orgId),
           inArray(documents.kind, [...PURCHASE_KINDS]),
           inArray(documents.id, ids.slice(i, i + ID_CHUNK)),
+          isNull(documents.deletedAt),
+          ne(documents.status, "void"),
         ),
       );
     for (const r of rows) {

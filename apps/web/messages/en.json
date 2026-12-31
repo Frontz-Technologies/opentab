@@ -462,7 +462,10 @@
         "netAmount": "Net amount",
         "taxes": "Taxes",
         "file": "Attached file",
-        "product": "Product"
+        "product": "Product",
+        "possibleDuplicate": "Maybe already recorded",
+        "credited": "Credited",
+        "notices": "Note"
       },
       "waiting": "Approve switches on in a moment, so you can read the values first.",
       "recordFailed": "This record no longer exists or could not be checked.",
@@ -501,11 +504,26 @@
         "paid": "Paid",
         "unpaid": "Unpaid",
         "computed": "Computed from the lines",
-        "recorded": "As stated"
+        "recorded": "As stated",
+        "vat": "VAT",
+        "exempt": "exempt ({reason})",
+        "active": "Active",
+        "void": "Void",
+        "in": "Received",
+        "out": "Paid out"
       },
       "lineField": "Line {line}: {field}",
       "paymentsItem": "Payment {number}",
-      "linksItem": "Link {number}"
+      "linksItem": "Link {number}",
+      "notices": {
+        "credit_amount_unknown": "The amount of a credit is not known.",
+        "credit_partly_unlinked": "Part of this credit is not linked to a document.",
+        "counterparty_tax_id_missing": "The tax number of the other party is missing.",
+        "supplier_missing": "No supplier is named.",
+        "valid_at_tax_authority": "The tax authority still holds it as valid.",
+        "maybe_valid_at_tax_authority": "The tax authority may still hold it as valid."
+      },
+      "taxText": "{tax} on {base} = {amount}"
     }
   },
   "auth": {

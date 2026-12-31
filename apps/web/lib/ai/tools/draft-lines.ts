@@ -16,9 +16,11 @@ export const draftInvoiceLines = z
   )
   .min(1);
 
+/** The card of a bill lists 50 lines; one more would be booked unseen. */
 export const draftExpenseLines = z
   .array(lineSchema.omit({ sortOrder: true }))
-  .min(1);
+  .min(1)
+  .max(50);
 
 /** `checkAmounts` for lines the tool has not numbered yet. */
 export function checkDraftAmounts(

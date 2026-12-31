@@ -1,9 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { formatDecimal, formatNumber } from "@/lib/currency";
+import { formatDecimal, formatNumber, formatRate } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
+import { composed } from "./proposal-words";
 
 /** Controls, format marks, spaces other than " ", characters shown as nothing, and the blank braille cell. */
 const HIDDEN =
@@ -30,8 +31,19 @@ function showInvisible(text: string) {
 }
 
 const DATE_FIELD = /(^|[a-z])Date$|^date$|^paidOn$/;
-export const MONEY_FIELD = /(price|amount|total|balance|fee|cost)$/i;
+export const MONEY_FIELD = /(price|amount|total|balance|fee|cost|credited)$/i;
 export const RATE_FIELD = /rate$/i;
+
+function formattedDate(v: string, format: DateFormat) {
+  const m = DATE.exec(v);
+  if (!m) return null;
+  const [, y, mo, d] = m;
+  return format === "YYYY-MM-DD"
+    ? v
+    : format === "MM/DD/YYYY"
+      ? `${mo}/${d}/${y}`
+      : `${d}/${mo}/${y}`;
+}
 
 /** The user's own format for money, rates and numbers, and for date fields only. */
 export function formatted(field: string, v: string | number, ctx: Ctx) {
@@ -40,16 +52,10 @@ export function formatted(field: string, v: string | number, ctx: Ctx) {
   const numeric = v.trim() !== "" && Number.isFinite(n);
   if (numeric && MONEY_FIELD.test(field))
     return formatNumber(n, ctx.numberFormat);
-  if (numeric && RATE_FIELD.test(field))
+  if (numeric && RATE_FIELD.test(field)) return formatRate(v, ctx.numberFormat);
+  if (numeric && /quantity$/i.test(field))
     return formatDecimal(n, ctx.numberFormat);
-  const m = DATE_FIELD.test(field) ? DATE.exec(v) : null;
-  if (!m) return null;
-  const [, y, mo, d] = m;
-  return ctx.dateFormat === "YYYY-MM-DD"
-    ? v
-    : ctx.dateFormat === "MM/DD/YYYY"
-      ? `${mo}/${d}/${y}`
-      : `${d}/${mo}/${y}`;
+  return DATE_FIELD.test(field) ? formattedDate(v, ctx.dateFormat) : null;
 }
 
 /** Stored values of the fields with a fixed set, and the words the app's own screens use for them. */
@@ -80,6 +86,14 @@ export const CHOICES: Record<string, Record<string, string>> = {
   paymentState: {
     paid: "ai.proposal.values.paid",
     unpaid: "ai.proposal.values.unpaid",
+  },
+  "payment.state": {
+    active: "ai.proposal.values.active",
+    void: "ai.proposal.values.void",
+  },
+  "payment.direction": {
+    in: "ai.proposal.values.in",
+    out: "ai.proposal.values.out",
   },
   amountsMode: {
     computed: "ai.proposal.values.computed",
@@ -114,9 +128,15 @@ export function ProposalValue({
   const word = Object.hasOwn(choices, String(value))
     ? choices[String(value)]
     : null;
+  const parts =
+    typeof value === "string"
+      ? composed(field, value, t as never, ctx.numberFormat, (on) =>
+          String(formattedDate(on, ctx.dateFormat)),
+        )
+      : null;
   const text = word
     ? words(word as "contacts.type")
-    : (formatted(field, value, ctx) ?? value);
+    : (parts ?? formatted(field, value, ctx) ?? value);
   return (
     <span className="whitespace-pre-wrap break-words rounded bg-surface-container-highest px-1.5 py-0.5 text-on-surface">
       {"“"}

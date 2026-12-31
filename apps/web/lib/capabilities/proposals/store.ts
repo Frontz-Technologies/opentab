@@ -373,6 +373,8 @@ export function outcomeOf(view: ProposalView) {
     case "done":
       return {
         status: "done",
+        message:
+          "The user approved it and it is done. Do not propose it again.",
         input: view.input,
         editedByUser: view.edited,
         ...(view.error ? { error: view.error } : {}),

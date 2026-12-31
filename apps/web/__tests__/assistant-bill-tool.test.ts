@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
+  aiChatThreads,
   auditEvents,
   contacts,
+  documentFlags,
   documents,
   expenses,
   organisations,
@@ -15,8 +17,12 @@ import {
   buildContext,
   createExecutor,
   createProposals,
+  propose,
   registry,
+  withdrawOpen,
 } from "@/lib/capabilities";
+import type { UIMessage } from "ai";
+import { withProposalOutcomes } from "@/lib/ai/tool-outcomes";
 import { getExpenseTotal } from "@/lib/reports";
 import { ORG, USER, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
@@ -237,6 +243,190 @@ describe("bookExpense asks before it books a bill", () => {
   });
 });
 
+describe("the card shows every line that will be booked", () => {
+  const items = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ...ITEMS[0], name: `L${i}` }));
+  const billOf = (n: number) => ({
+    counterpartyName: "Acme",
+    issueDate: "2026-12-01",
+    currencyCode: "EUR",
+    pricesIncludeTax: false,
+    lines: items(n).map((l) => ({
+      name: l.name,
+      quantity: "1",
+      unitPrice: "1",
+      taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+    })),
+  });
+
+  it("takes 50 lines, all of them on the card", async () => {
+    const { proposalId } = await run({ contactName: "Acme", items: items(50) });
+
+    const diff = (await stored(proposalId)).diff as Record<string, unknown>;
+    expect(diff["lines.49.name"]).toBeDefined();
+  });
+
+  it("refuses 51 lines from the assistant", async () => {
+    await expect(
+      run({ contactName: "Acme", items: items(51) }),
+    ).rejects.toThrow();
+
+    expect(await db.select().from(proposals)).toEqual([]);
+  });
+
+  it("refuses to propose a new record with a line the card would not show, whoever asks", async () => {
+    expect(await propose(ctx(), "create_bill", billOf(51))).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await db.select().from(proposals)).toEqual([]);
+
+    expect(await propose(ctx(), "create_bill", billOf(50))).toMatchObject({
+      status: "pending",
+    });
+  });
+});
+
+describe("the model learns what the user decided", () => {
+  const WAITING = "Nothing is booked yet";
+  /** The thread as stored: the call still says it waits, then a new message. */
+  const thread = (proposalId: string): UIMessage[] => [
+    {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-bookExpense",
+          toolCallId: "call-1",
+          state: "output-available",
+          input: {},
+          output: {
+            proposalId,
+            status: "waiting_for_approval",
+            note: WAITING,
+          },
+        },
+      ],
+    },
+    {
+      id: "u2",
+      role: "user",
+      parts: [{ type: "text", text: "It was paid on 3 December." }],
+    },
+  ];
+  const told = async (proposalId: string) => {
+    const [first] = await withProposalOutcomes(thread(proposalId), ctx());
+    return (first.parts[0] as { output: Record<string, unknown> }).output;
+  };
+
+  it("approved: the bill is done, not to be proposed again", async () => {
+    const { proposalId } = await run({ contactName: "Acme" });
+    await approve(proposalId);
+
+    const output = await told(proposalId);
+
+    expect(output).toMatchObject({ proposalId, status: "done" });
+    expect(output.message).toMatch(/do not propose it again/i);
+    expect(JSON.stringify(output)).not.toContain(WAITING);
+  });
+
+  it("rejected: with the user's note", async () => {
+    const { proposalId } = await run({ contactName: "Acme" });
+    await createExecutor(registry)(
+      "reject_proposal",
+      { id: proposalId, note: "wrong supplier" },
+      { ...ctx(), channel: "web", actor: { kind: "user" } },
+    );
+
+    expect(await told(proposalId)).toMatchObject({
+      status: "rejected",
+      note: "wrong supplier",
+    });
+  });
+
+  it("left open: withdrawn by the new message", async () => {
+    const { proposalId } = await run({ contactName: "Acme" });
+    const threadId = "44444444-4444-4444-8444-444444444444";
+    await db.insert(aiChatThreads).values({
+      id: threadId,
+      orgId: ORG,
+      userId: USER,
+      title: "Books",
+      messagesJson: "[]",
+    });
+    await db.update(proposals).set({ threadId });
+    await withdrawOpen(ctx(), threadId);
+
+    expect(await told(proposalId)).toMatchObject({ status: "withdrawn" });
+  });
+
+  it("never reads another user's proposal", async () => {
+    const { proposalId } = await run({ contactName: "Acme" });
+    await approve(proposalId);
+
+    const [first] = await withProposalOutcomes(thread(proposalId), {
+      ...ctx(),
+      principal: { ...ctx().principal, userId: "someone-else" },
+    });
+
+    expect((first.parts[0] as { output: unknown }).output).toMatchObject({
+      status: "unknown",
+    });
+  });
+});
+
+describe("the card says when the books may have this bill already", () => {
+  const duplicateOn = async (proposalId: string) =>
+    ((await stored(proposalId)).diff as Record<string, { after: unknown }>)
+      .possibleDuplicate?.after;
+  const booked = async (input: Record<string, unknown>) => {
+    const { proposalId } = await run(input);
+    await approve(proposalId);
+    return proposalId;
+  };
+
+  it("same supplier and number", async () => {
+    const input = { contactName: "Acme", supplierInvoiceNumber: "A-7" };
+    expect(await duplicateOn(await booked(input))).toBeUndefined();
+
+    const { proposalId } = await run({ ...input, paymentDate: "2026-12-03" });
+
+    expect(await duplicateOn(proposalId)).toBe("A-7 · 2026-12-01 · 62.00 EUR");
+  });
+
+  it("same supplier, date and total, no number", async () => {
+    await booked({ contactName: "Acme" });
+
+    const { proposalId } = await run({ contactName: "Acme" });
+
+    expect(await duplicateOn(proposalId)).toBe("2026-12-01 · 62.00 EUR");
+  });
+
+  it("says nothing for another supplier", async () => {
+    await booked({ contactName: "Acme", supplierInvoiceNumber: "A-7" });
+
+    const { proposalId } = await run({
+      contactName: "Globex",
+      supplierInvoiceNumber: "G-1",
+      expenseDate: "2026-12-05",
+    });
+
+    expect(await duplicateOn(proposalId)).toBeUndefined();
+  });
+
+  it("asks again when the same bill was booked after the card was made", async () => {
+    const input = { contactName: "Acme", supplierInvoiceNumber: "A-7" };
+    const first = await run(input);
+    const second = await run(input);
+    await approve(first.proposalId);
+
+    expect(await approve(second.proposalId)).toMatchObject({
+      status: "changed",
+    });
+    expect(await rows()).toHaveLength(1);
+  });
+});
+
 describe("what the assistant reads about purchases", () => {
   const read = async (name: string, input: unknown) => {
     const r = await createExecutor(registry)(name, input, ctx());
@@ -277,6 +467,34 @@ describe("what the assistant reads about purchases", () => {
         totalOriginal: -62,
       }),
     ]);
+  });
+
+  it("lists no voided bill among the exceptions", async () => {
+    const kept = await seedBill(db as never, ORG, {
+      expenseDate: "2026-12-02",
+    });
+    const voided = await seedBill(db as never, ORG, {
+      expenseDate: "2026-12-03",
+    });
+    await db
+      .update(documents)
+      .set({ status: "void", voidedAt: new Date(), voidReason: "duplicate" })
+      .where(eq(documents.id, voided.id));
+
+    // A flag that was open when the bill was voided.
+    await db.insert(documentFlags).values({
+      orgId: ORG,
+      documentId: voided.id,
+      kind: "amount_mismatch",
+      status: "open",
+      detailJson: { documentAmount: "1.00", canonicalAmount: "124.00" },
+    });
+
+    const data = await read("list_expense_exceptions", {
+      kinds: ["missing_category", "open_flag"],
+    });
+
+    expect(data.expenses.map((e: { id: string }) => e.id)).toEqual([kept.id]);
   });
 
   it("gives the same expense total as the reports", async () => {
