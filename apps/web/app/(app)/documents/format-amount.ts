@@ -1,6 +1,6 @@
 import { formatMoney, formatNumber } from "@/lib/currency";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import type { SourceChange } from "@/lib/documents";
+import type { SourceChange } from "@/lib/inbox";
 
 /**
  * Formats a stored decimal-string amount for the documents lists. Non-numeric

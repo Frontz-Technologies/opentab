@@ -17,8 +17,8 @@ import {
   documentLinks,
   documentLines,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -47,8 +47,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -83,7 +83,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { getOutputVat, getRevenue } = await import("../lib/reports/queries");
-const { documentTaxIdKey } = await import("@/lib/documents");
+const { documentTaxIdKey } = await import("@/lib/inbox");
 
 const production = {
   aadeUserId: "user1",
@@ -113,7 +113,7 @@ const creditRows = () =>
 const linkRows = () =>
   db().select().from(documentLinks).where(eq(documentLinks.orgId, orgId));
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 // The stored bare number and country read as the text a client sees.
@@ -270,7 +270,7 @@ describe("AC-1: a sales credit note lowers revenue and VAT in its own month", ()
     await sync();
     expect(await creditRows()).toHaveLength(2);
     const parked = (await sourceRows()).filter(
-      (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      (r) => r.status === INBOX_ITEM_STATUS.UNMATCHED,
     );
     // 14.31 carries VAT here, which a reverse-charge credit must not: flagged.
     expect(parked.map((r) => r.externalRef).sort()).toEqual([mark(3), mark(5)]);
@@ -315,7 +315,7 @@ describe("AC-2: the same credit note counts once", () => {
     const [source] = await sourceRows();
     expect(source).toMatchObject({
       documentId: typed,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
     });
   });
 
@@ -330,7 +330,7 @@ describe("AC-2: the same credit note counts once", () => {
     await sync();
     expect(await creditRows()).toHaveLength(1);
     const [source] = await sourceRows();
-    expect(source.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(source.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(source.documentId).toBeNull();
     expect((await flagRows()).map((f) => f.kind)).toEqual(["number_conflict"]);
     expect((await counts()).failed).toEqual([]);
@@ -363,9 +363,7 @@ describe("AC-2: the same credit note counts once", () => {
     nextIssued(credit(1));
     await sync();
     expect(await creditRows()).toHaveLength(1);
-    expect((await sourceRows())[0].status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await sourceRows())[0].status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect((await flagRows()).map((f) => f.kind)).toEqual([
       "possible_duplicate",
     ]);
@@ -420,7 +418,7 @@ describe("AC-2: the same credit note counts once", () => {
     await sync();
     expect(await creditRows()).toHaveLength(1);
     expect((await sourceRows())[0]).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "issued_here",
     });
   });
@@ -438,7 +436,7 @@ describe("cancellation at the tax authority", () => {
     await sync();
     expect(await creditRows()).toHaveLength(0);
     expect((await sourceRows())[0]).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
     nextIssued(credit(2, { aa: "0001" }));
@@ -514,9 +512,7 @@ describe("AC-8: a credit note that cannot be built stays for the user", () => {
     expect((await counts()).failed).toEqual([
       { mark: mark(1), code: "totals_mismatch" },
     ]);
-    expect((await sourceRows())[0].status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await sourceRows())[0].status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("a credit note in another currency", async () => {
@@ -526,9 +522,7 @@ describe("AC-8: a credit note that cannot be built stays for the user", () => {
     expect((await counts()).failed).toEqual([
       { mark: mark(1), code: "currency_not_eur" },
     ]);
-    expect((await sourceRows())[0].status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await sourceRows())[0].status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 });
 

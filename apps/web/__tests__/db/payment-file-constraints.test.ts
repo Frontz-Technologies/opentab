@@ -444,13 +444,6 @@ describe("AC-5 bridge columns", () => {
         sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, '2026-01-01', 'EUR', 1, '380', ${`B-${next()}`}) returning id`,
       )
     ).rows[0].id as string;
-    const inbound = await insert("inbound_document", {
-      org_id: orgId,
-      country_code: "GR",
-      kind: "invoice",
-      direction: "sale",
-      document_id: doc,
-    });
     const flag = await insert("document_flag", {
       org_id: orgId,
       kind: "test",
@@ -463,20 +456,15 @@ describe("AC-5 bridge columns", () => {
       kind: "mydata",
       document_id: doc,
     });
-    return { doc, inbound, flag, submission };
+    return { doc, flag, submission };
   };
   const count = async (table: string, id: string) =>
     (await db.execute(sql`select 1 from ${sql.raw(table)} where id = ${id}`))
       .rows.length;
 
-  it("deleting the document nulls the inbound link and removes flags and submissions", async () => {
+  it("deleting the document removes flags and submissions", async () => {
     const b = await bridge();
     await db.execute(sql`delete from document where id = ${b.doc}`);
-    const inbound = await db.execute(
-      sql`select org_id, document_id from inbound_document where id = ${b.inbound}`,
-    );
-    expect(inbound.rows[0].org_id).toBe(orgId);
-    expect(inbound.rows[0].document_id).toBeNull();
     expect(await count("document_flag", b.flag)).toBe(0);
     expect(await count("country_integration_submission", b.submission)).toBe(0);
   });

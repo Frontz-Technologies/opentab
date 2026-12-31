@@ -12,9 +12,9 @@ vi.mock("@/app/(app)/documents/exception-actions", () => ({
 }));
 
 import { cardLines, showsMismatchLine } from "@/app/(app)/documents/todo-list";
-import { REVIEW_REASONS } from "@/lib/documents/reconcile-types";
+import { REVIEW_REASONS } from "@/lib/inbox/reconcile-types";
 import { formatDay } from "@/app/(app)/documents/format-day";
-import type { ExceptionView } from "@/lib/documents";
+import type { ExceptionView } from "@/lib/inbox";
 
 type Messages = Record<string, unknown>;
 const en = enMessages.documents as Messages;
@@ -34,7 +34,7 @@ const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   related: null,
   invoiceId: null,
   creditNoteId: null,
-  inboundDocumentId: "d1",
+  inboxItemId: "d1",
   flagId: "f1",
   flagKind: "possible_duplicate",
   flagDetail: null,

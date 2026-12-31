@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
@@ -23,12 +23,12 @@ vi.mock("@/lib/fx", () => ({
 }));
 // PGlite has one connection, so the real advisory lock is not available.
 // One turn per organisation at a time; a nested call of the holder runs at once.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
-import { createExpenseFromSourceRecord } from "@/lib/documents";
+import { createExpenseFromSourceRecord } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("create expense from a document: one expense per invoice", () => {
@@ -47,12 +47,12 @@ describe("create expense from a document: one expense per invoice", () => {
   afterAll(async () => teardown());
 
   async function seedDoc(
-    overrides: Partial<typeof inboundDocuments.$inferInsert> = {},
+    overrides: Partial<typeof inboxItems.$inferInsert> = {},
     forOrg = orgId,
   ) {
     counter += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: forOrg,
@@ -78,8 +78,8 @@ describe("create expense from a document: one expense per invoice", () => {
     (
       await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id))
     )[0];
 
   it("links to the bill the same invoice already made, from another source", async () => {
@@ -97,7 +97,7 @@ describe("create expense from a document: one expense per invoice", () => {
     });
     expect(await billsOf(org)).toHaveLength(1);
     const row = await rowOf(second.id);
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(row.documentId).toBe(a.kind === "created" ? a.expenseId : "");
     expect(row.linkMethod).toBe("vat_number_amount");
   });

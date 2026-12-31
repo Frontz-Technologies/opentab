@@ -63,8 +63,8 @@ const attachmentSql = (org: string, document: string, file: string) =>
   `insert into document_attachment (org_id, document_id, file_id, provenance) values ('${org}', '${document}', '${file}', 'manual')`;
 const identifierSql = (org: string, contact: string, scheme = "vat") =>
   `insert into contact_identifier (org_id, contact_id, scheme, value) values ('${org}', '${contact}', '${scheme}', '${randomUUID().slice(0, 8)}')`;
-const inboundSql = (org: string, document: string) =>
-  `insert into inbound_document (org_id, country_code, kind, direction, document_id) values ('${org}', 'GR', 'invoice', 'sale', '${document}')`;
+const inboxSql = (org: string, document: string) =>
+  `insert into inbox_item (org_id, country_code, kind, direction, document_id) values ('${org}', 'GR', 'invoice', 'sale', '${document}')`;
 const flagSql = (org: string, document: string, related: string) =>
   `insert into document_flag (org_id, kind, document_id, related_document_id) values ('${org}', 'test', '${document}', '${related}')`;
 const submissionSql = (org: string, document: string) =>
@@ -132,9 +132,9 @@ const REFERENCES: [string, string, () => string][] = [
     () => identifierSql(orgs.A, b.contact),
   ],
   [
-    "inbound_document_document_fk",
-    "inbound document to a document",
-    () => inboundSql(orgs.A, b.document),
+    "inbox_item_document_fk",
+    "inbox item to a document",
+    () => inboxSql(orgs.A, b.document),
   ],
   [
     "document_flag_document_fk",
@@ -197,7 +197,7 @@ const SAME_ORG: [string, (as: string) => string][] = [
     "contact identifier",
     (as) => identifierSql(orgs.A, a.contact, as === "owner" ? "vat" : "tin"),
   ],
-  ["inbound document", () => inboundSql(orgs.A, a.document)],
+  ["inbox item", () => inboxSql(orgs.A, a.document)],
   ["flag", () => flagSql(orgs.A, a.document, a.document)],
   ["submission", () => submissionSql(orgs.A, a.document)],
 ];

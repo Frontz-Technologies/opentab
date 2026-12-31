@@ -26,7 +26,7 @@ const ORG_OWNED_TABLES = new Set([
   "files",
   "fiscalPeriods",
   "idempotencyKeys",
-  "inboundDocuments",
+  "inboxItems",
   "jobOutbox",
   "mailboxAccounts",
   "paymentAllocations",

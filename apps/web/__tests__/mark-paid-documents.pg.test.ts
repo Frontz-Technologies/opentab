@@ -9,7 +9,7 @@ import { eq, inArray } from "drizzle-orm";
 import {
   activities,
   documents,
-  inboundDocuments,
+  inboxItems,
   organisations,
   paymentAllocations,
   payments,
@@ -51,9 +51,7 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
       .delete(paymentAllocations)
       .where(inArray(paymentAllocations.orgId, createdOrgs));
     await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, createdOrgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
     await db
       .delete(organisations)

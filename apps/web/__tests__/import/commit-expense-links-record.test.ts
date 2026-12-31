@@ -43,8 +43,8 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   getFile: vi.fn(),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
@@ -55,7 +55,7 @@ vi.mock("@/lib/fx", () => ({
 import { commitImport } from "../../app/(app)/import/[entity]/actions";
 import { autoMap } from "@/lib/import/core/mapper";
 import { expensesImporter } from "@/lib/import/importers/expenses";
-import { ingestSourceRecord } from "@/lib/documents";
+import { ingestSourceRecord } from "@/lib/inbox";
 
 describe("an imported expense and a later tax-office record", () => {
   let teardown: () => Promise<void>;

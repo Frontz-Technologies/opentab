@@ -7,7 +7,7 @@ import {
   asksPaidOnDocumentDate,
   hasOpenAmountMismatch,
   isAmountLocked,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";

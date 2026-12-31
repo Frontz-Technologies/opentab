@@ -14,7 +14,7 @@ import {
   files,
   documentAttachments,
   contactIdentifiers,
-  inboundDocuments,
+  inboxItems,
   documentFlags,
   countryIntegrationSubmissions,
 } from "../schema/index";
@@ -85,7 +85,7 @@ describe("document tables foreign keys", () => {
       ["org_id+contact_id", "contact"],
     ]);
     for (const table of [
-      inboundDocuments,
+      inboxItems,
       documentFlags,
       countryIntegrationSubmissions,
     ]) {

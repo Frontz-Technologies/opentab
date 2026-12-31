@@ -1,6 +1,6 @@
 // What a dispatched record adds to the run's counts, and what a dry run would do.
 
-import type { IngestOutcome } from "@/lib/documents";
+import type { IngestOutcome } from "@/lib/inbox";
 import { addIgnored, type SyncCounts } from "./counts";
 import { IGNORE_REASON, type PolicyResult } from "./document-policy";
 import type { MydataDirection } from "./mapper";

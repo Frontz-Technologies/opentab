@@ -13,10 +13,10 @@ import {
   activities,
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   users,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { fillOf, seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -42,8 +42,8 @@ const { dbHolder, hooks } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -72,8 +72,8 @@ import {
   describeExceptions,
   listExceptions,
   resolveFlag,
-} from "@/lib/documents";
-import type { SourceChange } from "@/lib/documents";
+} from "@/lib/inbox";
+import type { SourceChange } from "@/lib/inbox";
 
 describe("Use myDATA values: the action", () => {
   let teardown: () => Promise<void>;
@@ -100,12 +100,12 @@ describe("Use myDATA values: the action", () => {
   async function seed(
     over: {
       bill?: TypedPurchase;
-      doc?: Partial<typeof inboundDocuments.$inferInsert>;
+      doc?: Partial<typeof inboxItems.$inferInsert>;
     } = {},
   ) {
     const bill = await seedBill(db(), orgId, over.bill);
     const [doc] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         countryCode: "GR",
@@ -125,7 +125,7 @@ describe("Use myDATA values: the action", () => {
         orgId,
         kind: "amount_mismatch",
         documentId: bill.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: { reason: "values_differ" },
       })
       .returning();
@@ -158,12 +158,7 @@ describe("Use myDATA values: the action", () => {
       await db().select().from(documentFlags).where(eq(documentFlags.id, id))
     )[0];
   const docOf = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
   const trace = () =>
     db().select().from(activities).where(eq(activities.orgId, orgId));
 
@@ -223,7 +218,7 @@ describe("Use myDATA values: the action", () => {
     });
     expect(rows[0].payload).toMatchObject({
       action: "use_source",
-      inboundDocumentId: s.doc.id,
+      inboxItemId: s.doc.id,
       oldVat: "14.27",
       oldTotal: "124.00",
       newVat: "24.00",
@@ -311,7 +306,7 @@ describe("Use myDATA values: the action", () => {
 
   it("rolls back when the record can no longer be linked", async () => {
     const s = await seed({
-      doc: { status: INBOUND_DOCUMENT_STATUS.IGNORED },
+      doc: { status: INBOX_ITEM_STATUS.IGNORED },
     });
     expect(await use(s.flag.id, confirm())).toEqual({ kind: "not_found" });
     await expectUntouched(s, { total: "124.00", taxAmount: "24.00" });
@@ -361,7 +356,7 @@ describe("Use myDATA values: the action", () => {
       string,
       {
         bill?: TypedPurchase;
-        doc?: Partial<typeof inboundDocuments.$inferInsert>;
+        doc?: Partial<typeof inboxItems.$inferInsert>;
         fill?: [string, string];
         shown: boolean;
       },
@@ -419,9 +414,7 @@ describe("Use myDATA values: the action", () => {
       const fill = fillOf(...(spec.fill ?? (["124.00", "24.00"] as const)));
       const [row] = await describeExceptions(
         orgId,
-        (await listExceptions(orgId)).filter(
-          (r) => r.inboundDocumentId === s.doc.id,
-        ),
+        (await listExceptions(orgId)).filter((r) => r.inboxItemId === s.doc.id),
         fill,
       );
       const result = await resolveFlag(orgId, s.flag.id, "use_source", fill, {
@@ -441,18 +434,16 @@ describe("Use myDATA values: the action", () => {
       const other = await seedBill(db(), orgId);
       const s = await seed({ doc: {} });
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           documentId: other.id,
-          status: INBOUND_DOCUMENT_STATUS.MATCHED,
+          status: INBOX_ITEM_STATUS.MATCHED,
         })
-        .where(and(eq(inboundDocuments.id, s.doc.id)));
+        .where(and(eq(inboxItems.id, s.doc.id)));
       const fill = fillOf("124.00", "24.00");
       const [row] = await describeExceptions(
         orgId,
-        (await listExceptions(orgId)).filter(
-          (r) => r.inboundDocumentId === s.doc.id,
-        ),
+        (await listExceptions(orgId)).filter((r) => r.inboxItemId === s.doc.id),
         fill,
       );
       expect(row.sourceChange).toBeNull();

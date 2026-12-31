@@ -14,8 +14,8 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   fiscalPeriods,
-  INBOUND_BUILD_FAILURE_CODES,
-  inboundDocuments,
+  INBOX_BUILD_FAILURE_CODES,
+  inboxItems,
   organisations,
 } from "@opentab/db/schema";
 import { saleRow, seedOrg } from "./helpers/documents-fixtures";
@@ -34,8 +34,8 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -59,9 +59,8 @@ const { BuildError } = await import(`${base}/received-builder`);
 const { completeUnfinished } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
-const { describeExceptions } =
-  await import("@/lib/documents/describe-exceptions");
-const { ignoreStillUnmatched } = await import("@/lib/documents/ignore-row");
+const { describeExceptions } = await import("@/lib/inbox/describe-exceptions");
+const { ignoreStillUnmatched } = await import("@/lib/inbox/ignore-row");
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -89,15 +88,10 @@ const runPage = (spec: InvoiceSpec = {}) =>
 const repair = () =>
   completeUnfinished(orgId, cursor(), emptyCounts(), "transmitted");
 const rowOf = async (org = orgId) =>
-  (
-    await db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, org))
-  )[0];
+  (await db().select().from(inboxItems).where(eq(inboxItems.orgId, org)))[0];
 const reasonOf = async (org: string, id: string) => {
   const [view] = await describeExceptions(org, [
-    { id, inboundDocumentId: id, expenseId: null, invoiceId: null },
+    { id, inboxItemId: id, expenseId: null, invoiceId: null },
   ] as unknown as Parameters<typeof describeExceptions>[1]);
   return view.draftBlockedBy;
 };
@@ -171,9 +165,9 @@ describe("the code of a failed build reaches the card", () => {
     await runPage();
     const row = await rowOf();
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ buildFailure: null })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     await repair();
     expect((await rowOf()).buildFailure).toBe("org_currency_not_eur");
   });
@@ -224,15 +218,15 @@ describe("the code of a failed build reaches the card", () => {
     await runPage({ type: "5.1", currency: "USD" });
     const [theirs] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, other));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, other));
     expect(theirs.buildFailure).toBeNull();
     expect((await rowOf()).buildFailure).toBe("currency_not_eur");
   });
 });
 
 describe("every code has a card text in en, el and es", () => {
-  it.each(INBOUND_BUILD_FAILURE_CODES)("%s", async (code) => {
+  it.each(INBOX_BUILD_FAILURE_CODES)("%s", async (code) => {
     const row = await saleRow(db(), orgId, { buildFailure: code });
     const reason = await reasonOf(orgId, row.id);
     expect(reason).toMatch(/^(build_|supplier_required$)/);

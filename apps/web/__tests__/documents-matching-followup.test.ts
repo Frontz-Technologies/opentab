@@ -4,8 +4,8 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
@@ -24,18 +24,18 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
-import { claimAndFill } from "@/lib/documents/claim";
-import { billReplay } from "@/lib/documents/bill-candidates";
-import { createFlag } from "@/lib/documents/create-flag";
-import { identityFromFields } from "@/lib/documents/identity";
-import { linkRowToSaleDocument } from "@/lib/documents/link";
-import { reconcileDocument } from "@/lib/documents/reconcile";
-import { raiseSuggestion } from "@/lib/documents/suggest";
+import { claimAndFill } from "@/lib/inbox/claim";
+import { billReplay } from "@/lib/inbox/bill-candidates";
+import { createFlag } from "@/lib/inbox/create-flag";
+import { identityFromFields } from "@/lib/inbox/identity";
+import { linkRowToSaleDocument } from "@/lib/inbox/link";
+import { reconcileDocument } from "@/lib/inbox/reconcile";
+import { raiseSuggestion } from "@/lib/inbox/suggest";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -60,9 +60,7 @@ const bill = (org: string, over: Record<string, unknown> = {}) => {
   return createDocument(db, org, kind as "bill", { ...BASE_BILL, ...rest });
 };
 const rowOf = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 describe("O-5: claimRow on bills", () => {
   it("an open flag on the record stops the claim; closing it with the claim links", async () => {
@@ -70,7 +68,7 @@ describe("O-5: claimRow on bills", () => {
     const id = await bill(a);
     await bill(b);
     const row = await storedRecord(db, a);
-    const flag = await seedFlag(db, a, { inboundDocumentId: row.id });
+    const flag = await seedFlag(db, a, { inboxItemId: row.id });
     const run = (closeFlagId?: string) =>
       asApp(db, a, (tx) =>
         claimAndFill(tx, a, row, id, "number_amount", { closeFlagId }),
@@ -121,9 +119,9 @@ describe("O-5: replay by row", () => {
       );
     expect(await replay(row.id)).toBeNull();
     await db
-      .update(inboundDocuments)
-      .set({ documentId: id, status: INBOUND_DOCUMENT_STATUS.MATCHED })
-      .where(eq(inboundDocuments.id, row.id));
+      .update(inboxItems)
+      .set({ documentId: id, status: INBOX_ITEM_STATUS.MATCHED })
+      .where(eq(inboxItems.id, row.id));
     expect(await replay(row.id)).toBe(id);
     // Another organisation's record is nobody's replay, and its key finds nothing.
     expect(await replay(foreign.id, b)).toBeNull();
@@ -169,9 +167,9 @@ describe("O-5: siblings of a UID booked to a document", () => {
       direction: "sale",
     });
     await db
-      .update(inboundDocuments)
-      .set({ documentId, status: INBOUND_DOCUMENT_STATUS.MATCHED })
-      .where(eq(inboundDocuments.id, row.id));
+      .update(inboxItems)
+      .set({ documentId, status: INBOX_ITEM_STATUS.MATCHED })
+      .where(eq(inboxItems.id, row.id));
     return row.id;
   };
 
@@ -182,13 +180,13 @@ describe("O-5: siblings of a UID booked to a document", () => {
     const mine = await storedRecord(db, a, { sourceUid: "UID-V" });
     const theirs = await storedRecord(db, b, { sourceUid: "UID-V" });
     await db
-      .update(inboundDocuments)
-      .set({ documentId: voided, status: INBOUND_DOCUMENT_STATUS.MATCHED })
-      .where(eq(inboundDocuments.id, mine.id));
+      .update(inboxItems)
+      .set({ documentId: voided, status: INBOX_ITEM_STATUS.MATCHED })
+      .where(eq(inboxItems.id, mine.id));
     await db
-      .update(inboundDocuments)
-      .set({ documentId: live, status: INBOUND_DOCUMENT_STATUS.MATCHED })
-      .where(eq(inboundDocuments.id, theirs.id));
+      .update(inboxItems)
+      .set({ documentId: live, status: INBOX_ITEM_STATUS.MATCHED })
+      .where(eq(inboxItems.id, theirs.id));
     const identity = identityFromFields({
       direction: "purchase",
       sourceUid: "UID-V",
@@ -238,9 +236,9 @@ describe("O-5: loadWaiting and documentId", () => {
       documentNumberNormalized: "W1",
     });
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ documentId: id })
-      .where(eq(inboundDocuments.id, onBill.id));
+      .where(eq(inboxItems.id, onBill.id));
     await storedRecord(db, b, {
       documentNumber: "W-1",
       documentNumberNormalized: "W1",
@@ -341,7 +339,7 @@ describe("O-5: a deleted sale at link", () => {
     expect(result).toBe("lost");
     expect(await rowOf(row.id)).toMatchObject({
       documentId: null,
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
     });
   });
 });

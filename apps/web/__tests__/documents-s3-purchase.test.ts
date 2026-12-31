@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { documents, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboxItems } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
@@ -14,15 +14,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  ingestSourceRecord,
-} from "@/lib/documents";
+import { createExpenseFromSourceRecord, ingestSourceRecord } from "@/lib/inbox";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -56,7 +53,7 @@ describe("an arriving purchase", () => {
   it("an unread file is not booked by the button", async () => {
     const org = await seedOrg(db, "s3-unread");
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId: org,
         countryCode: "GR",

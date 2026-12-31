@@ -4,13 +4,10 @@
 // both kinds; the same MARK again finds the stored document and pays nothing
 // twice. Nothing here sends anything to the tax authority.
 
-import {
-  INBOUND_DOCUMENT_LINK_METHOD,
-  type InboundDocument,
-} from "@opentab/db/schema";
+import { INBOX_ITEM_LINK_METHOD, type InboxItem } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createDocumentOnce, recordAutomaticPayment } from "@/lib/books";
-import { linkRowToSaleDocument } from "@/lib/documents";
+import { linkRowToSaleDocument } from "@/lib/inbox";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { clientContactFor } from "./contacts";
 import { linkCredit, parentsOfMarks } from "./credit-links";
@@ -37,7 +34,7 @@ type SaleKind = "invoice" | "credit_note";
 export async function buildSaleDocument(
   db: Db,
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   invoice: ParsedInvoice,
   kind: SaleKind,
 ): Promise<{ documentId: string }> {
@@ -101,7 +98,7 @@ export async function buildSaleDocument(
         kind,
         rowId: row.id,
         documentId: made.id,
-        method: INBOUND_DOCUMENT_LINK_METHOD.NEW,
+        method: INBOX_ITEM_LINK_METHOD.NEW,
       });
       if (linked !== "linked") throw new BuildError("link_failed");
       return { documentId: made.id };

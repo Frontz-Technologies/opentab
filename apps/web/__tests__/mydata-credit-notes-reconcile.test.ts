@@ -12,10 +12,10 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import type { PrepareFromRow } from "@/lib/documents";
+import type { PrepareFromRow } from "@/lib/inbox";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -40,8 +40,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -95,7 +95,7 @@ const credit = (n: number, spec: InvoiceSpec = {}) =>
 
 const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 /**
@@ -162,7 +162,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(expense.total).toBe("-1000.00");
 
     const prepare = vi.fn();
-    const { ingestSourceRecord } = await import("@/lib/documents");
+    const { ingestSourceRecord } = await import("@/lib/inbox");
     const outcome = await ingestSourceRecord(
       orgId,
       sourceRecord({
@@ -218,7 +218,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [flag] = await flagRows();
     await asDuplicate(flag.id);
 
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -254,7 +254,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(flag.kind).toBe("amount_mismatch");
     await asDuplicate(flag.id);
 
-    const { resolveFlag, draftKeyFor } = await import("@/lib/documents");
+    const { resolveFlag, draftKeyFor } = await import("@/lib/inbox");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -283,7 +283,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(own.importIdempotencyKey).toBe(
       draftKeyFor(secondRow, { own: true }),
     );
-    expect(secondRow.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(secondRow.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(secondRow.documentId).toBe(own.id);
     const [firstAfter] = all.filter((e) => e.id === first.id);
     expect(firstAfter).toEqual(first);
@@ -320,7 +320,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     });
     const [typedBefore] = await expenseRows();
 
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -338,7 +338,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(all).toHaveLength(2);
     expect(all.find((e) => e.id === typed.id)).toEqual(typedBefore);
     const [row] = await sourceRows();
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(row.documentId).toBe(result.expenseId);
     expect((await flagRows())[0].status).toBe("resolved");
   });
@@ -361,7 +361,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       flagId: string,
       wrap: (real: PrepareFromRow) => PrepareFromRow = (real) => real,
     ) => {
-      const { resolveFlag } = await import("@/lib/documents");
+      const { resolveFlag } = await import("@/lib/inbox");
       const { prepareReceivedFromRow } = await import(
         `${base}/received-builder`
       );
@@ -378,9 +378,9 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     it("an issued credit note is refused as on main, nothing booked, flag open", async () => {
       const flag = await flaggedCredit();
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ source: "mydata_transmitted", direction: "sale" })
-        .where(eq(inboundDocuments.orgId, orgId));
+        .where(eq(inboxItems.orgId, orgId));
       const before = (await expenseRows()).length;
 
       // A sale card never becomes an expense: the button table refuses it.
@@ -450,7 +450,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       expect(second).toEqual({ kind: "linked", expenseId: first.expenseId });
       expect(await expenseRows()).toHaveLength(before + 1);
       for (const row of await sourceRows()) {
-        expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+        expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
       }
       expect((await flagRows()).map((f) => f.status)).toEqual([
         "resolved",
@@ -495,9 +495,9 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     it("a payload that cannot be read is unsupported with its reason, not thrown", async () => {
       const flag = await flaggedCredit();
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ rawPayloadJson: null })
-        .where(eq(inboundDocuments.orgId, orgId));
+        .where(eq(inboxItems.orgId, orgId));
 
       expect(await resolve(flag.id)).toEqual({
         kind: "unsupported",
@@ -513,14 +513,14 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         invoiceSummary: { totalNetValue: number };
       };
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           rawPayloadJson: {
             ...payload,
             invoiceSummary: { ...payload.invoiceSummary, totalNetValue: 5 },
           },
         })
-        .where(eq(inboundDocuments.id, row.id));
+        .where(eq(inboxItems.id, row.id));
 
       expect(await resolve(flag.id)).toEqual({
         kind: "unsupported",

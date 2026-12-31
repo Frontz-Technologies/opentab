@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import enMessages from "../messages/en.json";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, type InboundDocument } from "@opentab/db/schema";
+import { documentFlags, type InboxItem } from "@opentab/db/schema";
 import {
   planFor,
   saleRow,
@@ -32,8 +32,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/app/(app)/documents/exception-actions", () => ({
@@ -45,15 +45,15 @@ vi.mock("next-intl/server", () => ({
   getFormatter: vi.fn(),
 }));
 
-import { createFlag } from "@/lib/documents/create-flag";
-import { settlePurchase } from "@/lib/documents/settle-purchase";
-import { settleSale } from "@/lib/documents/settle-sale";
+import { createFlag } from "@/lib/inbox/create-flag";
+import { settlePurchase } from "@/lib/inbox/settle-purchase";
+import { settleSale } from "@/lib/inbox/settle-sale";
 import {
   describeExceptions,
   groupKey,
   listExceptions,
   type ExceptionView,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { cardLines } from "@/app/(app)/documents/todo-list";
 
 type Messages = Record<string, unknown>;
@@ -83,7 +83,7 @@ describe("review cards say why and what differs", () => {
   });
   afterAll(async () => teardown());
 
-  const settle = (org: string, row: InboundDocument) =>
+  const settle = (org: string, row: InboxItem) =>
     settlePurchase(org, row, {
       prepare: async () =>
         planFor(dbHolder.current, org, "124.00", "24.00", { trusted: true }),
@@ -93,18 +93,18 @@ describe("review cards say why and what differs", () => {
     (await describeExceptions(org, await listExceptions(org))).filter(
       (v) => v.kind === "open_flag",
     );
-  const flagOf = async (row: InboundDocument) =>
+  const flagOf = async (row: InboxItem) =>
     (
       await db()
         .select()
         .from(documentFlags)
-        .where(eq(documentFlags.inboundDocumentId, row.id))
+        .where(eq(documentFlags.inboxItemId, row.id))
     )[0];
   const aside = async (org: string, over = {}) => {
     await seedBill(db(), org, over);
   };
 
-  const REASONS: [string, (org: string) => Promise<InboundDocument>][] = [
+  const REASONS: [string, (org: string) => Promise<InboxItem>][] = [
     [
       "several",
       async (org) => {
@@ -159,7 +159,7 @@ describe("review cards say why and what differs", () => {
     const row = await storedRow(db(), org);
     await seedFlag(db(), org, {
       kind: "possible_duplicate",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { documentAmount: "124.00", reason: "several" },
     });
     const [view] = await views(org);
@@ -243,7 +243,7 @@ describe("review cards say why and what differs", () => {
     });
     await seedFlag(db(), org, {
       kind: "possible_duplicate",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { documentAmount: "124.00", reason: "number_missing" },
     });
     const [view] = await views(org);

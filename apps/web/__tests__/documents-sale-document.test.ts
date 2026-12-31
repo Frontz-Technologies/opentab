@@ -5,7 +5,7 @@ import {
   countryIntegrationSubmissions,
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import type { Kind } from "@/lib/books";
@@ -23,8 +23,8 @@ import { serialReentrantLock } from "./helpers/org-lock-stub";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -49,12 +49,8 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 
-import {
-  describeExceptions,
-  listExceptions,
-  labelTargets,
-} from "@/lib/documents";
-import { resolveFlag } from "@/lib/documents/flags";
+import { describeExceptions, listExceptions, labelTargets } from "@/lib/inbox";
+import { resolveFlag } from "@/lib/inbox/flags";
 import {
   buildContext,
   createExecutor,
@@ -64,16 +60,13 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
-import {
-  isAmountLocked,
-  hasOpenAmountMismatch,
-} from "@/lib/documents/amount-lock";
-import { linkRowToSaleDocument } from "@/lib/documents/link";
-import { flagDocumentSlots } from "@/lib/documents/flag-documents";
-import { findSubmittedInvoice } from "@/lib/documents/match";
-import { identityOfRow } from "@/lib/documents/identity";
-import { loadSaleCandidates } from "@/lib/documents/sale-candidates";
-import { settleSale } from "@/lib/documents/settle-sale";
+import { isAmountLocked, hasOpenAmountMismatch } from "@/lib/inbox/amount-lock";
+import { linkRowToSaleDocument } from "@/lib/inbox/link";
+import { flagDocumentSlots } from "@/lib/inbox/flag-documents";
+import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { identityOfRow } from "@/lib/inbox/identity";
+import { loadSaleCandidates } from "@/lib/inbox/sale-candidates";
+import { settleSale } from "@/lib/inbox/settle-sale";
 
 const MARK = "400001234567890";
 
@@ -252,8 +245,8 @@ describe("sales on document: the same business gives the same answers", () => {
     expect(await link(r2.id, doc)).toBe("linked");
     const [linkedRow] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, r2.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, r2.id));
     expect(linkedRow).toMatchObject({
       documentId: doc,
       status: 2,
@@ -267,14 +260,14 @@ describe("sales on document: the same business gives the same answers", () => {
     expect(await link(r3.id, voided, (s) => !s.cancelled)).toBe("differs");
     const [untouched] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, r3.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, r3.id));
     expect(untouched).toMatchObject({ documentId: null, status: 1 });
     // An ignored row is not claimed.
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ status: 3 })
-      .where(eq(inboundDocuments.id, r4.id));
+      .where(eq(inboxItems.id, r4.id));
     expect(await link(r4.id, doc)).toBe("lost");
   });
 
@@ -349,15 +342,15 @@ describe("sales on document: the same business gives the same answers", () => {
     await seedFlag(db, a, {
       kind: "amount_mismatch",
       documentId: bill,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     await inOrg(a, async (tx) => {
       expect(await hasOpenAmountMismatch(a, bill, tx)).toBe(true);
     });
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ linkMethod: "entered" })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     await inOrg(a, async (tx) => {
       expect(await isAmountLocked(a, bill, tx)).toBe(false);
     });
@@ -401,8 +394,8 @@ describe("sales on document: the code itself scopes by organisation", () => {
     ).toEqual([]);
     const [after] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(after).toMatchObject({ documentId: null, status: 1 });
     // Flag slots: another organisation's flag gives none, and a closed gate gives none.
     const foreignFlag = await seedFlag(db, b, { documentId: foreign });
@@ -433,8 +426,8 @@ describe("cards over document", () => {
     });
     const rowA = await saleRow(db, a);
     const rowB = await saleRow(db, a, { documentNumber: "A 0041" });
-    await seedFlag(db, a, { documentId: inv, inboundDocumentId: rowA.id });
-    await seedFlag(db, a, { documentId: cn, inboundDocumentId: rowB.id });
+    await seedFlag(db, a, { documentId: inv, inboxItemId: rowA.id });
+    await seedFlag(db, a, { documentId: cn, inboxItemId: rowB.id });
     const cards = await inOrg(a, async (tx) =>
       describeExceptions(a, await listExceptions(a, {}, tx)),
     );
@@ -453,13 +446,13 @@ describe("cards over document", () => {
     });
     const row = await saleRow(db, a);
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ documentId: doc, status: 2 })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     const flag = await seedFlag(db, a, {
       kind: "number_conflict",
       documentId: doc,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { reason: "values_differ" },
     });
     const result = await inOrg(a, () => resolveFlag(a, flag.id, "dismiss"));
@@ -471,8 +464,8 @@ describe("cards over document", () => {
     expect(closed.status).toBe("dismissed");
     const [after] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(after).toMatchObject({ documentId: doc, status: 2 });
   });
 });
@@ -487,9 +480,9 @@ describe("a synced sale is not the person's to remove", () => {
     });
     const row = await saleRow(db, a);
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ documentId: doc, status: 2 })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     const deleted = await runCap("delete_invoice", { id: doc }, a);
     const voided = await runCap("void_invoice", { id: doc }, a);
     expect(deleted.ok, JSON.stringify(deleted)).toBe(false);
@@ -514,8 +507,8 @@ describe("a synced sale is not the person's to remove", () => {
     expect(after).toMatchObject({ status: "issued", deletedAt: null });
     const [record] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(record).toMatchObject({ documentId: doc, status: 2 });
   });
 });
@@ -532,14 +525,14 @@ describe("settleSale on a document", () => {
     );
     expect(outcome).toEqual({
       kind: "linked",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       invoiceId: doc,
     });
     expect(build).not.toHaveBeenCalled();
     const [after] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(after).toMatchObject({
       documentId: doc,
       status: 2,
@@ -558,7 +551,7 @@ describe("settleSale on a document", () => {
       .where(eq(documentFlags.orgId, a));
     expect(flag).toMatchObject({
       documentId: doc,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
   });
 });
@@ -571,9 +564,9 @@ describe("N-5: siblings of a record booked to a sale document", () => {
   ) => inOrg(a, () => settleSale(a, row, { buildInvoice: build }));
   const bookTo = (rowId: string, documentId: string) =>
     db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ documentId, status: 2 })
-      .where(eq(inboundDocuments.id, rowId));
+      .where(eq(inboxItems.id, rowId));
 
   it("a second MARK of one UID with another number and amount raises a card, never a second invoice", async () => {
     const { a, b } = await twoOrgs();
@@ -638,8 +631,8 @@ describe("N-2: the client's tax ID carries its country", () => {
     expect(first.kind).not.toBe("linked");
     const [untouched] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, bare.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, bare.id));
     expect(untouched.documentId).toBeNull();
     const prefixed = await saleRow(db, a, {
       counterpartyTaxId: "DE987654321",

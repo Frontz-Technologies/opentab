@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DE } from "@/lib/documents/proof-words/de";
-import { EL } from "@/lib/documents/proof-words/el";
-import { EN } from "@/lib/documents/proof-words/en";
-import { ES } from "@/lib/documents/proof-words/es";
-import { classifyExtraction } from "@/lib/documents/classify-extraction";
-import { paidProofOf } from "@/lib/documents/paid-proof";
+import { DE } from "@/lib/inbox/proof-words/de";
+import { EL } from "@/lib/inbox/proof-words/el";
+import { EN } from "@/lib/inbox/proof-words/en";
+import { ES } from "@/lib/inbox/proof-words/es";
+import { classifyExtraction } from "@/lib/inbox/classify-extraction";
+import { paidProofOf } from "@/lib/inbox/paid-proof";
 import { normalizeExtractedData } from "@/lib/expenses/ai-extraction";
 
 /**

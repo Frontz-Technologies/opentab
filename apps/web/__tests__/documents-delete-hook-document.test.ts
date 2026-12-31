@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { seedFlag, seedOrg } from "./helpers/documents-fixtures";
@@ -13,7 +13,7 @@ import {
   markSourceRecordsDeleted,
   releaseSourceRecords,
   updateRecordsAfterAct,
-} from "@/lib/documents/delete-hook";
+} from "@/lib/inbox/delete-hook";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -26,15 +26,13 @@ afterAll(async () => teardown());
 const link = async (org: string, documentId: string) => {
   const row = await storedRecord(db, org);
   await db
-    .update(inboundDocuments)
-    .set({ documentId, status: INBOUND_DOCUMENT_STATUS.MATCHED })
-    .where(eq(inboundDocuments.id, row.id));
+    .update(inboxItems)
+    .set({ documentId, status: INBOX_ITEM_STATUS.MATCHED })
+    .where(eq(inboxItems.id, row.id));
   return row.id;
 };
 const reread = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 describe("N-12: removing a document frees its source records", () => {
   it("marks the records of a deleted document ignored, so no sibling books it again", async () => {
@@ -46,10 +44,10 @@ describe("N-12: removing a document frees its source records", () => {
     const theirs = await link(other, foreignBill);
     await asApp(db, org, (tx) => markSourceRecordsDeleted(tx, org, bill));
     expect(await reread(mine)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "user_deleted",
     });
-    expect((await reread(theirs)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect((await reread(theirs)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
   });
 
   it("returns the records of a document the engine made to unmatched", async () => {
@@ -61,7 +59,7 @@ describe("N-12: removing a document frees its source records", () => {
     const theirs = await link(other, foreignBill);
     await asApp(db, org, (tx) => releaseSourceRecords(tx, org, bill));
     expect(await reread(mine)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
       linkMethod: null,
     });

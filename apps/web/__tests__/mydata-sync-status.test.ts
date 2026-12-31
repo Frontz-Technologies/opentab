@@ -3,9 +3,9 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
@@ -165,14 +165,14 @@ describe("getSyncStatus", () => {
       cursorJson: { v: 1, rev: 0, startDate: "2025-06-01" },
     });
     await state(orgA, "mydata:transmitted"); // exists, nothing run yet
-    await db().insert(inboundDocuments).values({
+    await db().insert(inboxItems).values({
       direction: "purchase",
       orgId: orgA,
       countryCode: "GR",
       kind: "invoice",
       externalRef: "9001",
-      source: INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      source: INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       rawPayloadJson: {},
     });
 
@@ -199,13 +199,13 @@ describe("getSyncStatus", () => {
     await state(orgB, "mydata:received", {
       lastCountsJson: { created: 99 },
     });
-    await db().insert(inboundDocuments).values({
+    await db().insert(inboxItems).values({
       direction: "purchase",
       orgId: orgB,
       countryCode: "GR",
       kind: "invoice",
       externalRef: "9002",
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       rawPayloadJson: {},
     });
     const b = await getSyncStatus(orgB, NOW);

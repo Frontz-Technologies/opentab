@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { contacts, inboundDocuments, documents } from "@opentab/db/schema";
+import { contacts, inboxItems, documents } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 import {
   saleRow,
@@ -37,8 +37,8 @@ import {
   identityFromFields,
   identityOfRow,
   reconcileDocument,
-} from "@/lib/documents";
-import { loadSaleCandidates } from "@/lib/documents/sale-candidates";
+} from "@/lib/inbox";
+import { loadSaleCandidates } from "@/lib/inbox/sale-candidates";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -445,4 +445,4 @@ describe("reconcileDocument, sales: a number with no digits", () => {
   });
 });
 
-void inboundDocuments;
+void inboxItems;

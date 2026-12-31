@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { contacts } from "@opentab/db/schema";
-import type { ExceptionView } from "@/lib/documents";
+import type { ExceptionView } from "@/lib/inbox";
 import { inOrg } from "@/lib/tenancy";
 
 export interface SupplierOption {

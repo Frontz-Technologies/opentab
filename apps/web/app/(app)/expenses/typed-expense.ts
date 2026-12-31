@@ -1,4 +1,4 @@
-import { identityFromFields, type DocumentIdentity } from "@/lib/documents";
+import { identityFromFields, type DocumentIdentity } from "@/lib/inbox";
 
 /** What the engine compares for an expense a person typed, before any write. */
 export interface TypedFields {

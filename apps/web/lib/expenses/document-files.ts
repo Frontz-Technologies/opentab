@@ -4,8 +4,8 @@ import {
   documentAttachments,
   documents,
   files,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -19,7 +19,7 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
-import { linkWaitingCredit, waitingItemOfFile } from "@/lib/documents";
+import { linkWaitingCredit, waitingItemOfFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import { putObject, StorageLimitError } from "@/lib/storage";
 import { checkReceiptFile } from "./file-checks";
@@ -118,16 +118,16 @@ async function waitsInInbox(
   sha: string,
 ) {
   const [row] = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.contentSha256, sha),
-        ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.contentSha256, sha),
+        ne(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
         or(
-          isNull(inboundDocuments.documentId),
-          ne(inboundDocuments.documentId, documentId),
+          isNull(inboxItems.documentId),
+          ne(inboxItems.documentId, documentId),
         ),
       ),
     )

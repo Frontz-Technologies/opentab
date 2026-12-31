@@ -17,7 +17,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { lockRecordAndTarget, type Tx } from "@/lib/documents";
+import { lockRecordAndTarget, type Tx } from "@/lib/inbox";
 
 /** TX-5f-1: the shared lock helper: target first, then the record, both of the org. */
 describe("lockRecordAndTarget", () => {

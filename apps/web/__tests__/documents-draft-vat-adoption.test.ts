@@ -11,10 +11,10 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import {
   seedOrg,
@@ -37,8 +37,8 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -60,7 +60,7 @@ import {
   ingestSourceRecord,
   resolveFlag,
   resumeSourceRecord,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => {
   let teardown: () => Promise<void>;
@@ -92,8 +92,8 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
     expect(outcome.kind).toBe("unmatched");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     // The older two-step try left the keyed draft, then the user edited its VAT.
     const draft = await seedBill(dbHolder.current, orgId, {
       importKey: draftKeyFor(row),
@@ -108,7 +108,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
     const result = await resumeSourceRecord(orgId, row.id);
     if (!result || result.kind !== "flagged")
       throw new Error("expected flagged");
-    expect(result.inboundDocumentId).toBe(row.id);
+    expect(result.inboxItemId).toBe(row.id);
     expect(result.flagIds).toHaveLength(1);
 
     const [flag] = await dbHolder.current
@@ -122,9 +122,9 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
     // The link was undone: the row is still unmatched and unlinked.
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
-    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
+    expect(after.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(after.documentId).toBeNull();
 
     // The edited draft was not touched, and no second bill exists.
@@ -157,9 +157,9 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
     // The row stays unmatched and unlinked, waiting for a person.
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
-    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
+    expect(after.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(after.documentId).toBeNull();
   });
 
@@ -198,9 +198,9 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
 
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
-    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
+    expect(after.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(after.documentId).toBe(draft.id);
     expect(after.linkMethod).toBe("entered");
 

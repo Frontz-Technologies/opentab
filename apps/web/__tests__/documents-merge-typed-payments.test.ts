@@ -16,11 +16,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { documentFlags, documents, payments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import enMessages from "../messages/en.json";
-import {
-  describeExceptions,
-  listExceptions,
-  resolveFlag,
-} from "@/lib/documents";
+import { describeExceptions, listExceptions, resolveFlag } from "@/lib/inbox";
 import { mergedPaymentsText } from "@/app/(app)/documents/todo-list";
 
 import { KINDS } from "@/lib/books";
@@ -49,8 +45,8 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/app/(app)/documents/exception-actions", () => ({
   ExceptionActions: () => null,
 }));
-vi.mock("@/lib/documents/lock", async (original) => ({
-  ...(await original<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (original) => ({
+  ...(await original<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

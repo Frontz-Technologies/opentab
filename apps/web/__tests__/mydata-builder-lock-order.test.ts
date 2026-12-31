@@ -18,14 +18,14 @@ const { dbHolder, m, calls } = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
-// Marks the claim of the source row: an UPDATE of inbound_document inside a
+// Marks the claim of the source row: an UPDATE of inbox_item inside a
 // transaction takes the row lock (`claimRow`).
 vi.mock("@/lib/db", async () => {
-  const { documents, inboundDocuments } = await import("@opentab/db/schema");
+  const { documents, inboxItems } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -41,7 +41,7 @@ vi.mock("@/lib/db", async () => {
         }
         if (key === "update" || key === "insert") {
           return (table: unknown) => {
-            if (table === inboundDocuments && key === "update") {
+            if (table === inboxItems && key === "update") {
               calls.push("lock-row");
             }
             if (table === documents && key === "insert") {

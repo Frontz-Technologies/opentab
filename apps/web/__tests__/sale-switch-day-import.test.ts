@@ -4,12 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
-import {
-  contacts,
-  documents,
-  inboundDocuments,
-  payments,
-} from "@opentab/db/schema";
+import { contacts, documents, inboxItems, payments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
 import {
@@ -40,8 +35,8 @@ const { getSessionMock } = vi.hoisted(() => ({ getSessionMock: vi.fn() }));
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // inOrg opens its transaction on the app pool; the test db stands in for it.
@@ -171,12 +166,9 @@ const syncCtx = () => ({
 const syncedDoc = async () => {
   const [row] = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
-      and(
-        eq(inboundDocuments.orgId, ORG),
-        eq(inboundDocuments.externalRef, SYNC_MARK),
-      ),
+      and(eq(inboxItems.orgId, ORG), eq(inboxItems.externalRef, SYNC_MARK)),
     );
   return row;
 };
@@ -287,12 +279,9 @@ describe("the second half of the day: an imported sale", () => {
     await dispatchInvoice(syncCtx(), syncedSale());
     const rows = await db
       .select()
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
-        and(
-          eq(inboundDocuments.orgId, ORG),
-          eq(inboundDocuments.externalRef, SYNC_MARK),
-        ),
+        and(eq(inboxItems.orgId, ORG), eq(inboxItems.externalRef, SYNC_MARK)),
       );
     expect(rows).toHaveLength(1);
     const synced = await db

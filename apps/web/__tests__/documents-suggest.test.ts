@@ -7,13 +7,13 @@ import {
   documentAttachments,
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   jobOutbox,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import {
   planFor,
@@ -40,8 +40,8 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
@@ -53,10 +53,10 @@ import {
   resolveFlag,
   raiseAmountMismatch,
   describeExceptions,
-} from "@/lib/documents";
-import { openFlagId } from "@/lib/documents/open-flag";
-import { settlePurchase } from "@/lib/documents/settle-purchase";
-import { createExpenseFromSourceRecord } from "@/lib/documents/draft-source-record";
+} from "@/lib/inbox";
+import { openFlagId } from "@/lib/inbox/open-flag";
+import { settlePurchase } from "@/lib/inbox/settle-purchase";
+import { createExpenseFromSourceRecord } from "@/lib/inbox/draft-source-record";
 
 describe("suggested_match card", () => {
   let teardown: () => Promise<void>;
@@ -85,7 +85,7 @@ describe("suggested_match card", () => {
   /** A received record with no number and a file, 90.00. */
   const arriving = (
     org: string,
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+    over: Partial<typeof inboxItems.$inferInsert> = {},
   ) =>
     storedRow(db(), org, {
       sourceUid: `UID-${(n += 1)}`,
@@ -103,7 +103,7 @@ describe("suggested_match card", () => {
 
   const settle = (
     org: string,
-    row: InboundDocument,
+    row: InboxItem,
     afterInsert?: Parameters<typeof planFor>[4] extends infer O
       ? O extends { afterInsert?: infer A }
         ? A
@@ -133,12 +133,7 @@ describe("suggested_match card", () => {
       .from(documentAttachments)
       .where(eq(documentAttachments.documentId, documentId));
   const reread = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
   /** Books the draft and its card: `{ older, draft, row, flag }`. */
   async function seedSuggestion(org: string) {
@@ -161,12 +156,12 @@ describe("suggested_match card", () => {
       status: DOCUMENT_FLAG_STATUS.OPEN,
       documentId: draft.id,
       relatedDocumentId: o.id,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     expect(flag.detailJson).toMatchObject({ reason: "suggested" });
     const stored = await reread(row.id);
     expect(stored).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: draft.id,
     });
   });
@@ -192,7 +187,7 @@ describe("suggested_match card", () => {
     const out = await settle(org, row, async (tx, expense) => {
       await raiseAmountMismatch(tx, org, {
         documentId: expense.id,
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
         documentAmount: "90.00",
         canonicalAmount: expense.total,
         reason: "lines_differ",
@@ -255,9 +250,7 @@ describe("suggested_match card", () => {
     ).rejects.toThrow("boom");
     expect(await billsOf(org)).toHaveLength(1);
     expect(await flagsOf(org)).toHaveLength(0);
-    expect((await reread(row.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await reread(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("SG-8b an older bill voided before the card is raised: the draft books, no card", async () => {
@@ -286,7 +279,7 @@ describe("suggested_match card", () => {
     });
 
     expect(await reread(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: o.id,
     });
     expect(await filesOf(o.id)).toHaveLength(1);
@@ -313,7 +306,7 @@ describe("suggested_match card", () => {
     const org = await newOrg();
     const { older: o, draft, row, flag } = await seedSuggestion(org);
     const sibling = await arriving(org, {
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: draft.id,
       fileName: "second.pdf",
     });
@@ -322,7 +315,7 @@ describe("suggested_match card", () => {
     });
     for (const id of [row.id, sibling.id]) {
       expect(await reread(id)).toMatchObject({
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: o.id,
       });
     }
@@ -396,14 +389,14 @@ describe("suggested_match card", () => {
           kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
           status: DOCUMENT_FLAG_STATUS.DISMISSED,
           documentId: draft.id,
-          inboundDocumentId: row.id,
+          inboxItemId: row.id,
         },
         {
           orgId: org,
           kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
           documentId: third.id,
           relatedDocumentId: draft.id,
-          inboundDocumentId: other.id,
+          inboxItemId: other.id,
         },
       ]);
     expect((await resolveFlag(org, flag.id, "same_document")).kind).toBe(
@@ -485,7 +478,7 @@ describe("suggested_match card", () => {
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
       documentId: newer.id,
       relatedDocumentId: o.id,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     const before = await billOf(org, o.id);
 
@@ -637,7 +630,7 @@ describe("suggested_match card", () => {
     const values = {
       orgId: org,
       kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     };
     const insert = () => db().insert(documentFlags).values(values);
     const [first] = await insert().returning({ id: documentFlags.id });

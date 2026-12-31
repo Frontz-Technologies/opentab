@@ -18,8 +18,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   documents,
 } from "@opentab/db/schema";
 import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
@@ -47,8 +47,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -128,7 +128,7 @@ const reconciled = (n: number, spec: InvoiceSpec = {}) =>
 
 const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const itemsOf = (expenseId: string) => purchaseLines(db(), expenseId);
@@ -363,7 +363,7 @@ describe("the review gate in matching", () => {
   it("a row with a review reason is never linked, only reviewed", async () => {
     const mine = await seedMine("124.00");
     const [row] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -383,8 +383,8 @@ describe("the review gate in matching", () => {
         fetchedAt: new Date(),
       })
       .returning();
-    const { reconcileDocument } = await import("@/lib/documents");
-    const { identityOfRow } = await import("@/lib/documents/identity");
+    const { reconcileDocument } = await import("@/lib/inbox");
+    const { identityOfRow } = await import("@/lib/inbox/identity");
     const withReason = await reconcileDocument(
       dbHolder.current,
       orgId,
@@ -396,13 +396,13 @@ describe("the review gate in matching", () => {
       candidates: [{ type: "expense", id: mine.id }],
     });
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ reviewReason: null })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     const [cleared] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(
       (await reconcileDocument(dbHolder.current, orgId, identityOfRow(cleared)))
         .kind,
@@ -426,7 +426,7 @@ describe("a reconciled record in the other flows", () => {
     await sync();
     const [flag] = await flagRows();
     const [row] = await sourceRows();
-    const { createExpenseFromSourceRecord } = await import("@/lib/documents");
+    const { createExpenseFromSourceRecord } = await import("@/lib/inbox");
     const result = await createExpenseFromSourceRecord(orgId, row.id, {
       closeFlagId: flag.id,
     });
@@ -605,7 +605,7 @@ describe("a received document books the VAT it states", () => {
 
 describe("Use myDATA values on a reconciled reverse-charge record", () => {
   const useSource = async (flagId: string) => {
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { fillMissingVat } =
       await import("../lib/country/providers/gr/integrations/mydata/inbound/fill-vat");
     return resolveWithShownAmounts(db(), orgId, flagId, fillMissingVat);
@@ -649,7 +649,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     expect([e.id, e.total, e.taxAmount]).toEqual([mine.id, "100.00", "0.00"]);
     expect((await itemsOf(e.id)).map((i) => i.taxRate)).toEqual(["0.00"]);
 
-    const { listExceptions, confirmNoVat } = await import("@/lib/documents");
+    const { listExceptions, confirmNoVat } = await import("@/lib/inbox");
     const kinds = (await listExceptions(orgId)).map((x) => x.kind);
     expect(kinds).not.toContain("expense_missing_vat");
     expect(await confirmNoVat(orgId, mine.id)).toEqual({
@@ -662,11 +662,11 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     await sync();
     // The sync built its own expense; drop it so the record is unlinked.
     const [built] = await expenseRows();
-    await db().delete(documents).where(eq(documents.id, built.id));
     await db()
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED })
-      .where(eq(inboundDocuments.orgId, orgId));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.UNMATCHED, documentId: null })
+      .where(eq(inboxItems.orgId, orgId));
+    await db().delete(documents).where(eq(documents.id, built.id));
     const [row] = await sourceRows();
     expect(row.documentId).toBeNull();
     const mine = await seedBill(db(), orgId, {
@@ -685,7 +685,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
         kind: "amount_mismatch",
         documentId: mine.id,
         detailJson: { reason: "values_differ" },
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
       })
       .returning();
 

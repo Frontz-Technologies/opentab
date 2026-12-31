@@ -8,7 +8,7 @@ const { begin, fakeClient } = vi.hoisted(() => {
 
 vi.mock("@opentab/db", () => ({ createLockClient: () => fakeClient }));
 
-import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
+import { NestedOrgLockError, withOrgLock } from "@/lib/inbox/lock";
 
 describe("withOrgLock re-entrancy", () => {
   beforeEach(() => {

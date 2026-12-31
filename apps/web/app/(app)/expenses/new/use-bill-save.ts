@@ -147,7 +147,7 @@ export function useBillSave(options: Options) {
     startAdding(async () => {
       try {
         const result = await linkInboxFileAction({
-          inboundDocumentId: inboxId,
+          inboxItemId: inboxId,
           billId,
         });
         if (result.ok) router.push(`/expenses/${result.id}`);

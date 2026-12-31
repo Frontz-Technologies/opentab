@@ -12,11 +12,7 @@ import { purchasesOf } from "./helpers/purchase-view";
 // The old sale tables: deleted with their code right after the switch (#817).
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  connectorSyncStates,
-  inboundDocuments,
-  documents,
-} from "@opentab/db/schema";
+import { connectorSyncStates, inboxItems, documents } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, page, token } from "./helpers/mydata-sync-fixtures";
 
@@ -34,8 +30,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -111,7 +107,7 @@ const rejected = (n: number | null, extra: object = {}) => ({
 const sync = (trigger: "schedule" | "manual" = "schedule") =>
   runMydataSync(orgId, { trigger });
 const storedDocs = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const finalRows = async (dir: Dir) =>
   dir === "received"
     ? (await purchasesOf(db(), orgId)).length

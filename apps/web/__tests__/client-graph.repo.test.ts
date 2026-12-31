@@ -57,8 +57,8 @@ describe("what a browser bundle may reach of the books", () => {
 describe("what the books reach", () => {
   const { seen, specifiers } = reachedFrom(join(root, "lib/books/index.ts"));
 
-  it("is no module of lib/documents", () => {
-    const documents = join(root, "lib/documents");
+  it("is no module of lib/inbox", () => {
+    const documents = join(root, "lib/inbox");
     expect([...seen].filter((path) => path.startsWith(documents))).toEqual([]);
   });
 

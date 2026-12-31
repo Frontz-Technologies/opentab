@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { MoneyWithBase } from "@/components/ui/money-with-base";
 import { BILL_CHIPS } from "@/lib/expenses/bill-chips";
 import type { BillRow } from "@/lib/expenses/bill-list";
-import type { ExpenseIssueKind } from "@/lib/documents";
+import type { ExpenseIssueKind } from "@/lib/inbox";
 import type { CategoryOption } from "../documents/category-picker";
 import { billHref, type BillListParams } from "./bill-params";
 import { BILL_STATE_COLORS } from "./bill-state";

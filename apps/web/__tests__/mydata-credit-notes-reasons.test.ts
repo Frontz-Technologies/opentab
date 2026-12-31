@@ -33,8 +33,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -68,7 +68,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
-const { describeExceptions, listExceptions } = await import("../lib/documents");
+const { describeExceptions, listExceptions } = await import("../lib/inbox");
 
 const production = {
   aadeUserId: "user1",

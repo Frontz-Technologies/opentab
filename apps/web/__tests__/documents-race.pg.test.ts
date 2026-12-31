@@ -15,8 +15,8 @@ import {
   documentAttachments,
   documents,
   files,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
   users,
 } from "@opentab/db/schema";
@@ -33,8 +33,8 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 // RACE-6 turns the organisation's turn off, so the unique index and the row
 // locks alone must keep the books right.
 const lockOff = vi.hoisted(() => ({ on: false }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/documents/lock")>();
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...actual,
     withOrgLock: <T>(orgId: string, fn: () => Promise<T>) =>
@@ -63,9 +63,9 @@ import {
   resolveFlag,
   resumeSourceRecord,
   storeAndAttachFile,
-} from "@/lib/documents";
-import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
-import { createFlag } from "@/lib/documents/create-flag";
+} from "@/lib/inbox";
+import { NestedOrgLockError, withOrgLock } from "@/lib/inbox/lock";
+import { createFlag } from "@/lib/inbox/create-flag";
 import { lockDocuments } from "@/lib/books";
 import {
   editedByPerson,
@@ -126,9 +126,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     await db
       .delete(documentFlags)
       .where(inArray(documentFlags.orgId, createdOrgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, createdOrgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, createdOrgs));
     await db
       .delete(documentAttachments)
       .where(inArray(documentAttachments.orgId, createdOrgs));
@@ -305,8 +303,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       expect(await liveOf(orgId)).toHaveLength(2);
       const rows = await db
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
+        .from(inboxItems)
+        .where(eq(inboxItems.orgId, orgId));
       expect(rows).toHaveLength(3);
       const flags = await db
         .select()
@@ -314,9 +312,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         .where(eq(documentFlags.orgId, orgId));
       for (const row of rows.filter((r) => r.status === 0)) {
         expect(
-          flags.some(
-            (f) => f.inboundDocumentId === row.id && f.status === "open",
-          ),
+          flags.some((f) => f.inboxItemId === row.id && f.status === "open"),
         ).toBe(true);
       }
     }
@@ -377,10 +373,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       const flags = await flagsOf(orgId);
       for (const row of await rowsOf(orgId)) {
         expect(
-          row.status === INBOUND_DOCUMENT_STATUS.MATCHED ||
-            flags.some(
-              (f) => f.inboundDocumentId === row.id && f.status === "open",
-            ),
+          row.status === INBOX_ITEM_STATUS.MATCHED ||
+            flags.some((f) => f.inboxItemId === row.id && f.status === "open"),
         ).toBe(true);
       }
     }
@@ -407,7 +401,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   }, 120_000);
 
   const rowsOf = (orgId: string) =>
-    db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+    db.select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
   const flagsOf = (orgId: string) =>
     db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 
@@ -425,8 +419,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       expect(made).toHaveLength(1);
       const rows = await rowsOf(orgId);
       expect(rows.map((r) => r.status)).toEqual([
-        INBOUND_DOCUMENT_STATUS.MATCHED,
-        INBOUND_DOCUMENT_STATUS.MATCHED,
+        INBOX_ITEM_STATUS.MATCHED,
+        INBOX_ITEM_STATUS.MATCHED,
       ]);
       expect(rows.every((r) => r.documentId === made[0].id)).toBe(true);
     }
@@ -529,7 +523,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         expectAllFulfilled(settled);
         // A row that lost a waiting record to the other is settled by the next repair.
         for (const row of await rowsOf(orgId)) {
-          if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+          if (row.status === INBOX_ITEM_STATUS.UNMATCHED) {
             await resumeSourceRecord(orgId, row.id);
           }
         }
@@ -551,20 +545,19 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         expectAllFulfilled(settled);
 
         for (const row of await rowsOf(orgId)) {
-          if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+          if (row.status === INBOX_ITEM_STATUS.UNMATCHED) {
             await resumeSourceRecord(orgId, row.id);
           }
         }
         expect(await liveOf(orgId)).toHaveLength(1);
         const rows = await rowsOf(orgId);
         const waiting = rows.filter(
-          (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+          (r) => r.status === INBOX_ITEM_STATUS.UNMATCHED,
         );
         expect(waiting).toHaveLength(1);
         expect(
-          (await flagsOf(orgId)).filter(
-            (f) => f.inboundDocumentId === waiting[0].id,
-          ).length,
+          (await flagsOf(orgId)).filter((f) => f.inboxItemId === waiting[0].id)
+            .length,
         ).toBeGreaterThanOrEqual(1);
       }
     }, 120_000);
@@ -612,7 +605,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           }
         }
         for (const row of await rowsOf(orgId)) {
-          if (row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED) continue;
+          if (row.status !== INBOX_ITEM_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
             buildInvoice: async (r) => ({
@@ -645,7 +638,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           }
         }
         for (const row of await rowsOf(orgId)) {
-          if (row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED) continue;
+          if (row.status !== INBOX_ITEM_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
             buildCreditNote: async (r) => ({
@@ -758,13 +751,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const ids = (await liveOf(orgId)).map((e) => e.id);
         for (const row of await db
           .select()
-          .from(inboundDocuments)
-          .where(eq(inboundDocuments.orgId, orgId))) {
+          .from(inboxItems)
+          .where(eq(inboxItems.orgId, orgId))) {
           // A voided bill keeps its records, ignored: no sync books it again.
-          if (
-            row.documentId &&
-            row.status !== INBOUND_DOCUMENT_STATUS.IGNORED
-          ) {
+          if (row.documentId && row.status !== INBOX_ITEM_STATUS.IGNORED) {
             expect(ids).toContain(row.documentId);
           }
         }
@@ -901,7 +891,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const flag = await suggestion(orgId);
         const doc = {
-          id: flag.inboundDocumentId!,
+          id: flag.inboxItemId!,
           amount: "90.00",
           reason: "no_date" as const,
         };
@@ -985,7 +975,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           orgId,
           kind: "amount_mismatch",
           documentId: suggested.documentId,
-          inboundDocumentId: suggested.inboundDocumentId,
+          inboxItemId: suggested.inboxItemId,
           detailJson: { reason: "values_differ" },
         })
         .returning();
@@ -1033,7 +1023,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const suggested = await suggestion(orgId);
         const settled = await Promise.allSettled([
-          attach(orgId, suggested.inboundDocumentId!),
+          attach(orgId, suggested.inboxItemId!),
           resolveFlag(orgId, suggested.id, "same_document"),
         ]);
         expectAllFulfilled(settled);
@@ -1073,7 +1063,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const suggested = await suggestion(orgId);
         const [waiting] = await db
-          .insert(inboundDocuments)
+          .insert(inboxItems)
           .values({
             orgId,
             countryCode: "GR",
@@ -1092,7 +1082,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             orgId,
             kind: "amount_mismatch",
             documentId: suggested.documentId,
-            inboundDocumentId: waiting.id,
+            inboxItemId: waiting.id,
             detailJson: { reason: "values_differ" },
           })
           .returning();

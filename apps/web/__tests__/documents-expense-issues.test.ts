@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { countExpenseIssues, listExceptions } from "@/lib/documents";
+import { countExpenseIssues, listExceptions } from "@/lib/inbox";
 
 /** The to-dos deal in bills: their counts and rows come from the same rules. */
 describe("purchase issues", () => {

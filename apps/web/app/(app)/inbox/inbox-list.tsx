@@ -6,7 +6,7 @@ import { cardLines, voidsProp, type CardFormat } from "../documents/todo-list";
 import { formatDay } from "../documents/format-day";
 import { cardHref } from "../documents/card-href";
 import { Inbox } from "lucide-react";
-import { groupKey, type ExceptionView } from "@/lib/documents";
+import { groupKey, type ExceptionView } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
 import type { SupplierOption } from "../documents/supplier-options";
 import { ExceptionActions } from "../documents/exception-actions";
@@ -62,7 +62,7 @@ export async function InboxList({
         const flag = row.flagDetail;
         return (
           <li
-            key={`${row.kind}:${row.flagId ?? row.inboundDocumentId}`}
+            key={`${row.kind}:${row.flagId ?? row.inboxItemId}`}
             className="flex flex-col gap-3 rounded-xl border border-on-surface/10 p-4 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0">
@@ -141,7 +141,7 @@ export async function InboxList({
                 flagId={row.flagId}
                 buttons={row.buttons}
                 expenseId={row.target.expenseId}
-                inboundDocumentId={row.inboundDocumentId}
+                inboxItemId={row.inboxItemId}
                 draftBlockedBy={row.draftBlockedBy}
                 readState={row.readState}
                 undo={row.undo}

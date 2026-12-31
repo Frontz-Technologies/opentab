@@ -46,7 +46,7 @@ export async function seedOrg(
     sql`insert into expense_category (org_id, group_code, code, name) values (${orgId}, 'rent', ${`rent-${label}`}, ${`Rent ${label}`})`,
   );
   await db.execute(
-    sql`insert into inbound_document (org_id, country_code, kind, direction) values (${orgId}, 'GR', 'invoice', 'purchase')`,
+    sql`insert into inbox_item (org_id, country_code, kind, direction) values (${orgId}, 'GR', 'invoice', 'purchase')`,
   );
   await db.execute(
     sql`insert into document_flag (org_id, kind) values (${orgId}, 'test')`,

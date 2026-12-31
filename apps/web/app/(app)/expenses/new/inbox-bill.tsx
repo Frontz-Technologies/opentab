@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ALERT } from "@/app/(app)/documents/sale-detail-parts";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
-import { getInboxDraft, type InboxDraft } from "@/lib/documents";
+import { getInboxDraft, type InboxDraft } from "@/lib/inbox";
 import { can } from "@/lib/permissions";
 import type { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";

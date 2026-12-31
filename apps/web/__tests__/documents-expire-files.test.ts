@@ -3,8 +3,8 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentAttachments,
   files,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { createDocument } from "./books/writer-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -19,8 +19,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { claimExpiredNotInvoiceFile } from "@/lib/documents/expire-files";
-import { NOT_INVOICE_REASON } from "@/lib/documents/staged";
+import { claimExpiredNotInvoiceFile } from "@/lib/inbox/expire-files";
+import { NOT_INVOICE_REASON } from "@/lib/inbox/staged";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -36,8 +36,8 @@ const BEFORE = new Date("2026-06-01T00:00:00Z");
 
 const expiredRow = (org: string) =>
   storedRecord(db, org, {
-    source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
-    status: INBOUND_DOCUMENT_STATUS.IGNORED,
+    source: INBOX_ITEM_SOURCE.MAILBOX,
+    status: INBOX_ITEM_STATUS.IGNORED,
     ignoreReason: NOT_INVOICE_REASON,
     amount: null,
     updatedAt: LONG_AGO,

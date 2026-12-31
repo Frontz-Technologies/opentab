@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { identityOfSale } from "@/lib/documents/identity-sale";
+import { identityOfSale } from "@/lib/inbox/identity-sale";
 
 const record = {
   number: "A 0040",
@@ -79,7 +79,7 @@ describe("identityOfSale", () => {
 
 describe("the number as written", () => {
   it("is kept beside the matching form by identityFromFields", async () => {
-    const { identityFromFields } = await import("@/lib/documents/identity");
+    const { identityFromFields } = await import("@/lib/inbox/identity");
     expect(
       identityFromFields({ direction: "purchase", number: "inv-012" }),
     ).toMatchObject({ number: expect.any(String), numberText: "inv-012" });

@@ -27,7 +27,7 @@ export const markNoVatSchema = z.object({ expenseId: z.string().uuid() });
 
 /** Input of "Create expense" and "Ignore" on a source record. */
 export const sourceRecordIdSchema = z.object({
-  inboundDocumentId: z.string().uuid(),
+  inboxItemId: z.string().uuid(),
 });
 
 /** A real calendar date in a range the database stores and the app can show. */

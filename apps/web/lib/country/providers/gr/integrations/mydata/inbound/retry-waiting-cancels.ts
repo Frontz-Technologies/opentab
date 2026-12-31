@@ -5,8 +5,8 @@ import {
   documentFlags,
   documents,
   DOCUMENT_FLAG_KIND,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
@@ -27,21 +27,21 @@ export async function retryWaitingCancels(
 ): Promise<void> {
   const rows = await db
     .select({
-      id: inboundDocuments.id,
-      documentId: inboundDocuments.documentId,
+      id: inboxItems.id,
+      documentId: inboxItems.documentId,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .innerJoin(
       documents,
       and(
-        eq(documents.orgId, inboundDocuments.orgId),
-        eq(documents.id, inboundDocuments.documentId),
+        eq(documents.orgId, inboxItems.orgId),
+        eq(documents.id, inboxItems.documentId),
       ),
     )
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED),
         isNotNull(CANCEL_IN_PAYLOAD),
         eq(documents.issuer, "external"),
         eq(documents.status, "issued"),
@@ -52,7 +52,7 @@ export async function retryWaitingCancels(
             .where(
               and(
                 eq(documentFlags.orgId, orgId),
-                eq(documentFlags.inboundDocumentId, inboundDocuments.id),
+                eq(documentFlags.inboxItemId, inboxItems.id),
                 eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
                 isNull(sql`${documentFlags.detailJson} ->> 'waiting'`),
               ),
@@ -60,12 +60,12 @@ export async function retryWaitingCancels(
         ),
       ),
     )
-    .orderBy(asc(inboundDocuments.updatedAt))
+    .orderBy(asc(inboxItems.updatedAt))
     .limit(200);
   for (const row of rows) {
     try {
       await applyCancelledTarget(orgId, {
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
         documentId: row.documentId!,
       });
     } catch (err) {

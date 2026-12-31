@@ -87,7 +87,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("recovery of source files", () => {
-  it("restores a source file that inbound_document references", async () => {
+  it("restores a source file that inbox_item references", async () => {
     await withBackupScratch(async (directory) => {
       vi.stubEnv("BACKUP_RESTORE_UPLOADS_DIR", directory);
       await expect(recoverBackup({ drill: false })).resolves.toEqual({
@@ -98,7 +98,7 @@ describe("recovery of source files", () => {
         sourceBytes,
       );
     });
-    expect(referenceQuery).toContain("public.inbound_document");
+    expect(referenceQuery).toContain("public.inbox_item");
   });
 
   it("restores the PDF of a bill, which only the file table names", async () => {
@@ -145,7 +145,7 @@ describe("recovery of source files", () => {
         files: 1,
       });
     });
-    expect(referenceQuery).not.toContain("inbound_document");
+    expect(referenceQuery).not.toContain("inbox_item");
     expect(referenceQuery).toContain("public.file");
   });
 });

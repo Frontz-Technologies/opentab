@@ -3,9 +3,9 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   files as fileRows,
-  inboundDocuments,
+  inboxItems,
   documentAttachments,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -38,7 +38,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 
 import { fetchDocumentPdf } from "@/lib/document-fetch";
-import { storeAndAttachFile } from "@/lib/documents";
+import { storeAndAttachFile } from "@/lib/inbox";
 import { storeSourceFile } from "@/lib/expenses/file-storage";
 import { StorageLimitError } from "@/lib/storage";
 import type { safeFetch } from "@/lib/net-safety";
@@ -75,7 +75,7 @@ describe("fetchDocumentPdf", () => {
 
   /** A linked source row (and its bill) whose payload holds `link`. */
   async function linkedDoc(
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+    over: Partial<typeof inboxItems.$inferInsert> = {},
     link: string | null = LINK,
   ) {
     n += 1;
@@ -83,14 +83,14 @@ describe("fetchDocumentPdf", () => {
       supplierInvoiceNumber: `TPY${n}`,
     });
     const [doc] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",
         externalRef: `4000${n}`,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
         rawPayloadJson: link ? { downloadingInvoiceUrl: link } : {},
         ...over,
@@ -99,12 +99,7 @@ describe("fetchDocumentPdf", () => {
     return { doc, bill };
   }
   const reload = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
   const attachments = (documentId: string) =>
     db()
       .select({
@@ -217,15 +212,15 @@ describe("fetchDocumentPdf", () => {
     const { doc, bill } = await linkedDoc();
     const f = vi.fn(async () => {
       await db()
-        .update(inboundDocuments)
-        .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-        .where(eq(inboundDocuments.id, doc.id));
+        .update(inboxItems)
+        .set({ status: INBOX_ITEM_STATUS.IGNORED })
+        .where(eq(inboxItems.id, doc.id));
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
     expect(await attachments(bill.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       filePath: null,
       pdfState: "pending",
     });
@@ -234,9 +229,7 @@ describe("fetchDocumentPdf", () => {
   it("drops the result when the document is deleted during the download", async () => {
     const { doc, bill } = await linkedDoc();
     const f = vi.fn(async () => {
-      await db()
-        .delete(inboundDocuments)
-        .where(eq(inboundDocuments.id, doc.id));
+      await db().delete(inboxItems).where(eq(inboxItems.id, doc.id));
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
@@ -249,9 +242,9 @@ describe("fetchDocumentPdf", () => {
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("fetched");
     await removeFiles(bill.id);
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ pdfNextAttemptAt: new Date(Date.now() - 1000) })
-      .where(eq(inboundDocuments.id, doc.id));
+      .where(eq(inboxItems.id, doc.id));
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("not_claimed");
     expect(f).toHaveBeenCalledTimes(1);
     expect(await attachments(bill.id)).toHaveLength(0);
@@ -295,9 +288,9 @@ describe("fetchDocumentPdf", () => {
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("not_claimed");
     expect(f).toHaveBeenCalledTimes(1);
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ pdfNextAttemptAt: new Date(Date.now() - 1000), pdfAttempts: 4 })
-      .where(eq(inboundDocuments.id, doc.id));
+      .where(eq(inboxItems.id, doc.id));
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("failed");
     expect(await reload(doc.id)).toMatchObject({
       pdfState: "failed",
@@ -313,9 +306,9 @@ describe("fetchDocumentPdf", () => {
       const f = answer(PDF);
       for (let i = 1; i <= 5; i++) {
         await db()
-          .update(inboundDocuments)
+          .update(inboxItems)
           .set({ pdfNextAttemptAt: new Date(Date.now() - 1000) })
-          .where(eq(inboundDocuments.id, doc.id));
+          .where(eq(inboxItems.id, doc.id));
         const result = await fetchDocumentPdf(orgId, doc.id, f);
         expect(result).toBe(i < 5 ? "pending" : "failed");
       }
@@ -379,7 +372,7 @@ describe("fetchDocumentPdf", () => {
   it("ignores unlinked rows, mailbox rows, other orgs and bad ids", async () => {
     const f = answer(PDF);
     const unlinked = await linkedDoc({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
     });
     const mailbox = await linkedDoc({ source: "mailbox" });
     const mine = await linkedDoc();

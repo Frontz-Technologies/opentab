@@ -13,8 +13,8 @@ import {
   documentFlags,
   documentLineTaxes,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
@@ -42,8 +42,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -76,7 +76,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
-const { ingestSourceRecord } = await import("@/lib/documents");
+const { ingestSourceRecord } = await import("@/lib/inbox");
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -97,7 +97,7 @@ const billsOf = () =>
     .where(eq(documents.orgId, orgId))
     .orderBy(documents.payableTotal);
 const rowsOf = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagsOf = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 
@@ -277,7 +277,7 @@ describe("a received record becomes a bill", () => {
     expect(await billsOf()).toHaveLength(0);
     expect(await rowsOf()).toMatchObject([
       {
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
         buildFailure: "period_closed",
       },
     ]);

@@ -1,5 +1,5 @@
-import type { InboundDocument } from "@opentab/db/schema";
-import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import type { InboxItem } from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE } from "@opentab/db/schema";
 import { buildableCreditTypes, purchaseCreditTypes } from "./document-policy";
 import { checkLineTotals } from "./vat-groups";
 import { payloadAsInvoice } from "./received-builder";
@@ -10,18 +10,18 @@ import { payloadAsInvoice } from "./received-builder";
  * when the row does not show the cause, e.g. a type left for the user.
  */
 export function creditParkReason(
-  row: Pick<InboundDocument, "currency" | "rawPayloadJson" | "source">,
+  row: Pick<InboxItem, "currency" | "rawPayloadJson" | "source">,
 ): "currency" | "totals" | null {
   try {
     const p = payloadAsInvoice(row.rawPayloadJson);
     const type = p.invoiceHeader.invoiceType;
     const purchase =
-      row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+      row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
       purchaseCreditTypes().includes(type);
     if (!purchase && !buildableCreditTypes().includes(type)) return null;
     if (
       !purchase &&
-      row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+      row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
       row.currency &&
       row.currency.toUpperCase() !== "EUR"
     ) {

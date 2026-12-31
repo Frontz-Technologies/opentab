@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { type InboundDocument } from "@opentab/db/schema";
+import { type InboxItem } from "@opentab/db/schema";
 import {
   saleRow,
   seedCreditNote,
@@ -30,7 +30,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { identityOfRow, reconcileDocument } from "@/lib/documents";
+import { identityOfRow, reconcileDocument } from "@/lib/inbox";
 
 // What the engine decides for a stored sale row, branch by branch. The last
 // block pins the cases decided differently from the matchers it replaced.
@@ -42,7 +42,7 @@ let slug = 0;
 
 type Expected = "none" | "linked" | "number_conflict" | "possible_duplicate";
 
-const decide = (row: InboundDocument) =>
+const decide = (row: InboxItem) =>
   reconcileDocument(dbHolder.current, orgId, identityOfRow(row));
 
 function expectDecision(

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { contacts, documents } from "@opentab/db/schema";
 import { Money, PURCHASE_KINDS } from "@/lib/books";
-import { listExceptions } from "@/lib/documents";
+import { listExceptions } from "@/lib/inbox";
 import { expenseBasis } from "@/lib/reports";
 import { syncCaveats } from "./connector-status";
 import { metaSchema, buildMeta, type CaveatCode } from "./meta";

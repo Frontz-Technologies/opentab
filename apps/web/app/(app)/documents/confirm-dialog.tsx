@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { SourceChange } from "@/lib/documents";
+import type { SourceChange } from "@/lib/inbox";
 
 /** The decisions that leave the list only after a confirm dialog. */
 export type ConfirmKind =
