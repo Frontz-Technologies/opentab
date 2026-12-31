@@ -7,21 +7,22 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import {
+  purchasesOf,
+  purchaseLines,
+  seedBill,
+  editedByPerson,
+} from "./helpers/purchase-view";
 import { and, asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  expenseItems,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
+  documents,
 } from "@opentab/db/schema";
-import {
-  seedExpense,
-  seedOrg,
-  resolveWithShownAmounts,
-} from "./helpers/documents-fixtures";
+import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -82,8 +83,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
-const { normalizeDocumentNumber } =
-  await import("@/lib/documents/normalize-number");
+const { normalizeDocumentNumber } = await import("@/lib/books");
 
 const { readAmounts } = await import(`${base}/interpret`);
 
@@ -126,18 +126,12 @@ const reconciled = (n: number, spec: InvoiceSpec = {}) =>
     "category2_95",
   );
 
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-const itemsOf = (expenseId: string) =>
-  db()
-    .select()
-    .from(expenseItems)
-    .where(eq(expenseItems.expenseId, expenseId))
-    .orderBy(asc(expenseItems.sortOrder));
+const itemsOf = (expenseId: string) => purchaseLines(db(), expenseId);
 const failed = async () => {
   const [row] = await db()
     .select({ c: connectorSyncStates.lastCountsJson })
@@ -175,7 +169,7 @@ beforeEach(async () => {
 });
 
 const seedMine = (total: string) =>
-  seedExpense(db(), orgId, {
+  seedBill(db(), orgId, {
     contactName: "Supplier SA",
     contactVatNumber: "123456789",
     supplierInvoiceNumber: "A 0001",
@@ -200,13 +194,13 @@ describe("AC-1: a reconciled reverse-charge purchase is read once", () => {
     ]);
     const items = await itemsOf(e.id);
     expect(items).toHaveLength(1);
-    expect([items[0].unitPrice, items[0].taxAmount]).toEqual([
+    expect([items[0].netAmount, items[0].taxAmount]).toEqual([
       "100.00",
       "0.00",
     ]);
     const [row] = await sourceRows();
     expect(row).toMatchObject({
-      matchedExpenseId: e.id,
+      documentId: e.id,
       amount: "100.00",
       sourceGrossAmount: "224.00",
       selfAssessedVat: "24.00",
@@ -227,7 +221,7 @@ describe("AC-2: matching uses 100", () => {
     next(reconciled(1));
     await sync();
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).toBe(mine.id);
+    expect(row.documentId).toBe(mine.id);
     expect(await flagRows()).toHaveLength(0);
     expect(await expenseRows()).toHaveLength(1);
   });
@@ -242,7 +236,7 @@ describe("AC-2: matching uses 100", () => {
     const [row] = await sourceRows();
     expect(row).toMatchObject({
       reviewReason: "extra_charges",
-      matchedExpenseId: null,
+      documentId: null,
     });
     expect((await expenseRows()).map((e) => e.id)).toEqual([mine.id]);
   });
@@ -283,7 +277,7 @@ describe("AC-5: a USD record", () => {
     expect(e).toMatchObject({
       currencyCode: "USD",
       total: "100.00",
-      exchangeRate: "1.084200",
+      exchangeRate: "1.08420000",
     });
     // The lookup asked for the issue date, USD against the org's EUR default.
     expect(m.fx).toHaveBeenCalledWith(
@@ -354,7 +348,7 @@ describe("AC-3: other records are unchanged", () => {
     await sync();
     const [row] = await sourceRows();
     expect(row).toMatchObject({
-      matchedExpenseId: null,
+      documentId: null,
       amount: "124.00",
       sourceGrossAmount: "124.00",
       bookedVat: null,
@@ -418,7 +412,7 @@ describe("the review gate in matching", () => {
 
 /** A typed expense of 124 (100 + 24% VAT), same supplier and number as the record. */
 const typed124 = () =>
-  seedExpense(db(), orgId, {
+  seedBill(db(), orgId, {
     contactName: "Supplier SA",
     contactVatNumber: "123456789",
     supplierInvoiceNumber: "A 0001",
@@ -445,7 +439,7 @@ describe("a reconciled record in the other flows", () => {
       "100.00",
     ]);
     const items = await itemsOf(created!.id);
-    expect([items[0].unitPrice, items[0].taxAmount]).toEqual([
+    expect([items[0].netAmount, items[0].taxAmount]).toEqual([
       "100.00",
       "0.00",
     ]);
@@ -454,7 +448,7 @@ describe("a reconciled record in the other flows", () => {
 
 describe("a link needs the booked VAT to match", () => {
   const typedIncl24 = () =>
-    seedExpense(db(), orgId, {
+    seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
@@ -469,7 +463,7 @@ describe("a link needs the booked VAT to match", () => {
     next(reconciled(1));
     await sync();
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).toBeNull();
+    expect(row.documentId).toBeNull();
     expect((await flagRows()).map((f) => f.kind)).toEqual(["amount_mismatch"]);
     expect(await expenseRows()).toHaveLength(1);
   });
@@ -478,7 +472,7 @@ describe("a link needs the booked VAT to match", () => {
     const mine = await seedMine("100.00");
     next(reconciled(1));
     await sync();
-    expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+    expect((await sourceRows())[0].documentId).toBe(mine.id);
     expect(await flagRows()).toHaveLength(0);
   });
 
@@ -491,7 +485,7 @@ describe("a link needs the booked VAT to match", () => {
       }),
     );
     await sync();
-    expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+    expect((await sourceRows())[0].documentId).toBe(mine.id);
     expect(await flagRows()).toHaveLength(0);
   });
 });
@@ -514,7 +508,7 @@ describe("an expense with no VAT stated yet takes the record's VAT", () => {
         m.received.mockResolvedValueOnce(page([doc]));
       else next(doc);
       await sync();
-      expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+      expect((await sourceRows())[0].documentId).toBe(mine.id);
       expect(await flagRows()).toHaveLength(0);
       expect((await expenseRows())[0].taxAmount).toBe("24.00");
     },
@@ -522,10 +516,7 @@ describe("an expense with no VAT stated yet takes the record's VAT", () => {
 
   it("an edited 124 at 0% is flagged with the VAT, not linked with no VAT", async () => {
     const mine = await seedMine("124.00");
-    await db()
-      .update(expenses)
-      .set({ updatedAt: new Date(Date.now() + 5000) })
-      .where(eq(expenses.id, mine.id));
+    await editedByPerson(db(), orgId, mine.id);
     next(
       invoice(mark(1), {
         type: "13.1",
@@ -533,7 +524,7 @@ describe("an expense with no VAT stated yet takes the record's VAT", () => {
       }),
     );
     await sync();
-    expect((await sourceRows())[0].matchedExpenseId).toBeNull();
+    expect((await sourceRows())[0].documentId).toBeNull();
     expect((await expenseRows())[0].taxAmount).toBe("0.00");
     const [flag] = await flagRows();
     expect(flag.detailJson).toMatchObject({
@@ -546,7 +537,7 @@ describe("an expense with no VAT stated yet takes the record's VAT", () => {
     const mine = await seedMine("124.00");
     await db().insert(documentFlags).values({
       orgId,
-      expenseId: mine.id,
+      documentId: mine.id,
       kind: "vat_zero_confirmed",
       status: "resolved",
     });
@@ -557,7 +548,7 @@ describe("an expense with no VAT stated yet takes the record's VAT", () => {
       }),
     );
     await sync();
-    expect((await sourceRows())[0].matchedExpenseId).toBeNull();
+    expect((await sourceRows())[0].documentId).toBeNull();
     expect((await flagRows()).map((f) => f.kind)).toContain("amount_mismatch");
   });
 });
@@ -580,7 +571,7 @@ describe("a received document books the VAT it states", () => {
   });
 
   it("a typed 124 with a different VAT is flagged, never linked silently", async () => {
-    const mine = await seedExpense(db(), orgId, {
+    const mine = await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
@@ -590,9 +581,12 @@ describe("a received document books the VAT it states", () => {
     });
     received();
     await sync();
-    expect((await sourceRows())[0].matchedExpenseId).toBeNull();
+    expect((await sourceRows())[0].documentId).toBeNull();
     const [flag] = await flagRows();
-    expect(flag).toMatchObject({ kind: "amount_mismatch", expenseId: mine.id });
+    expect(flag).toMatchObject({
+      kind: "amount_mismatch",
+      documentId: mine.id,
+    });
     expect(flag.detailJson).toMatchObject({
       documentAmount: "124.00",
       canonicalAmount: "124.00",
@@ -605,7 +599,7 @@ describe("a received document books the VAT it states", () => {
     const mine = await typed124();
     received();
     await sync();
-    expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+    expect((await sourceRows())[0].documentId).toBe(mine.id);
   });
 });
 
@@ -618,7 +612,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
   };
 
   it("replaces a typed 100 with 19.35 VAT by the record's 100 with no VAT", async () => {
-    const mine = await seedExpense(db(), orgId, {
+    const mine = await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
@@ -642,7 +636,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
       "100.00",
       "0.00",
     ]);
-    expect((await sourceRows())[0].matchedExpenseId).toBe(mine.id);
+    expect((await sourceRows())[0].documentId).toBe(mine.id);
   });
 
   it("a typed 124 with 24 VAT becomes 100 with none, and is not listed as missing VAT", async () => {
@@ -668,14 +662,14 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     await sync();
     // The sync built its own expense; drop it so the record is unlinked.
     const [built] = await expenseRows();
-    await db().delete(expenses).where(eq(expenses.id, built.id));
+    await db().delete(documents).where(eq(documents.id, built.id));
     await db()
       .update(inboundDocuments)
       .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED })
       .where(eq(inboundDocuments.orgId, orgId));
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).toBeNull();
-    const mine = await seedExpense(db(), orgId, {
+    expect(row.documentId).toBeNull();
+    const mine = await seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "A 0001",
@@ -689,7 +683,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
       .values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: mine.id,
+        documentId: mine.id,
         detailJson: { reason: "values_differ" },
         inboundDocumentId: row.id,
       })
@@ -704,8 +698,8 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
       "0.00",
     ]);
     expect(
-      (await itemsOf(mine.id)).map((i) => [i.lineTotal, i.taxRate]),
-    ).toEqual([["-100.00", "0.00"]]);
+      (await purchaseLines(db(), mine.id)).map((i) => [i.netAmount, i.taxRate]),
+    ).toEqual([["100.00", "0.00"]]);
   });
 });
 

@@ -4,8 +4,9 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseAttachments,
-  expenses,
+  documentAttachments,
+  documents,
+  files,
   inboundDocuments,
   jobOutbox,
   DOCUMENT_FLAG_KIND,
@@ -16,7 +17,8 @@ import {
 } from "@opentab/db/schema";
 import {
   planFor,
-  seedExpense,
+  fillOf,
+  seedFlag,
   seedOrg,
   storedRow,
 } from "./helpers/documents-fixtures";
@@ -43,15 +45,16 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
+import { editedByPerson, purchasesOf, seedBill } from "./helpers/purchase-view";
+import { attachFile, voidBill } from "@/lib/books";
 import {
   listExceptions,
+  lockingSource,
   resolveFlag,
   raiseAmountMismatch,
   describeExceptions,
 } from "@/lib/documents";
-import { canFillMissingVat, type AfterLink } from "@/lib/documents/missing-vat";
 import { openFlagId } from "@/lib/documents/open-flag";
-import { isAmountLocked } from "@/lib/documents/amount-lock";
 import { settlePurchase } from "@/lib/documents/settle-purchase";
 import { createExpenseFromSourceRecord } from "@/lib/documents/draft-source-record";
 
@@ -69,9 +72,9 @@ describe("suggested_match card", () => {
 
   const newOrg = () => seedOrg(db(), `suggest-${(n += 1)}-${randomUUID()}`);
 
-  /** The older expense: number A-77, 90.00, three days before the record. */
+  /** The older bill: number A-77, 90.00, three days before the record. */
   const older = (org: string) =>
-    seedExpense(db(), org, {
+    seedBill(db(), org, {
       supplierInvoiceNumber: "A-77",
       expenseDate: "2026-03-07",
       total: "90.00",
@@ -90,11 +93,11 @@ describe("suggested_match card", () => {
       documentNumberNormalized: "",
       amount: "90.00",
       bookedVat: null,
-      filePath: "org/sources/file.pdf",
+      filePath: `${org}/sources/${(n += 1)}.pdf`,
       fileName: "file.pdf",
       mimeType: "application/pdf",
       fileSize: 10,
-      contentSha256: "a".repeat(64),
+      contentSha256: String((n += 1)).padStart(64, "a"),
       ...over,
     });
 
@@ -118,8 +121,17 @@ describe("suggested_match card", () => {
 
   const flagsOf = (org: string) =>
     db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
-  const expensesOf = (org: string) =>
-    db().select().from(expenses).where(eq(expenses.orgId, org));
+  const billsOf = (org: string) => purchasesOf(db(), org);
+  /** The bills that count: a merged one is void. */
+  const liveOf = async (org: string) =>
+    (await billsOf(org)).filter((b) => b.status !== "void");
+  const billOf = async (org: string, id: string) =>
+    (await billsOf(org)).find((b) => b.id === id)!;
+  const filesOf = (documentId: string) =>
+    db()
+      .select()
+      .from(documentAttachments)
+      .where(eq(documentAttachments.documentId, documentId));
   const reread = async (id: string) =>
     (
       await db()
@@ -135,33 +147,27 @@ describe("suggested_match card", () => {
     const out = await settle(org, row);
     if (out.kind !== "created") throw new Error(`not booked: ${out.kind}`);
     const [flag] = await flagsOf(org);
-    const [draft] = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, out.expenseId));
+    const draft = await billOf(org, out.expenseId);
     return { older: o, draft, row, flag };
   }
 
   it("SG-4 books the draft and raises one card in the same write", async () => {
     const org = await newOrg();
     const { older: o, draft, row, flag } = await seedSuggestion(org);
-    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await billsOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(1);
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
       status: DOCUMENT_FLAG_STATUS.OPEN,
-      expenseId: draft.id,
-      relatedExpenseId: o.id,
+      documentId: draft.id,
+      relatedDocumentId: o.id,
       inboundDocumentId: row.id,
     });
-    expect(flag.detailJson).toMatchObject({
-      reason: "suggested",
-      draftUpdatedAt: draft.updatedAt.toISOString(),
-    });
+    expect(flag.detailJson).toMatchObject({ reason: "suggested" });
     const stored = await reread(row.id);
     expect(stored).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: draft.id,
+      documentId: draft.id,
     });
   });
 
@@ -175,7 +181,7 @@ describe("suggested_match card", () => {
     expect(rows[0]).toMatchObject({
       flagId: flag.id,
       flagKind: "suggested_match",
-      relatedExpenseId: flag.relatedExpenseId,
+      relatedDocumentId: flag.relatedDocumentId,
     });
   });
 
@@ -185,7 +191,7 @@ describe("suggested_match card", () => {
     const row = await arriving(org);
     const out = await settle(org, row, async (tx, expense) => {
       await raiseAmountMismatch(tx, org, {
-        expenseId: expense.id,
+        documentId: expense.id,
         inboundDocumentId: row.id,
         documentAmount: "90.00",
         canonicalAmount: expense.total,
@@ -198,11 +204,11 @@ describe("suggested_match card", () => {
     ]);
   });
 
-  it("SG-5 a rerun and a second ingest of the record leave two expenses and one card", async () => {
+  it("SG-5 a rerun and a second ingest of the record leave two bills and one card", async () => {
     const org = await newOrg();
     const { row } = await seedSuggestion(org);
     expect((await settle(org, row)).kind).toBe("duplicate");
-    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await billsOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(1);
   });
 
@@ -212,7 +218,7 @@ describe("suggested_match card", () => {
     const again = await arriving(org, { sourceUid: row.sourceUid });
     const out = await settle(org, again);
     expect(out).toMatchObject({ kind: "linked", expenseId: draft.id });
-    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await billsOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(1);
   });
 
@@ -247,29 +253,33 @@ describe("suggested_match card", () => {
         throw new Error("boom");
       }),
     ).rejects.toThrow("boom");
-    expect(await expensesOf(org)).toHaveLength(1);
+    expect(await billsOf(org)).toHaveLength(1);
     expect(await flagsOf(org)).toHaveLength(0);
     expect((await reread(row.id)).status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
   });
 
-  it("SG-8b an older expense deleted before the card is raised: the draft books, no card", async () => {
+  it("SG-8b an older bill voided before the card is raised: the draft books, no card", async () => {
     const org = await newOrg();
     const o = await older(org);
     const row = await arriving(org);
     const out = await settle(org, row, async (tx) => {
-      await tx.delete(expenses).where(eq(expenses.id, o.id));
+      await voidBill(tx as never, {
+        orgId: org,
+        documentId: o.id,
+        withPayment: false,
+      });
     });
     expect(out.kind).toBe("created");
-    expect(await expensesOf(org)).toHaveLength(1);
+    expect(await liveOf(org)).toHaveLength(1);
     expect(await flagsOf(org)).toHaveLength(0);
   });
 
-  it("SG-9 Same document links the record to the older expense and removes the draft", async () => {
+  it("SG-9 Same document links the record to the older bill and voids the new one", async () => {
     const org = await newOrg();
     const { older: o, draft, row, flag } = await seedSuggestion(org);
-    const before = (await expensesOf(org)).find((e) => e.id === o.id)!;
+    const before = await billOf(org, o.id);
 
     expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
       kind: "resolved",
@@ -277,39 +287,35 @@ describe("suggested_match card", () => {
 
     expect(await reread(row.id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: o.id,
-      linkMethod: INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
+      documentId: o.id,
     });
-    const files = await db()
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, o.id));
-    expect(files).toHaveLength(1);
-    expect(files[0].filePath).toBe("org/sources/file.pdf");
-    expect(await expensesOf(org)).toHaveLength(1);
-    expect((await expensesOf(org))[0]).toMatchObject({
-      id: o.id,
-      total: before.total,
-      subtotal: before.subtotal,
-      taxAmount: before.taxAmount,
+    expect(await filesOf(o.id)).toHaveLength(1);
+    expect(await liveOf(org)).toMatchObject([
+      {
+        id: o.id,
+        total: before.total,
+        subtotal: before.subtotal,
+        taxAmount: before.taxAmount,
+      },
+    ]);
+    expect(await billOf(org, draft.id)).toMatchObject({
+      status: "void",
+      voidReason: "duplicate",
     });
-    expect(await flagsOf(org)).toHaveLength(0);
-    expect(await isAmountLocked(org, { expenseId: o.id })).toBe(false);
+    expect((await flagsOf(org)).map((f) => f.status)).toEqual([
+      DOCUMENT_FLAG_STATUS.RESOLVED,
+    ]);
+    expect(await lockingSource(org, o.id)).toBe("mydata_received");
     expect(await db().select().from(jobOutbox)).toHaveLength(0);
-    expect(
-      await db().select().from(expenses).where(eq(expenses.id, draft.id)),
-    ).toHaveLength(0);
   });
 
-  it("SG-19 a draft with a second record is not edited: every record moves to the older expense", async () => {
+  it("SG-19 a draft with a second record is not edited: every record moves to the older bill", async () => {
     const org = await newOrg();
     const { older: o, draft, row, flag } = await seedSuggestion(org);
     const sibling = await arriving(org, {
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: draft.id,
-      filePath: "org/sources/second.pdf",
+      documentId: draft.id,
       fileName: "second.pdf",
-      contentSha256: "b".repeat(64),
     });
     expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
       kind: "resolved",
@@ -317,69 +323,50 @@ describe("suggested_match card", () => {
     for (const id of [row.id, sibling.id]) {
       expect(await reread(id)).toMatchObject({
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: o.id,
-        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
+        documentId: o.id,
       });
     }
-    const files = await db()
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, o.id));
-    expect(files).toHaveLength(2);
-    expect(await expensesOf(org)).toHaveLength(1);
+    // The second record was seeded as linked, so only the first had a file.
+    expect(await filesOf(o.id)).toHaveLength(1);
+    expect(await liveOf(org)).toHaveLength(1);
   });
 
-  describe("the older expense's missing VAT", () => {
+  describe("the older bill's missing VAT", () => {
     const run = async (edited: boolean) => {
       const org = await newOrg();
-      const o = await seedExpense(db(), org, {
-        supplierInvoiceNumber: "A-77",
-        expenseDate: "2026-03-07",
-        total: "90.00",
-        subtotal: "90.00",
-        taxAmount: "0.00",
-        taxRate: "0.00",
-      });
+      const o = await older(org);
       const row = await arriving(org);
       const out = await settle(org, row);
       if (out.kind !== "created") throw new Error(out.kind);
       const [flag] = await flagsOf(org);
-      if (edited) {
-        await db()
-          .update(expenses)
-          .set({ updatedAt: new Date(Date.now() + 60_000) })
-          .where(eq(expenses.id, o.id));
-      }
-      const fill: AfterLink = async (tx, _row, id) => {
-        const [e] = await tx.select().from(expenses).where(eq(expenses.id, id));
-        if (await canFillMissingVat(tx, org, e)) {
-          await tx
-            .update(expenses)
-            .set({ taxAmount: "30.00" })
-            .where(eq(expenses.id, id));
-        }
-      };
-      await resolveFlag(org, flag.id, "same_document", fill);
-      return (await expensesOf(org)).find((e) => e.id === o.id)!;
+      if (edited) await editedByPerson(db(), org, o.id);
+      await resolveFlag(
+        org,
+        flag.id,
+        "same_document",
+        fillOf("90.00", "30.00"),
+      );
+      return billOf(org, o.id);
     };
 
-    it("SG-20 an untouched older expense gets the record's VAT", async () => {
-      expect((await run(false)).taxAmount).toBe("30.00");
+    it("SG-20 an untouched older bill gets the record's VAT", async () => {
+      expect(await run(false)).toMatchObject({
+        total: "90.00",
+        taxAmount: "30.00",
+      });
     });
 
-    it("SG-20 an edited older expense keeps its own", async () => {
+    it("SG-20 an edited older bill keeps its own", async () => {
       expect((await run(true)).taxAmount).toBe("0.00");
     });
   });
 
-  it("SG-21 the card names an older expense whose invoice number is empty by its own number", async () => {
+  it("SG-21 an older bill with no number is named by its supplier, never by a number of ours", async () => {
     const org = await newOrg();
-    const o = await seedExpense(db(), org, {
+    await seedBill(db(), org, {
       supplierInvoiceNumber: "",
-      expenseNumber: "EXP-LABEL-1",
       expenseDate: "2026-03-07",
       total: "90.00",
-      subtotal: "90.00",
       taxAmount: "0.00",
     });
     const row = await arriving(org);
@@ -387,15 +374,20 @@ describe("suggested_match card", () => {
     const view = (
       await describeExceptions(org, await listExceptions(org))
     ).find((v) => v.flagKind === "suggested_match");
-    expect(view?.related?.number).toBe("EXP-LABEL-1");
-    expect(o.id).toBeTruthy();
+    expect(view?.related).toMatchObject({
+      number: null,
+      counterparty: "Typed supplier",
+    });
   });
 
-  it("SG-18 cards about the draft, open or handled, move to the older expense instead of vanishing", async () => {
+  it("SG-18 cards about the draft, open or handled, move to the older bill instead of vanishing", async () => {
     const org = await newOrg();
     const { older: o, draft, row, flag } = await seedSuggestion(org);
     const other = await arriving(org);
-    const third = await seedExpense(db(), org);
+    const third = await seedBill(db(), org, {
+      supplierInvoiceNumber: "C-3",
+      expenseDate: "2026-01-05",
+    });
     await db()
       .insert(documentFlags)
       .values([
@@ -403,46 +395,43 @@ describe("suggested_match card", () => {
           orgId: org,
           kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
           status: DOCUMENT_FLAG_STATUS.DISMISSED,
-          expenseId: draft.id,
+          documentId: draft.id,
           inboundDocumentId: row.id,
         },
         {
           orgId: org,
           kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
-          expenseId: third.id,
-          relatedExpenseId: draft.id,
+          documentId: third.id,
+          relatedDocumentId: draft.id,
           inboundDocumentId: other.id,
         },
       ]);
     expect((await resolveFlag(org, flag.id, "same_document")).kind).toBe(
       "resolved",
     );
-    const left = await flagsOf(org);
+    const left = (await flagsOf(org)).filter((f) => f.id !== flag.id);
     expect(left).toHaveLength(2);
     expect(left.find((f) => f.kind === "cancelled_in_source")?.status).toBe(
       DOCUMENT_FLAG_STATUS.DISMISSED,
     );
-    expect(left.find((f) => f.kind === "cancelled_in_source")?.expenseId).toBe(
+    expect(left.find((f) => f.kind === "cancelled_in_source")?.documentId).toBe(
       o.id,
     );
     expect(left.find((f) => f.kind === "suggested_match")).toMatchObject({
-      relatedExpenseId: o.id,
+      relatedDocumentId: o.id,
     });
   });
 
-  it("SG-10 an edited draft is not removed; Different still works", async () => {
+  it("SG-10 an edited new bill is not voided; Different still works", async () => {
     const org = await newOrg();
     const { draft, flag } = await seedSuggestion(org);
-    await db()
-      .update(expenses)
-      .set({ updatedAt: new Date(draft.updatedAt.getTime() + 5000) })
-      .where(eq(expenses.id, draft.id));
+    await editedByPerson(db(), org, draft.id);
 
     expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
       kind: "unsupported",
       reason: "draft_edited",
     });
-    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await liveOf(org)).toHaveLength(2);
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
 
     expect(await resolveFlag(org, flag.id, "different")).toEqual({
@@ -450,36 +439,144 @@ describe("suggested_match card", () => {
     });
   });
 
-  it("SG-10 a user's own attachment makes the draft touched", async () => {
+  it("SG-10 a user's own file on the new bill moves to the older one", async () => {
     const org = await newOrg();
-    const one = await seedSuggestion(org);
-    await db()
-      .insert(expenseAttachments)
+    const { older: o, draft, flag } = await seedSuggestion(org);
+    const [own] = await db()
+      .insert(files)
       .values({
-        expenseId: one.draft.id,
-        filePath: "org/own.pdf",
-        fileName: "own.pdf",
+        orgId: org,
+        storageKey: `${org}/own.pdf`,
+        originalName: "own.pdf",
         mimeType: "application/pdf",
-        fileSize: 1,
-        fileHash: "b".repeat(64),
-      });
-    expect(await resolveFlag(org, one.flag.id, "same_document")).toMatchObject({
-      kind: "unsupported",
-      reason: "draft_edited",
+        size: 1,
+        sha256: "b".repeat(64),
+      })
+      .returning();
+    await attachFile(db(), {
+      orgId: org,
+      documentId: draft.id,
+      fileId: own.id,
+      provenance: "manual",
     });
+    expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
+      kind: "resolved",
+    });
+    expect(await filesOf(o.id)).toHaveLength(2);
   });
 
-  it("SG-10 category, description and notes filled by the engine do not count as an edit", async () => {
+  it("SC-5 copies the newer number into an older bill that has none", async () => {
+    const org = await newOrg();
+    const o = await seedBill(db(), org, {
+      supplierInvoiceNumber: "",
+      expenseDate: "2026-03-07",
+      total: "90.00",
+      taxAmount: "0.00",
+    });
+    const row = await arriving(org, {
+      documentNumber: "TPY12",
+      documentNumberNormalized: "TPY12",
+    });
+    const newer = await seedBill(db(), org, {
+      total: "90.00",
+      taxAmount: "0.00",
+    });
+    const flag = await seedFlag(db(), org, {
+      kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
+      documentId: newer.id,
+      relatedDocumentId: o.id,
+      inboundDocumentId: row.id,
+    });
+    const before = await billOf(org, o.id);
+
+    await resolveFlag(org, flag.id, "same_document");
+
+    const after = await billOf(org, o.id);
+    expect(after.number).toBe("TPY12");
+    // A stale edit form of the older bill is refused.
+    expect(after.updatedAt.getTime()).toBeGreaterThan(
+      before.updatedAt.getTime(),
+    );
+  });
+
+  it("SC-5 keeps the older number, and one copy of a file both bills hold", async () => {
+    const org = await newOrg();
+    const { older: o, draft, flag } = await seedSuggestion(org);
+    const file = async (hash: string) => {
+      const [row] = await db()
+        .insert(files)
+        .values({
+          orgId: org,
+          storageKey: `${org}/${hash}.pdf`,
+          originalName: `${hash}.pdf`,
+          mimeType: "application/pdf",
+          size: 1,
+          sha256: hash.repeat(64),
+        })
+        .returning();
+      return row.id;
+    };
+    const shared = await file("c");
+    for (const documentId of [o.id, draft.id]) {
+      await attachFile(db(), {
+        orgId: org,
+        documentId,
+        fileId: shared,
+        provenance: "manual",
+      });
+    }
+
+    expect((await resolveFlag(org, flag.id, "same_document")).kind).toBe(
+      "resolved",
+    );
+
+    expect((await billOf(org, o.id)).number).toBe("A-77");
+    // The record's file and the shared one.
+    expect(await filesOf(o.id)).toHaveLength(2);
+  });
+
+  it("Same document moves every file of the newer bill, however many", async () => {
+    const org = await newOrg();
+    const { older: o, draft, flag } = await seedSuggestion(org);
+    const added = await db()
+      .insert(files)
+      .values(
+        Array.from({ length: 12 }, (_, i) => ({
+          orgId: org,
+          storageKey: `${org}/${i}.pdf`,
+          originalName: `${i}.pdf`,
+          mimeType: "application/pdf",
+          size: 1,
+          sha256: String(i).padStart(64, "0"),
+        })),
+      )
+      .returning();
+    for (const file of added) {
+      await attachFile(db(), {
+        orgId: org,
+        documentId: draft.id,
+        fileId: file.id,
+        provenance: "manual",
+      });
+    }
+    const before = (await filesOf(o.id)).length;
+    const moving = (await filesOf(draft.id)).length;
+    expect(moving).toBeGreaterThanOrEqual(12);
+
+    expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
+      kind: "resolved",
+    });
+    expect(await filesOf(o.id)).toHaveLength(before + moving);
+    expect(await filesOf(draft.id)).toHaveLength(0);
+  });
+
+  it("SG-10 notes and a category filled by the engine do not count as an edit", async () => {
     const org = await newOrg();
     const { draft, flag } = await seedSuggestion(org);
     await db()
-      .update(expenses)
-      .set({
-        description: "Filled by the engine",
-        notes: "Withholding 10%",
-        updatedAt: draft.updatedAt,
-      })
-      .where(eq(expenses.id, draft.id));
+      .update(documents)
+      .set({ notes: "Filled", internalNotes: "Withholding 10%" })
+      .where(eq(documents.id, draft.id));
     expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
       kind: "resolved",
     });
@@ -492,31 +589,21 @@ describe("suggested_match card", () => {
       kind: "dismissed",
     });
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
-    expect(await expensesOf(org)).toHaveLength(2);
-    expect((await reread(row.id)).matchedExpenseId).toBe(draft.id);
+    expect(await billsOf(org)).toHaveLength(2);
+    expect((await reread(row.id)).documentId).toBe(draft.id);
     expect((await settle(org, row)).kind).toBe("duplicate");
     expect(await flagsOf(org)).toHaveLength(1);
   });
 
-  it("SG-12 pressing Same document twice: the second is not_found", async () => {
+  it("SG-12 pressing Same document twice: the second says it was settled", async () => {
     const org = await newOrg();
     const { flag } = await seedSuggestion(org);
     expect((await resolveFlag(org, flag.id, "same_document")).kind).toBe(
       "resolved",
     );
-    expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
-      kind: "not_found",
-    });
-    expect(await resolveFlag(org, flag.id, "different")).toEqual({
-      kind: "not_found",
-    });
-  });
-
-  it("SG-13 deleting the older expense removes the card", async () => {
-    const org = await newOrg();
-    const { older: o } = await seedSuggestion(org);
-    await db().delete(expenses).where(eq(expenses.id, o.id));
-    expect(await flagsOf(org)).toHaveLength(0);
+    const settled = { kind: "unsupported", reason: "already_settled" };
+    expect(await resolveFlag(org, flag.id, "same_document")).toEqual(settled);
+    expect(await resolveFlag(org, flag.id, "different")).toEqual(settled);
   });
 
   it("SG-14 another organisation cannot settle the card", async () => {
@@ -529,7 +616,7 @@ describe("suggested_match card", () => {
     expect(await resolveFlag(other, flag.id, "different")).toEqual({
       kind: "not_found",
     });
-    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await liveOf(org)).toHaveLength(2);
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
@@ -541,7 +628,7 @@ describe("suggested_match card", () => {
         kind: "unsupported",
       });
     }
-    expect(await expensesOf(org)).toHaveLength(2);
+    expect(await billsOf(org)).toHaveLength(2);
   });
 
   it("OF-1 a second open card of a kind on one record cannot be inserted; a handled one does not block", async () => {

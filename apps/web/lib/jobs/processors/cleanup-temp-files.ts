@@ -11,7 +11,7 @@ const cleanupPayloadSchema = z.object({
   ageHours: z.number().finite().int().positive().max(720),
 });
 
-// Deletes files older than ageHours under each org's expenses/tmp/. Missing
+// Deletes files older than ageHours under each org's imports/tmp/. Missing
 // dirs are quiet; S3 uses bucket lifecycle rules instead.
 export async function processCleanupTempFiles(
   rawPayload: unknown,
@@ -58,7 +58,6 @@ export async function processCleanupTempFiles(
   }
 
   for (const org of orgs) {
-    deleted += await sweepDir(join(uploadsDir, org, "expenses", "tmp"));
     deleted += await sweepDir(join(uploadsDir, org, "imports", "tmp"));
   }
 

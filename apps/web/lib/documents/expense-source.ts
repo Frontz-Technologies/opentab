@@ -1,38 +1,17 @@
-import { EXPENSE_SOURCE, INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 
-/**
- * Maps a record source to the expense.source of an expense drafted from it.
- * Transmitted records have no entry: only a purchase becomes an expense.
- */
-const EXPENSE_SOURCE_BY_RECORD_SOURCE: Record<string, string> = {
-  [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: EXPENSE_SOURCE.MYDATA,
-  [INBOUND_DOCUMENT_SOURCE.MAILBOX]: EXPENSE_SOURCE.MAILBOX,
-};
+/** The `document.origin` of a bill made from a source record. */
+export const SOURCE_RECORD_ORIGINS: string[] = ["integration", "mailbox"];
 
-/** Every `expense.source` that means "created from a source record". */
-export const SOURCE_RECORD_EXPENSE_SOURCES: string[] = Object.values(
-  EXPENSE_SOURCE_BY_RECORD_SOURCE,
-);
+export const isSourceRecordOrigin = (origin: string) =>
+  SOURCE_RECORD_ORIGINS.includes(origin);
 
-/**
- * Callers only draft a transmitted record after checking it is a purchase
- * the business recorded: the expense is from the tax office like a received one.
- */
-export function expenseSourceFor(recordSource: string): string {
-  const source =
-    recordSource === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED
-      ? EXPENSE_SOURCE.MYDATA
-      : EXPENSE_SOURCE_BY_RECORD_SOURCE[recordSource];
-  if (!source) {
-    throw new Error(`No expense source for record source ${recordSource}`);
-  }
-  return source;
-}
-
-export const isSourceRecordExpense = (expenseSource: string | null) =>
-  expenseSource !== null &&
-  SOURCE_RECORD_EXPENSE_SOURCES.includes(expenseSource);
+/** Received sources: transmitted records are our own side. */
+const RECEIVED_SOURCES: string[] = [
+  INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
+  INBOUND_DOCUMENT_SOURCE.MAILBOX,
+];
 
 /** Whether a record from this source is a received document that may become an expense. */
 export const canBecomeExpense = (recordSource: string) =>
-  recordSource in EXPENSE_SOURCE_BY_RECORD_SOURCE;
+  RECEIVED_SOURCES.includes(recordSource);

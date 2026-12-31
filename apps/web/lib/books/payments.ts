@@ -1,5 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
+  documentFlags,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   documents,
   organisations,
   paymentAllocations,
@@ -143,6 +146,25 @@ async function assertAllocatable(
   }
 }
 
+/** What marks a payment that no person made (automatic-payment.ts). */
+export type AutoPayment = {
+  origin: "record" | "file";
+  documentId: string;
+  proof: string | null;
+};
+
+/** The rate a payment of the document states: none in the organisation's own currency. */
+export async function paymentRate(
+  db: Db,
+  doc: Document,
+): Promise<string | null> {
+  const [org] = await db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, doc.orgId));
+  return org?.base === doc.currencyCode ? null : doc.exchangeRate;
+}
+
 /**
  * Records a payment and applies it to documents. The payment row is inserted
  * first, then every allocated document is locked in id order (one statement),
@@ -167,6 +189,7 @@ async function recordPaymentRows(
     notes?: string | null;
     allocations: Allocation[];
   },
+  auto?: AutoPayment,
 ): Promise<{ paymentId: string }> {
   const { orgId, allocations } = input;
   assertAmounts(input);
@@ -187,6 +210,9 @@ async function recordPaymentRows(
       reference: input.reference ?? null,
       contactId: input.contactId ?? null,
       notes: input.notes ?? null,
+      origin: auto?.origin ?? "manual",
+      autoDocumentId: auto?.documentId ?? null,
+      proof: auto?.proof ?? null,
     })
     .returning({ id: payments.id });
 
@@ -264,6 +290,22 @@ async function voidPaymentRows(
     .update(payments)
     .set({ voidedAt: input.now ?? new Date() })
     .where(and(eq(payments.orgId, orgId), eq(payments.id, paymentId)));
+  // A doubt asks about this payment; with it undone there is nothing to ask.
+  // After the documents are locked, so a link raising one has committed.
+  await db
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED, updatedAt: new Date() })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+        inArray(
+          documentFlags.documentId,
+          rows.map((r) => r.id),
+        ),
+      ),
+    );
 }
 
 /** Records a payment; a refusal of the database is a DocumentConflictError, never raw SQL. */
@@ -271,6 +313,16 @@ export const recordPayment = (
   db: Db,
   input: Parameters<typeof recordPaymentRows>[1],
 ) => translateDbError(() => recordPaymentRows(db, input));
+
+/**
+ * Internal: only automatic-payment.ts marks a payment as automatic, so no
+ * caller can write one by mistake.
+ */
+export const recordPaymentWith = (
+  db: Db,
+  input: Parameters<typeof recordPaymentRows>[1],
+  auto: AutoPayment,
+) => translateDbError(() => recordPaymentRows(db, input, auto));
 
 /** Voids a payment; a refusal of the database is a DocumentConflictError. */
 export const voidPayment = (

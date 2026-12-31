@@ -19,12 +19,12 @@ const LINKED = [
   INBOUND_DOCUMENT_STATUS.CONFIRMED,
 ];
 
-/** The PDF state of the document linked to an expense, or null when none was looked at. */
+/** The PDF state of the record linked to an expense, or null when none was looked at. */
 export async function getPdfStateForExpense(
   orgId: string,
-  expenseId: string,
+  documentId: string,
 ): Promise<PdfState | null> {
-  if (!isUuid(orgId) || !isUuid(expenseId)) return null;
+  if (!isUuid(orgId) || !isUuid(documentId)) return null;
   const [row] = await db
     .select({
       documentId: inboundDocuments.id,
@@ -36,7 +36,7 @@ export async function getPdfStateForExpense(
     .where(
       and(
         eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.matchedExpenseId, expenseId),
+        eq(inboundDocuments.documentId, documentId),
         inArray(inboundDocuments.status, LINKED),
       ),
     )

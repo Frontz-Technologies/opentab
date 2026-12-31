@@ -216,7 +216,7 @@ describe("create input by kind", () => {
       "bill",
       {
         label: "a bad number",
-        input: { ...bill, number: "###" },
+        input: { ...bill, number: "INV\u00007" },
         message: "number_format_invalid",
       },
     ],
@@ -319,5 +319,24 @@ describe("what an update leaves as it is", () => {
         input: { id: UUID, number: "A1" },
       });
     }
+  });
+});
+
+describe("a supplier's own number is taken as written", () => {
+  const made = (number: string) =>
+    createDocumentSchema("bill").safeParse({ ...bill, number });
+
+  it.each(["#4471", "INV:7", "2026(12)", "###"])("takes %s", (number) => {
+    expect(made(number).data).toMatchObject({ number });
+  });
+
+  it("trims it, and takes a blank one as none", () => {
+    expect(made("  #4471 ").data).toMatchObject({ number: "#4471" });
+    expect(made("   ").data?.number).toBeUndefined();
+  });
+
+  it("refuses one past 100 characters or with a control character", () => {
+    expect(made("7".repeat(101)).success).toBe(false);
+    expect(made("7\n8").success).toBe(false);
   });
 });

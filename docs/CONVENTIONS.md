@@ -82,8 +82,8 @@ the caller is operating on the same session's org. Inserts MUST set
 their WHERE clause by `orgId` even when a preceding SELECT was scoped
 (defence-in-depth — closes the TOCTOU window).
 
-**Org-owned tables** (non-exhaustive): `expenses`, `expense_attachment`,
-`expense_category`, `documents`, `document_line`, `contacts`, `products`,
+**Org-owned tables** (non-exhaustive): `documents`, `document_line`,
+`document_attachment`, `file`, `expense_category`, `contacts`, `products`,
 `country_integration_credential`,
 `country_integration_submission`, `ai_settings`. Per-user tables like
 `user_preferences` filter by `userId`; the user belonging to the right
@@ -206,6 +206,8 @@ Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on
 ### Breaking the rule
 
 Tests under `apps/web/__tests__/` are exempt — they may import internals to stub source adapters. Production code is not. If a consumer legitimately needs deeper access (rare), promote what they need to the module's `index.ts` instead of widening the boundary rule.
+
+A module whose `index.ts` reaches the server (database, `node:` imports) may add `client.ts`: the pure part a client component imports. `books` has one.
 
 ---
 

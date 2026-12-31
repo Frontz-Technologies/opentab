@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { asRole, createTestDb, resetRole } from "@opentab/db/test-utils";
-import { fxRateCache, expenses } from "@opentab/db/schema";
+import { fxRateCache, documents } from "@opentab/db/schema";
 import { runPruneCache } from "../lib/fx";
 
 describe("runPruneCache", () => {
@@ -49,9 +49,9 @@ describe("runPruneCache", () => {
   });
 
   it("does not touch other tables (sentinel safety)", async () => {
-    const before = await db.select({ id: expenses.id }).from(expenses);
+    const before = await db.select({ id: documents.id }).from(documents);
     await runPruneCache(90, db);
-    const after = await db.select({ id: expenses.id }).from(expenses);
+    const after = await db.select({ id: documents.id }).from(documents);
     expect(after.length).toBe(before.length);
   });
 

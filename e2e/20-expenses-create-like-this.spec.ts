@@ -47,18 +47,9 @@ test.describe("Expenses — Create like this", () => {
 
     // Save the source expense.
     await page.getByRole("button", { name: /^Save$/i }).click();
-    await page.waitForURL(/\/expenses$/, { timeout: 15000 });
+    await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15000 });
 
-    // 2. Open the source detail page.
-    if (!/\/expenses\/[a-z0-9-]+$/i.test(page.url())) {
-      await goReady(page, "/expenses");
-      await page
-        .getByRole("row")
-        .filter({ hasText: /Clone-Source Supplier/ })
-        .first()
-        .click();
-    }
-    await page.waitForURL(/\/expenses\/[a-z0-9-]+$/i, { timeout: 10000 });
+    // 2. The saved expense opened.
 
     // 3. Click "Create like this".
     await page
@@ -80,13 +71,13 @@ test.describe("Expenses — Create like this", () => {
     await page.getByRole("button", { name: /Add item/i }).click();
     await fillLineItem(page, { name: "Cloned item", qty: "1", price: "50" });
     await page.getByRole("button", { name: /^Save$/i }).click();
-    await page.waitForURL(/\/expenses$/, { timeout: 15000 });
+    await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15000 });
 
     // 6. List should have ≥ 2 rows referencing the supplier.
     await goReady(page, "/expenses");
     const rows = page
-      .getByRole("row")
-      .filter({ hasText: /Clone-Source Supplier/ });
-    expect(await rows.count()).toBeGreaterThanOrEqual(2);
+      .getByTestId("expense-row")
+      .filter({ hasText: /Clone-Source Supplier/, visible: true });
+    await expect(rows).toHaveCount(2);
   });
 });

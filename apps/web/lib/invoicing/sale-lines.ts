@@ -1,4 +1,4 @@
-import { unitCodeFor } from "@/lib/books";
+import { unitCodeFor } from "@/lib/books/client";
 import { vatExemptionByCode } from "@/lib/entities";
 
 export interface FormLine {

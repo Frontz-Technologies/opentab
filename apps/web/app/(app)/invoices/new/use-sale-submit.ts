@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import {
+  useDocumentSubmit,
+  type DocumentOutcome,
+} from "@/components/documents/use-document-submit";
 import {
   createAndPublishCredit,
   createAndPublishSale,
@@ -17,8 +19,7 @@ import type {
   SaleFormValues,
 } from "@/lib/entities";
 
-/** What the form shows after a save that did not open the document: a refusal, a notice that it was issued with the first content, or a lost answer. */
-export type SaleOutcome = SaleFormResult | "lost" | null;
+export type SaleOutcome = DocumentOutcome;
 
 type Action = (
   values: SaleFormValues | CreditFormValues | QuoteFormValues,
@@ -33,39 +34,15 @@ const ACTION_PAIRS: Record<SaleKind, (publish: boolean) => Action> = {
 };
 
 export function useSaleSubmit(kind: SaleKind = "invoice") {
-  const router = useRouter();
-  const [outcome, setOutcome] = useState<SaleOutcome>(null);
-  const [pending, start] = useTransition();
-  // The content of every send. A kept answer on a resend of the same content
-  // opens the document: nothing the user sees can have changed since.
-  const sent = useRef(new Set<string>());
-  const save = (
-    publish: boolean,
-    values: SaleFormValues | CreditFormValues | QuoteFormValues,
-  ) => {
-    setOutcome(null);
-    start(async () => {
-      const key = JSON.stringify(values);
-      const repeat = sent.current.has(key);
-      sent.current.add(key);
-      let r: SaleFormResult;
-      try {
-        r = await ACTION_PAIRS[kind](publish)(values);
-      } catch {
-        setOutcome("lost");
-        return;
-      }
-      // The card shows the new left to credit; what the user typed stays.
-      if (!r.ok && r.key === "overCredit") router.refresh();
-      if (
-        r.ok &&
-        (!r.firstContentKept || (repeat && sent.current.size === 1))
-      ) {
-        router.push(`${SALE_SCREENS[kind].path}/${r.id}`);
-        return;
-      }
-      setOutcome(r);
-    });
+  const { save, pending, outcome } = useDocumentSubmit<SaleFormResult>(
+    SALE_SCREENS[kind].path,
+  );
+  return {
+    pending,
+    outcome,
+    save: (
+      publish: boolean,
+      values: SaleFormValues | CreditFormValues | QuoteFormValues,
+    ) => save(values, () => ACTION_PAIRS[kind](publish)(values)),
   };
-  return { save, pending, outcome };
 }

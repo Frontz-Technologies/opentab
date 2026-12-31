@@ -1,7 +1,6 @@
 import { getTableColumns } from "drizzle-orm";
 import { createLogger } from "@/lib/logging";
 import { db as prodDb } from "@/lib/db";
-import { numberLandedRows, pendingNumber } from "@/lib/sequences";
 import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { ImporterDescriptor, ImportRunResult, RowResult } from "./types";
@@ -30,15 +29,6 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
   // its values in the error CSV and the user can fix it and re-upload.
   fileRows?: Record<string, string>[];
-  // Assigns sequence numbers in row order; rows skipped as already imported
-  // take none. Runs in the same transaction, so a refused batch returns them.
-  numbering?: {
-    column: string;
-    next(
-      exec: Parameters<Parameters<DbInstance["transaction"]>[0]>[0],
-      count: number,
-    ): Promise<string[]>;
-  };
   // Runs in the same transaction as the insert, for the rows that landed
   // (matched to their values by idempotency key): rows of other tables that
   // belong to them.
@@ -151,12 +141,12 @@ async function retryByDocument(
 }
 
 // Rows skipped by the idempotency key or any unique rule are absent from the
-// result; with numbering, numbers go only to landed rows, in row order.
+// result.
 function makeInserter(
   args: RunImportArgs<any>,
   db: DbInstance,
 ): (vals: Record<string, unknown>[]) => Promise<{ id: string }[]> {
-  const { orgId, table, numbering, afterInsert } = args;
+  const { table, afterInsert } = args;
   const cols = getTableColumns(table) as Record<string, any>;
   const insertOn = async (
     exec: unknown,
@@ -175,29 +165,9 @@ function makeInserter(
     }
     return landed;
   };
-  if (!numbering) {
-    return afterInsert
-      ? (vals) => db.transaction((tx) => insertOn(tx, vals))
-      : (vals) => insertOn(db, vals);
-  }
-  return (vals) =>
-    db.transaction(async (tx) => {
-      const inserted = await insertOn(
-        tx,
-        vals.map((v) => ({
-          ...v,
-          [numbering.column]: pendingNumber(),
-        })),
-      );
-      await numberLandedRows(tx, {
-        table,
-        column: numbering.column,
-        orgId,
-        ids: inserted.map((row) => row.id),
-        next: (count) => numbering.next(tx, count),
-      });
-      return inserted;
-    });
+  return afterInsert
+    ? (vals) => db.transaction((tx) => insertOn(tx, vals))
+    : (vals) => insertOn(db, vals);
 }
 
 export async function runImport<T extends Record<string, unknown>>(

@@ -16,7 +16,7 @@ import {
   sendQuote,
 } from "../../invoices/sale-actions";
 import type { SaleDetail } from "../../invoices/sale-load";
-import { useSaleRun } from "../../invoices/sale-run";
+import { useSaleRun } from "@/app/(app)/documents/sale-run";
 
 /** The buttons of a quote read from `document`; each acts on the version the page was read at. */
 export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
@@ -67,7 +67,7 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
         }
         const gone = r.key === "alreadySavedGone" ? r.documentId : undefined;
         if (!gone) return r;
-        toast.error(te("alreadySavedGone"), {
+        toast.error(t("convertedDeleted"), {
           action: {
             label: ta("restore"),
             onClick: () => restore(gone),
@@ -77,7 +77,9 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
         return { ok: true as const };
       },
       () => {
+        // Without a new invoice the quote still moved: show it as it is now.
         if (made) router.push(`/invoices/${made}`);
+        else router.refresh();
       },
     );
   };

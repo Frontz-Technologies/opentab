@@ -86,6 +86,9 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/contacts/actions.ts#getContactForCard": {
     capability: "get_contact",
   },
+  "app/(app)/invoices/draft-card-actions.ts#previewDraftForCard": {
+    capability: "preview_draft_invoice",
+  },
   "app/(app)/dashboard/actions.ts#getDashboardData": {
     capability: "get_dashboard_data",
   },
@@ -147,52 +150,87 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/actions.ts#lookupVat": {
+  "app/(app)/expenses/bill-actions.ts#payBillOnDate": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#createInboxBillAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#linkInboxFileAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#nameRecordSupplierAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#checkBillMatch": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#createSupplierCreditAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#createBillAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#updateBillAction": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#voidBillPayment": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-actions.ts#deleteExpenseDocument": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-receipt-actions.ts#uploadReceipt": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-receipt-actions.ts#addReceiptToDocument": {
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#lookupVat": {
     permission: "books.read",
     kind: "read",
     demo: "allowed",
   },
-  "app/(app)/expenses/actions.ts#findContactByVat": {
+  "app/(app)/expenses/bill-supplier-actions.ts#findContactByVat": {
     permission: "books.read",
     kind: "read",
     demo: "allowed",
   },
-  "app/(app)/expenses/actions.ts#createSupplierContact": {
+  "app/(app)/expenses/bill-supplier-actions.ts#createSupplierContact": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/actions.ts#createExpense": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#addReceiptToExpense": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#uploadAndExtractReceipt": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#checkReceiptMatch": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#cleanupTempAttachment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#updateExpense": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/actions.ts#deleteExpense": {
+  "app/(app)/expenses/bill-supplier-actions.ts#saveSupplierContact": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
@@ -409,12 +447,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mailbox/control-actions.ts#setMailboxEnabled":
     {
       capability: "set_mailbox_enabled",
-    },
-  "app/(app)/settings/integrations/mailbox/import-actions.ts#importNotInvoiceFile":
-    {
-      permission: "settings.manage",
-      kind: "write",
-      demo: "allowed",
     },
   "app/(app)/settings/integrations/mydata/actions.ts#saveMyDataCredentials": {
     capability: "save_mydata_credentials",

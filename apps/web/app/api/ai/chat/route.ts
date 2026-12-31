@@ -30,7 +30,13 @@ import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { chatStepOptions } from "@/lib/ai/chat-steps";
 import { createTools } from "@/lib/ai/tools";
 import { describeError, prepareTurn, saveOnEnd } from "@/lib/ai-threads";
-import { contextForAgent, forThread, todayFor } from "@/lib/capabilities";
+import {
+  contextForAgent,
+  forThread,
+  todayFor,
+  withdrawOpen,
+  withProposalOutcomes,
+} from "@/lib/capabilities";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";
 
@@ -185,13 +191,28 @@ export async function POST(req: Request): Promise<Response> {
     return new Response(turn.message, { status: turn.status });
   }
 
-  const tools = createTools(forThread(toolContext, turn.threadId), {
-    role: session.role,
-  });
+  const threadContext = forThread(toolContext, turn.threadId);
+  // A new message means the person moved on from the cards still open here.
+  if (turn.messages.at(-1)?.role === "user") {
+    try {
+      await withdrawOpen(threadContext, turn.threadId);
+    } catch (error) {
+      // A card still open could be approved after this turn answered: stop.
+      log.error("AI chat could not withdraw the open cards", {
+        orgId,
+        error: describeError(error),
+      });
+      return new Response("Service Unavailable", { status: 503 });
+    }
+  }
+  const tools = createTools(threadContext, { role: session.role });
   // Saved threads can hold results of tools this version no longer offers.
   // Reasoning from before the last question may come from another provider.
-  const history = dropStaleReasoning(
-    dropUnknownToolParts(turn.messages, new Set(Object.keys(tools))),
+  const history = await withProposalOutcomes(
+    dropStaleReasoning(
+      dropUnknownToolParts(turn.messages, new Set(Object.keys(tools))),
+    ),
+    threadContext,
   );
   const messages = await convertToModelMessages(history, {
     tools,

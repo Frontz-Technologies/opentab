@@ -19,7 +19,6 @@ import {
 import {
   saleRow,
   seedCreditNote,
-  seedExpense,
   seedFlag,
   seedInvoice,
   seedOrg,
@@ -28,6 +27,7 @@ import elMessages from "../messages/el.json";
 import enMessages from "../messages/en.json";
 import esMessages from "../messages/es.json";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -262,14 +262,14 @@ describe("CT-6 the cancelled card", () => {
       await seedFlag(db(), orgId, {
         kind: "cancelled_in_source",
         inboundDocumentId: row.id,
-        expenseId:
-          target === "expense" ? (await seedExpense(db(), orgId)).id : null,
         documentId:
-          target === "invoice"
-            ? (await seedInvoice(db(), orgId)).id
-            : target === "credit_note"
-              ? (await fifty()).id
-              : null,
+          target === "expense"
+            ? (await seedBill(db(), orgId)).id
+            : target === "invoice"
+              ? (await seedInvoice(db(), orgId)).id
+              : target === "credit_note"
+                ? (await fifty()).id
+                : null,
       });
       const view = (await views()).find(
         (v) => v.flagKind === "cancelled_in_source",
@@ -281,10 +281,10 @@ describe("CT-6 the cancelled card", () => {
 
 describe("a cancelled card with no target of its own", () => {
   it("says the record was booked and links to what it is matched to now", async () => {
-    const expense = await seedExpense(db(), orgId);
+    const expense = await seedBill(db(), orgId);
     const row = await saleRow(db(), orgId, {
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
     });
     await seedFlag(db(), orgId, {
       kind: "cancelled_in_source",
@@ -304,7 +304,11 @@ describe("every flag kind, reason and target has a card text", () => {
   const FLAG_KINDS = Object.values(DOCUMENT_FLAG_KIND).filter(
     (k) =>
       k !== DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED &&
-      k !== DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
+      k !== DOCUMENT_FLAG_KIND.SUGGESTED_MATCH &&
+      // Shown only for a bill a file paid: documents-s3-paid covers it.
+      k !== DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED &&
+      // Its group says all of it: no line of its own.
+      k !== DOCUMENT_FLAG_KIND.LIKE_CANCELLED,
   );
   const targets = ["none", "invoice", "expense", "credit_note"] as const;
   const withDiffs = [false, true];
@@ -329,7 +333,7 @@ describe("every flag kind, reason and target has a card text", () => {
                   ).id
                 : null;
             const expenseId =
-              target === "expense" ? (await seedExpense(db(), orgId)).id : null;
+              target === "expense" ? (await seedBill(db(), orgId)).id : null;
             const creditNoteId =
               target === "credit_note"
                 ? (
@@ -343,8 +347,7 @@ describe("every flag kind, reason and target has a card text", () => {
               .values({
                 orgId,
                 kind,
-                documentId: invoiceId ?? creditNoteId,
-                expenseId,
+                documentId: invoiceId ?? creditNoteId ?? expenseId,
                 inboundDocumentId: row.id,
                 detailJson: {
                   documentAmount: "124.00",

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import {
+  AMOUNT_TOO_LARGE_MESSAGE,
   asksExemptionReason,
   type QuoteFormValues,
   type SaleFormLine,
@@ -55,6 +56,9 @@ export function saleFormRefusal(
   let reason = FIELD_REASONS.get(name) ?? "invalid_value";
   if (field === "lines" && index === undefined) {
     reason = first.code === "too_big" ? "too_many_lines" : "empty_document";
+  }
+  if (first.message === AMOUNT_TOO_LARGE_MESSAGE) {
+    reason = field === "total" ? "total_too_large" : "line_too_large";
   }
   const refusal = saleErrorKey({
     code: "invalid_input",

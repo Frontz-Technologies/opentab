@@ -14,7 +14,7 @@ function row(
   return {
     kind,
     expenseId: id,
-    relatedExpenseId: null,
+    relatedDocumentId: null,
     invoiceId: null,
     creditNoteId: null,
     inboundDocumentId: null,

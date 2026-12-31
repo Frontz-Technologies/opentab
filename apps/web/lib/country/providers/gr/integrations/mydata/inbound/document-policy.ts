@@ -2,6 +2,8 @@
 // invoice type table (section 8.1, v2.0.2). Unknown codes are stored as ignored,
 // never thrown.
 
+import { toCents, ZERO } from "./money-cents";
+
 export type PolicyDirection = "received" | "issued";
 
 type PolicyAction =
@@ -228,4 +230,45 @@ export function paidByCashOrCard(paymentTypes: readonly string[]): boolean {
     paymentTypes.length > 0 &&
     paymentTypes.every((t) => PAID_ON_SPOT_PAYMENT_TYPES.has(t))
   );
+}
+
+/** The cents of an amount as a record writes it; null for anything else. */
+function centsOf(amount: unknown): bigint | null {
+  if (typeof amount !== "string" || !/^\d+(\.\d{1,2})?$/.test(amount.trim())) {
+    return null;
+  }
+  return toCents(amount.trim());
+}
+
+/** The fields of a stored record that say how it was paid. */
+interface StatedPayment {
+  paymentMethods?: unknown;
+  invoiceSummary?: {
+    totalGrossValue?: unknown;
+    totalWithheldAmount?: unknown;
+  };
+}
+
+/**
+ * Whether a stored record says its money changed hands on the spot: every way
+ * of paying it names is cash or card, and their amounts add up to what is owed,
+ * with or without what is withheld. Never in part. Null when it names no way
+ * of paying, which says nothing.
+ */
+export function recordPaidOnSpot(payload: unknown): boolean | null {
+  const record = (payload ?? {}) as StatedPayment;
+  const methods = record.paymentMethods;
+  if (!Array.isArray(methods) || methods.length === 0) return null;
+  const stated = methods as ({ type?: unknown; amount?: unknown } | null)[];
+  if (!paidByCashOrCard(stated.map((m) => String(m?.type)))) return false;
+  const owed = centsOf(record.invoiceSummary?.totalGrossValue);
+  if (owed === null) return false;
+  let paid = ZERO;
+  for (const method of stated) {
+    const amount = centsOf(method?.amount);
+    if (amount === null) return false;
+    paid += amount;
+  }
+  const withheld = centsOf(record.invoiceSummary?.totalWithheldAmount) ?? ZERO;
+  return paid === owed || paid === owed + withheld;
 }

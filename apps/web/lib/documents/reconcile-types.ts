@@ -41,7 +41,16 @@ export interface DocumentIdentity {
 }
 
 export interface Difference {
-  field: "amount" | "vat" | "currency" | "date" | "number" | "party";
+  /** `owed` and `withheld` are told of a bill alone. */
+  field:
+    | "amount"
+    | "vat"
+    | "owed"
+    | "withheld"
+    | "currency"
+    | "date"
+    | "number"
+    | "party";
   /** The value already in OpenTab. */
   ours: string | null;
   /** The value on the arriving document. */
@@ -49,18 +58,16 @@ export interface Difference {
 }
 
 export type Target =
+  /** An `expense` is a bill or supplier credit; every id but a source's is a document id. */
   | { type: "expense" | "invoice" | "credit_note" | "source"; id: string }
-  /** A sale read from `document`: the id is a document id. */
-  | { type: "invoice" | "credit_note"; id: string; document: true }
-  /** A bill or supplier credit read from `document`: the id is a document id. */
-  | { type: "expense"; id: string; document: true }
   | { type: "pending"; index: number };
 
 /**
  * Why a decision is a review: source_differs (same UID or MARK booked with
  * other values), several (several documents fit), values_differ (same number,
  * other amount, currency or VAT), no_date (arriving document has no date),
- * series (bare number vs one with a series), no_tax_id / number_missing
+ * series (bare number vs one with a series), number_differs (read alike, written
+ * in other parts), no_tax_id / number_missing
  * (missing on one side). cancelled and needs_person never take a record.
  */
 export const REVIEW_REASONS = [
@@ -69,6 +76,7 @@ export const REVIEW_REASONS = [
   "values_differ",
   "no_date",
   "series",
+  "number_differs",
   "no_tax_id",
   "number_missing",
   "cancelled",
@@ -87,7 +95,7 @@ export const WRITE_REASONS = ["lines_differ", "draft_vat_differs"] as const;
 export type FlagReason = ReviewReason | (typeof WRITE_REASONS)[number];
 
 export type Decision =
-  | { kind: "new"; suggestion?: { expenseId: string; document?: true } }
+  | { kind: "new"; suggestion?: { expenseId: string } }
   | {
       kind: "link";
       target: Target;

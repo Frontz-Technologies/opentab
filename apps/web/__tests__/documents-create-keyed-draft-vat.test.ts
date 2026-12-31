@@ -5,15 +5,14 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  expenseAttachments,
-  expenseItems,
-  expenses,
+  documentAttachments,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
+import { editedByPerson, purchasesOf, seedBill } from "./helpers/purchase-view";
 
 /**
  * A keyed draft left by an older two-step attempt is adopted only when total,
@@ -44,7 +43,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 
 import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/documents";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);
@@ -89,9 +88,8 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     // An older two-step try left this draft under the row's key. Its number
     // matches no match rule, so the record goes on to the keyed-draft path.
     const doc = await seedDoc({ bookedVat: "30.00" }, org);
-    const draft = await seedExpense(dbHolder.current, org, {
-      importIdempotencyKey: draftKeyFor(doc),
-      currencyCode: "EUR",
+    const draft = await seedBill(dbHolder.current, org, {
+      importKey: draftKeyFor(doc),
       supplierInvoiceNumber: "ZZZ99",
     });
 
@@ -108,7 +106,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       status: DOCUMENT_FLAG_STATUS.OPEN,
-      expenseId: draft.id,
+      documentId: draft.id,
       inboundDocumentId: doc.id,
     });
     // The record shows both VATs, so the user can decide.
@@ -123,20 +121,12 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, doc.id));
     expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(after.matchedExpenseId).toBeNull();
+    expect(after.documentId).toBeNull();
 
-    // The draft was not touched, and no second expense exists.
-    const [kept] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, draft.id));
-    expect(kept.total).toBe("124.00");
-    expect(kept.taxAmount).toBe("24.00");
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
-    expect(rows).toHaveLength(1);
+    // The draft was not touched, and no second bill exists.
+    expect(await purchasesOf(dbHolder.current, org)).toMatchObject([
+      { id: draft.id, total: "124.00", taxAmount: "24.00" },
+    ]);
   });
 
   it.each([false, true])(
@@ -152,24 +142,12 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
         },
         org,
       );
-      const draft = await seedExpense(dbHolder.current, org, {
-        importIdempotencyKey: draftKeyFor(doc),
+      const draft = await seedBill(dbHolder.current, org, {
+        importKey: draftKeyFor(doc),
         supplierInvoiceNumber: "ZZZ99",
-        currencyCode: "EUR",
-        subtotal: "124.00",
         taxAmount: "0.00",
-        taxRate: "0.00",
       });
-      await dbHolder.current
-        .update(expenseItems)
-        .set({ unitPrice: "124.00", taxAmount: "0.00" })
-        .where(eq(expenseItems.expenseId, draft.id));
-      if (edited) {
-        await dbHolder.current
-          .update(expenses)
-          .set({ updatedAt: new Date(draft.createdAt.getTime() + 1000) })
-          .where(eq(expenses.id, draft.id));
-      }
+      if (edited) await editedByPerson(dbHolder.current, org, draft.id);
 
       const result = await createExpenseFromSourceRecord(org, doc.id, {
         afterLink: fillMissingVat,
@@ -180,18 +158,14 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
           ? { kind: "unsupported", reason: "amount_mismatch" }
           : { kind: "exists", expenseId: draft.id },
       );
-      const rows = await dbHolder.current
-        .select()
-        .from(expenses)
-        .where(eq(expenses.orgId, org));
-      expect(rows).toMatchObject([
+      expect(await purchasesOf(dbHolder.current, org)).toMatchObject([
         { id: draft.id, total: "124.00", taxAmount: edited ? "0.00" : "24.00" },
       ]);
       const [after] = await dbHolder.current
         .select()
         .from(inboundDocuments)
         .where(eq(inboundDocuments.id, doc.id));
-      expect(after.matchedExpenseId).toBe(edited ? null : draft.id);
+      expect(after.documentId).toBe(edited ? null : draft.id);
       const flags = await dbHolder.current
         .select()
         .from(documentFlags)
@@ -217,20 +191,14 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
         },
         org,
       );
-      const expense = await seedExpense(dbHolder.current, org, {
-        currencyCode: "EUR",
-      });
-      await dbHolder.current
-        .update(expenses)
-        .set(edit)
-        .where(eq(expenses.id, expense.id));
+      const bill = await seedBill(dbHolder.current, org, edit);
 
       expect(
         await claimAndFillInOwnTx(
           dbHolder.current,
           org,
           doc,
-          expense.id,
+          bill.id,
           INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
         ),
       ).not.toBe("linked");
@@ -238,12 +206,12 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
         .select()
         .from(inboundDocuments)
         .where(eq(inboundDocuments.id, doc.id));
-      expect(after.matchedExpenseId).toBeNull();
+      expect(after.documentId).toBeNull();
       expect(
         await dbHolder.current
           .select()
-          .from(expenseAttachments)
-          .where(eq(expenseAttachments.expenseId, expense.id)),
+          .from(documentAttachments)
+          .where(eq(documentAttachments.documentId, bill.id)),
       ).toHaveLength(0);
     },
   );
@@ -251,9 +219,8 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
   it("closes the named possible_duplicate card when the keyed draft's VAT disagrees, leaving one open card", async () => {
     const org = await seedOrg(dbHolder.current, "keyed-vat-close");
     const doc = await seedDoc({ bookedVat: "30.00" }, org);
-    const draft = await seedExpense(dbHolder.current, org, {
-      importIdempotencyKey: draftKeyFor(doc, { own: true }),
-      currencyCode: "EUR",
+    const draft = await seedBill(dbHolder.current, org, {
+      importKey: draftKeyFor(doc, { own: true }),
       supplierInvoiceNumber: "ZZZ99",
     });
     const [named] = await dbHolder.current
@@ -262,7 +229,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
         orgId: org,
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
         inboundDocumentId: doc.id,
-        expenseId: draft.id,
+        documentId: draft.id,
         detailJson: {},
       })
       .returning();
@@ -280,15 +247,12 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: draft.id,
+      documentId: draft.id,
     });
     expect(flags.find((f) => f.id === named.id)?.status).toBe(
       DOCUMENT_FLAG_STATUS.RESOLVED,
     );
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
+    const rows = await purchasesOf(dbHolder.current, org);
     expect(rows).toHaveLength(1);
   });
 });

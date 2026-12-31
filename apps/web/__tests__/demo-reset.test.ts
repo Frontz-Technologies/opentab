@@ -19,16 +19,14 @@ import {
   it,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   activities,
   aiSettings,
   contacts,
   countryIntegrationCredentials,
-  expenseAttachments,
   expenseCategories,
-  invoiceSequences,
   jobOutbox,
   organisations,
   orgMemberships,
@@ -38,7 +36,7 @@ import {
   files,
   documentAttachments,
 } from "@opentab/db/schema";
-import { seedExpense } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 import { DEMO_ORG } from "../lib/demo/data-pool";
 
 const outage = vi.hoisted(() => ({ on: false }));
@@ -58,7 +56,7 @@ import { removeFilesBefore, resetDemoOrg } from "../lib/demo/reset";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
-// Every reset fills the whole demo account, which takes seconds on a busy CI machine.
+// Every reset fills the whole demo account through the books: seconds on a busy CI machine.
 describe("resetting the demo organisation", { timeout: 30_000 }, () => {
   let teardown: () => Promise<void>;
   let db: TestDb;
@@ -207,19 +205,29 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
   });
 
   it("queues the files of the attachments it deletes", async () => {
-    const expense = await seedExpense(db, orgId);
-    await db.insert(expenseAttachments).values({
-      expenseId: expense.id,
-      filePath: `${orgId}/expenses/${expense.id}/a.pdf`,
-      fileName: "a.pdf",
-      mimeType: "application/pdf",
-      fileSize: 10,
-      fileHash: "a".repeat(64),
+    const bill = await seedBill(db, orgId);
+    const billKey = `${orgId}/expenses/${bill.id}/a.pdf`;
+    const [receipt] = await db
+      .insert(files)
+      .values({
+        orgId,
+        storageKey: billKey,
+        sha256: "a".repeat(64),
+        mimeType: "application/pdf",
+        size: 10,
+        originalName: "a.pdf",
+      })
+      .returning();
+    await db.insert(documentAttachments).values({
+      orgId,
+      documentId: bill.id,
+      fileId: receipt.id,
+      provenance: "original",
     });
     const [invoice] = await db
       .select()
       .from(documents)
-      .where(eq(documents.orgId, orgId))
+      .where(and(eq(documents.orgId, orgId), eq(documents.kind, "invoice")))
       .limit(1);
     const storageKey = `${orgId}/invoices/${invoice.id}/b.pdf`;
     const [file] = await db
@@ -249,7 +257,7 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
     const paths = queued.flatMap(
       (r) => (r.payload as { filePaths: string[] }).filePaths,
     );
-    expect(paths).toContain(`${orgId}/expenses/${expense.id}/a.pdf`);
+    expect(paths).toContain(billKey);
     expect(paths).toContain(storageKey);
     expect(queued.every((r) => r.orgId === orgId)).toBe(true);
   });
@@ -332,7 +340,7 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
         }
         return (table: unknown) => {
           const real = target.delete(table as never);
-          if (table !== invoiceSequences) return real;
+          if (table !== countryIntegrationCredentials) return real;
           return {
             where: async (condition: never) => {
               await real.where(condition);

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboundDocuments } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -55,8 +56,8 @@ describe("listInbox", () => {
     return doc;
   };
 
-  it("leaves out a booked expense with no receipt, category or VAT", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+  it("leaves out a booked bill with no receipt, category or VAT", async () => {
+    const expense = await seedBill(dbHolder.current, orgId, {
       expenseDate: "2031-01-10",
     });
     expect(
@@ -70,11 +71,11 @@ describe("listInbox", () => {
   it("lists flags before records, and a record with an open flag once, as the flag", async () => {
     const plain = await record(orgId, "INBOX-PLAIN");
     const flagged = await record(orgId, "INBOX-FLAGGED");
-    const expense = await seedExpense(dbHolder.current, orgId);
+    const expense = await seedBill(dbHolder.current, orgId);
     await dbHolder.current.insert(documentFlags).values({
       orgId,
       kind: "possible_duplicate",
-      expenseId: expense.id,
+      documentId: expense.id,
       inboundDocumentId: flagged.id,
     });
 

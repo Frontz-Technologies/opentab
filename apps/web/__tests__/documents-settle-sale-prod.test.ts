@@ -14,7 +14,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  expenses,
   inboundDocuments,
   organisations,
   INBOUND_DOCUMENT_STATUS,
@@ -30,6 +29,7 @@ import {
   page,
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
+import { purchasesOf } from "./helpers/purchase-view";
 
 // The sales path of the sync, with the real builders: settle through the one
 // engine. The only network function is replaced.
@@ -251,9 +251,9 @@ describe("sales settle through the engine, in the sync", () => {
     expect(await failed()).toMatchObject([{ code: "totals_mismatch" }]);
   });
 
-  it("a sale never becomes an expense", async () => {
+  it("a sale never becomes a purchase", async () => {
     nextSales(sale(1, "UID-1"), sale(2, "UID-2", { aa: "0041" }));
     await sync();
-    expect(await db().select().from(expenses)).toHaveLength(0);
+    expect(await purchasesOf(db(), orgId)).toHaveLength(0);
   });
 });

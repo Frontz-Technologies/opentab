@@ -6,8 +6,6 @@ import {
   PURCHASE_KINDS,
   applyTransition,
   contentOf,
-  createBill,
-  createSale,
   ACTIONS,
   DIRECTION,
   InvalidContentError,
@@ -15,8 +13,6 @@ import {
   restoreDocument,
   searchDocuments,
   softDeleteDocument,
-  updateBill,
-  updateDocument,
   voidBill,
   type HeaderChanges,
   type Kind,
@@ -42,13 +38,15 @@ import {
 import { todayFor } from "../../core/context";
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
+import { makeDocument } from "./make";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { refuseExternalVoid, translate } from "./errors";
 import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
-import { DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
+import { AGENT_CREATES, DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
+import { saveEdit } from "./save-edit";
 import { PURCHASE_TEXTS, actDescription } from "./texts";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
 import type { Db } from "@opentab/db";
@@ -78,7 +76,7 @@ const keepStatedAmounts =
     ) {
       return;
     }
-    if (await isAmountLocked(orgId, { expenseId: id }, db)) {
+    if (await isAmountLocked(orgId, id, db)) {
       throw new InvalidContentError(
         "amount_locked",
         "The amounts come from a linked record and cannot be changed here",
@@ -197,6 +195,10 @@ function createCap(k: Kit, issued = false) {
   return defineCapability({
     ...writes,
     ...shape,
+    ...(!issued &&
+      AGENT_CREATES.includes(kind) && {
+        surfaces: [...surfaces, "agent" as const],
+      }),
     input: createDocumentSchema(kind),
     output: detail.extend({ replayed: z.boolean() }),
     prepare: (input, orgId) =>
@@ -207,8 +209,8 @@ function createCap(k: Kit, issued = false) {
       }),
     handler: async (ctx, input, rate) => {
       const { orgId } = ctx.principal;
-      const { lines, attemptId, credits, paidOn, amountsMode, ...header } =
-        input;
+      const { lines, attemptId, credits, paidOn, amountsMode, ...rest } = input;
+      const { fileId, ...header } = rest;
       try {
         const doc = {
           ...compact(header),
@@ -219,40 +221,17 @@ function createCap(k: Kit, issued = false) {
           rateBase: rate?.base,
           content: contentOf(amountsMode ?? "computed", lines),
         };
-        // The form's attempt: a second save of the same open form gives the first document.
-        const key = attemptId ? `form:${attemptId}` : undefined;
-        const made =
-          kind === "bill"
-            ? await createBill(ctx.db, {
-                document: doc,
-                paidOn: paidOn ?? undefined,
-                importIdempotencyKey: key,
-              })
-            : await createSale(ctx.db, {
-                document: { ...doc, importIdempotencyKey: key },
-                credits: credits?.map((c) => ({
-                  toDocumentId: c.documentId,
-                  amount: c.amount,
-                })),
-                issue: issued,
-                now: ctx.now(),
-              });
-        const { id } = made;
-        if (made.created) {
-          await recordDocumentActivity(ctx, {
-            kind,
-            id,
-            type: issued
-              ? ACTIVITY_TYPE.DOCUMENT_ISSUED
-              : ACTIVITY_TYPE.DOCUMENT_CREATED,
-            payload: {
-              ...(issued && { created: true }),
-              ...(credits && { credits: credits.length }),
-            },
-          });
-        }
+        const made = await makeDocument(ctx, {
+          kind,
+          document: doc,
+          attemptId,
+          credits,
+          paidOn,
+          fileId,
+          issue: issued,
+        });
         return {
-          ...(await viewOf(ctx.db, orgId, id, kind)),
+          ...(await viewOf(ctx.db, orgId, made.id, kind)),
           replayed: !made.created,
         };
       } catch (e) {
@@ -302,16 +281,10 @@ function updateCap(k: Kit) {
             ? keepStatedAmounts(ctx.db, orgId, id)
             : undefined,
         };
-        if (kind === "bill") await updateBill(ctx.db, { ...edit, paidOn });
-        else {
-          await updateDocument(ctx.db, {
-            ...edit,
-            credits: credits?.map((c) => ({
-              toDocumentId: c.documentId,
-              amount: c.amount,
-            })),
-          });
-        }
+        const paymentAmount = await saveEdit(ctx.db, kind, edit, {
+          paidOn,
+          credits,
+        });
         await recordDocumentActivity(ctx, {
           kind,
           id,
@@ -320,6 +293,7 @@ function updateCap(k: Kit) {
             fields: Object.keys(compact(header)),
             lines: !!lines,
             ...(paidOn !== undefined && { payment: true }),
+            ...(paymentAmount && { paymentAmount }),
             ...(credits && { credits: credits.length }),
           },
         });

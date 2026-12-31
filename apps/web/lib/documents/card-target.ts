@@ -36,19 +36,15 @@ export function cardTarget(
   };
 }
 
-/**
- * What a source row is linked to: its expense, or its `document` in the slot of
- * the document's kind.
- */
+/** What a source row is linked to: its document, in the slot of its kind. */
 export function matchedTargetOf(
-  doc:
-    { matchedExpenseId: string | null; documentId: string | null } | undefined,
+  doc: { documentId: string | null } | undefined,
   kind?: string,
 ): CardTarget {
   const linked = kind ? (doc?.documentId ?? null) : null;
   const isSale = kind === "invoice" || kind === "credit_note";
   return {
-    expenseId: (isSale ? null : linked) ?? doc?.matchedExpenseId ?? null,
+    expenseId: isSale ? null : linked,
     invoiceId: kind === "invoice" ? linked : null,
     creditNoteId: kind === "credit_note" ? linked : null,
   };

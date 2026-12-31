@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { expenseCategories, organisations } from "@opentab/db/schema";
-import { seedExpense } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 import { seedMailboxSync } from "./helpers/mailbox-sync";
 import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { TOOL_CARDS } from "@/components/ai/tool-results";
@@ -69,8 +69,10 @@ describe("result card contract", () => {
         name: "Software",
       })
       .returning();
-    await seedExpense(db, ORG_A, { categoryId: category.id });
-    await seedExpense(db, ORG_A, {});
+    await seedBill(db, ORG_A, { categoryId: category.id });
+    await seedBill(db, ORG_A, {});
+    // A bill whose paper has no number: the outputs carry null.
+    await seedBill(db, ORG_A, { supplierInvoiceNumber: "" });
     await seedMailboxSync(db, ORG_A, {
       lastSuccessAt: new Date("2026-07-14T12:00:00Z"),
     });

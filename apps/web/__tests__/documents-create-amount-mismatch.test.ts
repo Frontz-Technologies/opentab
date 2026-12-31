@@ -4,10 +4,10 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
-  expenses,
   inboundDocuments,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { editedByPerson, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -43,7 +43,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
 });
 
 import { createExpenseFromSourceRecord } from "@/lib/documents";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("create expense from a document: the VAT differs", () => {
   let teardown: () => Promise<void>;
@@ -80,16 +80,16 @@ describe("create expense from a document: the VAT differs", () => {
     return row;
   }
 
-  it("flags the VAT mismatch on an edited 0% expense even when the totals agree", async () => {
+  it("flags the VAT mismatch on an edited 0% bill even when the totals agree", async () => {
     const org = await seedOrg(dbHolder.current, "mismatch-one");
-    // Same supplier, number, date and total as the record, but the expense
+    // Same supplier, number, date and total as the record, but the bill
     // books no VAT and was edited, so it can neither link nor take the VAT.
-    const expense = await seedExpense(dbHolder.current, org, {
+    const bill = await seedBill(dbHolder.current, org, {
       taxRate: "0.00",
       subtotal: "124.00",
       taxAmount: "0.00",
-      updatedAt: new Date(Date.now() + 5000),
     });
+    await editedByPerson(dbHolder.current, org, bill.id);
     const doc = await seedDoc({ bookedVat: "24.00" }, org);
 
     const result = await createExpenseFromSourceRecord(org, doc.id);
@@ -104,7 +104,7 @@ describe("create expense from a document: the VAT differs", () => {
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: expense.id,
+      documentId: bill.id,
       inboundDocumentId: doc.id,
     });
     // The record shows both VATs, so the user can decide.

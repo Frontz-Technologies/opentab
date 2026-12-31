@@ -44,6 +44,9 @@ describe("document number and type", () => {
       description: null,
       categoryCode: null,
       lineItems: [],
+      paymentStatus: "not_stated",
+      paymentProof: "",
+      paymentDemand: "",
     };
     expect(
       schema.safeParse({

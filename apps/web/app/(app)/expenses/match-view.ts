@@ -1,7 +1,7 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import {
   labelTargets,
-  type CheckedResult,
+  type ExistingDecision,
   type Difference,
   type Target,
 } from "@/lib/documents";
@@ -41,7 +41,7 @@ const typedFirst = (d: Difference): Difference => ({
 export async function matchView(
   orgId: string,
   userId: string,
-  decision: Extract<CheckedResult, { kind: "existing" }>["decision"],
+  decision: ExistingDecision,
   /** Differences whose value is the receipt's; the others are what the user typed. */
   fromReceipt: readonly string[] = [],
 ): Promise<MatchView> {

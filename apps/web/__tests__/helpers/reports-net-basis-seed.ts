@@ -1,16 +1,12 @@
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  contacts,
-  expenses,
-  expenseCategories,
-} from "@opentab/db/schema";
+import { organisations, contacts, expenseCategories } from "@opentab/db/schema";
 import {
   SALE,
   insertCreditNotes,
   insertInvoices,
   type SaleStatus,
 } from "./sale-rows";
+import { seedBill } from "./purchase-view";
 
 export const ORG_A = "11111111-1111-4111-8111-111111111111";
 export const ORG_B = "22222222-2222-4222-8222-222222222222";
@@ -158,31 +154,22 @@ export async function seedNetBasisOrgs(
     reason: "return",
   });
 
-  const exp = (
+  const bill = (
     total: string,
     tax: string,
     extra: { currency?: string; rate?: string; orgId?: string } = {},
-  ) => {
-    n += 1;
-    return {
-      orgId: extra.orgId ?? ORG_A,
+  ) =>
+    seedBill(db, extra.orgId ?? ORG_A, {
       categoryId: extra.orgId ? null : cat.id,
-      expenseNumber: `EXP-${n}`,
       expenseDate: "2026-04-11",
       currencyCode: extra.currency ?? "EUR",
       exchangeRate: extra.rate ?? "1.000000",
-      subtotal: (Number(total) - Number(tax)).toFixed(2),
       taxAmount: tax,
       total,
-    };
-  };
-  await db
-    .insert(expenses)
-    .values([
-      exp("496.00", "96.00"),
-      exp("100.00", "0.00"),
-      exp("62.00", "12.00", { currency: "USD", rate: "0.920000" }),
-      exp("77777.00", "7777.00", { orgId: ORG_B }),
-    ]);
+    });
+  await bill("496.00", "96.00");
+  await bill("100.00", "0.00");
+  await bill("62.00", "12.00", { currency: "USD", rate: "0.920000" });
+  await bill("77777.00", "7777.00", { orgId: ORG_B });
   return { contactX: x.id, contactY: y.id };
 }

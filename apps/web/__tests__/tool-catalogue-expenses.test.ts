@@ -2,9 +2,8 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import {
   organisations,
-  expenses,
+  documents,
   expenseCategories,
-  EXPENSE_SOURCE,
 } from "@opentab/db/schema";
 import {
   setupToolDb,
@@ -38,6 +37,7 @@ import {
   expenseBasis,
 } from "@/lib/reports";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
+import { seedBill } from "./helpers/purchase-view";
 
 // April 2026 (today is 2026-07-15), VAT reclaimed (net amounts):
 //   Software: 04-01 124 (VAT 24) -> 100, 04-30 62 (VAT 12) -> 50      = 150
@@ -79,19 +79,13 @@ describe("get_expense_breakdown", () => {
     currency?: string;
     rate?: string;
   }) => {
-    n += 1;
-    const tax = v.tax ?? "0.00";
-    return db.insert(expenses).values({
-      orgId: v.orgId ?? ORG_A,
+    return seedBill(db, v.orgId ?? ORG_A, {
       categoryId: v.categoryId ?? null,
-      expenseNumber: `EXP-${n}`,
       expenseDate: v.date,
       currencyCode: v.currency ?? "EUR",
       exchangeRate: v.rate ?? "1.000000",
-      subtotal: (Number(v.total) - Number(tax)).toFixed(2),
-      taxAmount: tax,
       total: v.total,
-      source: EXPENSE_SOURCE.MANUAL,
+      taxAmount: v.tax ?? "0.00",
     });
   };
 
@@ -370,17 +364,15 @@ describe("get_expense_breakdown", () => {
   it("describes its caveats and sources, and changes no row", async () => {
     const [before] = await db
       .select({ n: sql<number>`count(*)::int` })
-      .from(expenses);
+      .from(documents);
     const out = await run(APRIL);
     const [after] = await db
       .select({ n: sql<number>`count(*)::int` })
-      .from(expenses);
+      .from(documents);
     expect(after.n).toBe(before.n);
     expect(out.meta.basis.dateField).toBe("expense_date");
     expect(out.meta.sourceCount).toBe(5);
     expect(out.meta.sources[0]).toMatchObject({ type: "expenses" });
-    expect(out.meta.caveats.map((c: any) => c.code)).toEqual([
-      "supplier_credit_notes_partial",
-    ]);
+    expect(out.meta.caveats).toEqual([]);
   });
 });

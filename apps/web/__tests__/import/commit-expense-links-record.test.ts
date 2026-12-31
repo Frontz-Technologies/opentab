@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses } from "@opentab/db/schema";
+import { documents } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "../helpers/documents-fixtures";
 
-// An imported expense carries the supplier's invoice number, so a record from
+// An imported bill carries the supplier's invoice number, so a record from
 // the tax office for the same bill links to it instead of booking it twice.
 
 const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
@@ -22,6 +22,11 @@ vi.mock("next-intl/server", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -102,9 +107,9 @@ describe("an imported expense and a later tax-office record", () => {
     expect(out.kind).toBe("linked");
     const rows = await dbHolder.current
       .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+      .from(documents)
+      .where(eq(documents.orgId, orgId));
     expect(rows).toHaveLength(1);
-    expect(rows[0].supplierInvoiceNumber).toBe("TPY12");
+    expect(rows[0]).toMatchObject({ kind: "bill", number: "TPY12" });
   });
 });

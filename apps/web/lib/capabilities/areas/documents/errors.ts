@@ -3,6 +3,7 @@ import {
   DIRECTION,
   DocumentConflictError,
   DocumentNotFoundError,
+  FileInUseError,
   InvalidContentError,
   InvalidLinkError,
   InvalidSearchError,
@@ -16,7 +17,7 @@ import {
 import { CapabilityError } from "../../core/errors";
 
 const STATE_REASONS =
-  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document too_soon not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority unknown_integration no_credentials no_lookup_input quote_rate_outdated".split(
+  "total_below_committed currency_locked recorded_amounts source_file_locked invalid_status empty_document over_credit void_document target_state external_target not_payable exceeds_open_balance payment_voided period_closed not_a_transition several_payments amount_locked external_document too_soon not_unclear send_running cancel_running nothing_to_cancel mark_unverified not_at_authority unknown_integration no_credentials no_lookup_input file_in_use quote_rate_outdated".split(
     " ",
   );
 
@@ -33,7 +34,10 @@ const nextName = (kind: Kind, action: string) =>
 export const refuse = (
   reason: string,
   other?: "conflict",
-  amount?: { path: "remaining" | "minimum" | "line"; value?: string },
+  amount?: {
+    path: "remaining" | "minimum" | "line" | "documentId";
+    value?: string;
+  },
 ) =>
   new CapabilityError(
     STATE_REASONS.includes(reason)
@@ -72,6 +76,9 @@ export function refuseExternalVoid(
 /** `minimum` is the lowest payable total that fits; `line` the line at fault. */
 function refuseContent(e: InvalidContentError) {
   const other = CONFLICTS.includes(e.code) ? "conflict" : undefined;
+  if (e instanceof FileInUseError) {
+    return refuse(e.code, other, { path: "documentId", value: e.documentId });
+  }
   if (e.line !== undefined) {
     return refuse(e.code, other, { path: "line", value: String(e.line) });
   }

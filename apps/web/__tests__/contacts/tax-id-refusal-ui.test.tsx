@@ -12,13 +12,13 @@ import en from "../../messages/en.json";
 import el from "../../messages/el.json";
 import es from "../../messages/es.json";
 
-const { createContactMock, toastError } = vi.hoisted(() => ({
-  createContactMock: vi.fn(),
+const { saveSupplierMock, toastError } = vi.hoisted(() => ({
+  saveSupplierMock: vi.fn(),
   toastError: vi.fn(),
 }));
 
-vi.mock("@/app/(app)/contacts/actions", () => ({
-  createContact: createContactMock,
+vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
+  saveSupplierContact: saveSupplierMock,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -35,7 +35,7 @@ const LOCALES = [
 ] as const;
 
 beforeEach(() => {
-  createContactMock.mockReset();
+  saveSupplierMock.mockReset();
   toastError.mockReset();
 });
 afterEach(cleanup);
@@ -50,16 +50,13 @@ describe.each(LOCALES)(
     );
 
     it("the save-supplier banner toasts the reason", async () => {
-      createContactMock.mockResolvedValue({
-        ok: false,
-        error: { code: "invalid_input", message: "x" },
-      });
+      saveSupplierMock.mockResolvedValue({ ok: false, key: "taxId" });
       render(
         wrap(
           <SaveSupplierBanner
-            expenseId="e1"
+            documentId="e1"
             supplierName="Vendor"
-            supplierVat="n/a"
+            supplierTaxId="n/a"
           />,
         ),
       );

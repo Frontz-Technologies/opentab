@@ -2,9 +2,7 @@
 
 /**
  * Org-owned tables — every entry below has an `orgId` column in
- * `packages/db/src/schema`. Items / line tables (e.g.
- * `expenseItems`) inherit scope through their parent FK and are NOT in
- * this list — they have no `orgId` of their own.
+ * `packages/db/src/schema`. A table that is not in the list is not checked.
  */
 const ORG_OWNED_TABLES = new Set([
   "accountantPackages",
@@ -27,10 +25,8 @@ const ORG_OWNED_TABLES = new Set([
   "expenseCategories",
   "files",
   "fiscalPeriods",
-  "expenses",
   "idempotencyKeys",
   "inboundDocuments",
-  "invoiceSequences",
   "jobOutbox",
   "mailboxAccounts",
   "paymentAllocations",

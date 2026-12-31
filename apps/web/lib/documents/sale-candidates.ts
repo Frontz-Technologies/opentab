@@ -109,7 +109,7 @@ export async function loadSaleCandidates(
     )
     .orderBy(asc(documents.createdAt), asc(documents.id));
   return rows.map((r) => ({
-    target: { type: kind, id: r.id, document: true as const },
+    target: { type: kind, id: r.id },
     identity: identityOfSale(
       kind,
       {

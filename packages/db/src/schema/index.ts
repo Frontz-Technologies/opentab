@@ -35,11 +35,6 @@ export {
   type NewProduct,
 } from "./products";
 export {
-  invoiceSequences,
-  type InvoiceSequence,
-  type NewInvoiceSequence,
-} from "./invoice-sequences";
-export {
   expenseGroups,
   expenseGroupTypeEnum,
   type ExpenseGroup,
@@ -52,20 +47,6 @@ export {
   type NewExpenseCategory,
 } from "./expense-categories";
 export {
-  expenses,
-  expenseItems,
-  EXPENSE_SOURCE,
-  type Expense,
-  type NewExpense,
-  type ExpenseItem,
-  type NewExpenseItem,
-} from "./expenses";
-export {
-  expenseAttachments,
-  type ExpenseAttachment,
-  type NewExpenseAttachment,
-} from "./expense-attachments";
-export {
   countryIntegrationCredentials,
   countryIntegrationSubmissions,
   inboundDocuments,
@@ -73,10 +54,12 @@ export {
   INBOUND_DOCUMENT_STATUS,
   INBOUND_DOCUMENT_PDF_STATE,
   INBOUND_DOCUMENT_SOURCE,
+  INBOUND_SOURCE_INTEGRATION,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_BUILD_FAILURE_CODES,
   type CountryIntegrationCredential,
+  type InboundDocumentSource,
   type NewCountryIntegrationCredential,
   type CountryIntegrationSubmission,
   type NewCountryIntegrationSubmission,

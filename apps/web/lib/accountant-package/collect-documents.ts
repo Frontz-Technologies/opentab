@@ -1,7 +1,5 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import {
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   documentAttachments,
@@ -186,77 +184,6 @@ async function documentEntries(
   });
 }
 
-async function receivedEntries(
-  db: Db,
-  orgId: string,
-  period: string,
-): Promise<PackageEntry[]> {
-  const { from, to } = monthRange(period);
-  const rows = await db
-    .select({
-      id: expenses.id,
-      date: expenses.expenseDate,
-      number: expenses.supplierInvoiceNumber,
-      fallbackNumber: expenses.expenseNumber,
-      counterparty: expenses.contactName,
-    })
-    .from(expenses)
-    .where(
-      and(
-        eq(expenses.orgId, orgId),
-        gte(expenses.expenseDate, from),
-        lte(expenses.expenseDate, to),
-      ),
-    );
-  if (rows.length === 0) return [];
-
-  const files = await db
-    .select({
-      expenseId: expenseAttachments.expenseId,
-      filePath: expenseAttachments.filePath,
-      fileName: expenseAttachments.fileName,
-      mimeType: expenseAttachments.mimeType,
-    })
-    .from(expenseAttachments)
-    .innerJoin(expenses, eq(expenses.id, expenseAttachments.expenseId))
-    .where(
-      and(
-        eq(expenses.orgId, orgId),
-        inArray(
-          expenseAttachments.expenseId,
-          rows.map((r) => r.id),
-        ),
-      ),
-    )
-    .orderBy(asc(expenseAttachments.uploadedAt));
-  const byExpense = new Map<string, typeof files>();
-  for (const file of files) {
-    byExpense.set(file.expenseId, [
-      ...(byExpense.get(file.expenseId) ?? []),
-      file,
-    ]);
-  }
-
-  return rows.flatMap((r) => {
-    const base = {
-      section: "received" as const,
-      documentType: "expense" as const,
-      documentId: r.id,
-      date: r.date,
-      counterparty: r.counterparty,
-      number: r.number ?? r.fallbackNumber,
-    };
-    const attached = byExpense.get(r.id) ?? [];
-    if (attached.length === 0) {
-      return [{ ...base, source: { kind: "missing" as const } }];
-    }
-    return attached.map((file) => ({
-      ...base,
-      source: storedSource(orgId, file),
-    }));
-  });
-}
-
 /** File name without its extension, to name a record that has no supplier or number. */
 const stem = (name: string | null) =>
   name ? name.replace(/\.[^./\\]{1,8}$/, "") : null;
@@ -314,7 +241,7 @@ async function unmatchedEntries(
 
 /**
  * Package for one month: issued invoices and credit notes (drafts and cancelled
- * excluded), received bills and expenses, unmatched source records. Queries are
+ * excluded), received bills, unmatched source records. Queries are
  * scoped by orgId; attachments join via their org-scoped parent.
  */
 export async function collectPackageDocuments(
@@ -323,7 +250,6 @@ export async function collectPackageDocuments(
   db: Db = sharedDb,
 ): Promise<PackageEntry[]> {
   const parts = await Promise.all([
-    receivedEntries(db, orgId, period),
     documentEntries(db, orgId, period),
     unmatchedEntries(db, orgId, period),
   ]);

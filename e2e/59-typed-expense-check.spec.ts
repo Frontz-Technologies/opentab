@@ -2,6 +2,8 @@ import { expect, test } from "./fixtures";
 import { RECEIPT_PNG, createContact } from "./helpers";
 import { TYPED, seedBookedExpense, typeExpense } from "./typed-expense-rows";
 
+const EXPENSE_PAGE = /\/expenses\/[0-9a-f-]{36}$/;
+
 // A typed expense is checked against what the user already has. A match shows
 // a panel before anything is saved; "Save as separate expense" saves it anyway.
 
@@ -21,7 +23,8 @@ test("a typed expense that matches shows a panel, and Save as separate expense k
   await expect(page).toHaveURL(/\/expenses\/new/);
 
   await panel.getByRole("button", { name: "Save as separate expense" }).click();
-  await page.waitForURL("**/expenses");
+  await page.waitForURL(EXPENSE_PAGE);
+  await gotoReady("/expenses");
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
     2,
   );
@@ -36,8 +39,9 @@ test("a typed expense with another number saves without a panel", async ({
   await gotoReady("/expenses/new");
   await typeExpense(page, "TYP-743-2");
   await page.getByTestId("expense-save").click();
-  await page.waitForURL("**/expenses");
+  await page.waitForURL(EXPENSE_PAGE);
   await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
+  await gotoReady("/expenses");
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
     2,
   );
@@ -63,7 +67,7 @@ test("a typed expense with a file that matches one expense can add the file to i
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Add my file to it" }).click();
 
-  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await page.waitForURL(EXPENSE_PAGE);
   await expect(page.getByText("typed-receipt.png")).toBeVisible();
   await gotoReady("/expenses");
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
@@ -98,13 +102,13 @@ test("a lost answer keeps the form, and Save again opens the saved expense once"
   await page.getByTestId("expense-save").click();
   await expect(
     page.getByText(
-      "Could not reach the server. Your entry is kept, press Save again.",
+      "No answer came back. Press the button again: a second expense will not be created.",
     ),
   ).toBeVisible();
 
   await page.getByTestId("expense-save").click();
-  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Already saved.")).toBeVisible();
+  await page.waitForURL(EXPENSE_PAGE);
+  await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
 
   await gotoReady("/expenses");
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
@@ -213,7 +217,7 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
       `${width}px, ${answerCase.name}: Save y ${before.y} -> ${after?.y}`,
     ).toBeCloseTo(before.y, 0);
     await page.mouse.up();
-    await page.waitForURL("**/expenses");
+    await page.waitForURL(EXPENSE_PAGE);
     await page.unrouteAll({ behavior: "wait" });
   });
 }

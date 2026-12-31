@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
-import { fillOf, seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { inboundDocuments } from "@opentab/db/schema";
+import { fillOf, seedOrg } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -35,8 +36,8 @@ import {
 import { identityOfRow } from "@/lib/documents/identity";
 
 // A stored amount is compared with a record amount in the sign of the
-// record's kind: a credit note's expense is negative, its record is not.
-describe("the fill screening reads a credit note's expense in its own sign", () => {
+// record's kind: a supplier credit is negative, its record is not.
+describe("the fill screening reads a supplier credit in its own sign", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let n = 0;
@@ -49,24 +50,8 @@ describe("the fill screening reads a credit note's expense in its own sign", () 
   });
   afterAll(async () => teardown());
 
-  /** The country's fill, with an apply that writes the VAT like the real one. */
-  const writingFill = (total: string, taxAmount: string) => {
-    const base = fillOf(total, taxAmount).prepare();
-    const apply = async (
-      tx: typeof dbHolder.current,
-      _row: unknown,
-      expenseId: string,
-    ) => {
-      await tx
-        .update(expenses)
-        .set({ taxAmount: `-${taxAmount}` })
-        .where(eq(expenses.id, expenseId));
-    };
-    return Object.assign(vi.fn(), { prepare: () => ({ ...base, apply }) });
-  };
-
   const fillable = (taxId: string, number: string, total: string) =>
-    seedExpense(dbHolder.current, orgId, {
+    seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: number,
       contactVatNumber: taxId,
       total,
@@ -104,7 +89,7 @@ describe("the fill screening reads a credit note's expense in its own sign", () 
       fillProposal: { total: "120.00", taxAmount: "24.00" },
     });
 
-  it("TX-5e-1: an untouched zero-VAT credit-note expense links, not amount_mismatch", async () => {
+  it("TX-5e-1: an untouched zero-VAT supplier credit links, not amount_mismatch", async () => {
     const e = await fillable("800000001", "CN1", "-120.00");
     const row = await record("credit_note", "CN1");
     expect(await decide(row)).toEqual({
@@ -131,33 +116,30 @@ describe("the fill screening reads a credit note's expense in its own sign", () 
         documentNumber: "CN2",
         bookedVat: "24.00",
       },
-      { afterLink: writingFill("120.00", "24.00") as never },
+      { afterLink: fillOf("120.00", "24.00") },
     );
     expect(out.kind).toBe("linked");
     const [row] = await dbHolder.current
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, out.inboundDocumentId));
-    expect(row.matchedExpenseId).toBe(e.id);
-    const [after] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, e.id));
+    expect(row.documentId).toBe(e.id);
+    const [after] = await purchasesOf(dbHolder.current, orgId).then((all) =>
+      all.filter((b) => b.id === e.id),
+    );
     expect(after.taxAmount).toBe("-24.00");
   });
 
-  it("TX-5e-3: drafting from a credit-note record reuses the fillable expense", async () => {
+  it("TX-5e-3: drafting from a credit-note record reuses the fillable supplier credit", async () => {
     const e = await fillable("800000001", "CN3", "-120.00");
     const row = await record("credit_note", "CN3");
-    const before = (await dbHolder.current.select().from(expenses)).length;
+    const before = (await purchasesOf(dbHolder.current, orgId)).length;
     const result = await createExpenseFromSourceRecord(orgId, row.id, {
-      afterLink: writingFill("120.00", "24.00") as never,
+      afterLink: fillOf("120.00", "24.00"),
       prepare: vi.fn(),
     });
     expect(result).toEqual({ kind: "exists", expenseId: e.id });
-    expect((await dbHolder.current.select().from(expenses)).length).toBe(
-      before,
-    );
+    expect(await purchasesOf(dbHolder.current, orgId)).toHaveLength(before);
   });
 
   it("TX-5e-4: an invoice with the same numbers still links", async () => {
@@ -170,7 +152,7 @@ describe("the fill screening reads a credit note's expense in its own sign", () 
     });
   });
 
-  it("TX-5e-5: a credit note is not fillable on a positive expense of the same number", async () => {
+  it("TX-5e-5: a credit note is not fillable on a positive bill of the same number", async () => {
     await fillable("800000001", "CN5", "120.00");
     const row = await record("credit_note", "CN5");
     const d = await decide(row);

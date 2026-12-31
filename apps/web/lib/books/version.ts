@@ -4,7 +4,6 @@ import { InvalidContentError } from "./errors";
  * The moment a document last changed. Every write moves it forward by at least
  * one millisecond, so two writes never share a version even inside one
  * transaction or with a clock that stands still (rule of
- * `lib/expenses/next-version.ts`).
  */
 export function nextUpdatedAt(previous: Date, now: Date = new Date()): Date {
   return new Date(Math.max(now.getTime(), previous.getTime() + 1));

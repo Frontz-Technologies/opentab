@@ -1,6 +1,5 @@
 export * from "./document-line";
 export * from "./number-input";
-export * from "./expense";
 export * from "./contact";
 export * from "./product";
 export * from "./activity";
@@ -18,5 +17,6 @@ export * from "./document";
 export * from "./sale-form";
 export * from "./quote-form";
 export * from "./credit-form";
+export * from "./bill-form";
 export * from "./vat-exemption";
 export * from "./fiscal-period";

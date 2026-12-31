@@ -69,7 +69,6 @@ export function repairableRows(
         : INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
     ),
     eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-    isNull(inboundDocuments.matchedExpenseId),
     isNull(inboundDocuments.documentId),
     received
       ? records

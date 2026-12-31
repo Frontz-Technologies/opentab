@@ -13,6 +13,8 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["exceeds_open_balance", "exceedsOpen"],
   ["over_credit", "overCredit"],
   ["credit_empty", "creditEmpty"],
+  ["total_below_committed", "totalBelowCommitted"],
+  ["currency_locked", "currencyLocked"],
   ["void_document", "creditTargetVoid"],
   ["external_target", "issuedElsewhere"],
   ["external_document", "issuedElsewhere"],
@@ -50,7 +52,23 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["too_many_decimals", "tooManyDecimals"],
   ["invalid_amount", "invalidAmount"],
   ["invalid_value", "invalidValue"],
+  ["line_too_large", "lineTooLarge"],
+  ["total_too_large", "totalTooLarge"],
+  ["supplier_required", "supplierRequired"],
+  ["several_payments", "severalPayments"],
+  ["amount_locked", "amountLocked"],
+  ["source_file_locked", "sourceFileLocked"],
+  ["file_in_use", "fileInUse"],
+  ["recorded_amounts", "recordedAmounts"],
 ]);
+
+/** What must be undone first, by the call a refusal offers; the first match wins. */
+const FIRST_STEPS = [
+  ["void_payment", "voidPaymentFirst"],
+  ["void_payment_invoice", "voidPaymentFirst"],
+  ["void_credit_note", "voidCreditFirst"],
+  ["void_supplier_credit", "voidSupplierCreditFirst"],
+] as const;
 
 type Issues = SaleError["issues"];
 
@@ -81,15 +99,10 @@ function keyOf(e: SaleError, reason: string | undefined): string {
   }
   const fromSchema = reason === undefined ? schemaKey(e.issues) : undefined;
   if (fromSchema) return fromSchema;
-  if (
+  const first =
     e.code === "invalid_state" &&
-    (e.nextActions?.includes("void_payment") ||
-      e.nextActions?.includes("void_payment_invoice"))
-  ) {
-    return "voidPaymentFirst";
-  }
-  if (e.code === "invalid_state" && e.nextActions?.includes("void_credit_note"))
-    return "voidCreditFirst";
+    FIRST_STEPS.find(([action]) => e.nextActions?.includes(action));
+  if (first) return first[1];
   if (e.code === "not_found") return "notFound";
   if (e.code === "conflict" || e.code === "idempotency_mismatch") {
     return "changedElsewhere";
@@ -126,4 +139,19 @@ export function saleErrorKey(e: SaleError): {
 } {
   const reason = e.issues?.find((i) => i.path === "reason")?.message;
   return { key: keyOf(e, reason), ...contextOf(e.issues) };
+}
+
+/** Texts of a sale that name its client or invoice, and the expense's own. */
+export const PURCHASE_KEYS: Readonly<Record<string, string>> = {
+  overCredit: "overCreditExpense",
+  creditOtherClient: "creditOtherSupplier",
+  voidPaymentFirst: "voidPaymentFirstExpense",
+};
+
+/** `saleErrorKey` for a refusal of an expense or a supplier credit. */
+export function purchaseErrorKey(
+  e: SaleError,
+): ReturnType<typeof saleErrorKey> {
+  const found = saleErrorKey(e);
+  return { ...found, key: PURCHASE_KEYS[found.key] ?? found.key };
 }

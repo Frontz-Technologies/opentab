@@ -4,11 +4,15 @@ import { authorizeSession } from "@/lib/permissions";
 import { formatUserDate } from "@/lib/user-format";
 import { getUserFormatPrefs } from "../accountant/user-format-prefs";
 
-/** `saleErrorKey`, with the dates of a closed period in the user's format. */
+/**
+ * The refusal of `keyOf`, with the dates of a closed period in the user's
+ * format. An expense passes its own `keyOf`.
+ */
 export async function saleRefusal(
   error: Parameters<typeof saleErrorKey>[0],
+  keyOf: typeof saleErrorKey = saleErrorKey,
 ): Promise<ReturnType<typeof saleErrorKey>> {
-  const refusal = saleErrorKey(error);
+  const refusal = keyOf(error);
   if (!refusal.start || !refusal.end) return refusal;
   const session = await authorizeSession("books.write");
   if (!session) return refusal;

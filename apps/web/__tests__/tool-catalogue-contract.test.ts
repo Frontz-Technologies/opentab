@@ -16,7 +16,8 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
-import { seedExpense, sourceRecord } from "./helpers/documents-fixtures";
+import { sourceRecord } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 // Tools that use the documents module read the global db, so it is replaced
 // by the PGlite database the other tools get through their context.
@@ -69,7 +70,6 @@ const NO_OWN_ROWS = new Set([
 
 const TABLES = [
   "document",
-  "expense",
   "contact",
   "inbound_document",
   "connector_sync_state",
@@ -121,7 +121,7 @@ describe("tool catalogue contract", () => {
     );
     own[key].ids.add(
       (
-        await seedExpense(db, orgId, {
+        await seedBill(db, orgId, {
           contactName: `${marker} Supplier`,
           expenseDate: "2026-07-05",
         })
@@ -129,7 +129,7 @@ describe("tool catalogue contract", () => {
     );
     own[key].ids.add(
       (
-        await seedExpense(db, orgId, {
+        await seedBill(db, orgId, {
           contactName: `${marker} Old Supplier`,
           expenseDate: "2026-06-05",
         })
@@ -142,7 +142,7 @@ describe("tool catalogue contract", () => {
         issueDate: "2026-07-03",
       }),
     );
-    for (const t of ["document", "expense", "contact", "inbound_document"]) {
+    for (const t of ["document", "contact", "inbound_document"]) {
       const r = await db.execute(
         sql.raw(`select id from "${t}" where org_id = '${orgId}'`),
       );

@@ -101,7 +101,7 @@ export interface ReceivedExtras {
    * supplier charged, or null when there is nothing to add.
    */
   itemAmount: string | null;
-  /** Amounts left out of the expense, for its notes. Empty when none. */
+  /** Amounts left out of the bill, for its notes. Empty when none. */
   note: string;
   /**
    * True when deductions exceed fees, or amounts miss gross by over a cent. The
@@ -142,7 +142,6 @@ export function receivedExpenseExtras(s: SummaryAmounts): ReceivedExtras {
     add("other taxes", other);
     add("deductions", deductions);
   }
-  add("withheld", withheld);
   return {
     itemAmount: addItem ? fromCents(extra) : null,
     note:

@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { frozenCounterparty } from "./counterparty";
 import { InvalidLinkError } from "./errors";
 import { RECORD_STATUSES } from "./kinds";
 import { Money } from "./money";
@@ -67,8 +68,55 @@ export async function committedAmount(
   return new Money(row.sum).toFixed(2);
 }
 
-/** A credit note OpenTab issues credits OpenTab's own invoice of the same client. */
-export function assertOwnTarget(from: Document, to: Document): void {
+/**
+ * A credit read from a source is taken as it stands: it may exceed its caps by
+ * the tolerance, and names what it names. One typed here (a sale's credit note
+ * or a supplier credit a person entered) is held to them.
+ */
+export const isFromSource = (credit: Document): boolean =>
+  credit.issuer === "external" &&
+  !(credit.kind === "supplier_credit" && credit.origin === "manual");
+
+/**
+ * Contact, else tax ID, else name. A side that states none of what the other
+ * states cannot be told apart from it.
+ */
+async function isSameSupplier(
+  db: Db,
+  credit: Document,
+  bill: Document,
+): Promise<boolean> {
+  const a = {
+    ...credit,
+    ...(await frozenCounterparty(db, credit.orgId, credit)),
+  };
+  const b = { ...bill, ...(await frozenCounterparty(db, bill.orgId, bill)) };
+  if (a.contactId && b.contactId) return a.contactId === b.contactId;
+  if (a.counterpartyTaxId && b.counterpartyTaxId) {
+    return a.counterpartyTaxId === b.counterpartyTaxId;
+  }
+  const name = (d: typeof a) => d.counterpartyName?.trim().toLowerCase();
+  return !name(a) || !name(b) || name(a) === name(b);
+}
+
+/**
+ * A credit note OpenTab issues credits OpenTab's own invoice of the same
+ * client; a supplier credit a person entered, a bill of the same supplier.
+ */
+export async function assertOwnTarget(
+  db: Db,
+  from: Document,
+  to: Document,
+): Promise<void> {
+  if (from.kind === "supplier_credit") {
+    if (!isFromSource(from) && !(await isSameSupplier(db, from, to))) {
+      throw new InvalidLinkError(
+        "contact_mismatch",
+        "A supplier credit and its bill belong to one supplier",
+      );
+    }
+    return;
+  }
   if (from.issuer !== "opentab") return;
   if (to.issuer !== "opentab") {
     throw new InvalidLinkError(
@@ -90,6 +138,23 @@ function tolerance(external: boolean): Amount {
   return new Money(external ? EXTERNAL_TOLERANCE : 0);
 }
 
+/**
+ * What a credit takes off one document it names: the smaller of its own payable
+ * total and what that document can still take. Nothing left: null. A fee or tax
+ * withheld that the credit does not cover stays open.
+ */
+export function linkAmount(
+  creditPayable: string,
+  targetPayable: string,
+  alreadyCredited: string,
+): string | null {
+  const amount = Money.min(
+    creditPayable,
+    new Money(targetPayable).minus(alreadyCredited),
+  );
+  return amount.lte(0) ? null : amount.toFixed(2);
+}
+
 /** How much more the target can take from a credit (never below zero). */
 export function room(limit: string, taken: string, external: boolean): Amount {
   return Money.max(new Money(limit).plus(tolerance(external)).minus(taken), 0);
@@ -106,7 +171,7 @@ export async function assertCreditCaps(
   orgId: string,
   credit: Document,
 ): Promise<void> {
-  const external = credit.issuer === "external";
+  const external = isFromSource(credit);
   const links = await db
     .select({
       toId: documentLinks.toDocumentId,
@@ -132,7 +197,7 @@ export async function assertCreditCaps(
   let total = new Money(0);
   for (const l of links) {
     // The links were checked when stored; the client may have changed since.
-    assertOwnTarget(credit, l.target);
+    await assertOwnTarget(db, credit, l.target);
     if (l.target.status === "void" && !external) {
       throw new InvalidLinkError(
         "void_document",

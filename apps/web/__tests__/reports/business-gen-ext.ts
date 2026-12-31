@@ -1,5 +1,5 @@
 // Drafted by the local model, reviewed and kept as is: a seeded random business with
-// what the old tables cannot hold (stamp duty, fees, debit notes, a credit over two
+// what the plain generator does not make (stamp duty, fees, debit notes, a credit over two
 // invoices, near-full credits, documents without a contact or a name). All money in cents.
 export type ExtSale = {
   key: number;

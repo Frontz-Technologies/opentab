@@ -1,3 +1,4 @@
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { fromCents, toCents, ONE, ZERO } from "./money-cents";
 import { vatRateForCategory } from "./vat-category";
 
@@ -73,4 +74,34 @@ export function checkLineTotals(
     netDiffCents,
     vatDiffCents,
   };
+}
+
+/**
+ * The VAT groups with the accepted rounding difference (up to a cent) put on
+ * them, so that net, VAT and the total equal the source's summary: the net cent
+ * on the group with the largest net, the VAT cent on the one with the most VAT,
+ * since a group at no VAT cannot hold any.
+ */
+export function adjustedGroups(invoice: ParsedInvoice) {
+  const groups = groupDetailsByVat(invoice.invoiceDetails).map((g) => ({
+    ...g,
+  }));
+  if (groups.length === 0) return groups;
+  const sum = (pick: (g: (typeof groups)[number]) => string) =>
+    groups.reduce((t, g) => t + toCents(pick(g)), ZERO);
+  const most = (pick: (g: (typeof groups)[number]) => string) =>
+    groups.reduce((a, b) => (toCents(pick(b)) > toCents(pick(a)) ? b : a));
+  const largest = most((g) => g.net);
+  const taxed = most((g) => g.vat);
+  largest.net = fromCents(
+    toCents(largest.net) +
+      toCents(invoice.invoiceSummary.totalNetValue) -
+      sum((g) => g.net),
+  );
+  taxed.vat = fromCents(
+    toCents(taxed.vat) +
+      toCents(invoice.invoiceSummary.totalVatAmount) -
+      sum((g) => g.vat),
+  );
+  return groups;
 }

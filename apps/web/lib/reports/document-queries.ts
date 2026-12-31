@@ -23,7 +23,7 @@ import type {
   VatLineRow,
 } from "./types";
 
-// The `document` side of every report reader, in the row shapes of queries.ts.
+// Every report reader over `document`, in the row shapes of queries.ts.
 
 type Side = "sale" | "purchase";
 export type W = { orgId: string; start: Date; end: Date; db: DbInstance };
@@ -47,20 +47,6 @@ export async function docTotal(side: Side, w: W, amount: SQL) {
       WHERE ${docScope(side, orgId, day(start), day(end))} AND ${counts}`),
   )[0];
   return { total: Number(r?.total ?? 0), count: Number(r?.count ?? 0) };
-}
-
-/** The expense-table sum and count plus the document ones of one side. */
-export async function addTotal(
-  side: Side,
-  w: W,
-  amount: SQL,
-  expenses: { total: number; count: number },
-) {
-  const docs = await docTotal(side, w, amount);
-  return {
-    total: expenses.total + docs.total,
-    count: expenses.count + docs.count,
-  };
 }
 
 export async function docRevenueByClient(w: W): Promise<RevenueByCientRow[]> {

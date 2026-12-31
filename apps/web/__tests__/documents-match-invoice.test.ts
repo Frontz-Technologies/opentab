@@ -194,7 +194,6 @@ describe("issued document matches an invoice that exists", () => {
     expect(flag).toMatchObject({
       kind: "number_conflict",
       documentId: mine.id,
-      expenseId: null,
       status: "open",
     });
     expect(flag.detailJson).toMatchObject({

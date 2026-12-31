@@ -13,10 +13,12 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  fiscalPeriods,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
+import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
 import { READ_STATE, type StoredReadState } from "./read-state";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -84,8 +86,8 @@ export async function setReadState(
 
 /**
  * Closes an unread row without an expense; the file stays. Only rows still
- * waiting: a read begun before the import must not close a row the user
- * imported anyway (`incomplete`).
+ * waiting: a read begun before the user typed its bill, or stored a total for
+ * it (`incomplete`), must not close it.
  */
 export async function ignoreStagedSource(
   orgId: string,
@@ -104,39 +106,6 @@ export async function ignoreStagedSource(
       and(
         unread(orgId, id),
         sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${READ_STATE.PENDING}, ${READ_STATE.NO_AI}, ${READ_STATE.STOPPED})`,
-      ),
-    )
-    .returning({ id: inboundDocuments.id });
-  return rows.length === 1;
-}
-
-/**
- * "Import anyway": marks a file judged not an invoice unreadable, with no
- * second model call. The guard makes a double click act once; false for other
- * rows and orgs.
- */
-export async function importNotInvoice(
-  orgId: string,
-  id: string,
-): Promise<boolean> {
-  const rows = await db
-    .update(inboundDocuments)
-    .set({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      ignoreReason: null,
-      rawPayloadJson: setReadStateSql(READ_STATE.INCOMPLETE),
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(inboundDocuments.id, id),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
-        isNull(inboundDocuments.amount),
-        // A file removed after its retention cannot be imported.
-        isNotNull(inboundDocuments.filePath),
       ),
     )
     .returning({ id: inboundDocuments.id });
@@ -212,7 +181,6 @@ const unsettled = (orgId: string, before: Date) =>
     eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
     eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
     isNotNull(inboundDocuments.amount),
-    isNull(inboundDocuments.matchedExpenseId),
     isNull(inboundDocuments.documentId),
     // A credit note is kept for review and never drafted: nothing to retry.
     ne(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
@@ -222,6 +190,13 @@ const unsettled = (orgId: string, before: Date) =>
     sql`coalesce(${inboundDocuments.rawPayloadJson} #>> '{read,settled}', '') <> 'true'`,
     sql`${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.DONE}`,
     sql`coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) < ${MAX_SETTLE_TRIES}`,
+    // A closed month is not tried: its tries would be spent before it reopens.
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(fiscalPeriods)
+        .where(closedPeriodsOn(orgId, inboundDocuments.issueDate)),
+    ),
     // A flag of any status means a person has been or is being asked.
     notExists(
       db

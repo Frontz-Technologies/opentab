@@ -1,19 +1,19 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import {
   documents,
-  organisations,
   paymentAllocations,
   payments,
   type Document,
   type Payment,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { followTotal, type PaymentChange } from "./automatic-payment";
 import { openBalance } from "./balance";
 import { creditedAmount } from "./credits";
 import { DocumentNotFoundError, InvalidContentError } from "./errors";
 import { hasSupplier } from "./input";
 import { Money } from "./money";
-import { recordPayment, voidPayment } from "./payments";
+import { paymentRate, recordPayment, voidPayment } from "./payments";
 import { lockDocument } from "./state";
 import type { Totals } from "./totals";
 import { updateDocumentWith, type HeaderChanges } from "./update";
@@ -39,9 +39,9 @@ function assertBill(doc: Document): void {
   if (doc.kind !== "bill") throw new DocumentNotFoundError();
 }
 
-type Held = { payment: Payment; amount: string };
+export type Held = { payment: Payment; amount: string };
 
-const activePayments = (db: Db, orgId: string, documentId: string) =>
+export const activePayments = (db: Db, orgId: string, documentId: string) =>
   db
     .select({ payment: payments, amount: paymentAllocations.amount })
     .from(paymentAllocations)
@@ -148,15 +148,6 @@ export async function wholePayment(
   return held[0]?.payment ?? null;
 }
 
-/** The rate a payment of the bill states: none in the organisation's own currency. */
-async function paymentRate(db: Db, doc: Document): Promise<string | null> {
-  const [org] = await db
-    .select({ base: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, doc.orgId));
-  return org?.base === doc.currencyCode ? null : doc.exchangeRate;
-}
-
 /**
  * Records one payment over the whole open balance of a bill on `paidOn`, in the
  * bill's currency (its rate only in a foreign one). The payment checks its own
@@ -204,7 +195,7 @@ export async function payInFull(
   });
 }
 
-/** Somebody must be owed: a bill with an open amount names its supplier. Checked on the result, under the lock. */
+/** Somebody must be owed: an edit of the supplier leaves no open amount without one. Checked on the result, under the lock. */
 async function assertOwedToSomeone(
   db: Db,
   orgId: string,
@@ -298,6 +289,89 @@ async function paymentStays(
   return needed.eq(whole.amount) && payerStays && rateStays;
 }
 
+/** The bill's live payments name the contact the bill names now. */
+async function movePaymentsToSupplier(
+  db: Db,
+  orgId: string,
+  documentId: string,
+): Promise<void> {
+  const { contactId } = await lockDocument(db, orgId, documentId);
+  const ids = (await activePayments(db, orgId, documentId)).map(
+    (h) => h.payment.id,
+  );
+  if (ids.length === 0) return;
+  await db
+    .update(payments)
+    .set({ contactId })
+    .where(and(eq(payments.orgId, orgId), inArray(payments.id, ids)));
+}
+
+function editsSupplier(doc: Document, changes: HeaderChanges = {}): boolean {
+  return (["contactId", "counterpartyName"] as const).some(
+    (key) => changes[key] !== undefined && changes[key] !== doc[key],
+  );
+}
+
+/** What can move the total or the rate. A new currency is left to the usual lock: the payment is undone first. */
+function movesAmounts(
+  doc: Document,
+  edit: { content?: ContentInput; changes?: HeaderChanges },
+): boolean {
+  const { content, changes = {} } = edit;
+  return (
+    (content !== undefined ||
+      changes.exchangeRate !== undefined ||
+      changes.pricesIncludeTax !== undefined) &&
+    (changes.currencyCode ?? doc.currencyCode) === doc.currencyCode
+  );
+}
+
+/**
+ * Saves the bill and moves its one whole payment to `paidOn` (null: takes it
+ * back). `db` is the writer's transaction; the edit may be tried in one nested
+ * in it.
+ */
+async function movePayment(
+  db: Db,
+  input: {
+    doc: Document;
+    held: Held[];
+    paidOn: string | null;
+    edit: () => Promise<Totals | undefined>;
+  },
+): Promise<Totals | undefined> {
+  const { doc, held, paidOn, edit } = input;
+  const { orgId, id: documentId } = doc;
+  const whole = await wholePayment(db, doc, held);
+  const overpaid = await isOverpaid(db, doc, whole, paidOn);
+  let totals: Totals | undefined;
+  let updated = false;
+  if (whole && whole.paidOn === paidOn) {
+    try {
+      totals = await db.transaction(edit);
+      updated = true;
+    } catch (e) {
+      if (overpaid || !isLocked(e)) throw e;
+    }
+    if (updated) {
+      const now = await lockDocument(db, orgId, documentId);
+      if (await paymentStays(db, whole, doc, now, overpaid)) return totals;
+    }
+  }
+  if (whole) await voidPayment(db, { orgId, paymentId: whole.id });
+  if (!updated) totals = await edit();
+  if (paidOn !== null) {
+    const now = await lockDocument(db, orgId, documentId);
+    await payInFull(db, {
+      orgId,
+      documentId,
+      paidOn,
+      carry: whole ? await carryOf(db, whole, doc, now) : undefined,
+    });
+  }
+  return totals;
+}
+
 /**
  * Edits a bill and, when `paidOn` is given, its payment: "paid in full on that
  * date". Absent: payments are untouched. A date: when the payment already is
@@ -309,6 +383,10 @@ async function paymentStays(
  * refused. null: the payment is voided; a bill paid in parts shows null too, so
  * its payments stay. The version is checked once, before the payment moves the
  * bill's own. Every rule holds on the RESULT, in one transaction.
+ *
+ * An automatic payment is not moved that way: its own day counts as not sent,
+ * and an edit of the total or the rate changes it in place (`followTotal`).
+ * Another day, or null, makes it a typed one like any other.
  */
 export async function updateBill(
   db: Db,
@@ -318,13 +396,24 @@ export async function updateBill(
     changes?: HeaderChanges;
     content?: ContentInput;
     seenRate?: { currencyCode: string; issueDate: string };
+    /** The organisation currency a looked-up exchangeRate was taken against. */
+    rateBase?: string;
     version?: string;
     paidOn?: string | null;
     check?: Parameters<typeof updateDocumentWith>[1]["check"];
+    /** Told when the edit changed an automatic payment, for the history. */
+    paymentFollowed?: (change: PaymentChange) => void;
   },
 ): Promise<Totals | undefined> {
-  const { orgId, documentId, paidOn, version, ...rest } = input;
-  if (paidOn !== undefined && paidOn !== null) assertPaidOn(paidOn);
+  const {
+    orgId,
+    documentId,
+    paidOn: sent,
+    version,
+    paymentFollowed,
+    ...rest
+  } = input;
+  if (sent !== undefined && sent !== null) assertPaidOn(sent);
   // Only the payment changes: the bill itself, maybe in a closed period, is not written.
   const edits =
     rest.content !== undefined ||
@@ -337,44 +426,33 @@ export async function updateBill(
         ? updateDocumentWith(
             tx,
             { orgId, documentId, ...rest },
-            { supplierOptional: true },
+            { supplierOptional: true, billAmounts: true },
           )
         : Promise.resolve(undefined);
-    let totals: Totals | undefined;
-    if (
+    const auto = held.find((h) => h.payment.origin !== "manual")?.payment;
+    const paidOn = sent === auto?.paidOn ? undefined : sent;
+    const leftAlone =
       paidOn === undefined ||
-      (paidOn === null && (await isPaidInParts(tx, doc, held)))
-    ) {
-      totals = await run();
+      (paidOn === null && (await isPaidInParts(tx, doc, held)));
+    let totals: Totals | undefined;
+    if (!leftAlone) {
+      totals = await movePayment(tx, { doc, held, paidOn, edit: run });
+    } else if (auto && movesAmounts(doc, rest)) {
+      totals = await followTotal(tx, {
+        doc,
+        payment: auto,
+        edit: run,
+        changed: paymentFollowed,
+      });
     } else {
-      const whole = await wholePayment(tx, doc, held);
-      const overpaid = await isOverpaid(tx, doc, whole, paidOn);
-      let updated = false;
-      if (whole && whole.paidOn === paidOn) {
-        try {
-          totals = await tx.transaction(run);
-          updated = true;
-        } catch (e) {
-          if (overpaid || !isLocked(e)) throw e;
-        }
-        if (updated) {
-          const now = await lockDocument(tx, orgId, documentId);
-          if (await paymentStays(tx, whole, doc, now, overpaid)) return totals;
-        }
-      }
-      if (whole) await voidPayment(tx, { orgId, paymentId: whole.id });
-      if (!updated) totals = await run();
-      if (paidOn !== null) {
-        const now = await lockDocument(tx, orgId, documentId);
-        await payInFull(tx, {
-          orgId,
-          documentId,
-          paidOn,
-          carry: whole ? await carryOf(tx, whole, doc, now) : undefined,
-        });
-      }
+      totals = await run();
     }
-    await assertOwedToSomeone(tx, orgId, documentId);
+    // Only an edit of the supplier can be refused for having none: a payment
+    // that was undone leaves a bill that asks for one and can still be edited.
+    if (editsSupplier(doc, rest.changes)) {
+      await assertOwedToSomeone(tx, orgId, documentId);
+      await movePaymentsToSupplier(tx, orgId, documentId);
+    }
     return totals;
   });
 }

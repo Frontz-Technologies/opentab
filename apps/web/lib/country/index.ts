@@ -40,6 +40,7 @@ export {
   purchaseSupplierOf,
 } from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
+export { recordPaidOnSpot } from "./providers/gr/integrations/mydata/inbound/document-policy";
 export {
   copyWord,
   copyWordOf,

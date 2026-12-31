@@ -1,9 +1,8 @@
 import {
   INBOUND_DOCUMENT_SOURCE,
-  type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { normalizeDocumentNumber } from "./normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 import type { DocumentIdentity } from "./reconcile-types";
 import { documentTaxIdKey } from "./tax-id-key";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -14,6 +13,8 @@ export interface IdentityFields {
   direction: DocumentIdentity["direction"];
   docType?: DocumentIdentity["docType"];
   partyTaxId?: string | null;
+  /** The country the party's tax ID belongs to, where one is stated. */
+  partyCountry?: string | null;
   partyName?: string | null;
   number?: string | null;
   issueDate?: string | null;
@@ -63,40 +64,6 @@ export function identityOfRow(row: InboundDocument): DocumentIdentity {
   };
 }
 
-/** Identity of an existing expense; a negative total is a credit note, compared unsigned. */
-export function identityOfExpense(
-  e: Pick<
-    Expense,
-    | "contactName"
-    | "contactVatNumber"
-    | "supplierInvoiceNumber"
-    | "expenseDate"
-    | "currencyCode"
-    | "total"
-    | "taxAmount"
-  >,
-  orgCountryCode: string | null | undefined,
-): DocumentIdentity {
-  const number = normalizeDocumentNumber(e.supplierInvoiceNumber ?? "");
-  return {
-    direction: "purchase",
-    docType: Number(e.total) < 0 ? "credit_note" : "invoice",
-    partyTaxId: documentTaxIdKey(
-      e.contactVatNumber ?? "",
-      null,
-      orgCountryCode,
-    ),
-    partyName: e.contactName ?? "",
-    number,
-    numberText: e.supplierInvoiceNumber ?? "",
-    bareNumber: number,
-    issueDate: e.expenseDate,
-    currency: e.currencyCode.toUpperCase(),
-    amount: money(e.total),
-    bookedVat: money(e.taxAmount),
-  };
-}
-
 /** Identity from loose fields (a form or a CSV row), normalised like stored rows. */
 export function identityFromFields(
   f: IdentityFields,
@@ -106,7 +73,11 @@ export function identityFromFields(
   return {
     direction: f.direction,
     docType: f.docType ?? "invoice",
-    partyTaxId: documentTaxIdKey(f.partyTaxId ?? "", null, orgCountryCode),
+    partyTaxId: documentTaxIdKey(
+      f.partyTaxId ?? "",
+      f.partyCountry,
+      orgCountryCode,
+    ),
     partyName: f.partyName ?? "",
     number,
     numberText: f.number ?? "",

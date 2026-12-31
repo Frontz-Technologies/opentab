@@ -10,7 +10,6 @@ import {
 } from "drizzle-orm";
 import {
   documentAttachments,
-  expenseAttachments,
   files,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
@@ -21,7 +20,7 @@ import { NOT_INVOICE_REASON } from "./staged";
 
 /**
  * Mailbox row ignored as not an invoice, verdict (updated_at) before
- * verdictBefore, and no expense or document attachment using its file.
+ * verdictBefore, and no document attachment using its file.
  */
 const expired = (orgId: string, verdictBefore: Date) =>
   and(
@@ -32,12 +31,6 @@ const expired = (orgId: string, verdictBefore: Date) =>
     isNull(inboundDocuments.amount),
     isNotNull(inboundDocuments.filePath),
     lt(inboundDocuments.updatedAt, verdictBefore),
-    notExists(
-      db
-        .select({ one: sql`1` })
-        .from(expenseAttachments)
-        .where(eq(expenseAttachments.filePath, inboundDocuments.filePath)),
-    ),
     notExists(
       db
         .select({ one: sql`1` })

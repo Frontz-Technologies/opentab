@@ -4,17 +4,13 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
-import {
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 const { dbHolder, files } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -102,12 +98,11 @@ describe("one bill that is read twice", () => {
     return completeSourceRecord(orgId, staged.inboundDocumentId, read(over));
   }
   const count = async (orgId: string) =>
-    (await db().select().from(expenses).where(eq(expenses.orgId, orgId)))
-      .length;
+    (await purchasesOf(db(), orgId)).length;
 
   it("flags a mail file with no supplier VAT number: same number, total and date", async () => {
     const orgId = await seedOrg(db(), "mn-notax");
-    await seedExpense(db(), orgId);
+    await seedBill(db(), orgId);
     const out = await mail(orgId, { counterpartyTaxId: null });
     expect(out.kind).toBe("flagged");
     expect(await count(orgId)).toBe(1);
@@ -138,7 +133,7 @@ describe("one bill that is read twice", () => {
 
   it("does not flag the same number and total when the date is far apart", async () => {
     const orgId = await seedOrg(db(), "mn-notax-date");
-    await seedExpense(db(), orgId, { expenseDate: "2026-01-02" });
+    await seedBill(db(), orgId, { expenseDate: "2026-01-02" });
     const out = await mail(orgId, { counterpartyTaxId: null });
     expect(out.kind).toBe("created");
   });
@@ -184,35 +179,35 @@ describe("one bill that is read twice", () => {
 
   it("flags a bare number against one with a series: same supplier and total", async () => {
     const orgId = await seedOrg(db(), "mn-series");
-    await seedExpense(db(), orgId);
+    await seedBill(db(), orgId);
     const out = await mail(orgId, { documentNumber: "12" });
     expect(out.kind).toBe("flagged");
   });
 
   it("flags the series against a bare number in the other order", async () => {
     const orgId = await seedOrg(db(), "mn-series-back");
-    await seedExpense(db(), orgId, { supplierInvoiceNumber: "12" });
+    await seedBill(db(), orgId, { supplierInvoiceNumber: "12" });
     const out = await mail(orgId, { documentNumber: "TPY 12" });
     expect(out.kind).toBe("flagged");
   });
 
   it("does not flag a bare number with a different total", async () => {
     const orgId = await seedOrg(db(), "mn-series-total");
-    await seedExpense(db(), orgId);
+    await seedBill(db(), orgId);
     const out = await mail(orgId, { documentNumber: "12", amount: "130.00" });
     expect(out.kind).toBe("created");
   });
 
   it("does not flag a number that only ends in the same digits", async () => {
     const orgId = await seedOrg(db(), "mn-series-digits");
-    await seedExpense(db(), orgId, { supplierInvoiceNumber: "112" });
+    await seedBill(db(), orgId, { supplierInvoiceNumber: "112" });
     const out = await mail(orgId, { documentNumber: "12" });
     expect(out.kind).toBe("created");
   });
 
   it("Create expense on a read file that was never settled finds the duplicate, not a second expense", async () => {
     const orgId = await seedOrg(db(), "mn-create");
-    await seedExpense(db(), orgId);
+    await seedBill(db(), orgId);
     n++;
     const buffer = Buffer.from(`%PDF-1.7 bill ${n}`);
     const staged = await stageSourceFile(orgId, {
@@ -254,7 +249,7 @@ describe("one bill that is read twice", () => {
 
   it("does not flag a monthly bill of the same amount with consecutive numbers", async () => {
     const orgId = await seedOrg(db(), "mn-monthly");
-    await seedExpense(db(), orgId, {
+    await seedBill(db(), orgId, {
       supplierInvoiceNumber: "11",
       expenseDate: "2026-02-10",
     });

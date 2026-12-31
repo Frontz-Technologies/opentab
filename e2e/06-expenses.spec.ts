@@ -104,20 +104,41 @@ test.describe("Expenses", () => {
 
     await page.screenshot({ path: "e2e/screenshots/expense-create-form.png" });
 
-    // Save
-    await page.getByRole("button", { name: /Save/i }).click();
-    await page.waitForURL("**/expenses", { timeout: 15000 });
+    // Save opens the new expense.
+    await page.getByTestId("expense-save").click();
+    await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15000 });
+    await expect(page.getByText("Expense Test Supplier").first()).toBeVisible();
+    await expect(page.getByText("Office supplies purchase")).toBeVisible();
+  });
+
+  test("edit the expense and add a supplier credit for it", async () => {
+    const detail = page.url();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.waitForURL("**/edit");
+    await page.getByLabel("Notes").fill("Paid at the counter");
+    await page.getByTestId("expense-save").click();
+    await page.waitForURL(detail, { timeout: 15000 });
+    await expect(page.getByText("Paid at the counter")).toBeVisible();
+
+    await page
+      .getByRole("link", { name: "Add supplier credit", exact: true })
+      .click();
+    await page.waitForURL("**/expenses/new?credit=*");
+    await expect(
+      page.getByText(/This expense can still be credited/),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Add item" }).click();
+    await fillLineItem(page, { name: "Returned item", qty: "1", price: "10" });
+    await page.getByTestId("expense-save").click();
+    await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15000 });
   });
 
   test("created expense appears in list", async () => {
-    if (!page.url().endsWith("/expenses")) {
-      await goReady(page, "/expenses");
-    }
-    // The expense should show the supplier name or description
+    await goReady(page, "/expenses");
     await expect(
       page
-        .getByText("Expense Test Supplier")
-        .or(page.getByText("Office supplies purchase"))
+        .getByTestId("expense-row")
+        .filter({ hasText: "Expense Test Supplier", visible: true })
         .first(),
     ).toBeVisible({ timeout: 10000 });
     await page.screenshot({ path: "e2e/screenshots/expense-list-created.png" });

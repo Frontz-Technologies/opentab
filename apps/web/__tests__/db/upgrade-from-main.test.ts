@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { createTestDbAt, type TestDatabase } from "@opentab/db/test-utils";
 import { randomUUID } from "node:crypto";
+import { seedBill } from "../helpers/purchase-view";
 
 const { holder } = vi.hoisted(() => ({ holder: { db: null as unknown } }));
 
@@ -49,18 +50,27 @@ async function seedOrg(label: string): Promise<SeededOrg> {
   await db.execute(
     sql`insert into contact (org_id, display_name) values (${orgId}, ${`Contact ${label}`})`,
   );
-  await db.execute(
-    sql`insert into expense (org_id, expense_number, expense_date) values (${orgId}, ${`E-${label}`}, '2026-01-01')`,
-  );
   return { orgId, userId, label };
 }
 
-async function itemFor(org: SeededOrg) {
-  const { rows } = await db.execute(
-    sql`select id from expense where org_id = ${org.orgId}`,
+// One row in every place the upgrade drops, so the DROPs run on data.
+async function seedOldExpense({ orgId }: SeededOrg) {
+  const expenseId = randomUUID();
+  const inboundId = randomUUID();
+  await db.execute(
+    sql`insert into expense (id, org_id, expense_number, expense_date) values (${expenseId}, ${orgId}, 'EXP-0001', '2026-03-10')`,
   );
   await db.execute(
-    sql`insert into expense_item (expense_id, name) values (${rows[0]!.id as string}, ${`Item ${org.label}`})`,
+    sql`insert into expense_item (expense_id, name) values (${expenseId}, 'Fuel')`,
+  );
+  await db.execute(
+    sql`insert into expense_attachment (expense_id, file_path, file_name, mime_type, file_size, file_hash) values (${expenseId}, 'a.pdf', 'a.pdf', 'application/pdf', 1, ${"0".repeat(64)})`,
+  );
+  await db.execute(
+    sql`insert into inbound_document (id, org_id, country_code, kind, direction, matched_expense_id) values (${inboundId}, ${orgId}, 'GR', 'invoice', 'purchase', ${expenseId})`,
+  );
+  await db.execute(
+    sql`insert into document_flag (org_id, kind, expense_id, related_expense_id, inbound_document_id) values (${orgId}, 'suggested_match', ${expenseId}, ${expenseId}, ${inboundId})`,
   );
 }
 
@@ -80,12 +90,11 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
     teardown = at.teardown;
     a = await seedOrg("a");
     b = await seedOrg("b");
-    await itemFor(a);
-    await itemFor(b);
     await db.execute(sql`
       insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at)
       values ('acc-a', ${a.userId}, 'credential', ${a.userId}, ${await hashPassword(PASSWORD)}, now(), now())
     `);
+    await seedOldExpense(a);
 
     await upgrade();
     holder.db = db;
@@ -114,6 +123,24 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
     expect(docs.rows[0]!.n).toBe(0);
   });
 
+  it("drops the old expense tables and columns, rows and all", async () => {
+    const tables = await db.execute(sql`
+      select table_name from information_schema.tables
+      where table_name in ('expense', 'expense_item', 'expense_attachment')
+    `);
+    expect(tables.rows).toEqual([]);
+    const columns = await db.execute(sql`
+      select column_name from information_schema.columns
+      where column_name in ('expense_id', 'related_expense_id', 'matched_expense_id')
+    `);
+    expect(columns.rows).toEqual([]);
+    const kept = await db.execute(sql`
+      select (select count(*) from inbound_document)::int as records,
+             (select count(*) from document_flag)::int as flags
+    `);
+    expect(kept.rows).toEqual([{ records: 1, flags: 1 }]);
+  });
+
   it("lets an existing user sign in", async () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters-long");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
@@ -140,13 +167,22 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
     ).rejects.toThrow();
   });
 
-  it("shows each organisation only its own rows, line tables included", async () => {
+  it("shows each organisation only its own rows", async () => {
     const own = await asApp(a.orgId, async (tx) => {
       const contacts = await tx.execute(sql`select org_id from contact`);
-      const items = await tx.execute(sql`select name from expense_item`);
-      return { contacts: contacts.rows, items: items.rows };
+      return contacts.rows;
     });
-    expect(own.contacts).toEqual([{ org_id: a.orgId }]);
-    expect(own.items).toEqual([{ name: "Item a" }]);
+    expect(own).toEqual([{ org_id: a.orgId }]);
+  });
+
+  it("shows each organisation only its own document lines", async () => {
+    await seedBill(db as never, a.orgId);
+    await seedBill(db as never, b.orgId);
+
+    const own = await asApp(a.orgId, async (tx) => {
+      const lines = await tx.execute(sql`select org_id from document_line`);
+      return lines.rows;
+    });
+    expect(own).toEqual([{ org_id: a.orgId }]);
   });
 });

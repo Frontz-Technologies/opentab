@@ -8,8 +8,9 @@ vi.mock("@/lib/reports/queries", () => ({}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: vi.fn(),
 }));
-vi.mock("@/lib/expenses/draft-expenses", () => ({
-  createDraftExpense: vi.fn(),
+vi.mock("@/lib/capabilities", async (original) => ({
+  ...(await original<typeof import("@/lib/capabilities")>()),
+  propose: vi.fn(async () => ({ status: "pending", id: "p-1" })),
 }));
 
 const ctx = buildToolContext({
@@ -40,6 +41,7 @@ const invoice = (items: unknown[], usesInclusiveTax = false) => ({
 });
 const expense = (items: unknown[], usesInclusiveTax = false) => ({
   expenseDate: "2026-04-13",
+  contactName: "Paper shop",
   usesInclusiveTax,
   items,
 });
@@ -60,7 +62,7 @@ async function validate(name: string, input: unknown) {
 
 describe.each([
   ["createDraftInvoice", invoice],
-  ["createDraftExpense", expense],
+  ["bookExpense", expense],
 ] as const)("%s amounts", (name, build) => {
   it("takes a line that just fits", async () => {
     expect((await validate(name, build([item(3, "3333333333.33")]))).ok).toBe(

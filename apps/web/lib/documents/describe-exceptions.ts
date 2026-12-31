@@ -1,13 +1,18 @@
+import { filePayments, mergePayments } from "./payment-doubt";
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
-  type Expense,
+  type Document,
   type InboundDocument,
+  type Payment,
+  DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { typedPaymentAMergeVoids } from "@/lib/books";
 import { isSupportedCurrency } from "@/lib/currency";
+import { billAmounts } from "./bill-source";
+import { sourceChecker } from "./source-checker";
 import { cardTarget, matchedTargetOf, type CardTarget } from "./card-target";
 import { cardFactsOf, pageButtons, type CardButton } from "./card-actions";
 import type { Difference } from "./reconcile-types";
@@ -17,7 +22,7 @@ import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
 import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
-import { prepareSourceOverwrite, type SourceChange } from "./source-overwrite";
+import type { SourceChange } from "./bill-source";
 import { isTransmittedPurchase } from "./purchase";
 import { describeDocuments, loadDocumentRows } from "./describe-documents";
 import { readStateOf, type ReadState } from "./read-state";
@@ -74,9 +79,18 @@ export type ExceptionView = ExceptionRow & {
    * (see `prepareSourceOverwrite`).
    */
   sourceChange: SourceChange | null;
+  /** `payment_doubted`: the payment "Undo" takes back. */
+  undo: { paymentId: string; documentId: string } | null;
 };
 
-type RelatedLabel = Partial<Omit<CandidateLabel, "differences">>;
+type RelatedLabel = Partial<Omit<CandidateLabel, "differences">> & {
+  /** Who it is owed to: what names it when it has no number. */
+  counterparty?: string | null;
+  /** The words that paid the newer bill, when merging would move that payment. */
+  quote?: string;
+  /** The two typed payments of which merging voids one. */
+  payments?: MergedPayments;
+};
 
 type CandidateLabel = {
   number: string | null;
@@ -107,7 +121,7 @@ function blockedBy(
     return why ? `credit_${why}` : (failedBuildReason(doc) ?? "credit_note");
   }
   const failed = failedBuildReason(doc);
-  if (failed && !canBecomeExpense(doc.source) && !isPurchase) return failed;
+  if (failed) return failed;
   if (!canBecomeExpense(doc.source) && !isPurchase) return "issued";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.
@@ -118,46 +132,6 @@ function blockedBy(
     return "currency";
   }
   return null;
-}
-
-/**
- * The card's test for "Use myDATA values" over rows already loaded. A record
- * whose lines cannot be prepared (the country throws) gets no button.
- */
-function sourceChecker(
-  expenseById: Map<string, Expense>,
-  docById: Map<string, InboundDocument>,
-  suppliers: ReadonlySet<string>,
-  afterLink?: AfterLink,
-) {
-  return (row: ExceptionRow): SourceChange | null => {
-    const doc = row.inboundDocumentId
-      ? docById.get(row.inboundDocumentId)
-      : undefined;
-    if (row.flagKind !== "amount_mismatch" || !doc) return null;
-    const expense = row.expenseId ? expenseById.get(row.expenseId) : undefined;
-    if (!expense) return null;
-    let fill = null;
-    try {
-      fill = afterLink?.prepare?.(doc) ?? null;
-    } catch {
-      return null;
-    }
-    const overwrite = prepareSourceOverwrite({
-      doc,
-      isPurchase: suppliers.has(doc.id),
-      expense,
-      fill,
-    });
-    return overwrite
-      ? {
-          expenseTotal: expense.total,
-          expenseVat: expense.taxAmount,
-          recordTotal: overwrite.total,
-          recordVat: overwrite.taxAmount,
-        }
-      : null;
-  };
 }
 
 async function loadByIds(orgId: string, rows: ExceptionRow[]) {
@@ -182,24 +156,13 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
         )
     : [];
   // A source row's own links are loaded too, so a card shows them only when they are in this org.
-  const expenseIds = unique([
-    ...rows.map((r) => r.expenseId),
-    ...rows.map((r) => r.relatedExpenseId),
-    ...docRows.map((d) => d.matchedExpenseId),
-    ...candidateIds("expense"),
-  ]);
-  const expenseRows = expenseIds.length
-    ? await db
-        .select()
-        .from(expenses)
-        .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)))
-    : [];
-  // Ids of `document` rows share the slots with expense ids; ids never collide.
   const documentRows = await loadDocumentRows(
     db,
     orgId,
     unique([
-      ...expenseIds,
+      ...ids((r) => r.expenseId),
+      ...ids((r) => r.relatedDocumentId),
+      ...candidateIds("expense"),
       ...ids((r) => r.invoiceId),
       ...ids((r) => r.creditNoteId),
       ...candidateIds("invoice"),
@@ -207,7 +170,7 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
       ...docRows.map((d) => d.documentId),
     ]),
   );
-  return [expenseRows, docRows, documentRows] as const;
+  return [docRows, documentRows] as const;
 }
 
 /**
@@ -219,20 +182,9 @@ export async function describeExceptions(
   rows: ExceptionRow[],
   afterLink?: AfterLink,
 ): Promise<ExceptionView[]> {
-  const [expenseRows, docRows, documentRows] = await loadByIds(orgId, rows);
+  const [docRows, documentRows] = await loadByIds(orgId, rows);
 
-  const byExpense = new Map<string, Described>(
-    expenseRows.map((e) => [
-      e.id,
-      {
-        number: e.supplierInvoiceNumber || e.expenseNumber,
-        counterparty: e.contactName,
-        amount: e.total,
-        currency: e.currencyCode,
-        day: e.expenseDate,
-      },
-    ]),
-  );
+  const byExpense = new Map<string, Described>();
   const byInvoice = new Map<string, Described>();
   const byCreditNote = new Map<string, Described>();
   describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
@@ -270,28 +222,30 @@ export async function describeExceptions(
     ]),
   );
 
-  const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
   const docById = new Map(docRows.map((d) => [d.id, d]));
   const kindOf = new Map(documentRows.map((d) => [d.id, d.kind]));
   const matchedOf = (id: string | null) => {
     const doc = id ? docById.get(id) : undefined;
     return matchedTargetOf(doc, kindOf.get(doc?.documentId ?? ""));
   };
-  const sourceChange = sourceChecker(
-    expenseById,
-    docById,
-    suppliers,
-    afterLink,
+  const billById = new Map(
+    documentRows
+      .filter((d) => d.direction === "purchase")
+      .map((d) => [d.id, d]),
   );
+  const sourceChange = sourceChecker(billById, docById, afterLink);
 
-  return rows.map((row) =>
+  const views = rows.map((row) =>
     withDetails(
       row,
       { byExpense, byInvoice, byCreditNote, byDoc },
       {
         matchedOf,
         sourceChange,
-        currentExpense: (id) => (id ? expenseById.get(id) : undefined),
+        currentExpense: (id) => {
+          const bill = id ? billById.get(id) : undefined;
+          return bill && billAmounts(bill);
+        },
         directionOf: (id) =>
           id && docById.get(id)?.direction === "sale" ? "sale" : "purchase",
         isIssued: (id) => {
@@ -303,6 +257,7 @@ export async function describeExceptions(
       },
     ),
   );
+  return withUndo(orgId, await withMovingQuotes(orgId, views));
 }
 
 function targetOf(
@@ -368,7 +323,7 @@ function relatedLabel(
   row: ExceptionRow,
   byExpense: Map<string, Described>,
 ): RelatedLabel | null {
-  return byExpense.get(row.relatedExpenseId ?? "") ?? null;
+  return byExpense.get(row.relatedDocumentId ?? "") ?? null;
 }
 
 function candidatesCutOf(row: ExceptionRow): number {
@@ -378,6 +333,16 @@ function candidatesCutOf(row: ExceptionRow): number {
     (detail?.candidateCount ?? 0) - (detail?.candidates?.length ?? 0),
   );
 }
+
+/**
+ * A possible duplicate that names nobody is named on its card too: the card may
+ * describe the older expense, so the record is asked.
+ */
+const namelessDuplicate = (row: ExceptionRow, doc: Described | undefined) =>
+  row.flagKind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE &&
+  doc?.draftBlockedBy === "supplier_required"
+    ? { draftBlockedBy: doc.draftBlockedBy }
+    : {};
 
 function withDetails(
   row: ExceptionRow,
@@ -425,12 +390,14 @@ function withDetails(
     recordSource: doc?.recordSource ?? null,
     reviewReason,
     target,
+    undo: null,
     buttons: buttonsOf(row, {
       direction: ctx.directionOf(row.inboundDocumentId),
       target,
       canUseSource: sourceChange !== null,
     }),
     ...own,
+    ...namelessDuplicate(row, doc),
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,
@@ -441,6 +408,45 @@ function withDetails(
     reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
     sourceChange,
   };
+}
+
+const paymentShown = (p: Payment) => ({
+  id: p.id,
+  amount: p.amount,
+  currency: p.currencyCode,
+  day: p.paidOn,
+  meansCode: p.meansCode,
+});
+
+const mergedPayments = (lost: { stays: Payment; goes: Payment }) => ({
+  stays: paymentShown(lost.stays),
+  goes: paymentShown(lost.goes),
+});
+
+type MergedPayments = ReturnType<typeof mergedPayments>;
+
+/** Adds to a "Same document?" card the quote of the payment it would move. */
+async function withMovingQuotes(
+  orgId: string,
+  views: ExceptionView[],
+): Promise<ExceptionView[]> {
+  const pairs = views.flatMap((v) =>
+    v.flagKind === "suggested_match" && v.expenseId && v.relatedDocumentId
+      ? [{ newerId: v.expenseId, olderId: v.relatedDocumentId }]
+      : [],
+  );
+  const { quotes, bothTyped } = await mergePayments(db, orgId, pairs);
+  const voided = new Map<string, MergedPayments>();
+  for (const { newerId, olderId } of bothTyped) {
+    const lost = await typedPaymentAMergeVoids(db, orgId, olderId, newerId);
+    if (lost) voided.set(newerId, mergedPayments(lost));
+  }
+  return views.map((v) => {
+    const quote = quotes.get(v.expenseId ?? "");
+    const payments = voided.get(v.expenseId ?? "");
+    if (!v.related || (!quote && !payments)) return v;
+    return { ...v, related: { ...v.related, quote, payments } };
+  });
 }
 
 /** The card's buttons, judged on the checked target, never the raw flag ids. */
@@ -480,5 +486,25 @@ export async function describeGroups(
     const rows = described.slice(start, start + group.rows.length);
     start += group.rows.length;
     return { ...group, rows };
+  });
+}
+
+/** The payment a doubted card can take back. */
+async function withUndo(
+  orgId: string,
+  views: ExceptionView[],
+): Promise<ExceptionView[]> {
+  const doubted = (v: ExceptionView) => v.flagKind === "payment_doubted";
+  const paid = await filePayments(
+    db,
+    orgId,
+    views.filter(doubted).flatMap((v) => v.target.expenseId ?? []),
+  );
+  return views.map((v) => {
+    const documentId = v.target.expenseId;
+    const paymentId = documentId && paid.get(documentId);
+    return doubted(v) && paymentId
+      ? { ...v, undo: { paymentId, documentId } }
+      : v;
   });
 }

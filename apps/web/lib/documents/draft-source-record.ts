@@ -8,15 +8,17 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { InvalidContentError, PeriodClosedError } from "@/lib/books";
+import { billHeldBy } from "./bill-draft";
 import { openFlagOn } from "./claim";
 import {
   canDraftWithRealRate,
   draftKeyFor,
-  prepareExpenseFromRecord,
+  plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
-import { raiseAmountMismatch } from "./flags";
+import { raiseAmountMismatch } from "./amount-mismatch";
 import { savedTotal } from "./incomplete";
 import { identityOfRow } from "./identity";
 import { isUuid } from "./ids";
@@ -35,7 +37,7 @@ import { readStateOf } from "./read-state";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, Difference, ReviewReason } from "./reconcile-types";
 import { effectiveSourceDate } from "./source-date";
-import { reviewFlagOf, writeRow } from "./settle-purchase";
+import { prepareBillOfRow, reviewFlagOf, writeRow } from "./settle-purchase";
 import { SOURCE_RECORD_KIND } from "./types";
 
 export { openFlagOn };
@@ -58,10 +60,19 @@ export type NotDraftableReason =
   | "build_org_currency"
   | "build_number_conflict"
   | "build_totals"
+  | "build_vat_without_rate"
   | "duplicate_found"
   | "amount_mismatch"
   /** "Same document" found the new expense edited: it stays, and the person decides. */
-  | "draft_edited";
+  | "draft_edited"
+  /** The two bills cannot be merged: paid in parts, a payment that does not fit, another currency. */
+  | "merge_refused"
+  /** Payments or credits on the bill are above the total the record states. */
+  | "total_below_committed"
+  /** An unpaid bill, and nobody is named to owe. */
+  | "supplier_required"
+  /** The card was answered before. */
+  | "already_settled";
 
 /** The provider's plan for a stored record, or the reason it cannot be booked. */
 export type PrepareFromRow = (
@@ -88,11 +99,11 @@ export type CreateFromSourceResult =
 const USER_IGNORED_REASON = "user_ignored";
 
 /**
- * Books a stored, unmatched source record as an expense and links it. One that
+ * Books a stored, unmatched source record as a bill and links it. One that
  * cannot be booked (or has an open flag other than `closeFlagId`) is `unsupported`.
  *
- * A mailbox file nobody could read is booked with what was read (else 0.00),
- * with link method `entered`, so the user types or checks the amount.
+ * A mailbox file nobody could read is only ever linked, with link method
+ * `entered`; a new bill for it is typed in the bill form.
  *
  * A review that names an expense raises a card instead and the call says
  * `duplicate_found` or `amount_mismatch`.
@@ -172,7 +183,7 @@ interface Draft {
   saved: string | null;
   shown: string;
   /** The older expense a new draft may be (a card is raised with the draft). */
-  suggestion?: { expenseId: string; document?: true };
+  suggestion?: { expenseId: string };
   afterLink?: AfterLink;
 }
 
@@ -208,6 +219,10 @@ async function createLocked(
   ) {
     return unsupported("issued");
   }
+
+  // A person voided the bill of this document: it is not booked again.
+  const key = draftKeyFor(row, { own: !!options.closeFlagId });
+  if ((await billHeldBy(db, orgId, key))?.gone) return { kind: "not_found" };
 
   const unread = isUnread(row);
   const saved = unread ? savedTotal(row.rawPayloadJson) : null;
@@ -267,7 +282,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
 async function hold(
   d: Draft,
   kind: string,
-  target: { type: "expense"; id: string; document?: true },
+  target: { type: "expense"; id: string },
   why: {
     reason: ReviewReason;
     differences?: Difference[];
@@ -287,30 +302,26 @@ async function hold(
   return { stop: unsupported(reason) };
 }
 
+/**
+ * The bill a person asked for. A file nobody read makes none here, whatever it
+ * holds: its fields are typed in the bill form, and no bill is ever 0.00.
+ */
 async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
   const { orgId, row, options, unread } = d;
+  if (unread) return unsupported("incomplete");
   const record = {
     ...row,
-    amount: d.shown,
     issueDate: row.issueDate ?? effectiveSourceDate(row),
   };
-  const usable = await canDraftWithRealRate(db, orgId, record);
-  if (!unread && !usable) return unsupported("currency");
-  // Only a credit note needs the provider's lines; the rest is one line.
-  if (options.prepare && isReceivedCreditNoteRow(row)) {
+  if (!(await canDraftWithRealRate(db, orgId, record))) {
+    return unsupported("currency");
+  }
+  // A tax record is built from its own lines; a mailed file has none.
+  if (options.prepare && row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) {
     const plan = await options.prepare(row);
     return "refused" in plan ? unsupported(plan.refused) : plan;
   }
-  // Without a usable rate the read number would be in the wrong currency, so
-  // the user types the amount.
-  const fallback = row.amount === null ? { amount: "0.00" } : {};
-  return {
-    prepared: await prepareExpenseFromRecord(
-      db,
-      orgId,
-      usable ? record : { ...record, ...fallback, currency: null },
-    ),
-  };
+  return prepareBillOfRow(row);
 }
 
 async function writeChoice(
@@ -334,7 +345,7 @@ async function writeChoice(
       : unread
         ? entered
         : INBOUND_DOCUMENT_LINK_METHOD.NEW;
-  const result = await writeRow(orgId, row, {
+  const written = writeRow(orgId, row, {
     choice,
     method,
     plan,
@@ -345,6 +356,11 @@ async function writeChoice(
     key: draftKeyFor(row, { own: !!options.closeFlagId }),
     suggestion: d.suggestion,
   });
+  const result = await written.catch(refusedBooking);
+  if (typeof result === "string") {
+    if (result === "supplier_required") await waitForSupplier(orgId, row.id);
+    return unsupported(result);
+  }
   if (result.kind === "changed") return { kind: "not_found" };
   if (result.kind === "review") return refuse(d, result.decision, plan);
   // The row was linked to its own key's expense meanwhile: nothing left to do.
@@ -353,6 +369,32 @@ async function writeChoice(
   return result.kind === "created"
     ? { kind: "created", expenseId: result.id }
     : { kind: "exists", expenseId: result.id };
+}
+
+/** Stored, so the inbox row offers "Name the supplier". */
+async function waitForSupplier(orgId: string, rowId: string): Promise<void> {
+  await db
+    .update(inboundDocuments)
+    .set({ buildFailure: "supplier_required", updatedAt: new Date() })
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.id, rowId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    );
+}
+
+/** Why the books refused a bill the row can still be booked as later, else thrown on. */
+function refusedBooking(error: unknown): NotDraftableReason {
+  if (error instanceof PeriodClosedError) return "build_period_closed";
+  if (
+    error instanceof InvalidContentError &&
+    error.code === "supplier_required"
+  ) {
+    return "supplier_required";
+  }
+  throw error;
 }
 
 /**
@@ -386,12 +428,12 @@ async function refuse(
   } else {
     await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
-        expenseId: null,
+        documentId: null,
         inboundDocumentId: row.id,
         documentAmount: d.shown,
         canonicalAmount: null,
         documentVat: row.bookedVat,
-        canonicalVat: plan?.prepared.totals.taxAmount ?? null,
+        canonicalVat: plan ? plannedTotals(plan).taxAmount : null,
         reason: "draft_vat_differs",
         closeFlagId,
       }),

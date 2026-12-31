@@ -3,14 +3,14 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseAttachments,
-  expenses,
+  documentAttachments,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -40,12 +40,13 @@ import {
   isAmountLocked,
   listExceptions,
   resolveFlag,
+  saveBillForInboxItem,
 } from "@/lib/documents";
 
 // "Create expense" on a mailbox file nobody could read, when the supplier
-// already has an expense with the same number.
+// already has a bill with the same number.
 
-describe("create expense from an unread file that may already be an expense", () => {
+describe("create expense from an unread file that may already be a bill", () => {
   let teardown: () => Promise<void>;
   let n = 0;
 
@@ -74,7 +75,7 @@ describe("create expense from an unread file that may already be an expense", ()
         mimeType: "application/pdf",
         fileSize: 10,
         filePath: `${orgId}/sources/${n}.pdf`,
-        contentSha256: `sha-m${n}`.padEnd(64, "0"),
+        contentSha256: String(n).padStart(64, "b"),
         fetchedAt: new Date(Date.now() - 2 * 3_600_000),
         counterpartyTaxId: "123456789",
         documentNumber: "77",
@@ -85,8 +86,7 @@ describe("create expense from an unread file that may already be an expense", ()
       .returning();
     return row;
   }
-  const expensesOf = (orgId: string) =>
-    dbHolder.current.select().from(expenses).where(eq(expenses.orgId, orgId));
+  const billsOf = (orgId: string) => purchasesOf(dbHolder.current, orgId);
   const rowOf = async (id: string) =>
     (
       await dbHolder.current
@@ -95,10 +95,10 @@ describe("create expense from an unread file that may already be an expense", ()
         .where(eq(inboundDocuments.id, id))
     )[0];
 
-  it("raises a flag when the date is unreadable, and Not a duplicate then drafts a new expense", async () => {
+  it("raises a flag when the date is unreadable; Not a duplicate books nothing, the form does", async () => {
     const orgId = await seedOrg(dbHolder.current, "unread-dup-flag");
     // Invoice 77 of last year; the supplier restarts its numbers.
-    const old = await seedExpense(dbHolder.current, orgId, {
+    const old = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "77",
       expenseDate: "2025-01-10",
       total: "50.00",
@@ -107,7 +107,7 @@ describe("create expense from an unread file that may already be an expense", ()
 
     const first = await createExpenseFromSourceRecord(orgId, row.id);
     expect(first).toEqual({ kind: "unsupported", reason: "duplicate_found" });
-    expect(await expensesOf(orgId)).toHaveLength(1);
+    expect(await billsOf(orgId)).toHaveLength(1);
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -115,9 +115,9 @@ describe("create expense from an unread file that may already be an expense", ()
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       status: DOCUMENT_FLAG_STATUS.OPEN,
-      expenseId: old.id,
+      documentId: old.id,
     });
-    // A second click finds the flag: one flag, still no new expense.
+    // A second click finds the flag: one flag, still no new bill.
     expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
       reason: "flagged",
@@ -129,16 +129,43 @@ describe("create expense from an unread file that may already be an expense", ()
         .where(eq(documentFlags.inboundDocumentId, row.id)),
     ).toHaveLength(1);
 
-    // The to-do row of the flag knows the file was never read, so the page
-    // opens the new draft for editing after "Not a duplicate".
+    // The to-do row of the flag knows the file was never read.
     const view = (
       await describeExceptions(orgId, await listExceptions(orgId))
     ).find((r) => r.flagId === flag.id);
     expect(view?.readState).toBe("unreadable");
 
-    const settled = await resolveFlag(orgId, flag.id, "not_duplicate");
-    expect(settled.kind).toBe("created");
-    expect(await expensesOf(orgId)).toHaveLength(2);
+    // Nobody read an amount: "Not a duplicate" books nothing and leaves the card.
+    expect(await resolveFlag(orgId, flag.id, "not_duplicate")).toEqual({
+      kind: "unsupported",
+      reason: "incomplete",
+    });
+    expect(await billsOf(orgId)).toHaveLength(1);
+
+    // The person types the bill; the item and its card are settled with it.
+    const saved = await saveBillForInboxItem(dbHolder.current, orgId, row.id, {
+      attemptId: "typed-1",
+      total: "62.00",
+      isNew: true,
+      document: {
+        orgId,
+        kind: "bill",
+        origin: "mailbox",
+        counterpartyName: "Supplier SA",
+        counterpartyTaxId: "123456789",
+        number: "77",
+        issueDate: "2026-03-12",
+        currencyCode: "EUR",
+        content: {
+          mode: "computed",
+          lines: [
+            { name: "Item", quantity: "1", unitPrice: "62.00", taxes: [] },
+          ],
+        },
+      },
+    });
+    expect(saved.kind).toBe("saved");
+    expect(await billsOf(orgId)).toHaveLength(2);
     expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
     const [closed] = await dbHolder.current
       .select()
@@ -152,9 +179,9 @@ describe("create expense from an unread file that may already be an expense", ()
     expect(closed).toBeDefined();
   });
 
-  it("links the file to the expense that already has the number, when only the total was unreadable", async () => {
+  it("links the file to the bill that already has the number, when only the total was unreadable", async () => {
     const orgId = await seedOrg(dbHolder.current, "unread-dup-link");
-    const existing = await seedExpense(dbHolder.current, orgId, {
+    const existing = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "77",
       expenseDate: "2026-03-10",
       total: "1234.00",
@@ -166,30 +193,33 @@ describe("create expense from an unread file that may already be an expense", ()
     const result = await createExpenseFromSourceRecord(orgId, row.id);
 
     expect(result).toEqual({ kind: "exists", expenseId: existing.id });
-    expect(await expensesOf(orgId)).toHaveLength(1);
+    expect(await billsOf(orgId)).toHaveLength(1);
     const linked = await rowOf(row.id);
     expect(linked).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: existing.id,
+      documentId: existing.id,
     });
     const files = await dbHolder.current
       .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, existing.id));
+      .from(documentAttachments)
+      .where(eq(documentAttachments.documentId, existing.id));
     expect(files).toHaveLength(1);
-    // No total was read: the link must not lock the expense's amount.
+    // No total was read: the link must not lock the bill's amount.
     expect(linked.linkMethod).toBe("entered");
-    expect(await isAmountLocked(orgId, { expenseId: existing.id })).toBe(false);
+    expect(await isAmountLocked(orgId, existing.id)).toBe(false);
   });
 
-  it("makes a new expense when no expense has that supplier and number", async () => {
+  it("books nothing when no bill has that supplier and number", async () => {
     const orgId = await seedOrg(dbHolder.current, "unread-no-dup");
-    await seedExpense(dbHolder.current, orgId, { supplierInvoiceNumber: "12" });
+    await seedBill(dbHolder.current, orgId, { supplierInvoiceNumber: "12" });
     const row = await unread(orgId, { issueDate: "2026-03-12" });
 
     const result = await createExpenseFromSourceRecord(orgId, row.id);
 
-    expect(result.kind).toBe("created");
-    expect(await expensesOf(orgId)).toHaveLength(2);
+    expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
+    expect(await billsOf(orgId)).toHaveLength(1);
+    expect((await rowOf(row.id)).status).toBe(
+      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    );
   });
 });

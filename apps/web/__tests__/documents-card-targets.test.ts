@@ -68,7 +68,6 @@ describe("a flag names its credit note", () => {
     const [flag] = await flagsOf();
     expect(flag).toMatchObject({
       documentId: cn.id,
-      expenseId: null,
     });
     expect(flag.detailJson).toMatchObject({
       canonicalAmount: "50.00",

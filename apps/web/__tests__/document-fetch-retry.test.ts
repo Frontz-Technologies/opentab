@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, sessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -21,6 +21,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+import { createBill } from "@/lib/books";
 import { getPdfStateForExpense, retryPdfFetch } from "@/lib/document-fetch";
 import { retryPdfFetchAction } from "../app/(app)/expenses/[id]/pdf-fetch-actions";
 
@@ -30,6 +31,18 @@ describe("retry and status of a PDF fetch", () => {
   let orgB: string;
   let n = 0;
   const db = () => dbHolder.current;
+  const billOf = (orgId: string) => ({
+    orgId,
+    kind: "bill" as const,
+    origin: "manual" as const,
+    counterpartyName: "Acme",
+    issueDate: "2026-12-14",
+    currencyCode: "EUR",
+    content: {
+      mode: "computed" as const,
+      lines: [{ name: "Rent", quantity: "1", unitPrice: "100", taxes: [] }],
+    },
+  });
 
   beforeAll(async () => {
     const ctx = await createTestDb();
@@ -44,7 +57,9 @@ describe("retry and status of a PDF fetch", () => {
 
   async function failedDoc(orgId: string, state = "failed") {
     n += 1;
-    const expense = await seedExpense(db(), orgId);
+    const expense = await createBill(db(), {
+      document: billOf(orgId),
+    });
     const [doc] = await db()
       .insert(inboundDocuments)
       .values({
@@ -54,7 +69,7 @@ describe("retry and status of a PDF fetch", () => {
         kind: "invoice",
         externalRef: `6000${n}`,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: expense.id,
+        documentId: expense.id,
         pdfState: state,
         pdfReason: "timeout",
         pdfAttempts: 5,

@@ -2,12 +2,14 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
-  expenseAttachments,
+  documentAttachments,
+  files,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -44,23 +46,31 @@ describe("listDocuments filters, count and badges", () => {
       .insert(contacts)
       .values({ orgId, displayName: "Client" })
       .returning();
-    const linked = await seedExpense(db, orgId, {
+    const linked = await seedBill(db, orgId, {
       expenseDate: "2026-02-10",
-      source: "mydata",
+      fromTaxOffice: true,
     });
     linkedExpenseId = linked.id;
-    const uploaded = await seedExpense(db, orgId, {
+    const uploaded = await seedBill(db, orgId, {
       expenseDate: "2026-03-10",
-      source: "manual",
     });
     uploadedExpenseId = uploaded.id;
-    await db.insert(expenseAttachments).values({
-      expenseId: uploaded.id,
-      filePath: "x/receipt.pdf",
-      fileName: "receipt.pdf",
-      mimeType: "application/pdf",
-      fileSize: 10,
-      fileHash: "h1",
+    const [file] = await db
+      .insert(files)
+      .values({
+        orgId,
+        storageKey: "x/receipt.pdf",
+        originalName: "receipt.pdf",
+        mimeType: "application/pdf",
+        size: 10,
+        sha256: "a".repeat(64),
+      })
+      .returning();
+    await db.insert(documentAttachments).values({
+      orgId,
+      documentId: uploaded.id,
+      fileId: file.id,
+      provenance: "manual",
     });
     await insertInvoices(db, [
       {
@@ -87,7 +97,7 @@ describe("listDocuments filters, count and badges", () => {
         externalRef: "M1",
         source: "mydata_received",
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: linked.id,
+        documentId: linked.id,
         issueDate: "2026-02-10",
       },
       {
@@ -117,7 +127,7 @@ describe("listDocuments filters, count and badges", () => {
         issueDate: "2026-03-03",
       },
     ]);
-    await seedExpense(db, otherOrgId, { expenseDate: "2026-03-10" });
+    await seedBill(db, otherOrgId, { expenseDate: "2026-03-10" });
   });
   afterAll(async () => teardown());
 

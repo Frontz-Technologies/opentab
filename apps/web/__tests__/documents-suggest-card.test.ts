@@ -122,3 +122,30 @@ describe("suggested_match card", () => {
     }
   });
 });
+
+describe("suggested_match card beside an older one with no number", () => {
+  const unnumbered = (counterparty?: string) =>
+    view({
+      related: {
+        number: null,
+        counterparty,
+        day: "2026-03-10",
+        amount: "124.00",
+        currency: "EUR",
+      },
+    });
+  const lines = (v: ExceptionView) =>
+    cardLines(t, v, v.flagDetail, fmt, "suggested_match");
+
+  it("names its supplier, date and amount in words, with no dash", () => {
+    expect(lines(unnumbered("Supplier SA"))).toEqual([
+      "Possibly the same as the expense from Supplier SA on 2026-03-10 (€124,00).",
+    ]);
+  });
+
+  it("says it has no number when nobody is named", () => {
+    expect(lines(unnumbered())).toEqual([
+      "Possibly the same as an earlier expense with no number, of 2026-03-10 (€124,00).",
+    ]);
+  });
+});

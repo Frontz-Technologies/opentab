@@ -41,6 +41,10 @@ const hasOpenBalance = (d: DocState): boolean => new Money(d.openBalance).gt(0);
 const voidBlockedHint = (d: DocState): string =>
   noPayments(d) ? "void_credit_note" : "void_payment";
 
+/** A credit a supplier sent counts on its own: its bill goes only after it. */
+const billVoidHint = (d: DocState): string =>
+  noPayments(d) ? "void_supplier_credit" : "void_payment";
+
 const saleDraftEntries = [
   { action: "update", from: ["draft"], to: null },
   { action: "delete", from: ["draft"], to: null },
@@ -113,8 +117,8 @@ const MAP = {
       action: "void",
       from: ["booked"],
       to: "void",
-      when: noPayments,
-      blockedHint: "void_payment",
+      when: (d) => noPayments(d) && !d.credited,
+      blockedHint: billVoidHint,
     },
   ],
   supplier_credit: [

@@ -306,7 +306,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
     const flagRow = (over: Partial<ExceptionRow>): ExceptionRow => ({
       kind: "open_flag",
       expenseId: null,
-      relatedExpenseId: null,
+      relatedDocumentId: null,
       invoiceId: null,
       creditNoteId: null,
       inboundDocumentId: null,

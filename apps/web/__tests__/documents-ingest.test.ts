@@ -6,18 +6,18 @@ import {
   contacts,
   countryIntegrationSubmissions,
   documentFlags,
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+  purchaseFiles,
+  purchasesOf,
+  seedBill,
+  voidedByPerson,
+} from "./helpers/purchase-view";
 
 const { dbHolder, files, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -67,11 +67,8 @@ import {
   ingestSourceRecord,
   listDocuments,
   listExceptions,
-  markSourceRecordsDeleted,
 } from "@/lib/documents";
 import { getFxRateWithFallback } from "@/lib/fx";
-import { deleteExpense } from "@/app/(app)/expenses/actions";
-import { processDeleteExpenseFiles } from "@/lib/jobs/processors/delete-expense-files";
 
 describe("ingestSourceRecord", () => {
   let teardown: () => Promise<void>;
@@ -88,13 +85,10 @@ describe("ingestSourceRecord", () => {
     await teardown();
   });
 
-  const countExpenses = async () =>
-    (
-      await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(eq(expenses.orgId, orgId))
-    ).length;
+  const billsOf = (org: string) => purchasesOf(dbHolder.current, org);
+  const countExpenses = async () => (await billsOf(orgId)).length;
+  const billOf = async (org: string, id: string) =>
+    (await billsOf(org)).find((b) => b.id === id)!;
 
   it("ingesting the same (source, externalRef) twice gives one row and one expense", async () => {
     const record = sourceRecord({ externalRef: "MARK-ONCE" });
@@ -117,14 +111,9 @@ describe("ingestSourceRecord", () => {
         ),
       );
     expect(rows).toHaveLength(1);
-    expect(
-      (
-        await dbHolder.current
-          .select()
-          .from(expenses)
-          .where(and(eq(expenses.orgId, orgId), eq(expenses.source, "mydata")))
-      ).length,
-    ).toBe(1);
+    expect(await billsOf(orgId)).toMatchObject([
+      { origin: "integration", integration: "mydata" },
+    ]);
   });
 
   it("links a second record with the same UID by uid, and stores what differs on a review flag", async () => {
@@ -165,7 +154,7 @@ describe("ingestSourceRecord", () => {
 
   it("links by the number and amount with its own method", async () => {
     const org = await seedOrg(dbHolder.current, "ingest-num");
-    await seedExpense(dbHolder.current, org);
+    await seedBill(dbHolder.current, org);
     const out = await ingestSourceRecord(org, sourceRecord());
     expect(out.kind).toBe("linked");
     const [row] = await dbHolder.current
@@ -211,15 +200,12 @@ describe("ingestSourceRecord", () => {
     );
     if (outcome.kind !== "created") throw new Error("expected created");
 
-    const [expense] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(
-        and(eq(expenses.id, outcome.expenseId), eq(expenses.orgId, orgId)),
-      );
-    expect(expense.source).toBe("mydata");
-    expect(expense.total).toBe("62.00");
-    expect(expense.supplierInvoiceNumber).toBe("X-1");
+    expect(await billOf(orgId, outcome.expenseId)).toMatchObject({
+      origin: "integration",
+      integration: "mydata",
+      total: "62.00",
+      number: "X-1",
+    });
     const [doc] = await dbHolder.current
       .select()
       .from(inboundDocuments)
@@ -261,22 +247,12 @@ describe("ingestSourceRecord", () => {
     );
 
     const currencyOf = async (outcome: { expenseId?: string }) =>
-      (
-        await dbHolder.current
-          .select({ c: expenses.currencyCode })
-          .from(expenses)
-          .where(
-            and(
-              eq(expenses.id, outcome.expenseId as string),
-              eq(expenses.orgId, orgUsd),
-            ),
-          )
-      )[0].c;
+      (await billOf(orgUsd, outcome.expenseId as string)).currencyCode;
     expect(await currencyOf(noCurrency as { expenseId: string })).toBe("USD");
     expect(await currencyOf(withCurrency as { expenseId: string })).toBe("GBP");
   });
 
-  it("keeps the source file after the expense is deleted and files are cleaned up (user_deleted)", async () => {
+  it("keeps the source file after the bill is voided and files are cleaned up (user_deleted)", async () => {
     const buffer = Buffer.from("pdf bytes");
     const sha = createHash("sha256").update(buffer).digest("hex");
     const record = sourceRecord({
@@ -287,29 +263,11 @@ describe("ingestSourceRecord", () => {
     const created = await ingestSourceRecord(orgId, record);
     if (created.kind !== "created") throw new Error("expected created");
     const key = `${orgId}/sources/${sha}.pdf`;
-    const attachments = await dbHolder.current
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, created.expenseId));
-    expect(attachments).toHaveLength(1);
-    expect(attachments[0].provenance).toBe("original");
-    expect(attachments[0].filePath).toBe(key);
+    expect(await purchaseFiles(dbHolder.current, created.expenseId)).toEqual([
+      { storageKey: key, sha256: sha, provenance: "original" },
+    ]);
 
-    await dbHolder.current.transaction(async (tx) => {
-      await markSourceRecordsDeleted(tx as never, orgId, {
-        expenseId: created.expenseId,
-      });
-      await tx
-        .delete(expenses)
-        .where(
-          and(eq(expenses.id, created.expenseId), eq(expenses.orgId, orgId)),
-        );
-    });
-    await processDeleteExpenseFiles({
-      orgId,
-      expenseId: created.expenseId,
-      filePaths: attachments.map((a) => a.filePath),
-    });
+    await voidedByPerson(dbHolder.current, orgId, created.expenseId);
 
     const [doc] = await dbHolder.current
       .select()
@@ -338,16 +296,11 @@ describe("ingestSourceRecord", () => {
 
   it("stores a credit note unmatched: no expense, no link, no comparison", async () => {
     const orgCn = await seedOrg(dbHolder.current, "ingest-credit-note");
-    const expense = await seedExpense(dbHolder.current, orgCn, {
+    const expense = await seedBill(dbHolder.current, orgCn, {
       supplierInvoiceNumber: "TPY12",
       contactVatNumber: "123456789",
     });
-    const before = (
-      await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(eq(expenses.orgId, orgCn))
-    ).length;
+    const before = (await billsOf(orgCn)).length;
 
     // Same tax ID, number and total as the expense above: must not link.
     const sameAsInvoice = await ingestSourceRecord(
@@ -368,21 +321,13 @@ describe("ingestSourceRecord", () => {
     expect(unrelated.kind).toBe("unmatched");
     const row = await rowFor(sameAsInvoice.inboundDocumentId);
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(row.matchedExpenseId).toBeNull();
     expect(row.documentId).toBeNull();
-    expect(
-      (
-        await dbHolder.current
-          .select({ id: expenses.id })
-          .from(expenses)
-          .where(eq(expenses.orgId, orgCn))
-      ).length,
-    ).toBe(before);
+    expect(await billsOf(orgCn)).toHaveLength(before);
     expect(
       await dbHolder.current
         .select()
         .from(documentFlags)
-        .where(eq(documentFlags.expenseId, expense.id)),
+        .where(eq(documentFlags.documentId, expense.id)),
     ).toHaveLength(0);
     const exceptions = await listExceptions(orgCn);
     expect(
@@ -408,12 +353,7 @@ describe("ingestSourceRecord", () => {
     expect((await rowFor(outcome.inboundDocumentId)).status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
-    expect(
-      await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(eq(expenses.orgId, orgFx)),
-    ).toHaveLength(0);
+    expect(await billsOf(orgFx)).toHaveLength(0);
   });
 
   it("leaves a record unmatched when no exchange rate can be fetched", async () => {
@@ -428,12 +368,7 @@ describe("ingestSourceRecord", () => {
     );
 
     expect(outcome.kind).toBe("unmatched");
-    expect(
-      await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(eq(expenses.orgId, orgFx)),
-    ).toHaveLength(0);
+    expect(await billsOf(orgFx)).toHaveLength(0);
   });
 
   it("drafts a supported foreign currency with the fetched rate", async () => {
@@ -451,11 +386,8 @@ describe("ingestSourceRecord", () => {
     );
 
     if (outcome.kind !== "created") throw new Error("expected created");
-    const [expense] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, outcome.expenseId));
-    expect(expense.exchangeRate).toBe("0.900000");
+    const bill = await billOf(orgFx, outcome.expenseId);
+    expect(Number(bill.exchangeRate)).toBe(0.9);
   });
 
   it("sets the expense source from the record's source", async () => {
@@ -480,15 +412,13 @@ describe("ingestSourceRecord", () => {
       throw new Error("expected created");
     }
 
-    const sourceOf = async (id: string) =>
-      (
-        await dbHolder.current
-          .select({ source: expenses.source })
-          .from(expenses)
-          .where(eq(expenses.id, id))
-      )[0].source;
-    expect(await sourceOf(fromMydata.expenseId)).toBe("mydata");
-    expect(await sourceOf(fromMailbox.expenseId)).toBe("mailbox");
+    expect(await billOf(orgSrc, fromMydata.expenseId)).toMatchObject({
+      origin: "integration",
+      integration: "mydata",
+    });
+    expect(await billOf(orgSrc, fromMailbox.expenseId)).toMatchObject({
+      origin: "mailbox",
+    });
 
     // A mailbox expense without a file is still a source-record expense:
     // it shows as received_missing_pdf and its foundIn has no "opentab".
@@ -505,7 +435,7 @@ describe("ingestSourceRecord", () => {
 
   it("listDocuments returns one row per expense with every source in foundIn", async () => {
     const orgB = await seedOrg(dbHolder.current, "ingest-list");
-    const expense = await seedExpense(dbHolder.current, orgB, {
+    const expense = await seedBill(dbHolder.current, orgB, {
       supplierInvoiceNumber: "TPY12",
       contactVatNumber: "123456789",
     });
@@ -528,22 +458,15 @@ describe("ingestSourceRecord", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("deleteExpense marks the linked source row IGNORED before deleting", async () => {
+  it("voiding a bill marks its source record IGNORED", async () => {
     const orgC = await seedOrg(dbHolder.current, "ingest-action");
-    getSessionMock.mockResolvedValue({
-      user: { id: "u1" },
-      org: { id: orgC },
-      role: "owner",
-    });
     const created = await ingestSourceRecord(
       orgC,
       sourceRecord({ externalRef: "MARK-ACT", counterpartyTaxId: "777777777" }),
     );
     if (created.kind !== "created") throw new Error("expected created");
 
-    const result = await deleteExpense(created.expenseId);
-
-    expect(result).toEqual({ success: true });
+    await voidedByPerson(dbHolder.current, orgC, created.expenseId);
     const [doc] = await dbHolder.current
       .select()
       .from(inboundDocuments)
@@ -552,14 +475,9 @@ describe("ingestSourceRecord", () => {
     expect(doc.ignoreReason).toBe("user_deleted");
   });
 
-  it("deleting an expense with an open flag leaves the source row unprocessed and visible", async () => {
+  it("voiding a bill with an open flag leaves the source row unprocessed and visible", async () => {
     const orgF = await seedOrg(dbHolder.current, "ingest-open-flag-delete");
-    getSessionMock.mockResolvedValue({
-      user: { id: "u1" },
-      org: { id: orgF },
-      role: "owner",
-    });
-    const expense = await seedExpense(dbHolder.current, orgF, {
+    const expense = await seedBill(dbHolder.current, orgF, {
       supplierInvoiceNumber: "OF1",
       contactVatNumber: "123456789",
     });
@@ -573,7 +491,7 @@ describe("ingestSourceRecord", () => {
     );
     expect(flagged.kind).toBe("flagged");
 
-    expect(await deleteExpense(expense.id)).toEqual({ success: true });
+    await voidedByPerson(dbHolder.current, orgF, expense.id);
 
     // A real document must stay visible: not IGNORED, still UNMATCHED.
     const row = await rowFor(flagged.inboundDocumentId);
@@ -585,18 +503,6 @@ describe("ingestSourceRecord", () => {
           e.inboundDocumentId === flagged.inboundDocumentId,
       ),
     ).toBe(true);
-  });
-
-  it("deleteExpense fails cleanly for an unknown id", async () => {
-    getSessionMock.mockResolvedValue({
-      user: { id: "u1" },
-      org: { id: orgId },
-      role: "owner",
-    });
-
-    const result = await deleteExpense("00000000-0000-4000-8000-000000000000");
-
-    expect(result).toEqual({ success: false, error: "Expense not found" });
   });
 
   it("links a transmitted record to the OpenTab invoice with the same MARK and creates nothing", async () => {
@@ -635,17 +541,12 @@ describe("ingestSourceRecord", () => {
     expect(doc.documentId).toBe(invoice.id);
     expect(doc.linkMethod).toBe("mark");
     expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(
-      await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(eq(expenses.orgId, orgD)),
-    ).toHaveLength(0);
+    expect(await billsOf(orgD)).toHaveLength(0);
   });
 
   it("attaches the source file to the matched expense once and creates no second expense", async () => {
     const orgE = await seedOrg(dbHolder.current, "ingest-file");
-    const expense = await seedExpense(dbHolder.current, orgE, {
+    const expense = await seedBill(dbHolder.current, orgE, {
       supplierInvoiceNumber: "TPY12",
       contactVatNumber: "123456789",
     });
@@ -664,21 +565,13 @@ describe("ingestSourceRecord", () => {
 
     expect(first).toMatchObject({ kind: "linked", expenseId: expense.id });
     expect(second).toMatchObject({ kind: "linked", expenseId: expense.id });
-    const attachments = await dbHolder.current
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, expense.id));
-    expect(attachments).toHaveLength(1);
-    expect(attachments[0]).toMatchObject({
-      fileHash: sha,
-      provenance: "original",
-      filePath: `${orgE}/sources/${sha}.pdf`,
-    });
-    expect(
-      await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(eq(expenses.orgId, orgE)),
-    ).toHaveLength(1);
+    expect(await purchaseFiles(dbHolder.current, expense.id)).toEqual([
+      {
+        sha256: sha,
+        provenance: "original",
+        storageKey: `${orgE}/sources/${sha}.pdf`,
+      },
+    ]);
+    expect(await billsOf(orgE)).toHaveLength(1);
   });
 });

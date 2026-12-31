@@ -7,9 +7,10 @@ import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
  * lib/books). What `get` returns for a line goes back unchanged: read-only
  * keys are ignored, null means "none".
  */
+export const MAX_LINE_TAXES = 5;
 const MAX = {
   lines: 1000,
-  taxes: 5,
+  taxes: MAX_LINE_TAXES,
   text: 4000,
   page: 50,
   reason: 500,
@@ -65,7 +66,7 @@ const categoryCode = code(/^[A-Z]{1,2}$/)
   .nullable()
   .default(null);
 
-const documentTaxSchema = z.strictObject({
+export const documentTaxSchema = z.strictObject({
   taxType,
   categoryCode,
   rate: rate.nullable().default(null),
@@ -97,12 +98,12 @@ const documentLineSchema = z.strictObject({
 
 const lines = z.array(documentLineSchema).max(MAX.lines);
 
-const documentNumber = z
+/** A supplier's own number, as they wrote it: any characters but control ones. */
+const purchaseNumber = z
   .string()
   .max(100)
-  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ./_#-]*$/u, {
-    error: "number_format_invalid",
-  });
+  .regex(/^\P{Cc}*$/u, { error: "number_format_invalid" })
+  .transform((s) => s.trim() || undefined);
 
 /** The invoices a credit note credits; no amount on one link means its whole total. */
 const creditsSchema = z
@@ -125,7 +126,7 @@ const headerFields = {
     .nullable()
     .optional(),
   seriesId: z.uuid().optional(),
-  number: documentNumber.optional(),
+  number: purchaseNumber.optional(),
   issueDate: date.optional(),
   dueDate: date.nullable().optional(),
   validUntil: date.nullable().optional(),
@@ -177,6 +178,8 @@ const createShape = z.strictObject({
   issueDate: date,
   currencyCode: code(/^[A-Z]{3}$/),
   lines,
+  /** A purchase's file, uploaded before; attached as the document is made. */
+  fileId: z.uuid().optional(),
 });
 const updateShape = z.strictObject({
   id: z.uuid(),
@@ -200,6 +203,8 @@ export function createDocumentSchema(kind: Kind) {
     .omit({
       ...notTaken(kind),
       ...(kind !== "bill" && { amountsMode: true }),
+      // A purchase takes the file it came as.
+      ...(!PURCHASE.includes(kind) && { fileId: true }),
     } as never)
     .extend(needs)
     .superRefine((d, ctx) => {

@@ -5,14 +5,14 @@ import { PdfFetchStatus } from "./pdf-fetch-status";
 /** Shows what happened to the provider PDF of an expense, when one was looked for. */
 export async function ExpensePdfStatus({
   orgId,
-  expenseId,
+  documentId,
   role,
 }: {
   orgId: string;
-  expenseId: string;
+  documentId: string;
   role: Role;
 }) {
-  const pdfState = await getPdfStateForExpense(orgId, expenseId);
+  const pdfState = await getPdfStateForExpense(orgId, documentId);
   if (!pdfState) return null;
   return (
     <PdfFetchStatus

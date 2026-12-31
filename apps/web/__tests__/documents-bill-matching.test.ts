@@ -4,14 +4,13 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentAttachments,
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { PeriodClosedError } from "@/lib/books";
 import { asApp, closePeriod, createDocument } from "./books/writer-fixtures";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 import {
   ARRIVING,
   BASE_BILL,
@@ -68,7 +67,7 @@ const rowOf = async (id: string) =>
   )[0];
 
 describe("purchase candidates on document", () => {
-  it("links the same business to a bill as to an expense", async () => {
+  it("links the same business to a bill", async () => {
     const org = await seedOrg(db, "bm-same");
     const id = await bill(org);
     expect(await reconcile(org)).toMatchObject({
@@ -216,7 +215,7 @@ describe("link, claim and apply on a bill", () => {
         applyReconciled(tx, org, doc, {
           idempotencyKey: "k-1",
           resolve: { kind: "link", target: { type: "expense", id } },
-          fill: { description: "new text", paymentDate: "2026-03-12" },
+          fill: { description: "new text" },
         }),
       );
     expect(await run()).toMatchObject({ kind: "linked", id });
@@ -225,7 +224,7 @@ describe("link, claim and apply on a bill", () => {
       .from(documents)
       .where(eq(documents.id, id));
     expect(after.notes).toBe("kept");
-    expect(after.paidTotal).toBe("100.00");
+    expect(after.paidTotal).toBe("0.00");
     await db
       .update(documents)
       .set({ importIdempotencyKey: "k-2" })
@@ -235,9 +234,6 @@ describe("link, claim and apply on a bill", () => {
         findReplay(tx, org, "k-2", ARRIVING, undefined),
       ),
     ).toBe(id);
-    expect(
-      await db.select().from(expenses).where(eq(expenses.orgId, org)),
-    ).toHaveLength(0);
   });
 
   it("a fill in a closed period is refused, a plain link is not", async () => {

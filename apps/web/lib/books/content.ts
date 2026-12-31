@@ -8,7 +8,7 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { committedAmount, creditedAmount, room } from "./credits";
+import { committedAmount, creditedAmount, isFromSource, room } from "./credits";
 import {
   InvalidContentError,
   InvalidLinkError,
@@ -257,7 +257,7 @@ async function assertTotalCovers(
         );
       }
       const taken = await creditedAmount(db, orgId, target.id, doc.id);
-      const left = room(target.payableTotal, taken, external);
+      const left = room(target.payableTotal, taken, isFromSource(doc));
       if (new Money(payable).gt(left)) {
         throw new InvalidLinkError(
           "over_credit",

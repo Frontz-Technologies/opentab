@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatInvoiceNumber } from "../lib/sequences";
+import { formatInvoiceNumber } from "../lib/books";
 
 describe("formatInvoiceNumber", () => {
   it("generates basic number with prefix and padding", () => {

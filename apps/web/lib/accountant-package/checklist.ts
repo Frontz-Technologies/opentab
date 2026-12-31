@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
+import { inboundDocuments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
@@ -60,25 +60,17 @@ async function flagsInMonth(
   const ids = (pick: (r: ExceptionRow) => string | null) => [
     ...new Set(rows.map(pick).filter((id): id is string => id !== null)),
   ];
-  const expenseIds = ids((r) => r.expenseId);
   const sourceIds = ids((r) => r.inboundDocumentId);
-  // A card of a document carries its id in the slot of its kind.
+  // A card of a document carries its id in the slot of its kind; a bill's is
+  // the expense slot.
   const documentIds = [
     ...new Set([
-      ...expenseIds,
+      ...ids((r) => r.expenseId),
       ...ids((r) => r.invoiceId),
       ...ids((r) => r.creditNoteId),
     ]),
   ];
-  const [expenseDates, sourceDates, byDocument] = await Promise.all([
-    expenseIds.length === 0
-      ? []
-      : db
-          .select({ id: expenses.id, date: expenses.expenseDate })
-          .from(expenses)
-          .where(
-            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-          ),
+  const [sourceDates, byDocument] = await Promise.all([
     sourceIds.length === 0
       ? []
       : db
@@ -94,11 +86,9 @@ async function flagsInMonth(
   ]);
   const dateOf = (list: { id: string; date: string }[]) =>
     new Map(list.map((d) => [d.id, d.date]));
-  const byExpense = dateOf(expenseDates);
   const bySource = dateOf(sourceDates);
   return rows.filter((r) => {
     const date =
-      (r.expenseId && byExpense.get(r.expenseId)) ||
       [r.expenseId, r.invoiceId, r.creditNoteId]
         .map((id) => (id ? byDocument.get(id) : undefined))
         .find(Boolean) ||

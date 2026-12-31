@@ -7,8 +7,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, userPreferences } from "@opentab/db/schema";
 import { readZip } from "./helpers/read-zip";
 import {
-  attachToExpense,
-  attachToInvoice,
+  attachToDocument,
   seedCreditNote,
   seedInvoice,
   seedOrgWithUser,
@@ -98,7 +97,7 @@ describe("accountant package build", () => {
       });
       const key = `${a.orgId}/sources/ext-${i}.pdf`;
       await writeUpload(uploads, key, `external ${i}`);
-      await attachToInvoice(db, inv.id, key);
+      await attachToDocument(db, inv.id, key);
     }
     creditNoteId = (
       await seedCreditNote(db, a, {
@@ -126,7 +125,7 @@ describe("accountant package build", () => {
       });
       const key = `${a.orgId}/expenses/exp-${i}.pdf`;
       await writeUpload(uploads, key, `expense ${i}`);
-      await attachToExpense(db, exp.id, key);
+      await attachToDocument(db, exp.id, key);
     }
     await seedReceived(db, a.orgId, {
       contactName: "No File Ltd",
@@ -140,7 +139,7 @@ describe("accountant package build", () => {
     });
     const otherKey = `${b.orgId}/expenses/secret.pdf`;
     await writeUpload(uploads, otherKey, "other org secret");
-    await attachToExpense(db, otherExp.id, otherKey);
+    await attachToDocument(db, otherExp.id, otherKey);
   });
 
   afterAll(async () => {
@@ -254,17 +253,20 @@ describe("accountant package build", () => {
       contactName: "Gone",
       supplierInvoiceNumber: "G-1",
     });
-    await attachToExpense(db, gone.id, `${c.orgId}/expenses/gone.pdf`);
+    await attachToDocument(db, gone.id, `${c.orgId}/expenses/gone.pdf`);
     const foreign = await seedReceived(db, c.orgId, {
       contactName: "Foreign",
       supplierInvoiceNumber: "F-1",
     });
-    await attachToExpense(db, foreign.id, `${a.orgId}/expenses/exp-1.pdf`);
+    // A file that exists, under another organisation's folder.
+    const otherKey = `${a.orgId}/expenses/foreign.pdf`;
+    await writeUpload(uploads, otherKey, "other org secret");
+    await attachToDocument(db, foreign.id, otherKey);
     const traversal = await seedReceived(db, c.orgId, {
       contactName: "Traversal",
       supplierInvoiceNumber: "T-1",
     });
-    await attachToExpense(
+    await attachToDocument(
       db,
       traversal.id,
       `${c.orgId}/../${a.orgId}/expenses/exp-1.pdf`,

@@ -11,6 +11,7 @@ import type { Difference } from "@/lib/documents/reconcile-types";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 import { cardHref } from "./card-href";
+import type { SupplierOption } from "./supplier-options";
 import { formatDay } from "./format-day";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
@@ -43,7 +44,7 @@ export function differenceLine(
   fmt: CardFormat,
   prefix = "todo.diff",
 ): string {
-  const money = d.field === "amount" || d.field === "vat";
+  const money = ["amount", "vat", "owed", "withheld"].includes(d.field);
   // Yours is in your currency, which is named when the currency differs.
   const yourCurrency =
     all.find((x) => x.field === "currency")?.ours ?? currency;
@@ -95,11 +96,13 @@ export function mismatchLine(
               amount: formatAmount(value, currency, numberFormat),
             })
           : "";
-      // Equal amounts say nothing: the card shows only what differs.
+      // Equal amounts say nothing: the card shows only what differs. Nor do
+      // they where the owed and withheld lines of a bill already tell them.
       const same =
-        flag.canonicalAmount !== null &&
-        flag.documentAmount !== null &&
-        Number(flag.canonicalAmount) === Number(flag.documentAmount);
+        flag.differences?.some((d) => d.field === "owed") ||
+        (flag.canonicalAmount !== null &&
+          flag.documentAmount !== null &&
+          Number(flag.canonicalAmount) === Number(flag.documentAmount));
       return [
         same ? "" : show("yourAmount", flag.canonicalAmount, row.currency),
         same
@@ -178,6 +181,81 @@ function candidateLines(
     : lines;
 }
 
+const MEANS: Record<string, string> = {
+  "10": "meansCash",
+  "20": "meansCheque",
+  "30": "meansTransfer",
+  "42": "meansTransfer",
+  "58": "meansTransfer",
+  "48": "meansCard",
+  "54": "meansCard",
+  "55": "meansCard",
+  "49": "meansDebit",
+  "59": "meansDebit",
+};
+
+/** Which of two typed payments "Same document" keeps and which it voids. */
+export function mergedPaymentsText(
+  t: Translate,
+  { related }: ExceptionView,
+  fmt: CardFormat,
+): string | null {
+  if (!related?.payments) return null;
+  const { stays, goes } = related.payments;
+  const said = (p: typeof stays) => ({
+    amount: formatAmount(p.amount, p.currency, fmt.numberFormat),
+    day: fmt.day(p.day) ?? p.day,
+    method: t(`todo.${MEANS[p.meansCode ?? ""] ?? "meansNone"}`),
+  });
+  const kept = said(stays);
+  const gone = said(goes);
+  return t("todo.mergedPayments", {
+    keptAmount: kept.amount,
+    keptDay: kept.day,
+    keptMethod: kept.method,
+    ...gone,
+  });
+}
+
+/** The older record a new one looks like, when the organisation still has it. */
+function suggestedLines(
+  t: Translate,
+  row: ExceptionView,
+  fmt: CardFormat,
+): string[] {
+  const { related } = row;
+  if (!related) return [];
+  const merged = mergedPaymentsText(t, row, fmt);
+  const { number, counterparty, day, amount, currency, quote } = related;
+  const facts = {
+    day: fmt.day(day ?? null) ?? "-",
+    amount: amount
+      ? formatAmount(amount, currency ?? null, fmt.numberFormat)
+      : "-",
+  };
+  const same = number
+    ? t("todo.suggested", { number, ...facts })
+    : counterparty
+      ? t("todo.suggestedFrom", { supplier: counterparty, ...facts })
+      : t("todo.suggestedUnnumbered", facts);
+  return [
+    ...(quote ? [t("todo.paymentQuote", { quote })] : []),
+    ...(merged ? [merged] : []),
+    same,
+  ];
+}
+
+export function voidsProp(
+  t: Translate,
+  row: ExceptionView,
+  fmt: CardFormat,
+): { staysId: string; goesId: string; text: string } | null {
+  const text = mergedPaymentsText(t, row, fmt);
+  if (!text) return null;
+  const { stays, goes } = row.related!.payments!;
+  return { staysId: stays.id, goesId: goes.id, text };
+}
+
 /**
  * Card lines: reason, difference, amounts, then one per candidate of a
  * `several` card. Amounts and VAT stay out of the difference when the amounts
@@ -195,23 +273,14 @@ export function cardLines(
     const hasTarget = expenseId || invoiceId || creditNoteId;
     return [t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
   }
-  if (groupKey === "suggested_match") {
-    const { related } = row;
-    return related
-      ? [
-          t("todo.suggested", {
-            number: related.number ?? "-",
-            day: fmt.day(related.day ?? null) ?? "-",
-            amount: related.amount
-              ? formatAmount(
-                  related.amount,
-                  related.currency ?? null,
-                  fmt.numberFormat,
-                )
-              : "-",
-          }),
-        ]
-      : [];
+  if (groupKey === "suggested_match") return suggestedLines(t, row, fmt);
+  if (groupKey === "like_cancelled") return [t("todo.likeCancelled")];
+  if (groupKey === "payment_doubted") {
+    const { quote } = row.flagDetail ?? {};
+    return [
+      t("todo.paymentDoubted"),
+      ...(quote ? [t("todo.paymentQuote", { quote })] : []),
+    ];
   }
   if (!flag) return [];
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
@@ -245,11 +314,13 @@ export async function TodoList({
   canEdit,
   numberFormat,
   categories,
+  suppliers,
 }: {
   groups: ExceptionGroup<ExceptionView>[];
   canEdit: boolean;
   numberFormat: FormatMoneyOptions["numberFormat"];
   categories: CategoryOption[];
+  suppliers: SupplierOption[];
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
@@ -369,7 +440,10 @@ export async function TodoList({
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
+                      undo={row.undo}
+                      voids={voidsProp(t, row, fmt)}
                       categories={categories}
+                      suppliers={suppliers}
                     />
                   ) : null}
                 </li>

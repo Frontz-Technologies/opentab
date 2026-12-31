@@ -1,9 +1,10 @@
-// Links stored credit notes to the invoices they name. The builder links a new
-// credit note at once; `linkStoredCredits` runs at the end of every sync run and
-// links the ones whose invoice arrived later, or is our own and was never read
-// back. Nothing here sends anything to the tax authority.
+// Links stored credits to the documents they name: a sale credit note to its
+// invoices, a supplier credit to its bills. The sale builder links a new credit
+// note at once; `linkStoredCredits` runs at the end of every sync run and links
+// supplier credits and the ones whose parent arrived later, or is our own and
+// was never read back. Nothing here sends anything to the tax authority.
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   countryIntegrationSubmissions,
   documentLinks,
@@ -16,36 +17,29 @@ import {
   createDocumentLink,
   creditedAmount,
   InvalidLinkError,
+  linkAmount,
   PeriodClosedError,
 } from "@/lib/books";
-import { fromCents, toCents, ZERO } from "./money-cents";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Parent = { id: string; payableTotal: string };
 
-/**
- * What a credit note takes off one invoice: the smaller of its own payable
- * total and what the invoice can still take. Nothing left: null. A fee or tax
- * withheld that the credit note does not cover stays open.
- */
-export function linkAmount(
-  creditPayable: string,
-  invoicePayable: string,
-  alreadyCredited: string,
-): string | null {
-  const room = toCents(invoicePayable) - toCents(alreadyCredited);
-  const credit = toCents(creditPayable);
-  const amount = credit < room ? credit : room;
-  return amount <= ZERO ? null : fromCents(amount);
-}
+/** Each kind of credit with the kind it lowers. */
+const PARENT_KIND = {
+  credit_note: "invoice",
+  supplier_credit: "bill",
+} as const;
+type CreditKind = keyof typeof PARENT_KIND;
 
 /**
- * The stored invoices named by these MARKs: read from the source, or our own
- * submission of a document (which may be older than the start date).
+ * The stored documents of the parent kind named by these MARKs: read from the
+ * source, or our own submission of a document (which may be older than the
+ * start date).
  */
-export async function invoicesOfMarks(
+export async function parentsOfMarks(
   tx: Tx,
   orgId: string,
+  credit: CreditKind,
   source: string,
   marks: string[],
 ): Promise<Parent[]> {
@@ -66,7 +60,7 @@ export async function invoicesOfMarks(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.source, source),
         inArray(inboundDocuments.externalRef, marks),
-        eq(documents.kind, "invoice"),
+        eq(documents.kind, PARENT_KIND[credit]),
       ),
     );
   const own = await tx
@@ -83,15 +77,15 @@ export async function invoicesOfMarks(
       and(
         eq(countryIntegrationSubmissions.orgId, orgId),
         inArray(countryIntegrationSubmissions.externalId, marks),
-        eq(documents.kind, "invoice"),
+        eq(documents.kind, PARENT_KIND[credit]),
       ),
     );
   return [...new Map([...read, ...own].map((p) => [p.id, p])).values()];
 }
 
 /**
- * Links a credit note to the invoices it names. One invoice: the amount of
- * `linkAmount`. Several (`named` counts the MARKs, also of invoices not read
+ * Links a credit to the documents it names. One: the amount of
+ * `linkAmount`. Several (`named` counts the MARKs, also of documents not read
  * yet): no amount, the share of each is not known. A pair already linked or
  * refused is left.
  */
@@ -136,14 +130,20 @@ export async function linkCredit(
   }
 }
 
-/**
- * Links every stored sale credit note whose named invoice is stored and not
- * linked yet. Each credit note has its own transaction: a refusal (closed
- * period, over-credit) leaves it unlinked for the next run and is no error.
- */
-export async function linkStoredCredits(db: Db, orgId: string): Promise<void> {
+/** Where credits come from: a sale credit note is one we issued, a supplier credit either. */
+const CREDIT_SOURCES: [CreditKind, string][] = [
+  ["credit_note", INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED],
+  ["supplier_credit", INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED],
+  ["supplier_credit", INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED],
+];
+
+async function linkStoredOfKind(
+  db: Db,
+  orgId: string,
+  kind: CreditKind,
+  source: string,
+): Promise<void> {
   const marksOf = sql`(${inboundDocuments.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
-  const source = INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED;
   const open = await db
     .select({
       id: documents.id,
@@ -162,7 +162,8 @@ export async function linkStoredCredits(db: Db, orgId: string): Promise<void> {
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.source, source),
-        eq(documents.kind, "credit_note"),
+        eq(documents.kind, kind),
+        ne(documents.status, "void"),
         sql`jsonb_typeof(${marksOf}) = 'array'`,
         sql`(select count(*) from ${documentLinks} dl where dl.org_id = ${orgId} and dl.from_document_id = ${documents.id} and dl.type = 'credits') < jsonb_array_length(${marksOf})`,
       ),
@@ -170,7 +171,13 @@ export async function linkStoredCredits(db: Db, orgId: string): Promise<void> {
   for (const credit of open) {
     try {
       await db.transaction(async (tx) => {
-        const parents = await invoicesOfMarks(tx, orgId, source, credit.marks);
+        const parents = await parentsOfMarks(
+          tx,
+          orgId,
+          kind,
+          source,
+          credit.marks,
+        );
         await linkCredit(
           tx,
           orgId,
@@ -184,5 +191,16 @@ export async function linkStoredCredits(db: Db, orgId: string): Promise<void> {
         throw e;
       }
     }
+  }
+}
+
+/**
+ * Links every stored credit whose named document is stored and not linked yet.
+ * Each credit has its own transaction: a refusal (closed period, over-credit)
+ * leaves it unlinked for the next run and is no error.
+ */
+export async function linkStoredCredits(db: Db, orgId: string): Promise<void> {
+  for (const [kind, source] of CREDIT_SOURCES) {
+    await linkStoredOfKind(db, orgId, kind, source);
   }
 }

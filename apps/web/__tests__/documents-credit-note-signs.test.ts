@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboundDocuments } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -77,7 +78,7 @@ describe("source amounts keep a credit note's sign on every card", () => {
     await dbHolder.current.insert(documentFlags).values({
       orgId,
       kind: flagKind,
-      expenseId,
+      documentId: expenseId,
       inboundDocumentId: doc.id,
       detailJson: { documentAmount: amount, documentVat: vat },
     });
@@ -107,7 +108,7 @@ describe("source amounts keep a credit note's sign on every card", () => {
   );
 
   it("never doubles a minus the source or the expense already has", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       total: "-37.50",
       taxAmount: "-7.25",
     });

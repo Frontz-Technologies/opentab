@@ -96,3 +96,34 @@ describe("the periods list", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(row()));
   });
 });
+
+it.each(["en", "el", "es"])(
+  "names expenses among what a closed period stops (%s)",
+  async (locale) => {
+    const text = (await import(`../messages/${locale}.json`)).default
+      .settingsPeriods as Record<string, string>;
+    const expense = { en: /expense/i, el: /δαπ[άα]ν/i, es: /gasto/i }[locale]!;
+    for (const key of ["description", "stillPossible", "reopenIntro"]) {
+      expect(text[key]).toMatch(expense);
+    }
+    expect(text.lockedExpenses).toMatch(expense);
+    expect(JSON.stringify(text)).not.toMatch(
+      /not covered|δεν καλύπτ|no (están|se) (cubiert|incluy)/i,
+    );
+  },
+);
+
+it("lists expenses in the dialog that closes a period", () => {
+  render(list([]));
+  fireEvent.change(screen.getByLabelText("From"), {
+    target: { value: "2026-01-01" },
+  });
+  fireEvent.change(screen.getByLabelText("To"), {
+    target: { value: "2026-01-31" },
+  });
+  fireEvent.click(button("Close period"));
+
+  expect(screen.getByRole("dialog").textContent).toContain(
+    "add, change or delete expenses and supplier credit notes dated in this period",
+  );
+});

@@ -1,6 +1,6 @@
 import type { Kind } from "@/lib/books";
 
-/** What a purchase caller must know about the two text fields (the old expense form called them the other way round). */
+/** What a purchase caller must know about the two text fields (easy to take the other way round). */
 export const PURCHASE_TEXTS =
   " `notes` is the description printed with the document; `internalNotes` stays inside.";
 

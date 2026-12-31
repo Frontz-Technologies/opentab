@@ -17,7 +17,7 @@ describe("cleanup-temp-files processor", () => {
   });
 
   it("deletes temp files older than ageHours and leaves fresh ones", async () => {
-    const orgDir = join(uploadsDir, "org-1", "expenses", "tmp");
+    const orgDir = join(uploadsDir, "org-1", "imports", "tmp");
     await mkdir(orgDir, { recursive: true });
     const oldFile = join(orgDir, "old.bin");
     const freshFile = join(orgDir, "fresh.bin");
@@ -55,7 +55,7 @@ describe("cleanup-temp-files processor", () => {
   // ageHours <= 0 makes cutoff future, so every tmp file looks expired. Reject
   // non-positive and absurdly large values before deleting anything.
   it("throws on ageHours <= 0 instead of mass-deleting fresh files", async () => {
-    const orgDir = join(uploadsDir, "org-1", "expenses", "tmp");
+    const orgDir = join(uploadsDir, "org-1", "imports", "tmp");
     await mkdir(orgDir, { recursive: true });
     const freshFile = join(orgDir, "fresh.bin");
     await writeFile(freshFile, "fresh");
@@ -93,7 +93,7 @@ describe("cleanup-temp-files processor", () => {
 
   it("no-ops when S3_ENDPOINT is set (bucket lifecycle owns expiry)", async () => {
     process.env.S3_ENDPOINT = "https://s3.example.com";
-    const orgDir = join(uploadsDir, "org-1", "expenses", "tmp");
+    const orgDir = join(uploadsDir, "org-1", "imports", "tmp");
     await mkdir(orgDir, { recursive: true });
     const oldFile = join(orgDir, "old.bin");
     await writeFile(oldFile, "old");

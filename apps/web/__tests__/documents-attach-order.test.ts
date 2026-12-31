@@ -2,11 +2,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  expenseAttachments,
+  documentAttachments,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder, hooks } = vi.hoisted(() => ({
   dbHolder: {
@@ -28,14 +29,15 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: vi.fn(),
 }));
 // Runs after the attach read the record's target and before it takes the lock.
-vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/expenses/lock-expense")>();
+vi.mock("@/lib/documents/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/documents/link")>();
   return {
     ...real,
-    lockExpense: async (...args: Parameters<typeof real.lockExpense>) => {
+    lockRecordAndTarget: async (
+      ...args: Parameters<typeof real.lockRecordAndTarget>
+    ) => {
       await hooks.beforeLock?.(args[0]);
-      return real.lockExpense(...args);
+      return real.lockRecordAndTarget(...args);
     },
   };
 });
@@ -43,7 +45,7 @@ vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
 import { storeAndAttachFile } from "@/lib/documents/attach-file";
 
 /** TX-5f-2: the target is read unlocked, locked first, and checked again. */
-describe("attaching a file takes the expense lock first", () => {
+describe("attaching a file takes the bill lock first", () => {
   let teardown: () => Promise<void>;
 
   beforeAll(async () => {
@@ -53,20 +55,20 @@ describe("attaching a file takes the expense lock first", () => {
   });
   afterAll(async () => teardown());
 
-  it("a record moved to another expense before the lock is gone, nothing attached", async () => {
+  it("a record moved to another bill before the lock is gone, nothing attached", async () => {
     const db = dbHolder.current;
     const orgId = await seedOrg(db, "attach-order");
-    const first = await seedExpense(db, orgId);
-    const second = await seedExpense(db, orgId);
+    const first = await seedBill(db, orgId);
+    const second = await seedBill(db, orgId);
     const row = await storedRow(db, orgId, {
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: first.id,
+      documentId: first.id,
     });
     hooks.beforeLock = async (tx) => {
       hooks.beforeLock = null;
       await (tx as typeof db)
         .update(inboundDocuments)
-        .set({ matchedExpenseId: second.id })
+        .set({ documentId: second.id })
         .where(eq(inboundDocuments.id, row.id));
     };
     const result = await storeAndAttachFile(
@@ -78,6 +80,6 @@ describe("attaching a file takes the expense lock first", () => {
     );
 
     expect(result).toBe("gone");
-    expect(await db.select().from(expenseAttachments)).toHaveLength(0);
+    expect(await db.select().from(documentAttachments)).toHaveLength(0);
   });
 });

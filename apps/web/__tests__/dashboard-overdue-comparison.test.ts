@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { organisations, contacts, expenses, users } from "@opentab/db/schema";
+import { organisations, contacts, users } from "@opentab/db/schema";
 import {
   SALE,
   insertCreditNotes,
@@ -51,6 +51,8 @@ import {
   runCatalogueTool,
   buildToolContext,
 } from "./helpers/tool-catalogue-db";
+import { documents } from "@opentab/db/schema";
+import { seedBill } from "./helpers/purchase-view";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const TODAY = "2026-12-10";
@@ -340,16 +342,11 @@ describe("overdue and the earlier period are one rule", () => {
   });
 
   it("shows no percentage when the earlier profit was a loss", async () => {
-    const [row] = await db
-      .insert(expenses)
-      .values({
-        orgId: ORG,
-        expenseNumber: "EXP-LOSS",
-        expenseDate: "2025-12-05",
-        subtotal: "1000.00",
-        total: "1000.00",
-      })
-      .returning();
+    const row = await seedBill(db, ORG, {
+      expenseDate: "2025-12-05",
+      total: "1000.00",
+      taxAmount: "0.00",
+    });
     try {
       // Last December: revenue 400, expenses 1000, profit -600. This
       // December has a profit.
@@ -360,7 +357,7 @@ describe("overdue and the earlier period are one rule", () => {
       expect(data.netProfit.changePercent).toBeNull();
       expect(pnl.comparison.profitChange).toBeNull();
     } finally {
-      await db.delete(expenses).where(eq(expenses.id, row.id));
+      await db.delete(documents).where(eq(documents.id, row.id));
     }
   });
 

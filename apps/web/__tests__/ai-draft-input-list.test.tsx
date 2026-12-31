@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 import el from "../messages/el.json";
@@ -101,71 +101,49 @@ describe("DraftInputList: an invoice", () => {
   });
 });
 
-describe("DraftInputList: an expense", () => {
-  afterEach(cleanup);
-
-  it("shows its date, payment date, supplier invoice number, description and notes", () => {
-    show("createDraftExpense", {
-      expenseDate: "2026-07-01",
-      paymentDate: "2026-07-03",
-      supplierInvoiceNumber: "INV-9",
-      description: "Printer paper",
-      notes: "Urgent",
-      currencyCode: "USD",
-      usesInclusiveTax: true,
-      items: [line({ name: "Paper" })],
-    });
-    for (const part of [
-      "Expense date: 2026-07-01",
-      "Payment date: 2026-07-03",
-      "Supplier invoice number: INV-9",
-      "Description: Printer paper",
-      "Notes: Urgent",
-      "Prices include VAT",
-      "Paper: 3 × $50.00, VAT 24%",
-    ])
-      expect(text()).toContain(part);
-  });
-
-  it("leaves out what is not set", () => {
-    show("createDraftExpense", {
-      expenseDate: "2026-07-01",
-      items: [line()],
-    });
-    expect(text()).not.toMatch(/Payment date|Notes|Description|Due date/);
-  });
-});
-
-describe("DraftInputList: many lines", () => {
+describe("DraftInputList: nothing is left behind", () => {
   afterEach(cleanup);
   const many = Array.from({ length: 8 }, (_, i) =>
     line({ name: `Item ${i + 1}` }),
   );
 
-  it("shows the first 5, and a button that shows the rest and says so", () => {
+  it("shows every line before Approve, with no button to open the rest", () => {
     show("createDraftInvoice", { issueDate: "2026-07-15", items: many });
-    expect(text()).toContain("Item 5:");
-    expect(text()).not.toContain("Item 6:");
-    const button = screen.getByRole("button", { name: "Show 3 more lines" });
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(button);
     expect(text()).toContain("Item 8:");
-    const open = screen.getByRole("button", { name: "Show the first 5 only" });
-    expect(open.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement === open || open === button).toBe(true);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("list", { name: "Lines" })).toBeTruthy();
   });
 
-  it("has no button for 5 lines or fewer", () => {
+  it("marks characters that cannot be seen, in lines and texts", () => {
     show("createDraftInvoice", {
       issueDate: "2026-07-15",
-      items: many.slice(0, 5),
+      notes: "a\u200Bb",
+      items: [line({ name: "x\u202Ey", description: "d\u00A0e" })],
     });
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(text()).toContain("aU+200Bb");
+    expect(text()).toContain("xU+202Ey");
+    expect(text()).toContain("dU+00A0e");
   });
 
-  it("names the list of lines", () => {
-    show("createDraftInvoice", { issueDate: "2026-07-15", items: many });
-    expect(screen.getByRole("list", { name: "Lines" })).toBeTruthy();
+  it("marks them in the unit and in every value shown as sent", () => {
+    show("createDraftInvoice", {
+      issueDate: "20\u202E26",
+      currencyCode: "X\u202EQ",
+      items: [
+        line({
+          unit: "p\u202Es",
+          quantity: "1\u202E2",
+          unitPrice: "3\u202E4",
+          taxRate: "5\u202E6",
+        }),
+      ],
+    });
+    for (const marked of ["pU+202Es", "1U+202E2", "3U+202E4", "5U+202E6"]) {
+      expect(text()).toContain(marked);
+    }
+    expect(text()).toContain("XU+202EQ");
+    expect(text()).toContain("20U+202E26");
+    expect(text()).not.toContain("\u202E");
   });
 });
 
@@ -192,13 +170,11 @@ describe("DraftInputList: every language has the keys", () => {
         dueDate: "2026-08-14",
         notes: "n",
         terms: "t",
-        items: Array.from({ length: 7 }, () => line()),
+        items: [line()],
       },
       { messages: messages as typeof en, locale },
     );
     expect(text()).not.toMatch(/ai\.approval|\{|\}/);
-    fireEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(screen.getByRole("button", { expanded: true })).toBeTruthy();
   });
 });
 
@@ -213,7 +189,7 @@ describe("DraftInputList: every key it claims to show is shown", () => {
     "contactVatNumber",
   ]);
 
-  it.each(["createDraftInvoice", "createDraftExpense"] as const)(
+  it.each(["createDraftInvoice"] as const)(
     "%s: a value in each text key reaches the screen",
     (name) => {
       const input: Record<string, unknown> = {

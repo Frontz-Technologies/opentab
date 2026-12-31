@@ -10,7 +10,8 @@ import {
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { seedExpense, seedFlag, seedOrg } from "./helpers/documents-fixtures";
+import { seedFlag, seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { BASE_BILL, storedRecord } from "./helpers/bill-matching-fixtures";
 
@@ -285,7 +286,7 @@ describe("O-5: a card on a supplier credit", () => {
       db,
       a,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id, document: true },
+      { type: "expense", id },
       { id: row.id, amount: "-124.00" },
     );
     const [flag] = await db
@@ -301,7 +302,7 @@ describe("O-5: a card on a supplier credit", () => {
   it("a suggestion names the signed total of the older bill", async () => {
     const { a, b } = await twoOrgs();
     const older = await bill(a, { kind: "supplier_credit", payable: "50.00" });
-    const draft = await seedExpense(db, a, {});
+    const draft = await seedBill(db, a, {});
     await bill(b, { kind: "supplier_credit", payable: "7.00" });
     await asApp(db, a, (tx) =>
       raiseSuggestion(
@@ -310,7 +311,6 @@ describe("O-5: a card on a supplier credit", () => {
         { rowId: null, amount: "-50.00" },
         draft.id,
         older,
-        true,
       ),
     );
     const [flag] = await db

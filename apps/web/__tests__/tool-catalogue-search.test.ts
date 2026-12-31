@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { inArray, sql } from "drizzle-orm";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboundDocuments } from "@opentab/db/schema";
 import { SALE } from "./helpers/sale-rows";
 import {
   setupToolDb,
@@ -12,7 +12,8 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
-import { seedExpense, sourceRecord } from "./helpers/documents-fixtures";
+import { sourceRecord } from "./helpers/documents-fixtures";
+import { seedBill, type TypedPurchase } from "./helpers/purchase-view";
 
 // The documents module reads the global db, so it is replaced by the same
 // PGlite database the tool gets through its context.
@@ -60,10 +61,10 @@ describe("search_documents", () => {
     key: string,
     name: string,
     date: string,
-    over: Partial<typeof expenses.$inferInsert> = {},
+    over: TypedPurchase = {},
   ) => {
     ids[key] = (
-      await seedExpense(db, ORG_A, {
+      await seedBill(db, ORG_A, {
         contactName: name,
         expenseDate: date,
         supplierInvoiceNumber: `N-${key}`,
@@ -84,7 +85,8 @@ describe("search_documents", () => {
     await expense("bang", "Bang! Inc", "2026-03-05");
     await expense("quote", "O'Brien & Sons", "2026-03-06");
     await expense("desc", "Plain Supplier", "2026-03-07", {
-      description: "contains zebra-phrase",
+      notes: "contains zebra-phrase",
+      internalNotes: "kept walrus-phrase",
     });
     await expense(
       "evil",
@@ -129,7 +131,8 @@ describe("search_documents", () => {
     for (const n of ["Αθήνα Secret B", "Under_score B", "Other B"]) {
       idsB.push(
         (
-          await seedExpense(db, ORG_B, {
+          await seedBill(db, ORG_B, {
+            notes: "their okapi-phrase",
             contactName: n,
             expenseDate: `2026-03-1${idsB.length}`,
             supplierInvoiceNumber: `B-${idsB.length}`,
@@ -169,22 +172,28 @@ describe("search_documents", () => {
     expect(out.documents.map((d: Out) => d.id)).toEqual([ids.odd]);
     expect(JSON.stringify(out)).not.toContain("x.test");
     // Keep the other tests' data as it was.
-    await db.delete(expenses).where(inArray(expenses.id, [ids.nfd, ids.odd]));
+    await db.delete(documents).where(inArray(documents.id, [ids.nfd, ids.odd]));
   });
 
-  it("matches numbers and tax ids, and a description it never returns", async () => {
+  it("matches numbers and tax ids, and notes it never returns", async () => {
     expect(await found("N-ath1")).toEqual(sorted("ath1"));
     expect((await run({ query: "ΤΠΥ 77" })).documents).toHaveLength(1);
     expect((await run({ query: "999000111" })).documents).toHaveLength(1);
-    const byDescription = await run({ query: "zebra-phrase" });
-    expect(byDescription.documents.map((d: Out) => d.id)).toEqual([ids.desc]);
-    expect(JSON.stringify(byDescription)).not.toContain("contains");
+    for (const [query, hidden] of [
+      ["zebra-phrase", "contains"],
+      ["walrus-phrase", "kept"],
+    ]) {
+      const byNotes = await run({ query });
+      expect(byNotes.documents.map((d: Out) => d.id)).toEqual([ids.desc]);
+      expect(JSON.stringify(byNotes)).not.toContain(hidden);
+    }
+    expect((await run({ query: "okapi-phrase" })).documents).toEqual([]);
   });
 
   describe("hostile text is data", () => {
     const before = async () =>
       Number(
-        (await db.execute(sql`select count(*)::int as n from expense`)).rows[0]
+        (await db.execute(sql`select count(*)::int as n from document`)).rows[0]
           .n,
       );
 
@@ -206,7 +215,7 @@ describe("search_documents", () => {
       "!%",
       "\\",
       "\\%",
-      "'; DROP TABLE expense; --",
+      "'; DROP TABLE document; --",
       '" OR 1=1 --',
       "') OR ('1'='1",
       "%' ESCAPE '!' OR 1=1 --",

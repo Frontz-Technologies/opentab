@@ -1,7 +1,12 @@
 import { bookedVatAgrees } from "./booked-vat";
 import { daysApart, withinDays } from "./date-window";
 import { diffIdentities, valueDifferences } from "./differences";
-import { hasTaxId, normalizeSupplierName, sameTaxId } from "./normalize-number";
+import {
+  otherParts,
+  hasTaxId,
+  normalizeSupplierName,
+  sameTaxId,
+} from "./normalize-number";
 import type {
   Candidate,
   Decision,
@@ -197,6 +202,10 @@ function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
   if (inWindow.length === 0) return null;
   const exact = inWindow.filter((c) => valuesAgree(ctx, c));
   if (exact.length === 1) {
+    // "1/12" and "11/2" match as one number: a person says whether they are.
+    if (otherParts(exact[0].identity.numberText ?? "", id.numberText ?? "")) {
+      return reviewOf("number_differs", exact, id);
+    }
     return { kind: "link", target: exact[0].target, via: "number_amount" };
   }
   if (exact.length > 1 || inWindow.length > 1) {
@@ -255,11 +264,11 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
 function suggestionFor(
   ctx: Ctx,
   pool: Candidate[],
-): { expenseId: string; document?: true } | null {
+): { expenseId: string } | null {
   const { id } = ctx;
   if (id.issueDate === null) return null;
   const name = normalizeSupplierName(id.partyName);
-  let winner: { expenseId: string; document?: true } | null = null;
+  let winner: { expenseId: string } | null = null;
   let best = Number.POSITIVE_INFINITY;
   for (const c of pool) {
     if (c.target.type !== "expense" || c.identity.issueDate === null) continue;
@@ -276,7 +285,6 @@ function suggestionFor(
       best = apart;
       winner = {
         expenseId: c.target.id,
-        ...("document" in c.target && { document: true as const }),
       };
     }
   }

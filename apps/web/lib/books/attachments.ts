@@ -1,10 +1,51 @@
-import { and, eq, sql } from "drizzle-orm";
-import { documentAttachments } from "@opentab/db/schema";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { documentAttachments, documents, files } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { InvalidContentError, translateDbError } from "./errors";
+import {
+  FileInUseError,
+  InvalidContentError,
+  translateDbError,
+} from "./errors";
 import { isRecordStatus } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import { lockDocument } from "./state";
+
+/**
+ * Refuses a file that another document of the organisation still stands on: one
+ * receipt is one record. Locks the file, so two writers cannot both pass.
+ */
+export async function assertFileFree(
+  db: Db,
+  input: { orgId: string; documentId: string; fileId: string },
+): Promise<void> {
+  const { orgId, documentId, fileId } = input;
+  await db
+    .select({ id: files.id })
+    .from(files)
+    .where(and(eq(files.orgId, orgId), eq(files.id, fileId)))
+    .for("update");
+  const [other] = await db
+    .select({ id: documents.id })
+    .from(documentAttachments)
+    .innerJoin(
+      documents,
+      and(
+        eq(documents.orgId, documentAttachments.orgId),
+        eq(documents.id, documentAttachments.documentId),
+      ),
+    )
+    .where(
+      and(
+        eq(documentAttachments.orgId, orgId),
+        eq(documentAttachments.fileId, fileId),
+        ne(documents.id, documentId),
+        ne(documents.status, "void"),
+        isNull(documents.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (other) throw new FileInUseError(other.id);
+}
 
 /**
  * Attaches a stored file to a document, under its lock. Not guarded by closed

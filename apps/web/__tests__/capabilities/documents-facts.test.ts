@@ -71,6 +71,7 @@ import {
   createProposals,
   defineRegistry,
   viewOf,
+  propose,
 } from "@/lib/capabilities";
 import {
   documentArea,
@@ -411,7 +412,7 @@ describe("the party and the lines", () => {
     expect(none.taxId).toBeUndefined();
   });
 
-  it("two lines show one by one; after 50 only the count is shown", async () => {
+  it("lines show one by one up to 50; past that only the count, and no proposal is taken", async () => {
     const two = await shown(
       "create_bill",
       bill({ lines: [vatLine("50", "A"), vatLine("10", "B")] }),
@@ -426,6 +427,17 @@ describe("the party and the lines", () => {
     expect(d.lineCount.after).toBe(51);
     expect(d["lines.49.name"].after).toBe("L49");
     expect(d["lines.50.name"]).toBeUndefined();
+    // A card that hides a line cannot be approved (proposals/service.ts).
+    expect(
+      await propose(
+        ctxFor(db, {
+          channel: "agent",
+          actor: { kind: "agent", threadId: null },
+        }),
+        "create_bill",
+        bill({ lines: many }),
+      ),
+    ).toMatchObject({ status: "failed", error: { code: "invalid_input" } });
   });
 });
 
@@ -522,6 +534,8 @@ const OMITTED: Record<string, string> = {
   version: "a guard against a newer save; it changes nothing on the record",
   attemptId:
     "only makes a second save of the same form give the first document",
+  fileId:
+    "attaches a file the organisation already holds; no figure or party changes",
   seriesId:
     "picks the numbering series; a draft has no number and the number shows once issued",
 };

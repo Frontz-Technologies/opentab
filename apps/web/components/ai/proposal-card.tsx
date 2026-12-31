@@ -20,6 +20,7 @@ import {
   type DateFormat,
 } from "./proposal-fields";
 import type { CardModel, ErrorView } from "./proposal-model";
+import { ProposalPayment } from "./proposal-payment";
 import {
   useProposal,
   type ProposalApi,
@@ -302,7 +303,10 @@ function Body({
           {t(open ? "tooLargeOpen" : "tooLarge")}
         </p>
       ) : (
-        <ProposalFields diff={c.diff} ctx={ctx} decided={!open} />
+        <>
+          <ProposalPayment card={c} ctx={ctx} />
+          <ProposalFields diff={c.diff} ctx={ctx} decided={!open} />
+        </>
       )}
       {state === "rejected" && c.note && (
         <p className="mt-3 text-sm text-on-surface-variant">

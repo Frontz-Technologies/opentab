@@ -11,18 +11,17 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
-  seedExpense,
   seedOrg,
   sourceRecord,
   resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 /**
  * A keyed draft is adopted only when its VAT matches the record's.
@@ -96,8 +95,8 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .from(inboundDocuments)
       .where(eq(inboundDocuments.orgId, orgId));
     // The older two-step try left the keyed draft, then the user edited its VAT.
-    const draft = await seedExpense(dbHolder.current, orgId, {
-      importIdempotencyKey: draftKeyFor(row),
+    const draft = await seedBill(dbHolder.current, orgId, {
+      importKey: draftKeyFor(row),
       currencyCode: "EUR",
     });
     return { row, draft };
@@ -118,7 +117,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .where(eq(documentFlags.orgId, orgId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect(flag.expenseId).toBe(draft.id);
+    expect(flag.documentId).toBe(draft.id);
 
     // The link was undone: the row is still unmatched and unlinked.
     const [after] = await dbHolder.current
@@ -126,20 +125,16 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, row.id));
     expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(after.matchedExpenseId).toBeNull();
+    expect(after.documentId).toBeNull();
 
-    // The edited draft was not touched, and no second expense exists.
-    const [kept] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, draft.id));
-    expect(kept.total).toBe("124.00");
-    expect(kept.taxAmount).toBe("24.00");
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+    // The edited draft was not touched, and no second bill exists.
+    const rows = await purchasesOf(dbHolder.current, orgId);
     expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: draft.id,
+      total: "124.00",
+      taxAmount: "24.00",
+    });
   });
 
   it("does not raise a second flag when the same row is resumed again", async () => {
@@ -157,7 +152,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .where(eq(documentFlags.orgId, orgId));
     expect(flags).toHaveLength(1);
     expect(flags[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
-    expect(flags[0].expenseId).toBe(draft.id);
+    expect(flags[0].documentId).toBe(draft.id);
 
     // The row stays unmatched and unlinked, waiting for a person.
     const [after] = await dbHolder.current
@@ -165,7 +160,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, row.id));
     expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(after.matchedExpenseId).toBeNull();
+    expect(after.documentId).toBeNull();
   });
 
   it("keeps the use_source unsupported and links the record", async () => {
@@ -206,18 +201,11 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, row.id));
     expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(after.matchedExpenseId).toBe(draft.id);
+    expect(after.documentId).toBe(draft.id);
     expect(after.linkMethod).toBe("entered");
 
-    const [untouched] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, draft.id));
-    expect(untouched.taxAmount).toBe("24.00");
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+    const rows = await purchasesOf(dbHolder.current, orgId);
     expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: draft.id, taxAmount: "24.00" });
   });
 });

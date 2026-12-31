@@ -2,7 +2,6 @@ import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import {
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
@@ -30,18 +29,6 @@ export type DocumentFilters = {
 
 /** A branch that can never match, so the database drops it from the UNION. */
 const never = sql`false`;
-
-export function expenseConditions(
-  orgId: string,
-  { direction, period }: DocumentFilters,
-): SQL {
-  return and(
-    eq(expenses.orgId, orgId),
-    direction === "issued" ? never : undefined,
-    period?.from ? gte(expenses.expenseDate, period.from) : undefined,
-    period?.to ? lte(expenses.expenseDate, period.to) : undefined,
-  ) as SQL;
-}
 
 /** Unlinked source rows: transmitted ones are issued, all others received. */
 export function sourceConditions(

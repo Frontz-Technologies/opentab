@@ -12,10 +12,10 @@ const attachmentKey = new RegExp(
   "i",
 );
 
-// Source keys are lowercase sha256 with an optional 1-10 char extension. Org id
+// Source and upload keys are lowercase sha256 with an optional 1-10 char extension. Org id
 // is lowercase (Postgres uuids); attachment key is case-insensitive.
 const sourceKey = new RegExp(
-  `^${uuid}/sources/[a-f0-9]{64}(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
+  `^${uuid}/(?:sources|files)/[a-f0-9]{64}(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
 );
 
 const manifestSchema = z

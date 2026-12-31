@@ -2,13 +2,14 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  expenseAttachments,
+  files as fileRows,
   inboundDocuments,
   documentAttachments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder, files } = vi.hoisted(() => ({
   dbHolder: {
@@ -72,13 +73,15 @@ describe("fetchDocumentPdf", () => {
     await teardown();
   });
 
-  /** A linked source row (and its expense) whose payload holds `link`. */
+  /** A linked source row (and its bill) whose payload holds `link`. */
   async function linkedDoc(
     over: Partial<typeof inboundDocuments.$inferInsert> = {},
     link: string | null = LINK,
   ) {
     n += 1;
-    const expense = await seedExpense(db(), orgId);
+    const bill = await seedBill(db(), orgId, {
+      supplierInvoiceNumber: `TPY${n}`,
+    });
     const [doc] = await db()
       .insert(inboundDocuments)
       .values({
@@ -88,12 +91,12 @@ describe("fetchDocumentPdf", () => {
         kind: "invoice",
         externalRef: `4000${n}`,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: expense.id,
+        documentId: bill.id,
         rawPayloadJson: link ? { downloadingInvoiceUrl: link } : {},
         ...over,
       })
       .returning();
-    return { doc, expense };
+    return { doc, bill };
   }
   const reload = async (id: string) =>
     (
@@ -102,14 +105,42 @@ describe("fetchDocumentPdf", () => {
         .from(inboundDocuments)
         .where(eq(inboundDocuments.id, id))
     )[0];
-  const attachments = (expenseId: string) =>
+  const attachments = (documentId: string) =>
     db()
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, expenseId));
+      .select({
+        filePath: fileRows.storageKey,
+        fileName: fileRows.originalName,
+        mimeType: fileRows.mimeType,
+        provenance: documentAttachments.provenance,
+      })
+      .from(documentAttachments)
+      .innerJoin(fileRows, eq(fileRows.id, documentAttachments.fileId))
+      .where(eq(documentAttachments.documentId, documentId));
+  const removeFiles = (documentId: string) =>
+    db()
+      .delete(documentAttachments)
+      .where(eq(documentAttachments.documentId, documentId));
+  /** A file the user added to the bill by hand. */
+  async function userFile(documentId: string) {
+    n += 1;
+    const [file] = await db()
+      .insert(fileRows)
+      .values({
+        orgId,
+        storageKey: `${orgId}/manual/${n}`,
+        sha256: n.toString(16).padStart(64, "0"),
+        mimeType: "application/pdf",
+        size: 1,
+        originalName: "mine.pdf",
+      })
+      .returning();
+    await db()
+      .insert(documentAttachments)
+      .values({ orgId, documentId, fileId: file.id, provenance: "manual" });
+  }
 
-  it("attaches a real PDF as the original of the expense", async () => {
-    const { doc, expense } = await linkedDoc();
+  it("attaches a real PDF as the original of the bill", async () => {
+    const { doc, bill } = await linkedDoc();
     const f = answer(PDF, 200, "text/plain");
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("fetched");
     // The link comes from provider data: its lookups count for the organisation.
@@ -117,12 +148,11 @@ describe("fetchDocumentPdf", () => {
       lookupKey: orgId,
     });
 
-    const [att] = await attachments(expense.id);
+    const [att] = await attachments(bill.id);
     expect(att).toMatchObject({
       fileName: `mydata-${doc.externalRef}.pdf`,
       mimeType: "application/pdf",
       provenance: "original",
-      inboundDocumentId: doc.id,
     });
     expect(await reload(doc.id)).toMatchObject({
       pdfState: "fetched",
@@ -140,7 +170,6 @@ describe("fetchDocumentPdf", () => {
       integration: "mydata",
     });
     const { doc } = await linkedDoc({
-      matchedExpenseId: null,
       documentId: sale,
       source: "mydata_transmitted",
     });
@@ -154,10 +183,10 @@ describe("fetchDocumentPdf", () => {
   });
 
   it("stores nothing for a login page, and records the reason", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     const f = answer("<html><input type=password></html>", 200, "text/html");
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("unavailable");
-    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await attachments(bill.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
       pdfReason: "login_required",
       filePath: null,
@@ -165,41 +194,27 @@ describe("fetchDocumentPdf", () => {
   });
 
   it("makes no request when the user already has a file", async () => {
-    const { doc, expense } = await linkedDoc();
-    await db().insert(expenseAttachments).values({
-      expenseId: expense.id,
-      filePath: "k",
-      fileName: "mine.pdf",
-      mimeType: "application/pdf",
-      fileSize: 1,
-      fileHash: "h",
-    });
+    const { doc, bill } = await linkedDoc();
+    await userFile(bill.id);
     const f = answer(PDF);
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("skipped");
     expect(f).not.toHaveBeenCalled();
-    expect(await attachments(expense.id)).toHaveLength(1);
+    expect(await attachments(bill.id)).toHaveLength(1);
   });
 
   it("lets a file added during the download win", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     const f = vi.fn(async () => {
-      await db().insert(expenseAttachments).values({
-        expenseId: expense.id,
-        filePath: "k2",
-        fileName: "mine.pdf",
-        mimeType: "application/pdf",
-        fileSize: 1,
-        fileHash: "h2",
-      });
+      await userFile(bill.id);
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("skipped");
-    const rows = await attachments(expense.id);
+    const rows = await attachments(bill.id);
     expect(rows.map((r) => r.fileName)).toEqual(["mine.pdf"]);
   });
 
   it("drops the result when the document is ignored during the download", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     const f = vi.fn(async () => {
       await db()
         .update(inboundDocuments)
@@ -208,7 +223,7 @@ describe("fetchDocumentPdf", () => {
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
-    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await attachments(bill.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
       filePath: null,
@@ -217,7 +232,7 @@ describe("fetchDocumentPdf", () => {
   });
 
   it("drops the result when the document is deleted during the download", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     const f = vi.fn(async () => {
       await db()
         .delete(inboundDocuments)
@@ -225,23 +240,21 @@ describe("fetchDocumentPdf", () => {
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
-    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await attachments(bill.id)).toHaveLength(0);
   });
 
   it("does not fetch again after the user removed the fetched file", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     const f = answer(PDF);
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("fetched");
-    await db()
-      .delete(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, expense.id));
+    await removeFiles(bill.id);
     await db()
       .update(inboundDocuments)
       .set({ pdfNextAttemptAt: new Date(Date.now() - 1000) })
       .where(eq(inboundDocuments.id, doc.id));
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("not_claimed");
     expect(f).toHaveBeenCalledTimes(1);
-    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await attachments(bill.id)).toHaveLength(0);
     expect((await reload(doc.id)).pdfState).toBe("fetched");
   });
 
@@ -264,7 +277,7 @@ describe("fetchDocumentPdf", () => {
   });
 
   it("two runs at once make one request and one attachment", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     const f = answer(PDF);
     const results = await Promise.all([
       fetchDocumentPdf(orgId, doc.id, f),
@@ -272,7 +285,7 @@ describe("fetchDocumentPdf", () => {
     ]);
     expect(results.sort()).toEqual(["fetched", "not_claimed"]);
     expect(f).toHaveBeenCalledTimes(1);
-    expect(await attachments(expense.id)).toHaveLength(1);
+    expect(await attachments(bill.id)).toHaveLength(1);
   });
 
   it("does not repeat a claimed row before its next-attempt time", async () => {
@@ -294,7 +307,7 @@ describe("fetchDocumentPdf", () => {
   });
 
   it("a storage error after the claim counts as an attempt and ends in failed", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     vi.mocked(storeSourceFile).mockRejectedValue(new Error("disk full"));
     try {
       const f = answer(PDF);
@@ -314,11 +327,11 @@ describe("fetchDocumentPdf", () => {
       );
     }
     expect((await reload(doc.id)).pdfState).toBe("failed");
-    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await attachments(bill.id)).toHaveLength(0);
   });
 
   it("a demo organisation with no room fails the fetch at once, without retries", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     vi.mocked(storeSourceFile).mockRejectedValue(new StorageLimitError());
     try {
       expect(await fetchDocumentPdf(orgId, doc.id, answer(PDF))).toBe("failed");
@@ -330,11 +343,11 @@ describe("fetchDocumentPdf", () => {
       );
     }
     expect((await reload(doc.id)).pdfReason).toBe("storage_limit");
-    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await attachments(bill.id)).toHaveLength(0);
   });
 
   it("refuses a download that ended on another port after a redirect", async () => {
-    const { doc, expense } = await linkedDoc();
+    const { doc, bill } = await linkedDoc();
     const f = vi.fn(async () => ({
       status: 200,
       headers: {},
@@ -342,7 +355,7 @@ describe("fetchDocumentPdf", () => {
       url: "https://provider.example:8443/x.pdf",
     })) as unknown as typeof safeFetch;
     expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("blocked");
-    expect(await attachments(expense.id)).toHaveLength(0);
+    expect(await attachments(bill.id)).toHaveLength(0);
   });
 
   it("blocks a bad link without a request", async () => {

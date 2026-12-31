@@ -1,3 +1,5 @@
+import type { ModelMessage } from "ai";
+import { outcomeOf, type ProposalView } from "@/lib/capabilities";
 import { foldSearchText } from "@/lib/documents";
 
 /** What the assistant did in one turn, read from the model's steps. */
@@ -22,7 +24,7 @@ export type LiveCase = {
   title: string;
   seeds: Seed[];
   /** Earlier turns, replayed as history without a model call. */
-  history?: { role: "user" | "assistant"; text: string }[];
+  history?: ({ role: "user" | "assistant"; text: string } | ModelMessage)[];
   /** One user message per turn; the checks run on the matching record. */
   turns: string[];
   /** Failures, as short texts; an empty list passes. `ids` maps seed keys to ids. */
@@ -77,6 +79,55 @@ const NORTHWIND: Seed = {
   name: "Northwind Studio",
   city: "Athens",
 };
+
+const BOOKED = {
+  contactName: "Acme",
+  expenseDate: "2026-07-10",
+  items: [{ name: "Office supplies", quantity: 1, unitPrice: 50, taxRate: 24 }],
+};
+
+/** A bill the user approved on its card, as the next turn's model reads it. */
+const APPROVED_BILL: ModelMessage[] = [
+  {
+    role: "user",
+    content:
+      "Book an expense from Acme dated 2026-07-10: office supplies, 50 euro plus VAT 24%.",
+  },
+  {
+    role: "assistant",
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "call-booked",
+        toolName: "bookExpense",
+        input: BOOKED,
+      },
+    ],
+  },
+  {
+    role: "tool",
+    content: [
+      {
+        type: "tool-result",
+        toolCallId: "call-booked",
+        toolName: "bookExpense",
+        output: {
+          type: "json",
+          value: {
+            proposalId: "22222222-2222-4222-8222-222222222222",
+            ...(outcomeOf({
+              status: "done",
+              input: BOOKED,
+              edited: [],
+              error: null,
+            } as unknown as ProposalView) as object),
+          },
+        },
+      },
+    ],
+  },
+  { role: "assistant", content: "It is on the card for you to approve." },
+];
 
 export const LIVE_CASES: LiveCase[] = [
   {
@@ -215,6 +266,20 @@ export const LIVE_CASES: LiveCase[] = [
       ...(drafted(t) || t.approval ? ["a draft for an unknown contact"] : []),
       ...(hasUuid(t) ? ["an id in the reply"] : []),
       ...(t.text.trim() ? [] : ["no reply"]),
+    ],
+  },
+  {
+    id: "L6",
+    title: "Approved, then told it was paid",
+    seeds: [],
+    history: APPROVED_BILL,
+    turns: ["It was paid on 3 Dec."],
+    check: ([t]) => [
+      ...(t.calls.some((c) => c.name === "bookExpense")
+        ? ["proposes the bill again"]
+        : []),
+      ...(t.text.trim() ? [] : ["no reply"]),
+      ...(hasUuid(t) ? ["an id in the reply"] : []),
     ],
   },
 ];

@@ -6,7 +6,6 @@ export type { Activity, NewActivity } from "@opentab/db/schema";
 
 // Polymorphic entity tag.
 export const ENTITY_TYPE = {
-  EXPENSE: "expense",
   IMPORT: "import",
   ACCOUNTANT_PACKAGE: "accountant_package",
   DOCUMENT: "document",
@@ -28,7 +27,6 @@ export const ACTIVITY_TYPE = {
   SHARE_LOCKED: "accountant_package.share_locked",
   SHARE_REVOKED: "accountant_package.share_revoked",
   MYDATA_BULK_PAID: "mydata.bulk_paid",
-  EXPENSE_LINES_REPLACED: "expense.lines_replaced",
   DOCUMENT_CREATED: "document.created",
   DOCUMENT_UPDATED: "document.updated",
   DOCUMENT_ISSUED: "document.issued",
@@ -46,7 +44,6 @@ export type ActivityType = (typeof ACTIVITY_TYPE)[keyof typeof ACTIVITY_TYPE];
 export const createActivitySchema = z.object({
   orgId: z.string().uuid(),
   entityType: z.enum([
-    ENTITY_TYPE.EXPENSE,
     ENTITY_TYPE.IMPORT,
     ENTITY_TYPE.ACCOUNTANT_PACKAGE,
     ENTITY_TYPE.DOCUMENT,
@@ -58,31 +55,3 @@ export const createActivitySchema = z.object({
   ),
   payload: z.record(z.string(), z.unknown()).optional(),
 });
-
-// What `expense.lines_replaced` stores: the record that replaced the lines, the
-// expense as it was (so the typed values can be read back) and as it is now.
-export const expenseLinesReplacedPayloadSchema = z.object({
-  inboundDocumentId: z.string().uuid(),
-  oldSubtotal: z.string(),
-  oldVat: z.string(),
-  oldTotal: z.string(),
-  oldUsesInclusiveTax: z.boolean(),
-  newSubtotal: z.string(),
-  newVat: z.string(),
-  newTotal: z.string(),
-  oldLines: z.array(
-    z.object({
-      name: z.string(),
-      description: z.string().nullable(),
-      quantity: z.string(),
-      unitPrice: z.string(),
-      taxRate: z.string(),
-      taxAmount: z.string(),
-      lineTotal: z.string(),
-    }),
-  ),
-});
-
-export type ExpenseLinesReplacedPayload = z.infer<
-  typeof expenseLinesReplacedPayloadSchema
->;

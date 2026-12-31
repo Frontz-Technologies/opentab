@@ -3,19 +3,15 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  documentLinks,
   expenseCategories,
   documents,
-  expenses,
   inboundDocuments,
   payments,
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { PeriodClosedError, recordPayment } from "@/lib/books";
-import type { Db } from "@opentab/db";
-import { asApp, closePeriod, createDocument } from "./books/writer-fixtures";
+import { asApp, createDocument } from "./books/writer-fixtures";
 import { identityFromFields } from "@/lib/documents/identity";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -25,6 +21,7 @@ import {
 } from "./helpers/bill-matching-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
+import { purchasesOf } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
 }));
@@ -87,15 +84,13 @@ const settle = (orgId: string, row: InboundDocument) =>
 
 const flagsOf = (orgId: string) =>
   db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-const expensesOf = (orgId: string) =>
-  db.select().from(expenses).where(eq(expenses.orgId, orgId));
 const rowOf = async (id: string) =>
   (
     await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
   )[0];
 
 describe("N-1: a card on a bill names the document", () => {
-  it("raises an amount_mismatch against the bill, not against an expense", async () => {
+  it("raises an amount_mismatch against the bill", async () => {
     const org = await seedOrg(db, "bc-mismatch");
     const id = await bill(org, { payable: "100.01" });
     const row = await storedRecord(db, org);
@@ -105,11 +100,10 @@ describe("N-1: a card on a bill names the document", () => {
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       documentId: id,
-      expenseId: null,
     });
     expect(flag.detailJson).toMatchObject({ canonicalAmount: "100.01" });
     // The record is not booked a second time.
-    expect(await expensesOf(org)).toHaveLength(0);
+    expect(await purchasesOf(db, org)).toHaveLength(1);
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 
@@ -127,8 +121,7 @@ describe("N-1: a card on a bill names the document", () => {
     });
     expect((await settle(org, second)).kind).toBe("flagged");
     const [flag] = await flagsOf(org);
-    expect(flag).toMatchObject({ documentId: id, expenseId: null });
-    expect(await expensesOf(org)).toHaveLength(0);
+    expect(flag).toMatchObject({ documentId: id });
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 
@@ -142,12 +135,9 @@ describe("N-1: a card on a bill names the document", () => {
     const [flag] = await flagsOf(org);
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
     expect([first, second]).toContain(flag.documentId);
-    expect(flag.expenseId).toBeNull();
-    const candidates = (
-      flag.detailJson as { candidates: { id: string; document?: true }[] }
-    ).candidates;
+    const candidates = (flag.detailJson as { candidates: { id: string }[] })
+      .candidates;
     expect(candidates.map((c) => c.id).sort()).toEqual([first, second].sort());
-    expect(candidates.every((c) => c.document === true)).toBe(true);
   });
 
   it("raises the suggestion card against a bill when the number is missing", async () => {
@@ -159,13 +149,12 @@ describe("N-1: a card on a bill names the document", () => {
     });
     const out = await settle(org, row);
     expect(out.kind).toBe("created");
-    const [draft] = await expensesOf(org);
+    const draft = (await purchasesOf(db, org)).find((b) => b.id !== id)!;
     const [flag] = await flagsOf(org);
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
-      expenseId: draft.id,
+      documentId: draft.id,
       relatedDocumentId: id,
-      relatedExpenseId: null,
     });
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
@@ -188,7 +177,6 @@ describe("N-3: a bill compares payable plus withholding", () => {
     const row = await record(org, "124.00");
     expect((await settle(org, row)).kind).toBe("linked");
     expect((await rowOf(row.id)).documentId).toBe(id);
-    expect(await expensesOf(org)).toHaveLength(0);
   });
 
   it("does not link a record of 124 to a bill of 104 with nothing withheld", async () => {
@@ -225,15 +213,20 @@ describe("N-3: a bill compares payable plus withholding", () => {
   });
 });
 
-describe("N-4: the fill pays the open balance", () => {
-  const fill = (
-    org: string,
-    id: string,
-    fill: { paymentDate?: string; categoryId?: string } = {
-      paymentDate: "2026-03-12",
-    },
-  ) =>
-    asApp(db, org, (tx) =>
+describe("N-4: a fill never pays a bill", () => {
+  it("sets the empty category and records no payment", async () => {
+    const org = await seedOrg(db, "bc-no-pay");
+    const id = await bill(org, { payable: "100.00" });
+    const [cat] = await db
+      .insert(expenseCategories)
+      .values({
+        orgId: org,
+        groupCode: "other",
+        code: "travel",
+        name: "Travel",
+      })
+      .returning();
+    await asApp(db, org, (tx) =>
       applyReconciled(
         tx,
         org,
@@ -245,84 +238,18 @@ describe("N-4: the fill pays the open balance", () => {
         {
           idempotencyKey: `k-${id}`,
           resolve: { kind: "link", target: { type: "expense", id } },
-          fill,
+          fill: { categoryId: cat.id },
         },
       ),
     );
-  const paidOf = async (id: string) =>
-    (await db.select().from(documents).where(eq(documents.id, id)))[0]
-      .paidTotal;
-  const allocationsOf = async (org: string) =>
-    db.select().from(payments).where(eq(payments.orgId, org));
-
-  it("pays only what is left of a part-paid bill", async () => {
-    const org = await seedOrg(db, "bc-pay-part");
-    const id = await bill(org, { payable: "100.00" });
-    await asApp(db, org, (tx) =>
-      recordPayment(tx as Db, {
-        orgId: org,
-        direction: "out",
-        paidOn: "2026-03-11",
-        amount: "40.00",
-        currencyCode: "EUR",
-        exchangeRate: "1",
-        allocations: [{ documentId: id, amount: "40.00" }],
-      }),
-    );
-    await fill(org, id);
-    expect(await paidOf(id)).toBe("100.00");
-  });
-
-  it("pays only what a supplier credit left open", async () => {
-    const org = await seedOrg(db, "bc-pay-credit");
-    const id = await bill(org, { payable: "100.00" });
-    const credit = await bill(org, {
-      kind: "supplier_credit",
-      payable: "30.00",
-    });
-    await db.insert(documentLinks).values({
-      orgId: org,
-      fromDocumentId: credit,
-      toDocumentId: id,
-      type: "credits",
-      amount: "30.00",
-    });
-    await fill(org, id);
-    expect(await paidOf(id)).toBe("70.00");
-  });
-
-  it("makes no payment when nothing is open", async () => {
-    const org = await seedOrg(db, "bc-pay-none");
-    const id = await bill(org, { payable: "100.00", paidTotal: "100.00" });
-    await fill(org, id);
-    expect(await allocationsOf(org)).toHaveLength(0);
-    expect(await paidOf(id)).toBe("100.00");
-    expect(await allocationsOf(orgB)).toHaveLength(0);
-  });
-
-  it("a refused payment fails the whole fill loudly, the category stays unset", async () => {
-    const org = await seedOrg(db, "bc-pay-closed");
-    await closePeriod(db, org, "2025-01-01", "2025-12-31");
-    const id = await bill(org, { payable: "100.00" });
-    const [cat] = await db
-      .insert(expenseCategories)
-      .values({
-        orgId: org,
-        groupCode: "other",
-        code: "travel",
-        name: "Travel",
-      })
-      .returning();
-    await expect(
-      fill(org, id, { categoryId: cat.id, paymentDate: "2025-06-01" }),
-    ).rejects.toBeInstanceOf(PeriodClosedError);
     const [after] = await db
       .select()
       .from(documents)
       .where(eq(documents.id, id));
-    expect(after.categoryId).toBeNull();
-    expect(await paidOf(id)).toBe("0.00");
-    expect(await allocationsOf(org)).toHaveLength(0);
+    expect(after).toMatchObject({ categoryId: cat.id, paidTotal: "0.00" });
+    expect(
+      await db.select().from(payments).where(eq(payments.orgId, org)),
+    ).toHaveLength(0);
   });
 });
 
@@ -466,7 +393,7 @@ describe("N-8: the signed total of a bill exists once", () => {
   });
 });
 
-describe("O-1: a record with a review reason names the bill, not an expense", () => {
+describe("O-1: a record with a review reason names the bill", () => {
   it("raises its card on the bill and books nothing", async () => {
     const org = await seedOrg(db, "bc-review");
     const id = await bill(org);
@@ -484,9 +411,7 @@ describe("O-1: a record with a review reason names the bill, not an expense", ()
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
       documentId: id,
-      expenseId: null,
     });
-    expect(await expensesOf(org)).toHaveLength(0);
     // The other organisation sees nothing of it.
     expect(await flagsOf(orgB)).toHaveLength(0);
   });

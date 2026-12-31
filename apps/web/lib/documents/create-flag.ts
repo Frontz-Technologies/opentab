@@ -2,12 +2,11 @@ import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
   documents,
-  expenses,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { signedBillTotal } from "./bill-total";
-import { raiseAmountMismatch } from "./flags";
+import { raiseAmountMismatch } from "./amount-mismatch";
 import { openFlagId } from "./open-flag";
 import type { MatchTarget } from "./match";
 import type { Difference, ReviewReason, Target } from "./reconcile-types";
@@ -15,8 +14,6 @@ import type { Difference, ReviewReason, Target } from "./reconcile-types";
 export type FlagCandidate = {
   type: "expense" | "invoice" | "credit_note";
   id: string;
-  /** A bill in `document`: the id is a document id. */
-  document?: true;
   differences: Difference[];
 };
 
@@ -32,7 +29,6 @@ export function candidatesOf(decision: {
           {
             type: target.type,
             id: target.id,
-            ...("document" in target && { document: true as const }),
             differences,
           },
         ]
@@ -84,13 +80,11 @@ export async function createFlag(
   const [canonical] = target ? await canonicalOf(db, orgId, target) : [];
   if (kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH) {
     if (!target || target.type !== "expense") {
-      throw new Error("An amount mismatch names an expense or a bill");
+      throw new Error("An amount mismatch names no bill");
     }
-    const onBill = "document" in target;
     const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
-        expenseId: onBill ? null : target.id,
-        documentId: onBill ? target.id : null,
+        documentId: target.id,
         inboundDocumentId: doc.id,
         documentAmount: doc.amount,
         canonicalAmount: canonical?.total ?? null,
@@ -128,12 +122,9 @@ export async function createFlag(
   return flag?.id ?? openFlagId(db, orgId, doc.id, kind);
 }
 
-/** The flag column a target is stored in: every sale target is a document. */
+/** The flag column a target is stored in. */
 function targetColumns(target: MatchTarget | null) {
-  if (!target) return {};
-  return target.type === "expense" && !("document" in target)
-    ? { expenseId: target.id }
-    : { documentId: target.id };
+  return target ? { documentId: target.id } : {};
 }
 
 /** The target's own total and VAT, read by id within the org. */
@@ -142,12 +133,6 @@ async function canonicalOf(
   orgId: string,
   target: MatchTarget,
 ): Promise<{ total: string; taxAmount: string }[]> {
-  if (target.type === "expense" && !("document" in target)) {
-    return db
-      .select({ total: expenses.total, taxAmount: expenses.taxAmount })
-      .from(expenses)
-      .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
-  }
   const [found] = await db
     .select()
     .from(documents)
