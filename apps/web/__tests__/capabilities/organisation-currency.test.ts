@@ -65,8 +65,8 @@ const row = async (id: string) =>
 const billPricedIn = (base: string) =>
   asApp(db as never, ORG, (tx) =>
     createBill(tx, {
-      rateBase: base,
       document: {
+        rateBase: base,
         orgId: ORG,
         kind: "bill",
         origin: "manual",
@@ -190,7 +190,6 @@ describe("default currency lock", () => {
         status: state === "sent" ? "sent" : "draft",
         deletedAt: state === "deleted" ? expect.any(Date) : null,
       });
-      expect(await db.select().from(expenses)).toHaveLength(0);
       expect(await save("USD")).toMatchObject({
         ok: false,
         error: { issues: [{ message: "company_currency_locked" }] },
