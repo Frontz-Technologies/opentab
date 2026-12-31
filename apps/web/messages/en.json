@@ -1682,7 +1682,8 @@
         "totals_differ": "The lines do not add up to the record's totals. Nothing was booked.",
         "gross_differs": "The record's gross total is not its net total plus VAT. Nothing was booked.",
         "extra_charges": "The record has fees, stamp duty, other taxes or withholding. Nothing was booked.",
-        "cancelled": "The matching document is cancelled, so nothing was linked."
+        "cancelled": "The matching document is cancelled, so nothing was linked.",
+        "invalid_source": "This record arrived in a form that could not be read. Use Sync now to read it again, or ignore it."
       },
       "suggested": "Possibly the same as {number} ({day}, {amount}).",
       "likeCancelled": "An expense like this was cancelled earlier. Check that this one is not the same purchase.",
@@ -1748,7 +1749,8 @@
       "build_org_currency": "OpenTab saves these records only for organisations that use euro, so this one was not saved.",
       "build_number_conflict": "This number is already used by another document, so the record was not saved. Free the number, then use Sync now to try again.",
       "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it.",
-      "build_vat_without_rate": "A line carries VAT at a rate OpenTab does not know, so this record was not saved. Enter it by hand."
+      "build_vat_without_rate": "A line carries VAT at a rate OpenTab does not know, so this record was not saved. Enter it by hand.",
+      "invalid_source": "This record arrived in a form that could not be read. Use Sync now to read it again, or ignore it."
     },
     "result": {
       "busy": "Another import is running. Try again.",

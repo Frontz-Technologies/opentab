@@ -129,6 +129,8 @@ export {
   updateRecordsAfterAct,
 } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
+export { dropDamagedRecord, storeDamagedRecord } from "./damaged";
+export { withOrgLock } from "./lock";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export { raiseTypedSuggestion } from "./typed-suggestion";

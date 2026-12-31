@@ -21,6 +21,7 @@ import { createFlag, type FlagCandidate } from "./create-flag";
 import { methodOfVia } from "./link-method";
 import { takeOrgTurn } from "./lock";
 import { findSubmittedInvoice } from "./match";
+import { SOURCE_REVIEW_REASON } from "./types";
 import {
   prepareSlot,
   type AfterLink,
@@ -49,6 +50,8 @@ export type NotDraftableReason =
   | "reading"
   | "flagged"
   | "source_review"
+  /** The record could not be read: Sync now reads it again. */
+  | "invalid_source"
   | "build_period_closed"
   | "build_exemption_reason"
   | "build_kept_back"
@@ -148,6 +151,9 @@ const unsupported = (reason: NotDraftableReason): CreateFromSourceResult => ({
 
 /** Why this row cannot become an expense at all, or null. */
 function refusalFor(row: InboxItem): CreateFromSourceResult | null {
+  if (row.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE) {
+    return unsupported("invalid_source");
+  }
   if (row.reviewReason !== null) return unsupported("source_review");
   if (!canBecomeExpense(row.source) && !isTransmittedPurchase(row)) {
     return unsupported("issued");

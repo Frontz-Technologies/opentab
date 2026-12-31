@@ -18,8 +18,11 @@ import {
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import {
+  dropDamagedRecord,
   ingestSourceRecord,
   refreshStoredRow,
+  SOURCE_REVIEW_REASON,
+  withOrgLock,
   type IngestOptions,
   type IngestOutcome,
 } from "@/lib/inbox";
@@ -116,6 +119,7 @@ export async function findSourceRow(
       id: inboxItems.id,
       status: inboxItems.status,
       documentId: inboxItems.documentId,
+      reviewReason: inboxItems.reviewReason,
     })
     .from(inboxItems)
     .where(
@@ -353,10 +357,21 @@ export async function dispatchInvoice(
     sourceForDirection(direction),
     invoice.mark,
   );
+  // Its content was never read, so this read stands for it: stored as new.
+  const damaged =
+    known?.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE &&
+    known.status === INBOX_ITEM_STATUS.UNMATCHED;
+  if (damaged && !ctx.dryRun) {
+    return withOrgLock(orgId, async () => {
+      await dropDamagedRecord(orgId, known.id);
+      await dispatchInvoice(ctx, invoice);
+    });
+  }
   const creates = creatingAction(direction, policy, header.invoiceType);
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
   if (ctx.dryRun) {
-    return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
+    const seen = !!known && !damaged;
+    return dryRunRecord(counts, policy, seen, cancelledNew, creates);
   }
   const sent = await sentCopyOf(ctx, policy, invoice);
   // An existing row is never ingested; repair finishes a half-written one.

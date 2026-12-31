@@ -80,6 +80,7 @@ export function mismatchLine(
     case "totals_differ":
     case "gross_differs":
     case "extra_charges":
+    case "invalid_source":
       return t(`todo.review.${row.reason}`);
     case "amounts": {
       const show = (

@@ -1682,7 +1682,8 @@
         "totals_differ": "Las líneas no suman los totales del documento. No se ha registrado nada.",
         "gross_differs": "El total bruto del documento no es su total neto más el IVA. No se ha registrado nada.",
         "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada.",
-        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada."
+        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",
+        "invalid_source": "Este registro llegó en un formato que no se pudo leer. Usa Sincronizar ahora para leerlo de nuevo, o ignóralo."
       },
       "suggested": "Posiblemente el mismo que {number} ({day}, {amount}).",
       "likeCancelled": "Antes se canceló un gasto como este. Compruebe que no sea la misma compra.",
@@ -1748,7 +1749,8 @@
       "build_org_currency": "OpenTab guarda estos registros solo para organizaciones que usan euros, por lo que este no se guardó.",
       "build_number_conflict": "Este número ya lo usa otro documento, por lo que el registro no se guardó. Libera el número y luego usa Sincronizar ahora para intentarlo de nuevo.",
       "build_totals": "Las líneas de este registro no suman sus totales, por lo que OpenTab no puede guardarlo.",
-      "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano."
+      "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano.",
+      "invalid_source": "Este registro llegó en un formato que no se pudo leer. Usa Sincronizar ahora para leerlo de nuevo, o ignóralo."
     },
     "result": {
       "busy": "Hay otra importación en curso. Inténtalo de nuevo.",

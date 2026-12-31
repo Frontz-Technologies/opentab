@@ -43,6 +43,8 @@ export const SOURCE_REVIEW_REASON = {
   GROSS_DIFFERS: "gross_differs",
   /** Fees, stamp duty, other taxes, deductions or withholding are present. */
   EXTRA_CHARGES: "extra_charges",
+  /** The record arrived in a form that cannot be read: only its name is kept. */
+  INVALID_SOURCE: "invalid_source",
 } as const;
 
 export type SourceReviewReason =

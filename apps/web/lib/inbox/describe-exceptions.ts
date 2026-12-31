@@ -201,7 +201,9 @@ export async function describeExceptions(
         fileName: d.fileName,
         recordKind: d.kind,
         draftBlockedBy: d.reviewReason
-          ? "source_review"
+          ? d.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE
+            ? "invalid_source"
+            : "source_review"
           : blockedBy(
               d,
               readStateOf(d, new Date()),
