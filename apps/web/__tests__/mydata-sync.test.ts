@@ -52,10 +52,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: m.fx }));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
@@ -271,7 +273,7 @@ describe("runMydataSync", () => {
     expect(all).toHaveLength(3);
     for (const r of all) {
       expect(r.status).toBe(1);
-      expect(r.kind).toBe("credit_note");
+      expect(r.kind).toBe("supplier_credit");
       expect(r.documentId).toBeNull();
     }
     expect(await expenseRows()).toHaveLength(0);

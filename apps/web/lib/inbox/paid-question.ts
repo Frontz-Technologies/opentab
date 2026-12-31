@@ -6,7 +6,6 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { savedPaymentDemand, savedPaymentQuote } from "./incomplete";
-import { SOURCE_RECORD_KIND } from "./types";
 
 /**
  * Whether to ask "Paid on the date of the document?": the bill came with a
@@ -32,7 +31,7 @@ export async function asksPaidOnDocumentDate(
   if (paid) return null;
   const rows = await db
     .select({
-      kind: inboxItems.kind,
+      isReceipt: inboxItems.isReceipt,
       payload: inboxItems.rawPayloadJson,
     })
     .from(inboxItems)
@@ -44,6 +43,6 @@ export async function asksPaidOnDocumentDate(
       ),
     );
   if (rows.some((r) => savedPaymentDemand(r.payload))) return null;
-  const receipt = rows.find((r) => r.kind === SOURCE_RECORD_KIND.RECEIPT);
+  const receipt = rows.find((r) => r.isReceipt);
   return receipt ? { quote: savedPaymentQuote(receipt.payload) } : null;
 }

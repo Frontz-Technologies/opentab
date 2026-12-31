@@ -68,8 +68,7 @@ describe("reconcileDocument", () => {
       .insert(inboxItems)
       .values({
         orgId: org,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         direction: "purchase",
         externalRef: `R-${counter}`,

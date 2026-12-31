@@ -1,6 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
-  files,
   type Document,
   inboxItems,
   INBOX_ITEM_STATUS,
@@ -18,6 +17,7 @@ import {
 } from "@/lib/books";
 import type { SaleFields } from "./identity-sale";
 import { raisePaymentDoubt } from "./payment-doubt";
+import { isFileStored } from "./item-file";
 
 export type Tx = Db;
 
@@ -153,39 +153,6 @@ export async function lockBill(
   }
 }
 
-/** The `file` row of a stored source file: one per content hash and organisation. */
-export async function storedFileId(
-  tx: Tx,
-  orgId: string,
-  doc: Pick<
-    InboxItem,
-    "filePath" | "fileName" | "mimeType" | "fileSize" | "contentSha256"
-  >,
-): Promise<string> {
-  await tx
-    .insert(files)
-    .values({
-      orgId,
-      storageKey: doc.filePath!,
-      sha256: doc.contentSha256!,
-      mimeType: doc.mimeType!,
-      size: doc.fileSize ?? 0,
-      originalName: doc.fileName!,
-      storedAt: new Date(),
-    })
-    // The item's bytes are stored; a row an upload left without them takes its key.
-    .onConflictDoUpdate({
-      target: [files.orgId, files.sha256],
-      set: { storageKey: doc.filePath!, storedAt: new Date() },
-      setWhere: isNull(files.storedAt),
-    });
-  const [file] = await tx
-    .select({ id: files.id })
-    .from(files)
-    .where(and(eq(files.orgId, orgId), eq(files.sha256, doc.contentSha256!)));
-  return file.id;
-}
-
 /**
  * Links a source row to a bill or supplier credit in the same org and adds the
  * row's stored file as its `original` attachment (once). The bill is locked
@@ -196,10 +163,7 @@ export async function storedFileId(
 export async function linkDocumentToBill(
   tx: Tx,
   orgId: string,
-  doc: Pick<
-    InboxItem,
-    "id" | "filePath" | "fileName" | "mimeType" | "fileSize" | "contentSha256"
-  >,
+  doc: Pick<InboxItem, "id" | "fileId">,
   billId: string,
   method: string,
 ): Promise<boolean> {
@@ -226,12 +190,12 @@ export async function linkDocumentToBill(
       return false;
     }
   }
-  if (doc.filePath && doc.contentSha256 && doc.fileName && doc.mimeType) {
-    const fileId = await storedFileId(tx, orgId, doc);
+  // A file whose bytes are gone does not stop the link.
+  if (await isFileStored(tx, orgId, doc.fileId)) {
     await attachFile(tx, {
       orgId,
       documentId: billId,
-      fileId,
+      fileId: doc.fileId!,
       provenance: "original",
     });
   }

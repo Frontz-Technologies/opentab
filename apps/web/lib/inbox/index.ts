@@ -143,11 +143,6 @@ export {
   releaseUnsettledTries,
   NOT_INVOICE_REASON,
 } from "./staged";
-export {
-  claimExpiredNotInvoiceFile,
-  listOrgsWithExpiredFiles,
-  restoreExpiredFile,
-} from "./expire-files";
 export { completeSourceRecord, fileCurrencyOf } from "./complete";
 export { orgCurrencyOf } from "./org-currency";
 export type { CompleteOutcome } from "./complete";

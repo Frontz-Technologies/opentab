@@ -43,12 +43,12 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
 });
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha: string) => `${orgId}/sources/${sha}`,
-  ),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
@@ -97,7 +97,7 @@ const record = (overrides: Record<string, unknown> = {}) => {
     source: "mydata_received",
     direction: "purchase" as const,
     externalRef: `RACE-${randomUUID()}-${n}`,
-    kind: "invoice",
+    kind: "invoice" as const,
     counterpartyTaxId: "EL123456789",
     counterpartyName: "Supplier SA",
     amount: "124.00",
@@ -1067,8 +1067,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .insert(inboxItems)
           .values({
             orgId,
-            countryCode: "GR",
-            kind: "invoice",
+            kind: "bill",
             source: "mydata_received",
             direction: "purchase",
             externalRef: `RACE-${randomUUID()}`,

@@ -51,8 +51,7 @@ describe("source amounts keep a credit note's sign on every card", () => {
       .insert(inboxItems)
       .values({
         orgId,
-        countryCode: "GR",
-        kind,
+        kind: kind === "credit_note" ? "supplier_credit" : "bill",
         source: "mydata_received",
         direction: "purchase",
         externalRef: `SIGN-${n}`,

@@ -12,7 +12,12 @@ import {
   INBOX_ITEM_STATUS,
   type InboxItem,
 } from "@opentab/db/schema";
-import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import {
+  planFor,
+  seedOrg,
+  storedRow,
+  seedFile,
+} from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 import { purchaseFiles, purchasesOf, seedBill } from "./helpers/purchase-view";
@@ -137,7 +142,7 @@ describe("settlePurchase", () => {
     over: Partial<typeof inboxItems.$inferInsert> = {},
   ) =>
     storedRow(db(), org, {
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "50.00",
       bookedVat: null,
       documentNumber: "CN-1",
@@ -452,11 +457,13 @@ describe("settlePurchase", () => {
     const e = await book(org, c, "-50.00", "CN-1");
     const m = await creditRow(org, {
       source: "mailbox",
-      filePath: "mail/cn.pdf",
-      fileName: "cn.pdf",
-      mimeType: "application/pdf",
-      fileSize: 10,
-      contentSha256: "a".repeat(64),
+      fileId: (
+        await seedFile(db(), org, {
+          sha256: "a".repeat(64),
+          originalName: "cn.pdf",
+          storageKey: "mail/cn.pdf",
+        })
+      ).id,
     });
     expect(await settlePurchase(org, m, {})).toMatchObject({
       kind: "linked",

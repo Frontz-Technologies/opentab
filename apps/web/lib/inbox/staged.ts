@@ -13,18 +13,19 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
+  files,
   fiscalPeriods,
   inboxItems,
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
+  NOT_INVOICE_REASON,
 } from "@opentab/db/schema";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
+import { itemFileJoin, selectItemsWithFile } from "./item-file";
 import { READ_STATE, type StoredReadState } from "./read-state";
-import { SOURCE_RECORD_KIND } from "./types";
 
-/** `ignore_reason` of a file the model judged not to be an invoice. */
-export const NOT_INVOICE_REASON = "not_invoice";
+export { NOT_INVOICE_REASON };
 
 /** A mailbox row that is still open and has no amount: nobody has read it. */
 export const unread = (orgId: string, id: string) =>
@@ -42,16 +43,13 @@ export const setReadStateSql = (state: StoredReadState) =>
 
 /** One mailbox row of the organisation, or null for any other id. */
 export async function getStagedSource(orgId: string, id: string) {
-  const [row] = await db
-    .select()
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.id, id),
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
-      ),
-    );
+  const [row] = await selectItemsWithFile(db).where(
+    and(
+      eq(inboxItems.id, id),
+      eq(inboxItems.orgId, orgId),
+      eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+    ),
+  );
   return row ?? null;
 }
 
@@ -117,17 +115,18 @@ export async function listNotInvoiceSources(orgId: string, limit = 20) {
   return db
     .select({
       id: inboxItems.id,
-      fileName: inboxItems.fileName,
+      fileName: files.originalName,
       fetchedAt: inboxItems.fetchedAt,
     })
     .from(inboxItems)
+    .innerJoin(files, itemFileJoin)
     .where(
       and(
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
         eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
         eq(inboxItems.ignoreReason, NOT_INVOICE_REASON),
-        isNotNull(inboxItems.filePath),
+        isNotNull(files.storedAt),
       ),
     )
     .orderBy(desc(inboxItems.fetchedAt))
@@ -150,13 +149,14 @@ export async function listWaitingSources(
   const rows = await db
     .select({ id: inboxItems.id })
     .from(inboxItems)
+    .innerJoin(files, itemFileJoin)
     .where(
       and(
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
         eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
         isNull(inboxItems.amount),
-        isNotNull(inboxItems.filePath),
+        isNotNull(files.storedAt),
         or(
           lt(inboxItems.updatedAt, before),
           sql`${inboxItems.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.STOPPED}`,
@@ -183,7 +183,7 @@ const unsettled = (orgId: string, before: Date) =>
     isNotNull(inboxItems.amount),
     isNull(inboxItems.documentId),
     // A credit note is kept for review and never drafted: nothing to retry.
-    ne(inboxItems.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
+    ne(inboxItems.kind, "supplier_credit"),
     lt(inboxItems.updatedAt, before),
     // Settled once (linked, drafted, flagged or ignored): whatever the user
     // did to the result since, it is not settled again.

@@ -9,14 +9,14 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 
 beforeEach(() => deleteTempFileMock.mockClear());
 
-describe("delete-expense-files processor", () => {
+describe("delete-stored-files processor", () => {
   it("calls deleteTempFile once per file path in the payload", async () => {
-    const { processDeleteExpenseFiles } =
-      await import("../../../lib/jobs/processors/delete-expense-files");
+    const { processDeleteStoredFiles } =
+      await import("../../../lib/jobs/processors/delete-stored-files");
 
-    const result = await processDeleteExpenseFiles({
+    const result = await processDeleteStoredFiles({
       orgId: "org-1",
-      expenseId: "exp-1",
+      ownerId: "exp-1",
       filePaths: [
         "org-1/expenses/b.pdf",
         "org-1/expenses/c.pdf",
@@ -42,20 +42,20 @@ describe("delete-expense-files processor", () => {
 
   // Rejects invalid payloads so a poisoned Redis value can't trigger a
   // path-traversal delete.
-  it("throws on missing orgId / expenseId / filePaths shape", async () => {
-    const { processDeleteExpenseFiles } =
-      await import("../../../lib/jobs/processors/delete-expense-files");
+  it("throws on missing orgId / ownerId / filePaths shape", async () => {
+    const { processDeleteStoredFiles } =
+      await import("../../../lib/jobs/processors/delete-stored-files");
     await expect(
-      processDeleteExpenseFiles({
+      processDeleteStoredFiles({
         orgId: "",
-        expenseId: "exp-1",
+        ownerId: "exp-1",
         filePaths: [],
-      } as { orgId: string; expenseId: string; filePaths: string[] }),
+      } as { orgId: string; ownerId: string; filePaths: string[] }),
     ).rejects.toThrow();
     await expect(
-      processDeleteExpenseFiles({
+      processDeleteStoredFiles({
         orgId: "org-1",
-        expenseId: "exp-1",
+        ownerId: "exp-1",
         filePaths: ["../../etc/passwd"],
       }),
     ).rejects.toThrow();
@@ -63,11 +63,11 @@ describe("delete-expense-files processor", () => {
   });
 
   it("returns deleted=0 for an empty file list", async () => {
-    const { processDeleteExpenseFiles } =
-      await import("../../../lib/jobs/processors/delete-expense-files");
-    const result = await processDeleteExpenseFiles({
+    const { processDeleteStoredFiles } =
+      await import("../../../lib/jobs/processors/delete-stored-files");
+    const result = await processDeleteStoredFiles({
       orgId: "org-1",
-      expenseId: "exp-1",
+      ownerId: "exp-1",
       filePaths: [],
     });
     expect(deleteTempFileMock).not.toHaveBeenCalled();

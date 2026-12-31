@@ -29,10 +29,11 @@ export async function enqueueInTx<Q extends QueueName>(
   orgId: string,
   queue: Q,
   payload: JobPayload<Q>,
+  { notBefore }: { notBefore?: Date } = {},
 ): Promise<string> {
   const [row] = await tx
     .insert(jobOutbox)
-    .values({ orgId, queue, payload })
+    .values({ orgId, queue, payload, nextAttemptAt: notBefore })
     .returning({ id: jobOutbox.id });
   return row.id;
 }
