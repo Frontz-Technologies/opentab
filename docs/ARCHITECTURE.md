@@ -511,12 +511,11 @@ The AI layer uses the Vercel AI SDK. The base URL picks the package: OpenRouter,
 
 ### Capabilities
 
-| Feature            | Location                        | Description                                                      |
-| ------------------ | ------------------------------- | ---------------------------------------------------------------- |
-| Email generation   | `lib/invoicing/`                | AI-drafted invoice and quote emails                              |
-| Receipt extraction | `lib/expenses/ai-extraction.ts` | OCR and structured data extraction from uploaded receipts        |
-| Financial insights | `lib/reports/insights/`         | AI-generated summaries of financial trends                       |
-| Chat assistant     | `lib/ai/`, `components/ai/`     | Conversational interface with function calling for financial Q&A |
+| Feature             | Location                        | Description                                                      |
+| ------------------- | ------------------------------- | ---------------------------------------------------------------- |
+| Receipt extraction  | `lib/expenses/ai-extraction.ts` | OCR and structured data extraction from uploaded receipts        |
+| Import column match | `lib/import/core/ai-match.ts`   | Suggests which column of an uploaded file is which field         |
+| Chat assistant      | `lib/ai/`, `components/ai/`     | Conversational interface with function calling for financial Q&A |
 
 ### Chat Assistant Architecture
 
@@ -535,7 +534,7 @@ Tools are role-scoped: accountants see different capabilities than owners. Tool 
 
 ### Capability layer
 
-Every server action outside the document kinds, and every assistant and MCP tool, is a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). Document kinds (invoices, credit notes, quotes, expenses, documents) and tax credentials are listed in `__tests__/capability-coverage.repo.test.ts` until they move. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
+Every server action and write route, and every assistant and MCP tool, runs a capability registered in `lib/capabilities/registry.ts`. `execute(name, input, ctx)` checks the surface and the permission (`lib/permissions`), parses the input, runs a query in a read-only tenant transaction or a command in a normal one (or as a dry run that rolls back), writes the audit row, and returns one `CapabilityResult`. A command on agent or MCP carries an idempotency key and a retry gets the first answer. Server actions are thin `runAction` wrappers; after-commit work (mail, queue) runs in hooks, and a job that must not be lost is saved with the command (`enqueueInTx`). The few actions and routes that are no capability (sign-in, the chat and MCP transports, approving a proposal, temporary and file uploads) are named with their reason in `EXEMPT` of `__tests__/capability-coverage.repo.test.ts`. Rules: `lib/capabilities/AGENTS.md`; how to add one: `.claude/skills/adding-capability/SKILL.md`.
 
 ### Assistant Tools (Capability Queries)
 
