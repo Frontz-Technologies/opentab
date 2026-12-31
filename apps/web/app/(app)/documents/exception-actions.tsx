@@ -63,6 +63,19 @@ const isUnread = (props: ExceptionActionsProps) =>
   props.readState !== "reading" &&
   !!props.inboundDocumentId;
 
+/** The toast after a confirmed decision, when it is not "done". */
+const DONE_TEXT: Partial<Record<ConfirmKind, string>> = {
+  ignore: "result.ignored",
+  sameDocument: "result.sameDocument",
+};
+
+/** What the dialog's body names. */
+const shownInDialog = (
+  kind: ConfirmKind,
+  { voids }: ExceptionActionsProps,
+  change: SourceChange | undefined,
+) => (kind === "sameDocument" ? { text: voids?.text ?? "" } : change);
+
 /** The write a confirmed decision makes, or null when the row cannot make it. */
 function confirmedCall(
   kind: ConfirmKind,
@@ -274,12 +287,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   function confirmAction() {
     if (confirm === "undo") return undoing.run();
     const call = confirmedCall(confirm, props, snapshot?.change);
-    const done =
-      confirm === "ignore"
-        ? "result.ignored"
-        : confirm === "sameDocument"
-          ? "result.sameDocument"
-          : "result.done";
+    const done = DONE_TEXT[confirm] ?? "result.done";
     if (call) run(call, t(done));
   }
 
@@ -316,11 +324,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         kind={confirm}
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        shown={
-          confirm === "sameDocument"
-            ? { text: props.voids?.text ?? "" }
-            : snapshot?.shown
-        }
+        shown={shownInDialog(confirm, props, snapshot?.shown)}
         pending={pending}
         onConfirm={confirmAction}
       />
