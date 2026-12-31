@@ -64,14 +64,14 @@ describe("DoneSummary", () => {
     expect(container.querySelector("svg.lucide-circle-check")).toBeNull();
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain(
-      "The import stopped before the end. 3 documents are saved.",
+      "The import stopped before the end. 3 records are saved.",
     );
   });
 
   it.each([
-    ["en", "1 document is saved", "2 documents are saved"],
-    ["el", "Αποθηκεύτηκε 1 παραστατικό", "Αποθηκεύτηκαν 2 παραστατικά"],
-    ["es", "Se guardó 1 documento", "Se guardaron 2 documentos"],
+    ["en", "1 record is saved", "2 records are saved"],
+    ["el", "Αποθηκεύτηκε 1 εγγραφή", "Αποθηκεύτηκαν 2 εγγραφές"],
+    ["es", "Se guardó 1 registro", "Se guardaron 2 registros"],
   ] as const)("pluralizes the stopped count in %s", (locale, one, two) => {
     const first = renderSummary(
       { created: 1, skippedDup: 0, stoppedAtRow: 3 },

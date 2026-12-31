@@ -20,7 +20,7 @@ import {
 } from "@/lib/import";
 import { orgCurrencyOf } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
-import { inOrg } from "@/lib/tenancy";
+import { inOrg, lockOrgWork } from "@/lib/tenancy";
 import { NUMBER_FORMATS } from "@/lib/validation";
 import type { HandlerContext } from "../core/context";
 import { defineCapability } from "../core/define";
@@ -173,7 +173,7 @@ export const importRecords = defineCapability({
   effect: "write",
   title: "Import records",
   description:
-    "Imports the next documents of an uploaded CSV file, at most 200 a call. Call again with nextRow until it is null.",
+    "Imports the next documents of an uploaded CSV file, at most 200 a call (50 bills). Call again with nextRow until it is null.",
   input,
   output,
   risk: "R2",
@@ -196,6 +196,9 @@ export const importRecords = defineCapability({
   },
   handler: async (ctx, request, batch) => {
     const { orgId } = ctx.principal;
+    // Imports of one company take turns, batch by batch: two files that create
+    // the same new clients in opposite order would deadlock.
+    await lockOrgWork(ctx.db, "import", orgId);
     const done = await writeBatch(ctx, request, batch);
     const counts = {
       created: done.created,

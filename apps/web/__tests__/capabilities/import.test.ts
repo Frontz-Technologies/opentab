@@ -292,6 +292,79 @@ describe("import_records", () => {
     expect(await numbered("BIG-")).toHaveLength(450);
   }, 120_000);
 
+  it("keeps a numbered document whole when two columns map to its number", async () => {
+    const lines = [
+      ...Array.from({ length: 199 }, (_, i) => [`${i + 1}`, `TWO-${i}`]),
+      ["1", "TWO-X"],
+      ["2", "TWO-X"],
+      ["1", "TWO-Y"],
+    ];
+    const totals: Record<string, string> = { "TWO-X": "20.00" };
+    file.current = Buffer.from(
+      [
+        ["No", ...HEADERS].join(","),
+        ...lines.map(([line, number]) => {
+          const row = invoice(number, { total: totals[number] ?? "10.00" });
+          return [line, ...HEADERS.map((h) => row[h as keyof typeof row])].join(
+            ",",
+          );
+        }),
+      ].join("\n"),
+    );
+    const mapping = Object.fromEntries([
+      ["No", "invoiceNumber"],
+      ...HEADERS.map((h) => [h, h]),
+    ]);
+    const first = await ran({ mapping });
+    expect(first).toMatchObject({ created: 200, refused: [], nextRow: 201 });
+    expect(await ran({ mapping, afterRow: first.nextRow })).toMatchObject({
+      created: 1,
+      refused: [],
+      nextRow: null,
+    });
+  }, 120_000);
+
+  it("saves both of two equal rows without a number in different batches", async () => {
+    const twin = invoice("", { itemName: "Twin" });
+    upload([
+      twin,
+      ...Array.from({ length: 200 }, (_, i) =>
+        invoice("", { itemName: `Single ${i}` }),
+      ),
+      twin,
+    ]);
+    expect((await runAll()).map((b) => b.created)).toEqual([200, 2]);
+    expect((await runAll()).map((b) => b.created)).toEqual([0, 0]);
+  }, 120_000);
+
+  it("writes 50 bills a call", async () => {
+    const headers = [
+      "supplierName",
+      "supplierInvoiceNumber",
+      "expenseDate",
+      "total",
+    ];
+    file.current = Buffer.from(
+      [
+        headers.join(","),
+        ...Array.from(
+          { length: 60 },
+          (_, i) => `Supplier,FIFTY-${i},2026-04-25,10.00`,
+        ),
+      ].join("\n"),
+    );
+    const request = {
+      entityKey: "expenses",
+      mapping: Object.fromEntries(headers.map((h) => [h, h])),
+    };
+    const first = await ran(request);
+    expect(first).toMatchObject({ created: 50, nextRow: 51 });
+    expect(await ran({ ...request, afterRow: 51 })).toMatchObject({
+      created: 10,
+      nextRow: null,
+    });
+  }, 60_000);
+
   it("keeps the first batch when the second fails, and writes nothing of the second", async () => {
     upload(Array.from({ length: 205 }, (_, i) => invoice(`STOP-${i}`)));
     const first = await ran();

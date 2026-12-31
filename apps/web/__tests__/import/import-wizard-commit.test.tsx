@@ -6,6 +6,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { toast } from "sonner";
+import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 import en from "../../messages/en.json";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -57,14 +58,16 @@ const failure = (code: string) => ({
   error: { code, message: "no" },
 });
 
-function renderWizard(salesImport: boolean) {
+function renderWizard(salesImport: boolean, numberFormat?: string) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <ImportWizard
-        entityKey="invoices"
-        salesImport={salesImport}
-        fields={[{ name: "invoiceNumber", required: true }]}
-      />
+      <NumberFormatProvider value={numberFormat}>
+        <ImportWizard
+          entityKey="invoices"
+          salesImport={salesImport}
+          fields={[{ name: "invoiceNumber", required: true }]}
+        />
+      </NumberFormatProvider>
     </NextIntlClientProvider>,
   );
 }
@@ -134,13 +137,40 @@ describe("import wizard commit", () => {
     expect(cleanupImport).not.toHaveBeenCalled();
   });
 
+  it("sends the user's number format", async () => {
+    importRecords.mockResolvedValue(batch());
+    renderWizard(false, "us");
+    const { user, continueButton } = await goToReview();
+    await user.click(continueButton);
+    await screen.findByText("Import complete");
+    expect(importRecords).toHaveBeenCalledWith(
+      expect.objectContaining({ numberFormat: "us" }),
+    );
+  });
+
+  it("repeats a call that got no answer, once, from the same row", async () => {
+    importRecords
+      .mockResolvedValueOnce(batch({ created: 200, nextRow: 201 }))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(batch({ created: 0, skippedDup: 5 }));
+    renderWizard(false);
+    const { user, continueButton } = await goToReview();
+    await user.click(continueButton);
+    await screen.findByText("Import complete");
+    expect(importRecords.mock.calls.map(([a]) => a.afterRow)).toEqual([
+      undefined,
+      201,
+      201,
+    ]);
+  });
+
   it.each([
     ["answers with a failure", () => Promise.resolve(failure("internal"))],
     ["cannot be reached", () => Promise.reject(new Error("offline"))],
   ])("shows Import stopped when a later batch %s", async (_name, second) => {
     importRecords
       .mockResolvedValueOnce(batch({ created: 200, nextRow: 201 }))
-      .mockImplementationOnce(second);
+      .mockImplementation(second);
     renderWizard(false);
     const { user, continueButton } = await goToReview();
     await user.click(continueButton);

@@ -44,12 +44,12 @@ export async function runImportBatches(
   };
   let afterRow: number | undefined;
   do {
-    let result: Awaited<ReturnType<typeof importRecords>> | null;
-    try {
-      result = await importRecords({ ...args, afterRow });
-    } catch {
-      result = null;
-    }
+    // A call that gives no answer may have saved its batch: the same call once
+    // more reports those documents as already there.
+    const call = () => importRecords({ ...args, afterRow });
+    const result = await call()
+      .catch(call)
+      .catch(() => null);
     if (!result?.ok) {
       if (
         result &&

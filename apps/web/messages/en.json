@@ -2389,7 +2389,7 @@
     "showMore": "Show {remaining} more",
     "importComplete": "Import complete",
     "importStopped": "Import stopped",
-    "errorStopped": "The import stopped before the end. {count, plural, one {# document is} other {# documents are}} saved. Import the same file again for the rest; nothing is saved twice.",
+    "errorStopped": "The import stopped before the end. {count, plural, one {# record is} other {# records are}} saved. Import the same file again for the rest; nothing is saved twice.",
     "existingDrafts": "Rows without a number that are already in OpenTab: {rows}. Nothing was added for them. If one is a new document, give it a number and import it again.",
     "failedRows": "Rows refused",
     "goToEntity": "Go to {entity}",

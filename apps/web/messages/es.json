@@ -2389,7 +2389,7 @@
     "showMore": "Mostrar {remaining} más",
     "importComplete": "Importación completada",
     "importStopped": "La importación se detuvo",
-    "errorStopped": "La importación se detuvo antes del final. {count, plural, one {Se guardó # documento} other {Se guardaron # documentos}}. Importa el mismo archivo otra vez para el resto; nada se guarda dos veces.",
+    "errorStopped": "La importación se detuvo antes del final. {count, plural, one {Se guardó # registro} other {Se guardaron # registros}}. Importa el mismo archivo otra vez para el resto; nada se guarda dos veces.",
     "existingDrafts": "Filas sin número que ya están en OpenTab: {rows}. No se añadió nada para ellas. Si alguna es un documento nuevo, ponle número e impórtala otra vez.",
     "failedRows": "Filas rechazadas",
     "goToEntity": "Ir a {entity}",

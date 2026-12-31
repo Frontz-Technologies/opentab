@@ -17,8 +17,12 @@ import type { NumberFormat } from "@/lib/validation";
 
 type Row = RowResult<Record<string, unknown>>;
 
-/** The most documents one call writes; a row of a contacts file is one. */
-const BATCH_DOCUMENTS = 200;
+/**
+ * The most documents one call writes; a row of a contacts file is one. Fewer
+ * bills: they hold the organisation's turn until the call ends, and others wait
+ * 10 s for it.
+ */
+const batchSize = (entityKey: string) => (entityKey === "expenses" ? 50 : 200);
 
 export const SALE_KINDS: Partial<Record<string, SaleKind>> = {
   invoices: "invoice",
@@ -41,6 +45,7 @@ function cutBatch(
   rows: Row[],
   numbers: Map<number, string | undefined>,
   afterRow: number,
+  size: number,
 ): { taken: Set<number>; nextRow: number | null } {
   const documents = new Map<string | number, number[]>();
   for (const { rowNumber } of rows) {
@@ -50,7 +55,7 @@ function cutBatch(
     else documents.set(key, [rowNumber]);
   }
   const left = [...documents.values()].filter((d) => d[0] > afterRow);
-  const batch = left.slice(0, BATCH_DOCUMENTS);
+  const batch = left.slice(0, size);
   return {
     taken: new Set(batch.flat()),
     nextRow: left.length > batch.length ? batch[batch.length - 1][0] : null,
@@ -125,6 +130,7 @@ export async function planBatch(
     validated,
     numbers,
     request.afterRow ?? 0,
+    batchSize(entityKey),
   );
   const inBatch = rows.filter((r) => taken.has(r.rowNumber));
   const priced = dateField
