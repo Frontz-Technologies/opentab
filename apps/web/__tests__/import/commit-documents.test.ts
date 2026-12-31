@@ -36,6 +36,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 // 1 USD = 0.92 EUR; a rate for anything else is "not available".
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: vi.fn(async (_date: Date, from: string) => {
     if (from === "USD") return { rate: 0.92 };
     throw new Error("no rate");

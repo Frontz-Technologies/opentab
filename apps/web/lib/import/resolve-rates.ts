@@ -1,5 +1,5 @@
 import { isSupportedCurrency } from "@/lib/currency";
-import { getFxRateWithFallback } from "@/lib/fx";
+import { columnRate, getFxRateWithFallback } from "@/lib/fx";
 import type { RowResult } from "./core/types";
 
 type Row = RowResult<Record<string, unknown>>;
@@ -77,7 +77,7 @@ async function lookupRate(
       currency,
       base,
     );
-    return fx.rate.toFixed(6);
+    return columnRate(fx.rate);
   } catch {
     return null;
   }

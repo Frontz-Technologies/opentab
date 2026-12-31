@@ -8,7 +8,10 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/session", () => ({ getSession: m.getSession }));
-vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: m.getFxRateWithFallback }));
+vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
+  getFxRateWithFallback: m.getFxRateWithFallback,
+}));
 vi.mock("@/lib/currency", () => ({
   isSupportedCurrency: m.isSupportedCurrency,
 }));

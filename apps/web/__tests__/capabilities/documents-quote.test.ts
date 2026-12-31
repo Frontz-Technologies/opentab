@@ -38,6 +38,7 @@ vi.mock("@/lib/tenancy", async (original) => {
 });
 // The rate service: EUR is the base currency and is found.
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   isCurrencySupported: (c: string) => ["EUR", "USD", "GBP"].includes(c),
   getFxRate: vi.fn(async (_d: Date, from: string) =>
     from === "USD"
@@ -205,7 +206,7 @@ describe("create_quote", () => {
   it("leaves no gap in the numbers after a refused save", async () => {
     const counterOf = (q: Out) => Number(/\d+$/.exec(q.number)?.[0]);
     const first = await quote();
-    // Refused by the database, after the number was claimed.
+    // Refused by the books, after the number was claimed.
     const error = await refusal("create_quote", {
       issueDate: "2026-03-10",
       validUntil: "2026-04-10",
@@ -222,7 +223,7 @@ describe("create_quote", () => {
     });
     expect(error.issues).toContainEqual({
       path: "reason",
-      message: "invalid_value",
+      message: "line_too_large",
     });
     expect(counterOf(await quote())).toBe(counterOf(first) + 1);
   });
@@ -524,7 +525,7 @@ describe("create_quote inputs and isolation", () => {
     expect(two.totals.payableTotal).not.toBe(one.totals.payableTotal);
   });
 
-  it("a line whose net does not fit is refused with invalid_value and stores nothing", async () => {
+  it("a line whose net does not fit is refused with line_too_large and stores nothing", async () => {
     const before = await quoteRows();
     const err = await refusal("create_quote", {
       issueDate: "2026-03-10",
@@ -534,8 +535,20 @@ describe("create_quote inputs and isolation", () => {
       lines: [bigLine("99999999.9999", "9999999999.99")],
     });
     expect(err.code).toBe("invalid_input");
-    expect(why(err)).toBe("invalid_value");
+    expect(why(err)).toBe("line_too_large");
     expect(await quoteRows()).toBe(before);
+  });
+
+  it("lines that fit but whose sum does not are refused with total_too_large", async () => {
+    const lines = [bigLine("1", "9000000000"), bigLine("1", "9000000000")];
+    const err = await refusal("create_quote", {
+      issueDate: "2026-03-10",
+      validUntil: "2026-04-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      lines,
+    });
+    expect(why(err)).toBe("total_too_large");
   });
 
   it("99999999.9999 at 1.00 with 24% is stored as 100000000.00, 24000000.00, 124000000.00", async () => {

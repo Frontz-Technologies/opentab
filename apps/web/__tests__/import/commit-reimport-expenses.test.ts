@@ -45,6 +45,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 // 1 USD = 0.92 EUR; a rate for anything else is "not available".
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: vi.fn(async (_date: Date, from: string) => {
     if (from === "USD") return { rate: 0.92 };
     throw new Error("no rate");
@@ -506,6 +507,20 @@ describe("import: re-import, category and exchange rate", () => {
       }),
     ]);
     expect(other).toMatchObject({ created: 1, failed: 0 });
+  });
+
+  it("refuses a row whose VAT is more than its net", async () => {
+    const result = await commit("expenses", [
+      expenseRow({
+        supplierInvoiceNumber: "X-RATE",
+        total: "30.00",
+        taxAmount: "20.00",
+        subtotal: "10.00",
+      }),
+    ]);
+    expect(result).toMatchObject({ created: 0, failed: 1 });
+    expect((result as { errorCsv: string }).errorCsv).toContain("errorVatRate");
+    expect(await billByNumber("X-RATE")).toBeUndefined();
   });
 
   it("refuses a row whose net and tax do not add up to the total", async () => {

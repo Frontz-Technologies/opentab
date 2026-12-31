@@ -41,6 +41,7 @@ vi.mock("@/lib/business-lookup/orchestrator", () => ({
   lookupCompany: vi.fn(),
 }));
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   isCurrencySupported: (c: string) => ["EUR", "USD"].includes(c),
   getFxRate: vi.fn(async () => ({
     kind: "Hit",

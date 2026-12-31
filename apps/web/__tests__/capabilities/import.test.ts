@@ -34,6 +34,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   isMissingFileError: (e: { gone?: boolean }) => e.gone === true,
 }));
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

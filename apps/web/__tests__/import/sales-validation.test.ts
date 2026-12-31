@@ -10,6 +10,7 @@ import { saleDocument } from "@/lib/import/sales/input";
 import { saleRefusal } from "@/lib/import/sales/refusal";
 
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: vi.fn(async (_d: Date, from: string) => {
     if (from === "USD") return { rate: 0.92 };
     throw new Error("no rate");

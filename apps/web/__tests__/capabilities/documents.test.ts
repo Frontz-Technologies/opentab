@@ -22,6 +22,7 @@ const { getFxRate, held } = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRate,
   isCurrencySupported: (c: string) => ["EUR", "USD", "GBP"].includes(c),
 }));
