@@ -22,6 +22,7 @@ import {
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
+  isDamagedRow,
 } from "@/lib/inbox";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
@@ -116,6 +117,7 @@ export async function findSourceRow(
       id: inboxItems.id,
       status: inboxItems.status,
       documentId: inboxItems.documentId,
+      reviewReason: inboxItems.reviewReason,
     })
     .from(inboxItems)
     .where(
@@ -334,6 +336,13 @@ async function sentCopyOf(
     : { kind: "none" };
 }
 
+/** The stored row of a MARK, unless it holds nothing of its document. */
+async function readRowOf(ctx: RecordContext, mark: string) {
+  const source = sourceForDirection(ctx.direction);
+  const row = await findSourceRow(ctx.orgId, source, mark);
+  return row && isDamagedRow(row) ? undefined : row;
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
@@ -348,13 +357,9 @@ export async function dispatchInvoice(
     header.invoiceType,
     direction === "received" ? "received" : "issued",
   );
-  const known = await findSourceRow(
-    orgId,
-    sourceForDirection(direction),
-    invoice.mark,
-  );
   const creates = creatingAction(direction, policy, header.invoiceType);
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
+  const known = await readRowOf(ctx, invoice.mark);
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }

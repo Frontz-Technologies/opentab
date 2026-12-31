@@ -18,6 +18,7 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+import { revalidatePath } from "next/cache";
 // The rate look-up opens its own scope: give it the test db.
 const { held } = vi.hoisted(() => ({ held: { db: undefined as unknown } }));
 vi.mock("@/lib/tenancy", async (original) => {
@@ -129,13 +130,37 @@ describe("create_bill_from_inbox", () => {
     });
   });
 
+  it("says that an item was ignored meanwhile, books nothing and keeps the page", async () => {
+    const row = await waiting(ORG, {
+      status: INBOX_ITEM_STATUS.IGNORED,
+      ignoreReason: "user_ignored",
+    });
+    vi.mocked(revalidatePath).mockClear();
+
+    const out = await create({
+      inboxItemId: row.id,
+      bill: bill("Cap Ignored"),
+    });
+
+    expect(out).toMatchObject({
+      ok: false,
+      error: { issues: [{ path: "reason", message: "ignored" }] },
+    });
+    expect(await billsOf(ORG, "Cap Ignored")).toHaveLength(0);
+    // A refresh would answer "page not found" and drop what was typed.
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("B76: refuses a total of 0.00 and leaves the item", async () => {
     const row = await waiting();
     const out = await create({
       inboxItemId: row.id,
       bill: bill("Cap Zero", "0.00"),
     });
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({
+      ok: false,
+      error: { issues: [{ path: "reason", message: "inbox_zero_total" }] },
+    });
     expect(await billsOf(ORG, "Cap Zero")).toHaveLength(0);
     expect((await rowOf(row.id)).documentId).toBeNull();
   });
@@ -156,7 +181,7 @@ describe("create_bill_from_inbox", () => {
       inboxItemId: row.id,
       bill: bill("Cap Steal"),
     });
-    expect(out).toMatchObject({ ok: true, data: { kind: "not_found" } });
+    expect(out).toMatchObject({ ok: false, error: { code: "not_found" } });
     expect(await billsOf(ORG, "Cap Steal")).toHaveLength(0);
     expect(await rowOf(row.id)).toMatchObject({
       status: INBOX_ITEM_STATUS.UNMATCHED,
@@ -171,8 +196,8 @@ describe("create_bill_from_inbox with a supplier credit", () => {
     const credit = bill("Cap Credit", "50.00");
 
     expect(await create({ inboxItemId: row.id, bill: credit })).toMatchObject({
-      ok: true,
-      data: { kind: "credit_note" },
+      ok: false,
+      error: { issues: [{ path: "reason", message: "credit_note" }] },
     });
     const out = await create({
       inboxItemId: row.id,
@@ -253,8 +278,8 @@ describe("link_inbox_file", () => {
     for (const billId of [gone, foreign]) {
       const row = await waiting();
       expect(await link({ inboxItemId: row.id, billId })).toMatchObject({
-        ok: true,
-        data: { kind: "not_found" },
+        ok: false,
+        error: { code: "not_found" },
       });
       expect(await rowOf(row.id)).toMatchObject({
         status: INBOX_ITEM_STATUS.UNMATCHED,
@@ -267,8 +292,8 @@ describe("link_inbox_file", () => {
     const id = await madeBill("Cap Foreign");
     const row = await waiting(other);
     expect(await link({ inboxItemId: row.id, billId: id })).toMatchObject({
-      ok: true,
-      data: { kind: "not_found" },
+      ok: false,
+      error: { code: "not_found" },
     });
     const mine = await waiting();
     expect(

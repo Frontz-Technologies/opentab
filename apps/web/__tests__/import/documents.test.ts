@@ -7,7 +7,6 @@ import {
   documentSettler,
 } from "@/lib/import/core/documents";
 import {
-  groupRowsByInvoice,
   invoiceRowSchema,
   invoicesImporter,
 } from "@/lib/import/importers/invoices";
@@ -147,10 +146,6 @@ describe("a number of only blanks", () => {
       "invoiceNumber",
     );
     expect(numbers.get(2)).toBeUndefined();
-
-    const groups = groupRowsByInvoice([first.data]);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].header.invoiceNumber).toBeUndefined();
   });
 
   it("gives one idempotency key to a number with a blank at the end", () => {

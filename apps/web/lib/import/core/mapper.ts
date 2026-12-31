@@ -10,9 +10,3 @@ export function autoMap(headers: string[], aliases: AliasMap): Mapping {
   for (const h of headers) out[h] = resolveHeader(h, aliases);
   return out;
 }
-
-// Merge user overrides on top of the auto-mapped result. Override of
-// `null` is meaningful — user is explicitly skipping that column.
-export function applyOverrides(auto: Mapping, overrides: Mapping): Mapping {
-  return { ...auto, ...overrides };
-}

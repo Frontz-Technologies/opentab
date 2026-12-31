@@ -51,4 +51,6 @@ export type DocumentCapabilityOutput<N extends DocumentCapabilityName> =
                 paymentId: string;
                 notice: "payer_differs" | null;
               }
-            : z.infer<typeof detail>;
+            : N extends `create_${string}`
+              ? z.infer<typeof detail> & { replayed: boolean }
+              : z.infer<typeof detail>;

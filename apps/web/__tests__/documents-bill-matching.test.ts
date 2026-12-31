@@ -34,7 +34,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
-import { applyReconciled, findReplay } from "@/lib/inbox/apply";
+import { findReplay } from "@/lib/inbox/apply";
+import { applyReconciled } from "./helpers/apply-reconciled";
 import { reconcileDocument } from "@/lib/inbox/reconcile";
 import { loadBills } from "@/lib/inbox/bill-candidates";
 

@@ -81,7 +81,6 @@ async function updateAiSettings(raw: unknown) {
 const SECRET_KEY = "sk-super-secret-value-9999";
 const ENVS = [
   "AI_API_KEY",
-  "OPENROUTER_API_KEY",
   "AI_BASE_URL",
   "AI_ALLOW_PRIVATE_BASE_URL",
 ] as const;

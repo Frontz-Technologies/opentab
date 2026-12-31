@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { createContact } from "./helpers";
 import { seedEmailProposal, storedEmail } from "./proposal-rows";
@@ -69,30 +70,46 @@ test("a proposal that is rejected with a note stays on the page as rejected", as
   );
 });
 
-test("a suggestion of a connected app is listed with its host and in the menu", async ({
-  page,
-  account,
-  gotoReady,
-}) => {
-  await createContact(page, { company: "App Client" });
-  await seedEmailProposal(
-    account.email,
-    "App Client",
-    { before: null, after: "app-card@example.test" },
-    APP,
-  );
-  await gotoReady("/approvals");
-  await expect(
-    page.getByText("e2e-approvals.example.test").first(),
-  ).toBeVisible();
-  const card = page.getByRole("group", { name: /Change contact/ });
-  await expect(card.getByText("app-card@example.test")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Disconnect this app" }),
-  ).toBeVisible();
-  // On a phone the entry sits in the More sheet; the sidebar shows icons only.
-  if ((page.viewportSize()?.width ?? 1280) < 768) {
-    await page.getByRole("button", { name: "More" }).click();
-  }
-  await expect(page.locator('a[href="/approvals"]').first()).toBeVisible();
-});
+// On a phone the menu entry sits in the More sheet; a wide window has the sidebar.
+const MENUS = [
+  {
+    name: "a wide window",
+    viewport: { width: 1280, height: 720 },
+    open: async (_page: Page) => {},
+  },
+  {
+    name: "a phone",
+    viewport: { width: 375, height: 812 },
+    open: (page: Page) => page.getByRole("button", { name: "More" }).click(),
+  },
+];
+
+for (const menu of MENUS) {
+  test(`a suggestion of a connected app is listed with its host and in the menu on ${menu.name}`, async ({
+    page,
+    account,
+    gotoReady,
+  }) => {
+    await page.setViewportSize(menu.viewport);
+    await createContact(page, { company: "App Client" });
+    await seedEmailProposal(
+      account.email,
+      "App Client",
+      { before: null, after: "app-card@example.test" },
+      APP,
+    );
+    await gotoReady("/approvals");
+    await expect(
+      page.getByText("e2e-approvals.example.test").first(),
+    ).toBeVisible();
+    const card = page.getByRole("group", { name: /Change contact/ });
+    await expect(card.getByText("app-card@example.test")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Disconnect this app" }),
+    ).toBeVisible();
+    await menu.open(page);
+    await expect(
+      page.locator('a[href="/approvals"]:visible').first(),
+    ).toBeVisible();
+  });
+}

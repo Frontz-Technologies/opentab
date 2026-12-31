@@ -221,8 +221,6 @@ describe("DatePicker keyboard", () => {
     ["app/(app)/invoices/new/sale-details.tsx", "dueDate", true],
     ["app/(app)/expenses/new/details-card.tsx", "paymentDate", true],
     ["app/(app)/expenses/new/details-card.tsx", "expenseDate", true],
-    ["app/(app)/documents/documents-filters.tsx", "from", true],
-    ["app/(app)/documents/documents-filters.tsx", "to", true],
   ] as const)("U-1: %s %s clearable=%s", (file, field, clearable) => {
     const src = readFileSync(resolve(__dirname, "..", file), "utf8");
     const blocks = src.split("<DatePicker").slice(1);

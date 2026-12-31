@@ -134,11 +134,11 @@ const AI_ERROR_KEY = {
 /** The server's reason for a refused upload, in the user's language where there is a text. */
 function useUploadErrorText() {
   const noPermission = useTranslations("common")("noPermission");
-  const tExpenses = useTranslations("expenses");
+  const tErrors = useTranslations("saleErrors");
   return (result: { error: string }): string => {
     if (isForbidden(result)) return noPermission;
     return result.error === "demoStorage"
-      ? tExpenses("fileError.demoStorage")
+      ? tErrors("demoStorage")
       : result.error;
   };
 }

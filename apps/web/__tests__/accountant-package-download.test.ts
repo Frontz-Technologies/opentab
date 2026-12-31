@@ -70,7 +70,9 @@ describe("GET /api/accountant/packages/[id]/download", () => {
     );
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.text()).toBe("zipbytes");
-    expect(getFileStreamMock).toHaveBeenCalledWith("org-a/packages/abc.zip");
+    expect(getFileStreamMock).toHaveBeenCalledWith("org-a/packages/abc.zip", {
+      toBrowser: true,
+    });
   });
 
   it("returns 404 when the stored file is gone", async () => {

@@ -7,6 +7,7 @@ import en from "../../messages/en.json";
 
 vi.mock("@/components/providers/number-format-provider", () => ({
   useNumberFormat: () => undefined,
+  useDateFormat: () => undefined,
 }));
 
 const { DocumentOutcomeNotice } =
@@ -19,7 +20,7 @@ describe("a line over the limit, refused by the server", () => {
     const view = render(
       <NextIntlClientProvider locale="en" messages={en}>
         <DocumentOutcomeNotice
-          outcome={{ ok: false, key: "lineTooLarge", line: 2 }}
+          outcome={{ refused: { key: "lineTooLarge", line: 2 } }}
           path="/expenses"
           texts={{ kept: "", open: "", lost: "", refusedLink: "" }}
         />

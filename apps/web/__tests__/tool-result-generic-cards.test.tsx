@@ -141,6 +141,8 @@ const tax = {
     yearToDate: { setAsideNow: 4200.5 },
     annualised: { setAsideNow: 8100 },
   },
+  taxYear: 2026,
+  rules: { year: 2026 },
   meta: {
     ...meta,
     caveats: [{ code: "tax_rules_unreviewed", text: "English only" }],
@@ -323,7 +325,7 @@ describe("generic card", () => {
     }
   });
 
-  it("adds no rules note in the rules year, without amounts, or for older outputs", () => {
+  it("adds no rules note in the rules year or without amounts", () => {
     const same = { ...tax, taxYear: 2026, rules: { year: 2026 } };
     expect(show("get_tax_set_aside", same).container.textContent).not.toContain(
       "rules: the",

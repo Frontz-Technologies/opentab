@@ -219,7 +219,7 @@ const exempt = {
       taxType: "vat",
       categoryCode: "E",
       rate: "0",
-      exemptionReasonCode: "VATEX-EU-132",
+      exemptionReasonCode: "VATEX-EU-132-1C",
       exemptionReasonText: "Exempt under article 132",
     },
   ],

@@ -17,6 +17,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -42,8 +50,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   };
 });
 
-import { createExpenseFromSourceRecord } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 describe("create expense from a document: the VAT differs", () => {
   let teardown: () => Promise<void>;
@@ -91,7 +99,7 @@ describe("create expense from a document: the VAT differs", () => {
     await editedByPerson(dbHolder.current, org, bill.id);
     const doc = await seedDoc({ bookedVat: "24.00" }, org);
 
-    const result = await createExpenseFromSourceRecord(org, doc.id);
+    const result = await createBillFromRecord(org, doc.id);
 
     expect(result).toEqual({
       kind: "unsupported",

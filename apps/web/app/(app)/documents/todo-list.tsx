@@ -1,23 +1,10 @@
-import Link from "next/link";
-import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
-import { formatAmount, sourceChangeProp } from "./format-amount";
-import type { ExceptionGroup, ExceptionView, FlagDetail } from "@/lib/inbox";
-import type { Difference } from "@/lib/inbox/reconcile-types";
-import type { CategoryOption } from "./category-picker";
-import { ExceptionActions } from "./exception-actions";
-import { cardHref } from "./card-href";
-import type { SupplierOption } from "./supplier-options";
-import { formatDay } from "./format-day";
+import { formatAmount } from "./format-amount";
+import type { ExceptionView, FlagDetail } from "@/lib/inbox";
+import { differenceLine, type CardFormat } from "./difference-line";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
-
-/** What a card line needs to write numbers and days for the reader. */
-export type CardFormat = {
-  numberFormat: FormatMoneyOptions["numberFormat"];
-  /** A stored ISO day in the reader's locale; null stays null. */
-  day: (iso: string | null) => string | null;
-};
 
 /** The most candidates a `several` card lists; the rest are counted. */
 const SHOWN_CANDIDATES = 5;
@@ -29,33 +16,6 @@ export function showsMismatchLine(groupKey: string): boolean {
     groupKey === "source_review" ||
     groupKey === "number_conflict"
   );
-}
-
-/** One difference of a review: yours against the source, money in its currency. `prefix` names the message keys of the line. */
-export function differenceLine(
-  t: Translate,
-  d: Difference,
-  all: Difference[],
-  currency: string | null,
-  fmt: CardFormat,
-  prefix = "todo.diff",
-): string {
-  const money = ["amount", "vat", "owed", "withheld"].includes(d.field);
-  // Yours is in your currency, which is named when the currency differs.
-  const yourCurrency =
-    all.find((x) => x.field === "currency")?.ours ?? currency;
-  const value = (v: string | null, own: string | null) =>
-    v === null
-      ? "-"
-      : money
-        ? formatAmount(v, own, fmt.numberFormat)
-        : d.field === "date"
-          ? (fmt.day(v) ?? v)
-          : v;
-  return t(`${prefix}.${d.field}`, {
-    yours: value(d.ours, yourCurrency),
-    source: value(d.theirs, currency),
-  });
 }
 
 /** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
@@ -80,6 +40,7 @@ export function mismatchLine(
     case "totals_differ":
     case "gross_differs":
     case "extra_charges":
+    case "invalid_source":
       return t(`todo.review.${row.reason}`);
     case "amounts": {
       const show = (
@@ -278,7 +239,9 @@ export function cardLines(
       ...(quote ? [t("todo.paymentQuote", { quote })] : []),
     ];
   }
-  if (!flag) return [];
+  if (!flag) {
+    return row.recordRef ? [t("todo.recordMark", { mark: row.recordRef })] : [];
+  }
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason
@@ -299,155 +262,4 @@ export function cardLines(
     amounts ? mismatchLine(t, row, flag, fmt.numberFormat) : "",
     ...candidateLines(t, row, fmt),
   ].filter(Boolean);
-}
-
-/**
- * "To do" tab: exceptions grouped by kind, each with its actions. Groups arrive
- * capped; total is the real group size. Accountants only read, so they get no buttons.
- */
-export async function TodoList({
-  groups,
-  canEdit,
-  numberFormat,
-  categories,
-  suppliers,
-}: {
-  groups: ExceptionGroup<ExceptionView>[];
-  canEdit: boolean;
-  numberFormat: FormatMoneyOptions["numberFormat"];
-  categories: CategoryOption[];
-  suppliers: SupplierOption[];
-}) {
-  const t = await getTranslations("documents");
-  const locale = await getLocale();
-  const format = await getFormatter();
-  const fmt: CardFormat = {
-    numberFormat,
-    day: (iso) => formatDay(iso, format),
-  };
-  if (groups.length === 0) {
-    return (
-      <p className="py-12 text-center text-on-surface/60">{t("empty.todo")}</p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-8">
-      {groups.map((group) => (
-        <section key={group.key} aria-labelledby={`todo-${group.key}`}>
-          <h2 id={`todo-${group.key}`} className="text-base font-semibold">
-            {t("todo.heading", {
-              kind: t(`todo.kind.${group.key}`),
-              count: group.total,
-            })}
-          </h2>
-          <p className="mb-3 text-sm text-on-surface/60">
-            {t(`todo.hint.${group.key}`)}
-          </p>
-          {group.total > group.rows.length ? (
-            <p className="mb-3 text-sm">
-              {t("todo.showing", {
-                shown: group.rows.length,
-                total: group.total,
-              })}
-            </p>
-          ) : null}
-          <ul className="flex flex-col gap-3">
-            {group.rows.map((row) => {
-              const href = cardHref(row.target);
-              const title =
-                row.number ??
-                row.fileName ??
-                row.counterparty ??
-                fmt.day(row.date) ??
-                "-";
-              const flag = row.flagDetail;
-              return (
-                <li
-                  key={`${row.kind}:${row.flagId ?? row.expenseId ?? row.invoiceId ?? row.inboxItemId}`}
-                  className="flex flex-col gap-3 rounded-xl border border-on-surface/10 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    {href ? (
-                      <Link
-                        href={href}
-                        title={title}
-                        className="font-medium [overflow-wrap:anywhere] hover:underline"
-                      >
-                        {title}
-                      </Link>
-                    ) : (
-                      <span
-                        title={title}
-                        className="font-medium [overflow-wrap:anywhere]"
-                      >
-                        {title}
-                      </span>
-                    )}
-                    <p className="text-sm text-on-surface/60 [overflow-wrap:anywhere]">
-                      {[
-                        fmt.day(row.date),
-                        row.counterparty,
-                        row.amount
-                          ? formatAmount(row.amount, row.currency, numberFormat)
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                    {row.kind === "unprocessed_source_record" &&
-                    row.readState &&
-                    row.readState !== "reading" ? (
-                      <p className="text-sm">
-                        {t(`readState.${row.readState}`)}
-                        {row.readState === "waiting_ai" ? (
-                          <>
-                            {" "}
-                            <Link
-                              href="/settings/integrations/ai"
-                              className="underline"
-                            >
-                              {t("readState.aiSettings")}
-                            </Link>
-                          </>
-                        ) : null}
-                      </p>
-                    ) : null}
-                    {cardLines(t, row, flag, fmt, group.key).map((line, i) => (
-                      <p
-                        key={`${i}:${line}`}
-                        className="text-sm [overflow-wrap:anywhere]"
-                      >
-                        {line}
-                      </p>
-                    ))}
-                  </div>
-                  {canEdit ? (
-                    <ExceptionActions
-                      useSource={sourceChangeProp(
-                        row.sourceChange,
-                        row.currency,
-                        numberFormat,
-                      )}
-                      kind={row.kind}
-                      flagId={row.flagId}
-                      buttons={row.buttons}
-                      expenseId={row.target.expenseId}
-                      inboxItemId={row.inboxItemId}
-                      draftBlockedBy={row.draftBlockedBy}
-                      readState={row.readState}
-                      undo={row.undo}
-                      voids={voidsProp(t, row, fmt)}
-                      categories={categories}
-                      suppliers={suppliers}
-                    />
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
 }

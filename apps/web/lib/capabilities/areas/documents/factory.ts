@@ -187,7 +187,11 @@ function createCap(k: Kit, issued = false) {
         operation: "create",
         risk: "R1",
         title: `Create ${noun}`,
-        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.${
+        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`${
+          PURCHASE_KINDS.includes(kind)
+            ? ""
+            : "; while it is a draft it takes the new content"
+        }.${
           kind === "bill"
             ? " With `paidOn` the bill is paid in full that day, in the same step; without it a supplier (contact or name) is needed. `amountsMode` recorded keeps the amounts stated on every line."
             : ""
@@ -202,6 +206,9 @@ function createCap(k: Kit, issued = false) {
       }),
     input: createDocumentSchema(kind),
     output: detail.extend({ replayed: z.boolean() }),
+    // Nothing changed when the first content stands, and the form keeps its notice.
+    revalidate: (_input, made) =>
+      made.replayed && made.status !== "draft" ? [] : refreshOf(kind, made.id),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
         currency: input.currencyCode,
@@ -231,10 +238,18 @@ function createCap(k: Kit, issued = false) {
           fileId,
           issue: issued,
         });
-        return {
-          ...(await viewOf(ctx.db, orgId, made.id, kind)),
-          replayed: !made.created,
-        };
+        const view = await viewOf(ctx.db, orgId, made.id, kind);
+        // An amount the receipt did not give is never booked as 0.00.
+        const unread =
+          made.created &&
+          kind === "bill" &&
+          fileId &&
+          amountsMode !== "recorded" &&
+          Number(view.taxInclusiveTotal) === 0;
+        if (unread) {
+          throw reasonError("invalid_input", "The total is zero", "zero_total");
+        }
+        return { ...view, replayed: !made.created };
       } catch (e) {
         throw translate(e, kind);
       }
@@ -256,6 +271,7 @@ function updateCap(k: Kit) {
         : ""
     }${PURCHASE_KINDS.includes(kind) ? PURCHASE_TEXTS : ""}`,
     input: updateDocumentSchema(kind),
+    revalidate: (input) => refreshOf(kind, input.id),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
         currency: input.currencyCode,

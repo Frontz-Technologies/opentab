@@ -124,6 +124,17 @@ async function newShare() {
 }
 
 describe("start_accountant_package_build", () => {
+  it("is ok when the queue refuses the send: the outbox still has the row", async () => {
+    enqueue.mockRejectedValueOnce(new Error("redis down"));
+    const result = await execute(
+      "start_accountant_package_build",
+      { period: "2026-01" },
+      ctxFor(db),
+    );
+    expect(result.ok).toBe(true);
+    expect(await db.select().from(jobOutbox)).toHaveLength(1);
+  });
+
   it("saves the package and the job together, then tries the queue at once", async () => {
     const r = await execute(
       "start_accountant_package_build",

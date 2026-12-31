@@ -76,7 +76,7 @@ describe("inbound/ is read-only", () => {
     /\b(issue|send|void|delete|restore)(Invoice|CreditNote)\b/,
     /\bvoidPayment\b/,
     /\b(recordInvoicePayment|resolveSend(Invoice|CreditNote)|cancelCopyInvoice)\b/,
-    /\bcreate(SaleDraft|CreditDraft|AndPublishSale|AndPublishCredit)\b/,
+    /\bcreate(IssuedInvoice|CreditNote|IssuedCreditNote|Quote)\b/,
   ];
 
   it.each(files)(

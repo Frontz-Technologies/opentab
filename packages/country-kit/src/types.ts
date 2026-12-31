@@ -318,13 +318,6 @@ export interface Integration {
 
   /** Scheduled pull from the provider; core runs it per organisation. */
   sync?: IntegrationSync;
-
-  /**
-   * Called after credentials were saved or removed, from the generic
-   * settings actions. Must not throw: a failure here never fails a save.
-   */
-  onCredentialsSaved?: (orgId: string) => Promise<void>;
-  onCredentialsRemoved?: (orgId: string) => Promise<void>;
 }
 
 export interface CountryProvider {

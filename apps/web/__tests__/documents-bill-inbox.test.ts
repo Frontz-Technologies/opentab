@@ -41,6 +41,14 @@ vi.mock("@/lib/books", async (importOriginal) => {
     },
   };
 });
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

@@ -33,7 +33,7 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
-import { applyReconciled } from "@/lib/inbox/apply";
+import { applyReconciled } from "./helpers/apply-reconciled";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 import { seedFile } from "./helpers/documents-fixtures";
