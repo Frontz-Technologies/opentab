@@ -10,6 +10,7 @@ import { inOrg } from "@/lib/tenancy";
 import { BillForm } from "./bill-form";
 import { emptyFields, type BillFields } from "./form-values";
 import { InboxFile } from "./inbox-file";
+import { loadCreditTargets } from "./load-credit-targets";
 import { loadFormLists } from "./load-form";
 
 type Session = NonNullable<Awaited<ReturnType<typeof getSession>>>;
@@ -68,26 +69,22 @@ export async function InboxBill({
   if ("booked" in draft) redirect(`/expenses/${draft.booked}`);
 
   const t = await getTranslations("expenses");
-  if ("creditNote" in draft) {
-    return (
-      <div className="p-4 space-y-4 sm:p-6">
-        <p role="status" className={ALERT}>
-          {t("inbox.creditNote")}
-        </p>
-        <Link href="/expenses/new?credit" className="text-sm underline">
-          {t("inbox.creditForm")}
-        </Link>
-      </div>
-    );
-  }
   const lists = await loadFormLists(org, user.id);
   const today = todayFor(await contextForWeb());
-  const ask = draft.quote || draft.isReceipt;
+  const ask = !draft.creditNote && (draft.quote || draft.isReceipt);
+  const credit = draft.creditNote
+    ? { bills: await loadCreditTargets(tenant, t("title")) }
+    : undefined;
   return (
     <div className="p-4 space-y-6 sm:p-6">
       <h1 className="font-headline text-2xl font-bold text-on-surface">
-        {t("addExpense")}
+        {t(credit ? "creditForm.title" : "addExpense")}
       </h1>
+      {credit && (
+        <p role="status" className={ALERT}>
+          {t("inbox.creditNote")}
+        </p>
+      )}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div className="min-w-0 xl:order-2">
           <InboxFile
@@ -102,6 +99,7 @@ export async function InboxBill({
               {...lists}
               initial={fieldsOfDraft(draft, org.defaultCurrency, today)}
               stored={{ recorded: false, extras: {} }}
+              credit={credit}
               inbox={{
                 id: draft.id,
                 checkTotal: draft.totalUnchecked ? draft.total : null,

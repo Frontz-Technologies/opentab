@@ -1797,7 +1797,7 @@
       "separate": "Guardar como gasto aparte",
       "cancel": "Cancelar",
       "save": "Guardar gasto",
-      "anyCountry": "Sin indicar",
+      "ownCountry": "El mismo que el de tu empresa",
       "savedFor": "Gasto registrado a nombre de {name}."
     }
   },
@@ -1970,7 +1970,8 @@
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo.",
       "sourceFileLocked": "Es el original recibido de este gasto. No se puede quitar.",
       "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar.",
-      "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí."
+      "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí.",
+      "creditNote": "Este archivo es un abono. Regístralo como abono de proveedor."
     },
     "filter": {
       "all": "Todos",
@@ -2055,7 +2056,6 @@
       "openFile": "Abrir el archivo",
       "openForm": "Abrir el formulario",
       "creditNote": "Este archivo es una factura rectificativa. Regístralo como abono de proveedor.",
-      "creditForm": "Abrir el formulario de abono de proveedor",
       "noPreview": "No se pudo cargar la vista previa. Abre el archivo.",
       "uploadAgain": "Subirlo de nuevo"
     }

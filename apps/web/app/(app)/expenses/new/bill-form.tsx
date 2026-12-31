@@ -145,24 +145,27 @@ function Booked({ form }: { form: BillFormState }) {
         >
           {t("match.openIt")}
         </Link>
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy}
-          onClick={() => linkFile(booked.id)}
-        >
-          {t("match.addFile")}
-        </Button>
+        {/* `own`: the item itself is booked, its file with it. */}
         {!booked.own && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => form.submit(true)}
-          >
-            {t("match.separate")}
-          </Button>
+          <>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={() => linkFile(booked.id)}
+            >
+              {t("match.addFile")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => form.submit(true)}
+            >
+              {t("match.separate")}
+            </Button>
+          </>
         )}
       </div>
       {addError && <p className="text-xs text-error">{addError}</p>}
@@ -283,7 +286,7 @@ export function BillForm(props: BillFormProps) {
     <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={form.dirty} />
       <CheckTotal total={props.inbox?.checkTotal} />
-      {!edit && !credit && !props.inbox && (
+      {!edit && !props.inbox && (
         <ReceiptCard
           receipt={receipt}
           reading={!!props.aiExtractionAvailable}

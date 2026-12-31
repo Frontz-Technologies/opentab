@@ -27,6 +27,7 @@ export type ExpenseFileError =
   | "alreadyAttached"
   | "usedElsewhere"
   | "waitsInInbox"
+  | "creditNote"
   | "demoStorage"
   | "sourceFileLocked"
   | "periodClosed"

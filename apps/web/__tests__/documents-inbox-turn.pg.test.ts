@@ -15,11 +15,13 @@ import {
   files,
   inboundDocuments,
   organisations,
+  users,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { asApp } from "./books/writer-fixtures";
 import { backendPid } from "./helpers/pg-wait";
+import { USER, ctxFor } from "./helpers/capability-fixtures";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -45,6 +47,7 @@ import {
   stageSourceFile,
 } from "@/lib/documents";
 import { takeOrgTurn } from "@/lib/documents/lock";
+import { execute } from "@/lib/capabilities";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -197,5 +200,54 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       documentId: bills[0].id,
       linkMethod: "entered",
     });
+  });
+
+  it("books once when two tabs name the supplier at the same time", async () => {
+    await db
+      .insert(users)
+      .values({ id: USER, email: "user@example.test", name: "User" })
+      .onConflictDoNothing();
+    const { orgId } = await stageUnread();
+    const [row] = await db
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        direction: "purchase",
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mailbox",
+        externalRef: `nameless-${randomUUID()}`,
+        fileName: "scan.pdf",
+        mimeType: "application/pdf",
+        fileSize: 10,
+        filePath: `${orgId}/sources/scan.pdf`,
+        contentSha256: "c".repeat(64),
+        amount: "80.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        buildFailure: "supplier_required",
+      })
+      .returning();
+    const tab = () => {
+      const ctx = ctxFor(db as never);
+      return execute(
+        "name_record_supplier",
+        { inboundDocumentId: row.id, name: "Acme" },
+        { ...ctx, principal: { ...ctx.principal, orgId } },
+      );
+    };
+
+    const [first, second] = await inOrder(orgId, tab, tab);
+
+    const bills = await billsOf(orgId);
+    expect(bills).toMatchObject([{ payableTotal: "80.00" }]);
+    expect(first).toMatchObject({ ok: true, data: { kind: "saved" } });
+    expect(second).toMatchObject({
+      ok: true,
+      data: { kind: "booked", id: bills[0].id, own: true },
+    });
+    expect(
+      await db.select().from(contacts).where(eq(contacts.orgId, orgId)),
+    ).toHaveLength(1);
   });
 });
