@@ -6,6 +6,9 @@ export default defineConfig({
     globals: true,
     env: { BETTER_AUTH_SECRET: "test-secret-for-capability-input-hash" },
     environment: "node",
+    // Many tests fill an in-process PostgreSQL. With coverage on a slow CI
+    // machine that takes more than the default 5 seconds.
+    testTimeout: 30_000,
     // Inputs that no import shows: a change here runs every test with --changed.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
