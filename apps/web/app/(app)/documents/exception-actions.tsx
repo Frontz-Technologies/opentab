@@ -53,7 +53,7 @@ export interface ExceptionActionsProps {
   undo?: { paymentId: string; documentId: string } | null;
 }
 
-type RowButton = { label: string; onClick: () => void };
+type RowButton = { label: string; onClick: () => void; testId?: string };
 
 /** A mail file nobody read: its bill is typed in the form, beside the file. */
 const isUnread = (props: ExceptionActionsProps) =>
@@ -104,18 +104,29 @@ function useUndo(undo: ExceptionActionsProps["undo"], close: () => void) {
   return { run, pending: sale.pending };
 }
 
+/** Why a source record is not offered "Create expense". */
+function BlockedReason({ kind, draftBlockedBy }: ExceptionActionsProps) {
+  const t = useTranslations("documents");
+  if (kind !== "unprocessed_source_record" || !draftBlockedBy) return null;
+  return (
+    <p className="text-xs text-on-surface/60">
+      {t(`notDraftable.${draftBlockedBy}`)}
+    </p>
+  );
+}
+
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [running, startTransition] = useTransition();
-  const undoing = useUndo(props.undo, () => setConfirmOpen(false));
-  const pending = running || undoing.pending;
   // One confirm dialog serves the ways of leaving the list without a decision
   // and the one that replaces the user's lines.
   const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const undoing = useUndo(props.undo, () => setConfirmOpen(false));
+  const pending = running || undoing.pending;
   // Snapshot at click: a refresh while open must not swap in unseen values. The
   // action's refresh drops useSource from the closing dialog.
   const [snapshot, setSnapshot] = useState<
@@ -215,6 +226,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   if (undo) {
     buttons.push({
       label: t("action.undo"),
+      testId: "card-undo-payment",
       onClick: () => askConfirm("undo"),
     });
   }
@@ -281,19 +293,13 @@ export function ExceptionActions(props: ExceptionActionsProps) {
             variant={i === 0 ? "default" : "outline"}
             disabled={pending}
             onClick={b.onClick}
-            data-testid={
-              b.label === t("action.undo") ? "card-undo-payment" : undefined
-            }
+            data-testid={b.testId}
           >
             {b.label}
           </Button>
         ))}
       </div>
-      {props.kind === "unprocessed_source_record" && props.draftBlockedBy ? (
-        <p className="text-xs text-on-surface/60">
-          {t(`notDraftable.${props.draftBlockedBy}`)}
-        </p>
-      ) : null}
+      <BlockedReason {...props} />
       <ConfirmDialog
         kind={confirm}
         open={confirmOpen}

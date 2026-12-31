@@ -672,7 +672,7 @@ describe("a form and a card at once", () => {
       typed(org),
     );
 
-    expect(out).toEqual({ kind: "booked", id: bill.id });
+    expect(out).toEqual({ kind: "booked", id: bill.id, own: true });
     expect(await billsOf(org)).toHaveLength(1);
     const [after] = await db
       .select()
