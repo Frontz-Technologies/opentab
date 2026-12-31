@@ -58,6 +58,7 @@ export {
   editProposal,
   outcomeOf,
   proposalOutcomes,
+  withProposalOutcomes,
   propose,
   runProposal,
   viewOf,

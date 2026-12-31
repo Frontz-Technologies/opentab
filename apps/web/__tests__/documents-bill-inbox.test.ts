@@ -244,7 +244,10 @@ describe("a bill typed for a file in the inbox", () => {
       rawPayloadJson: { read: { state: "incomplete", total: "62.00" } },
     });
 
-    expect(await getInboxDraft(db, org, row.id)).toEqual({ creditNote: true });
+    expect(await getInboxDraft(db, org, row.id)).toMatchObject({
+      creditNote: true,
+      total: "62.00",
+    });
     expect(
       await saveBillForInboxItem(
         db,
@@ -254,8 +257,52 @@ describe("a bill typed for a file in the inbox", () => {
       ),
     ).toEqual({ kind: "credit_note" });
     expect(await billsOf(org)).toHaveLength(0);
-    // Its file uploads as usual: the supplier credit form is the way out.
-    expect(await waitingItemOfFile(db, org, row.contentSha256!)).toBeNull();
+    // Its file waits for the supplier credit form.
+    expect(await waitingItemOfFile(db, org, row.contentSha256!)).toEqual({
+      id: row.id,
+      creditNote: true,
+    });
+  });
+
+  it("books a 62.00 credit note as a supplier credit with its file", async () => {
+    const half = {
+      kind: "credit_note" as const,
+      contentSha256: "d".repeat(64),
+      rawPayloadJson: { read: { state: "incomplete", total: "62.00" } },
+    };
+    const { org, row } = await waiting("in-credit-save", half);
+    const theirs = await waiting("in-credit-theirs", half);
+    const input = typed(org, { price: "62.00" });
+    const credit: InboxBillInput = {
+      ...input,
+      document: { ...input.document, kind: "supplier_credit" },
+    };
+
+    const out = await saveBillForInboxItem(db, org, row.id, credit);
+    const again = await saveBillForInboxItem(db, org, row.id, credit);
+
+    const [made] = await billsOf(org);
+    expect(out).toEqual({ kind: "saved", id: made.id });
+    expect(again).toEqual(out);
+    expect(made).toMatchObject({
+      kind: "supplier_credit",
+      payableTotal: "62.00",
+    });
+    expect(await rowOf(row.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      documentId: made.id,
+    });
+    expect(
+      await db
+        .select()
+        .from(documentAttachments)
+        .where(eq(documentAttachments.documentId, made.id)),
+    ).toHaveLength(1);
+    expect(await rowOf(theirs.row.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      documentId: null,
+    });
+    expect(await billsOf(theirs.org)).toHaveLength(0);
   });
 
   it("tells a US supplier's number from the same digits without a country", async () => {

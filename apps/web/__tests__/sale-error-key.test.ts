@@ -207,12 +207,28 @@ describe("the texts of the sale errors", () => {
     "demo",
     "statedTotal",
     "zeroTotal",
+    // the forms of an inbox file and "name the supplier" (bill-actions)
+    "inboxBooked",
+    "inboxBusy",
+    "inboxCreditNote",
+    "inboxFileGone",
+    "inboxGone",
+    "inboxZeroTotal",
+    "unreadableTaxId",
     "noPermission",
     "voidPaymentFirst",
     "voidCreditFirst",
     "voidSupplierCreditFirst",
     "notFound",
     "generic",
+    // returned by the actions that book a bill from the inbox
+    "inboxGone",
+    "inboxFileGone",
+    "inboxBooked",
+    "unreadableTaxId",
+    "inboxZeroTotal",
+    "inboxCreditNote",
+    "inboxBusy",
     // said by useSaleRun, which has reloaded the page by then
     "changedElsewhereShown",
   ]);

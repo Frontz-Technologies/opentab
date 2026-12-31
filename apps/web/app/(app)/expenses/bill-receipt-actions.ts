@@ -61,10 +61,12 @@ export async function uploadReceipt(
   // Refused before the bytes are read.
   if (file.size > MAX_RECEIPT_BYTES) return refused("tooLarge");
   const bytes = Buffer.from(await file.arrayBuffer());
-  const stored = await storeReceiptFile(who.scope, who.orgId, {
-    bytes,
-    name: file.name,
-  });
+  const stored = await storeReceiptFile(
+    who.scope,
+    who.orgId,
+    { bytes, name: file.name },
+    { forCredit: form.get("for") === "supplier_credit" },
+  );
   if (stored.kind === "refused") {
     return refused(stored.code, stored.documentId, stored.inboxId);
   }

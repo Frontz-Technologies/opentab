@@ -180,9 +180,8 @@ export async function createSupplierCreditAction(
     const had = await alreadyHad(session, form.values, "supplier_credit");
     if (had) return had;
   }
-  // A credit takes no receipt and no payment, and its amounts are computed.
+  // A credit takes no payment, and its amounts are computed.
   const {
-    fileId: _file,
     paidOn: _paid,
     amountsMode: _mode,
     ...input
@@ -327,14 +326,16 @@ export async function payBillOnDate(raw: unknown) {
 export async function createInboxBillAction(
   raw: unknown,
   inboundDocumentId: string,
-  options?: { isNew?: boolean },
+  /** `credit`: the file is a credit note, saved as a supplier credit. */
+  options?: { isNew?: boolean; credit?: { billId?: string } },
 ): Promise<BillSaveResult> {
   const session = await authorizeSession("books.write");
   if (!session) return refused("noPermission");
   const form = read(raw);
   if ("refusal" in form) return form.refusal;
   const item = z.uuid().safeParse(inboundDocumentId);
-  if (!item.success) return refused("generic");
+  const lowered = z.uuid().optional().safeParse(options?.credit?.billId);
+  if (!item.success || !lowered.success) return refused("generic");
   const { totals } = saleFormFigures(
     form.values.lines.map((l, sortOrder) => ({
       ...l,
@@ -346,11 +347,22 @@ export async function createInboxBillAction(
     "bill",
   );
   if (!(Number(totals.total) > 0)) return { ok: false, key: "inboxZeroTotal" };
+  const bill = toBillInput(form.values, session.org.defaultCurrency);
+  const { fileId: _file, paidOn: _paid, amountsMode: _mode, ...credit } = bill;
   const made = await execute(
     "create_bill_from_inbox",
     {
       inboundDocumentId: item.data,
-      bill: toBillInput(form.values, session.org.defaultCurrency),
+      ...(options?.credit
+        ? {
+            supplierCredit: {
+              ...credit,
+              ...(lowered.data && {
+                credits: [{ documentId: lowered.data }],
+              }),
+            },
+          }
+        : { bill }),
       isNew: options?.isNew,
     },
     await contextForWeb(),

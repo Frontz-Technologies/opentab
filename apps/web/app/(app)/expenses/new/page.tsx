@@ -3,13 +3,11 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { isReceiptExtractionEnabled } from "@/lib/ai/settings";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
-import { creditTargets } from "@/lib/expenses/credit-targets";
 import { getSession } from "@/lib/session";
-import { inOrg } from "@/lib/tenancy";
 import { loadBill } from "../[id]/bill-load";
 import { BillForm } from "./bill-form";
 import { InboxBill } from "./inbox-bill";
-import type { CreditTarget } from "./credit-bill-card";
+import { loadCreditTargets } from "./load-credit-targets";
 import { emptyFields } from "./form-values";
 import { fieldsLike } from "./stored-fields";
 import { loadFormLists } from "./load-form";
@@ -20,23 +18,6 @@ const idOf = (value: unknown) => {
   const parsed = z.uuid().safeParse(value);
   return parsed.success ? parsed.data : null;
 };
-
-/** The bills of the organisation as the credit form lists them. */
-async function loadCreditTargets(
-  tenant: { orgId: string; userId: string },
-  untitled: string,
-  billId?: string,
-): Promise<CreditTarget[]> {
-  const rows = await inOrg(tenant, (db) =>
-    creditTargets(db, tenant.orgId, billId),
-  );
-  return rows.map((b) => ({
-    ...b,
-    label: [b.number ?? untitled, b.supplierName, b.issueDate]
-      .filter(Boolean)
-      .join(", "),
-  }));
-}
 
 /**
  * A new expense; `?from=<id>` starts it like an earlier one, `?credit` makes a

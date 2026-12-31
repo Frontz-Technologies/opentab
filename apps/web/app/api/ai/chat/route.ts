@@ -11,7 +11,6 @@ import { getAiSettingsSecret, getAiSetupState } from "@/lib/ai/settings";
 import {
   dropStaleReasoning,
   dropUnknownToolParts,
-  withProposalOutcomes,
   isFeatureEnabled,
 } from "@/lib/ai";
 import {
@@ -36,6 +35,7 @@ import {
   forThread,
   todayFor,
   withdrawOpen,
+  withProposalOutcomes,
 } from "@/lib/capabilities";
 import { getSession } from "@/lib/session";
 import { createLogger } from "@/lib/logging";

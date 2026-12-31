@@ -94,7 +94,11 @@ export function useBillSave(options: Options) {
         updateBillAction(next, { ...target, opened: values(opened) });
     }
     if (inboxId) {
-      return () => createInboxBillAction(next, inboxId, { isNew: separate });
+      return () =>
+        createInboxBillAction(next, inboxId, {
+          isNew: separate,
+          ...(credit && { credit: { billId: credit.billId } }),
+        });
     }
     if (credit) {
       return () =>
