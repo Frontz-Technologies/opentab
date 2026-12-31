@@ -1826,7 +1826,6 @@
     "rateMissing": "Ο συντελεστής ΦΠΑ δεν αναφέρεται στο έγγραφο",
     "rateUseDefault": "Χρήση {rate}%",
     "rateNone": "Χωρίς ΦΠΑ",
-    "duplicateReceiptTitle": "Αυτή η απόδειξη έχει ήδη μεταφορτωθεί.",
     "duplicateReceiptOpen": "Άνοιγμα υπάρχουσας δαπάνης",
     "dismiss": "Κλείσιμο",
     "removeAttachment": "Αφαίρεση",

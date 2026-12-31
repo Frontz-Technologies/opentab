@@ -1826,7 +1826,6 @@
     "rateMissing": "El tipo de IVA no aparece en el documento",
     "rateUseDefault": "Usar {rate}%",
     "rateNone": "Sin IVA",
-    "duplicateReceiptTitle": "Este recibo ya fue subido.",
     "duplicateReceiptOpen": "Abrir gasto existente",
     "dismiss": "Cerrar",
     "removeAttachment": "Eliminar",

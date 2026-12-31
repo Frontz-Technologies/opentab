@@ -1826,7 +1826,6 @@
     "rateMissing": "VAT rate not on the document",
     "rateUseDefault": "Use {rate}%",
     "rateNone": "No VAT",
-    "duplicateReceiptTitle": "This receipt was already uploaded.",
     "duplicateReceiptOpen": "Open existing expense",
     "dismiss": "Dismiss",
     "removeAttachment": "Remove",
