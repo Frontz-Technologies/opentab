@@ -102,6 +102,8 @@ interface Options {
   attemptId: string;
   baseCurrency: string;
   onError: (text: string | null) => void;
+  /** The supplier credit form: its upload takes a credit note. */
+  forCredit?: boolean;
 }
 
 /** The toast or the form error for a file the server refused. */
@@ -110,11 +112,20 @@ function useRefusal(onError: (text: string | null) => void) {
   const tCommon = useTranslations("common");
   const router = useRouter();
   return function refused(code: string, documentId?: string, inboxId?: string) {
-    if (code === "waitsInInbox" && inboxId) {
-      toast.error(t("fileError.waitsInInbox"), {
+    if ((code === "waitsInInbox" || code === "creditNote") && inboxId) {
+      toast.error(t(`fileError.${code}`), {
         action: {
           label: t("inbox.openForm"),
           onClick: () => router.push(`/expenses/new?inbox=${inboxId}`),
+        },
+      });
+    } else if (code === "creditNote") {
+      // Read as one, not waiting in the inbox: the words stay on the form.
+      onError(t("fileError.creditNote"));
+      toast.error(t("fileError.creditNote"), {
+        action: {
+          label: t("creditForm.title"),
+          onClick: () => router.push("/expenses/new?credit"),
         },
       });
     } else if (code === "usedElsewhere" && documentId) {
@@ -252,6 +263,15 @@ function useReceiptFill({
   };
 }
 
+/** A supplier credit never fills the bill form: there it is a refusal. */
+const forForm = (
+  result: Awaited<ReturnType<typeof uploadReceipt>>,
+  forCredit = false,
+): typeof result =>
+  result.ok && result.creditNote && !forCredit
+    ? { ok: false, code: "creditNote" }
+    : result;
+
 /** The receipt of a new expense: upload, reading, the preview of what was filled in, and removal. */
 export function useBillReceipt({
   fields,
@@ -260,6 +280,7 @@ export function useBillReceipt({
   attemptId,
   baseCurrency,
   onError,
+  forCredit,
 }: Options) {
   const t = useTranslations("expenses");
   const refused = useRefusal(onError);
@@ -300,8 +321,9 @@ export function useBillReceipt({
     setUploading(true);
     const data = new FormData();
     data.set("file", picked);
+    if (forCredit) data.set("for", "supplier_credit");
     try {
-      const result = await uploadReceipt(data);
+      const result = forForm(await uploadReceipt(data), forCredit);
       if (!result.ok) {
         refused(result.code, result.documentId, result.inboxId);
         setUploading(false);
@@ -311,9 +333,10 @@ export function useBillReceipt({
       // A match is found before the file is shown, so it cannot be removed
       // while the check runs.
       const { fields: now, touched: set } = latest.current;
-      const found = hasData
-        ? await matchOf(result, now, set, { attemptId, baseCurrency })
-        : null;
+      const found =
+        hasData && !forCredit
+          ? await matchOf(result, now, set, { attemptId, baseCurrency })
+          : null;
       setFile(result);
       setPrompt(false);
       setNoData(false);

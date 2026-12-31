@@ -157,11 +157,11 @@ function CountryChoice({
       >
         <SelectTrigger id={id} className="w-full">
           <SelectValue>
-            {countries.find((c) => c.code === value)?.name ?? t("anyCountry")}
+            {countries.find((c) => c.code === value)?.name ?? t("ownCountry")}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={NEW}>{t("anyCountry")}</SelectItem>
+          <SelectItem value={NEW}>{t("ownCountry")}</SelectItem>
           {countries.map((c) => (
             <SelectItem key={c.code} value={c.code}>
               {c.name}

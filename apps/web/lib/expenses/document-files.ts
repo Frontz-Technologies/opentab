@@ -19,7 +19,7 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
-import { waitingItemOfFile } from "@/lib/documents";
+import { linkWaitingCredit, waitingItemOfFile } from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
 import { putObject, StorageLimitError } from "@/lib/storage";
 import { checkReceiptFile } from "./file-checks";
@@ -41,6 +41,8 @@ type RefusalCode =
   | "alreadyAttached"
   | "usedElsewhere"
   | "waitsInInbox"
+  /** The file waits in the inbox as a credit note: the credit form takes it. */
+  | "creditNote"
   | "demoStorage"
   | "failed";
 
@@ -161,6 +163,10 @@ async function attachUpload(
   if (held.some((f) => f.fileId === fileId)) return refused("alreadyAttached");
   if (held.length >= MAX_DOCUMENT_FILES) return refused("tooMany");
   await assertFileFree(db, { orgId, documentId, fileId });
+  // A supplier credit takes its waiting credit note, and the item with it.
+  if (await linkWaitingCredit(db, orgId, documentId, sha256)) {
+    return { kind: "added", fileId };
+  }
   if (await waitsInInbox(db, orgId, documentId, sha256)) {
     return refused("usedElsewhere");
   }
@@ -223,6 +229,8 @@ export async function storeReceiptFile(
   scope: FileScope,
   orgId: string,
   file: { bytes: Buffer; name: string },
+  /** `forCredit`: the upload of the supplier credit form. */
+  { forCredit = false } = {},
 ): Promise<StoreReceiptResult> {
   const stored = await putUpload(orgId, file);
   if (!("row" in stored)) return stored;
@@ -230,9 +238,13 @@ export async function storeReceiptFile(
   return scope(async (db) => {
     const fileId = await fileRow(db, row);
     await assertFileFree(db, { orgId, documentId: NO_DOCUMENT, fileId });
-    // Waiting in the inbox: only the form of that item takes it.
+    // Waiting in the inbox: only the form of that item takes it, or, for a
+    // credit note, the supplier credit form.
     const waiting = await waitingItemOfFile(db, orgId, row.sha256);
-    if (waiting) return refused("waitsInInbox", undefined, waiting);
+    if (waiting && !(waiting.creditNote && forCredit)) {
+      const code = waiting.creditNote ? "creditNote" : "waitsInInbox";
+      return refused(code, undefined, waiting.id);
+    }
     return { kind: "stored" as const, fileId, row };
   }).catch((err) => refusalOf(err));
 }

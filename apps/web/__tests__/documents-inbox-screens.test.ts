@@ -180,7 +180,10 @@ describe("waitingItemOfFile (D35)", () => {
   it("finds the item a file waits as, in its own organisation only", async () => {
     const row = await mail();
     const sha = row.contentSha256!;
-    expect(await waitingItemOfFile(db, ORG, sha)).toBe(row.id);
+    expect(await waitingItemOfFile(db, ORG, sha)).toEqual({
+      id: row.id,
+      creditNote: false,
+    });
     expect(await waitingItemOfFile(db, other, sha)).toBeNull();
     const gone = await mail({ filePath: null });
     expect(await waitingItemOfFile(db, ORG, gone.contentSha256!)).toBeNull();

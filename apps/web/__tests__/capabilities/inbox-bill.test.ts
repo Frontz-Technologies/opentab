@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
   documents,
+  files,
   inboundDocuments,
   organisations,
   payments,
@@ -163,6 +164,59 @@ describe("create_bill_from_inbox", () => {
       status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
       documentId: null,
     });
+  });
+});
+
+describe("create_bill_from_inbox with a supplier credit", () => {
+  it("books the credit and takes the item off; a bill of it is refused", async () => {
+    const row = await waiting(ORG, { kind: "credit_note" });
+    const credit = bill("Cap Credit", "50.00");
+
+    expect(
+      await create({ inboundDocumentId: row.id, bill: credit }),
+    ).toMatchObject({ ok: true, data: { kind: "credit_note" } });
+    const out = await create({
+      inboundDocumentId: row.id,
+      supplierCredit: credit,
+    });
+
+    const [made] = await billsOf(ORG, "Cap Credit");
+    expect(out).toMatchObject({
+      ok: true,
+      data: { kind: "saved", id: made.id },
+    });
+    expect(made).toMatchObject({
+      kind: "supplier_credit",
+      payableTotal: "62.00",
+    });
+    expect((await rowOf(row.id)).documentId).toBe(made.id);
+  });
+});
+
+describe("create_supplier_credit with the file of a waiting credit note", () => {
+  it("attaches the file and takes the item off", async () => {
+    const row = await waiting(ORG, { kind: "credit_note" });
+    const [file] = await db
+      .insert(files)
+      .values({
+        orgId: ORG,
+        storageKey: `${ORG}/files/credit.pdf`,
+        sha256: row.contentSha256!,
+        mimeType: "application/pdf",
+        size: 10,
+        originalName: "credit.pdf",
+      })
+      .returning();
+
+    const out = await execute(
+      "create_supplier_credit",
+      { ...bill("Cap Filed", "50.00"), fileId: file.id },
+      ctxFor(db),
+    );
+
+    const [made] = await billsOf(ORG, "Cap Filed");
+    expect(out).toMatchObject({ ok: true, data: { id: made.id } });
+    expect((await rowOf(row.id)).documentId).toBe(made.id);
   });
 });
 

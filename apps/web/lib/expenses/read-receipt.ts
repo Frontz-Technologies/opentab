@@ -31,6 +31,8 @@ export interface ReceiptRead {
     lineItems: ExtractedExpenseData["lineItems"];
   } | null;
   supplierMatch: { contactId: string; displayName: string } | null;
+  /** The file is a supplier credit: it never fills the bill form. */
+  creditNote?: true;
   /** The read was skipped by the AI limit or config; the file is still stored. */
   aiError?: AiLimitCode;
 }
@@ -117,5 +119,9 @@ export async function readReceipt(
           matchSupplier(db, orgId, raw.vendorVat || null, raw.vendorName),
         )
       : null;
-  return { extractedData: toRead(raw, categories), supplierMatch };
+  return {
+    extractedData: toRead(raw, categories),
+    supplierMatch,
+    ...(raw.documentType === "credit_note" && { creditNote: true }),
+  };
 }

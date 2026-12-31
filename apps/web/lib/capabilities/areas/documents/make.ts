@@ -1,5 +1,5 @@
 import { createBill, createSale, type Kind } from "@/lib/books";
-import { raiseTypedSuggestion } from "@/lib/documents";
+import { giveCreditItsFile, raiseTypedSuggestion } from "@/lib/documents";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 import type { ExecutionContext } from "../../core/context";
 import { recordDocumentActivity } from "./activity";
@@ -39,6 +39,9 @@ export async function makeDocument(
           now: ctx.now(),
         });
   if (!made.created) return made;
+  if (input.fileId && kind === "supplier_credit") {
+    await giveCreditItsFile(ctx.db, orgId, made.id, input.fileId);
+  }
   await recordDocumentActivity(ctx, {
     kind,
     id: made.id,
