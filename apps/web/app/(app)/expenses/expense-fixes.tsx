@@ -37,9 +37,9 @@ export function ExpenseFixes({
       try {
         const result = await confirmNoVat({ documentId: expenseId });
         if (result.ok) toast.success(t("done"));
-        else if (result.error.code === "forbidden") {
-          toast.error(refusal(result.error).text);
-        } else toast.error(t("notFound"));
+        else if (["not_found", "invalid_state"].includes(result.error.code)) {
+          toast.error(t("notFound"));
+        } else toast.error(refusal(result.error).text);
       } catch {
         toast.error(t("error"));
       }

@@ -8,7 +8,13 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
-import { createBillFromRecord, planBillFromRecord } from "@/lib/inbox";
+import {
+  createBillFromRecord,
+  OrgLockTimeoutError,
+  planBillFromRecord,
+} from "@/lib/inbox";
+import { seedBill } from "../helpers/purchase-view";
+import { invoice, type InvoiceSpec } from "../helpers/mydata-sync-fixtures";
 import { prepareBillOfRow } from "@/lib/inbox/settle-purchase";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -20,6 +26,22 @@ vi.mock("@/lib/tenancy/pool", async () =>
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
+// Stands in for a sync that holds the turn: `before` runs where a call waits.
+const { turn } = vi.hoisted(() => ({
+  turn: { before: null as null | ((tx: Db) => Promise<void>) },
+}));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      const run = turn.before;
+      turn.before = null;
+      await run?.(args[0]);
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 let db: Db;
@@ -181,5 +203,140 @@ describe("create_bill_from_record", () => {
 
     expect(out).toEqual({ kind: "changed" });
     expect((await rowOf(id)).documentId).toBeNull();
+  });
+});
+
+const auditOf = (capability: string, targetId: string) =>
+  db
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.capability, capability),
+        eq(auditEvents.entityId, targetId),
+      ),
+    );
+
+/** A waiting record of 124.00 from a supplier, with what was read of it. */
+async function received(
+  over: Partial<typeof inboxItems.$inferInsert> = {},
+  spec: InvoiceSpec = {},
+) {
+  const { id } = await waiting();
+  const [row] = await db
+    .update(inboxItems)
+    .set({
+      amount: "124.00",
+      currency: "EUR",
+      issueDate: "2026-03-10",
+      rawPayloadJson: invoice(`400000000${n}`, { date: "2026-03-10", ...spec }),
+      counterpartyName: "Fictional Supplier",
+      counterpartyTaxId: "094014201",
+      ...over,
+    })
+    .where(eq(inboxItems.id, id))
+    .returning();
+  return row;
+}
+
+const createFrom = (inboxItemId: string) =>
+  execute("create_bill_from_record", { inboxItemId }, ctxFor(db));
+
+describe("what an inbox answer leaves stored", () => {
+  it("books a record and names it in the audit row", async () => {
+    const row = await received({ counterpartyTaxId: "998877665" });
+
+    const out = await createFrom(row.id);
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "created" } });
+    expect(await auditOf("create_bill_from_record", row.id)).toHaveLength(1);
+  });
+
+  it("keeps the card it raised for a record with another total than its bill", async () => {
+    await seedBill(db as never, ORG, {
+      contactVatNumber: "111222333",
+      total: "130.00",
+      taxAmount: "24.00",
+      supplierInvoiceNumber: "CARD-1",
+    });
+    const row = await received({
+      counterpartyTaxId: "111222333",
+      documentNumber: "CARD-1",
+      documentNumberNormalized: "CARD1",
+    });
+
+    const out = await createFrom(row.id);
+
+    expect(out).toMatchObject({
+      ok: true,
+      data: { kind: "carded", reason: "amount_mismatch" },
+    });
+    expect(
+      await db
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.inboxItemId, row.id)),
+    ).toMatchObject([{ status: "open", kind: "amount_mismatch" }]);
+  });
+
+  it("keeps the reason of a record that waits for a supplier", async () => {
+    const row = await received(
+      { counterpartyName: null, counterpartyTaxId: null },
+      { issuerVat: null, paymentTypes: ["5"] },
+    );
+
+    const out = await createFrom(row.id);
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "needs_supplier" } });
+    expect((await rowOf(row.id)).buildFailure).toBe("supplier_required");
+  });
+
+  it("answers busy and changes nothing when the turn does not come", async () => {
+    const row = await received();
+    turn.before = async () => {
+      throw new OrgLockTimeoutError();
+    };
+
+    const out = await ignore(row.id);
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "busy" } });
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
+  });
+
+  it("does not ignore a record a sync put a card on while it waited", async () => {
+    const row = await received();
+    turn.before = async (tx) => {
+      await tx.insert(documentFlags).values({
+        orgId: ORG,
+        kind: "cancelled_in_source",
+        inboxItemId: row.id,
+      });
+    };
+
+    const out = await ignore(row.id);
+
+    expect(out).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
+  });
+
+  it("records a card answer in the audit", async () => {
+    const { flag } = await openFlag();
+
+    await resolve({ flagId: flag.id, action: "dismiss" });
+
+    expect(await auditOf("resolve_inbox_flag", flag.id)).toHaveLength(1);
+  });
+
+  it("confirms a bill without VAT and records it in the audit", async () => {
+    const bill = await seedBill(db as never, ORG, { taxAmount: "0.00" });
+
+    const out = await execute(
+      "confirm_no_vat",
+      { documentId: bill.id },
+      ctxFor(db),
+    );
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "confirmed" } });
+    expect(await auditOf("confirm_no_vat", bill.id)).toHaveLength(1);
   });
 });

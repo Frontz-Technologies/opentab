@@ -467,15 +467,17 @@ async function refuse(
 
 /**
  * Marks an unmatched source record as ignored so it leaves the to-do list.
- * One conditional update, so a second call or a stale tab changes nothing.
+ * In the organisation's turn, so a sync that has read the record cannot put a
+ * card on it afterwards. A second call or a stale tab changes nothing.
  */
 export async function ignoreSourceRecord(
-  db: Db,
+  tx: Db,
   orgId: string,
   inboxItemId: string,
 ): Promise<"ignored" | "not_found"> {
   if (!isUuid(inboxItemId)) return "not_found";
-  const updated = await db
+  await takeOrgTurn(tx, orgId);
+  const updated = await tx
     .update(inboxItems)
     .set({
       status: INBOX_ITEM_STATUS.IGNORED,
@@ -488,7 +490,7 @@ export async function ignoreSourceRecord(
         eq(inboxItems.id, inboxItemId),
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
-        notExists(openFlagOn(db, orgId)),
+        notExists(openFlagOn(tx, orgId)),
       ),
     )
     .returning({ id: inboxItems.id });

@@ -42,8 +42,9 @@ const busy = (e: unknown) => {
 const notFound = () => new CapabilityError("not_found", "Not found");
 
 /**
- * A record that could not be booked. A card raised or a supplier asked for is
- * something written, so it is an answer; anything else is a refusal.
+ * A record that could not be booked. `carded` and `needs_supplier` are answers
+ * and not errors because the card or the reason they stored must be committed:
+ * an error would roll it back. Anything else is a refusal.
  */
 function notBooked(reason: NotDraftableReason | undefined) {
   if (reason === "duplicate_found" || reason === "amount_mismatch") {
@@ -186,15 +187,19 @@ export const ignoreInboxItem = defineCapability({
   title: "Ignore a record in the inbox",
   description: "Takes a record off the inbox without booking it.",
   input: z.object({ inboxItemId: z.uuid() }),
-  output: outcome(["ignored"]),
+  output: outcome(["ignored", "busy"]),
   auditId: (input) => (input as { inboxItemId: string }).inboxItemId,
   handler: async (ctx, { inboxItemId }) => {
-    const out = await ignoreSourceRecord(
-      ctx.db,
-      ctx.principal.orgId,
-      inboxItemId,
-    );
-    if (out === "not_found") throw notFound();
-    return { kind: "ignored" as const };
+    try {
+      const out = await ignoreSourceRecord(
+        ctx.db,
+        ctx.principal.orgId,
+        inboxItemId,
+      );
+      if (out === "not_found") throw notFound();
+      return { kind: "ignored" as const };
+    } catch (e) {
+      return busy(e);
+    }
   },
 });
