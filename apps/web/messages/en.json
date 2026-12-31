@@ -1797,7 +1797,8 @@
       "openIt": "Open it",
       "separate": "Save as a separate expense",
       "cancel": "Cancel",
-      "save": "Save expense"
+      "save": "Save expense",
+      "anyCountry": "Not stated"
     }
   },
   "expenses": {

@@ -283,4 +283,15 @@ describe("name_record_supplier", () => {
         .where(eq(documentFlags.orgId, orgId)),
     ).toMatchObject([{ status: "resolved" }]);
   });
+
+  it("reads EL as Greece and refuses a country written in Greek letters", async () => {
+    const row = await parked(20);
+    expect(
+      await name({ inboundDocumentId: row.id, name: "Acme", country: "ΕΛ" }),
+    ).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+
+    await name({ inboundDocumentId: row.id, name: "Acme", country: "el" });
+
+    expect(await contactsOf()).toMatchObject([{ countryCode: "GR" }]);
+  });
 });

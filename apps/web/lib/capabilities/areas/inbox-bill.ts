@@ -4,6 +4,7 @@ import { contacts, documents } from "@opentab/db/schema";
 import { computeDocument, contentOf, type ContentInput } from "@/lib/books";
 import {
   canonicalTaxId,
+  isoCountry,
   lockedContactIdByTaxId,
   selectContactsWithVat,
   withVatNumber,
@@ -202,9 +203,10 @@ const supplierInput = z
     contactId: z.uuid().optional(),
     name: z.string().trim().max(255).optional(),
     taxId: z.string().trim().max(50).optional(),
+    /** ISO code; EL is read as GR. */
     country: z
       .string()
-      .regex(/^[A-Z]{2}$/)
+      .refine((c) => isoCountry(c) !== null, "unreadable_country")
       .optional(),
     isNew: z.boolean().optional(),
   })
@@ -223,7 +225,7 @@ async function contactFor(
   let id = input.contactId;
   if (!id) {
     const canon = input.taxId
-      ? canonicalTaxId(input.taxId, input.country ?? null, orgCountry)
+      ? canonicalTaxId(input.taxId, isoCountry(input.country), orgCountry)
       : null;
     if (input.taxId && !canon) {
       throw reasonError(
@@ -232,7 +234,8 @@ async function contactFor(
         "unreadable_tax_id",
       );
     }
-    const country = input.country ?? canon?.country ?? orgCountry ?? null;
+    const country =
+      isoCountry(input.country) ?? canon?.country ?? orgCountry ?? null;
     id = input.taxId
       ? await lockedContactIdByTaxId(
           ctx.db,
