@@ -5,6 +5,7 @@ import {
   documentFlags,
   documents,
   inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -546,6 +547,46 @@ describe("ingest of a myDATA record read again", () => {
       .where(eq(documentFlags.inboundDocumentId, first.inboundDocumentId));
 
     expect(await repairable()).toContain(first.inboundDocumentId);
+  });
+
+  it("repairableRows leaves a sale without a currency alone", async () => {
+    const sale = await ingestSourceRecord(
+      orgId,
+      sourceRecord({
+        source: "mydata_transmitted",
+        externalRef: "REF-NO-CURRENCY",
+        amount: "100.00",
+        rawPayload: { invoiceHeader: { invoiceType: "1.1" } },
+      }),
+    );
+    const id = sale.inboundDocumentId;
+    await dbHolder.current
+      .delete(documentFlags)
+      .where(eq(documentFlags.inboundDocumentId, id));
+    const repairableWith = async (currency: string | null) => {
+      await dbHolder.current
+        .update(inboundDocuments)
+        .set({
+          currency,
+          status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+          documentId: null,
+        })
+        .where(eq(inboundDocuments.id, id));
+      const rows = await dbHolder.current
+        .select({ id: inboundDocuments.id })
+        .from(inboundDocuments)
+        .where(
+          repairableRows(
+            orgId,
+            "transmitted",
+            emptyCursor("2026-01-01", "production", "acct"),
+          ),
+        );
+      return rows.map((r) => r.id);
+    };
+
+    expect(await repairableWith("EUR")).toContain(id);
+    expect(await repairableWith(null)).not.toContain(id);
   });
 
   it("sets updated_at when a refresh writes and leaves the row alone when nothing changed", async () => {

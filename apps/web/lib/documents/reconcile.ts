@@ -52,7 +52,7 @@ async function loadWaiting(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
-  countryCode: string | null,
+  countryCode: string,
 ): Promise<Candidate[]> {
   const range = windowOf(id.issueDate, WINDOW_DAYS);
   if (!range && !hasTaxId(id.partyTaxId)) return [];

@@ -50,7 +50,7 @@ test("the dashboard shows the revenue and unpaid widgets with their basis", asyn
   await expect(unpaid).toContainText("Nothing overdue");
 });
 
-test("a new account sees no tax or VAT figure, only why", async ({
+test("a new account sees why there is no tax figure, and its VAT", async ({
   page,
   account,
   gotoReady,
@@ -58,14 +58,16 @@ test("a new account sees no tax or VAT figure, only why", async ({
   await setUp(page, account);
   await gotoReady("/dashboard");
   const tax = page.getByTestId("widget-tax");
-  // A new account has no country yet, so there is no tax or VAT estimate
-  // for it: the card says to set the country, with a link to the settings.
-  await expect(tax).toContainText("Set your country", { timeout: 15000 });
+  // Without a tax profile there is no estimate: the card says what to add.
+  await expect(tax).toContainText("Add your tax profile to see an estimate.", {
+    timeout: 15000,
+  });
   await expect(tax.getByRole("link", { name: "Open settings" })).toBeVisible();
   await expect(tax.getByTestId("kpi-value")).toHaveCount(0);
-  const vat = page.getByTestId("widget-vat");
-  await expect(vat).toContainText("Set your country");
-  await expect(vat.getByTestId("kpi-value")).toHaveCount(0);
+  // The sale carries 24% VAT, so the company counts as VAT registered.
+  await expect(
+    page.getByTestId("widget-vat").getByTestId("kpi-value"),
+  ).toHaveText(/48[.,]00/);
 });
 
 // A Greek tax number sets the country and unlocks the tax profile, which

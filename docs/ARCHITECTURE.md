@@ -189,11 +189,13 @@ user (users table)
 
 ### Country Detection
 
-Organisation country is inferred from VAT/tax ID format at creation time:
+Sign-up asks for the country and the currency of the books; both are required.
+A tax ID typed later in Settings can still change the country, from its format:
 
 - 9 digits → Greek AFM (Greece)
 - 2-letter EU prefix (e.g. `DE`, `FR`, `IT`) → corresponding EU country
-- This drives VAT rate lookups and invoice compliance rules
+
+The country drives VAT rate lookups and invoice compliance rules.
 
 ### Drizzle Client
 

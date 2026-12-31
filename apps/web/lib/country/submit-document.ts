@@ -73,7 +73,7 @@ type PerKind = {
 };
 
 interface Loaded {
-  org: { taxId: string | null; countryCode: string | null };
+  org: { taxId: string | null; countryCode: string };
   provider: ReturnType<typeof getCountryProvider>;
   doc: Document | null;
   lines: DocumentLine[];

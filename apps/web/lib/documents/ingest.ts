@@ -162,8 +162,8 @@ export interface IngestOptions {
 }
 
 /**
- * An issued document becomes an invoice only when it states euro: the myDATA docs
- * never say amounts are always euro. One that states no currency waits for a person.
+ * An issued document becomes an invoice only in euro. The myDATA mapper states
+ * euro for a record that names none; a row stored without one waits for a person.
  */
 export function isStatedEuro(currency: string | null): boolean {
   return currency?.toUpperCase() === "EUR";

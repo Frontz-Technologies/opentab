@@ -25,7 +25,7 @@ export interface TypedFields {
  */
 export function identityOfTyped(
   f: TypedFields,
-  countryCode: string | null,
+  countryCode: string,
 ): DocumentIdentity {
   return identityFromFields(
     {

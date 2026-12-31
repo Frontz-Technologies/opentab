@@ -54,7 +54,7 @@ export async function loadBills(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
-  countryCode: string | null,
+  countryCode: string,
 ): Promise<Document[]> {
   const wanted: Kind =
     id.docType === "credit_note" ? "supplier_credit" : "bill";

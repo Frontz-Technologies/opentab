@@ -23,7 +23,7 @@ async function publishInvoice(price: string) {
   await pickClient(page, CLIENT);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Consulting", qty: "1", price });
-  // A fresh account has no country, so the line defaults to 0% VAT, which cannot be published.
+  // The rate is set, so the line does not depend on the default.
   await fillVat(page, "24");
   await page.getByRole("button", { name: /^Publish$/ }).click();
   // The app opens the saved invoice, not the list; the tests go to the list themselves.

@@ -82,7 +82,7 @@ describe("purchase candidates on document", () => {
     const id = await bill(other);
     expect(await reconcile(other)).toMatchObject({ target: { id } });
     // The owner role skips row security: the query's own org scope must hold.
-    const bills = (org: string) => loadBills(db, org, ARRIVING, null);
+    const bills = (org: string) => loadBills(db, org, ARRIVING, "GR");
     expect((await bills(other)).map((b) => b.id)).toEqual([id]);
     expect(await bills(mine)).toEqual([]);
     expect((await reconcile(mine)).kind).toBe("new");
@@ -91,7 +91,7 @@ describe("purchase candidates on document", () => {
   it("loads only the kind the arriving document needs", async () => {
     const org = await seedOrg(db, "bm-kind");
     await bill(org, { kind: "supplier_credit" });
-    expect(await loadBills(db, org, ARRIVING, null)).toEqual([]);
+    expect(await loadBills(db, org, ARRIVING, "GR")).toEqual([]);
   });
 
   it.each(NOT_A_CANDIDATE)("$name is not an exact match", async (c) => {

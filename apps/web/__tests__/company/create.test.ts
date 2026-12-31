@@ -11,6 +11,7 @@ vi.mock("@/lib/tenancy/pool", () => ({
 }));
 
 import { createCompany } from "@/lib/company";
+import { createCompanySchema } from "@/lib/entities";
 
 const USER = "company-owner";
 let db: TestDatabase;
@@ -31,6 +32,13 @@ const input = {
   country: "JP",
   currency: "USD",
 } as const;
+
+describe("createCompanySchema", () => {
+  it("takes Kosovo, which names suppliers too", () => {
+    const xk = { name: "Acme", country: "XK", currency: "EUR" };
+    expect(createCompanySchema.safeParse(xk).success).toBe(true);
+  });
+});
 
 describe("createCompany", () => {
   it("makes one organisation and its owner", async () => {

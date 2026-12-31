@@ -17,9 +17,8 @@ const CLIENT = "Chat Cards Client";
 const SUPPLIER = "Chat Cards Supplier";
 
 // One large published invoice dated today, so the clients and unpaid cards
-// have a row. The line carries 24% VAT: a fresh account has no country, so
-// the line defaults to 0%, and a 0% line cannot be published without a
-// reason. Revenue is the net price, so the quoted figures do not change.
+// have a row. The line carries 24% VAT.
+// Revenue is the net price, so the quoted figures do not change.
 async function seedInvoice(page: Page) {
   await goReady(page, "/invoices");
   await createContact(page, { company: CLIENT });

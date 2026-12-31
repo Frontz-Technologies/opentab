@@ -57,8 +57,7 @@ test.describe("Dashboard summary cards never cut an amount", () => {
 
     // Eight-digit revenue. Whole numbers: the form reads "." as a thousands
     // separator in the default number format. The line carries 24% VAT, which
-    // keeps every figure eight digits: a fresh account has no country, so the
-    // line defaults to 0%, and a 0% line cannot be published without a reason.
+    // keeps every figure eight digits.
     await draftSale(page, {
       client: "Cards Fit Client",
       name: "Large project",
