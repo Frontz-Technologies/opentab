@@ -6,8 +6,15 @@ const deleteTempFileMock = vi.hoisted(() =>
 vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: deleteTempFileMock,
 }));
+const errorMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/logging", () => ({
+  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: errorMock }),
+}));
 
-beforeEach(() => deleteTempFileMock.mockClear());
+beforeEach(() => {
+  deleteTempFileMock.mockClear();
+  errorMock.mockClear();
+});
 
 describe("delete-stored-files processor", () => {
   it("calls deleteTempFile once per file path in the payload", async () => {
@@ -72,5 +79,34 @@ describe("delete-stored-files processor", () => {
     });
     expect(deleteTempFileMock).not.toHaveBeenCalled();
     expect(result.deleted).toBe(0);
+  });
+
+  const failing = async (finalAttempt: boolean) => {
+    const { processDeleteStoredFiles } =
+      await import("../../../lib/jobs/processors/delete-stored-files");
+    deleteTempFileMock.mockRejectedValueOnce(new Error("storage down"));
+    await expect(
+      processDeleteStoredFiles(
+        {
+          orgId: "org-1",
+          ownerId: "exp-1",
+          filePaths: ["org-1/expenses/a.pdf"],
+        },
+        { jobId: "j1", finalAttempt },
+      ),
+    ).rejects.toThrow("storage down");
+  };
+
+  it("says on the last try which job is left to retry", async () => {
+    await failing(true);
+    expect(errorMock).toHaveBeenCalledWith(
+      "delete-stored-files gave up: retry the failed job",
+      expect.objectContaining({ jobId: "j1", orgId: "org-1" }),
+    );
+  });
+
+  it("only rethrows while tries are left", async () => {
+    await failing(false);
+    expect(errorMock).not.toHaveBeenCalled();
   });
 });

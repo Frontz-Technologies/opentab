@@ -283,6 +283,24 @@ describe.skipIf(!enabled)("the file sweep beside a writer", () => {
     expect((await itemOf(item.id)).documentId).toBeNull();
   });
 
+  it("leaves the mail whose item alone is held", async () => {
+    const org = await newOrg();
+    const { file, item } = await setAsideMail(org);
+    const holder = await held(org, (tx) =>
+      tx
+        .select({ id: inboxItems.id })
+        .from(inboxItems)
+        .where(eq(inboxItems.id, item.id))
+        .for("update"),
+    );
+
+    expect((await sweepOrgFiles(scopeOf(org), org)).expired).toBe(0);
+
+    await holder.commit();
+    expect((await rowOf(file.id)).storedAt).not.toBeNull();
+    expect(await queuedOf(org)).toEqual([]);
+  });
+
   it("leaves the mail of a bill that is being made", async () => {
     const org = await newOrg();
     const { file, item } = await setAsideMail(org);

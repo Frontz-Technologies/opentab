@@ -30,14 +30,28 @@ const deleteStoredFilesPayloadSchema = z
 
 export async function processDeleteStoredFiles(
   rawPayload: unknown,
+  { jobId, finalAttempt }: { jobId?: string; finalAttempt?: boolean } = {},
 ): Promise<{ deleted: number }> {
   const { orgId, ownerId, filePaths } =
     deleteStoredFilesPayloadSchema.parse(rawPayload);
 
   let deleted = 0;
-  for (const path of filePaths) {
-    await deleteTempFile(path);
-    deleted++;
+  try {
+    for (const path of filePaths) {
+      await deleteTempFile(path);
+      deleted++;
+    }
+  } catch (err) {
+    // No try is left: the objects stay until someone retries this job.
+    if (finalAttempt) {
+      log.error("delete-stored-files gave up: retry the failed job", {
+        jobId,
+        orgId,
+        ownerId,
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
+    throw err;
   }
   log.info("delete-stored-files completed", { orgId, ownerId, deleted });
   return { deleted };

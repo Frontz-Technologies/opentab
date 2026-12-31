@@ -185,6 +185,7 @@ async function sweep(
   inOrg: FileScope,
   orgId: string,
   now: Date,
+  limit: number,
   condition: Condition,
   remove: typeof removeUnused,
 ): Promise<number> {
@@ -194,7 +195,7 @@ async function sweep(
       .from(files)
       .where(and(eq(files.orgId, orgId), condition(db, now)))
       .orderBy(files.lastUsedAt)
-      .limit(MAX_FILES_PER_RUN),
+      .limit(limit),
   );
   let done = 0;
   for (const { id } of listed) {
@@ -211,9 +212,16 @@ async function sweep(
 export async function sweepOrgFiles(
   inOrg: FileScope,
   orgId: string,
-  { now = new Date() }: { now?: Date } = {},
+  { now = new Date(), limit = MAX_FILES_PER_RUN } = {},
 ): Promise<{ removed: number; expired: number }> {
-  const removed = await sweep(inOrg, orgId, now, unused, removeUnused);
-  const expired = await sweep(inOrg, orgId, now, expiredMail, expireMail);
+  const removed = await sweep(inOrg, orgId, now, limit, unused, removeUnused);
+  const expired = await sweep(
+    inOrg,
+    orgId,
+    now,
+    limit,
+    expiredMail,
+    expireMail,
+  );
   return { removed, expired };
 }

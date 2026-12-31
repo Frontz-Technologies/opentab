@@ -35,6 +35,8 @@ const h = vi.hoisted(() => ({
   purgeKeys: vi.fn(),
   purgeProposals: vi.fn(),
   expirePackages: vi.fn(),
+  sweepFiles: vi.fn(),
+  queues: {} as Record<string, { add: ReturnType<typeof vi.fn> }>,
 }));
 
 const ORG = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -54,9 +56,14 @@ vi.mock("bullmq", () => ({
     this.on = vi.fn();
     this.close = vi.fn();
   }),
-  Queue: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+  Queue: vi.fn().mockImplementation(function (
+    this: Record<string, unknown>,
+    name: string,
+  ) {
     h.order.push("queue");
-    this.add = vi.fn();
+    const add = vi.fn();
+    h.queues[name] = { add };
+    this.add = add;
     this.close = vi.fn();
   }),
 }));
@@ -99,6 +106,9 @@ vi.mock("../../lib/jobs/processors/purge-proposals", () => ({
 }));
 vi.mock("../../lib/jobs/processors/delete-stored-files", () => ({
   processDeleteStoredFiles: vi.fn(),
+}));
+vi.mock("../../lib/jobs/processors/sweep-files", () => ({
+  processSweepFiles: h.sweepFiles,
 }));
 vi.mock("../../lib/jobs/processors/document-fetch", () => ({
   processDocumentFetch: h.sweep,
@@ -166,6 +176,8 @@ beforeEach(() => {
   h.purgeKeys.mockReset().mockResolvedValue({ deleted: 0 });
   h.purgeProposals.mockReset().mockResolvedValue({ deleted: 0 });
   h.expirePackages.mockReset().mockResolvedValue(undefined);
+  h.sweepFiles.mockReset().mockResolvedValue({ removed: 0, expired: 0 });
+  h.queues = {};
   delete process.env.BACKUP_MODE;
   delete process.env.BACKUP_AGE_PUBLIC_KEY;
 });
@@ -362,5 +374,23 @@ describe("worker exit flushes the remote log sink first", () => {
     await handler();
     expect(h.exits).toEqual(["flush", "exit 0"]);
     process.removeListener("SIGTERM", handler);
+  });
+});
+
+describe("worker wiring for the file sweep", () => {
+  it("schedules sweep-files daily at 02:00 UTC and consumes it", async () => {
+    await boot();
+    expect(h.queues["sweep-files"].add).toHaveBeenCalledWith(
+      "sweep-files",
+      {},
+      {
+        repeat: { pattern: "0 2 * * *", tz: "UTC" },
+        jobId: "sweep-files-daily",
+      },
+    );
+    await h.workers
+      .find((x) => x.name === "sweep-files")!
+      .handler({ data: {} });
+    expect(h.sweepFiles).toHaveBeenCalledTimes(1);
   });
 });
