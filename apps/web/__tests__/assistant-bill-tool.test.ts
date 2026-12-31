@@ -4,6 +4,7 @@ import {
   aiChatThreads,
   auditEvents,
   contacts,
+  documentFlags,
   documents,
   expenses,
   organisations,
@@ -466,6 +467,34 @@ describe("what the assistant reads about purchases", () => {
         totalOriginal: -62,
       }),
     ]);
+  });
+
+  it("lists no voided bill among the exceptions", async () => {
+    const kept = await seedBill(db as never, ORG, {
+      expenseDate: "2026-12-02",
+    });
+    const voided = await seedBill(db as never, ORG, {
+      expenseDate: "2026-12-03",
+    });
+    await db
+      .update(documents)
+      .set({ status: "void", voidedAt: new Date(), voidReason: "duplicate" })
+      .where(eq(documents.id, voided.id));
+
+    // A flag that was open when the bill was voided.
+    await db.insert(documentFlags).values({
+      orgId: ORG,
+      documentId: voided.id,
+      kind: "amount_mismatch",
+      status: "open",
+      detailJson: { documentAmount: "1.00", canonicalAmount: "124.00" },
+    });
+
+    const data = await read("list_expense_exceptions", {
+      kinds: ["missing_category", "open_flag"],
+    });
+
+    expect(data.expenses.map((e: { id: string }) => e.id)).toEqual([kept.id]);
   });
 
   it("gives the same expense total as the reports", async () => {
