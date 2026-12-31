@@ -469,6 +469,28 @@ describe("create_quote inputs and isolation", () => {
     expect(two.number).toBe(one.number);
   });
 
+  it("a draft sent again with another date and price keeps its number and takes both", async () => {
+    const input = {
+      issueDate: "2026-03-10",
+      validUntil: "2026-04-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      attemptId: "7e1a4b63-7a3c-4c54-8d4f-2e3a7b8c9d52",
+      lines: [bigLine("1", "100")],
+    };
+    const before = await quoteRows();
+    const one = await ok("create_quote", input);
+    const two = await ok("create_quote", {
+      ...input,
+      validUntil: "2026-05-10",
+      lines: [bigLine("1", "200")],
+    });
+    expect(await quoteRows()).toBe(before + 1);
+    expect([two.id, two.number]).toEqual([one.id, one.number]);
+    expect(two.validUntil).toBe("2026-05-10");
+    expect(two.totals.payableTotal).not.toBe(one.totals.payableTotal);
+  });
+
   it("a line whose net does not fit is refused with invalid_value and stores nothing", async () => {
     const before = await quoteRows();
     const err = await refusal("create_quote", {

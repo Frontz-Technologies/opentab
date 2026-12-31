@@ -108,6 +108,16 @@ const cases = [
   },
 ];
 
+/** A quote is only ever saved as a draft. */
+const quoteCase = {
+  name: "quote",
+  target: { kind: "quote", baseCurrency: "EUR" } as SaleTarget,
+  values: { ...invoiceValues, validUntil: "2026-12-31" } as Values,
+  draft: h.quote,
+  publish: vi.fn(),
+  path: "/quotes",
+};
+
 function mount(target: SaleTarget) {
   const { result } = renderHook(() => useSaleSubmit(target));
   const save: Save = async (publish, values) => {
@@ -123,7 +133,7 @@ afterEach(() => {
 });
 
 describe("useSaleSubmit", () => {
-  it.each(cases)(
+  it.each([...cases, quoteCase])(
     "$name: opens the document after a successful draft save",
     async ({ target, values, draft, publish, path }) => {
       draft.mockResolvedValue(ok("inv1"));

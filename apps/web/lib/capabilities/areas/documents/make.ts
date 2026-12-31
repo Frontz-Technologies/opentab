@@ -16,6 +16,12 @@ import { viewOf } from "./view";
 type NewContent = Parameters<typeof createBill>[1]["document"];
 type Credits = { documentId: string; amount?: string }[];
 
+/** A document without what every write renews, to tell whether one changed it. */
+const contentShown = (view: object) =>
+  JSON.stringify(view, (key, value) =>
+    ["id", "lineId", "version", "updatedAt"].includes(key) ? undefined : value,
+  );
+
 const linksOf = (credits?: Credits) =>
   credits?.map((c) => ({ toDocumentId: c.documentId, amount: c.amount }));
 
@@ -51,15 +57,27 @@ async function bringDraftTo(
     });
     changes.dueDate = due ?? null;
   }
-  await updateDocument(ctx.db, {
-    orgId,
-    documentId: id,
-    changes,
-    content,
-    rateBase,
-    version: stored.version,
-    credits: linksOf(credits),
-  });
+  // The same content again is rolled back: no new version and no history.
+  let same = false;
+  await ctx.db
+    .transaction(async (tx) => {
+      await updateDocument(tx, {
+        orgId,
+        documentId: id,
+        changes,
+        content,
+        rateBase,
+        version: stored.version,
+        credits: linksOf(credits),
+      });
+      const written = await viewOf(tx, orgId, id, kind);
+      same = contentShown(written) === contentShown(stored);
+      if (same) tx.rollback();
+    })
+    .catch((e) => {
+      if (!same) throw e;
+    });
+  if (same) return;
   await recordDocumentActivity(ctx, {
     kind,
     id,
