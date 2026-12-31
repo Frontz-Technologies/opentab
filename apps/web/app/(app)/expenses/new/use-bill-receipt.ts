@@ -119,6 +119,15 @@ function useRefusal(onError: (text: string | null) => void) {
           onClick: () => router.push(`/expenses/new?inbox=${inboxId}`),
         },
       });
+    } else if (code === "creditNote") {
+      // Read as one, not waiting in the inbox: the words stay on the form.
+      onError(t("fileError.creditNote"));
+      toast.error(t("fileError.creditNote"), {
+        action: {
+          label: t("creditForm.title"),
+          onClick: () => router.push("/expenses/new?credit"),
+        },
+      });
     } else if (code === "usedElsewhere" && documentId) {
       toast.error(t("duplicateReceiptTitle"), {
         action: {
@@ -311,13 +320,20 @@ export function useBillReceipt({
         setUploading(false);
         return;
       }
+      // A supplier credit never fills the bill form.
+      if (result.creditNote && !forCredit) {
+        refused("creditNote");
+        setUploading(false);
+        return;
+      }
       const hasData = readSomething(result.extractedData);
       // A match is found before the file is shown, so it cannot be removed
       // while the check runs.
       const { fields: now, touched: set } = latest.current;
-      const found = hasData
-        ? await matchOf(result, now, set, { attemptId, baseCurrency })
-        : null;
+      const found =
+        hasData && !forCredit
+          ? await matchOf(result, now, set, { attemptId, baseCurrency })
+          : null;
       setFile(result);
       setPrompt(false);
       setNoData(false);

@@ -398,6 +398,54 @@ describe("a supplier credit", () => {
     expect(h.push).toHaveBeenCalledWith("/expenses/new?inbox=i1");
   });
 
+  const readAsCredit = {
+    ok: true,
+    fileId: "f62",
+    fileName: "r.pdf",
+    fileSize: 1,
+    creditNote: true,
+    supplierMatch: null,
+    extractedData: {
+      vendorName: "Acme",
+      vendorVat: null,
+      documentNumber: "CN-1",
+      date: "2026-12-30",
+      totalAmount: "62.00",
+      netAmount: null,
+      vatAmount: null,
+      currency: "EUR",
+      description: null,
+      categoryId: null,
+      lineItems: [],
+    },
+  };
+
+  it("never lets a file read as a credit note fill the bill form", async () => {
+    h.upload.mockResolvedValue(readAsCredit);
+    show();
+
+    await upload();
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      en.expenses.fileError.creditNote,
+    );
+    expect((supplier() as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText("r.pdf")).toBeNull();
+    const [, options] = h.toastError.mock.calls[0];
+    options.action.onClick();
+    expect(h.push).toHaveBeenCalledWith("/expenses/new?credit");
+  });
+
+  it("takes that file in the credit form, without looking for a bill like it", async () => {
+    h.upload.mockResolvedValue(readAsCredit);
+    show({ initial, credit: { bills } });
+
+    await upload();
+
+    expect(screen.getByText("r.pdf")).toBeTruthy();
+    expect(h.check).not.toHaveBeenCalled();
+  });
+
   it("shows the one the user has already and saves it as another on request", async () => {
     const match = {
       kind: "same",
