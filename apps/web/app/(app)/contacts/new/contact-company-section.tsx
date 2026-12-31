@@ -69,7 +69,6 @@ export function ContactCompanySection({
               type="tel"
               name="phone"
               className={inputClass}
-              placeholder="+30 210 0000000"
               defaultValue={contact?.phone ?? ""}
             />
           </Field>

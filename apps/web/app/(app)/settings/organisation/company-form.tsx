@@ -444,7 +444,6 @@ export function CompanyForm({
                 type="tel"
                 name="phone"
                 className={inputClass}
-                placeholder="+30 210 0000000"
                 defaultValue={initialData.phone}
               />
             </Field>
