@@ -1685,7 +1685,9 @@
         "extra_charges": "The record has fees, stamp duty, other taxes or withholding. Nothing was booked.",
         "cancelled": "The matching document is cancelled, so nothing was linked."
       },
-      "suggested": "Possibly the same as {number} ({day}, {amount})."
+      "suggested": "Possibly the same as {number} ({day}, {amount}).",
+      "likeCancelled": "An expense like this was cancelled earlier. Check that this one is not the same purchase.",
+      "paymentDoubted": "A later file says the payment this expense was marked with may not have happened."
     },
     "action": {
       "useSource": "Use myDATA values",
@@ -1708,7 +1710,8 @@
       "chooseCategory": "Choose a category",
       "saveCategory": "Save",
       "sameDocument": "Same document",
-      "different": "Different"
+      "different": "Different",
+      "undo": "Undo payment"
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",
@@ -1754,6 +1757,29 @@
       "aiSettings": "AI settings",
       "stopped": "Mailbox reading is paused. You can still create the expense by hand.",
       "unreadable": "Could not read this file. Create the expense and type the amount, or ignore it."
+    },
+    "supplier": {
+      "action": "Name the supplier",
+      "body": "This record names nobody to owe. Choose a contact or type the supplier, and the expense is saved.",
+      "contact": "Contact",
+      "newContact": "A new supplier",
+      "name": "Name",
+      "taxId": "Tax ID",
+      "country": "Country code (two letters)",
+      "required": "Choose a contact or type a name.",
+      "saved": "Expense saved.",
+      "booked": "An expense with this purchase exists already.",
+      "openIt": "Open it",
+      "separate": "Save as a separate expense",
+      "cancel": "Cancel",
+      "save": "Save expense"
+    },
+    "confirm": {
+      "undo": {
+        "title": "Undo this payment?",
+        "body": "The expense is unpaid again, and no later email or sync pays it.",
+        "action": "Undo payment"
+      }
     }
   },
   "expenses": {
@@ -1924,7 +1950,8 @@
       "demoStorage": "The demo has no room for more files.",
       "failed": "Could not change the file. Try again.",
       "sourceFileLocked": "This is the received original of the expense. It cannot be removed.",
-      "periodClosed": "The period of this expense is closed. Its files cannot be removed."
+      "periodClosed": "The period of this expense is closed. Its files cannot be removed.",
+      "waitsInInbox": "This file waits in the inbox. Add it from there."
     },
     "filter": {
       "all": "All",
@@ -1988,7 +2015,27 @@
     "clearCategory": "Clear category",
     "withheldTax": "Tax withheld",
     "feesAndOtherTaxes": "Fees and other taxes",
-    "payableTotal": "Payable"
+    "payableTotal": "Payable",
+    "proof": {
+      "record": "The tax office's record says it was paid in cash or by card.",
+      "file": "Paid as a file received by email states.",
+      "manual": "Recorded by a person.",
+      "quote": "The file says: “{quote}”",
+      "undone": "Undone. No later email or sync pays it again.",
+      "undo": "Undo",
+      "undoConfirm": "Undo this payment? The expense is unpaid again, and no later email or sync pays it.",
+      "ask": "Paid on {date}?",
+      "askYes": "Yes, mark it paid",
+      "mark": "Paid by the file's proof"
+    },
+    "inbox": {
+      "booked": "An expense with this purchase exists already.",
+      "checkTotal": "Please check the total {total}: the file was only partly read.",
+      "fileGone": "The file is no longer stored. Upload it again.",
+      "file": "The file",
+      "openFile": "Open the file",
+      "openForm": "Open the form"
+    }
   },
   "reports": {
     "title": "Reports",
@@ -2655,7 +2702,12 @@
     "changedElsewhereShown": "This document was changed elsewhere. The page now shows its current state.",
     "alreadyRestored": "The invoice is already restored.",
     "alreadyRestoredCreditNote": "The credit note is already restored.",
-    "alreadyRestoredQuote": "The quote is already restored."
+    "alreadyRestoredQuote": "The quote is already restored.",
+    "inboxGone": "This item no longer waits in the inbox. Reload the page.",
+    "inboxFileGone": "The file is no longer stored. Upload it again.",
+    "inboxBooked": "An expense with this purchase exists already.",
+    "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
+    "inboxZeroTotal": "Enter a total above 0."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

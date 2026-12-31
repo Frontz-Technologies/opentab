@@ -168,6 +168,37 @@ export async function movingQuotes(
   return quotes;
 }
 
+/** For each bill, the payment a file's words made: what "Undo" on a card takes back. */
+export async function filePayments(
+  db: Db,
+  orgId: string,
+  billIds: string[],
+): Promise<Map<string, string>> {
+  if (billIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      billId: paymentAllocations.documentId,
+      paymentId: payments.id,
+    })
+    .from(payments)
+    .innerJoin(
+      paymentAllocations,
+      and(
+        eq(paymentAllocations.orgId, payments.orgId),
+        eq(paymentAllocations.paymentId, payments.id),
+      ),
+    )
+    .where(
+      and(
+        eq(payments.orgId, orgId),
+        inArray(paymentAllocations.documentId, billIds),
+        eq(payments.origin, "file"),
+        isNull(payments.voidedAt),
+      ),
+    );
+  return new Map(rows.map((r) => [r.billId, r.paymentId]));
+}
+
 /** A doubt is about a payment: once that is undone, its card has nothing to ask. */
 export const doubtStillStands = (db: Db, orgId: string): SQL =>
   or(

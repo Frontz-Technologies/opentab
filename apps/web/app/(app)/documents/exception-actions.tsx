@@ -29,6 +29,9 @@ import {
   notDuplicate,
   applySourceValues,
 } from "./actions";
+import { NameSupplier } from "./name-supplier";
+import type { SupplierOption } from "./supplier-options";
+import { voidBillPayment } from "../expenses/bill-actions";
 
 type Outcome = Awaited<ReturnType<typeof markNoVat>>;
 
@@ -50,12 +53,16 @@ export interface ExceptionActionsProps {
   useSource?: { change: SourceChange; shown: SourceChange } | null;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
+  /** The contacts "Name the supplier" offers. */
+  suppliers?: SupplierOption[];
+  /** A doubted payment: what "Undo" takes back. */
+  undo?: { paymentId: string; documentId: string } | null;
 }
 
 type RowButton = { label: string; onClick: () => void };
 
 /** The decisions that leave the list only after a confirm dialog. */
-type ConfirmKind = "ignore" | "done" | "useSource";
+type ConfirmKind = "ignore" | "done" | "useSource" | "undo";
 
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
@@ -78,7 +85,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     setConfirmOpen(true);
   };
 
-  function run(call: () => Promise<Outcome>, done: string, edit = false) {
+  function run(call: () => Promise<Outcome>, done: string) {
     startTransition(async () => {
       let outcome: Outcome;
       try {
@@ -89,9 +96,6 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       }
       if (outcome.success) {
         toast.success(outcome.existing ? t("result.alreadyExists") : done);
-        if (edit && !outcome.existing && outcome.expenseId) {
-          router.push(`/expenses/${outcome.expenseId}/edit`);
-        }
       } else if (outcome.error === "unsupported" && outcome.reason) {
         // A duplicate found is a warning for the user to decide, not a failure.
         const show =
@@ -118,6 +122,14 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     });
   }
 
+  // A mail file nobody read: its bill is typed in the form, beside the file.
+  const unread =
+    !!props.readState &&
+    props.readState !== "reading" &&
+    !!props.inboundDocumentId;
+  const openForm = () =>
+    router.push(`/expenses/new?inbox=${props.inboundDocumentId}`);
+
   const flagButton = (button: CardButton, id: string): RowButton => {
     switch (button) {
       case "use_source":
@@ -133,13 +145,9 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       case "not_duplicate":
         return {
           label: t("action.notDuplicate"),
-          onClick: () =>
-            run(
-              () => notDuplicate(id),
-              t("result.created"),
-              // An unread file is drafted with no amount: the user types it.
-              Boolean(props.readState),
-            ),
+          onClick: unread
+            ? openForm
+            : () => run(() => notDuplicate(id), t("result.created")),
         };
       case "is_duplicate":
         return {
@@ -164,8 +172,14 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   };
 
-  const { flagId, expenseId, inboundDocumentId } = props;
+  const { flagId, expenseId, inboundDocumentId, undo } = props;
   const buttons: RowButton[] = [];
+  if (undo) {
+    buttons.push({
+      label: t("action.undo"),
+      onClick: () => askConfirm("undo"),
+    });
+  }
 
   if (props.kind === "open_flag" && flagId) {
     for (const button of props.buttons) {
@@ -182,12 +196,13 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     if (!props.draftBlockedBy) {
       buttons.push({
         label: t("action.createExpense"),
-        onClick: () =>
-          run(
-            () => createExpenseFromRecord(inboundDocumentId),
-            t("result.created"),
-            Boolean(props.readState),
-          ),
+        onClick: unread
+          ? openForm
+          : () =>
+              run(
+                () => createExpenseFromRecord(inboundDocumentId),
+                t("result.created"),
+              ),
       });
     }
     // A file being read needs nothing from the user yet.
@@ -199,8 +214,21 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   }
 
+  /** Voiding the payment closes its question in the same step. */
+  async function undoPayment(paid: { paymentId: string; documentId: string }) {
+    const result = await voidBillPayment({
+      id: paid.paymentId,
+      documentId: paid.documentId,
+    });
+    if (result.ok) return { success: true as const };
+    const error = result.key === "noPermission" ? "forbidden" : "unsupported";
+    return { success: false as const, error: error as "forbidden" };
+  }
+
   function confirmAction() {
-    if (confirm === "useSource" && flagId && snapshot) {
+    if (confirm === "undo" && undo) {
+      run(() => undoPayment(undo), t("result.done"));
+    } else if (confirm === "useSource" && flagId && snapshot) {
       const { change } = snapshot;
       run(() => applySourceValues(flagId, change), t("result.done"));
     } else if (confirm === "done" && flagId) {
@@ -211,6 +239,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   }
 
   const extras = hasRowExtras(props.kind, expenseId);
+  const nameable =
+    props.kind === "unprocessed_source_record" &&
+    props.draftBlockedBy === "supplier_required"
+      ? inboundDocumentId
+      : null;
   if (buttons.length === 0 && !props.draftBlockedBy && !extras) return null;
 
   return (
@@ -221,6 +254,9 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           expenseId={expenseId}
           categories={props.categories ?? []}
         />
+        {nameable && (
+          <NameSupplier itemId={nameable} suppliers={props.suppliers ?? []} />
+        )}
         {buttons.map((b, i) => (
           <Button
             key={b.label}
@@ -228,6 +264,9 @@ export function ExceptionActions(props: ExceptionActionsProps) {
             variant={i === 0 ? "default" : "outline"}
             disabled={pending}
             onClick={b.onClick}
+            data-testid={
+              b.label === t("action.undo") ? "card-undo-payment" : undefined
+            }
           >
             {b.label}
           </Button>

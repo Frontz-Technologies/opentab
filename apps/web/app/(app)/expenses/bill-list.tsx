@@ -66,10 +66,14 @@ function State({ row, baseCurrency }: { row: BillRow; baseCurrency: string }) {
     Number(row.openBalance) !== Number(row.total);
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
-      {/* SP4: the "paid by the file's proof" mark goes beside this badge. */}
       <Badge className={BILL_STATE_COLORS[row.state]} variant="outline">
         {t(`state.${row.state}`)}
       </Badge>
+      {row.paidByFile && (
+        <span data-testid="paid-by-file" className="text-xs text-on-surface/60">
+          {t("proof.mark")}
+        </span>
+      )}
       {partly && (
         <span
           data-testid="open-balance"

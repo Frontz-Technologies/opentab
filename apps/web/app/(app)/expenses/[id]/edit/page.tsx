@@ -2,7 +2,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
-import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";
+import {
+  asksPaidOnDocumentDate,
+  hasOpenAmountMismatch,
+  isAmountLocked,
+} from "@/lib/documents";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";
@@ -36,7 +40,11 @@ export default async function EditExpensePage({
   const t = await getTranslations("expenses");
   const { org } = session;
   const tenant = { orgId: org.id, userId: session.user.id };
-  const { locked, mismatch } = await inOrg(tenant, async (db) => ({
+  const { locked, mismatch, asks } = await inOrg(tenant, async (db) => ({
+    asks:
+      bill.kind === "bill" && Number(bill.openBalance) > 0
+        ? await asksPaidOnDocumentDate(db, org.id, id)
+        : null,
     locked: await isAmountLocked(org.id, { expenseId: id }, db),
     mismatch: await hasOpenAmountMismatch(org.id, id, db),
   }));
@@ -61,6 +69,7 @@ export default async function EditExpensePage({
         {...lists}
         initial={fields}
         stored={stored}
+        ask={asks ?? undefined}
         edit={{
           id: bill.id,
           kind: bill.kind as "bill" | "supplier_credit",

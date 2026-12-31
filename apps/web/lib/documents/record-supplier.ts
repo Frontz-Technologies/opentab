@@ -1,0 +1,124 @@
+import { and, eq } from "drizzle-orm";
+import {
+  inboundDocuments,
+  INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
+  INBOUND_DOCUMENT_STATUS,
+  type InboundDocument,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { db as sharedDb } from "@/lib/db";
+import { billHeldBy } from "./bill-draft";
+import { matchingBill } from "./bill-inbox";
+import { insertKeyedDraft } from "./claim";
+import {
+  canDraftWithRealRate,
+  draftKeyFor,
+  plannedTotals,
+  type DraftPlan,
+} from "./draft-expense";
+import type { PrepareFromRow } from "./draft-source-record";
+import type { InboxBillResult } from "./bill-inbox";
+import { isUuid } from "./ids";
+import { takeOrgTurn } from "./lock";
+import { prepareBillOfRow } from "./settle-purchase";
+
+/** Who the person names on a record that names nobody. */
+export interface NamedSupplier {
+  contactId: string;
+  name: string;
+  taxId: string | null;
+  country: string | null;
+}
+
+/** A record kept in the inbox because nobody is named to owe. */
+const waitsForSupplier = (row: InboundDocument) =>
+  row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED &&
+  row.buildFailure === "supplier_required" &&
+  row.reviewReason === null;
+
+async function rowOfRecord(db: Db, orgId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(and(eq(inboundDocuments.id, id), eq(inboundDocuments.orgId, orgId)));
+  return row;
+}
+
+/**
+ * What the record's bill will hold, but for its supplier. It may ask for a
+ * rate over the network, so it runs before the write, outside any
+ * transaction. Null when the record does not wait for a supplier.
+ */
+export async function planRecordWithoutSupplier(
+  orgId: string,
+  inboundDocumentId: string,
+  prepare: PrepareFromRow,
+): Promise<DraftPlan | { refused: string } | null> {
+  if (!isUuid(inboundDocumentId)) return null;
+  const row = await rowOfRecord(sharedDb, orgId, inboundDocumentId);
+  if (!row || !waitsForSupplier(row) || !row.issueDate) return null;
+  const record = { ...row, issueDate: row.issueDate };
+  if (!(await canDraftWithRealRate(sharedDb, orgId, record))) {
+    return { refused: "currency" };
+  }
+  return row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+    ? prepareBillOfRow(row)
+    : prepare(row);
+}
+
+/**
+ * Books the record as a bill of the supplier the person named and links it, in
+ * the caller's transaction and the organisation's turn. `supplier` finds or
+ * makes the contact there too, so a refusal leaves nothing behind. A bill that
+ * holds the purchase already is named instead, unless `isNew`. The books'
+ * refusals throw.
+ */
+export async function bookRecordForSupplier(
+  tx: Db,
+  orgId: string,
+  inboundDocumentId: string,
+  input: {
+    /** Null: the record does not wait for a supplier. */
+    plan: DraftPlan | null;
+    supplier: () => Promise<NamedSupplier>;
+    isNew?: boolean;
+  },
+): Promise<InboxBillResult> {
+  if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
+  await takeOrgTurn(tx, orgId);
+  const row = await rowOfRecord(tx, orgId, inboundDocumentId);
+  if (!row) return { kind: "not_found" };
+  if (row.documentId) return { kind: "booked", id: row.documentId };
+  const { plan } = input;
+  if (!plan || !waitsForSupplier(row)) return { kind: "not_found" };
+  const key = draftKeyFor(row);
+  if ((await billHeldBy(tx, orgId, key))?.gone) return { kind: "not_found" };
+
+  const supplier = await input.supplier();
+  const document = {
+    ...plan.bill.document,
+    contactId: supplier.contactId,
+    counterpartyName: supplier.name,
+    counterpartyTaxId: supplier.taxId,
+    counterpartyCountry: supplier.country,
+  };
+  const named: DraftPlan = { ...plan, bill: { ...plan.bill, document } };
+  if (!input.isNew) {
+    const total = row.amount ?? plannedTotals(named).total;
+    const match = await matchingBill(tx, orgId, row.id, { document, total });
+    if (match) return { kind: "booked", id: match };
+  }
+  const made = await insertKeyedDraft(
+    tx,
+    orgId,
+    row,
+    named,
+    key,
+    INBOUND_DOCUMENT_LINK_METHOD.NEW,
+  );
+  if (typeof made !== "string") {
+    throw new Error(`The record could not be booked: ${made.failed}`);
+  }
+  return { kind: "saved", id: made };
+}

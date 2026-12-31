@@ -1685,7 +1685,9 @@
         "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada.",
         "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada."
       },
-      "suggested": "Posiblemente el mismo que {number} ({day}, {amount})."
+      "suggested": "Posiblemente el mismo que {number} ({day}, {amount}).",
+      "likeCancelled": "Antes se canceló un gasto como este. Compruebe que no sea la misma compra.",
+      "paymentDoubted": "Un archivo posterior dice que quizá no se hizo el pago con el que se marcó este gasto."
     },
     "action": {
       "useSource": "Usar valores de myDATA",
@@ -1708,7 +1710,8 @@
       "chooseCategory": "Elija una categoría",
       "saveCategory": "Guardar",
       "sameDocument": "Mismo documento",
-      "different": "Diferente"
+      "different": "Diferente",
+      "undo": "Deshacer pago"
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",
@@ -1754,6 +1757,29 @@
       "aiSettings": "Ajustes de IA",
       "stopped": "La lectura del buzón está en pausa. Aún puedes crear el gasto a mano.",
       "unreadable": "No se pudo leer este archivo. Crea el gasto y escribe el importe, o ignóralo."
+    },
+    "supplier": {
+      "action": "Indicar el proveedor",
+      "body": "Este registro no dice a quién se debe. Elija un contacto o escriba el proveedor y el gasto se guarda.",
+      "contact": "Contacto",
+      "newContact": "Un proveedor nuevo",
+      "name": "Nombre",
+      "taxId": "NIF",
+      "country": "Código de país (dos letras)",
+      "required": "Elija un contacto o escriba un nombre.",
+      "saved": "Gasto guardado.",
+      "booked": "Ya existe un gasto con esta compra.",
+      "openIt": "Abrirlo",
+      "separate": "Guardar como gasto aparte",
+      "cancel": "Cancelar",
+      "save": "Guardar gasto"
+    },
+    "confirm": {
+      "undo": {
+        "title": "¿Deshacer este pago?",
+        "body": "El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga.",
+        "action": "Deshacer pago"
+      }
     }
   },
   "expenses": {
@@ -1924,7 +1950,8 @@
       "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo.",
       "sourceFileLocked": "Es el original recibido de este gasto. No se puede quitar.",
-      "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar."
+      "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar.",
+      "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí."
     },
     "filter": {
       "all": "Todos",
@@ -1988,7 +2015,27 @@
     "clearCategory": "Quitar categoría",
     "withheldTax": "Retención",
     "feesAndOtherTaxes": "Tasas y otros impuestos",
-    "payableTotal": "A pagar"
+    "payableTotal": "A pagar",
+    "proof": {
+      "record": "El registro de Hacienda dice que se pagó en efectivo o con tarjeta.",
+      "file": "Pagado según un archivo recibido por correo.",
+      "manual": "Registrado por una persona.",
+      "quote": "El archivo dice: «{quote}»",
+      "undone": "Deshecho. Ningún correo ni sincronización posterior lo vuelve a pagar.",
+      "undo": "Deshacer",
+      "undoConfirm": "¿Deshacer este pago? El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga.",
+      "ask": "¿Pagado el {date}?",
+      "askYes": "Sí, marcar como pagado",
+      "mark": "Pagado según el archivo"
+    },
+    "inbox": {
+      "booked": "Ya existe un gasto con esta compra.",
+      "checkTotal": "Revise el total {total}: el archivo solo se leyó en parte.",
+      "fileGone": "El archivo ya no está guardado. Súbalo de nuevo.",
+      "file": "El archivo",
+      "openFile": "Abrir el archivo",
+      "openForm": "Abrir el formulario"
+    }
   },
   "reports": {
     "title": "Informes",
@@ -2655,7 +2702,12 @@
     "changedElsewhereShown": "Este documento se modificó en otro lugar. La página muestra ahora su estado actual.",
     "alreadyRestored": "La factura ya está restaurada.",
     "alreadyRestoredCreditNote": "La nota de crédito ya está restaurada.",
-    "alreadyRestoredQuote": "La cotización ya está restaurada."
+    "alreadyRestoredQuote": "La cotización ya está restaurada.",
+    "inboxGone": "Este elemento ya no está en la bandeja de entrada. Recargue la página.",
+    "inboxFileGone": "El archivo ya no está guardado. Súbalo de nuevo.",
+    "inboxBooked": "Ya existe un gasto con esta compra.",
+    "unreadableTaxId": "No se puede leer este NIF. Revíselo o déjelo vacío.",
+    "inboxZeroTotal": "Introduzca un total mayor que 0."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

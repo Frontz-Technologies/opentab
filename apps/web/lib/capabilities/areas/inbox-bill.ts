@@ -1,0 +1,290 @@
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { contacts } from "@opentab/db/schema";
+import { computeDocument, contentOf, type ContentInput } from "@/lib/books";
+import {
+  canonicalTaxId,
+  lockedContactIdByTaxId,
+  selectContactsWithVat,
+  withVatNumber,
+} from "@/lib/contacts";
+import { prepareReceivedFromRow } from "@/lib/country";
+import {
+  bookRecordForSupplier,
+  linkInboxItemToBill,
+  planRecordWithoutSupplier,
+  saveBillForInboxItem,
+  type InboxBillResult,
+} from "@/lib/documents";
+import {
+  ACTIVITY_TYPE,
+  createContactSchema,
+  createDocumentSchema,
+} from "@/lib/entities";
+import type { HandlerContext } from "../core/context";
+import { defineCapability } from "../core/define";
+import { CapabilityError, reasonError } from "../core/errors";
+import { createContact } from "./contact";
+import { recordDocumentActivity } from "./documents/activity";
+import { translate } from "./documents/errors";
+import { lookUpRate } from "./documents/rate";
+
+const answer = z.object({
+  /** booked: a bill has this purchase already, and nothing was written. */
+  kind: z.enum(["saved", "booked", "not_found", "file_gone"]),
+  id: z.uuid().optional(),
+});
+
+const base = {
+  entity: "bill",
+  operation: "act",
+  target: "entity",
+  effect: "write",
+  risk: "R1",
+  permission: "books.write",
+  surfaces: ["web"],
+  output: answer,
+  revalidate: () => ["/inbox", "/documents", "/expenses", "/dashboard"],
+} as const;
+
+async function created(ctx: HandlerContext, out: InboxBillResult) {
+  if (out.kind === "saved") {
+    await recordDocumentActivity(ctx, {
+      kind: "bill",
+      id: out.id,
+      type: ACTIVITY_TYPE.DOCUMENT_CREATED,
+      payload: {},
+    });
+  }
+  return out;
+}
+
+/** The gross total a bill would be booked with: what an existing one is compared by. */
+function grossOf(
+  header: { currencyCode: string; pricesIncludeTax?: boolean },
+  content: ContentInput,
+) {
+  if (content.mode !== "computed") throw new Error("A typed bill is computed");
+  return computeDocument({
+    currency: header.currencyCode,
+    pricesIncludeTax: header.pricesIncludeTax ?? false,
+    documentTaxes: content.documentTaxes,
+    lines: content.lines.map((l, i) => ({ ...l, position: i + 1 })),
+  }).totals.taxInclusiveTotal;
+}
+
+export const createBillFromInbox = defineCapability({
+  ...base,
+  name: "create_bill_from_inbox",
+  action: "create_from_inbox",
+  title: "Create a bill from a file in the inbox",
+  description:
+    "Books the bill a person typed for a file waiting in the inbox, links the file and takes the item off.",
+  input: z.object({
+    inboundDocumentId: z.uuid(),
+    bill: createDocumentSchema("bill"),
+    /** The person saw the matching bill and books this one anyway. */
+    isNew: z.boolean().optional(),
+  }),
+  prepare: (input, orgId) => {
+    const bill = input.bill as BillInput;
+    return lookUpRate(orgId, {
+      currency: bill.currencyCode,
+      rate: bill.exchangeRate,
+      date: bill.issueDate,
+    });
+  },
+  handler: async (ctx, input, rate) => {
+    const { orgId } = ctx.principal;
+    const {
+      lines,
+      attemptId,
+      paidOn,
+      amountsMode,
+      credits,
+      fileId,
+      ...header
+    } = input.bill as BillInput;
+    if (!attemptId) {
+      throw new CapabilityError("invalid_input", "attemptId is required");
+    }
+    // A typed bill is always computed: nothing is taken as recorded.
+    const content = contentOf("computed", lines as never);
+    try {
+      const out = await saveBillForInboxItem(
+        ctx.db,
+        orgId,
+        input.inboundDocumentId,
+        {
+          document: {
+            ...header,
+            orgId,
+            kind: "bill",
+            origin: "mailbox",
+            exchangeRate: header.exchangeRate ?? rate?.rate,
+            content,
+          } as never,
+          paidOn: paidOn ?? undefined,
+          total: grossOf(header, content),
+          attemptId,
+          isNew: input.isNew,
+        },
+      );
+      return await created(ctx, out);
+    } catch (e) {
+      throw translate(e, "bill");
+    }
+  },
+});
+
+/** The parsed bill: the schema is per kind, so its type is stated here. */
+interface BillInput {
+  lines: unknown[];
+  attemptId?: string;
+  paidOn?: string | null;
+  amountsMode?: "computed" | "recorded";
+  credits?: unknown;
+  fileId?: string;
+  issueDate: string;
+  currencyCode: string;
+  pricesIncludeTax?: boolean;
+  exchangeRate?: string;
+}
+
+export const linkInboxFile = defineCapability({
+  ...base,
+  name: "link_inbox_file",
+  action: "link_inbox_file",
+  title: "Add an inbox file to a bill",
+  description:
+    "Puts the file of an inbox item on a bill that has the purchase already. Nothing is booked or paid.",
+  input: z.object({ inboundDocumentId: z.uuid(), billId: z.uuid() }),
+  handler: (ctx, { inboundDocumentId, billId }) =>
+    linkInboxItemToBill(
+      ctx.db,
+      ctx.principal.orgId,
+      inboundDocumentId,
+      billId,
+    ).catch((e) => {
+      throw translate(e, "bill");
+    }),
+});
+
+const supplierInput = z
+  .object({
+    inboundDocumentId: z.uuid(),
+    /** A contact of the organisation; else the supplier typed below. */
+    contactId: z.uuid().optional(),
+    name: z.string().trim().max(255).optional(),
+    taxId: z.string().trim().max(50).optional(),
+    country: z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .optional(),
+    isNew: z.boolean().optional(),
+  })
+  .refine((v) => v.contactId || v.name, {
+    path: ["name"],
+    message: "supplier_required",
+  });
+
+/** The contact to owe: the one chosen, else the one with this tax ID, else a new one. */
+async function contactFor(
+  ctx: HandlerContext,
+  input: z.output<typeof supplierInput>,
+) {
+  const { orgId } = ctx.principal;
+  const orgCountry = ctx.org.countryCode;
+  let id = input.contactId;
+  if (!id) {
+    const canon = input.taxId
+      ? canonicalTaxId(input.taxId, input.country ?? null, orgCountry)
+      : null;
+    if (input.taxId && !canon) {
+      throw reasonError(
+        "invalid_input",
+        "Unreadable tax ID",
+        "unreadable_tax_id",
+      );
+    }
+    const country = input.country ?? canon?.country ?? orgCountry ?? null;
+    id = input.taxId
+      ? await lockedContactIdByTaxId(
+          ctx.db,
+          orgId,
+          input.taxId,
+          orgCountry,
+          country,
+        )
+      : undefined;
+    id ??= (
+      (await createContact.handler(
+        ctx,
+        createContactSchema.parse({
+          type: "supplier",
+          classification: "business",
+          company: input.name,
+          ...(input.taxId && { vatNumber: input.taxId }),
+          ...(country && { countryCode: country }),
+        }),
+        undefined as never,
+      )) as { id: string }
+    ).id;
+  }
+  const [row] = await selectContactsWithVat(ctx.db, orgCountry, {
+    id: contacts.id,
+    displayName: contacts.displayName,
+    countryCode: contacts.countryCode,
+  })
+    .where(and(eq(contacts.orgId, orgId), eq(contacts.id, id)))
+    .then((rows) => rows.map(withVatNumber));
+  if (!row) throw new CapabilityError("not_found", "Contact not found");
+  return {
+    contactId: row.id,
+    name: row.displayName,
+    taxId: row.vatNumber || null,
+    country: row.countryCode,
+  };
+}
+
+export const nameRecordSupplier = defineCapability({
+  ...base,
+  name: "name_record_supplier",
+  action: "name_supplier",
+  title: "Name the supplier of a record",
+  description:
+    "For an inbox record that names nobody to owe: takes or makes the supplier contact, books the bill and links the record.",
+  input: supplierInput,
+  prepare: (input, orgId) =>
+    planRecordWithoutSupplier(
+      orgId,
+      input.inboundDocumentId,
+      prepareReceivedFromRow,
+    ),
+  handler: async (ctx, input, plan) => {
+    if (plan && "refused" in plan) {
+      throw reasonError(
+        "conflict",
+        "The record cannot be booked",
+        plan.refused,
+      );
+    }
+    try {
+      return await created(
+        ctx,
+        await bookRecordForSupplier(
+          ctx.db,
+          ctx.principal.orgId,
+          input.inboundDocumentId,
+          {
+            plan: plan ?? null,
+            supplier: () => contactFor(ctx, input),
+            isNew: input.isNew,
+          },
+        ),
+      );
+    } catch (e) {
+      throw translate(e, "bill");
+    }
+  },
+});

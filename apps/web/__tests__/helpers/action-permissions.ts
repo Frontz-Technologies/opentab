@@ -147,6 +147,18 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/expenses/bill-actions.ts#payBillOnDate": {
+    capability: "update_bill",
+  },
+  "app/(app)/expenses/bill-actions.ts#createInboxBillAction": {
+    capability: "create_bill_from_inbox",
+  },
+  "app/(app)/expenses/bill-actions.ts#linkInboxFileAction": {
+    capability: "link_inbox_file",
+  },
+  "app/(app)/expenses/bill-actions.ts#nameRecordSupplierAction": {
+    capability: "name_record_supplier",
+  },
   "app/(app)/expenses/bill-actions.ts#checkBillMatch": {
     permission: "books.write",
     kind: "write",
@@ -424,12 +436,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mailbox/control-actions.ts#setMailboxEnabled":
     {
       capability: "set_mailbox_enabled",
-    },
-  "app/(app)/settings/integrations/mailbox/import-actions.ts#importNotInvoiceFile":
-    {
-      permission: "settings.manage",
-      kind: "write",
-      demo: "allowed",
     },
   "app/(app)/settings/integrations/mydata/actions.ts#saveMyDataCredentials": {
     capability: "save_mydata_credentials",

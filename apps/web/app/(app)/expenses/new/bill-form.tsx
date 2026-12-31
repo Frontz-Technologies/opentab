@@ -14,6 +14,7 @@ import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { ContactWithVat as Contact } from "@/lib/contacts";
+import { ALERT } from "@/app/(app)/documents/sale-detail-parts";
 import { LongText } from "../../invoices/new/sale-form-parts";
 import { CreditBillCard, type CreditTarget } from "./credit-bill-card";
 import { DetailsCard, type PaidOnMode } from "./details-card";
@@ -48,6 +49,14 @@ export interface BillFormProps {
   };
   /** A new supplier credit instead of a bill. */
   credit?: { bills: CreditTarget[]; billId?: string };
+  /** The bill of a file that waits in the inbox. */
+  inbox?: {
+    id: string;
+    /** The total of a half-read file, to be checked. */
+    checkTotal: string | null;
+  };
+  /** "Paid on <date>?", for a receipt that shows no proof of payment. */
+  ask?: { quote: string | null };
 }
 
 /** The panel of an expense the user has already: found on a read receipt, or on save. */
@@ -103,6 +112,48 @@ function Texts({ form }: { form: BillFormState }) {
         value={form.fields.internalNotes}
         onChange={(internalNotes) => form.patch({ internalNotes })}
       />
+    </div>
+  );
+}
+
+/** The expense that has the purchase of an inbox file already. */
+function Booked({ form }: { form: BillFormState }) {
+  const t = useTranslations("expenses");
+  const { booked, busy, addError, linkFile } = form.saving;
+  if (!booked) return null;
+  return (
+    <div
+      role="alert"
+      data-testid="inbox-booked"
+      className="bg-surface-container rounded-xl p-6 space-y-3"
+    >
+      <p className="text-sm font-medium text-on-surface">{t("inbox.booked")}</p>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href={`/expenses/${booked}`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          {t("match.openIt")}
+        </Link>
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy}
+          onClick={() => linkFile(booked)}
+        >
+          {t("match.addFile")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => form.submit(true)}
+        >
+          {t("match.separate")}
+        </Button>
+      </div>
+      {addError && <p className="text-xs text-error">{addError}</p>}
     </div>
   );
 }
@@ -189,6 +240,12 @@ function Lines({ form, props }: { form: BillFormState; props: BillFormProps }) {
   );
 }
 
+/** Where Cancel goes: nothing is changed by it. */
+function backTo({ edit, inbox }: BillFormProps) {
+  if (edit) return `/expenses/${edit.id}`;
+  return inbox ? "/inbox" : "/expenses";
+}
+
 /** The form of an expense: new, edit, and a supplier credit. */
 export function BillForm(props: BillFormProps) {
   const { contacts, categories, groups, baseCurrency, edit, credit } = props;
@@ -202,7 +259,12 @@ export function BillForm(props: BillFormProps) {
   return (
     <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={form.dirty} />
-      {!edit && !credit && (
+      {props.inbox?.checkTotal && (
+        <p role="status" className={ALERT}>
+          {t("inbox.checkTotal", { total: props.inbox.checkTotal })}
+        </p>
+      )}
+      {!edit && !credit && !props.inbox && (
         <ReceiptCard
           receipt={receipt}
           reading={!!props.aiExtractionAvailable}
@@ -244,6 +306,7 @@ export function BillForm(props: BillFormProps) {
         groups={groups}
         baseCurrency={baseCurrency}
         paidOnMode={credit ? "none" : (edit?.paidOnMode ?? "field")}
+        ask={props.ask}
         locked={!!edit?.locked}
         errors={{
           date: shown ? problems.date : undefined,
@@ -259,10 +322,8 @@ export function BillForm(props: BillFormProps) {
       <Texts form={form} />
       <RequiredFieldsHint />
       <MatchPanel form={form} upload={false} />
-      <Actions
-        form={form}
-        backTo={edit ? `/expenses/${edit.id}` : "/expenses"}
-      />
+      <Booked form={form} />
+      <Actions form={form} backTo={backTo(props)} />
     </div>
   );
 }

@@ -1,0 +1,243 @@
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  vi,
+} from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@opentab/db/test-utils";
+import {
+  contacts,
+  documents,
+  inboundDocuments,
+  users,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { seedOrg } from "./helpers/documents-fixtures";
+import {
+  FIXTURE_DAY,
+  invoice,
+  page,
+  type InvoiceSpec,
+} from "./helpers/mydata-sync-fixtures";
+import { closePeriod } from "./books/writer-fixtures";
+import { USER, ctxFor } from "./helpers/capability-fixtures";
+
+// "Name the supplier" on a tax record without one; the tax authority is mocked.
+
+const { dbHolder, m } = vi.hoisted(() => ({
+  dbHolder: {
+    current: null as unknown as Awaited<
+      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+    >["db"],
+  },
+  m: {
+    received: vi.fn(),
+    transmitted: vi.fn(),
+    loadMydataConfig: vi.fn(),
+  },
+}));
+
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return dbHolder.current;
+  },
+}));
+vi.mock("@/lib/expenses/file-storage", () => ({
+  storeSourceFile: vi.fn(async () => "key"),
+  getFile: vi.fn(),
+  deleteTempFile: vi.fn(),
+}));
+vi.mock("@/lib/fx", () => ({
+  getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
+}));
+vi.mock(
+  "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
+  () => ({ loadMydataConfig: m.loadMydataConfig }),
+);
+vi.mock("@opentab/country-gr/mydata", async (orig) => {
+  const actual = await orig<typeof import("@opentab/country-gr/mydata")>();
+  return {
+    ...actual,
+    requestPage: (_t: unknown, c: unknown, op: string, q: unknown) =>
+      op === "RequestTransmittedDocs"
+        ? m.transmitted(c, op, q)
+        : m.received(c, op, q),
+  };
+});
+
+const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { runMydataSync } = await import(`${base}/sync`);
+const { execute } = await import("@/lib/capabilities");
+
+let teardown: () => Promise<void>;
+let orgId: string;
+let slug = 0;
+
+const db = () => dbHolder.current;
+const mark = (n: number) => `4000000001${String(n).padStart(5, "0")}`;
+
+beforeAll(async () => {
+  const ctx = await createTestDb();
+  dbHolder.current = ctx.db;
+  teardown = ctx.teardown;
+  await db()
+    .insert(users)
+    .values({ id: USER, email: "user@example.test", name: "User" });
+});
+afterAll(async () => {
+  await teardown();
+});
+beforeEach(async () => {
+  orgId = await seedOrg(db(), `record-supplier-${++slug}`);
+  m.received.mockReset();
+  m.received.mockResolvedValue(page([]));
+  m.transmitted.mockReset();
+  m.transmitted.mockResolvedValue(page([]));
+  m.loadMydataConfig.mockReset();
+  m.loadMydataConfig.mockResolvedValue({
+    aadeUserId: "user1",
+    subscriptionKey: "key",
+    environment: "production",
+  });
+});
+
+/** A record that names no supplier, on credit: 100.00 + 24.00, unpaid. */
+async function parked(n: number, spec: InvoiceSpec = {}) {
+  m.received.mockResolvedValueOnce(
+    page([
+      invoice(mark(n), {
+        aa: String(n),
+        issuerVat: null,
+        paymentTypes: ["5"],
+        ...spec,
+      }),
+    ]),
+  );
+  await runMydataSync(orgId, { trigger: "schedule" });
+  const row = (await rowsOf()).find((r) => r.externalRef!.includes(mark(n)))!;
+  expect(row).toMatchObject({
+    status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    buildFailure: "supplier_required",
+  });
+  return row;
+}
+
+const rowsOf = () =>
+  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+const billsOf = () =>
+  db().select().from(documents).where(eq(documents.orgId, orgId));
+const contactsOf = () =>
+  db().select().from(contacts).where(eq(contacts.orgId, orgId));
+
+const ctx = (role?: "accountant", org = orgId) => {
+  const context = ctxFor(db() as never, { role });
+  return { ...context, principal: { ...context.principal, orgId: org } };
+};
+const name = (input: unknown, role?: "accountant", org?: string) =>
+  execute("name_record_supplier", input, ctx(role, org));
+
+describe("name_record_supplier", () => {
+  it("makes the contact, books 124.00 and clears the reason", async () => {
+    const row = await parked(1);
+
+    const out = await name({
+      inboundDocumentId: row.id,
+      name: "Acme",
+      taxId: "094014201",
+      country: "GR",
+    });
+
+    const [bill] = await billsOf();
+    const [contact] = await contactsOf();
+    expect(out).toMatchObject({
+      ok: true,
+      data: { kind: "saved", id: bill.id },
+    });
+    expect(bill).toMatchObject({
+      contactId: contact.id,
+      counterpartyName: "Acme",
+      payableTotal: "124.00",
+      paidTotal: "0.00",
+    });
+    expect(await rowsOf()).toMatchObject([
+      {
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        documentId: bill.id,
+        buildFailure: null,
+      },
+    ]);
+  });
+
+  it("takes the contact that has the tax ID", async () => {
+    const row = await parked(2);
+    await name({
+      inboundDocumentId: row.id,
+      name: "Acme",
+      taxId: "094014201",
+      country: "GR",
+    });
+    const next = await parked(3);
+    await db()
+      .update(inboundDocuments)
+      .set({ buildFailure: "supplier_required" })
+      .where(eq(inboundDocuments.id, next.id));
+    const second = (await rowsOf()).find((r) => !r.documentId)!;
+
+    const out = await name({
+      inboundDocumentId: second.id,
+      name: "Other spelling",
+      taxId: "094014201",
+      country: "GR",
+      isNew: true,
+    });
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "saved" } });
+    expect(await contactsOf()).toHaveLength(1);
+    expect(await billsOf()).toHaveLength(2);
+  });
+
+  it("is refused in a closed month, and no contact is left behind", async () => {
+    const row = await parked(4);
+    const month = FIXTURE_DAY.slice(0, 7);
+    await closePeriod(db(), orgId, `${month}-01`, `${month}-28`);
+
+    const out = await name({ inboundDocumentId: row.id, name: "Acme" });
+
+    expect(out).toMatchObject({
+      ok: false,
+      error: {
+        issues: expect.arrayContaining([
+          { path: "reason", message: "period_closed" },
+        ]),
+      },
+    });
+    expect(await billsOf()).toHaveLength(0);
+    expect(await contactsOf()).toHaveLength(0);
+  });
+
+  it("is refused to an accountant and to another organisation", async () => {
+    const row = await parked(5);
+    const other = await seedOrg(db(), `record-supplier-other-${slug}`);
+    const input = { inboundDocumentId: row.id, name: "Acme" };
+
+    expect(await name(input, "accountant")).toMatchObject({
+      ok: false,
+      error: { code: "forbidden" },
+    });
+    expect(await name(input, undefined, other)).toMatchObject({
+      ok: true,
+      data: { kind: "not_found" },
+    });
+    expect(await billsOf()).toHaveLength(0);
+    expect(await contactsOf()).toHaveLength(0);
+  });
+});

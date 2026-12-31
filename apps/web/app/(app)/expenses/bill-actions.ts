@@ -290,3 +290,101 @@ export async function deleteExpenseDocument(raw: unknown) {
       : act("void_supplier_credit", { id }, id),
   );
 }
+
+/** "Paid on <date>?" answered yes: one payment of what is open, typed by the person. */
+export async function payBillOnDate(raw: unknown) {
+  const schema = z.strictObject({
+    id: z.uuid(),
+    version: z.string().regex(/^\d{1,16}$/),
+    paidOn: z.iso.date(),
+  });
+  return checked(schema, raw, (input) => act("update_bill", input, input.id));
+}
+
+/**
+ * The bill typed for a file waiting in the inbox: books it, links the file and
+ * takes the item off. A bill that has the purchase already is named instead,
+ * unless the person chose to save this one as well (`isNew`).
+ */
+export async function createInboxBillAction(
+  raw: unknown,
+  inboundDocumentId: string,
+  options?: { isNew?: boolean },
+): Promise<BillSaveResult> {
+  const session = await authorizeSession("books.write");
+  if (!session) return refused("noPermission");
+  const form = read(raw);
+  if ("refusal" in form) return form.refusal;
+  const item = z.uuid().safeParse(inboundDocumentId);
+  if (!item.success) return refused("generic");
+  const { totals } = saleFormFigures(
+    form.values.lines.map((l, sortOrder) => ({
+      ...l,
+      sortOrder,
+      description: "",
+    })),
+    form.values.pricesIncludeTax,
+    form.values.currencyCode,
+    "bill",
+  );
+  if (!(Number(totals.total) > 0)) return { ok: false, key: "inboxZeroTotal" };
+  const made = await execute(
+    "create_bill_from_inbox",
+    {
+      inboundDocumentId: item.data,
+      bill: toBillInput(form.values, session.org.defaultCurrency),
+      isNew: options?.isNew,
+    },
+    await contextForWeb(),
+  );
+  if (!made.ok)
+    return { ok: false, ...(await saleRefusal(made.error, purchaseErrorKey)) };
+  return inboxAnswer(made.data);
+}
+
+/** What a write on an inbox item answered, as the form and the cards read it. */
+function inboxAnswer(out: { kind: string; id?: string }): BillSaveResult {
+  if (out.kind === "saved" && out.id) {
+    refresh(out.id);
+    return { ok: true, id: out.id };
+  }
+  if (out.kind === "booked") {
+    return { ok: false, key: "inboxBooked", documentId: out.id };
+  }
+  return {
+    ok: false,
+    key: out.kind === "file_gone" ? "inboxFileGone" : "inboxGone",
+  };
+}
+
+/** "Add my file to it": the inbox file goes to the bill that has the purchase. */
+export async function linkInboxFileAction(
+  raw: unknown,
+): Promise<BillSaveResult> {
+  const schema = z.strictObject({
+    inboundDocumentId: z.uuid(),
+    billId: z.uuid(),
+  });
+  return checked(schema, raw, async (input) => {
+    const out = await execute("link_inbox_file", input, await contextForWeb());
+    if (!out.ok)
+      return { ok: false, ...(await saleRefusal(out.error, purchaseErrorKey)) };
+    return inboxAnswer(out.data);
+  });
+}
+
+/** "Name the supplier" on a record that names nobody to owe. */
+export async function nameRecordSupplierAction(
+  raw: unknown,
+): Promise<BillSaveResult> {
+  if (!(await authorizeSession("books.write"))) return refused("noPermission");
+  const out = await execute("name_record_supplier", raw, await contextForWeb());
+  if (!out.ok) {
+    const unreadable = out.error.issues?.some(
+      (i) => i.message === "unreadable_tax_id",
+    );
+    if (unreadable) return { ok: false, key: "unreadableTaxId" };
+    return { ok: false, ...(await saleRefusal(out.error, purchaseErrorKey)) };
+  }
+  return inboxAnswer(out.data);
+}

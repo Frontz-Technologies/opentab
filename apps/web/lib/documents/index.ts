@@ -29,10 +29,20 @@ export {
 export { draftKeyFor } from "./draft-expense";
 export { prepareBillOfRow } from "./settle-purchase";
 export {
+  getInboxDraft,
+  linkInboxItemToBill,
   saveBillForInboxItem,
+  waitingItemOfFile,
   type InboxBillInput,
   type InboxBillResult,
+  type InboxDraft,
 } from "./bill-inbox";
+export {
+  bookRecordForSupplier,
+  planRecordWithoutSupplier,
+  type NamedSupplier,
+} from "./record-supplier";
+export { asksPaidOnDocumentDate } from "./paid-question";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
 export { isBill } from "./bill-candidates";
@@ -132,7 +142,6 @@ export {
   getStagedSource,
   setReadState,
   ignoreStagedSource,
-  importNotInvoice,
   listNotInvoiceSources,
   listWaitingSources,
   claimUnsettledSources,

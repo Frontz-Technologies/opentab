@@ -1,4 +1,4 @@
-import { movingQuotes } from "./payment-doubt";
+import { filePayments, movingQuotes } from "./payment-doubt";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   expenses,
@@ -78,6 +78,8 @@ export type ExceptionView = ExceptionRow & {
    * (see `prepareSourceOverwrite`).
    */
   sourceChange: SourceChange | null;
+  /** `payment_doubted`: the payment "Undo" takes back. */
+  undo: { paymentId: string; documentId: string } | null;
 };
 
 type RelatedLabel = Partial<Omit<CandidateLabel, "differences">> & {
@@ -280,7 +282,7 @@ export async function describeExceptions(
       },
     ),
   );
-  return withMovingQuotes(orgId, views);
+  return withUndo(orgId, await withMovingQuotes(orgId, views));
 }
 
 function targetOf(
@@ -403,6 +405,7 @@ function withDetails(
     recordSource: doc?.recordSource ?? null,
     reviewReason,
     target,
+    undo: null,
     buttons: buttonsOf(row, {
       direction: ctx.directionOf(row.inboundDocumentId),
       target,
@@ -475,5 +478,25 @@ export async function describeGroups(
     const rows = described.slice(start, start + group.rows.length);
     start += group.rows.length;
     return { ...group, rows };
+  });
+}
+
+/** The payment a doubted card can take back. */
+async function withUndo(
+  orgId: string,
+  views: ExceptionView[],
+): Promise<ExceptionView[]> {
+  const doubted = (v: ExceptionView) => v.flagKind === "payment_doubted";
+  const paid = await filePayments(
+    db,
+    orgId,
+    views.filter(doubted).flatMap((v) => v.target.expenseId ?? []),
+  );
+  return views.map((v) => {
+    const documentId = v.target.expenseId;
+    const paymentId = documentId && paid.get(documentId);
+    return doubted(v) && paymentId
+      ? { ...v, undo: { paymentId, documentId } }
+      : v;
   });
 }

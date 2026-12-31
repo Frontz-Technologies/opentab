@@ -8,6 +8,7 @@ import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";
 import { loadBill } from "../[id]/bill-load";
 import { BillForm } from "./bill-form";
+import { InboxBill } from "./inbox-bill";
 import type { CreditTarget } from "./credit-bill-card";
 import { emptyFields } from "./form-values";
 import { fieldsLike } from "./stored-fields";
@@ -51,6 +52,9 @@ export default async function NewExpensePage({
   const t = await getTranslations("expenses");
   const { org } = session;
   const params = await searchParams;
+  if (params.inbox !== undefined) {
+    return <InboxBill itemId={idOf(params.inbox)} session={session} />;
+  }
   const isCredit = params.credit !== undefined;
   const fromId = idOf(params.from);
   const from = fromId ? await loadBill(fromId) : null;

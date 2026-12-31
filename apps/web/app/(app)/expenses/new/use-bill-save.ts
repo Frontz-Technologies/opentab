@@ -9,7 +9,9 @@ import {
 } from "@/components/documents/use-document-submit";
 import {
   createBillAction,
+  createInboxBillAction,
   createSupplierCreditAction,
+  linkInboxFileAction,
   updateBillAction,
   type BillSaveResult,
 } from "../bill-actions";
@@ -40,13 +42,17 @@ interface Options {
   edit?: BillEdit;
   /** A new supplier credit: the bill it lowers, or none. */
   credit?: { billId?: string };
+  /** The bill of a file waiting in the inbox: its item. */
+  inboxId?: string;
 }
 
 /** Saving the expense form: new, edit or supplier credit, and the panel for one the user has already. */
 export function useBillSave(options: Options) {
-  const { stored, baseCurrency, attemptId, fileId, edit, credit } = options;
+  const { stored, baseCurrency, attemptId, fileId, edit, credit, inboxId } =
+    options;
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
+  const tErrors = useTranslations("saleErrors");
   const router = useRouter();
   // The panel of an expense the typed one matches, with the form it was found
   // for: an edit of what identifies the document hides it.
@@ -59,8 +65,15 @@ export function useBillSave(options: Options) {
   const [adding, startAdding] = useTransition();
   // What identified the form of the running save.
   const sentForm = useRef("");
+  // The bill that has the purchase of an inbox file already.
+  const [booked, setBooked] = useState<string | null>(null);
   const submit = useDocumentSubmit<BillSaveResult>("/expenses", (result) => {
-    if (result.ok || !result.match) return false;
+    if (result.ok) return false;
+    if (result.key === "inboxBooked" && result.documentId) {
+      setBooked(result.documentId);
+      return true;
+    }
+    if (!result.match) return false;
     setFound({ view: result.match, form: sentForm.current });
     return true;
   });
@@ -75,6 +88,9 @@ export function useBillSave(options: Options) {
       return () =>
         updateBillAction(next, { ...target, opened: values(opened) });
     }
+    if (inboxId) {
+      return () => createInboxBillAction(next, inboxId, { isNew: separate });
+    }
     if (credit) {
       return () =>
         createSupplierCreditAction(next, credit.billId ?? null, { separate });
@@ -85,6 +101,7 @@ export function useBillSave(options: Options) {
   function save(fields: BillFields, separate = false) {
     setAddError(null);
     setFound(null);
+    setBooked(null);
     sentForm.current = identityOfFields(fields);
     const asNew =
       separate || (!!separateFor && isChosenForm(separateFor, fields));
@@ -114,9 +131,29 @@ export function useBillSave(options: Options) {
     });
   }
 
+  /** "Add my file to it" of an inbox file. */
+  function linkFile(billId: string) {
+    if (!inboxId) return;
+    setAddError(null);
+    startAdding(async () => {
+      try {
+        const result = await linkInboxFileAction({
+          inboundDocumentId: inboxId,
+          billId,
+        });
+        if (result.ok) router.push(`/expenses/${result.id}`);
+        else setAddError(tErrors(result.key as "generic"));
+      } catch {
+        setAddError(t("match.unreachableAdd"));
+      }
+    });
+  }
+
   return {
     save,
     addFile,
+    linkFile,
+    booked,
     addError,
     busy: submit.pending || adding,
     pending: submit.pending,

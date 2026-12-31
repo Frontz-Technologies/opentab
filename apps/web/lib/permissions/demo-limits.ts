@@ -75,6 +75,9 @@ export const DEMO_LIMITS = {
     ],
     allowed: [
       "keep_expense_supplier",
+      "create_bill_from_inbox",
+      "link_inbox_file",
+      "name_record_supplier",
       "get_revenue_summary",
       "list_top_clients",
       "list_unpaid_invoices",

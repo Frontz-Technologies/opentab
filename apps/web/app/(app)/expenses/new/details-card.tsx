@@ -1,8 +1,9 @@
 "use client";
 
 import { format, parseISO } from "date-fns";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
+import { formatDay } from "@/app/(app)/documents/format-day";
 import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import { SaleRateField } from "@/app/(app)/documents/sale-rate-field";
 import { X } from "lucide-react";
@@ -29,6 +30,8 @@ interface Props {
   groups: ExpenseGroup[];
   baseCurrency: string;
   paidOnMode: PaidOnMode;
+  /** A receipt without proof of payment: "Paid on <date>?", with its words. */
+  ask?: { quote: string | null };
   /** The total of this expense cannot change, nor can its currency. */
   locked: boolean;
   errors: { date?: string; rate?: string };
@@ -144,6 +147,34 @@ function Currency(props: Props) {
   );
 }
 
+/** The question a receipt leaves open; the form never fills the date by itself. */
+function PaidAsk({ ask, fields, patch }: Props) {
+  const t = useTranslations("expenses.proof");
+  const format = useFormatter();
+  if (!ask || fields.paidOn || !fields.expenseDate) return null;
+  return (
+    <div
+      data-testid="paid-question"
+      className="mt-2 space-y-1 [overflow-wrap:anywhere]"
+    >
+      {ask.quote && (
+        <p className="text-xs text-on-surface/60">
+          {t("quote", { quote: ask.quote })}
+        </p>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-auto whitespace-normal"
+        onClick={() => patch({ paidOn: fields.expenseDate })}
+      >
+        {t("ask", { date: formatDay(fields.expenseDate, format) ?? "" })}
+      </Button>
+    </div>
+  );
+}
+
 /** Category, supplier's number, dates and currency. */
 export function DetailsCard(props: Props) {
   const { fields, patch, receipt, paidOnMode, errors } = props;
@@ -207,7 +238,6 @@ export function DetailsCard(props: Props) {
             </p>
           )}
         </div>
-        {/* SP4: the question "Paid on ...?" with the quoted proof goes here. */}
         {paidOnMode === "field" && (
           <div>
             <span className={LABEL}>{t("paymentDate")}</span>
@@ -217,6 +247,7 @@ export function DetailsCard(props: Props) {
               ariaLabel={t("paymentDate")}
               clearable
             />
+            <PaidAsk {...props} />
           </div>
         )}
         {paidOnMode === "inParts" && (

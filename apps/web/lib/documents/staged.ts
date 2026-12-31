@@ -112,39 +112,6 @@ export async function ignoreStagedSource(
   return rows.length === 1;
 }
 
-/**
- * "Import anyway": marks a file judged not an invoice unreadable, with no
- * second model call. The guard makes a double click act once; false for other
- * rows and orgs.
- */
-export async function importNotInvoice(
-  orgId: string,
-  id: string,
-): Promise<boolean> {
-  const rows = await db
-    .update(inboundDocuments)
-    .set({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      ignoreReason: null,
-      rawPayloadJson: setReadStateSql(READ_STATE.INCOMPLETE),
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(inboundDocuments.id, id),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
-        isNull(inboundDocuments.amount),
-        // A file removed after its retention cannot be imported.
-        isNotNull(inboundDocuments.filePath),
-      ),
-    )
-    .returning({ id: inboundDocuments.id });
-  return rows.length === 1;
-}
-
 /** The newest files judged not to be invoices, for the "Import anyway" list. */
 export async function listNotInvoiceSources(orgId: string, limit = 20) {
   return db
