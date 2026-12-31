@@ -24,6 +24,7 @@ import {
   page,
   token,
   type InvoiceSpec,
+  refuseStoring,
 } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, m } = vi.hoisted(() => ({
@@ -46,6 +47,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -666,14 +675,15 @@ describe("runMydataSync", () => {
   });
 
   it("AC-9: an invalid record is counted, never blocks the others, holds the baseline until it gives up after five tries", async () => {
-    const bad = inv(1, { gross: "12345678901.00" });
+    const allow = await refuseStoring(db(), mark(1));
+    const bad = inv(1);
     for (let i = 1; i <= 4; i++) {
       m.requestPage.mockResolvedValueOnce(page([bad, inv(2)]));
       await sync();
       const c = await counts();
       expect(c.failed).toContainEqual({
         mark: mark(1),
-        code: "invalid_record",
+        code: "record_failed",
       });
       expect((await cursor())?.baselineMark).toBe("0");
     }
@@ -692,6 +702,21 @@ describe("runMydataSync", () => {
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync("manual");
     expect((await cursor())?.attempts).toEqual({});
+    await allow();
+  });
+
+  it("AC-9: a record refused by its content is kept as damaged and does not hold the baseline", async () => {
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { gross: "12345678901.00" }), inv(2)]),
+    );
+    await sync();
+    expect((await counts()).failed).toContainEqual({
+      mark: mark(1),
+      code: "invalid_record",
+    });
+    expect((await cursor())?.baselineMark).toBe(mark(2));
+    expect((await cursor())?.replayFrom).toBe(mark(1));
+    expect(await rows()).toHaveLength(2);
   });
 
   it("AC-9: a record whose lines do not match its totals fails with totals_mismatch, stays unmatched, and gives up after five runs", async () => {
