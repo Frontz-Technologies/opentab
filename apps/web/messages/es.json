@@ -2674,7 +2674,7 @@
     "generic": "Algo no funcionó. Inténtelo de nuevo.",
     "demo": "La cuenta de demostración no permite hacer esto.",
     "exemptionReason": "Una línea sin IVA necesita su motivo de exención antes de emitir el documento.",
-    "exemptionUnknown": "Este motivo de exención de IVA no está en la lista. Elija uno de la lista o escriba su propio motivo como texto.",
+    "exemptionUnknown": "Este motivo de exención de IVA no está en la lista para esta línea. Elija uno de la lista o escriba su propio motivo como texto.",
     "exemptionNotAllowed": "Una línea con IVA no admite motivo de exención.",
     "quantityNotPositive": "Cada línea necesita una cantidad mayor que 0.",
     "referenceGone": "El cliente o un producto de este documento ya no existe.",

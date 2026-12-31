@@ -25,7 +25,7 @@ function assertCodes(lines: Lines): void {
     if (!code) continue;
     const message =
       code === "exemption_reason_unknown"
-        ? `Line ${line} has a VAT exemption code that is not in the list`
+        ? `Line ${line} has a VAT exemption code that is not in the list for its VAT category`
         : `Line ${line} has VAT, so it takes no exemption code`;
     throw new InvalidContentError(code, message, undefined, line);
   }

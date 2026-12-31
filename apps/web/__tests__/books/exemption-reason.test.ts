@@ -220,6 +220,14 @@ describe("an exemption code", () => {
     },
   );
 
+  it("of another VAT category is refused", async () => {
+    const c = content(coded("VATEX-EU-G"));
+    expect(await refusal(() => make(c, "opentab"))).toMatchObject({
+      code: "exemption_reason_unknown",
+      line: 1,
+    });
+  });
+
   it("is refused on a line with VAT", async () => {
     const c = content(coded("VATEX-EU-AE", "S", "24"));
     expect(await refusal(() => make(c, "opentab"))).toMatchObject({
