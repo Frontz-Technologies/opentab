@@ -55,11 +55,23 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["line_too_large", "lineTooLarge"],
   ["total_too_large", "totalTooLarge"],
   ["supplier_required", "supplierRequired"],
+  ["unreadable_tax_id", "unreadableTaxId"],
+  ["zero_total", "zeroTotal"],
+  ["inbox_zero_total", "inboxZeroTotal"],
   ["several_payments", "severalPayments"],
   ["amount_locked", "amountLocked"],
   ["source_file_locked", "sourceFileLocked"],
   ["file_in_use", "fileInUse"],
   ["file_gone", "fileGone"],
+  ["file_empty", "fileEmpty"],
+  ["file_too_large", "fileTooLarge"],
+  ["file_type", "fileType"],
+  ["too_many_files", "tooManyFiles"],
+  ["already_attached", "alreadyAttached"],
+  ["waits_in_inbox", "waitsInInbox"],
+  ["waits_as_credit_note", "waitsAsCreditNote"],
+  ["demo_storage", "demoStorage"],
+  ["upload_failed", "uploadFailed"],
   ["recorded_amounts", "recordedAmounts"],
 ]);
 
@@ -78,6 +90,11 @@ function schemaKey(issues: Issues): string | undefined {
   if (issues?.some((i) => i.message === "text_invalid")) return "textInvalid";
   if (issues?.some((i) => i.message === "number_invalid"))
     return "invalidAmount";
+  if (issues?.some((i) => i.message === "text_too_long")) return "entryTooLong";
+  if (issues?.some((i) => i.message === "contact_name_required"))
+    return "contactNameRequired";
+  if (issues?.some((i) => /^tax_id_(unreadable|too_long)$/.test(i.message)))
+    return "unreadableTaxId";
   return undefined;
 }
 
@@ -118,6 +135,7 @@ function contextOf(issues: Issues) {
   )?.message;
   const line = lineOf(issues);
   const documentId = issues?.find((i) => i.path === "documentId")?.message;
+  const inboxId = issues?.find((i) => i.path === "inboxId")?.message;
   const start = issues?.find((i) => i.path === "periodStart")?.message;
   const end = issues?.find((i) => i.path === "periodEnd")?.message;
   return {
@@ -125,6 +143,7 @@ function contextOf(issues: Issues) {
     ...(amount !== undefined && { amount }),
     ...(line !== undefined && { line }),
     ...(documentId !== undefined && { documentId }),
+    ...(inboxId !== undefined && { inboxId }),
   };
 }
 
@@ -134,6 +153,8 @@ export function saleErrorKey(e: SaleError): {
   amount?: string;
   line?: number;
   documentId?: string;
+  /** The inbox item a waiting file belongs to. */
+  inboxId?: string;
   /** The closed period, as YYYY-MM-DD until the action formats it. */
   start?: string;
   end?: string;

@@ -41,11 +41,6 @@ vi.mock("@/lib/db", () => ({
 
 /** Document kinds: #817 moves them and deletes this list. */
 const PENDING_DOCUMENT_KIND = [
-  "app/(app)/expenses/bill-actions.ts",
-  "app/(app)/expenses/bill-supplier-actions.ts",
-  "app/(app)/invoices/sale-form-actions.ts",
-  "app/(app)/expenses/bill-receipt-actions.ts",
-  "app/(app)/expenses/edit-actions.ts",
   "app/(app)/import/[entity]/actions.ts",
   // A write route reaches the database like an action does.
   ...WRITE_ROUTES.map((r) => r.file),
@@ -57,6 +52,8 @@ const NOT_YET_MOVED: string[] = [];
 /** Never capabilities, with the reason. */
 const EXEMPT: Record<string, string> = {
   "app/(auth)/login/actions.ts": "public demo login, no principal",
+  "app/(app)/expenses/upload-actions.ts":
+    "takes a file's bytes, which no capability input holds; its writes are claim_file and confirm_file",
   "app/(app)/proposals/actions.ts":
     "approving runs the proposals service: a command cannot run inside a command",
   "app/api/ai/chat/route.ts":

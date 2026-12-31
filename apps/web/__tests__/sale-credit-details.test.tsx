@@ -67,6 +67,7 @@ import {
 const invoice = (over: Partial<CreditInvoice> = {}): CreditInvoice => ({
   id: "inv1",
   number: "INV-2026-001",
+  contactId: "c1",
   clientName: "Acme",
   currencyCode: "EUR",
   exchangeRate: "1",

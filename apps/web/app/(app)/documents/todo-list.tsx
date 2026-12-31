@@ -9,15 +9,9 @@ import { ExceptionActions } from "./exception-actions";
 import { cardHref } from "./card-href";
 import type { SupplierOption } from "./supplier-options";
 import { formatDay } from "./format-day";
+import { differenceLine, type CardFormat } from "./difference-line";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
-
-/** What a card line needs to write numbers and days for the reader. */
-export type CardFormat = {
-  numberFormat: FormatMoneyOptions["numberFormat"];
-  /** A stored ISO day in the reader's locale; null stays null. */
-  day: (iso: string | null) => string | null;
-};
 
 /** The most candidates a `several` card lists; the rest are counted. */
 const SHOWN_CANDIDATES = 5;
@@ -29,33 +23,6 @@ export function showsMismatchLine(groupKey: string): boolean {
     groupKey === "source_review" ||
     groupKey === "number_conflict"
   );
-}
-
-/** One difference of a review: yours against the source, money in its currency. `prefix` names the message keys of the line. */
-export function differenceLine(
-  t: Translate,
-  d: Difference,
-  all: Difference[],
-  currency: string | null,
-  fmt: CardFormat,
-  prefix = "todo.diff",
-): string {
-  const money = ["amount", "vat", "owed", "withheld"].includes(d.field);
-  // Yours is in your currency, which is named when the currency differs.
-  const yourCurrency =
-    all.find((x) => x.field === "currency")?.ours ?? currency;
-  const value = (v: string | null, own: string | null) =>
-    v === null
-      ? "-"
-      : money
-        ? formatAmount(v, own, fmt.numberFormat)
-        : d.field === "date"
-          ? (fmt.day(v) ?? v)
-          : v;
-  return t(`${prefix}.${d.field}`, {
-    yours: value(d.ours, yourCurrency),
-    source: value(d.theirs, currency),
-  });
 }
 
 /** "Yours / Source" amounts of a mismatch, each in its own currency; a flag with no expense says why. The reason is chosen server-side. */
@@ -436,6 +403,7 @@ export async function TodoList({
                       flagId={row.flagId}
                       buttons={row.buttons}
                       expenseId={row.target.expenseId}
+                      documentKind={row.documentKind}
                       inboxItemId={row.inboxItemId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}

@@ -4,29 +4,44 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 import { ExpenseMatchPanel } from "@/app/(app)/expenses/new/expense-match-panel";
-import type { MatchView } from "@/app/(app)/expenses/match-view";
+import type { BillMatch } from "@/app/(app)/expenses/new/expense-match-panel";
+import type { Difference } from "@/lib/inbox";
 
 afterEach(cleanup);
 
-const match: MatchView = {
+const match: BillMatch = {
   kind: "same",
-  intro: "You already have this document.",
+  intro: "introSame",
   items: [
     {
       id: "e1",
       type: "expense",
-      title: "TPY12 · Mar 10, 2026 · €124.00",
-      lines: ["Amount: you typed €150,00, on record €124,00"],
+      number: "TPY12",
+      day: "2026-03-10",
+      amount: "124.00",
+      currency: "EUR",
+      differences: [{ field: "amount", ours: "124.00", theirs: "150.00" }],
     },
     {
       id: "r1",
       type: "source",
-      title: "TPY12 · Mar 10, 2026 · €130.00",
-      lines: [],
+      number: "TPY12",
+      day: "2026-03-10",
+      amount: "130.00",
+      currency: "EUR",
+      differences: [],
     },
   ],
   more: 2,
 };
+
+const one: BillMatch = { ...match, items: [match.items[0]], more: 0 };
+
+/** One match holding exactly the given differences. */
+const differing = (differences: Difference[]): BillMatch => ({
+  ...one,
+  items: [{ ...one.items[0], differences }],
+});
 
 function renderPanel(
   over: Partial<Parameters<typeof ExpenseMatchPanel>[0]> = {},
@@ -41,7 +56,7 @@ function renderPanel(
     ...over,
   };
   render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
       <ExpenseMatchPanel {...props} />
     </NextIntlClientProvider>,
   );
@@ -52,7 +67,7 @@ describe("ExpenseMatchPanel", () => {
   it("shows the intro, each match and the count of the rest", () => {
     renderPanel();
     expect(screen.getByText("You already have this document.")).toBeTruthy();
-    expect(screen.getByText(/TPY12 · Mar 10, 2026 · €124.00/)).toBeTruthy();
+    expect(screen.getByText("TPY12 · Mar 10, 2026 · €124,00")).toBeTruthy();
     expect(screen.getByText("and 2 more")).toBeTruthy();
   });
 
@@ -71,8 +86,6 @@ describe("ExpenseMatchPanel", () => {
       screen.getByText("Amount: you typed €150,00, on record €124,00"),
     ).toBeTruthy();
   });
-
-  const one: MatchView = { ...match, items: [match.items[0]], more: 0 };
 
   it("adds the file to the one expense it is the same as, when a file is attached", () => {
     const props = renderPanel({ match: one, hasFile: true });
@@ -132,5 +145,57 @@ describe("ExpenseMatchPanel", () => {
     for (const b of screen.getAllByRole("button")) {
       expect((b as HTMLButtonElement).disabled).toBe(true);
     }
+  });
+
+  it.each([
+    [
+      { field: "amount", ours: "124.00", theirs: "150.00" },
+      "Amount: you typed €150,00, on record €124,00",
+    ],
+    [
+      { field: "vat", ours: "24.00", theirs: "30.00" },
+      "VAT: you typed €30,00, on record €24,00",
+    ],
+    [
+      { field: "currency", ours: "EUR", theirs: "USD" },
+      "Currency: you typed USD, on record EUR",
+    ],
+    [
+      { field: "date", ours: "2026-03-10", theirs: "2026-03-12" },
+      "Date: you typed Mar 12, 2026, on record Mar 10, 2026",
+    ],
+    [
+      { field: "number", ours: "TPY12", theirs: "TPY13" },
+      "Number: you typed TPY13, on record TPY12",
+    ],
+    [
+      { field: "party", ours: "Supplier SA", theirs: "Other SA" },
+      "Contact: you typed Other SA, on record Supplier SA",
+    ],
+  ] as [Difference, string][])(
+    "prints the %j line with what was typed first",
+    (difference, line) => {
+      renderPanel({ match: differing([difference]) });
+      expect(screen.getByText(line)).toBeTruthy();
+    },
+  );
+
+  it("writes each side's amount in its own currency when the currencies differ", () => {
+    renderPanel({
+      match: differing([
+        { field: "currency", ours: "EUR", theirs: "USD" },
+        { field: "amount", ours: "124.00", theirs: "150.00" },
+      ]),
+    });
+    expect(
+      screen.getByText("Amount: you typed $150,00, on record €124,00"),
+    ).toBeTruthy();
+  });
+
+  it("says when the value is the receipt's", () => {
+    renderPanel({ match: one, fromReceipt: ["amount"] });
+    expect(
+      screen.getByText("Amount: the receipt says €150,00, on record €124,00"),
+    ).toBeTruthy();
   });
 });

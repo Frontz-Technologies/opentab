@@ -27,9 +27,7 @@ vi.mock("sonner", () => ({
 vi.mock("@/app/(app)/documents/actions", () => ({
   resolveInboxFlag: h.answer,
 }));
-vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  voidBillPayment: vi.fn(),
-}));
+vi.mock("@/app/(app)/expenses/bill-actions", () => ({}));
 vi.mock("@/app/(app)/documents/name-supplier", () => ({
   NameSupplier: () => null,
 }));

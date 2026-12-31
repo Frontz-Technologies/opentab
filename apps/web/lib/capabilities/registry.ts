@@ -4,7 +4,19 @@ import { accountArea } from "./areas/account";
 import { dashboardArea } from "./areas/dashboard";
 import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
+import { checkBillMatch } from "./areas/bill-match";
 import { keepExpenseSupplier } from "./areas/keep-supplier";
+import {
+  addSupplierContact,
+  findContactByTaxId,
+} from "./areas/supplier-contact";
+import {
+  addDocumentFile,
+  claimFileUpload,
+  confirmFileUpload,
+  fileEntity,
+  removeFileOfDocument,
+} from "./areas/document-files";
 import {
   createBillFromInbox,
   linkInboxFile,
@@ -47,6 +59,12 @@ const capabilities = [
   ...insightCapabilities,
   ...contactArea.capabilities,
   keepExpenseSupplier,
+  addSupplierContact,
+  findContactByTaxId,
+  claimFileUpload,
+  confirmFileUpload,
+  addDocumentFile,
+  removeFileOfDocument,
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
@@ -54,6 +72,7 @@ const capabilities = [
   confirmNoVat,
   createBillFromInboxRecord,
   ignoreInboxItem,
+  checkBillMatch,
   getSaleRate,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
@@ -80,6 +99,7 @@ export const registry = defineRegistry(
   [
     insightEntity,
     exchangeRateEntity,
+    fileEntity,
     ...contactArea.entities,
     ...productArea.entities,
     ...expenseCategoryArea.entities,

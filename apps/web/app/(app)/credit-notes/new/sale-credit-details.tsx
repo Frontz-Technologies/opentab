@@ -18,6 +18,7 @@ import {
 export type CreditInvoice = {
   id: string;
   number: string | null;
+  contactId: string;
   clientName: string;
   currencyCode: string;
   exchangeRate: string;
