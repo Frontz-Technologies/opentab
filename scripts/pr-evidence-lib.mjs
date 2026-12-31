@@ -217,6 +217,6 @@ export function checkLostPictures({ body, earlier, comments }) {
   );
   if (lost.length === 0) return [];
   return [
-    `Pictures of an earlier version of the description are gone from it and from the comments:\n${lost.map((url) => `  ${url}`).join("\n")}\nPut them back, or say why in a line of the description: Pictures replaced: <why>`,
+    `Pictures of an earlier version of the description are gone from it and from the comments:\n${lost.map((url) => `  ${url}`).join("\n")}\nPut them back, or say why in a line of the description: Pictures replaced: <why>\nMoved to a comment? Re-run this check.`,
   ];
 }

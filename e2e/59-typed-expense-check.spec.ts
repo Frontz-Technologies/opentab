@@ -117,8 +117,6 @@ test("a lost answer keeps the form, and Save again opens the saved expense once"
   );
 });
 
-// The tax ID check answers a while after the tax ID is typed. Whatever it
-// answers, Save stays where it is, so a press that spans the answer still saves.
 // A name this long wraps over several lines on a phone unless it is cut.
 const LONG_SUPPLIER =
   "Meridian Continental Trading and Distribution Company of Northern European Agricultural Machinery and Equipment Wholesale Limited";
@@ -146,6 +144,8 @@ async function offersTheNewContact(page: Page, release: () => void) {
   expect((await add.boundingBox())?.height).toBeLessThan(44);
 }
 
+// The tax ID check answers a while after the tax ID is typed. Whatever it
+// answers, Save stays where it is, so a press that spans the answer still saves.
 const CHECK_ANSWERS: CheckAnswer[] = [
   {
     name: "no contact has this tax ID",

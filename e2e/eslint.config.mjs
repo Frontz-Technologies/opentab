@@ -49,9 +49,9 @@ export default [
         {
           selector: [
             // An `if` in the body of a test, unless it only throws.
-            "CallExpression[callee.name='test'] > :matches(ArrowFunctionExpression,FunctionExpression) > BlockStatement > IfStatement:not(:has(> ThrowStatement, > BlockStatement > ThrowStatement))",
+            "CallExpression[callee.name='test'] > :matches(ArrowFunctionExpression,FunctionExpression) > BlockStatement > IfStatement:not([consequent.type='ThrowStatement'], [consequent.body.0.type='ThrowStatement'])",
             // An `if` with a check in it, at any depth of a test.
-            "CallExpression[callee.name='test'] IfStatement:has(CallExpression[callee.name='expect'])",
+            "CallExpression[callee.name='test'] IfStatement:has(CallExpression:matches([callee.name='expect'], [callee.object.name='expect']))",
             // An `if` that asks the page what is there, anywhere.
             "IfStatement > AwaitExpression.test[argument.callee.property.name=/^(isVisible|isHidden|isEnabled|isDisabled|isChecked|count)$/]",
           ].join(", "),
@@ -60,8 +60,8 @@ export default [
         },
         {
           selector: [
-            "MemberExpression[property.name='catch'] CallExpression[callee.name='expect']",
-            "TryStatement[handler] > BlockStatement.block CallExpression[callee.name='expect']",
+            "MemberExpression[property.name='catch'] CallExpression:matches([callee.name='expect'], [callee.object.name='expect'])",
+            "TryStatement[handler] > BlockStatement.block CallExpression:matches([callee.name='expect'], [callee.object.name='expect'])",
           ].join(", "),
           message:
             "A caught `expect` cannot fail the test. Set up the state in the test and check it.",

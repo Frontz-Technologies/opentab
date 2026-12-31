@@ -2,7 +2,8 @@
 // Checks that a pull request description is ready for a maintainer: it targets
 // the default branch, has an evidence table, a row for every criterion it
 // names, no relative image paths, and no picture of an earlier version of the
-// description is gone (read from the edit history; skipped without it).
+// description is gone (read from the edit history; a history that cannot be read
+// fails in CI and only warns locally).
 //
 // In CI it reads the pull_request event at GITHUB_EVENT_PATH. Locally:
 //   node scripts/pr-evidence.mjs --pr <number> [--repo <owner/name>]
@@ -58,11 +59,12 @@ const HISTORY = `query ($owner: String!, $name: String!, $number: Int!) {
 
 // `diff` holds the whole text of that version. The description, its earlier
 // versions and the comments are read in one call, so they belong together.
-// Without the history (no token, no right to read it) there is nothing to check.
+// A history that cannot be read fails in CI, so the check is never off unseen.
 function lostPictures({ number, repo }) {
   if (!number) return [];
   // gh fills {owner} and {repo} from the checkout.
   const [owner, name] = repo ? repo.split("/") : ["{owner}", "{repo}"];
+  let pull;
   try {
     const out = execFileSync(
       "gh",
@@ -70,22 +72,22 @@ function lostPictures({ number, repo }) {
       ["api", "graphql", "-f", `query=${HISTORY}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
-    const pull = JSON.parse(out).data.repository.pullRequest;
-    const earlier = pull.userContentEdits.nodes.flatMap((n) => n.diff ?? []);
-    console.log(`Earlier versions of the description read: ${earlier.length}.`);
-    return checkLostPictures({
-      body: pull.body,
-      earlier,
-      comments: [...pull.comments.nodes, ...pull.reviews.nodes].map(
-        (n) => n.body,
-      ),
-    });
+    pull = JSON.parse(out).data.repository.pullRequest;
   } catch (error) {
-    console.warn(
-      `Lost pictures not checked, no edit history: ${error.message.split("\n")[0]}`,
-    );
+    const reason = `Lost pictures not checked, no edit history: ${String(error.stderr || error.message).trim()}`;
+    if (process.env.GITHUB_ACTIONS) return [reason];
+    console.warn(reason);
     return [];
   }
+  const earlier = pull.userContentEdits.nodes.flatMap((n) => n.diff ?? []);
+  console.log(`Earlier versions of the description read: ${earlier.length}.`);
+  return checkLostPictures({
+    body: pull.body,
+    earlier,
+    comments: [...pull.comments.nodes, ...pull.reviews.nodes].map(
+      (n) => n.body,
+    ),
+  });
 }
 
 try {
