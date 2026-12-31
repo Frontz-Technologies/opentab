@@ -25,7 +25,7 @@ export async function GET(
   }
 
   try {
-    const stream = await getFileStream(pkg.filePath);
+    const stream = await getFileStream(pkg.filePath, { toBrowser: true });
     return new NextResponse(
       Readable.toWeb(stream) as unknown as ReadableStream,
       {

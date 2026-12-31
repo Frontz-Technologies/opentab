@@ -94,11 +94,9 @@ test.describe("Accountant package", () => {
     const path = new URL(link, "http://localhost").pathname;
     expect(path).toMatch(/^\/share\/package\/[A-Za-z0-9_-]{43}$/);
 
-    // No mail sink in CI: with SMTP unset there is Copy and no Send.
-    if (!process.env.EMAIL_SMTP_HOST) {
-      await expect(page.getByTestId("share-link-copy")).toBeVisible();
-      await expect(page.getByTestId("share-email-send")).toHaveCount(0);
-    }
+    // The e2e app has no mail server: there is Copy and no Send.
+    await expect(page.getByTestId("share-link-copy")).toBeVisible();
+    await expect(page.getByTestId("share-email-send")).toHaveCount(0);
 
     // A click outside or Escape must not lose the password.
     await page.keyboard.press("Escape");

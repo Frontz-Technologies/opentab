@@ -277,38 +277,10 @@ seconds at most), then exits.
 The containers run node directly, so `docker stop` reaches them. The worker gets
 60 seconds to stop before Docker kills it.
 
-## If you run the previous Compose file
-
-Check these before pulling this release over a stack started from the earlier
-root `docker-compose.yml`:
-
-- The web port now binds to `127.0.0.1` only. `OPENTAB_PORT` (default `3000`)
-  is new. Reach the app through an HTTPS proxy on the host, see
-  [HTTPS access](#https-access).
-- The stack refuses to start unless these are set: `APP_URL`,
-  `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, `AI_ENCRYPTION_KEY`,
-  `POSTGRES_PASSWORD`, and the five `S3_*` values (`S3_REGION`, `S3_BUCKET`,
-  `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
-- The file no longer sets `NEXT_PUBLIC_APP_URL`, `BETTER_AUTH_URL` or
-  `EMAIL_DRIVER`. The app reads `APP_URL` at run time; email uses SMTP.
-- GlitchTip runs only with `--profile monitoring`, and its port is published on
-  `127.0.0.1:8000`. After the upgrade, remove the old container, which the new
-  file no longer manages: `docker compose rm -sf glitchtip`.
-- `db-sync` applies the committed migrations in one transaction. A migration
-  that fails leaves the schema as it was and the stack does not start. A
-  database first created by the old `db:push` setup has no migration history:
-  `db-sync` refuses it: it logs that objects "already exist" and exits with an error. A database made by the
-  earlier migrations is refused the same way: see
-  [Reset to the squashed schema](#reset-to-the-squashed-schema).
-- `OPENTAB_PULL_POLICY` is new (default `always`).
-- The old production files in `docker/` are gone (`Dockerfile`,
-  `docker-compose.yml`, `entrypoint.sh`, `Caddyfile`). Use the root
-  `docker-compose.yml` and `docker/.env.sample`.
-
 ## Upgrade and rollback
 
-Stop `web` and `worker` for the upgrade, or expect a short pause: the policy migrations take locks on about 29
-tables, and a save that runs during them may be refused.
+Stop `web` and `worker` for the upgrade, or expect a short pause: a migration can lock tables, and a save
+that runs during it may be refused.
 
 Proposals from the assistant or an MCP client are deleted 30 days after the user decides or they expire (daily clean-up). A contact deleted in between can stay in a proposal for up to 30 days.
 
@@ -343,49 +315,12 @@ Proposals from the assistant or an MCP client are deleted 30 days after the user
    verify it, and switch the proxy when ready. Changes after the backup will
    be absent from that instance. Keep the upgraded volumes for diagnosis.
 
-**Demo login.** `DEMO_SAMPLE_DATA_ENABLED` is now read from `.env` at runtime
-(`docker/.env.sample` lists it as `false`). A `NEXT_PUBLIC_` copy of it from an
-earlier release is ignored. If you set it to `true`, the login page opens a public demo that anyone can enter without a
+**Demo login.** `DEMO_SAMPLE_DATA_ENABLED` is read from `.env` at runtime
+(`docker/.env.sample` lists it as `false`). If you set it to `true`, the login page opens a public demo that anyone can enter without a
 password. Keep it `false` on a real deployment.
 
 `docker compose down` stops and removes the containers but leaves named volumes
-in place. Do not use `down -v` to upgrade or roll back; the one exception is step 2 of
-the one-time reset below.
-
-## Reset to the squashed schema
-
-The migration history was squashed into one baseline (the schema with its row-level
-security policies, the expense groups, then the runtime roles). A database created by the earlier migrations cannot take it:
-`db-sync` logs that objects "already exist", exits with an error, rolls back and the stack does
-not start. The old schema stays as it was, so nothing is half applied, but the
-database has to be reset once. Data in it is not carried over.
-
-1. Back up first: run the nightly backup now (see
-   [Nightly database backup and restore](#nightly-database-backup-and-restore))
-   and write down manual entries that are not in myDATA or the mailbox.
-2. Stop the stack and remove its volumes:
-
-   ```sh
-   docker compose down -v
-   ```
-
-   This clears `db-data` and `redis-data`. Uploads live in the S3 bucket, so
-   empty the `S3_BUCKET` bucket too: its files belong to rows that no longer
-   exist.
-
-3. Start again with `docker compose up -d --wait`. `db-sync` applies the
-   baseline to the empty database; check `docker compose logs db-sync`.
-4. Create the owner again (see [First boot and first owner](#first-boot-and-first-owner)),
-   then enter the company settings, the myDATA credentials, the mailbox and the
-   AI key again. The stored secrets lived in the database. `ENCRYPTION_KEY` and
-   `AI_ENCRYPTION_KEY` stay as they are.
-5. Start the myDATA sync from your start date, read the mailbox folder again
-   and enter the manual entries you noted.
-
-For the dev stack, run `docker compose -f docker/docker-compose.dev.yml down -v`
-and then `up --build`: the dev entrypoint runs `pnpm db:migrate` on the empty database.
-Rebuild the image, because one built from an older checkout still runs the removed
-`db:push` and exits.
+in place. Do not use `down -v` to upgrade or roll back.
 
 ## Nightly database backup and restore
 
@@ -433,7 +368,7 @@ Rebuild the image, because one built from an older checkout still runs the remov
    the worker logs. Sign in as an existing owner and open a known invoice.
    In a drill with sandbox credentials, use the country integration's
    connection test and run AI receipt extraction on a sample file. Leave
-   `OPENROUTER_API_KEY` unset so extraction uses the restored key. The
+   `AI_API_KEY` unset so extraction uses the restored key. The
    settings pages can show that a credential exists even if it cannot be
    decrypted. Keep keys out of the drill output and remove the decrypted dump
    once done.
@@ -442,36 +377,3 @@ The nightly archive contains the OpenTab database only. To also protect
 uploads, with retention and a restore drill, set up the combined backup runner in
 [backup and restore](backup-restore.md); it replaces the steps above for
 restores of those recovery points.
-
-## Move from the legacy Docker stack
-
-**Check first.** Older installs created their database with `db:push`, so it
-has no migration history. `db-sync` in this stack refuses a restore of such a
-dump (`already exists`) and the web and worker services never start. Do not
-move a push-created database: start the new stack on an empty database, as in
-[Reset to the squashed schema](#reset-to-the-squashed-schema), and enter the
-data again. A dump taken after the reset restores normally.
-
-Keep the old checkout, its configuration, and all its volumes. Set up the new
-checkout under a different Compose project name (for example
-`docker compose -p opentab-v2 …`) and use a free loopback port. Stop writes
-on the old stack before taking the final dump and copying uploads. From the
-**old checkout**, use its original project name and configuration:
-
-```sh
-umask 077
-docker compose -f docker/docker-compose.yml --env-file docker/.env stop app caddy
-docker compose -f docker/docker-compose.yml --env-file docker/.env exec -T postgres sh -ec \
-  'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > /secure/legacy.dump
-```
-
-Use the original credential keys in the new instance. Restore `legacy.dump`
-using the fresh-database steps above (it is already a decrypted custom-format
-archive). Use the existing S3 bucket if the old deployment used S3. If it used
-local uploads, copy them before removing the old app container. Check
-`UPLOADS_DIR` in the old configuration; if unset, inspect the `uploads`
-directory under the app's working directory in the container. Copy from the
-volume or use `docker cp` from the stopped container, then upload the files
-to S3 with their relative paths as object keys. Do not switch traffic until
-sign-in, invoices and existing receipts work. Keep the old stack stopped and
-its volumes intact until you no longer need it for rollback.

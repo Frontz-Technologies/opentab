@@ -12,6 +12,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -30,11 +38,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  describeExceptions,
-  listExceptions,
-} from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "@/lib/inbox";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 // Mail files nobody could read: what the button answers and how the to-do
 // lists them. The bill is typed in the bill form (documents-bill-inbox).
@@ -95,7 +100,7 @@ describe("documents: unread mailbox files", () => {
       fetchedAt: new Date(),
       rawPayloadJson: { read: { state: "pending" } },
     });
-    expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
+    expect(await createBillFromRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
       reason: "reading",
     });

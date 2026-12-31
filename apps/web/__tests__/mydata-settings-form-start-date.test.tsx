@@ -44,3 +44,29 @@ describe("MyDataSettingsForm start date", () => {
     expect(renderForm(undefined, "2031-03-05").max).toBe("2031-03-05");
   });
 });
+
+describe("MyDataSettingsForm with a stored login that does not work", () => {
+  it.each(["unreadable", "undecryptable"] as const)(
+    "does not say Connected: %s",
+    (login) => {
+      render(
+        <NextIntlClientProvider locale="en" messages={en}>
+          <MyDataSettingsForm
+            credentials={{
+              id: "1",
+              aadeUserId: "user1",
+              environment: "sandbox",
+              isActive: true,
+              lastValidatedAt: null,
+              login,
+            }}
+            today="2026-07-15"
+          />
+        </NextIntlClientProvider>,
+      );
+      const t = en.integrations.mydata;
+      expect(screen.queryByText(t.connected)).toBeNull();
+      expect(screen.getByText(t.connectionFailing)).toBeTruthy();
+    },
+  );
+});

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { RECEIPT_PNG, createContact } from "./helpers";
 import { TYPED, seedBookedExpense, typeExpense } from "./typed-expense-rows";
@@ -116,23 +117,86 @@ test("a lost answer keeps the form, and Save again opens the saved expense once"
   );
 });
 
-// The tax ID check answers a while after the tax ID is typed. Whatever it
-// answers, Save stays where it is, so a press that spans the answer still saves.
-const CHECK_ANSWERS = [
-  {
-    name: "no contact has this tax ID",
-    taxId: TYPED.taxId,
-    contact: false,
-    fails: false,
-  },
-  { name: "a contact has it", taxId: TYPED.taxId, contact: true, fails: false },
-  { name: "the check fails", taxId: TYPED.taxId, contact: false, fails: true },
-  { name: "the tax ID is short", taxId: "12", contact: false, fails: false },
-];
-
 // A name this long wraps over several lines on a phone unless it is cut.
 const LONG_SUPPLIER =
   "Meridian Continental Trading and Distribution Company of Northern European Agricultural Machinery and Equipment Wholesale Limited";
+
+type CheckAnswer = {
+  name: string;
+  taxId: string;
+  fails: boolean;
+  /** What the check finds, saved before the form opens. */
+  arrange: (page: Page) => Promise<unknown>;
+  /** Lets the held answer through and checks what the form then shows. */
+  answered: (page: Page, release: () => void) => Promise<void>;
+};
+
+const nothingSaved = async () => {};
+
+async function offersTheNewContact(page: Page, release: () => void) {
+  release();
+  // The full name stays the accessible name; only the picture is cut.
+  const add = page.getByRole("button", {
+    name: `Add ${LONG_SUPPLIER} to your contacts`,
+    exact: true,
+  });
+  await expect(add).toBeVisible();
+  expect((await add.boundingBox())?.height).toBeLessThan(44);
+}
+
+// The tax ID check answers a while after the tax ID is typed. Whatever it
+// answers, Save stays where it is, so a press that spans the answer still saves.
+const CHECK_ANSWERS: CheckAnswer[] = [
+  {
+    name: "no contact has this tax ID",
+    taxId: TYPED.taxId,
+    fails: false,
+    arrange: nothingSaved,
+    answered: offersTheNewContact,
+  },
+  {
+    name: "a contact has it",
+    taxId: TYPED.taxId,
+    fails: false,
+    arrange: (page) =>
+      createContact(page, {
+        company: LONG_SUPPLIER,
+        vatNumber: TYPED.taxId,
+        type: "supplier",
+      }),
+    answered: async (page, release) => {
+      release();
+      const notice = page
+        .getByRole("status")
+        .filter({ hasText: /switching to/ });
+      await expect(notice).toContainText(LONG_SUPPLIER);
+      // One line: the text is cut by the box, not wrapped.
+      expect((await notice.boundingBox())?.height).toBeLessThan(40);
+      await expect(page.getByText(LONG_SUPPLIER, { exact: true })).toHaveCSS(
+        "text-overflow",
+        "ellipsis",
+      );
+    },
+  },
+  {
+    name: "the check fails",
+    taxId: TYPED.taxId,
+    fails: true,
+    arrange: nothingSaved,
+    answered: async (page, release) => {
+      const failed = page.waitForEvent("requestfailed");
+      release();
+      await failed;
+    },
+  },
+  {
+    name: "the tax ID is short",
+    taxId: "12",
+    fails: false,
+    arrange: nothingSaved,
+    answered: offersTheNewContact,
+  },
+];
 
 // Desktop, and a phone, where the tax ID field and the Lookup button stack.
 for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
@@ -146,13 +210,7 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
     // Tall enough that Save is on screen and clear of the assistant button,
     // so the pointer stays on it.
     await page.setViewportSize({ width, height: 2400 });
-    if (answerCase.contact) {
-      await createContact(page, {
-        company: LONG_SUPPLIER,
-        vatNumber: TYPED.taxId,
-        type: "supplier",
-      });
-    }
+    await answerCase.arrange(page);
     await gotoReady("/expenses/new");
     // Hold the answer of the tax ID check until the pointer is down on Save.
     let asked!: () => void;
@@ -183,29 +241,7 @@ for (const [answerCase, width] of CHECK_ANSWERS.flatMap((c) =>
       before.y + before.height / 2,
     );
     await page.mouse.down();
-    const failed = answerCase.fails ? page.waitForEvent("requestfailed") : null;
-    answer();
-    if (failed) await failed;
-    else if (answerCase.contact) {
-      const notice = page
-        .getByRole("status")
-        .filter({ hasText: /switching to/ });
-      await expect(notice).toContainText(LONG_SUPPLIER);
-      // One line: the text is cut by the box, not wrapped.
-      expect((await notice.boundingBox())?.height).toBeLessThan(40);
-      await expect(page.getByText(LONG_SUPPLIER, { exact: true })).toHaveCSS(
-        "text-overflow",
-        "ellipsis",
-      );
-    } else {
-      // The full name stays the accessible name; only the picture is cut.
-      const add = page.getByRole("button", {
-        name: `Add ${LONG_SUPPLIER} to your contacts`,
-        exact: true,
-      });
-      await expect(add).toBeVisible();
-      expect((await add.boundingBox())?.height).toBeLessThan(44);
-    }
+    await answerCase.answered(page, answer);
     const after = await save.boundingBox();
     test.info().annotations.push({
       type: "save-y",

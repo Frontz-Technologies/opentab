@@ -74,13 +74,17 @@ async function savePrefs(ctx: HandlerContext, patch: Record<string, unknown>) {
 /** The pre-hydration script and next-intl read these cookies, so web saves echo them. */
 function echoCookie(ctx: HandlerContext, name: string, value?: string) {
   if (!value || ctx.channel !== "web") return;
-  ctx.afterCommit(async () => {
-    (await cookies()).set(name, value, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-      sameSite: "lax",
-    });
-  });
+  // Optional: the value is saved, and the next web save echoes it again.
+  ctx.afterCommit(
+    async () => {
+      (await cookies()).set(name, value, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+      });
+    },
+    { optional: true },
+  );
 }
 
 const getUserPreferences = defineCapability({

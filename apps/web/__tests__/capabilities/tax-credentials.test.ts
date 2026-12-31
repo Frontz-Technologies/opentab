@@ -16,8 +16,6 @@ const m = vi.hoisted(() => {
     publicFields: [] as string[],
     configSchema: undefined as unknown,
     validateCredentials: vi.fn(),
-    onCredentialsSaved: vi.fn(),
-    onCredentialsRemoved: vi.fn(),
   });
   return {
     plain: make("plain"),
@@ -89,8 +87,6 @@ beforeEach(async () => {
   await db.delete(auditEvents);
   await db.delete(idempotencyKeys);
   m.tenantOpen.length = 0;
-  m.plain.onCredentialsSaved.mockReset();
-  m.plain.onCredentialsRemoved.mockReset();
 });
 
 /** A valid input for each capability. */
@@ -120,7 +116,7 @@ async function logged(fn: () => Promise<unknown>) {
 }
 
 describe("saving, testing and deleting a login", () => {
-  it("stores the generic login encrypted, then runs its hook after the commit", async () => {
+  it("stores the generic login encrypted", async () => {
     const r = await execute(
       "save_integration_credentials",
       { slug: "plain", values: { token: SECRET } },
@@ -130,7 +126,6 @@ describe("saving, testing and deleting a login", () => {
     const [row] = await credentials();
     expect(row.kind).toBe("plain");
     expect(JSON.stringify(row.configJson)).not.toContain(SECRET);
-    expect(m.plain.onCredentialsSaved).toHaveBeenCalledWith(ORG);
   });
 
   it("refuses a login the integration's schema rejects, and stores nothing", async () => {
@@ -144,7 +139,6 @@ describe("saving, testing and deleting a login", () => {
       (r as { error: { issues: { path: string }[] } }).error.issues[0].path,
     ).toBe("token");
     expect(await credentials()).toEqual([]);
-    expect(m.plain.onCredentialsSaved).not.toHaveBeenCalled();
   });
 
   it("serves no integration that has its own page", async () => {
@@ -203,7 +197,6 @@ describe("saving, testing and deleting a login", () => {
     );
     expect(r.ok).toBe(true);
     expect(await credentials()).toEqual([]);
-    expect(m.plain.onCredentialsRemoved).toHaveBeenCalledWith(ORG);
   });
 });
 
@@ -301,14 +294,6 @@ describe("saving again", () => {
       .set({ lastValidatedAt: new Date("2026-01-01T00:00:00Z") });
     await execute("save_integration_credentials", input, ctxFor(db));
     expect((await credentials())[0].lastValidatedAt).toBeNull();
-  });
-
-  it("runs the save hook with no transaction open", async () => {
-    m.plain.onCredentialsSaved.mockImplementation(() => {
-      m.tenantOpen.push(currentTenant() !== undefined);
-    });
-    await execute("save_integration_credentials", input, ctxFor(db));
-    expect(m.tenantOpen).toEqual([false]);
   });
 
   it("refreshes the page of the integration after a save and a delete", async () => {
@@ -478,7 +463,6 @@ describe("the shared demo account", () => {
       });
       expect(await credentials()).toHaveLength(0);
       expect(m.plain.validateCredentials).not.toHaveBeenCalled();
-      expect(m.plain.onCredentialsSaved).not.toHaveBeenCalled();
     },
   );
 });
@@ -562,6 +546,5 @@ describe("the roles", () => {
       ["save_integration_credentials", "forbidden"],
       ["save_integration_credentials", "forbidden"],
     ]);
-    expect(m.plain.onCredentialsSaved).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  creditNotesImporter,
-  groupRowsByCreditNote,
-} from "../../lib/import/importers/credit-notes";
+import { creditNotesImporter } from "../../lib/import/importers/credit-notes";
 
 describe("credit-notes importer descriptor", () => {
   it("requires creditNoteNumber + issueDate + contactName + total + reason + line", () => {
@@ -67,64 +64,5 @@ describe("credit-notes importer descriptor", () => {
       "credits invoice",
     );
     expect(creditNotesImporter.aliases.creditNoteNumber).toContain("number");
-  });
-});
-
-describe("groupRowsByCreditNote", () => {
-  it("groups rows whose creditNoteNumber repeats into one credit note", () => {
-    const rows: Parameters<typeof groupRowsByCreditNote>[0] = [
-      {
-        creditNoteNumber: "CN-0001",
-        issueDate: "2026-04-25",
-        contactName: "Acme",
-        total: "100.00",
-        currencyCode: "EUR",
-        reason: "return" as const,
-        itemName: "A",
-        quantity: "1",
-        unitPrice: "50.00",
-        taxRate: "0",
-        contactVatNumber: undefined,
-        reasonNote: undefined,
-        parentInvoiceNumber: undefined,
-        unit: undefined,
-      },
-      {
-        creditNoteNumber: "CN-0001",
-        issueDate: "2026-04-25",
-        contactName: "Acme",
-        total: "100.00",
-        currencyCode: "EUR",
-        reason: "return" as const,
-        itemName: "B",
-        quantity: "1",
-        unitPrice: "50.00",
-        taxRate: "0",
-        contactVatNumber: undefined,
-        reasonNote: undefined,
-        parentInvoiceNumber: undefined,
-        unit: undefined,
-      },
-      {
-        creditNoteNumber: "CN-0002",
-        issueDate: "2026-04-26",
-        contactName: "Beta",
-        total: "200.00",
-        currencyCode: "EUR",
-        reason: "discount" as const,
-        itemName: "C",
-        quantity: "1",
-        unitPrice: "200.00",
-        taxRate: "24",
-        contactVatNumber: undefined,
-        reasonNote: undefined,
-        parentInvoiceNumber: undefined,
-        unit: undefined,
-      },
-    ];
-    const grouped = groupRowsByCreditNote(rows);
-    expect(grouped).toHaveLength(2);
-    expect(grouped[0].lines).toHaveLength(2);
-    expect(grouped[1].lines).toHaveLength(1);
   });
 });

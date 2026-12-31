@@ -12,7 +12,8 @@ import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedOrg, fileOfItem } from "./helpers/documents-fixtures";
 
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
-const { dbHolder, files } = vi.hoisted(() => ({
+const { dbHolder, files, storeFault } = vi.hoisted(() => ({
+  storeFault: { on: false },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -37,7 +38,10 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(
     importOriginal,
-    (key, bytes) => files.set(key, bytes),
+    (key, bytes) => {
+      if (storeFault.on) throw new Error("store down");
+      files.set(key, bytes);
+    },
   ),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -125,6 +129,21 @@ describe("stage and complete a mailbox file", () => {
     });
     expect(files.get(row!.storageKey!)).toEqual(buffer);
     expect((await fileOfItem(db(), row!)).sha256).toBe(sha(buffer));
+  });
+
+  it("leaves nothing in the inbox when the store fails, and takes the file next time", async () => {
+    const org = await seedOrg(db(), "stage-store-down");
+    const file = input(pdf("store down"));
+    const rows = () =>
+      db().select().from(inboxItems).where(eq(inboxItems.orgId, org));
+
+    storeFault.on = true;
+    await expect(stageSourceFile(org, file)).rejects.toThrow("store down");
+    storeFault.on = false;
+    expect(await rows()).toHaveLength(0);
+
+    expect((await stageSourceFile(org, file)).kind).toBe("staged");
+    expect(await rows()).toHaveLength(1);
   });
 
   it("answers duplicate for the same bytes, whatever the row status or the mail", async () => {

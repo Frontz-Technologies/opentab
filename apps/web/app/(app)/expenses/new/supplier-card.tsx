@@ -12,10 +12,10 @@ import { isCountrySupportedByAnySource } from "@/lib/business-lookup/registry";
 import type { ContactWithVat as Contact } from "@/lib/contacts";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import {
-  createSupplierContact,
-  findContactByVat,
-  lookupVat,
+  addSupplierContact,
+  findContactByTaxId,
 } from "../bill-supplier-actions";
+import { lookupVat } from "../../contacts/actions";
 import type { BillFields } from "./form-values";
 import type { BillReceipt } from "./use-bill-receipt";
 
@@ -62,7 +62,8 @@ function useContactByVat({
     if (fields.contactId || checked === vat) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const found = await findContactByVat(vat);
+      const answer = await findContactByTaxId({ taxId: vat });
+      const found = answer.ok ? answer.data.contact : null;
       // A newer keystroke wins: a late answer must not overwrite it.
       if (cancelled) return;
       setChecked(vat);
@@ -295,7 +296,7 @@ export function SupplierCard(props: Props) {
           supplierName: fields.supplierName,
           supplierVat: fields.supplierVat,
         }}
-        createSupplierContact={createSupplierContact}
+        createSupplierContact={addSupplierContact}
         onSaved={(c) =>
           patch({
             contactId: c.id,

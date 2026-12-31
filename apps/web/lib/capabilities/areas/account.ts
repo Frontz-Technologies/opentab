@@ -86,7 +86,10 @@ const resetDemo = defineCapability({
     }
     const startedAt = ctx.now();
     await resetDemoOrg(ctx.db, ctx.principal.orgId);
-    ctx.afterCommit(() => removeFilesBefore(ctx.principal.orgId, startedAt));
+    // Optional: the next reset removes what this one missed.
+    ctx.afterCommit(() => removeFilesBefore(ctx.principal.orgId, startedAt), {
+      optional: true,
+    });
     return { reset: true as const };
   },
 });

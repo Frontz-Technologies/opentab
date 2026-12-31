@@ -57,7 +57,9 @@ export async function GET(request: Request, { params }: Ctx) {
   if (!claim) return messagePage(request, 410, null);
 
   try {
-    const stream = await getFileStream(claim.filePath);
+    const stream = await getFileStream(claim.filePath, {
+      toBrowser: true,
+    });
     await recordShareEvent({
       orgId: claim.orgId,
       packageId: claim.id,

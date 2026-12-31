@@ -36,7 +36,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { createSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
+import { addSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
 import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";
 import { testOrg } from "@opentab/db/test-utils";
 
@@ -75,11 +75,11 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
 
   it("make one contact with one identifier, and both calls return it", async () => {
     const make = (name: string) =>
-      createSupplierContact({ supplierName: name, supplierVat: "EL555123456" });
+      addSupplierContact({ supplierName: name, supplierVat: "EL555123456" });
     const [a, b] = await Promise.all([make("First"), make("Second")]);
-    expect(a.success && b.success).toBe(true);
-    if (!a.success || !b.success) return;
-    expect(a.contact.id).toBe(b.contact.id);
+    expect(a.ok && b.ok).toBe(true);
+    if (!a.ok || !b.ok) return;
+    expect(a.data.id).toBe(b.data.id);
     expect(
       await owner.select().from(contacts).where(eq(contacts.orgId, ORG)),
     ).toHaveLength(1);
@@ -93,7 +93,7 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
 
   it("a quick create during a myDATA lookup makes one contact, and both return it", async () => {
     const [quick, looked] = await Promise.all([
-      createSupplierContact({
+      addSupplierContact({
         supplierName: "Quick",
         supplierVat: "EL666123456",
       }),
@@ -103,9 +103,9 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
         "Looked up",
       ),
     ]);
-    expect(quick.success).toBe(true);
-    if (!quick.success) return;
-    expect(looked.id).toBe(quick.contact.id);
+    expect(quick.ok).toBe(true);
+    if (!quick.ok) return;
+    expect(looked.id).toBe(quick.data.id);
     const rows = await owner
       .select()
       .from(contactIdentifiers)

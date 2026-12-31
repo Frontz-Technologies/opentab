@@ -129,13 +129,15 @@ export type ContentErrorCode =
   | "amount_locked"
   | "invalid_date"
   | "exemption_reason_required"
+  | "exemption_reason_unknown"
+  | "exemption_reason_not_allowed"
   | "quantity_not_positive"
   | "file_in_use"
   | "file_gone"
   | "cannot_merge"
   | "unconfirmed_payment";
 
-/** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed), `line` the number of the line at fault (exemption_reason_required, quantity_not_positive). */
+/** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed), `line` the number of the line at fault (exemption_reason_*, quantity_not_positive). */
 export class InvalidContentError extends Error {
   constructor(
     readonly code: ContentErrorCode,

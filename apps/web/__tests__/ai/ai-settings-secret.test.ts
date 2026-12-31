@@ -23,11 +23,7 @@ vi.mock("@/lib/ai/encryption", () => ({
 
 import { getAiSettingsSecret } from "@/lib/ai/settings";
 
-const ENVS = [
-  "OPENROUTER_API_KEY",
-  "AI_MODEL_CHAT",
-  "AI_MODEL_EXTRACTION",
-] as const;
+const ENVS = ["AI_API_KEY", "AI_MODEL_CHAT", "AI_MODEL_EXTRACTION"] as const;
 
 describe("getAiSettingsSecret(orgId, feature)", () => {
   beforeEach(() => {
@@ -46,7 +42,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
   });
 
   it("returns env apiKey + env model when both env vars are set (chat)", async () => {
-    process.env.OPENROUTER_API_KEY = "env-key";
+    process.env.AI_API_KEY = "env-key";
     process.env.AI_MODEL_CHAT = "openai/gpt-4o-mini";
     expect(await getAiSettingsSecret("org-1", "chat")).toEqual({
       apiKey: "env-key",
@@ -57,7 +53,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
   });
 
   it("returns env apiKey + env model for extraction independently", async () => {
-    process.env.OPENROUTER_API_KEY = "env-key";
+    process.env.AI_API_KEY = "env-key";
     process.env.AI_MODEL_EXTRACTION = "openai/gpt-4o";
     expect(await getAiSettingsSecret("org-1", "extraction")).toEqual({
       apiKey: "env-key",
@@ -67,7 +63,7 @@ describe("getAiSettingsSecret(orgId, feature)", () => {
   });
 
   it("falls through to DB per-feature model when only env apiKey is set", async () => {
-    process.env.OPENROUTER_API_KEY = "env-key";
+    process.env.AI_API_KEY = "env-key";
     getRowMock.mockResolvedValue([
       {
         chatModel: "anthropic/claude-3-haiku",

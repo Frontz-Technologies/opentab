@@ -71,7 +71,10 @@ export function QuoteForm({
     reasonMissing,
   } = useSaleLines(currencyCode);
 
-  const { save, pending, outcome } = useSaleSubmit("quote");
+  const { save, pending, outcome } = useSaleSubmit({
+    kind: "quote",
+    baseCurrency,
+  });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 

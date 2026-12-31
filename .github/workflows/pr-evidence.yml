@@ -1,8 +1,9 @@
 name: PR evidence
 
 # A pull request that is ready for review targets the default branch and has an
-# evidence table with a row for every criterion it names. Its own workflow so
-# that an edited description re-runs only this check.
+# evidence table with a row for every criterion it names, and keeps the pictures
+# its description had. Its own workflow so that an edited description re-runs
+# only this check.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, edited, synchronize]
@@ -19,6 +20,8 @@ concurrency:
 
 permissions:
   contents: read
+  # The edit history and the comments, for the lost pictures.
+  pull-requests: read
 
 jobs:
   evidence:
@@ -34,9 +37,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The script reads the description from the event file, so no text of the
-      # description is ever put into a command.
+      # The script reads the description from the event file and the GitHub API,
+      # so no text of the description is ever put into a command.
       - name: Check the description
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/pr-evidence.mjs

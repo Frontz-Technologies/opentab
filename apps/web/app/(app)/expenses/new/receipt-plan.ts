@@ -2,7 +2,7 @@ import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import { acceptExtractionPreview } from "@/lib/expenses/extraction-preview-state";
 import { decidePriceBasis } from "@/lib/expenses/price-basis";
 import { checkBillMatch } from "../bill-actions";
-import type { UploadedReceipt } from "../bill-receipt-actions";
+import type { UploadedReceipt } from "../upload-actions";
 import { identityOfFields, type BillFields } from "./form-values";
 
 /** The fields the person set themselves; a read leaves those alone. */
@@ -109,7 +109,7 @@ export async function matchOf(
   if (!plan) return null;
   const next = { ...cur, ...plan.nextState };
   try {
-    const view = await checkBillMatch({
+    const found = await checkBillMatch({
       kind: "bill",
       attemptId: context.attemptId,
       contactId: next.contactId || null,
@@ -119,15 +119,18 @@ export async function matchOf(
       issueDate: next.expenseDate,
       currencyCode: next.currencyCode,
       pricesIncludeTax: next.usesInclusiveTax,
-      receiptFields: receiptFieldsOf(plan),
       lines: next.items.map(({ quantity, unitPrice, taxRate }) => ({
         quantity,
         unitPrice,
         taxRate,
       })),
     });
-    return view && !("code" in view)
-      ? { view, form: identityOfFields(next) }
+    return found.ok && found.data.match
+      ? {
+          match: found.data.match,
+          fromReceipt: receiptFieldsOf(plan),
+          form: identityOfFields(next),
+        }
       : null;
   } catch {
     // The save checks again.

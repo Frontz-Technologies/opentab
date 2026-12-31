@@ -123,9 +123,8 @@ test.describe("Invoices", () => {
   });
 
   test("created invoice appears in list with draft status", async () => {
-    if (!page.url().endsWith("/invoices")) {
-      await goReady(page, "/invoices");
-    }
+    // Saving the draft opened the invoice itself.
+    await goReady(page, "/invoices");
     await expect(page.getByText("Invoice Test Client").first()).toBeVisible({
       timeout: 10000,
     });

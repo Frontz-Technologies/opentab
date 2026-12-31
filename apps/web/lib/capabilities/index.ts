@@ -32,6 +32,7 @@ export {
   CAPABILITY_ERROR_CODES,
   CapabilityError,
   issuesFromZod,
+  reasonError,
   toErrorDto,
 } from "./core/errors";
 export type {

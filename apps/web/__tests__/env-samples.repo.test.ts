@@ -12,8 +12,6 @@ const SAMPLE_FILES = [
   "docker/.env.dev.sample",
   "docker/.env.backup.example",
 ];
-// Read only to warn that they are no longer used.
-const DEPRECATED = new Set(["OPENROUTER_MODEL"]);
 // Test-only switches that must stay out of sample files, so nobody copies them
 // into a real deployment (turbo-env.repo.test.ts checks they stay out).
 const TEST_ONLY = new Set(["OPENTAB_E2E_MOCK_MODEL"]);
@@ -57,8 +55,7 @@ describe("env sample files", () => {
     ) as { globalPassThroughEnv: string[] };
     const documented = documentedVars();
     const undocumented = turbo.globalPassThroughEnv.filter(
-      (name) =>
-        !documented.has(name) && !DEPRECATED.has(name) && !TEST_ONLY.has(name),
+      (name) => !documented.has(name) && !TEST_ONLY.has(name),
     );
     expect(undocumented).toEqual([]);
   });

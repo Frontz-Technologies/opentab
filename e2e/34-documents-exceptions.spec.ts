@@ -28,19 +28,6 @@ test.afterAll(async () => {
 const card = (number: string) =>
   page.locator("li").filter({ hasText: number }).first();
 
-test("/documents redirects to the Inbox and keeps the period", async () => {
-  await goReady(page, `/documents?tab=todo&${period}`);
-  await expect(page).toHaveURL(/\/inbox\?/);
-  await expect(page).toHaveURL(new RegExp(`from=${SEED_PERIOD.from}`));
-  await expect(page).toHaveURL(new RegExp(`to=${SEED_PERIOD.to}`));
-  await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
-});
-
-test("a bare /documents also lands on the Inbox", async () => {
-  await goReady(page, "/documents");
-  await expect(page).toHaveURL(/\/inbox$/);
-});
-
 test("lists flags and unmatched records only, and the heading counts them", async () => {
   await goReady(page, inbox);
   // A booked expense with no flag is not Inbox material, even without a receipt.
@@ -64,7 +51,7 @@ test("expenses that need attention are a link, not part of the count", async () 
 });
 
 test("cancelling the use-source dialog changes nothing, at phone and desktop width", async () => {
-  const original = page.viewportSize();
+  const original = page.viewportSize()!;
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     await goReady(page, inbox);
@@ -85,7 +72,7 @@ test("cancelling the use-source dialog changes nothing, at phone and desktop wid
       row.getByRole("button", { name: "Use myDATA values" }),
     ).toBeVisible();
   }
-  if (original) await page.setViewportSize(original);
+  await page.setViewportSize(original);
 });
 
 test("use the source values on an amount mismatch", async () => {
@@ -139,7 +126,7 @@ test("use-source is hidden where the record's lines differ from its amount", asy
 });
 
 test("a VAT-only mismatch shows the VAT line and fits a phone screen", async () => {
-  const original = page.viewportSize();
+  const original = page.viewportSize()!;
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     await goReady(page, inbox);
@@ -155,7 +142,7 @@ test("a VAT-only mismatch shows the VAT line and fits a phone screen", async () 
     );
     expect(overflow, `VAT mismatch card at ${width}px`).toBeLessThanOrEqual(0);
   }
-  if (original) await page.setViewportSize(original);
+  await page.setViewportSize(original);
 });
 
 test("a possible duplicate can be kept as its own expense", async () => {

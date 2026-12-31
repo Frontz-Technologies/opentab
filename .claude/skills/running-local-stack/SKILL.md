@@ -28,14 +28,14 @@ What the app container does on start (`docker/entrypoint.dev.sh`): waits for pos
 
 - Run `pnpm dev` at repo root: turbo runs `dev` and `worker` in parallel.
 - Postgres and redis are not started for you. Start them separately (for example `docker compose -f docker/docker-compose.dev.yml up postgres redis -d`) and point `DATABASE_URL`/`REDIS_URL` at localhost via an env file (see `.env.example`, `apps/web/.env.example`). The sample in `docker/.env.dev.sample` uses container hostnames that do not resolve from the host.
-- Apply the migrations to your local dev DB: `pnpm db:migrate`. A dev DB made by the old `db:push` fails: the migrator logs that objects "already exist" and exits. Drop it (`make clean` for the Docker stack) and start again with a rebuilt image (`up --build`).
+- Apply the migrations to your local dev DB: `pnpm db:migrate`.
 - Run a second checkout with `PORT=<n> pnpm dev`. Set `NEXT_PUBLIC_APP_URL` to the URL you'll open in the browser so sign-in uses the right origin. Turbo passes `PORT` to the `dev` task only.
 - Stop with Ctrl-C, or `pnpm dev:stop` when the process is detached or in another terminal. `pnpm dev:stop` ends only this checkout's `next dev`/`next start` and worker, found by this checkout's path in their command line. It leaves other checkouts and unrelated processes alone, so do not use `pkill -f worker`.
 - Unit tests size their worker pool to the machine (half the cores), so they can run next to a dev server. Do not run them while a heavy build (`next build`, a Docker build) is running: PGlite tests are CPU heavy and time out under load.
 
 ## Feature flags and demo login
 
-- `FEATURE_AI_CHAT` defaults to `off`. With `on`, the floating AI assistant button and chat panel render. The chat route returns 404 when it is off, and live replies need a model key (`OPENROUTER_API_KEY`) in the environment, never in logs or screenshots. It is read at runtime on the server, never baked into the build; restart the server after you change it. Set it in your env file.
+- `FEATURE_AI_CHAT` defaults to `off`. With `on`, the floating AI assistant button and chat panel render. The chat route returns 404 when it is off, and live replies need a model key (`AI_API_KEY`) in the environment, never in logs or screenshots. It is read at runtime on the server, never baked into the build; restart the server after you change it. Set it in your env file.
 - "Try the demo" on /login signs in to a sample-data org without a password when `DEMO_SAMPLE_DATA_ENABLED=true` is set (read on the server per request, so a restart is enough). All demo users share one organisation, so cross-organisation checks need a second account (a throwaway `@example.test` sign-up).
 - Env vars are documented in `apps/web/.env.example` (host) and `docker/.env.dev.sample` (Docker dev). The demo flags appear only in the Docker sample, commented out.
 

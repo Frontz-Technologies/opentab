@@ -62,11 +62,13 @@ beforeEach(() => {
 
 describe("SyncControls", () => {
   it.each([
-    ["no_credentials", sync.actionNoCredentials],
-    ["invalid_date", sync.startDateInvalid],
-    ["busy", sync.actionBusy],
-    ["running", sync.actionRunning],
-    ["unavailable", sync.actionUnavailable],
+    ["no_credentials", sync.refused.no_credentials],
+    ["invalid_date", sync.refused.invalid_date],
+    ["busy", sync.refused.busy],
+    ["running", sync.refused.running],
+    ["login_unreadable", sync.refused.login_unreadable],
+    ["login_undecryptable", sync.refused.login_undecryptable],
+    ["unavailable", sync.refused.unavailable],
   ])("words the reason %s", async (reason, text) => {
     m.sync.mockResolvedValue(refused(reason));
     show(<SyncControls startDate="2026-01-01" today="2026-07-15" />);
@@ -83,7 +85,7 @@ describe("SyncControls", () => {
     [
       "a call that did not arrive",
       () => Promise.reject(new Error("off")),
-      sync.actionBusy,
+      sync.refused.busy,
     ],
   ])("says something for %s", async (_name, answer, text) => {
     m.sync.mockImplementation(answer);
@@ -94,6 +96,16 @@ describe("SyncControls", () => {
 });
 
 const PREVIEW = { count: 1, total: "10.00", oldest: null, newest: null };
+
+/**
+ * A result renders while its transition is still pending, with the buttons
+ * disabled: a click then does nothing. So wait until the button takes one.
+ */
+async function pressWhenReady(name: string | RegExp) {
+  const button = await screen.findByRole("button", { name });
+  await waitFor(() => expect(button).toHaveProperty("disabled", false));
+  fireEvent.click(button);
+}
 
 function showPaid() {
   show(<MarkPaidPanel today="2026-07-15" currency="EUR" />);
@@ -108,8 +120,8 @@ const says = async (text: string) =>
 
 describe("MarkPaidPanel", () => {
   it.each([
-    ["no_credentials", paid.noCredentials],
-    ["invalid_date", paid.invalidDate],
+    ["no_credentials", paid.refused.no_credentials],
+    ["invalid_date", paid.refused.invalid_date],
   ])("words the reason %s", async (reason, text) => {
     m.preview.mockResolvedValue(refused(reason));
     showPaid();
@@ -146,8 +158,8 @@ describe("MarkPaidPanel", () => {
     m.preview.mockResolvedValue({ ok: true, data: PREVIEW });
     m.confirm.mockResolvedValue({ ok: true, data });
     showPaid();
-    fireEvent.click(await screen.findByRole("button", { name: /^Mark / }));
-    press(paid.confirmAction);
+    await pressWhenReady(/^Mark /);
+    await pressWhenReady(paid.confirmAction);
     await says(text);
   });
 });

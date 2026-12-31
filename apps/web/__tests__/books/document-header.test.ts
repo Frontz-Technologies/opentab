@@ -205,7 +205,7 @@ describe("updateDocumentHeader", () => {
                   taxType: "vat",
                   categoryCode: "E",
                   rate: "0",
-                  exemptionReasonCode: "VATEX-EU-132",
+                  exemptionReasonCode: "VATEX-EU-132-1C",
                   exemptionReasonText: "Exempt supply",
                   taxRateId: rate.id,
                 },
@@ -231,7 +231,7 @@ describe("updateDocumentHeader", () => {
     });
     expect(tax).toMatchObject({
       categoryCode: "E",
-      exemptionReasonCode: "VATEX-EU-132",
+      exemptionReasonCode: "VATEX-EU-132-1C",
       exemptionReasonText: "Exempt supply",
       taxRateId: rate.id,
     });

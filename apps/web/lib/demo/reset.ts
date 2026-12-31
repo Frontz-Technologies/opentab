@@ -29,7 +29,6 @@ async function restoreDemoSettings(tx: Db, orgId: string): Promise<void> {
       region: DEMO_ORG.region,
       phone: DEMO_ORG.phone,
       email: null,
-      logoUrl: null,
       fiscalYearStart: 1,
       vatRegistered: null,
       taxSettings: null,

@@ -267,35 +267,6 @@ export function enqueueIntegrationSync(
   );
 }
 
-// The ids an earlier release used: `mydata-sync-<org>` in queue `mydata-sync`
-// and `mydata-reconcile` in queue `mydata-reconcile`. Read and removed by the
-// first reconcile; nothing creates them any more.
-const LEGACY_MYDATA_PREFIX = "mydata-sync-";
-
-export async function listLegacyMydataSchedulerOrgIds(): Promise<string[]> {
-  const schedulers = await withQueue(QUEUE.MYDATA_SYNC, (q) =>
-    q.getJobSchedulers(),
-  );
-  return schedulers
-    .map((s) => s.key)
-    .filter((k) => k.startsWith(LEGACY_MYDATA_PREFIX))
-    .map((k) => k.slice(LEGACY_MYDATA_PREFIX.length));
-}
-
-export async function removeLegacyMydataScheduler(
-  orgId: string,
-): Promise<void> {
-  await withQueue(QUEUE.MYDATA_SYNC, (q) =>
-    q.removeJobScheduler(`${LEGACY_MYDATA_PREFIX}${orgId}`),
-  );
-}
-
-export async function removeLegacyMydataReconcile(): Promise<void> {
-  await withQueue(QUEUE.MYDATA_RECONCILE, (q) =>
-    q.removeJobScheduler("mydata-reconcile"),
-  );
-}
-
 /**
  * Drops a second add while a read is waiting or running, and accepts it again
  * once it ends, so a file that waited for AI is read later. Failed reads retry 3

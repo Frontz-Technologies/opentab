@@ -40,14 +40,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 /** Document kinds: #817 moves them and deletes this list. */
-const PENDING_DOCUMENT_KIND = [
-  "app/(app)/expenses/bill-actions.ts",
-  "app/(app)/expenses/bill-supplier-actions.ts",
-  "app/(app)/invoices/sale-form-actions.ts",
-  "app/(app)/expenses/bill-receipt-actions.ts",
-  "app/(app)/expenses/edit-actions.ts",
-  "app/(app)/documents/actions.ts",
-];
+const PENDING_DOCUMENT_KIND: string[] = [];
 
 /** Files that are not capabilities yet and are not document kinds. Empty. */
 const NOT_YET_MOVED: string[] = [];
@@ -59,6 +52,8 @@ const EXEMPT: Record<string, string> = {
   "app/api/import/cleanup/route.ts":
     "temporary upload of the import wizard, no record is written; a beacon cannot call an action",
   "app/(auth)/login/actions.ts": "public demo login, no principal",
+  "app/(app)/expenses/upload-actions.ts":
+    "takes a file's bytes, which no capability input holds; its writes are claim_file and confirm_file",
   "app/(app)/proposals/actions.ts":
     "approving runs the proposals service: a command cannot run inside a command",
   "app/api/ai/chat/route.ts":

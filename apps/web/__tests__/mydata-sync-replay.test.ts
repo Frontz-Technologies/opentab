@@ -33,6 +33,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -131,23 +139,6 @@ async function countsOf(dir: Dir) {
     );
   return row?.c as Record<string, unknown>;
 }
-/** The cursor an account had before `replayFrom` existed. */
-async function seedLegacyCursor(dir: Dir, baseline: string) {
-  const { replayFrom: _unused, ...legacy } = {
-    ...emptyCursor(
-      `${YEAR}-01-01`,
-      "production",
-      accountKeyFor("user1", "production"),
-      3,
-    ),
-    baselineMark: baseline,
-    maxMarkSeen: baseline,
-  };
-  await db()
-    .insert(connectorSyncStates)
-    .values({ orgId, connector: connector(dir), cursorJson: legacy });
-}
-
 beforeAll(async () => {
   const ctx = await createTestDb();
   dbHolder.current = ctx.db;
@@ -179,7 +170,9 @@ describe.each(["received", "transmitted"] as const)(
       expect(await finalRows(dir)).toBe(1);
       const cursor = await cursorOf(dir);
       expect(cursor.replayFrom).toBe(mark(2));
-      const [stored] = await storedDocs();
+      const stored = (await storedDocs()).find(
+        (r) => r.externalRef === mark(1),
+      );
 
       // A scheduled run keeps reading from the baseline.
       mock(dir).mockClear();
@@ -219,7 +212,12 @@ describe.each(["received", "transmitted"] as const)(
       const r = await sync("manual");
       expect(r.status).toBe("partial");
       expect((await cursorOf(dir)).replayFrom).toBe(mark(2));
-      expect(await storedDocs()).toHaveLength(2);
+      // Two good ones, and the one that shows as unreadable.
+      expect((await storedDocs()).map((r) => r.reviewReason).sort()).toEqual([
+        "invalid_source",
+        null,
+        null,
+      ]);
     });
 
     it("a skipped record issued before the start date is counted as before start, not unreadable", async () => {
@@ -234,20 +232,6 @@ describe.each(["received", "transmitted"] as const)(
       expect(counts.rejectedTotal).toBe(0);
       expect(counts.beforeStart).toBe(1);
       expect((await cursorOf(dir)).replayFrom).toBeNull();
-    });
-
-    it("a cursor from before replayFrom existed reads the history once, from zero", async () => {
-      await seedLegacyCursor(dir, mark(50));
-      expect((await cursorOf(dir)).replayFrom).toBeUndefined();
-      mock(dir).mockResolvedValueOnce(page([doc(1)]));
-      await sync("schedule");
-      expect(mock(dir).mock.calls[0]![2].mark).toBe("0");
-      expect((await cursorOf(dir)).replayFrom).toBeNull();
-
-      // The next run starts from the baseline, not from zero again.
-      mock(dir).mockClear();
-      await sync("schedule");
-      expect(mock(dir).mock.calls[0]![2].mark).not.toBe("0");
     });
 
     it("one Sync now clears the replay point when the baseline was held at zero", async () => {

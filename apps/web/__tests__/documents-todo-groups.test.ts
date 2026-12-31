@@ -1,10 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  groupExceptions,
-  groupKey,
-  TODO_GROUP_LIMIT,
-  type ExceptionRow,
-} from "@/lib/inbox";
+import { groupKey, type ExceptionRow } from "@/lib/inbox";
+import { sortByGroup } from "@/lib/inbox/group-exceptions";
 
 function row(
   kind: ExceptionRow["kind"],
@@ -44,56 +40,24 @@ describe("groupKey", () => {
   });
 });
 
-describe("groupExceptions", () => {
+describe("sortByGroup", () => {
   it("keeps rows of an unknown kind instead of dropping them", () => {
     const unknown = row("open_flag", "brand_new_kind");
-    const groups = groupExceptions(
-      [
-        row("expense_missing_vat"),
-        unknown,
-        row("open_flag", "number_conflict"),
-      ],
-      50,
-    );
-    const total = groups.reduce((sum, g) => sum + g.total, 0);
-    expect(total).toBe(3);
-    expect(groups.find((g) => g.key === "other_flag")?.rows).toEqual([unknown]);
+    const sorted = sortByGroup([row("expense_missing_vat"), unknown]);
+    expect(sorted).toHaveLength(2);
+    expect(sorted[0]).toBe(unknown);
   });
 
-  it("orders groups in a fixed order and leaves empty ones out", () => {
-    const groups = groupExceptions(
-      [
-        row("expense_missing_category"),
-        row("open_flag", "amount_mismatch"),
-        row("open_flag", "cancelled_in_source"),
-      ],
-      50,
-    );
-    expect(groups.map((g) => g.key)).toEqual([
+  it("orders rows by their group", () => {
+    const rows = sortByGroup([
+      row("expense_missing_category"),
+      row("open_flag", "amount_mismatch"),
+      row("open_flag", "cancelled_in_source"),
+    ]);
+    expect(rows.map(groupKey)).toEqual([
       "amount_mismatch",
       "cancelled_in_source",
       "expense_missing_category",
     ]);
-  });
-
-  it("shows at most the limit per group and keeps the real total", () => {
-    const many = Array.from({ length: 312 }, (_, i) =>
-      row("expense_missing_receipt", null, `e${i}`),
-    );
-    const groups = groupExceptions(
-      [...many, row("expense_missing_category")],
-      50,
-    );
-    const group = groups.find((g) => g.key === "expense_missing_receipt")!;
-    expect(group.total).toBe(312);
-    expect(
-      groups.find((g) => g.key === "expense_missing_category")?.total,
-    ).toBe(1);
-    expect(group.rows).toHaveLength(50);
-    expect(group.rows[0]).toBe(many[0]);
-  });
-
-  it("caps at 50 by default", () => {
-    expect(TODO_GROUP_LIMIT).toBe(50);
   });
 });

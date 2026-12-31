@@ -65,6 +65,25 @@ async function expectNoSidewaysScroll(page: Page, label: string) {
   ).toBeLessThanOrEqual(clientWidth + 1);
 }
 
+/** A client and one line row: the new-invoice form as a user fills it. */
+async function fillNewInvoice(page: Page, locale: string) {
+  await expect(
+    page.getByRole("heading", {
+      name: locale === "el" ? "Λεπτομέρειες" : "Detalles",
+    }),
+  ).toBeVisible();
+  await chooseSelectOption(page, page.getByRole("combobox").first(), CLIENT);
+  await page
+    .getByRole("button", { name: ADD_ITEM[locale], exact: true })
+    .click();
+}
+
+const NEW_PAGES = [
+  // Checked as it opens.
+  { path: "/expenses/new", fill: async (_page: Page, _locale: string) => {} },
+  { path: "/invoices/new", fill: fillNewInvoice },
+];
+
 test.describe("Phone and tablet layout", () => {
   let page: Page;
   let invoiceUrl: string;
@@ -146,29 +165,14 @@ test.describe("Phone and tablet layout", () => {
 
   for (const locale of ["el", "es"]) {
     for (const width of [320, 360, 375]) {
-      for (const path of ["/expenses/new", "/invoices/new"]) {
+      for (const { path, fill } of NEW_PAGES) {
         test(`no sideways scroll on ${path} at ${width} px in ${locale}`, async () => {
           await setLocale(page, locale);
           await page.setViewportSize({ width, height: 812 });
           await goReady(page, path);
           await expect(page).toHaveURL(path);
           await expect(page.locator("main").first()).toBeVisible();
-          if (path === "/invoices/new") {
-            // A client and one line row: the form as a user fills it.
-            await expect(
-              page.getByRole("heading", {
-                name: locale === "el" ? "Λεπτομέρειες" : "Detalles",
-              }),
-            ).toBeVisible();
-            await chooseSelectOption(
-              page,
-              page.getByRole("combobox").first(),
-              CLIENT,
-            );
-            await page
-              .getByRole("button", { name: ADD_ITEM[locale], exact: true })
-              .click();
-          }
+          await fill(page, locale);
           await expectNoSidewaysScroll(page, `${path} ${locale} ${width}`);
         });
       }

@@ -6,7 +6,9 @@ import { useTranslations } from "next-intl";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { saveSupplierContact } from "../bill-supplier-actions";
+import { useRefusal } from "@/components/forms/use-refusal";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
+import { keepExpenseSupplier } from "../bill-supplier-actions";
 
 interface SaveSupplierBannerProps {
   documentId: string;
@@ -21,8 +23,7 @@ export function SaveSupplierBanner({
   supplierTaxId,
 }: SaveSupplierBannerProps) {
   const t = useTranslations("expenses");
-  const tCommon = useTranslations("common");
-  const tContacts = useTranslations("contacts");
+  const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [dismissed, setDismissed] = useState(false);
@@ -31,15 +32,9 @@ export function SaveSupplierBanner({
 
   function handleSave() {
     startTransition(async () => {
-      const result = await saveSupplierContact({ documentId });
+      const result = await keepExpenseSupplier({ documentId });
       if (result.ok) setDismissed(true);
-      else if (result.key === "noPermission") {
-        toast.error(tCommon("noPermission"));
-      } else if (result.key === "taxId") {
-        toast.error(tContacts("taxIdUnreadable"));
-      } else if (result.key === "periodClosed") {
-        toast.error(t("supplierPeriodClosed"));
-      } else toast.error(t("needs.error"));
+      else toast.error(refusal(result.error).text);
       router.refresh();
     });
   }

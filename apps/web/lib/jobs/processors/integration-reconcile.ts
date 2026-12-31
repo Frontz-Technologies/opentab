@@ -10,7 +10,6 @@ const log = createLogger("job:integration-reconcile");
 export async function processIntegrationReconcile(): Promise<{
   scheduled: number;
   removed: number;
-  legacyRemoved: number;
 }> {
   const result = await reconcileIntegrationSchedulers();
   log.info("reconciled integration schedulers", { ...result });

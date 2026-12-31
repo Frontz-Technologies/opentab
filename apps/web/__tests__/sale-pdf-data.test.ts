@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { contactIdentifiers, contacts, documents } from "@opentab/db/schema";
+import {
+  contactIdentifiers,
+  contacts,
+  documentLineTaxes,
+  documents,
+} from "@opentab/db/schema";
 import {
   applyTransition,
   createSale,
@@ -374,18 +379,24 @@ describe("salePdfData: the stored figures", () => {
     expect(line.taxNote).toBe("Not subject to VAT");
   });
 
-  it("an unknown exemption code prints as stored", async () => {
+  it("an unknown exemption code of an older document prints as stored", async () => {
     const id = await sale(orgA, {
       content: content(
         one("E", "10.00", [
           {
             ...vat("0"),
             categoryCode: "E",
-            exemptionReasonCode: "VATEX-EU-132",
+            exemptionReasonCode: "VATEX-EU-132-1C",
           } as ReturnType<typeof vat>,
         ]),
       ),
     });
+    await asApp(db, orgA, (tx) =>
+      tx
+        .update(documentLineTaxes)
+        .set({ exemptionReasonCode: "VATEX-EU-132" })
+        .where(eq(documentLineTaxes.documentId, id)),
+    );
     expect((await read(orgA, id))!.lines[0].taxNote).toBe("VATEX-EU-132");
   });
 

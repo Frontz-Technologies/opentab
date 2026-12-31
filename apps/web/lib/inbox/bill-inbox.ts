@@ -59,6 +59,8 @@ export type InboxBillResult =
   /** A bill looks like this purchase, or (`own`) already stands on this item. */
   | { kind: "booked"; id: string; own?: true }
   | { kind: "not_found" }
+  /** Ignored in the inbox meanwhile. */
+  | { kind: "ignored" }
   /** A credit note: only a supplier credit takes it. */
   | { kind: "credit_note" }
   /** The record changed while its bill was being planned. */
@@ -199,6 +201,11 @@ async function rowOfItem(db: Db, orgId: string, rowId: string) {
   return row;
 }
 
+/** The answer for an item that no longer waits. */
+const closed = (row?: { status: number }): InboxBillResult => ({
+  kind: row?.status === INBOX_ITEM_STATUS.IGNORED ? "ignored" : "not_found",
+});
+
 /** The answer when the file was removed or taken between the check and the write. */
 function fileRefusal(e: unknown): InboxBillResult | null {
   if (e instanceof FileGoneError) return { kind: "file_gone" };
@@ -222,7 +229,7 @@ async function saveLocked(
   const row = await read();
   if (!row) return { kind: "not_found" };
   if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
-  if (!isOpen(row)) return { kind: "not_found" };
+  if (!isOpen(row)) return closed(row);
   // The kinds agree: a credit note is never a cost, and nothing else a credit.
   const note = isCredit(row.kind);
   if (note !== (input.document.kind === "supplier_credit")) {
@@ -241,7 +248,7 @@ async function saveLocked(
       const now = await read();
       return now?.documentId
         ? { kind: "booked", id: now.documentId, own: true }
-        : { kind: "not_found" };
+        : closed(now);
     },
   );
 }
@@ -291,7 +298,7 @@ export async function linkInboxItemToBill(
       if (row.documentId) {
         return { kind: "booked", id: row.documentId, own: true };
       }
-      if (!isOpen(row)) return { kind: "not_found" };
+      if (!isOpen(row)) return closed(row);
       if (!row.storageKey) return { kind: "file_gone" };
       // The bill first, then the item: the order of every other writer.
       if (!(await lockBill(tx, orgId, billId))) return { kind: "not_found" };

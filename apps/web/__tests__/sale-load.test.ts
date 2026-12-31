@@ -21,7 +21,6 @@ describe("sale list params", () => {
     [{ status: "draft" }, "draft"],
     [{ status: "paid" }, "paid"],
     [{ status: "open" }, "open"],
-    [{ status: "sent" }, "open"],
     [{ status: "bogus" }, "all"],
     [{ status: ["draft", "paid"] }, "all"],
   ])("%j is the chip %s", (params, chip) => {

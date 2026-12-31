@@ -107,7 +107,6 @@ describe("suggested_match card", () => {
     const m = load(locale);
     for (const key of [
       "todo.kind.suggested_match",
-      "todo.hint.suggested_match",
       "todo.suggested",
       "action.sameDocument",
       "action.different",

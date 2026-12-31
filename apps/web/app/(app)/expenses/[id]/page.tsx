@@ -15,7 +15,7 @@ import {
   hasOpenAmountMismatch,
   isAmountLocked,
 } from "@/lib/inbox";
-import { listDocumentFiles } from "@/lib/expenses/document-files";
+import { listDocumentFiles } from "@/lib/document-files";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";

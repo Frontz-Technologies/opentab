@@ -4,7 +4,7 @@
  * invoice or submits anything to a tax system, and there is no network access.
  * Ingests of
  * one org take turns. A connector must catch each record's error so a batch
- * goes on: ZodError is permanent, skip; OrgLockTimeoutError stored nothing,
+ * goes on: ZodError is permanent, skip; OrgLockTimeoutError wrote no row,
  * retry later; any other error may follow a store, so retry and expect
  * `duplicate`.
  *
@@ -52,7 +52,6 @@ export type { AfterLink, PreparedVatFill } from "./missing-vat";
 export { diffIdentities } from "./differences";
 export { identityFromFields, identityOfRow } from "./identity";
 export { reconcileDocument } from "./reconcile";
-export { applyReconciled } from "./apply";
 export { isExisting } from "./existing";
 export type { ExistingDecision } from "./existing";
 export { labelTargets } from "./label-targets";
@@ -84,41 +83,32 @@ export { getScorecard } from "./scorecard";
 export type { Scorecard, ScorecardMonth } from "./scorecard";
 export { sourceDateSql } from "./source-date";
 export type { ExceptionPeriod } from "./exceptions";
-export { listDocuments, countDocuments } from "./list";
 export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
 export { standingPayments } from "./payment-doubt";
 export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 export type { SearchOptions, SearchResult } from "./search";
-export type { DocumentDirection, DocumentFilters } from "./list-filters";
-export { describeExceptions, describeGroups } from "./describe-exceptions";
+export { describeExceptions } from "./describe-exceptions";
 export type { ExceptionView } from "./describe-exceptions";
 export type { CardButton } from "./card-actions";
-export {
-  groupExceptions,
-  groupKey,
-  TODO_GROUP_LIMIT,
-} from "./group-exceptions";
-export type {
-  ExceptionGroup,
-  GroupKey,
-  KnownFlagKind,
-} from "./group-exceptions";
+export { groupKey } from "./group-exceptions";
+export type { GroupKey, KnownFlagKind } from "./group-exceptions";
 export {
   hasOpenAmountMismatch,
   isAmountLocked,
   lockingSource,
 } from "./amount-lock";
 export {
-  createExpenseFromSourceRecord,
+  createBillFromRecord,
   ignoreSourceRecord,
+  planBillFromRecord,
 } from "./draft-source-record";
 export type {
   CreateFromSourceResult,
   NotDraftableReason,
   PrepareFromRow,
 } from "./draft-source-record";
-export type { DocumentBadge } from "./badges";
-export { resolveFlag, confirmNoVat } from "./flags";
+export { resolveFlag, planFlagBill, FLAG_ACTIONS } from "./flags";
+export { confirmNoVatWith } from "./confirm-no-vat";
 export { raiseAmountMismatch } from "./amount-mismatch";
 export type { ConfirmNoVatResult } from "./confirm-no-vat";
 export type { FlagAction, ResolveFlagResult } from "./flags";
@@ -128,7 +118,8 @@ export {
   updateRecordsAfterAct,
 } from "./delete-hook";
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
-export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
+export { isDamagedRow, storeDamagedRecord } from "./damaged";
+export { NestedOrgLockError, OrgLockTimeoutError, takeOrgTurn } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export { raiseTypedSuggestion } from "./typed-suggestion";
 export type { StageInput, StageOutcome } from "./stage";

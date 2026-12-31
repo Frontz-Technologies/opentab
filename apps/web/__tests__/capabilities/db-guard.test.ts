@@ -108,7 +108,10 @@ describe("shared db guard", () => {
       { name: "A" },
       ctxFor(sharedDb),
     );
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "unavailable" },
+    });
     const names = (await db.select().from(contacts)).map((r) => r.displayName);
     expect(names).toContain("hook");
     expect(names).not.toContain("hook-shared");
