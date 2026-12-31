@@ -12,8 +12,9 @@ import { billHeldBy } from "./bill-draft";
 import { matchingBill } from "./bill-inbox";
 import { insertKeyedDraft } from "./claim";
 import {
-  canDraftWithRealRate,
+  baseCurrency,
   draftKeyFor,
+  hasRealRate,
   plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
@@ -60,10 +61,13 @@ export async function planRecordWithoutSupplier(
     const row = await rowOfRecord(db, orgId, inboundDocumentId);
     if (!row || !waitsForSupplier(row) || !row.issueDate) return null;
     const record = { ...row, issueDate: row.issueDate };
-    return { row, rated: await canDraftWithRealRate(db, orgId, record) };
+    return { row, record, base: await baseCurrency(db, orgId) };
   });
   if (!found) return null;
-  if (!found.rated) return { refused: "currency" };
+  // A network call: after the scope closed.
+  if (!(await hasRealRate(found.base, found.record))) {
+    return { refused: "currency" };
+  }
   const { row } = found;
   return row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
     ? prepareBillOfRow(row)
