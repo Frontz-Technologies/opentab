@@ -271,7 +271,7 @@ describe("runMydataSync", () => {
     expect(all).toHaveLength(3);
     for (const r of all) {
       expect(r.status).toBe(1);
-      expect(r.kind).toBe("credit_note");
+      expect(r.kind).toBe("supplier_credit");
       expect(r.documentId).toBeNull();
     }
     expect(await expenseRows()).toHaveLength(0);

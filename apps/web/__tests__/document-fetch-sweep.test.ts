@@ -78,8 +78,7 @@ describe("runDocumentFetchSweep", () => {
       .values({
         direction: "purchase" as const,
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill" as const,
         externalRef: `5000${n}`,
         status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
@@ -301,8 +300,7 @@ describe("runDocumentFetchSweep", () => {
           Array.from({ length: 130 }, (_, i) => ({
             direction: "purchase" as const,
             orgId: orgA,
-            countryCode: "GR",
-            kind: "invoice",
+            kind: "bill" as const,
             externalRef: `old-${start + i}`,
             status: INBOX_ITEM_STATUS.MATCHED,
             documentId: bill.id,

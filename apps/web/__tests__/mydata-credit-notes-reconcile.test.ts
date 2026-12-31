@@ -379,7 +379,11 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       const flag = await flaggedCredit();
       await db()
         .update(inboxItems)
-        .set({ source: "mydata_transmitted", direction: "sale" })
+        .set({
+          source: "mydata_transmitted",
+          direction: "sale",
+          kind: "credit_note",
+        })
         .where(eq(inboxItems.orgId, orgId));
       const before = (await expenseRows()).length;
 

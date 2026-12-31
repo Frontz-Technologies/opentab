@@ -25,7 +25,7 @@ export const MAIL_PERIOD = { from: "2025-06-01", to: "2025-06-30" };
 export type MailRow = {
   file: string;
   amount: string;
-  kind?: "invoice" | "receipt";
+  isReceipt?: boolean;
   /** Who the file says is owed; without it nobody is named. */
   supplier?: string;
   /** What the reader kept from the file. */
@@ -45,10 +45,10 @@ export async function seedMail(email: string, rows: MailRow[]): Promise<void> {
 
     for (const row of rows) {
       await sql`
-        INSERT INTO inbox_item (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, kind, is_receipt, source,
           direction, external_ref, counterparty_name, amount, currency, issue_date, status, build_failure, fetched_at,
           file_name, mime_type, raw_payload_json)
-        VALUES (${orgId}, 'GR', ${row.kind ?? "invoice"}, 'mailbox', 'purchase',
+        VALUES (${orgId}, 'bill', ${row.isReceipt ?? false}, 'mailbox', 'purchase',
           ${`SEED-PROOF-${row.file}`}, ${row.supplier ?? null},
           ${row.amount}, 'EUR', '2025-06-12', 1,
           ${row.supplier ? null : "supplier_required"}, now(), ${row.file},

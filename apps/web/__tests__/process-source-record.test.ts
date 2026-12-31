@@ -234,7 +234,7 @@ describe("process-source-record", () => {
     );
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
     const row = await getStagedSource(orgA, id);
-    expect(row?.kind).toBe("receipt");
+    expect(row).toMatchObject({ kind: "bill", isReceipt: true });
     expect(savedPaymentQuote(row?.rawPayloadJson)).toBe("PAID");
     expect(savedPaidProof(row?.rawPayloadJson)).toBeNull();
   });

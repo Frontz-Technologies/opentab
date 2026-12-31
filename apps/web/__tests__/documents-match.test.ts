@@ -130,8 +130,7 @@ describe("stored rows against the books", () => {
       .values({
         direction: "purchase",
         orgId: org,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         externalRef: `M-${slugCounter}`,
         counterpartyTaxId: "123456789",
         amount: "124.00",

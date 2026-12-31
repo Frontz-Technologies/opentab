@@ -16,6 +16,8 @@ import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE } from "./read-state";
 import { markSourceSettled, setReadStateSql } from "./staged";
 import { sourceRecordSchema, type IngestOutcome } from "./types";
+import { documentKindOf } from "./document-kind";
+import { SOURCE_RECORD_KIND } from "./types";
 
 export type CompleteOutcome = IngestOutcome | { kind: "not_found" };
 
@@ -65,7 +67,8 @@ export async function completeSourceRecord(
     const [updated] = await db
       .update(inboxItems)
       .set({
-        kind: record.kind,
+        kind: documentKindOf(INBOX_ITEM_DIRECTION.PURCHASE, record.kind),
+        isReceipt: record.kind === SOURCE_RECORD_KIND.RECEIPT,
         amount: record.amount,
         currency: record.currency?.toUpperCase() ?? null,
         issueDate: record.issueDate,

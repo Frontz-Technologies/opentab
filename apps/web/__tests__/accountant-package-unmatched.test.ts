@@ -53,8 +53,7 @@ describe("accountant package: unmatched source records", () => {
   const record = (orgId: string, n: string, fields = {}) => ({
     direction: "purchase" as const,
     orgId,
-    countryCode: "GR",
-    kind: "invoice",
+    kind: "bill" as const,
     source: "mailbox",
     externalRef: `ref-${n}`,
     status: INBOX_ITEM_STATUS.UNMATCHED,

@@ -354,7 +354,7 @@ describe("not a duplicate, create expense (engine)", () => {
     );
     await check(
       await row(org, {
-        kind: "credit_note",
+        kind: "supplier_credit",
         source: "mailbox",
         externalRef: "D7-MAIL",
       }),
@@ -365,12 +365,12 @@ describe("not a duplicate, create expense (engine)", () => {
       "currency",
     );
     await check(
-      await row(org, { kind: "credit_note", externalRef: "D7-INC" }),
+      await row(org, { kind: "supplier_credit", externalRef: "D7-INC" }),
       "incomplete",
       async () => ({ refused: "incomplete" }),
     );
     await check(
-      await row(org, { kind: "credit_note", externalRef: "D7-TOT" }),
+      await row(org, { kind: "supplier_credit", externalRef: "D7-TOT" }),
       "credit_totals",
       async () => ({ refused: "credit_totals" }),
     );
@@ -469,7 +469,7 @@ describe("not a duplicate, create expense (engine)", () => {
       supplierInvoiceNumber: "CN-1",
     });
     const r = await row(org, {
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "50.00",
       documentNumber: "CN-9",
       documentNumberNormalized: "CN9",

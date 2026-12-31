@@ -68,11 +68,11 @@ export async function seedSuggestion(
       UPDATE document SET updated_at = '2031-05-10T10:00:00.000Z'
       WHERE id = ${draftId}`;
     const [record] = await sql`
-      INSERT INTO inbox_item (org_id, country_code, kind, source,
+      INSERT INTO inbox_item (org_id, kind, source,
         direction, external_ref, counterparty_name, amount, currency,
         issue_date, status, document_id, link_method, file_path,
         file_name, mime_type, file_size, content_sha256)
-      VALUES (${orgId}, 'GR', 'invoice', 'mydata_received', 'purchase',
+      VALUES (${orgId}, 'bill', 'mydata_received', 'purchase',
         ${`SEED-SUG-${tag}`}, 'Suggest Supplier', ${draftTotal}, 'EUR',
         '2031-05-10', 2, ${draftId}, 'new',
         ${fileKey}, ${SUGGESTION.fileName},

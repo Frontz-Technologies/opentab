@@ -60,8 +60,7 @@ async function waiting(
     .values({
       orgId: org,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `inbox-${n}`,
       fileName: `scan-${n}.pdf`,
@@ -238,7 +237,7 @@ describe("a bill typed for a file in the inbox", () => {
 
   it("never books a half-read credit note of 62.00 as a bill", async () => {
     const { org, row } = await waiting("in-credit", {
-      kind: "credit_note",
+      kind: "supplier_credit",
       rawPayloadJson: { read: { state: "incomplete", total: "62.00" } },
     });
 
@@ -264,7 +263,7 @@ describe("a bill typed for a file in the inbox", () => {
 
   it("books a 62.00 credit note as a supplier credit with its file", async () => {
     const half = {
-      kind: "credit_note" as const,
+      kind: "supplier_credit" as const,
       contentSha256: "d".repeat(64),
       rawPayloadJson: { read: { state: "incomplete", total: "62.00" } },
     };

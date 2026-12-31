@@ -78,8 +78,7 @@ describe("documents: create bill and ignore from a source record", () => {
       .values({
         direction: "purchase",
         orgId: forOrg,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: overrides.direction === "sale" ? "invoice" : "bill",
         source: "mydata_received",
         externalRef: `SRC-${counter}`,
         amount: "124.00",
@@ -139,7 +138,7 @@ describe("documents: create bill and ignore from a source record", () => {
 
   it("refuses a credit note, an issued record and an unsupported currency", async () => {
     const before = await billCount();
-    const credit = await seedRecord({ kind: "credit_note" });
+    const credit = await seedRecord({ kind: "supplier_credit" });
     const issued = await seedRecord({
       source: "mydata_transmitted",
       direction: "sale",
@@ -192,7 +191,7 @@ describe("documents: create bill and ignore from a source record", () => {
   });
 
   it("ignores any unmatched record once, credit notes included", async () => {
-    const credit = await seedRecord({ kind: "credit_note" });
+    const credit = await seedRecord({ kind: "supplier_credit" });
     const issued = await seedRecord({
       source: "mydata_transmitted",
       direction: "sale",
@@ -363,7 +362,7 @@ describe("documents: create bill and ignore from a source record", () => {
   describe("describeExceptions", () => {
     it("adds details and the reason a record cannot become a bill", async () => {
       const credit = await seedRecord({
-        kind: "credit_note",
+        kind: "supplier_credit",
         documentNumber: "CN-9",
       });
       const rows = await describeExceptions(
@@ -377,7 +376,7 @@ describe("documents: create bill and ignore from a source record", () => {
         kind: "unprocessed_source_record",
         number: "CN-9",
         amount: "-124.00",
-        recordKind: "credit_note",
+        recordKind: "supplier_credit",
         draftBlockedBy: "credit_note",
       });
     });

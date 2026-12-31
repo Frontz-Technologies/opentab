@@ -96,7 +96,7 @@ const record = (overrides: Record<string, unknown> = {}) => {
     source: "mydata_received",
     direction: "purchase" as const,
     externalRef: `RACE-${randomUUID()}-${n}`,
-    kind: "invoice",
+    kind: "invoice" as const,
     counterpartyTaxId: "EL123456789",
     counterpartyName: "Supplier SA",
     amount: "124.00",
@@ -1066,8 +1066,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .insert(inboxItems)
           .values({
             orgId,
-            countryCode: "GR",
-            kind: "invoice",
+            kind: "bill",
             source: "mydata_received",
             direction: "purchase",
             externalRef: `RACE-${randomUUID()}`,

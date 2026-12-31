@@ -7,13 +7,12 @@ import {
   inboxItems,
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_SOURCE,
-  organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { storeSourceFile } from "@/lib/expenses";
 import { withOrgLock } from "./lock";
 import { READ_STATE } from "./read-state";
-import { SOURCE_FILE_MAX_BYTES, SOURCE_RECORD_KIND } from "./types";
+import { SOURCE_FILE_MAX_BYTES } from "./types";
 
 // Control characters (NUL included) break the database and log lines.
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -78,18 +77,12 @@ export async function stageSourceFile(
   const sha = createHash("sha256").update(file.buffer).digest("hex");
   return withOrgLock(orgId, async () => {
     if (await holdsFile(orgId, sha)) return { kind: "duplicate" };
-    const [org] = await db
-      .select({ countryCode: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    if (!org) throw new Error("Organisation not found");
     const filePath = await storeSourceFile(orgId, sha, file.buffer, file.name);
     const [row] = await db
       .insert(inboxItems)
       .values({
         orgId,
-        countryCode: org.countryCode ?? "GR",
-        kind: SOURCE_RECORD_KIND.INVOICE,
+        kind: "bill",
         source: INBOX_ITEM_SOURCE.MAILBOX,
         direction: INBOX_ITEM_DIRECTION.PURCHASE,
         externalRef: file.externalRef,

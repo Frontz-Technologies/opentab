@@ -53,8 +53,7 @@ describe("documents: mailbox read counts", () => {
     await dbHolder.current.insert(inboxItems).values({
       direction: "purchase",
       orgId: forOrg,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `count-${n}`,
       fileName: `scan-${n}.pdf`,
@@ -102,7 +101,7 @@ describe("documents: mailbox read counts", () => {
     await mailFile({ rawPayloadJson: { read: { state: "done" } } });
     await mailFile({
       amount: "12.00",
-      kind: "credit_note",
+      kind: "supplier_credit",
       rawPayloadJson: { read: { state: "done" } },
     });
     await mailFile({ rawPayloadJson: null });
@@ -111,8 +110,7 @@ describe("documents: mailbox read counts", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: "count-flagged",
         amount: "9.00",

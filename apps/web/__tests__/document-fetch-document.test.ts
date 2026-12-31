@@ -87,8 +87,7 @@ describe("fetchDocumentPdf", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         externalRef: `4000${n}`,
         status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,

@@ -33,6 +33,7 @@ import {
   type SourceRecord,
   type SourceRecordInput,
 } from "./types";
+import { documentKindOf, isCredit } from "./document-kind";
 
 async function findExisting(orgId: string, record: SourceRecord) {
   const [row] = await db
@@ -82,8 +83,8 @@ async function insertRow(
     .insert(inboxItems)
     .values({
       orgId,
-      countryCode: org.countryCode ?? "GR",
-      kind: record.kind,
+      kind: documentKindOf(record.direction, record.kind),
+      isReceipt: record.kind === SOURCE_RECORD_KIND.RECEIPT,
       source: record.source,
       externalRef: record.externalRef,
       // The identity's bareNumber is the source's own, so it comes after the number columns.
@@ -228,7 +229,7 @@ export async function isLegitimatelyUnmatched(
   if (row.issueDate && (await inClosedPeriod(orgId, row.issueDate))) {
     return true;
   }
-  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE && !buildsCreditNotes) {
+  if (isCredit(row.kind) && !buildsCreditNotes) {
     return true;
   }
   if (await hasOpenFlag(orgId, rowId)) return true;
@@ -304,7 +305,7 @@ export async function settleStoredRow(
   // A record with a stored review reason is never handled by a machine.
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
   // The tax office returns an invoice OpenTab sent: link it, not a new document.
-  if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
+  if (!isCredit(row.kind)) {
     const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
     if (invoiceId) {
       const outcome = await linkSubmitted(orgId, row, invoiceId);

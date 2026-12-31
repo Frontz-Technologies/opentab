@@ -161,7 +161,6 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
       await db.delete(inboxItems).where(eq(inboxItems.orgId, orgId));
       await db.insert(inboxItems).values({
         orgId,
-        countryCode: "GR",
         kind: "invoice",
         direction: "sale",
         source: "mydata_transmitted",

@@ -137,7 +137,7 @@ describe("settlePurchase", () => {
     over: Partial<typeof inboxItems.$inferInsert> = {},
   ) =>
     storedRow(db(), org, {
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "50.00",
       bookedVat: null,
       documentNumber: "CN-1",

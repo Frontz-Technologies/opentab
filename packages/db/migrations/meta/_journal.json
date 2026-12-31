@@ -197,6 +197,20 @@
       "when": 1798708764893,
       "tag": "20261231091924_file_stored_at",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798712801248,
+      "tag": "20261231102641_inbox_item_shape",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798712814657,
+      "tag": "20261231102654_document_flag_inbox_item_fk",
+      "breakpoints": true
     }
   ]
 }

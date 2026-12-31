@@ -63,8 +63,7 @@ async function waiting(
     .values({
       orgId,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `inbox-cap-${n}`,
       fileName: `scan-${n}.pdf`,
@@ -167,7 +166,7 @@ describe("create_bill_from_inbox", () => {
 
 describe("create_bill_from_inbox with a supplier credit", () => {
   it("books the credit and takes the item off; a bill of it is refused", async () => {
-    const row = await waiting(ORG, { kind: "credit_note" });
+    const row = await waiting(ORG, { kind: "supplier_credit" });
     const credit = bill("Cap Credit", "50.00");
 
     expect(await create({ inboxItemId: row.id, bill: credit })).toMatchObject({
@@ -194,7 +193,7 @@ describe("create_bill_from_inbox with a supplier credit", () => {
 
 describe("create_supplier_credit with the file of a waiting credit note", () => {
   it("attaches the file and takes the item off", async () => {
-    const row = await waiting(ORG, { kind: "credit_note" });
+    const row = await waiting(ORG, { kind: "supplier_credit" });
     const [file] = await db
       .insert(files)
       .values({

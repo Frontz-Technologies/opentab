@@ -21,7 +21,6 @@ import {
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
 import { READ_STATE, type StoredReadState } from "./read-state";
-import { SOURCE_RECORD_KIND } from "./types";
 
 /** `ignore_reason` of a file the model judged not to be an invoice. */
 export const NOT_INVOICE_REASON = "not_invoice";
@@ -183,7 +182,7 @@ const unsettled = (orgId: string, before: Date) =>
     isNotNull(inboxItems.amount),
     isNull(inboxItems.documentId),
     // A credit note is kept for review and never drafted: nothing to retry.
-    ne(inboxItems.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
+    ne(inboxItems.kind, "supplier_credit"),
     lt(inboxItems.updatedAt, before),
     // Settled once (linked, drafted, flagged or ignored): whatever the user
     // did to the result since, it is not settled again.

@@ -63,8 +63,7 @@ describe("create expense from a document: the VAT differs", () => {
       .values({
         direction: "purchase",
         orgId: forOrg,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: `MISMATCH-${counter}`,
         counterpartyTaxId: "EL123456789",

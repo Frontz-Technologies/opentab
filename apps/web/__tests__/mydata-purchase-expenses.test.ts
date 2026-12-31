@@ -296,8 +296,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_transmitted",
         reviewReason: "supplier_vat_charged",
         externalRef: mark(1),
@@ -335,8 +334,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_transmitted",
         reviewReason: "supplier_vat_charged",
         externalRef: mark(1),

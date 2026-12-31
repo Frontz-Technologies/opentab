@@ -27,7 +27,7 @@ async function seed(slug: string) {
     sql`insert into document_attachment (org_id, document_id, file_id, provenance) values (${orgId}, ${documentId}, ${fileId}, 'manual')`,
   );
   const itemId = await idOf(
-    sql`insert into inbox_item (org_id, country_code, kind, direction, document_id) values (${orgId}, 'GR', 'invoice', 'sale', ${documentId}) returning id`,
+    sql`insert into inbox_item (org_id, kind, direction, document_id) values (${orgId}, 'invoice', 'sale', ${documentId}) returning id`,
   );
   return { orgId, documentId, itemId };
 }

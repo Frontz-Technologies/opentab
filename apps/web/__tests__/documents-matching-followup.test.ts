@@ -88,7 +88,7 @@ describe("O-5: claimRow on bills", () => {
     const { a } = await twoOrgs();
     const id = await bill(a, { kind: "supplier_credit", payable: "50.00" });
     const row = await storedRecord(db, a, {
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "50.00",
     });
     const result = await asApp(db, a, (tx) =>
@@ -277,7 +277,7 @@ describe("O-5: a card on a supplier credit", () => {
       payable: "1.00",
     });
     const row = await storedRecord(db, a, {
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "124.00",
     });
     const flagId = await createFlag(

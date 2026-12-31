@@ -21,7 +21,7 @@ export interface PdfCoverage {
   topHosts: { host: string; count: number }[];
 }
 
-const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED];
 const HOST_REASONS = ["html_no_pdf_link", "login_required"];
 
 /**

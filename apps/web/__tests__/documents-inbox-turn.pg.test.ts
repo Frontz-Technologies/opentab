@@ -209,8 +209,7 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       .values({
         orgId,
         direction: "purchase",
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `nameless-${randomUUID()}`,
         fileName: "scan.pdf",

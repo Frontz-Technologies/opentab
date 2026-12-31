@@ -1,5 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
-import { inboxItems, organisations } from "@opentab/db/schema";
+import {
+  inboxItems,
+  INBOX_ITEM_DIRECTION,
+  organisations,
+} from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { UsableFields } from "./classify-extraction";
 import { withOrgLock } from "./lock";
@@ -7,6 +11,8 @@ import { documentTaxIdKey } from "./tax-id-key";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE, type StoredReadState } from "./read-state";
 import { setReadStateSql, unread } from "./staged";
+import { documentKindOf } from "./document-kind";
+import { SOURCE_RECORD_KIND } from "./types";
 
 const PLAIN_AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -67,7 +73,12 @@ export async function saveIncompleteReading(
     const rows = await db
       .update(inboxItems)
       .set({
-        ...(fields.kind ? { kind: fields.kind } : {}),
+        ...(fields.kind
+          ? {
+              kind: documentKindOf(INBOX_ITEM_DIRECTION.PURCHASE, fields.kind),
+              isReceipt: fields.kind === SOURCE_RECORD_KIND.RECEIPT,
+            }
+          : {}),
         ...(fields.issueDate ? { issueDate: fields.issueDate } : {}),
         ...(fields.currency ? { currency: fields.currency } : {}),
         ...(fields.counterpartyName

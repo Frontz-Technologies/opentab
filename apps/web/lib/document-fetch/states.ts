@@ -14,7 +14,7 @@ export interface PdfState {
   host: string | null;
 }
 
-const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED];
 
 /** The PDF state of the record linked to an expense, or null when none was looked at. */
 export async function getPdfStateForExpense(

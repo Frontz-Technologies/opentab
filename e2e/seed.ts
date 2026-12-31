@@ -180,11 +180,11 @@ export async function seedDocuments(email: string): Promise<void> {
       },
     ): Promise<string> => {
       const [row] = await sql`
-        INSERT INTO inbox_item (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, kind, source,
           direction, external_ref, document_number, counterparty_name, amount, currency,
           issue_date, status, document_id, booked_vat, review_reason,
           raw_payload_json)
-        VALUES (${orgId}, 'GR', ${fields.kind ?? "invoice"},
+        VALUES (${orgId}, ${fields.kind ?? (fields.direction === "sale" ? "invoice" : "bill")},
           ${fields.source ?? "mydata_received"}, ${fields.direction ?? "purchase"}, ${`SEED-${number}`}, ${number},
           ${fields.counterparty ?? `Supplier ${number}`}, ${fields.amount}, ${fields.currency ?? "EUR"},
           '2031-05-10', ${fields.status ?? 1}, ${fields.expenseId ?? null},
@@ -522,7 +522,10 @@ export async function seedDocuments(email: string): Promise<void> {
             },
           ],
         })})`;
-    await source(SEEDED.creditNote, { amount: "20.00", kind: "credit_note" });
+    await source(SEEDED.creditNote, {
+      amount: "20.00",
+      kind: "supplier_credit",
+    });
     await source(SEEDED.issuedRecord, {
       amount: "88.00",
       source: "mydata_transmitted",
@@ -587,10 +590,10 @@ export async function seedUnreadMail(email: string): Promise<void> {
       // The one that could not be read gave up its date, but no total.
       const issueDate = state === "failed" ? "2031-06-12" : null;
       await sql`
-        INSERT INTO inbox_item (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, kind, source,
           direction, external_ref, file_name, mime_type, file_path, file_size,
           content_sha256, issue_date, status, fetched_at, raw_payload_json)
-        VALUES (${orgId}, 'GR', 'invoice', 'mailbox', 'purchase',
+        VALUES (${orgId}, 'bill', 'mailbox', 'purchase',
           ${`SEED-MAIL-${tag}-${key}`}, ${UNREAD_FILES[key]}, 'application/pdf',
           ${storageKey}, ${bytes.length}, ${sha}, ${issueDate},
           1, now(), ${sql.json({ read: { state }, mail: { date: "2031-06-12" } })})`;

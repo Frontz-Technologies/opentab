@@ -31,7 +31,8 @@ import { takeOrgTurn } from "./lock";
 import { savedPaidProof, savedPaymentQuote, savedTotal } from "./incomplete";
 import { reconcileDocument } from "./reconcile";
 import { NOT_INVOICE_REASON } from "./staged";
-import { SOURCE_RECORD_KIND } from "./types";
+
+import { isCredit } from "./document-kind";
 
 export interface InboxBillInput {
   /** The bill as the person typed it. */
@@ -211,7 +212,7 @@ async function saveLocked(
   if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
   if (!isOpen(row)) return { kind: "not_found" };
   // The kinds agree: a credit note is never a cost, and nothing else a credit.
-  const note = row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE;
+  const note = isCredit(row.kind);
   if (note !== (input.document.kind === "supplier_credit")) {
     return { kind: note ? "credit_note" : "not_found" };
   }
@@ -350,8 +351,8 @@ export async function getInboxDraft(
     quote:
       savedPaidProof(row.rawPayloadJson) ??
       savedPaymentQuote(row.rawPayloadJson),
-    isReceipt: row.kind === SOURCE_RECORD_KIND.RECEIPT,
-    creditNote: row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
+    isReceipt: row.isReceipt,
+    creditNote: isCredit(row.kind),
   };
 }
 
@@ -375,9 +376,7 @@ export async function waitingItemOfFile(
       ),
     )
     .limit(1);
-  return row
-    ? { id: row.id, creditNote: row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE }
-    : null;
+  return row ? { id: row.id, creditNote: isCredit(row.kind) } : null;
 }
 
 /**

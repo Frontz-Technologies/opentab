@@ -17,6 +17,8 @@ import { withOrgLock } from "./lock";
 import { followOnBill } from "./refresh-bill";
 import { storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
+import { documentKindOf, isCredit } from "./document-kind";
+import { SOURCE_RECORD_KIND } from "./types";
 
 const MYDATA_SOURCES: string[] = [
   INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
@@ -95,6 +97,13 @@ function changesOf(
       selfAssessedVat: record.selfAssessedVat ?? null,
       bookedVat: record.bookedVat ?? null,
       ...identity,
+      // The kind follows the direction; a credit stays a credit.
+      kind: documentKindOf(
+        identity.direction,
+        isCredit(row.kind)
+          ? SOURCE_RECORD_KIND.CREDIT_NOTE
+          : SOURCE_RECORD_KIND.INVOICE,
+      ),
       reviewReason: reason,
       amount: record.amount,
     },

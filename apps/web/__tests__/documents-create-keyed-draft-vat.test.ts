@@ -66,8 +66,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       .values({
         direction: "purchase",
         orgId: forOrg,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: `KEYED-VAT-${counter}`,
         counterpartyTaxId: "EL123456789",

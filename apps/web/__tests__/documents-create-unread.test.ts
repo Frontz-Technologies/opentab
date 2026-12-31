@@ -63,8 +63,7 @@ describe("documents: unread mailbox files", () => {
       .values({
         direction: "purchase",
         orgId: forOrg,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `unread-${n}`,
         fileName: `scan-${n}.pdf`,

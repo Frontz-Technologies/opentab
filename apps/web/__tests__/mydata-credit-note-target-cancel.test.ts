@@ -54,8 +54,7 @@ describe("a source row linked to a credit note", () => {
       .values({
         direction: "purchase",
         orgId: org.id,
-        countryCode: "GR",
-        kind: "credit_note",
+        kind: "supplier_credit",
         source: "mydata_transmitted",
         externalRef: "400000000099999",
         documentId: cn,

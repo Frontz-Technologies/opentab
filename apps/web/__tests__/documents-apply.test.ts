@@ -125,8 +125,7 @@ describe("applyReconciled", () => {
       .insert(inboxItems)
       .values({
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         direction: "purchase",
         externalRef: `W-${counter}`,

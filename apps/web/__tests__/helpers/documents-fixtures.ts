@@ -151,8 +151,7 @@ export async function storedRow(
     .insert(inboxItems)
     .values({
       orgId,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: over.direction === "sale" ? "invoice" : "bill",
       source: "mydata_received",
       direction: "purchase",
       externalRef: `ROW-${counter}`,

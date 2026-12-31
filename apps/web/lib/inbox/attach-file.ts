@@ -15,7 +15,7 @@ import { lockRecordAndTarget, storedFileId, type Tx } from "./link";
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
 
-const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED];
 
 interface FileFacts {
   filePath: string;

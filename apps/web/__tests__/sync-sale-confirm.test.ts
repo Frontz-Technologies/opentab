@@ -353,7 +353,6 @@ describe("a MARK stated by a person", () => {
     const other = await own({ number: "B 7" });
     await db().insert(inboxItems).values({
       orgId,
-      countryCode: "GR",
       kind: "invoice",
       direction: "sale",
       source: "mydata_transmitted",

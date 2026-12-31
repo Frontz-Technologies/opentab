@@ -448,8 +448,7 @@ describe("name_record_supplier", () => {
       .values({
         orgId,
         direction: "purchase",
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `mail-nameless-${slug}`,
         fileName: "scan.pdf",

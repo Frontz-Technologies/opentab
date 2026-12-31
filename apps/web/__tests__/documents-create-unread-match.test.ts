@@ -67,8 +67,7 @@ describe("create expense from an unread file that may already be a bill", () => 
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `unread-match-${n}`,
         fileName: `scan-${n}.pdf`,

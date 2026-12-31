@@ -472,8 +472,8 @@ describe("repair is not starved by rows that stay unmatched on purpose", () => {
     const filler = Array.from({ length: 501 }, (_, i) => ({
       direction: "purchase" as const,
       orgId,
-      countryCode: "GR",
-      kind: "receipt",
+      kind: "bill" as const,
+      isReceipt: true,
       source: target!.source,
       externalRef: mark(5000 + i),
       amount: "10.00",
@@ -560,8 +560,7 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
     const filler = Array.from({ length: 501 }, (_, i) => ({
       direction: "purchase" as const,
       orgId,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill" as const,
       source: target!.source,
       externalRef: mark(6000 + i),
       amount: "10.00",

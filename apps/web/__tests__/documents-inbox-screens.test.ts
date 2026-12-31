@@ -63,8 +63,7 @@ async function mail(
     .values({
       orgId: ORG,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `screens-${n}`,
       fileName: `scan-${n}.pdf`,
@@ -98,7 +97,8 @@ async function bill(paidOn?: string) {
 const receiptOf = (billId: string, read: Record<string, unknown> = {}) =>
   mail(
     {
-      kind: "receipt",
+      kind: "bill",
+      isReceipt: true,
       documentId: billId,
       status: INBOX_ITEM_STATUS.MATCHED,
     },

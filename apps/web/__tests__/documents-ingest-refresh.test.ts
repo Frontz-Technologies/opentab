@@ -154,6 +154,7 @@ describe("ingest of a myDATA record read again", () => {
         withheldAmount: null,
         bareNumber: null,
         direction: "sale",
+        kind: "invoice",
       })
       .where(eq(inboxItems.id, first.inboxItemId));
 
@@ -179,6 +180,7 @@ describe("ingest of a myDATA record read again", () => {
       withheldAmount: "5.00",
       bareNumber: "1",
       direction: "purchase",
+      kind: "bill",
       counterpartyName: "Real Issuer SA",
       counterpartyTaxId: "123456789",
     });

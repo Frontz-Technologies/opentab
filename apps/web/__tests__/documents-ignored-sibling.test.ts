@@ -38,10 +38,9 @@ describe("hasIgnoredSibling", () => {
     counter += 1;
     await dbHolder.current.insert(inboxItems).values({
       orgId,
-      countryCode: "GR",
       source: "mydata_received",
       direction: "purchase",
-      kind: "invoice",
+      kind: "bill",
       externalRef: `IGN-${counter}`,
       sourceUid: "U",
       status: INBOX_ITEM_STATUS.IGNORED,

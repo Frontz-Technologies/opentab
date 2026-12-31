@@ -55,11 +55,11 @@ export async function seedActionCards(email: string): Promise<string> {
       amount: string,
     ) => {
       const [row] = await sql`
-        INSERT INTO inbox_item (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, kind, source,
           direction, external_ref, document_number, counterparty_name, amount,
           currency, issue_date, status, file_path, file_name, mime_type,
           file_size, content_sha256)
-        VALUES (${orgId}, 'GR', 'invoice', ${source}, ${direction},
+        VALUES (${orgId}, ${direction === "sale" ? "invoice" : "bill"}, ${source}, ${direction},
           ${`SEED-ACT-${direction}`}, ${number}, 'Action Supplier', ${amount},
           'EUR', '2031-05-10', 1, ${`${orgId}/sources/act-${direction}.pdf`},
           ${ACTION_CARDS.fileName}, 'application/pdf', 10,

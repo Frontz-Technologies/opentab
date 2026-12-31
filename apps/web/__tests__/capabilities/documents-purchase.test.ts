@@ -780,8 +780,7 @@ describe("update_bill", () => {
         .insert(inboxItems)
         .values({
           orgId: ORG,
-          countryCode: "GR",
-          kind: "invoice",
+          kind: "bill",
           direction: "purchase",
           documentId: made.id,
           status: INBOX_ITEM_STATUS.MATCHED,
@@ -841,8 +840,7 @@ describe("update_bill", () => {
     await asOwner(() =>
       db.insert(inboxItems).values({
         orgId: ORG,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         direction: "purchase",
         source: INBOX_ITEM_SOURCE.MAILBOX,
         documentId: made.id,
@@ -864,8 +862,7 @@ describe("update_bill", () => {
         .insert(inboxItems)
         .values({
           orgId: ORG,
-          countryCode: "GR",
-          kind: "invoice",
+          kind: "bill",
           direction: "purchase",
           documentId: made.id,
           status: INBOX_ITEM_STATUS.MATCHED,
@@ -937,8 +934,7 @@ describe("void_bill", () => {
         .insert(inboxItems)
         .values({
           orgId: ORG,
-          countryCode: "GR",
-          kind: "invoice",
+          kind: "bill",
           direction: "purchase",
           documentId,
           status: INBOX_ITEM_STATUS.MATCHED,
@@ -1115,8 +1111,7 @@ describe("supplier_credit", () => {
         .insert(inboxItems)
         .values({
           orgId: ORG,
-          countryCode: "GR",
-          kind: "credit_note",
+          kind: "supplier_credit",
           direction: "purchase",
           documentId: made.id,
           status: INBOX_ITEM_STATUS.MATCHED,

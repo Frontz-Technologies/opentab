@@ -1,4 +1,5 @@
 import {
+  boolean,
   char,
   pgTable,
   uuid,
@@ -7,6 +8,7 @@ import {
   integer,
   numeric,
   timestamp,
+  unique,
   jsonb,
   date,
   index,
@@ -23,7 +25,6 @@ export const INBOX_ITEM_STATUS = {
   UNMATCHED: 1,
   MATCHED: 2,
   IGNORED: 3,
-  CONFIRMED: 4,
 } as const;
 
 /** Why building a document from a stored record last failed; the codes the inbox explains. */
@@ -91,6 +92,9 @@ export const INBOX_ITEM_LINK_METHOD = {
   ENTERED: "entered",
 } as const;
 
+export type InboxItemKind =
+  "invoice" | "credit_note" | "bill" | "supplier_credit";
+
 export const inboxItems = pgTable(
   "inbox_item",
   {
@@ -98,8 +102,10 @@ export const inboxItems = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
-    countryCode: varchar("country_code", { length: 2 }).notNull(),
-    kind: varchar("kind", { length: 50 }).notNull(),
+    /** The kind of document this item becomes. */
+    kind: varchar("kind", { length: 20 }).$type<InboxItemKind>().notNull(),
+    /** The source says it is a receipt: proof of a payment made. */
+    isReceipt: boolean("is_receipt").notNull().default(false),
     counterpartyTaxId: varchar("counterparty_tax_id", { length: 50 }),
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     // ISO 3166-1 alpha-2 as the source states it; null when it does not.
@@ -176,6 +182,7 @@ export const inboxItems = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
+    unique("inbox_item_org_id_id_unique").on(table.orgId, table.id),
     foreignKey({
       name: "inbox_item_document_fk",
       columns: [table.orgId, table.documentId],
@@ -198,6 +205,11 @@ export const inboxItems = pgTable(
       "inbox_item_direction_check",
       sql`${table.direction} IN ('purchase', 'sale')`,
     ),
+    check(
+      "inbox_item_kind_check",
+      sql`(${table.direction} = 'purchase' AND ${table.kind} IN ('bill', 'supplier_credit')) OR (${table.direction} = 'sale' AND ${table.kind} IN ('invoice', 'credit_note'))`,
+    ),
+    check("inbox_item_status_check", sql`${table.status} IN (1, 2, 3)`),
     orgIsolation(table.orgId),
   ],
 );

@@ -355,8 +355,7 @@ describe("mailbox poll job", () => {
         Array.from({ length: 99 }, (_, i) => ({
           direction: "purchase" as const,
           orgId,
-          countryCode: "GR",
-          kind: "invoice",
+          kind: "bill" as const,
           source: "mailbox",
           externalRef: `old-${i}`,
           fetchedAt: new Date(),
@@ -564,8 +563,7 @@ describe("mailbox poll job", () => {
         Array.from({ length: 100 }, (_, i) => ({
           direction: "purchase" as const,
           orgId,
-          countryCode: "GR",
-          kind: "invoice",
+          kind: "bill" as const,
           source: "mailbox",
           externalRef: `old-${i}`,
           fetchedAt: new Date(),

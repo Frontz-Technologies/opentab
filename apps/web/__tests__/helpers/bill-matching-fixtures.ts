@@ -56,8 +56,7 @@ export async function storedRecord(
     .values({
       orgId,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: over.direction === "sale" ? "invoice" : "bill",
       source: "mydata_received",
       externalRef: `BM-${n}-${orgId.slice(0, 6)}`,
       counterpartyTaxId: "123456789",

@@ -583,8 +583,7 @@ describe("the order of locks", () => {
       .values({
         orgId: org,
         direction: "purchase",
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: "rv-order-mark",
         amount: "124.00",
@@ -612,8 +611,7 @@ async function waitingFile(org: string) {
     .values({
       orgId: org,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `file-${org}`,
       filePath: `rv/${org}.pdf`,
@@ -712,8 +710,7 @@ describe('"Keep mine" and "It is a duplicate" on a bill', () => {
       .values({
         orgId: org,
         direction: "purchase",
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: "rv-keep-mark",
         amount: "124.00",
@@ -763,8 +760,7 @@ describe("a record a person books without a supplier", () => {
       .values({
         orgId: org,
         direction: "purchase",
-        countryCode: "GR",
-        kind: "credit_note",
+        kind: "supplier_credit",
         source: "mydata_received",
         externalRef: "rv-nobody-mark",
         amount: "124.00",

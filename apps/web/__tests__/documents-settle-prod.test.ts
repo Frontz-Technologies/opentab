@@ -421,7 +421,7 @@ describe("settling a stored purchase row, production paths", () => {
     });
     const credit = await storedRow(db(), orgId, {
       source: "mailbox",
-      kind: "credit_note",
+      kind: "supplier_credit",
       externalRef: `mail-p8b#${n}`,
       documentNumber: "CN 1",
       documentNumberNormalized: "CN1",
