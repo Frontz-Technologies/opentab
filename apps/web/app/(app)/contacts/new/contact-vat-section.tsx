@@ -56,7 +56,6 @@ export function ContactVatSection({
               type="text"
               name="vatNumber"
               className={inputClass}
-              placeholder="EL123456789"
               value={vatValue}
               onChange={(e) => onVatChange(e.target.value)}
             />
