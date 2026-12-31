@@ -1051,7 +1051,7 @@
   },
   "settingsPeriods": {
     "title": "Accounting periods",
-    "description": "Close a period once its books are final. Invoices and credit notes dated in a closed period cannot be published or cancelled, and payments dated in it cannot be recorded or cancelled, until you reopen it. Expenses are not covered yet.",
+    "description": "Close a period once its books are final. Invoices and credit notes dated in a closed period cannot be published or cancelled, expenses and supplier credit notes dated in it cannot be added, changed or deleted, and payments dated in it cannot be recorded or cancelled, until you reopen it.",
     "closeSection": "Close a period",
     "startsOn": "From",
     "endsOn": "To",
@@ -1063,10 +1063,10 @@
     "closeIntro": "From {start} to {end}, both days included, nobody in your organisation can:",
     "lockedDocuments": "publish or cancel invoices and credit notes dated in this period",
     "lockedPayments": "record or cancel a payment dated in this period",
-    "stillPossible": "Drafts can still be saved and deleted, but not published with a date in this period. Synced invoices dated in it are not saved. Invoices of this period can still be paid or credited with a later date. Expenses are not covered yet.",
+    "stillPossible": "Drafts can still be saved and deleted, but not published with a date in this period. Synced invoices and expenses dated in it are not saved. Invoices and expenses of this period can still be paid or credited with a later date.",
     "confirmClose": "Close period",
     "reopenTitle": "Reopen this period?",
-    "reopenIntro": "Invoices and credit notes dated from {start} to {end} can be published and cancelled again, and payments dated then recorded and cancelled.",
+    "reopenIntro": "Invoices and credit notes dated from {start} to {end} can be published and cancelled again, expenses of those days added, changed and deleted, and payments dated then recorded and cancelled.",
     "confirmReopen": "Reopen period",
     "closedToast": "Period closed.",
     "reopenedToast": "Period reopened.",
@@ -1080,7 +1080,8 @@
     "statusReopenedBy": "Reopened by {name} on {date}",
     "statusReopenedOn": "Reopened on {date}",
     "statusClosedBy": "Closed by {name} on {date}",
-    "statusClosedOn": "Closed on {date}"
+    "statusClosedOn": "Closed on {date}",
+    "lockedExpenses": "add, change or delete expenses and supplier credit notes dated in this period"
   },
   "settingsGeneral": {
     "title": "General",

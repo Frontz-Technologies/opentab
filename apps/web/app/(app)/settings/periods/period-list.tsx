@@ -324,6 +324,7 @@ function ConfirmDialog({
             </DialogHeader>
             <ul className="list-disc space-y-1 pl-5">
               <li>{t("lockedDocuments")}</li>
+              <li>{t("lockedExpenses")}</li>
               <li>{t("lockedPayments")}</li>
             </ul>
             <p className="text-on-surface-variant">{t("stillPossible")}</p>

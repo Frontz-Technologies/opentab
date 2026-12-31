@@ -1051,7 +1051,7 @@
   },
   "settingsPeriods": {
     "title": "Periodos contables",
-    "description": "Cierra un periodo cuando sus libros sean definitivos. Las facturas y las notas de crédito con fecha en un periodo cerrado no se pueden publicar ni cancelar, y los pagos con fecha en él no se pueden registrar ni cancelar, hasta que lo reabras. Los gastos aún no están incluidos.",
+    "description": "Cierra un periodo cuando sus libros sean definitivos. Las facturas y las notas de crédito con fecha en un periodo cerrado no se pueden publicar ni cancelar, los gastos y las notas de crédito de proveedores con fecha en él no se pueden añadir, cambiar ni eliminar, y los pagos con fecha en él no se pueden registrar ni cancelar, hasta que lo reabras.",
     "closeSection": "Cerrar un periodo",
     "startsOn": "Desde",
     "endsOn": "Hasta",
@@ -1063,10 +1063,10 @@
     "closeIntro": "Del {start} al {end}, ambos incluidos, nadie de tu organización podrá:",
     "lockedDocuments": "publicar o cancelar facturas y notas de crédito con fecha en este periodo",
     "lockedPayments": "registrar o cancelar un pago con fecha en este periodo",
-    "stillPossible": "Los borradores se pueden seguir guardando y eliminando, pero no publicar con fecha en este periodo. Las facturas sincronizadas con fecha en él no se guardan. Las facturas de este periodo aún se pueden cobrar o rectificar con una fecha posterior. Los gastos aún no están incluidos.",
+    "stillPossible": "Los borradores se pueden seguir guardando y eliminando, pero no publicar con fecha en este periodo. Las facturas y los gastos sincronizados con fecha en él no se guardan. Las facturas y los gastos de este periodo aún se pueden pagar o rectificar con una fecha posterior.",
     "confirmClose": "Cerrar periodo",
     "reopenTitle": "¿Reabrir este periodo?",
-    "reopenIntro": "Las facturas y las notas de crédito con fecha del {start} al {end} se podrán volver a publicar y cancelar, y los pagos de esas fechas, registrar y cancelar.",
+    "reopenIntro": "Las facturas y las notas de crédito con fecha del {start} al {end} se podrán volver a publicar y cancelar; los gastos de esos días, añadir, cambiar y eliminar, y los pagos, registrar y cancelar.",
     "confirmReopen": "Reabrir periodo",
     "closedToast": "Periodo cerrado.",
     "reopenedToast": "Periodo reabierto.",
@@ -1080,7 +1080,8 @@
     "statusReopenedBy": "Reabierto por {name} el {date}",
     "statusReopenedOn": "Reabierto el {date}",
     "statusClosedBy": "Cerrado por {name} el {date}",
-    "statusClosedOn": "Cerrado el {date}"
+    "statusClosedOn": "Cerrado el {date}",
+    "lockedExpenses": "añadir, cambiar o eliminar gastos y notas de crédito de proveedores con fecha en este periodo"
   },
   "settingsGeneral": {
     "title": "General",
