@@ -46,9 +46,13 @@ export async function runImportBatches(
   do {
     // A call that gives no answer may have saved its batch: the same call once
     // more reports those documents as already there.
+    let repeated = false;
     const call = () => importRecords({ ...args, afterRow });
     const result = await call()
-      .catch(call)
+      .catch(() => {
+        repeated = true;
+        return call();
+      })
       .catch(() => null);
     if (!result?.ok) {
       if (
@@ -66,7 +70,9 @@ export async function runImportBatches(
     totals.skippedDup += batch.skippedDup;
     totals.skippedByUser += batch.skippedByUser;
     totals.refused.push(...batch.refused);
-    totals.existingDraftRows.push(...batch.existingDraftRows);
+    // A repeated call also finds the drafts the lost one saved: listed as
+    // "already there" they would be imported a second time.
+    if (!repeated) totals.existingDraftRows.push(...batch.existingDraftRows);
     onProgress?.(totals.created);
     afterRow = batch.nextRow ?? undefined;
   } while (afterRow !== undefined);

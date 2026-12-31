@@ -164,6 +164,19 @@ describe("import wizard commit", () => {
     ]);
   });
 
+  it("lists no draft as already there that the lost call saved itself", async () => {
+    importRecords
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(
+        batch({ created: 0, skippedDup: 2, existingDraftRows: [2, 3] }),
+      );
+    renderWizard(false);
+    const { user, continueButton } = await goToReview();
+    await user.click(continueButton);
+    await screen.findByText("Import complete");
+    expect(screen.queryByText(/already in OpenTab/)).toBeNull();
+  });
+
   it.each([
     ["answers with a failure", () => Promise.resolve(failure("internal"))],
     ["cannot be reached", () => Promise.reject(new Error("offline"))],
