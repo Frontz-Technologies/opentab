@@ -74,8 +74,10 @@ export function useBillSave(options: Options) {
 
   /** What an inbox booking answered when it saved nothing. */
   function stopOf(result: BillSaved) {
+    // A saved document has a `kind` too: only the answer of a booking is read here.
+    if (!inboxId) return;
     if (!result.ok) {
-      const key = inboxId && inboxErrorKey(result.error);
+      const key = inboxErrorKey(result.error);
       return key ? { key } : undefined;
     }
     if (!("kind" in result.data)) return;
