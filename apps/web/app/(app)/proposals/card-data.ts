@@ -11,9 +11,9 @@ import type {
   CardModel,
   ErrorView,
   LoadReply,
-  Prim,
   Reply,
 } from "@/components/ai/proposal-model";
+import { flatFields } from "./flat-input";
 
 const uuid = z.uuid();
 
@@ -98,9 +98,6 @@ export async function loadCard(id: string): Promise<LoadReply> {
   const def = registry.get(v.capability);
   const entity = def?.entity ?? v.capability;
   const input = (v.input ?? {}) as Record<string, unknown>;
-  const flat = Object.values(input).every(
-    (x) => x === null || ["string", "number", "boolean"].includes(typeof x),
-  );
   return {
     ok: true,
     card: {
@@ -112,7 +109,7 @@ export async function loadCard(id: string): Promise<LoadReply> {
       record: await recordOf(entity, input),
       diff: v.tooLarge ? {} : v.diff,
       tooLarge: v.tooLarge,
-      fields: flat && !v.tooLarge ? (input as Record<string, Prim>) : null,
+      fields: v.tooLarge ? null : flatFields(input),
       source: sourceOf(v),
       note: v.note,
       failed: v.error !== null,
