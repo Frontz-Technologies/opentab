@@ -3,6 +3,7 @@
 import {
   useDocumentSubmit,
   type DocumentOutcome,
+  type SavedDocument,
 } from "@/components/documents/use-document-submit";
 import type { z } from "zod";
 import {
@@ -26,7 +27,6 @@ import {
   createIssuedCreditNote,
   createIssuedInvoice,
   createQuote,
-  type SavedSale,
 } from "../sale-form-actions";
 import { SALE_SCREENS } from "../sale-screen";
 
@@ -43,7 +43,7 @@ type Values = SaleFormValues | CreditFormValues | QuoteFormValues;
 function stepsOf<T>(
   schema: z.ZodType<T>,
   values: Values,
-  call: (form: T) => Promise<SavedSale>,
+  call: (form: T) => Promise<SavedDocument>,
 ) {
   const form = schema.safeParse(values);
   return {

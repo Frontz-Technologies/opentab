@@ -15,7 +15,6 @@ import {
   updateBill,
   updateSupplierCredit,
 } from "../bill-actions";
-import type { BillMatch } from "./expense-match-panel";
 
 /** The bill that has the purchase of an inbox file; `own`: the file's item. */
 export interface BookedBill {
@@ -67,14 +66,14 @@ export function readBill(
   return { form: parsed.data, opened: opened?.data };
 }
 
-/** The documents a new bill or supplier credit may already be, or null. */
-export async function findMatch(
+/** Asks which documents a new bill or supplier credit may already be. */
+export function findMatch(
   form: BillFormValues,
   kind: "bill" | "supplier_credit",
-): Promise<BillMatch | null> {
+) {
   const { attemptId, contactId, supplierName, supplierTaxId, number } = form;
   const { issueDate, currencyCode, pricesIncludeTax } = form;
-  const found = await checkBillMatch({
+  return checkBillMatch({
     ...{ kind, attemptId, contactId, supplierName, supplierTaxId, number },
     ...{ issueDate, currencyCode, pricesIncludeTax },
     lines: form.lines.map(({ quantity, unitPrice, taxRate }) => ({
@@ -83,8 +82,6 @@ export async function findMatch(
       taxRate,
     })),
   });
-  // A failed check does not stop the save, which is refused for the same cause.
-  return found.ok ? found.data.match : null;
 }
 
 /** A credit takes no payment, its amounts are computed, and it may lower a bill. */

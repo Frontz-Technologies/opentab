@@ -206,6 +206,17 @@ describe("a new expense", () => {
     expect(second).toBe(first);
   });
 
+  it("saves nothing when the check for an expense the user has is refused", async () => {
+    h.check.mockResolvedValue(refused("changed_elsewhere"));
+    show();
+    await type(supplier(), "Acme");
+    await addLine("Rent", "100");
+    await save();
+    expect(screen.getByText(en.saleErrors.changedElsewhere)).toBeTruthy();
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
   it("shows the expense the user has already and saves as new on request (B21)", async () => {
     const match = {
       kind: "same",

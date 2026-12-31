@@ -11,6 +11,7 @@ import {
   contacts,
   documentAttachments,
   documentFlags,
+  documentLinks,
   documents,
   files,
   inboxItems,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/inbox";
 import { takeOrgTurn } from "@/lib/inbox/lock";
 import { execute } from "@/lib/capabilities";
+import { lockDocument } from "@/lib/books";
 import { seedFile } from "./helpers/documents-fixtures";
 import { testOrg } from "@opentab/db/test-utils";
 
@@ -164,6 +166,7 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       .where(inArray(documentAttachments.orgId, orgs));
     await db.delete(inboxItems).where(inArray(inboxItems.orgId, orgs));
     await db.delete(files).where(inArray(files.orgId, orgs));
+    await db.delete(documentLinks).where(inArray(documentLinks.orgId, orgs));
     await db.delete(documents).where(inArray(documents.orgId, orgs));
     await db.delete(contacts).where(inArray(contacts.orgId, orgs));
     await db.delete(organisations).where(inArray(organisations.id, orgs));
@@ -200,6 +203,65 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       documentId: bills[0].id,
       linkMethod: "entered",
     });
+  });
+
+  it("lets a supplier credit with a file wait its turn before it locks the bill", async () => {
+    await db
+      .insert(users)
+      .values({
+        id: USER,
+        email: `credit-turn-${USER}@example.test`,
+        name: "User",
+      })
+      .onConflictDoNothing();
+    const { orgId } = await stageUnread();
+    const run = (
+      name: "create_bill" | "create_supplier_credit",
+      input: unknown,
+    ) => {
+      const ctx = ctxFor(db as never);
+      return execute(name, input, {
+        ...ctx,
+        principal: { ...ctx.principal, orgId },
+      });
+    };
+    const content = (unitPrice: string) => ({
+      counterpartyName: "Acme",
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      lines: [{ name: "Item", quantity: "1", unitPrice, taxes: [] }],
+    });
+    const made = await run("create_bill", content("50.00"));
+    if (!made.ok) throw new Error(made.error.message);
+    const billId = (made.data as { id: string }).id;
+    const [file] = await db
+      .insert(files)
+      .values({
+        orgId,
+        storageKey: `${orgId}/receipts/credit.pdf`,
+        originalName: "credit.pdf",
+        mimeType: "application/pdf",
+        size: 10,
+        storedAt: new Date(),
+        sha256: "e".repeat(64),
+      })
+      .returning();
+
+    // Another write on the bill: it has the turn and then takes the bill.
+    let credit: ReturnType<typeof run> | undefined;
+    await asApp(db, orgId, async (tx) => {
+      const holderPid = await backendPid(tx as unknown as TestDatabase);
+      await takeOrgTurn(tx as never, orgId);
+      credit = run("create_supplier_credit", {
+        ...content("10.00"),
+        fileId: file.id,
+        credits: [{ documentId: billId }],
+      });
+      await waiting(holderPid, 1);
+      await lockDocument(tx as never, orgId, billId);
+    });
+
+    expect(await credit).toMatchObject({ ok: true });
   });
 
   it("books once when two tabs name the supplier at the same time", async () => {

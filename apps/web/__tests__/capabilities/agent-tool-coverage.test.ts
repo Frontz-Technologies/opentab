@@ -25,6 +25,7 @@ const WEB_ONLY: Record<string, string> = {
   link_inbox_file: "screen: the panel of that form",
   name_record_supplier: "screen: the button on an inbox card",
   get_sale_rate: "screen: the rate field of a sale form",
+  check_bill_match: "screen: the duplicate check of the expense form",
   delete_contact: "never: permanent delete",
   delete_product: "never: permanent delete",
   delete_expense_category: "never: permanent delete",
@@ -175,7 +176,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(53);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(54);
   });
 
   it("answering a proposal is never offered to the agent", () => {
