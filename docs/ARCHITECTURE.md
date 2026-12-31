@@ -143,7 +143,7 @@ The cursor is one row per direction in `connector_sync_state` (`mydata:received`
 
 ### File storage keys
 
-Import files wait under `<orgId>/imports/tmp/`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any bill, so the `delete-expense-files` job skips every key under `sources/`. The files of bills and sales are rows of `file`, uploads keyed `<orgId>/files/<sha256>.<ext>`. The backup manifest (`lib/jobs/backup/manifest.ts`) accepts all three key shapes, and the manifest and restore drill list files from `inbox_item` and `file`, one row per key.
+Import files wait under `<orgId>/imports/tmp/`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any bill, so the `delete-expense-files` job skips every key under `sources/`. The files of bills and sales are rows of `file`, uploads keyed `<orgId>/files/<file id>.<ext>`. An upload goes through `lib/files` only: the row is claimed and committed, the bytes are put, `stored_at` is set. A key is never used twice, and a row without `stored_at` cannot be attached or backed up. The backup manifest (`lib/jobs/backup/manifest.ts`) accepts all three key shapes, and the manifest and restore drill list files from `inbox_item` and `file`, one row per key.
 
 ### Accountant package (`lib/accountant-package/`)
 
