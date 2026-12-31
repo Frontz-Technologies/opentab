@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { ImporterDescriptor, ImportMessage, RowResult } from "./types";
 import { computeIdempotencyKey } from "./idempotency";
+import { mappedCells } from "./cell-text";
 import {
   centsText,
   DISPLAY_NAME_MAX,
@@ -112,12 +113,7 @@ export function validateRows<T extends Record<string, unknown>>(
   const results: RowResult<T>[] = [];
   let rowNumber = 2; // header is line 1
   for (const raw of rows) {
-    const projected: Record<string, string> = {};
-    for (const [header, canonical] of Object.entries(mapping)) {
-      if (canonical && raw[header] !== undefined && raw[header] !== "") {
-        projected[canonical] = raw[header];
-      }
-    }
+    const projected = mappedCells(raw, mapping);
     const amountErrors = readAmounts(projected, descriptor, numberFormat);
     const parsed = descriptor.rowSchema.safeParse(projected);
     if (amountErrors.length > 0 || !parsed.success) {

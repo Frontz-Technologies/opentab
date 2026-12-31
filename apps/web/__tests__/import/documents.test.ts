@@ -392,3 +392,18 @@ describe("blockOverflowingTax", () => {
     expect(out.map((r) => r.kind)).toEqual(["ok", "ok"]);
   });
 });
+
+describe("two columns for the document number", () => {
+  const mapping = { No: "invoiceNumber", Number: "invoiceNumber" };
+  const fileRows = [
+    { No: "1", Number: "X-1" },
+    { No: "2", Number: "X-1" },
+    { No: "3", Number: "" },
+  ];
+
+  it("reads the cell the row's data holds", () => {
+    expect([
+      ...documentNumbers(fileRows, mapping, "invoiceNumber").values(),
+    ]).toEqual(["x-1", "x-1", "3"]);
+  });
+});

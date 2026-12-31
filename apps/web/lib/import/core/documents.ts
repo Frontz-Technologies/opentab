@@ -1,6 +1,6 @@
 import type { ImportMessage, RowResult } from "./types";
 import { lineAmounts, MONEY_MAX_CENTS } from "./row-fields";
-import { cellText } from "./cell-text";
+import { cellText, mappedCells } from "./cell-text";
 import { MONEY_MAX } from "@/lib/validation";
 
 type Row = RowResult<Record<string, unknown>>;
@@ -15,12 +15,9 @@ export function documentNumbers(
   numberField: string,
   keepCase = false,
 ): Map<number, string | undefined> {
-  const header = Object.entries(mapping).find(
-    ([, f]) => f === numberField,
-  )?.[0];
   const out = new Map<number, string | undefined>();
   fileRows.forEach((raw, i) => {
-    const value = cellText(header ? raw[header] : undefined);
+    const value = cellText(mappedCells(raw, mapping)[numberField]);
     // Case does not make a different document (the idempotency key agrees).
     out.set(
       i + 2,
