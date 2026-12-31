@@ -8,7 +8,6 @@ import {
   vi,
 } from "vitest";
 
-// The old sale tables: deleted with their code right after the switch (#817).
 import { createTestDb } from "@opentab/db/test-utils";
 import { users, countryIntegrationCredentials } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";

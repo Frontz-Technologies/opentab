@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
-// The old sale tables: deleted with their code right after the switch (#817).
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
 import {

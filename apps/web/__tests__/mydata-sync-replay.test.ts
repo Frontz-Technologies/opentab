@@ -9,7 +9,6 @@ import {
 } from "vitest";
 import { purchasesOf } from "./helpers/purchase-view";
 
-// The old sale tables: deleted with their code right after the switch (#817).
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { connectorSyncStates, inboxItems, documents } from "@opentab/db/schema";
