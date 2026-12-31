@@ -40,15 +40,12 @@ export function ReviewList({
       <div className="space-y-2">
         {rows.slice(0, visible).map((row, idx) => {
           const rowNumber = idx + 2;
+          const mapped = mappedCells(row, mapping);
           return (
             <ReviewCard
               key={rowNumber}
               rowNumber={rowNumber}
-              card={formatCard(
-                entityKey,
-                mappedCells(row, mapping),
-                numberFormat,
-              )}
+              card={formatCard(entityKey, mapped, numberFormat)}
               rawRow={row}
               skipped={skipped.has(rowNumber)}
               onToggleSkip={() => onToggleSkip(rowNumber)}
