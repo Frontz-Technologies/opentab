@@ -32,6 +32,12 @@ import {
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
 
+const { pairCheck } = vi.hoisted(() => ({ pairCheck: vi.fn() }));
+vi.mock("@/lib/books", async (original) => {
+  const books = await original<typeof import("@/lib/books")>();
+  pairCheck.mockImplementation(books.typedPaymentAMergeVoids);
+  return { ...books, typedPaymentAMergeVoids: pairCheck };
+});
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
@@ -218,9 +224,12 @@ describe("Same document on two bills with a payment typed by hand each", () => {
 it("one payment typed by hand needs no confirmation: nothing of a person's goes", async () => {
   await paidBill("2026-03-09", undefined, null);
   await paidBill("2026-03-09", "PT-1", "2026-03-15");
+  pairCheck.mockClear();
   const view = await card();
 
   expect(view.related?.payments).toBeUndefined();
+  // No pair can lose a typed payment, so none is read on its own.
+  expect(pairCheck).not.toHaveBeenCalled();
   expect(await resolveFlag(ORG, view.flagId!, "same_document")).toEqual({
     kind: "resolved",
   });

@@ -1,4 +1,4 @@
-import { filePayments, movingQuotes } from "./payment-doubt";
+import { filePayments, mergePayments } from "./payment-doubt";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   expenses,
@@ -467,9 +467,9 @@ async function withMovingQuotes(
       ? [{ newerId: v.expenseId, olderId: v.relatedExpenseId }]
       : [],
   );
-  const quotes = await movingQuotes(db, orgId, pairs);
+  const { quotes, bothTyped } = await mergePayments(db, orgId, pairs);
   const voided = new Map<string, MergedPayments>();
-  for (const { newerId, olderId } of pairs) {
+  for (const { newerId, olderId } of bothTyped) {
     const lost = await typedPaymentAMergeVoids(db, orgId, olderId, newerId);
     if (lost) voided.set(newerId, mergedPayments(lost));
   }
