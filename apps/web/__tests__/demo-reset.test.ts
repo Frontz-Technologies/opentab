@@ -53,6 +53,7 @@ vi.mock("@/lib/storage", async (importOriginal) => {
 });
 
 import { removeFilesBefore, resetDemoOrg } from "../lib/demo/reset";
+import { claimFile } from "../lib/files";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -254,7 +255,7 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
     await resetDemoOrg(db as never, orgId);
 
     const queued = (await db.select().from(jobOutbox)).filter(
-      (r) => r.queue === "delete-expense-files",
+      (r) => r.queue === "delete-stored-files",
     );
     const paths = queued.flatMap(
       (r) => (r.payload as { filePaths: string[] }).filePaths,
@@ -262,6 +263,22 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
     expect(paths).toContain(billKey);
     expect(paths).toContain(storageKey);
     expect(queued.every((r) => r.orgId === orgId)).toBe(true);
+  });
+
+  it("gives an upload after a reset another key than before", async () => {
+    const facts = {
+      sha256: "c".repeat(64),
+      size: 10,
+      mime: "application/pdf",
+      ext: "pdf",
+      name: "c.pdf",
+    };
+    const before = await claimFile(db as never, orgId, facts);
+
+    await resetDemoOrg(db as never, orgId);
+
+    const after = await claimFile(db as never, orgId, facts);
+    expect(after.storageKey).not.toBe(before.storageKey);
   });
 
   describe("the stored files, removed after the commit", () => {

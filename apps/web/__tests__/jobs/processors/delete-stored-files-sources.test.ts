@@ -7,14 +7,14 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: deleteTempFileMock,
 }));
 
-describe("delete-expense-files processor", () => {
+describe("delete-stored-files processor", () => {
   it("deletes every file it is given", async () => {
-    const { processDeleteExpenseFiles } =
-      await import("../../../lib/jobs/processors/delete-expense-files");
+    const { processDeleteStoredFiles } =
+      await import("../../../lib/jobs/processors/delete-stored-files");
 
-    const result = await processDeleteExpenseFiles({
+    const result = await processDeleteStoredFiles({
       orgId: "org-1",
-      expenseId: "exp-1",
+      ownerId: "exp-1",
       filePaths: ["org-1/expenses/exp-1.pdf"],
     });
 

@@ -18,14 +18,14 @@ import {
   inboxItems,
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
+  INBOX_NOT_INVOICE_REASON,
 } from "@opentab/db/schema";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
 import { itemFileJoin, selectItemsWithFile } from "./item-file";
 import { READ_STATE, type StoredReadState } from "./read-state";
 
-/** `ignore_reason` of a file the model judged not to be an invoice. */
-export const NOT_INVOICE_REASON = "not_invoice";
+export const NOT_INVOICE_REASON = INBOX_NOT_INVOICE_REASON;
 
 /** A mailbox row that is still open and has no amount: nobody has read it. */
 export const unread = (orgId: string, id: string) =>

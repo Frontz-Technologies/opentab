@@ -58,6 +58,8 @@ const SYSTEM_RIGHTS = [
   // Sweep: daily purge of decided or expired proposals. Dates and status only: never a payload.
   { table: "proposal", privs: "DELETE" },
   { table: "proposal", columns: ["status", "decided_at", "expires_at"] },
+  // Sweep: daily file clean-up (which organisations have files).
+  { table: "file", columns: ["org_id"] },
   // Sweep: outbox drain (claims due rows of every org, then deletes or retries them).
   { table: "job_outbox", privs: "SELECT, UPDATE, DELETE" },
   // Sweep: expire packages (which ready packages are past their end date).

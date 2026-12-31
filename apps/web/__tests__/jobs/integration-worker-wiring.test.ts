@@ -97,8 +97,8 @@ vi.mock("../../lib/jobs/processors/purge-idempotency-keys", () => ({
 vi.mock("../../lib/jobs/processors/purge-proposals", () => ({
   processPurgeProposals: h.purgeProposals,
 }));
-vi.mock("../../lib/jobs/processors/delete-expense-files", () => ({
-  processDeleteExpenseFiles: vi.fn(),
+vi.mock("../../lib/jobs/processors/delete-stored-files", () => ({
+  processDeleteStoredFiles: vi.fn(),
 }));
 vi.mock("../../lib/jobs/processors/document-fetch", () => ({
   processDocumentFetch: h.sweep,

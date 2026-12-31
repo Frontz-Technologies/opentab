@@ -29,6 +29,7 @@ import { identityFromFields } from "./identity";
 import { isUuid } from "./ids";
 import { linkDocumentToBill, lockBill } from "./link";
 import {
+  isFileStored,
   itemFileJoin,
   selectItemsWithFile,
   type InboxItemWithFile,
@@ -292,6 +293,10 @@ export async function linkInboxItemToBill(
       // The bill first, then the item: the order of every other writer.
       if (!(await lockBill(tx, orgId, billId))) return { kind: "not_found" };
       await takeItem(tx, orgId, row.id);
+      // The item is taken now; the file sweep may have run just before.
+      if (!(await isFileStored(tx, orgId, row.fileId))) {
+        throw new FileGoneError();
+      }
       const method = INBOX_ITEM_LINK_METHOD.ENTERED;
       if (!(await linkDocumentToBill(tx, orgId, row, billId, method))) {
         throw new ItemTaken();
@@ -301,6 +306,7 @@ export async function linkInboxItemToBill(
     .catch((e: unknown): InboxBillResult => {
       // The bill is not there, void, or another organisation's.
       if (e instanceof ItemTaken) return { kind: "not_found" };
+      if (e instanceof FileGoneError) return { kind: "file_gone" };
       throw e;
     });
 }

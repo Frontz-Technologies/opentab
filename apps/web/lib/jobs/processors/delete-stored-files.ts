@@ -2,7 +2,7 @@ import { z } from "zod";
 import { deleteTempFile } from "@/lib/expenses/file-storage";
 import { createLogger } from "@/lib/logging";
 
-const log = createLogger("job:delete-expense-files");
+const log = createLogger("job:delete-stored-files");
 
 // Rejects payloads that could turn a poisoned Redis value into a path-traversal
 // delete. filePaths must stay inside the org folder; no empty, . or .. parts.
@@ -18,27 +18,27 @@ function isKeyInOrgFolder(orgId: string, key: string): boolean {
   );
 }
 
-const deleteExpenseFilesPayloadSchema = z
+const deleteStoredFilesPayloadSchema = z
   .object({
     orgId: z.string().min(1),
-    expenseId: z.string().min(1),
+    ownerId: z.string().min(1),
     filePaths: z.array(z.string().min(1)),
   })
   .refine((p) => p.filePaths.every((fp) => isKeyInOrgFolder(p.orgId, fp)), {
     message: "filePaths must be keys inside the orgId folder",
   });
 
-export async function processDeleteExpenseFiles(
+export async function processDeleteStoredFiles(
   rawPayload: unknown,
 ): Promise<{ deleted: number }> {
-  const { orgId, expenseId, filePaths } =
-    deleteExpenseFilesPayloadSchema.parse(rawPayload);
+  const { orgId, ownerId, filePaths } =
+    deleteStoredFilesPayloadSchema.parse(rawPayload);
 
   let deleted = 0;
   for (const path of filePaths) {
     await deleteTempFile(path);
     deleted++;
   }
-  log.info("delete-expense-files completed", { orgId, expenseId, deleted });
+  log.info("delete-stored-files completed", { orgId, ownerId, deleted });
   return { deleted };
 }
