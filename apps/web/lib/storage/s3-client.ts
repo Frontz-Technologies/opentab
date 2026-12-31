@@ -8,6 +8,14 @@ export const s3Client = new S3Client({
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || "",
   },
   forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+  // Without these a hung store is waited for for ever; with them a request
+  // rejects with a `TimeoutError`.
+  requestHandler: {
+    connectionTimeout: 5_000,
+    requestTimeout: 60_000,
+    socketTimeout: 60_000,
+    throwOnRequestTimeout: true,
+  },
 });
 
 export const BUCKET = process.env.S3_BUCKET || "opentab-uploads";

@@ -4,7 +4,7 @@
  * invoice or submits anything to a tax system, and there is no network access.
  * Ingests of
  * one org take turns. A connector must catch each record's error so a batch
- * goes on: ZodError is permanent, skip; OrgLockTimeoutError stored nothing,
+ * goes on: ZodError is permanent, skip; OrgLockTimeoutError wrote no row,
  * retry later; any other error may follow a store, so retry and expect
  * `duplicate`.
  *

@@ -60,9 +60,12 @@ async function storeFile(orgId: string, record: SourceRecord) {
   return { fileId: id };
 }
 
+type StoredFile = Awaited<ReturnType<typeof storeFile>>;
+
 async function insertRow(
   orgId: string,
   record: SourceRecord,
+  file: StoredFile,
   ignoreReason?: string,
 ) {
   const [org] = await db
@@ -71,7 +74,6 @@ async function insertRow(
     .where(eq(organisations.id, orgId));
   if (!org) throw new Error("Organisation not found");
 
-  const file = await storeFile(orgId, record);
   const [inserted] = await db
     .insert(inboxItems)
     .values({
@@ -246,7 +248,11 @@ export async function isLegitimatelyUnmatched(
  *
  * Ingests of one organisation take turns (`withOrgLock`), so two sources cannot
  * both draft an expense for one document. The record is validated before the
- * wait. Never issues or submits an invoice. A lock timeout throws `OrgLockTimeoutError` before anything is stored.
+ * wait. Never issues or submits an invoice.
+ *
+ * The file of a new record is stored before the turn, so a slow store holds
+ * nobody up. A lock timeout (`OrgLockTimeoutError`) or a lost race writes no
+ * row, and the file is left to the sweep.
  */
 export async function ingestSourceRecord(
   orgId: string,
@@ -254,12 +260,16 @@ export async function ingestSourceRecord(
   options: IngestOptions = {},
 ): Promise<IngestOutcome> {
   const record = sourceRecordSchema.parse(input);
-  return withOrgLock(orgId, () => ingestLocked(orgId, record, options));
+  // A row is never removed, so a record known now is still known in the turn.
+  const known = await findExisting(orgId, record);
+  const file = known ? null : await storeFile(orgId, record);
+  return withOrgLock(orgId, () => ingestLocked(orgId, record, file, options));
 }
 
 async function ingestLocked(
   orgId: string,
   record: SourceRecord,
+  file: StoredFile,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
@@ -271,7 +281,7 @@ async function ingestLocked(
     return { kind: "duplicate", inboxItemId: existing.id };
   }
 
-  const inserted = await insertRow(orgId, record, options.ignoreReason);
+  const inserted = await insertRow(orgId, record, file, options.ignoreReason);
   if (!inserted) {
     // Lost a race with a parallel ingest of the same record.
     const raced = await findExisting(orgId, record);
