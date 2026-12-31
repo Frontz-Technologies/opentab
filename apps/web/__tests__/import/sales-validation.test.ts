@@ -9,15 +9,8 @@ import { groupSaleRows } from "@/lib/import/sales/group";
 import { saleDocument } from "@/lib/import/sales/input";
 import { saleRefusal } from "@/lib/import/sales/refusal";
 
-const { dbHolder } = vi.hoisted(() => ({
-  dbHolder: { current: null as unknown },
-}));
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: vi.fn(async (_d: Date, from: string) => {
     if (from === "USD") return { rate: 0.92 };
     throw new Error("no rate");
@@ -25,22 +18,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { resolveRates } from "@/lib/import";
-
-const texts = {
-  missing: (field: string) => `${field}: the amount is missing`,
-  ambiguous: (field: string, value: string) =>
-    `${field}: "${value}" is ambiguous`,
-  unreadable: (field: string, value: string) =>
-    `${field}: "${value}" is not an amount`,
-  tooHigh: (field: string, value: string, max: number) =>
-    `${field}: "${value}" is more than ${max}`,
-  lineTotalTooHigh: (value: string, max: number) =>
-    `lineTotal: "${value}" is more than ${max}`,
-  nameTooLong: (max: number) => `name is longer than ${max}`,
-  invalidDate: () => "invalid date",
-  textTooLong: (max: number) => `longer than ${max}`,
-  taxExceedsTotal: () => "tax is more than the total",
-};
 
 const goodRow = {
   issueDate: "2026-04-26",
@@ -57,14 +34,7 @@ function mapping(row: Record<string, string>) {
 }
 
 function run(row: Record<string, string>) {
-  return validateRows(
-    [row],
-    mapping(row),
-    invoicesImporter,
-    "org-1",
-    "us",
-    texts,
-  )[0];
+  return validateRows([row], mapping(row), invoicesImporter, "org-1", "us")[0];
 }
 
 describe("the import checks refuse bad values before the new code sees them", () => {
@@ -81,7 +51,10 @@ describe("the import checks refuse bad values before the new code sees them", ()
     const r = run(row);
     expect(r.kind).toBe("blocked");
     if (r.kind === "blocked")
-      expect(r.messages).toContain(texts.missing("taxRate"));
+      expect(r.messages).toContainEqual({
+        key: "errorAmountMissing",
+        values: { field: "taxRate" },
+      });
   });
 
   it("does not block a good row", () => {
@@ -89,7 +62,6 @@ describe("the import checks refuse bad values before the new code sees them", ()
   });
 });
 
-const noRate = (c: string, b: string, d: string) => `${c} ${b} ${d}`;
 const ok = (rowNumber: number, currencyCode?: string) => ({
   kind: "ok" as const,
   rowNumber,
@@ -98,38 +70,22 @@ const ok = (rowNumber: number, currencyCode?: string) => ({
 });
 
 describe("resolveRates refuses an unknown currency", () => {
-  let teardown: () => Promise<void>;
-  let orgId: string;
-  beforeAll(async () => {
-    const ctx = await createTestDb();
-    dbHolder.current = ctx.db;
-    teardown = ctx.teardown;
-    const [org] = await ctx.db
-      .insert(organisations)
-      .values(testOrg({ name: "T", slug: "t-validation", countryCode: "GR" }))
-      .returning();
-    orgId = org.id;
-  });
-  afterAll(async () => teardown());
-
   it("blocks a row whose currency has no rate, keeping the file values", async () => {
     const [r] = await resolveRates(
-      orgId,
+      "EUR",
       [ok(2, "XXQ")],
       [{ c: "a" }],
       "issueDate",
-      noRate,
     );
     expect(r).toMatchObject({ kind: "blocked", raw: { c: "a" } });
   });
 
   it("does not block a good row", async () => {
     const [r] = await resolveRates(
-      orgId,
+      "EUR",
       [ok(2, "EUR")],
       [{ c: "a" }],
       "issueDate",
-      noRate,
     );
     expect(r).toMatchObject({
       kind: "ok",

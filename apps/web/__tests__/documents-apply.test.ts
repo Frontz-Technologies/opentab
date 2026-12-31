@@ -45,11 +45,11 @@ import {
   type Tx,
 } from "@/lib/inbox";
 import {
-  applyReconciled,
   type ApplyOptions,
   type ReconciledDoc,
   type WriteFailure,
 } from "@/lib/inbox/apply";
+import { applyReconciled } from "./helpers/apply-reconciled";
 import * as reconcileModule from "@/lib/inbox/reconcile";
 import { insertBill } from "@/lib/inbox/bill-draft";
 import { linkDocumentToBill } from "@/lib/inbox/link";

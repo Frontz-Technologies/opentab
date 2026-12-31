@@ -13,7 +13,6 @@ vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => `import.${key}`,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/activities/record", () => ({ recordActivity: vi.fn() }));
 vi.mock("@/lib/ai/settings", () => ({
   getAiSettings: mocks.getAiSettings,
   getAiSettingsSecret: mocks.getAiSettingsSecret,
@@ -23,7 +22,7 @@ vi.mock("@/lib/import/core/ai-match", () => ({
 }));
 
 import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
-import { getAiSuggestions } from "../../app/(app)/import/[entity]/actions";
+import { getAiSuggestions } from "../../app/(app)/import/[entity]/temp-file-actions";
 
 const input = { unmappedHeaders: ["x"], samplesByHeader: { x: ["1"] } };
 

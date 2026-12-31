@@ -14,6 +14,7 @@
  */
 export { getFxRate, getFxRateWithFallback } from "./orchestrator";
 export type { FxRate, FxResult, FxError } from "./types";
+export { columnRate } from "./column-rate";
 export { supportedCurrencies, isCurrencySupported } from "./registry";
 
 export { runPrewarmRates } from "./jobs/prewarm-rates";

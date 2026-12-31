@@ -1,4 +1,4 @@
-import { calculateInvoiceTotals } from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books/quote-figures";
 import { toAmount } from "@/lib/validation";
 
 interface NoticeLine {
@@ -11,6 +11,7 @@ interface NoticeLine {
 export interface ReceiptNoticeInput {
   items: readonly NoticeLine[];
   usesInclusiveTax: boolean;
+  currency: string;
   /** The printed total and VAT as read, not yet parsed. */
   totalAmount: string | null;
   vatAmount: string | null;
@@ -60,13 +61,10 @@ export function receiptNoticeOf(
 ): ReceiptNotice | null {
   const { items, usesInclusiveTax, totalAmount, vatAmount } = input;
   const rated = items.every((i) => i.taxRate.trim() !== "");
-  const form = calculateInvoiceTotals(
-    items.map((i) => ({
-      quantity: i.quantity || "0",
-      unitPrice: i.unitPrice || "0",
-      taxRate: i.taxRate || "0",
-    })),
+  const { totals: form } = quoteFigures(
+    [...items],
     usesInclusiveTax,
+    input.currency,
   );
   const printedTotal = toAmount(totalAmount);
   const printedVat = toAmount(vatAmount);

@@ -41,9 +41,9 @@ export const cursorSchema = z.object({
   attempts: z.record(markString, z.number().int().min(1).max(1000)),
   /**
    * Smallest MARK of a record that failed to read and may have no stored row;
-   * Sync now re-reads from just below it; absent means one catch-up read.
+   * Sync now re-reads from just below it.
    */
-  replayFrom: markString.nullable().optional(),
+  replayFrom: markString.nullable(),
 });
 
 export type MydataCursor = z.infer<typeof cursorSchema>;

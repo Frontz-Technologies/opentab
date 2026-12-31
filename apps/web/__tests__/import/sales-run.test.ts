@@ -9,7 +9,9 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { DocumentConflictError } from "@/lib/books";
-import { importSales, type OrgWork } from "@/lib/import/sales/run";
+import { ImportStopped } from "@/lib/import/core/document-run";
+import { type OrgWork } from "@/lib/import/sales/run";
+import { importSalesFile } from "../helpers/import-sales";
 import type { RowResult } from "@/lib/import/core/types";
 
 let teardown: () => Promise<void>;
@@ -41,9 +43,6 @@ function fileRows(data: Record<string, string>[]): Record<string, string>[] {
   return data.map((d) => ({ ...DEFAULTS, ...d }));
 }
 
-const t = (key: string, values?: Record<string, string>) =>
-  `${key} ${Object.values(values ?? {}).join(" ")}`;
-
 let orgSeq = 0;
 async function newOrg(): Promise<string> {
   orgSeq += 1;
@@ -62,14 +61,13 @@ async function newOrg(): Promise<string> {
 const work: OrgWork = (fn) => db.transaction((tx) => fn(tx as unknown as Db));
 
 function runImport(orgId: string, data: Record<string, string>[]) {
-  return importSales(work, {
+  return importSalesFile(work, {
     orgId,
     kind: "invoice",
     rows: rows(data),
     fileRows: fileRows(data),
     createContacts: true,
     pricesIncludeTax: false,
-    t,
   });
 }
 
@@ -107,7 +105,6 @@ describe("importSales on PGlite", () => {
     const res = await runImport(org, data);
     expect(res.created).toBe(197);
     expect(res.failed).toBe(3);
-    expect(res.stoppedAtRow).toBeNull();
     const lines = csvLines(res.errorCsv);
     expect(lines).toHaveLength(4);
     expect(
@@ -244,7 +241,7 @@ describe("importSales on PGlite", () => {
   it("puts a blocked row in the error file with its message", async () => {
     const org = await newOrg();
     const data = [{ contactName: "R7 Ltd" }];
-    const res = await importSales(work, {
+    const res = await importSalesFile(work, {
       orgId: org,
       kind: "invoice",
       rows: [
@@ -253,17 +250,15 @@ describe("importSales on PGlite", () => {
           kind: "blocked",
           rowNumber: 3,
           raw: { ...DEFAULTS, contactName: "R7 Ltd" },
-          messages: ["Bad cell"],
+          messages: [{ key: "Bad cell" }],
         },
       ],
       fileRows: fileRows(data),
       createContacts: true,
       pricesIncludeTax: false,
-      t,
     });
     expect(res.created).toBe(1);
     expect(res.failed).toBe(1);
-    expect(res.stoppedAtRow).toBeNull();
     const lines = csvLines(res.errorCsv);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain("Bad cell");
@@ -288,7 +283,6 @@ describe("importSales on PGlite", () => {
     vi.restoreAllMocks();
     expect(first.created).toBe(2);
     expect(first.failed).toBe(1);
-    expect(first.stoppedAtRow).toBeNull();
     expect(first.skippedDup).toBe(0);
     const lines = csvLines(first.errorCsv);
     expect(lines).toHaveLength(2);
@@ -306,7 +300,7 @@ describe("importSales on PGlite", () => {
     "08006",
     "EAI_AGAIN",
     "ENETUNREACH",
-  ])("stops the run on %s and keeps the counts", async (code) => {
+  ])("stops the run on %s after the documents before it", async (code) => {
     const org = await newOrg();
     const data = [
       { invoiceNumber: "P1", contactName: "R8B Ltd" },
@@ -321,12 +315,9 @@ describe("importSales on PGlite", () => {
         return Promise.reject(Object.assign(new Error("x"), { code }));
       return real(fn);
     }) as typeof db.transaction);
-    const first = await runImport(org, data);
+    await expect(runImport(org, data)).rejects.toBeInstanceOf(ImportStopped);
     vi.restoreAllMocks();
-    expect(first.created).toBe(1);
-    expect(first.stoppedAtRow).toBe(3);
-    expect(first.failed).toBe(0);
-    expect(first.errorCsv).toBeNull();
+    // Each document committed on its own here; the command rolls them back.
     expect(await docsOf(org)).toHaveLength(1);
     const second = await runImport(org, data);
     expect(second.created).toBe(2);
@@ -354,11 +345,10 @@ describe("importSales on PGlite", () => {
       vi.restoreAllMocks();
       expect(res.created).toBe(2);
       expect(res.failed).toBe(1);
-      expect(res.stoppedAtRow).toBeNull();
     },
   );
 
-  it("keeps the counts when the connection is lost while it reads the numbers again", async () => {
+  it("stops when the connection is lost while it reads the numbers again", async () => {
     const org = await newOrg();
     const data = [
       { invoiceNumber: "P1", contactName: "R8D Ltd" },
@@ -374,11 +364,8 @@ describe("importSales on PGlite", () => {
         return Promise.reject(Object.assign(new Error("x"), { code: "08006" }));
       return realTx(fn);
     }) as typeof db.transaction);
-    const res = await runImport(org, data);
+    await expect(runImport(org, data)).rejects.toBeInstanceOf(ImportStopped);
     vi.restoreAllMocks();
-    expect(res.created).toBe(1);
-    expect(res.stoppedAtRow).toBe(3);
-    expect(res.failed).toBe(0);
     expect(await docsOf(org)).toHaveLength(1);
   });
 
@@ -402,7 +389,6 @@ describe("importSales on PGlite", () => {
     vi.restoreAllMocks();
     expect(res.created).toBe(1);
     expect(res.failed).toBe(1);
-    expect(res.stoppedAtRow).toBeNull();
     const lines = csvLines(res.errorCsv);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain("errorDocumentFailed");
@@ -487,14 +473,13 @@ describe("importSales on PGlite", () => {
       { invoiceNumber: "N-1", contactName: "Racer Ltd", total: "10.00" },
     ];
     const org = await newOrg();
-    const same = await importSales(racing(org), {
+    const same = await importSalesFile(racing(org), {
       orgId: org,
       kind: "invoice",
       rows: rows(data),
       fileRows: fileRows(data),
       createContacts: true,
       pricesIncludeTax: false,
-      t,
     });
     expect(same.created).toBe(0);
     expect(same.skippedDup).toBe(1);
@@ -502,14 +487,13 @@ describe("importSales on PGlite", () => {
     expect(await docsOf(org)).toHaveLength(1);
 
     const orgB = await newOrg();
-    const other = await importSales(racing(orgB), {
+    const other = await importSalesFile(racing(orgB), {
       orgId: orgB,
       kind: "invoice",
       rows: rows([{ ...data[0], total: "20.00", unitPrice: "20.00" }]),
       fileRows: fileRows([{ ...data[0], total: "20.00", unitPrice: "20.00" }]),
       createContacts: true,
       pricesIncludeTax: false,
-      t,
     });
     expect(other.created).toBe(0);
     expect(other.failed).toBe(1);

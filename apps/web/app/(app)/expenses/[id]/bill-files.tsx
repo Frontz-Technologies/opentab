@@ -5,7 +5,7 @@ import {
   AddFileButton,
   RemoveFileButton,
 } from "@/components/expenses/expense-file-buttons";
-import type { listDocumentFiles } from "@/lib/expenses/document-files";
+import type { listDocumentFiles } from "@/lib/document-files";
 
 /** The files of an expense, with add and remove for roles that may change it. */
 export async function BillFiles({

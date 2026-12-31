@@ -1,8 +1,7 @@
 import { and, eq } from "drizzle-orm";
-import { expenseCategories, organisations } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { expenseCategories } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { ensureCategoriesSeeded } from "@/lib/expenses";
-import { resolveRates } from "./resolve-rates";
 import type { RowResult } from "./core/types";
 
 type Row = RowResult<Record<string, unknown>>;
@@ -10,25 +9,17 @@ type Row = RowResult<Record<string, unknown>>;
 const lower = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : "");
 
 /**
- * Adds __categoryId and __exchangeRate to expense import rows, defaulting
- * currency to the org's. Category matches the org's category code (else name),
- * case-insensitive; unknown stays uncategorised.
+ * Adds __categoryId to expense import rows: the org's category code (else
+ * name), case-insensitive; unknown stays uncategorised.
  */
 export async function resolveExpenseRows(
+  db: Db,
   orgId: string,
+  countryCode: string,
   rows: Row[],
-  // The file's own rows, so a refused row goes to the error file as uploaded.
-  fileRows: Record<string, string>[],
-  noRateText: (currency: string, base: string, date: string) => string,
 ): Promise<Row[]> {
-  const [org] = await db
-    .select({ countryCode: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  if (!org) throw new Error("Organisation not found");
-
   // The default categories are created on first use elsewhere in the app.
-  await ensureCategoriesSeeded(orgId, org.countryCode);
+  await ensureCategoriesSeeded(orgId, countryCode, db);
   const categories = await db
     .select({
       id: expenseCategories.id,
@@ -45,14 +36,7 @@ export async function resolveExpenseRows(
   const byCode = new Map(categories.map((c) => [lower(c.code), c.id]));
   const byName = new Map(categories.map((c) => [lower(c.name), c.id]));
 
-  const priced = await resolveRates(
-    orgId,
-    rows,
-    fileRows,
-    "expenseDate",
-    noRateText,
-  );
-  return priced.map((r): Row => {
+  return rows.map((r): Row => {
     if (r.kind === "blocked") return r;
     // Either column may hold the code or the name.
     const wanted = [r.data.categoryCode, r.data.categoryName].map(lower);

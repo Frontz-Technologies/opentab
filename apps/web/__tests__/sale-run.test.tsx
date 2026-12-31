@@ -18,6 +18,17 @@ vi.mock("next/navigation", () => ({
 
 import { useSaleRun } from "@/app/(app)/documents/sale-run";
 
+const refused = (reason: string, line?: number) => ({
+  ok: false,
+  error: {
+    code: "invalid_state",
+    issues: [
+      { path: "reason", message: reason },
+      ...(line ? [{ path: "line", message: String(line) }] : []),
+    ],
+  },
+});
+
 const wrapper = ({ children }: { children: ReactNode }) => (
   <NextIntlClientProvider locale="en" messages={en}>
     {children}
@@ -30,7 +41,7 @@ afterEach(() => {
 
 describe("useSaleRun", () => {
   it("names the line of a refusal in the toast", async () => {
-    h.act.mockResolvedValue({ ok: false, key: "exemptionReason", line: 2 });
+    h.act.mockResolvedValue(refused("exemption_reason_required", 2));
     const { result } = renderHook(() => useSaleRun(), { wrapper });
 
     await act(async () => {
@@ -42,8 +53,20 @@ describe("useSaleRun", () => {
     );
   });
 
+  it("says after a lost answer that the outcome is not known, and reloads", async () => {
+    h.act.mockRejectedValue(new Error("no answer"));
+    const { result } = renderHook(() => useSaleRun(), { wrapper });
+
+    await act(async () => {
+      result.current.run(h.act);
+    });
+
+    expect(h.toastError).toHaveBeenCalledWith(en.saleErrors.outcomeUnknown);
+    expect(h.refresh).toHaveBeenCalled();
+  });
+
   it("toasts a refusal without a line without the line prefix", async () => {
-    h.act.mockResolvedValue({ ok: false, key: "exemptionReason" });
+    h.act.mockResolvedValue(refused("exemption_reason_required"));
     const { result } = renderHook(() => useSaleRun(), { wrapper });
 
     await act(async () => {
@@ -58,7 +81,7 @@ describe("useSaleRun", () => {
   });
 
   it("says the page shows the current state after a change elsewhere, and tells the caller", async () => {
-    h.act.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+    h.act.mockResolvedValue(refused("changed_elsewhere"));
     const changed = vi.fn();
     const { result } = renderHook(() => useSaleRun(), { wrapper });
 
@@ -74,10 +97,10 @@ describe("useSaleRun", () => {
   });
 
   it.each([
-    ["periodClosed", 1],
-    ["textInvalid", 0],
-  ])("closes the dialog after %s: %d times", async (key, times) => {
-    h.act.mockResolvedValue({ ok: false, key });
+    ["period_closed", 1],
+    ["text_invalid", 0],
+  ])("closes the dialog after %s: %d times", async (reason, times) => {
+    h.act.mockResolvedValue(refused(reason));
     const changed = vi.fn();
     const { result } = renderHook(() => useSaleRun(), { wrapper });
 

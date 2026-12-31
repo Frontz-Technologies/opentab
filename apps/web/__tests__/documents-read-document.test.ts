@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import fc from "fast-check";
 import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
@@ -22,16 +23,14 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import {
-  countDocuments,
-  listDocuments,
   searchDocuments,
   listExceptions,
   countExpenseIssues,
   getScorecard,
 } from "@/lib/inbox";
-import { branchFilters, documentKeys } from "@/lib/inbox/list";
+import { documentKeys } from "@/lib/inbox/list";
 import { documentIssueConditions } from "@/lib/inbox/document-issues";
-import type { DocumentFilters } from "@/lib/inbox/list-filters";
+import { documentConditions } from "@/lib/inbox/list-filters";
 import { applyTransition, convertQuote } from "@/lib/books";
 
 let db: TestDatabase;
@@ -54,12 +53,8 @@ afterAll(async () => {
   await teardown();
 });
 
-const list = (orgId: string, filters: DocumentFilters = {}) =>
-  asApp(db, orgId, (tx) =>
-    listDocuments(orgId, { limit: 200, ...filters }, tx),
-  );
-const count = (orgId: string, filters: DocumentFilters = {}) =>
-  asApp(db, orgId, (tx) => countDocuments(orgId, filters, tx));
+const list = (orgId: string) =>
+  asApp(db, orgId, (tx) => allDocuments(orgId, tx));
 
 describe("the document branch of the list", () => {
   it("lists each row once, newest first, page by page", async () => {
@@ -72,16 +67,8 @@ describe("the document branch of the list", () => {
     );
     expect(whole.map((r) => r.id)).toEqual(sorted.map((r) => r.id));
     expect(new Set(whole.map((r) => r.id)).size).toBe(whole.length);
-    expect(await count(org)).toBe(whole.length);
     for (const size of [1, 7]) {
-      const paged = [];
-      for (let offset = 0; offset < whole.length; offset += size) {
-        paged.push(
-          ...(await asApp(db, org, (tx) =>
-            listDocuments(org, { limit: size, offset }, tx),
-          )),
-        );
-      }
+      const paged = await asApp(db, org, (tx) => allDocuments(org, tx, size));
       expect(paged).toEqual(whole);
     }
     // Not a credit note, a void bill, a deleted draft: never listed.
@@ -93,45 +80,15 @@ describe("the document branch of the list", () => {
         expect(listed.has(b.id)).toBe(false);
     }
     expect(listed.size).toBeGreaterThan(5);
-    // Linked sources and manual files reach foundIn and the badges.
-    const badges = new Set(whole.flatMap((r) => r.badges));
+    // Linked sources reach foundIn.
     const sources = new Set(whole.flatMap((r) => r.foundIn));
-    expect([...badges].sort()).toEqual([
-      "email",
-      "mydata",
-      "opentab",
-      "upload",
-    ]);
     expect(sources.has("mailbox")).toBe(true);
     expect(sources.has("mydata_received")).toBe(true);
   });
 
-  it("filters by direction and period", async () => {
-    const byId = new Map(biz.map((x) => [x.id, x]));
-    for (const filters of [
-      { direction: "issued" as const },
-      { direction: "received" as const },
-      { period: { from: "2026-03-05", to: "2026-03-12" } },
-      { direction: "received" as const, period: { from: "2026-03-12" } },
-    ]) {
-      const rows = await list(org, filters);
-      expect(rows.length).toBeGreaterThan(0);
-      for (const r of rows) {
-        const x = byId.get(r.id)!;
-        if ("direction" in filters)
-          expect(x.type === "invoice").toBe(filters.direction === "issued");
-        if ("period" in filters) {
-          const { from, to } = filters.period as { from: string; to?: string };
-          expect(x.date >= from && (!to || x.date <= to)).toBe(true);
-        }
-      }
-      expect(await count(org, filters)).toBe(rows.length);
-    }
-  });
-
   it("reads only its own organisation, with no row level security to lean on", async () => {
     const direct = db as unknown as Db;
-    expect(await listDocuments(orgEmpty, { limit: 200 }, direct)).toEqual([]);
+    expect(await allDocuments(orgEmpty, direct)).toEqual([]);
     expect(await listExceptions(orgEmpty, {}, direct)).toEqual([]);
     expect(await countExpenseIssues(orgEmpty, direct)).toEqual({
       receipt: 0,
@@ -143,7 +100,6 @@ describe("the document branch of the list", () => {
 
   it("never shows another organisation's document rows", async () => {
     expect(await list(orgEmpty)).toEqual([]);
-    expect(await count(orgEmpty)).toBe(0);
   });
 });
 
@@ -185,7 +141,7 @@ describe("a draft shows and searches by its contact's name", () => {
   });
 
   const listed = (orgId: string) =>
-    asApp(db, orgId, (tx) => listDocuments(orgId, { limit: 200 }, tx));
+    asApp(db, orgId, (tx) => allDocuments(orgId, tx));
 
   it("lists a draft under the contact's display name", async () => {
     const id = await createDraftInvoice(db, org, { contactId: mueller });
@@ -306,7 +262,11 @@ describe("the query plan", () => {
         10, 10, 10, 10
       from generate_series(1, 20000) g`);
     await db.execute(sql`analyze document`);
-    const q = documentKeys(big, branchFilters(big, {}), db as unknown as Db)
+    const filters = {
+      expense: documentConditions(big, "expense"),
+      invoice: documentConditions(big, "invoice"),
+    };
+    const q = documentKeys(big, filters, db as unknown as Db)
       .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
       .limit(50);
     const plan = await db.execute(sql`explain ${q}`);

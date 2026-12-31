@@ -1,7 +1,11 @@
 "use client";
 
 import { useRef } from "react";
-import { otherTaxFigures, recordedTotal } from "@/lib/invoicing/client";
+import {
+  otherTaxFigures,
+  purchaseErrorKey,
+  recordedTotal,
+} from "@/lib/invoicing/client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
@@ -67,12 +71,13 @@ function MatchPanel({
 }) {
   const router = useRouter();
   const { receipt, saving, fields } = form;
-  const view = upload ? receipt.match?.view : saving.matchFor(fields);
-  if (!view) return null;
+  const match = upload ? receipt.match?.match : saving.matchFor(fields);
+  if (!match) return null;
   return (
     <ExpenseMatchPanel
       mode={upload ? "upload" : "typed"}
-      match={view}
+      match={match}
+      fromReceipt={upload ? receipt.match?.fromReceipt : undefined}
       hasFile={!!receipt.file}
       busy={saving.busy}
       error={upload || !receipt.match ? saving.addError : null}
@@ -117,6 +122,7 @@ function Texts({ form }: { form: BillFormState }) {
 /** The expense that has the purchase of an inbox file already. */
 function Booked({ form }: { form: BillFormState }) {
   const t = useTranslations("expenses");
+  const tErrors = useTranslations("saleErrors");
   const { bookedFor, busy, addError, linkFile } = form.saving;
   const booked = bookedFor(form.fields);
   if (!booked) return null;
@@ -131,7 +137,9 @@ function Booked({ form }: { form: BillFormState }) {
       data-testid="inbox-booked"
       className="bg-surface-container rounded-xl p-6 space-y-3"
     >
-      <p className="text-sm font-medium text-on-surface">{t("inbox.booked")}</p>
+      <p className="text-sm font-medium text-on-surface">
+        {booked.own ? tErrors("inboxBooked") : t("inbox.booked")}
+      </p>
       {which.length > 0 && (
         <p className="text-sm text-on-surface-variant">{which.join(" · ")}</p>
       )}
@@ -185,6 +193,7 @@ function Actions({ form, backTo }: { form: BillFormState; backTo: string }) {
           outcome={saving.outcome}
           path="/expenses"
           currencyCode={form.fields.currencyCode}
+          keyOf={purchaseErrorKey}
           texts={{
             lost: tForm("lostAnswerExpense"),
             kept: tForm("firstContentKeptExpense"),

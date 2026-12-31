@@ -47,8 +47,12 @@ export interface FileFacts {
   dynamicImports: string[];
   /** Modules of value imports and re-exports ("export from X"). */
   valueImports: string[];
+  /** Imported value names by module; "*" for a default or namespace import. */
+  importedNames: Record<string, string[]>;
   /** Names a file exports as values. */
   exports: string[];
+  /** The file has an `export * from`, so its exports cannot be listed. */
+  exportsAll: boolean;
 }
 
 export function factsOf(file: string, source: string): FileFacts {
@@ -58,7 +62,9 @@ export function factsOf(file: string, source: string): FileFacts {
     inlineDirectives: 0,
     dynamicImports: [],
     valueImports: [],
+    importedNames: {},
     exports: [],
+    exportsAll: false,
   };
   for (const s of sf.statements) {
     if (!ts.isExpressionStatement(s) || !ts.isStringLiteral(s.expression)) {
@@ -88,11 +94,20 @@ export function factsOf(file: string, source: string): FileFacts {
           ts.isNamedImports(named) &&
           named.elements.every((e) => e.isTypeOnly));
       if (!onlyTypes) {
-        facts.valueImports.push(
-          (node.moduleSpecifier as ts.StringLiteral).text,
-        );
+        const from = (node.moduleSpecifier as ts.StringLiteral).text;
+        facts.valueImports.push(from);
+        const names = (facts.importedNames[from] ??= []);
+        if (clause?.name || (named && ts.isNamespaceImport(named))) {
+          names.push("*");
+        }
+        if (named && ts.isNamedImports(named)) {
+          for (const e of named.elements) {
+            if (!e.isTypeOnly) names.push((e.propertyName ?? e.name).text);
+          }
+        }
       }
     } else if (ts.isExportDeclaration(node)) {
+      if (!node.isTypeOnly && !node.exportClause) facts.exportsAll = true;
       if (node.moduleSpecifier && !node.isTypeOnly) {
         facts.valueImports.push(
           `export from ${(node.moduleSpecifier as ts.StringLiteral).text}`,
@@ -153,24 +168,59 @@ export function writeMethodsOf(facts: FileFacts): string[] {
   return facts.exports.filter((e) => WRITE_METHODS.has(e));
 }
 
-/** The lists the coverage check is made against. */
-export interface CoverageLists {
-  /** Files that wait for another issue, by path. */
-  pending: string[];
-  /** Files that are never capabilities, with the reason. */
-  exempt: Record<string, string>;
-  /** Every "path#export" that is not yet a capability. */
-  pendingExports: string[];
-  /** Modules a moved file may import values from. */
-  allowedImports: string[];
+/** Why a file is no capability, and the exports it is excused for. */
+export interface Exemption {
+  reason: string;
+  /** For a route only its write methods; for any other file every value. */
+  exports: string[];
 }
 
+/** The lists the coverage check is made against. */
+export interface CoverageLists {
+  /** Files that are never capabilities: why, and all they may export. */
+  exempt: Record<string, Exemption>;
+  /** Modules a moved file may import values from. */
+  allowedImports: string[];
+  /** Exempt files that still may not import the shared db. */
+  noSharedDb: string[];
+}
+
+const SHARED_DB = "@/lib/db";
+const AI_TOOLS = "lib/ai/tools/";
+const BOOKS = "@/lib/books";
+/** The rules of the books a tool may use; every other value may write. */
+const BOOKS_RULES = new Set(["defaultDueDate", "firstNonPositiveQuantity"]);
+
 const ROUTE = /(^|\/)route\.tsx?$/;
+
+/** An assistant tool takes the rules of the books, by name, from its index. */
+function booksProblems(file: string, f: FileFacts): string[] {
+  const inBooks = (m: string) => m.startsWith(`${BOOKS}/`);
+  const problems: string[] = [];
+  for (const m of f.valueImports) {
+    if (m === `export from ${BOOKS}`) {
+      problems.push(`${file}: re-exports ${BOOKS}`);
+    }
+    const from = m.replace(/^export from /, "");
+    if (inBooks(from)) problems.push(`${file}: imports inside ${from}`);
+  }
+  for (const m of f.dynamicImports) {
+    if (m === BOOKS || inBooks(m)) {
+      problems.push(`${file}: dynamic import of ${m}`);
+    }
+  }
+  for (const name of f.importedNames[BOOKS] ?? []) {
+    if (!BOOKS_RULES.has(name)) {
+      problems.push(`${file}: imports ${name} of ${BOOKS}`);
+    }
+  }
+  return problems;
+}
 
 /** What is wrong with the tree, as one line each; empty when it holds. */
 export function coverageProblems(tree: Tree, lists: CoverageLists): string[] {
   const problems: string[] = [];
-  const listed = new Set([...lists.pending, ...Object.keys(lists.exempt)]);
+  const listed = new Set(Object.keys(lists.exempt));
   const facts = Object.fromEntries(
     Object.entries(tree).map(([f, src]) => [f, factsOf(f, src)]),
   );
@@ -179,8 +229,22 @@ export function coverageProblems(tree: Tree, lists: CoverageLists): string[] {
     if (f.inlineDirectives > 0) {
       problems.push(`${file}: inline "use server" (move it into a capability)`);
     }
-    const isRoute = ROUTE.test(file);
-    const writes = isRoute ? writeMethodsOf(f) : [];
+    const isTool = file.startsWith(AI_TOOLS);
+    const reached = [
+      ...f.valueImports.map((m) => m.replace(/^export from /, "")),
+      ...f.dynamicImports,
+    ];
+    if (
+      (isTool || lists.noSharedDb.includes(file)) &&
+      reached.includes(SHARED_DB)
+    ) {
+      problems.push(`${file}: imports the shared db`);
+    }
+    if (isTool) problems.push(...booksProblems(file, f));
+    if (ROUTE.test(file) && f.exportsAll) {
+      problems.push(`${file}: export * (name what it exports)`);
+    }
+    const writes = ROUTE.test(file) ? writeMethodsOf(f) : [];
     const isAction = f.useServer || writes.length > 0;
     if (!isAction || listed.has(file)) continue;
     // A moved file is a thin wrapper: nothing but the capability layer.
@@ -194,24 +258,24 @@ export function coverageProblems(tree: Tree, lists: CoverageLists): string[] {
     }
   }
 
-  for (const file of listed) {
-    if (!(file in tree)) problems.push(`${file}: listed but missing`);
+  for (const [file, { exports }] of Object.entries(lists.exempt)) {
+    const f = facts[file];
+    if (!f) {
+      problems.push(`${file}: listed but missing`);
+      continue;
+    }
+    const found = ROUTE.test(file) ? writeMethodsOf(f) : f.exports;
+    for (const name of found) {
+      if (!exports.includes(name)) {
+        problems.push(`${file}#${name}: not among its exempt exports`);
+      }
+    }
+    for (const name of exports) {
+      if (!found.includes(name)) {
+        problems.push(`${file}#${name}: exempt but not exported`);
+      }
+    }
   }
 
-  // A pending file lists every export by name, so a new one cannot slip in.
-  for (const file of lists.pending) {
-    const f = facts[file];
-    if (!f) continue;
-    const found = (ROUTE.test(file) ? writeMethodsOf(f) : f.exports).map(
-      (e) => `${file}#${e}`,
-    );
-    const wanted = lists.pendingExports.filter((e) => e.startsWith(`${file}#`));
-    for (const e of found) {
-      if (!wanted.includes(e)) problems.push(`${e}: not on the pending list`);
-    }
-    for (const e of wanted) {
-      if (!found.includes(e)) problems.push(`${e}: pending but not exported`);
-    }
-  }
   return problems;
 }

@@ -24,8 +24,6 @@ const { dbHolder, m, withPage, plain } = vi.hoisted(() => {
     settingsPage,
     configSchema: undefined as unknown,
     validateCredentials: vi.fn(),
-    onCredentialsSaved: vi.fn(),
-    onCredentialsRemoved: vi.fn(),
   });
   return {
     dbHolder: {
@@ -84,8 +82,6 @@ describe("generic integration actions", () => {
     });
     for (const i of [withPage, plain]) {
       i.validateCredentials.mockReset();
-      i.onCredentialsSaved.mockReset();
-      i.onCredentialsRemoved.mockReset();
     }
   });
 
@@ -116,8 +112,6 @@ describe("generic integration actions", () => {
       expect(left).toHaveLength(1);
       expect(left[0].configJson).toEqual({ token: "x" });
       expect(withPage.validateCredentials).not.toHaveBeenCalled();
-      expect(withPage.onCredentialsSaved).not.toHaveBeenCalled();
-      expect(withPage.onCredentialsRemoved).not.toHaveBeenCalled();
     });
   }
 
@@ -126,11 +120,9 @@ describe("generic integration actions", () => {
       await actions.saveIntegrationCredentials("plain", form()),
     ).toMatchObject({ ok: true });
     expect((await rows()).map((r) => r.kind)).toEqual(["plain"]);
-    expect(plain.onCredentialsSaved).toHaveBeenCalledWith(orgId);
     expect(await actions.deleteIntegrationCredentials("plain")).toMatchObject({
       ok: true,
     });
     expect(await rows()).toHaveLength(0);
-    expect(plain.onCredentialsRemoved).toHaveBeenCalledWith(orgId);
   });
 });

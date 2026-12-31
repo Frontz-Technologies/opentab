@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MOST_UNIT_PRICE } from "./limits";
+import { MOST_AMOUNT } from "./limits";
 import { decimalInput, numberInput } from "./number-input";
 
 /**
@@ -11,10 +11,10 @@ import { decimalInput, numberInput } from "./number-input";
 /** The reason code of a refused line name (empty, blank or too long). */
 export const NAME_INVALID_MESSAGE = "name_invalid";
 
-/** The most each amount holds: the database columns (12,4), (12,2) and (5,2), a rate at most 100. */
+/** The most each value of a line may be; a rate at most 100. */
 const MOST = {
   quantity: 99999999.9999,
-  unitPrice: MOST_UNIT_PRICE,
+  unitPrice: MOST_AMOUNT,
   taxRate: 100,
 };
 

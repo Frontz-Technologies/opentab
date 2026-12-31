@@ -16,7 +16,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { documentFlags, documents, payments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import enMessages from "../messages/en.json";
-import { describeExceptions, listExceptions, resolveFlag } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "@/lib/inbox";
 import { mergedPaymentsText } from "@/app/(app)/documents/todo-list";
 
 import { KINDS } from "@/lib/books";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/capabilities/areas/documents/factory";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 const { pairCheck } = vi.hoisted(() => ({ pairCheck: vi.fn() }));
 vi.mock("@/lib/books", async (original) => {
@@ -72,6 +73,7 @@ vi.mock("@/lib/business-lookup/orchestrator", () => ({
   lookupCompany: vi.fn(),
 }));
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   isCurrencySupported: () => true,
   getFxRate: vi.fn(async () => ({ kind: "Miss" })),
 }));

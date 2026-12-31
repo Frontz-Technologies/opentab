@@ -75,6 +75,9 @@ function billContent(
   const net = total.minus(vat);
   if (net.isZero() && !vat.isZero()) throw new BillRefused("errorRowRefused");
   const rate = rateOf(net, vat, countryRates);
+  if (new Money(rate).gt(100)) {
+    throw new BillRefused("errorVatRate", { number: name, rate });
+  }
   const netAmount = net.toFixed(2);
   return {
     mode: "recorded",

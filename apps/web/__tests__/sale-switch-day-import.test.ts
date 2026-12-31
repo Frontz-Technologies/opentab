@@ -46,12 +46,9 @@ vi.mock("@/lib/tenancy/pool", () => ({
   },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-}));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 
-import { commitImport } from "../app/(app)/import/[entity]/actions";
+import { commitImport } from "./helpers/import-run";
 import { seedBill } from "./helpers/purchase-view";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
@@ -107,8 +104,6 @@ async function commitFile(
     entityKey,
     importId,
     mapping,
-    skippedByUser: [],
-    autoCreateToggles: {},
   })) as CommitResult;
 }
 
@@ -189,8 +184,8 @@ describe("the second half of the day: an imported sale", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-30T10:00:00Z"));
     getSessionMock.mockResolvedValue({
-      org: { id: ORG },
-      user: { id: USER },
+      org: { id: ORG, countryCode: "GR", defaultCurrency: "EUR" },
+      user: { id: USER, locale: "en" },
       role: "owner",
     });
   });

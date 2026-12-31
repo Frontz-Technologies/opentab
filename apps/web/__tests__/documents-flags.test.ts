@@ -30,6 +30,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -40,8 +48,9 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/inbox";
+import { ingestSourceRecord } from "@/lib/inbox";
 import { createFlag } from "@/lib/inbox/create-flag";
+import { confirmNoVat, resolveFlag } from "./helpers/inbox-writers";
 
 describe("document flags", () => {
   let teardown: () => Promise<void>;

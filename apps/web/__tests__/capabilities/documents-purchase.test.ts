@@ -43,6 +43,7 @@ vi.mock("@/lib/business-lookup/orchestrator", () => ({
 }));
 // The rate service: USD is found, GBP is not.
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   isCurrencySupported: (c: string) => ["EUR", "USD", "GBP"].includes(c),
   getFxRate: vi.fn(async (_d: Date, from: string) =>
     from === "USD"

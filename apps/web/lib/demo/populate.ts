@@ -2,7 +2,6 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { addContactTaxFields } from "@/lib/contacts";
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { enqueueInTx } from "@/lib/jobs";
 import { createRng, type Rng } from "./rng";
@@ -348,12 +347,6 @@ async function seedInvoices(
       const itemsInput = chosen.map((p) => {
         const qty = pickInvoiceQty(p.unit, rng);
         const taxRate = clientVatRate ?? VAT_RATES[p.taxCategory] ?? "24";
-        const calc = calculateLineTotal({
-          quantity: String(qty),
-          unitPrice: p.unitPrice,
-          taxRate,
-          usesInclusiveTax: false,
-        });
         return {
           productId: p.id,
           name: rng.pick(INVOICE_NARRATIVES) + " — " + p.name,
@@ -363,9 +356,6 @@ async function seedInvoices(
           unit: p.unit,
           taxCategory: p.taxCategory,
           taxRate,
-          taxAmount: calc.taxAmount,
-          lineTotal: calc.lineTotal,
-          netAmount: calc.netAmount,
         };
       });
 

@@ -49,6 +49,7 @@ import {
   raiseAmountMismatch,
   type IngestOptions,
 } from "@/lib/inbox";
+import { isLegitimatelyUnmatched } from "@/lib/inbox/ingest";
 import * as reconcileModule from "@/lib/inbox/reconcile";
 import {
   settlePurchase,
@@ -614,6 +615,26 @@ describe("settlePurchase", () => {
       .from(documentFlags)
       .where(eq(documentFlags.orgId, o4));
     expect(f4.documentId).toBeNull();
+  });
+
+  it("keeps a bill in the inbox when its currency takes no decimals", async () => {
+    const org = await newOrg();
+    const r = await storedRow(db(), org, { currency: "JPY", sourceUid: uid() });
+    const prepare = vi.fn(async () => {
+      const plan = await planFor(db(), org, "100.50", "0.00", {
+        trusted: true,
+      });
+      Object.assign(plan.bill!.document, {
+        currencyCode: "JPY",
+        exchangeRate: "1",
+      });
+      return plan;
+    });
+    expect((await settle(org, r, { prepare })).kind).toBe("unmatched");
+    expect((await reread(r.id)).buildFailure).toBe("too_many_decimals");
+    // A person has to act: the job does not try again.
+    expect(await isLegitimatelyUnmatched(org, r.id)).toBe(true);
+    expect((await counts(org)).expenses).toBe(0);
   });
 
   it("S-18 a currency without a rate is not drafted, but still links", async () => {

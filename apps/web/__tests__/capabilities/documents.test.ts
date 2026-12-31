@@ -22,6 +22,7 @@ const { getFxRate, held } = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRate,
   isCurrencySupported: (c: string) => ["EUR", "USD", "GBP"].includes(c),
 }));
@@ -580,8 +581,8 @@ describe("registry", () => {
   );
 
   it("offers sales, quotes, purchases and payments to the web only", () => {
-    // The kinds' own capabilities, the three answers about a send (invoice, credit note), the quote conversion and the three writes of an inbox item.
-    expect(docs.length).toBe(caps.length + 7);
+    // The kinds' own capabilities, the three answers about a send (invoice, credit note), the quote conversion, the seven writes of the inbox and the duplicate check.
+    expect(docs.length).toBe(caps.length + 12);
     const capsOf = (entity: string) =>
       registry.capabilities.filter((c) => c.entity === entity);
     const offered = [
@@ -722,7 +723,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
         taxType: "vat",
         categoryCode: "E",
         rate: "0",
-        exemptionReasonCode: "VATEX-EU-132",
+        exemptionReasonCode: "VATEX-EU-132-1C",
         exemptionReasonText: "Exempt under article 132",
       },
     ],
@@ -740,7 +741,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
         }[];
       };
       expect(got.lines[0].description).toBeNull();
-      expect(got.lines[1].taxes[0].exemptionReasonCode).toBe("VATEX-EU-132");
+      expect(got.lines[1].taxes[0].exemptionReasonCode).toBe("VATEX-EU-132-1C");
       const back = await ok(`update_${kind}`, {
         id: made.id,
         lines: got.lines,

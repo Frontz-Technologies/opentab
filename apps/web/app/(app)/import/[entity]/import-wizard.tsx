@@ -6,17 +6,22 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   cleanupImport,
-  commitImport,
-  getSampleCsv,
   getAiSuggestions,
   uploadImportCsv,
-} from "./actions";
+} from "./temp-file-actions";
+import { runImportBatches, type ImportTotals } from "./run-import";
 import {
   buildSamplesByHeader,
   MAX_HEADERS,
   MAX_HEADER_CHARS,
 } from "@/lib/import/core/samples";
 import { isForbidden } from "@/components/forms/is-forbidden";
+import { forbiddenMessage } from "@/components/forms/capability-error";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
+import {
+  buildErrorCsv,
+  type ImportTranslator,
+} from "@/lib/import/core/error-csv";
 import { WizardStepper } from "@/components/import/wizard-stepper";
 import { UploadDropzone } from "@/components/import/upload-dropzone";
 import { type AiSuggestion } from "@/components/import/mapping-panel";
@@ -52,6 +57,8 @@ interface State {
   pricesIncludeTax: boolean;
   aiLoading: boolean;
   aiSuggestions: AiSuggestion[];
+  // Documents saved by the batches so far.
+  savedCount: number;
   result: {
     created: number;
     skippedDup: number;
@@ -73,6 +80,7 @@ type Action =
   | { type: "TOGGLE_PRICES_INCLUDE_TAX"; value: boolean }
   | { type: "AI_LOADING"; loading: boolean }
   | { type: "AI_SUGGESTIONS"; suggestions: AiSuggestion[] }
+  | { type: "PROGRESS"; savedCount: number }
   | { type: "RESULT"; result: State["result"] };
 
 function reducer(state: State, action: Action): State {
@@ -121,6 +129,8 @@ function reducer(state: State, action: Action): State {
       }
       return { ...state, aiSuggestions: action.suggestions, mapping: next };
     }
+    case "PROGRESS":
+      return { ...state, savedCount: action.savedCount };
     case "RESULT":
       return { ...state, result: action.result, step: "done" };
   }
@@ -135,12 +145,44 @@ const AI_ERROR_KEY = {
 /** The server's reason for a refused upload, in the user's language where there is a text. */
 function useUploadErrorText() {
   const noPermission = useTranslations("common")("noPermission");
-  const tExpenses = useTranslations("expenses");
+  const tErrors = useTranslations("saleErrors");
   return (result: { error: string }): string => {
     if (isForbidden(result)) return noPermission;
     return result.error === "demoStorage"
-      ? tExpenses("fileError.demoStorage")
+      ? tErrors("demoStorage")
       : result.error;
+  };
+}
+
+function download(csv: string, filename: string) {
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// The header row only, required columns first.
+function sampleCsv(fields: WizardProps["fields"]): string {
+  const columns = [...fields].sort(
+    (a, b) => Number(b.required) - Number(a.required),
+  );
+  return columns.map((f) => f.name).join(",") + "\n";
+}
+
+function doneResult(
+  { refused, stopped, ...counts }: ImportTotals,
+  entityKey: string,
+  t: ImportTranslator,
+): NonNullable<State["result"]> {
+  return {
+    ...counts,
+    failed: refused.length,
+    errorCsv: refused.length ? buildErrorCsv(refused, t) : null,
+    // Only document files report where they stopped.
+    stoppedAtRow: stopped ? 0 : entityKey === "contacts" ? undefined : null,
   };
 }
 
@@ -148,6 +190,7 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
   const t = useTranslations("import");
   const entityName = useTranslations("nav")(ENTITY_NAV_KEY[entityKey]);
   const tCommon = useTranslations("common");
+  const numberFormat = useNumberFormat();
   const uploadErrorText = useUploadErrorText();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -161,14 +204,14 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
     pricesIncludeTax: false,
     aiLoading: false,
     aiSuggestions: [],
+    savedCount: 0,
     result: null,
   } satisfies State);
 
   useEffect(() => {
     const importId = state.parsed?.importId;
     if (!importId) return;
-    // Once the wizard reaches "done", the server already deleted the
-    // file on commit success — no cleanup needed from this side.
+    // Reaching "done" ran the cleanup below once, which deleted the file.
     if (state.step === "done") return;
 
     const onUnload = () => {
@@ -239,61 +282,44 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
     }
   }
 
-  async function handleSampleDownload() {
-    const sample = await getSampleCsv(entityKey);
-    if (!sample.success) {
-      toast.error(tCommon("noPermission"));
-      return;
-    }
-    const blob = new Blob([sample.csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${entityKey}-sample.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   // A ref, not state: two clicks can arrive before the next render.
   const commitInFlight = useRef(false);
 
   function handleCommit() {
     if (!state.parsed || commitInFlight.current) return;
     commitInFlight.current = true;
+    const { importId } = state.parsed;
     startTransition(async () => {
       try {
-        const result = await commitImport({
-          entityKey,
-          importId: state.parsed!.importId,
-          mapping: state.mapping,
-          skippedByUser: Array.from(state.skipped),
-          autoCreateToggles: { contact: state.autoCreateContact },
-          pricesIncludeTax: state.pricesIncludeTax,
+        dispatch({ type: "PROGRESS", savedCount: 0 });
+        const run = await runImportBatches(
+          {
+            entityKey,
+            importId,
+            mapping: state.mapping,
+            skippedByUser: Array.from(state.skipped),
+            createContacts: state.autoCreateContact,
+            pricesIncludeTax: state.pricesIncludeTax,
+            numberFormat,
+          },
+          (savedCount) => dispatch({ type: "PROGRESS", savedCount }),
+        );
+        if (!run.ok) {
+          toast.error(
+            run.error.code === "forbidden"
+              ? forbiddenMessage(run.error, tCommon)
+              : t("notRun"),
+          );
+          return;
+        }
+        dispatch({
+          type: "RESULT",
+          result: doneResult(run.totals, entityKey, t as ImportTranslator),
         });
-        if (isForbidden(result)) {
-          toast.error(tCommon("noPermission"));
-          return;
-        }
-        if (!("success" in result)) {
-          toast.error(t("notRun"));
-          return;
-        }
-        dispatch({ type: "RESULT", result });
       } finally {
         commitInFlight.current = false;
       }
     });
-  }
-
-  function downloadErrorCsv() {
-    if (!state.result?.errorCsv) return;
-    const blob = new Blob([state.result.errorCsv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "import-errors.csv";
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
@@ -316,7 +342,9 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
         <UploadDropzone
           parsing={state.parsing}
           onFile={handleFile}
-          onDownloadSample={handleSampleDownload}
+          onDownloadSample={() =>
+            download(sampleCsv(fields), `${entityKey}-sample.csv`)
+          }
         />
       )}
 
@@ -333,6 +361,7 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
           aiLoading={state.aiLoading}
           aiSuggestions={state.aiSuggestions}
           pending={isPending}
+          savedCount={state.savedCount}
           onMappingChange={(m) => dispatch({ type: "MAP", mapping: m })}
           onAutoCreateContactChange={(v) =>
             dispatch({ type: "TOGGLE_AUTO_CREATE_CONTACT", value: v })
@@ -351,7 +380,10 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
         <DoneSummary
           result={state.result}
           entityName={entityName}
-          onDownloadErrors={downloadErrorCsv}
+          onDownloadErrors={() => {
+            const csv = state.result?.errorCsv;
+            if (csv) download(csv, "import-errors.csv");
+          }}
           onDone={() => router.push(`/${entityKey}`)}
         />
       )}

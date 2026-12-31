@@ -20,31 +20,17 @@ import { creditedAmount } from "@/lib/books";
 
 // Commit through importSales: invoices and credit notes become documents.
 
-const {
-  dbHolder,
-  poolHolder,
-  getSessionMock,
-  recordActivityMock,
-  revalidatePathMock,
-  fakeFileBuffer,
-} = vi.hoisted(() => ({
-  dbHolder: {
-    current: null as unknown as Awaited<
-      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
-    >["db"],
-  },
-  // The sales transactions open on the app pool; a run can make transaction
-  // number `failAt` fail with a connection code, to stop the run.
-  poolHolder: { failAt: null as number | null, calls: 0 },
-  getSessionMock: vi.fn(),
-  recordActivityMock: vi.fn(),
-  revalidatePathMock: vi.fn(),
-  fakeFileBuffer: { current: Buffer.from("") },
-}));
-
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-}));
+const { dbHolder, getSessionMock, revalidatePathMock, fakeFileBuffer } =
+  vi.hoisted(() => ({
+    dbHolder: {
+      current: null as unknown as Awaited<
+        ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+      >["db"],
+    },
+    getSessionMock: vi.fn(),
+    revalidatePathMock: vi.fn(),
+    fakeFileBuffer: { current: Buffer.from("") },
+  }));
 
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -54,26 +40,10 @@ vi.mock("@/lib/db", () => ({
 // inOrg opens its transaction on the app pool (lib/tenancy/scope.ts default).
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
-    const real = dbHolder.current;
-    if (poolHolder.failAt === null) return real;
-    return {
-      transaction: (fn: unknown, opts?: unknown) => {
-        poolHolder.calls += 1;
-        if (poolHolder.calls === poolHolder.failAt)
-          return Promise.reject(
-            Object.assign(new Error("connection failure"), {
-              code: "08006",
-            }),
-          );
-        return real.transaction(fn as never, opts as never);
-      },
-    };
+    return dbHolder.current;
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("@/lib/activities/record", () => ({
-  recordActivity: recordActivityMock,
-}));
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 vi.mock("@/lib/expenses/file-storage", () => ({
   getImportTempFile: async () => fakeFileBuffer.current,
@@ -82,26 +52,14 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 // 1 USD = 0.92 EUR; a rate for anything else is "not available".
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: vi.fn(async (_date: Date, from: string) => {
     if (from === "USD") return { rate: 0.92 };
     throw new Error("no rate");
   }),
 }));
 
-import { commitImport } from "../../app/(app)/import/[entity]/actions";
-
-type CommitResult = {
-  created: number;
-  failed: number;
-  skippedByUser: number;
-  skippedDup?: number;
-  errorCsv: string | null;
-  stoppedAtRow?: number | null;
-  existingDraftRows?: number[];
-  success?: boolean;
-  ok?: boolean;
-  error?: string;
-};
+import { commitImport, signIn } from "../helpers/import-run";
 
 function rowsToCsv(rows: Record<string, string>[]): string {
   const headers = Object.keys(rows[0]);
@@ -114,20 +72,20 @@ async function commit(
   entityKey: string,
   rows: Record<string, string>[],
   skippedByUser: number[] = [],
-  extra: Record<string, unknown> = {},
-): Promise<CommitResult> {
+  extra: { pricesIncludeTax?: boolean; createContacts?: boolean } = {},
+) {
   fakeFileBuffer.current = Buffer.from(rowsToCsv(rows));
   const mapping = Object.fromEntries(
     Object.keys(rows[0]).map((h) => [h, h]),
   ) as Record<string, string>;
-  return (await commitImport({
+  const result = await commitImport({
     entityKey,
-    importId: "tmp_00000000-0000-4000-8000-000000000000",
     mapping,
     skippedByUser,
-    autoCreateToggles: {},
     ...extra,
-  })) as CommitResult;
+  });
+  if (!result.ok) throw new Error(result.error.code);
+  return result;
 }
 
 // One line: 1 x 100.00 at 24% adds up to the 124.00 total.
@@ -142,7 +100,7 @@ const line = (extra: Record<string, string>) => ({
   ...extra,
 });
 
-describe("commitImport through importSales", () => {
+describe("an import of invoices and credit notes", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   const db = () => dbHolder.current;
@@ -173,30 +131,24 @@ describe("commitImport through importSales", () => {
   });
   afterAll(async () => teardown());
 
-  beforeEach(() => {
-    poolHolder.failAt = null;
-    poolHolder.calls = 0;
-    recordActivityMock.mockReset();
-    recordActivityMock.mockResolvedValue(undefined);
+  beforeEach(async () => {
     revalidatePathMock.mockReset();
-    getSessionMock.mockReset();
-    getSessionMock.mockResolvedValue({
-      org: { id: orgId },
-      user: { id: "user-1" },
-      role: "owner",
-    });
+    await signIn(db(), getSessionMock, orgId);
   });
 
   it("an accountant is refused and nothing is written", async () => {
-    getSessionMock.mockResolvedValue({
-      org: { id: orgId },
-      user: { id: "user-1" },
-      role: "accountant",
+    await signIn(db(), getSessionMock, orgId, "accountant");
+    fakeFileBuffer.current = Buffer.from(
+      rowsToCsv([line({ invoiceNumber: "SA-ACC" })]),
+    );
+    const result = await commitImport({
+      entityKey: "invoices",
+      mapping: { invoiceNumber: "invoiceNumber" },
     });
-    const result = await commit("invoices", [
-      line({ invoiceNumber: "SA-ACC" }),
-    ]);
-    expect(result).toMatchObject({ ok: false, error: "forbidden" });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "forbidden" },
+    });
     expect(await docCount()).toBe(0);
   });
 
@@ -235,9 +187,8 @@ describe("commitImport through importSales", () => {
         "SA-EU;2026-04-25;Acme Co;1.234,56;EUR;Work;1;1.234,56;0",
       ].join("\n");
     fakeFileBuffer.current = Buffer.from(csv, "utf8");
-    const result = (await commitImport({
+    const result = await commitImport({
       entityKey: "invoices",
-      importId: "tmp_00000000-0000-4000-8000-000000000000",
       mapping: {
         Αριθμός: "invoiceNumber",
         Ημερομηνία: "issueDate",
@@ -249,9 +200,7 @@ describe("commitImport through importSales", () => {
         Τιμή: "unitPrice",
         ΦΠΑ: "taxRate",
       },
-      skippedByUser: [],
-      autoCreateToggles: {},
-    })) as CommitResult;
+    });
     expect(result).toMatchObject({ created: 1, failed: 0 });
     expect(Number((await docByNumber("SA-EU"))!.payableTotal)).toBe(1234.56);
   });
@@ -282,7 +231,7 @@ describe("commitImport through importSales", () => {
     expect(result).toMatchObject({ created: 0, failed: 0, skippedByUser: 1 });
   });
 
-  it('pricesIncludeTax: net 100.00 saved; "true" not set', async () => {
+  it("pricesIncludeTax: net 100.00 saved; off refuses the same prices", async () => {
     await commit(
       "invoices",
       [line({ invoiceNumber: "SA-INCL", unitPrice: "124.00" })],
@@ -298,14 +247,6 @@ describe("commitImport through importSales", () => {
     expect(plain).toMatchObject({ created: 0, failed: 1 });
     expect(plain.errorCsv).toContain("errorTotalFitsWithVat");
     expect(await docByNumber("SA-PLAIN")).toBeUndefined();
-    const str = await commit(
-      "invoices",
-      [line({ invoiceNumber: "SA-STR", unitPrice: "124.00" })],
-      [],
-      { pricesIncludeTax: "true" },
-    );
-    expect(str).toMatchObject({ created: 0, failed: 1 });
-    expect(await docByNumber("SA-STR")).toBeUndefined();
   });
 
   it("a credit note links its parent; both paths revalidate", async () => {
@@ -341,7 +282,7 @@ describe("commitImport through importSales", () => {
       "invoices",
       [line({ invoiceNumber: "SA-NOCREATE", contactName: "Never Created Co" })],
       [],
-      { autoCreateToggles: { contact: false } },
+      { createContacts: false },
     );
     expect(result).toMatchObject({ created: 0, failed: 1 });
     expect(result.errorCsv).toContain("errorContactUnknown");
@@ -416,21 +357,5 @@ describe("commitImport through importSales", () => {
     ]);
     expect(result).toMatchObject({ created: 0, failed: 1 });
     expect(result.errorCsv).toContain("errorCreditInvoice");
-  });
-
-  it("a failing recordActivity is logged for sales", async () => {
-    recordActivityMock.mockRejectedValue(new Error("connection lost"));
-    poolHolder.failAt = 2;
-    const stopped = await commit("invoices", [
-      line({ invoiceNumber: "SA-STOP" }),
-    ]);
-    expect(stopped).toMatchObject({ success: true, stoppedAtRow: 2 });
-    poolHolder.failAt = null;
-    const fine = await commit("invoices", [line({ invoiceNumber: "SA-FINE" })]);
-    expect(fine).toMatchObject({ success: true, created: 1 });
-    expect(recordActivityMock).toHaveBeenCalled();
-    await expect(
-      commit("contacts", [{ company: "Activity Co" }]),
-    ).rejects.toThrow("connection lost");
   });
 });

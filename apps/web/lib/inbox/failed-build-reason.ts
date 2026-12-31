@@ -13,6 +13,7 @@ const BUILD_FAILURE_REASON: Record<InboxBuildFailure, NotDraftableReason> = {
   totals_mismatch: "build_totals",
   vat_without_rate: "build_vat_without_rate",
   supplier_required: "supplier_required",
+  too_many_decimals: "build_decimals",
 };
 
 /** A credit note keeps its own texts for the two causes its row shows. */

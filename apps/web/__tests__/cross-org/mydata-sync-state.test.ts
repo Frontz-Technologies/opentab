@@ -96,7 +96,7 @@ describe("mydata sync state", () => {
     expect(
       (await base.readSyncState(dbHolder.current, orgA, R))?.lastError,
     ).toBeNull();
-    await base.clearAuthError(orgA);
+    await base.clearAuthError(dbHolder.current, orgA);
     expect(
       (await base.readSyncState(dbHolder.current, orgB, R))?.lastError,
     ).toBe("auth");

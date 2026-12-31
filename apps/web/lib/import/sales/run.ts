@@ -1,7 +1,10 @@
 import { createLogger } from "@/lib/logging";
-import { writeImportDocument, type OrgWork } from "../core/document-run";
-import { buildErrorCsv } from "../core/runner";
-import type { ImportRunResult, RowResult } from "../core/types";
+import {
+  ImportStopped,
+  writeImportDocument,
+  type OrgWork,
+} from "../core/document-run";
+import type { RefusedRow, RowResult, RunCounts } from "../core/types";
 import {
   indexContact,
   loadContactIndex,
@@ -32,14 +35,44 @@ export interface SalesImport {
   fileRows: Record<string, string>[];
   createContacts: boolean;
   pricesIncludeTax: boolean;
-  // Texts of the "import" messages.
-  t: (key: string, values?: Record<string, string>) => string;
+  // Of the whole file, so that no key depends on which rows this call writes.
+  plan: SalesPlan;
 }
 
-interface ErrorRow {
-  rowNumber: number;
-  messages: string[];
-  raw: Record<string, string>;
+export interface SalesPlan {
+  // The import key of each document, by its first row.
+  keys: ReadonlyMap<number, string>;
+  clients: { name: string; taxId?: string }[];
+}
+
+const numberFieldOf = (kind: SaleKind) =>
+  kind === "invoice" ? "invoiceNumber" : "creditNoteNumber";
+
+const keptRows = (rows: SalesImport["rows"]) =>
+  rows.flatMap((r) =>
+    r.kind === "blocked" ? [] : [{ rowNumber: r.rowNumber, data: r.data }],
+  );
+
+/** What the whole file says about its documents and clients. */
+export function planSales(
+  orgId: string,
+  kind: SaleKind,
+  rows: SalesImport["rows"],
+): SalesPlan {
+  const kept = keptRows(rows);
+  const nthOf = new Map<string, number>();
+  const keys = new Map<number, string>();
+  for (const group of groupSaleRows(kept, numberFieldOf(kind))) {
+    const base = saleImportKey(orgId, kind, group, 0);
+    const nth = nthOf.get(base) ?? 0;
+    nthOf.set(base, nth + 1);
+    keys.set(group.rowNumbers[0], saleImportKey(orgId, kind, group, nth));
+  }
+  const clients = kept.map((row) => ({
+    name: String(row.data.contactName),
+    taxId: row.data.contactVatNumber as string | undefined,
+  }));
+  return { keys, clients };
 }
 
 /** Writes one group in its own transaction. */
@@ -51,8 +84,8 @@ async function writeOne(
   invoices: NumberIndex,
   group: SaleGroup,
   key: string,
-  errors: ErrorRow[],
-): Promise<"created" | "exists" | "refused" | "stop"> {
+  refused: RefusedRow[],
+): Promise<"created" | "exists" | "refused"> {
   const done = await writeImportDocument<SaleWritten>({
     work,
     write: (tx) =>
@@ -73,9 +106,8 @@ async function writeOne(
       }),
     refusal: (e) => {
       const refusal = saleRefusal(e, group);
-      return refusal && input.t(refusal.key, refusal.values);
+      return refusal && { key: refusal.key, values: refusal.values };
     },
-    failed: input.t("errorDocumentFailed", {}),
     onDuplicate: async () => {
       numbers.clear();
       for (const [n, saved] of await work((db) =>
@@ -85,13 +117,13 @@ async function writeOne(
     },
     context: { orgId: input.orgId, kind: input.kind },
   });
-  if (done.kind === "stop") return "stop";
+  if (done.kind === "stop") throw new ImportStopped();
   if (done.kind === "refused") {
-    for (const rowNumber of group.rowNumbers)
-      errors.push({
-        rowNumber,
+    for (const row of group.rowNumbers)
+      refused.push({
+        row,
+        cells: input.fileRows[row - 2] ?? {},
         messages: [done.message],
-        raw: input.fileRows[rowNumber - 2] ?? {},
       });
     return "refused";
   }
@@ -101,21 +133,17 @@ async function writeOne(
   return outcome;
 }
 
-/** Imports a whole file of invoices or credit notes one document per transaction, so a refused one does not undo the others. */
+/** Imports invoices or credit notes one document per savepoint, so a refused one does not undo the others. */
 export async function importSales(
   work: OrgWork,
   input: SalesImport,
-): Promise<
-  ImportRunResult & { stoppedAtRow: number | null; existingDraftRows: number[] }
-> {
-  const { orgId, kind } = input;
-  const errors: ErrorRow[] = [];
-  const kept: { rowNumber: number; data: Record<string, unknown> }[] = [];
+): Promise<RunCounts & { existingDraftRows: number[] }> {
+  const { orgId, kind, plan } = input;
+  const refused: RefusedRow[] = [];
   for (const row of input.rows) {
-    if (row.kind === "blocked") {
-      const { rowNumber, messages, raw } = row;
-      errors.push({ rowNumber, messages, raw });
-    } else kept.push(row);
+    if (row.kind !== "blocked") continue;
+    const { rowNumber, messages, raw } = row;
+    refused.push({ row: rowNumber, cells: raw, messages });
   }
   const noInvoices: NumberIndex = new Map();
   const { index, numbers, invoices } = await work(async (db) => ({
@@ -126,25 +154,14 @@ export async function importSales(
         ? await loadNumberIndex(db, orgId, "invoice")
         : noInvoices,
   }));
-  const clients = kept.map((row) => ({
-    name: String(row.data.contactName),
-    taxId: row.data.contactVatNumber as string | undefined,
-  }));
-  noteSeveralTaxIds(index, clients);
-  const groups = groupSaleRows(
-    kept,
-    kind === "invoice" ? "invoiceNumber" : "creditNoteNumber",
-  );
-  const nthOf = new Map<string, number>();
+  noteSeveralTaxIds(index, plan.clients);
+  const groups = groupSaleRows(keptRows(input.rows), numberFieldOf(kind));
   let created = 0,
     skippedDup = 0;
-  let stoppedAtRow: number | null = null;
   const existingDraftRows: number[] = [];
   for (const group of groups) {
-    const base = saleImportKey(orgId, kind, group, 0);
-    const nth = nthOf.get(base) ?? 0;
-    nthOf.set(base, nth + 1);
-    const key = saleImportKey(orgId, kind, group, nth);
+    const key = plan.keys.get(group.rowNumbers[0]);
+    if (key === undefined) throw new Error("No import key for a document");
     const outcome = await writeOne(
       work,
       input,
@@ -153,37 +170,22 @@ export async function importSales(
       invoices,
       group,
       key,
-      errors,
+      refused,
     );
-    if (outcome === "stop") {
-      stoppedAtRow = group.rowNumbers[0];
-      break;
-    }
     if (outcome === "created") created += 1;
     else if (outcome === "exists") {
       skippedDup += 1;
       if (group.number === null) existingDraftRows.push(...group.rowNumbers);
     }
   }
-  errors.sort((a, b) => a.rowNumber - b.rowNumber);
+  refused.sort((a, b) => a.row - b.row);
   existingDraftRows.sort((a, b) => a - b);
-  const failed = errors.length;
-  const summary = {
+  log.info("import sales finished", {
     orgId,
     kind,
     created,
     skippedDup,
-    failed,
-    stopped: stoppedAtRow !== null,
-  };
-  log.info("import sales finished", summary);
-  return {
-    created,
-    skippedDup,
-    skippedByUser: 0,
-    failed,
-    errorCsv: failed > 0 ? buildErrorCsv(errors) : null,
-    stoppedAtRow,
-    existingDraftRows,
-  };
+    failed: refused.length,
+  });
+  return { created, skippedDup, refused, existingDraftRows };
 }

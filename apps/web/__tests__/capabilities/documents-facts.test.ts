@@ -41,6 +41,7 @@ vi.mock("@/lib/business-lookup/orchestrator", () => ({
   lookupCompany: vi.fn(),
 }));
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   isCurrencySupported: (c: string) => ["EUR", "USD"].includes(c),
   getFxRate: vi.fn(async () => ({
     kind: "Hit",
@@ -912,7 +913,7 @@ describe("the preview names each nested line and tax field", () => {
         taxType: "vat",
         categoryCode: "E",
         rate: "0",
-        exemptionReasonCode: "V1",
+        exemptionReasonCode: "VATEX-EU-132-1C",
         exemptionReasonText: "R-A",
       },
     ],
@@ -934,7 +935,7 @@ describe("the preview names each nested line and tax field", () => {
     ["plain", "taxType", "other", "lines.0.taxes", true],
     ["plain", "categoryCode", "L", "lines.0.taxes", true],
     ["plain", "rate", "13", "lines.0.taxes", true],
-    ["exempt", "exemptionReasonCode", "V2", "lines.0.taxes", true],
+    ["exempt", "exemptionReasonCode", "VATEX-EU-132-1B", "lines.0.taxes", true],
     ["exempt", "exemptionReasonText", "R-B", "lines.0.taxes", true],
     ["recorded", "netAmount", "50.50", "lines.0.netAmount"],
     ["recorded", "amount", "12.50", "lines.0.taxes", true],
@@ -1039,6 +1040,16 @@ describe("a replayed create, credited balances, link order", () => {
     const d = await shown("create_bill", bill({ attemptId }));
     expect(Object.keys(d)).toEqual(["replayed"]);
     expect(d.replayed.after).toBe(true);
+  });
+  it("an attemptId of an open sale draft shows what the resend writes", async () => {
+    const attemptId = "44444444-4444-4444-8444-444444444444";
+    await ok("create_invoice", sale({ attemptId }));
+    const lines = [
+      { name: "Changed", quantity: "1", unitPrice: "200", taxes: [] },
+    ];
+    const d = await shown("create_invoice", sale({ attemptId, lines }));
+    expect(Object.keys(d)).not.toContain("replayed");
+    expect(JSON.stringify(d)).toContain("Changed");
   });
   it("a credit note shows each credited invoice's balance before and after, keyed by its number", async () => {
     const one = await ok("create_issued_invoice", sale());

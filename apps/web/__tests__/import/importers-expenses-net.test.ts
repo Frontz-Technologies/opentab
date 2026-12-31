@@ -2,42 +2,18 @@ import { describe, it, expect } from "vitest";
 import el from "@/messages/el.json";
 import es from "@/messages/es.json";
 import en from "@/messages/en.json";
-import { validateRows } from "@/lib/import/core/validator";
+import { validateWorded } from "../helpers/import-messages";
 import { expensesImporter } from "@/lib/import/importers/expenses";
 import { netFromTotal } from "@/lib/import/core/row-fields";
-import type { AmountMessages } from "@/lib/import/core/amount";
 
-// Builds the texts the way commitImport does, from a locale's message file.
-function textsFor(messages: Record<string, string>): AmountMessages {
-  const t = (key: string, values: Record<string, unknown> = {}) =>
-    messages[key].replace(/\{(\w+)\}/g, (_m, name) => String(values[name]));
-  return {
-    missing: (field) => t("errorAmountMissing", { field }),
-    unreadable: (field, value, decimals) =>
-      t("errorAmountUnreadable", { field, value, decimals }),
-    ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
-    tooHigh: (field, value, max) =>
-      t("errorAmountTooHigh", { field, value, max }),
-    lineTotalTooHigh: (value, max) =>
-      t("errorLineTotalTooHigh", { value, max }),
-    nameTooLong: (max) => t("errorNameTooLong", { max }),
-    invalidDate: () => t("errorInvalidDate"),
-    textTooLong: (max) => t("errorTextTooLong", { max }),
-    taxExceedsTotal: () => t("errorTaxExceedsTotal"),
-  };
-}
-
-const enTexts = textsFor(en.import as unknown as Record<string, string>);
-
-function run(row: Record<string, string>, texts = enTexts) {
+function run(
+  row: Record<string, string>,
+  messages: Record<string, unknown> = en.import,
+) {
   const mapping = Object.fromEntries(Object.keys(row).map((k) => [k, k]));
-  return validateRows(
-    [row],
-    mapping,
-    expensesImporter as never,
-    "org-1",
-    "us",
-    texts,
+  return validateWorded(
+    [[row], mapping, expensesImporter as never, "org-1", "us"],
+    messages,
   )[0];
 }
 
@@ -98,7 +74,7 @@ describe.each([
   ["el", el.import],
   ["es", es.import],
 ] as const)("%s: tax more than total", (_locale, messages) => {
-  const texts = textsFor(messages as unknown as Record<string, string>);
+  const texts: Record<string, unknown> = messages;
 
   it("fails the row with a translated message", () => {
     const r = run(

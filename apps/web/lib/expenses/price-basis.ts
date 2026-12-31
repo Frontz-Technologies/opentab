@@ -1,4 +1,4 @@
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import { Money } from "@/lib/books/money";
 import { toAmount } from "@/lib/validation";
 
 export type PriceBasis = "inclusive" | "exclusive" | "unclear";
@@ -17,7 +17,7 @@ export interface PriceBasisInput {
   vatAmount: string | null;
 }
 
-// Whole cents as bigint, like lib/invoicing/calculations.ts. Tolerances are
+// Whole cents as bigint. Tolerances are
 // kept in W units per cent, so they stay whole numbers:
 // W = 2 x 10^8 makes 0.5 x quantity (4 decimals) x rate (2 decimals, in %)
 // a whole number. Nothing is rounded and nothing is a float.
@@ -56,33 +56,30 @@ interface Row {
 
 function rowOf(line: BasisLine): Row | null {
   const quantity = units(line.quantity, 4);
-  const priced = calculateLineTotal({
-    quantity: line.quantity,
-    unitPrice: line.unitPrice,
-    taxRate: "0",
-    usesInclusiveTax: false,
-  }).lineTotal;
+  if (quantity === null || units(line.unitPrice, 6) === null) return null;
+  const priced = new Money(line.quantity.trim())
+    .times(line.unitPrice.trim())
+    .toFixed(2);
   const amount = units(priced, 2);
-  if (quantity === null || amount === null) return null;
+  if (amount === null) return null;
   const weight = abs(quantity) > QUANTITY_UNIT ? abs(quantity) : QUANTITY_UNIT;
   const rate = line.taxRate === null ? null : units(line.taxRate, 2);
   if (rate === null) {
     return { amount, vatInside: null, vatOnTop: null, weight, rate };
   }
-  const on = (usesInclusiveTax: boolean) =>
-    units(
-      calculateLineTotal({
-        quantity: "1",
-        unitPrice: priced,
-        taxRate: line.taxRate ?? "0",
-        usesInclusiveTax,
-      }).taxAmount,
-      2,
-    );
+  /** The VAT of `priced` at this rate, inside it or on top of it. */
+  const vatOf = (inside: boolean) => {
+    const gross = new Money(priced);
+    const percent = new Money(line.taxRate ?? "0").plus(100);
+    const vat = inside
+      ? gross.minus(gross.times(100).div(percent).toFixed(2))
+      : gross.times(line.taxRate ?? "0").div(100);
+    return units(vat.toFixed(2), 2);
+  };
   return {
     amount,
-    vatInside: on(true),
-    vatOnTop: on(false),
+    vatInside: vatOf(true),
+    vatOnTop: vatOf(false),
     weight,
     rate,
   };

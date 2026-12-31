@@ -110,23 +110,6 @@ export function restartFromGivenUp(cursor: MydataCursor): MydataCursor {
   return { ...cleared, baselineMark: below, continuation: null };
 }
 
-/**
- * Reads the whole history from MARK "0" for a cursor saved before replayFrom
- * existed: it may have passed records that were never stored. The first page
- * saves replayFrom: null, so this runs once.
- */
-export function catchUpFromStart(cursor: MydataCursor): MydataCursor {
-  return {
-    ...cursor,
-    baselineMark: "0",
-    maxMarkSeen: "0",
-    continuation: null,
-    partial: false,
-    attempts: {},
-    replayFrom: null,
-  };
-}
-
 /** Remember the smallest MARK that could not be read. */
 export function noteReplay(cursor: MydataCursor, mark: string): MydataCursor {
   const smallest = minMark(

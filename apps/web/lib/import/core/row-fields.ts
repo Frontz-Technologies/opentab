@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MONEY_MAX } from "@/lib/validation";
+import { MOST_AMOUNT } from "@/lib/entities";
 import { cellText } from "./cell-text";
 
 // A calendar date as YYYY-MM-DD. "2026-02-31" is refused.
@@ -48,7 +48,7 @@ const roundedDiv = (num: bigint, den: bigint) =>
 export const NAME_TOO_LONG = "name-too-long";
 export const DISPLAY_NAME_MAX = 255;
 
-// Line tax and total in cents, rounded half up like calculateLineTotal. Null if
+// Line tax and total in cents, rounded half up. Null if
 // a value is not a number; its own field reports that. Lines save after the
 // invoice, so overflow must surface in the preview.
 export function lineAmounts(line: {
@@ -78,7 +78,7 @@ export function netFromTotal(total: string, tax: string): string | null {
   return centsText(t - x);
 }
 
-export const MONEY_MAX_CENTS = BigInt(Math.round(MONEY_MAX * 100));
+export const MOST_AMOUNT_CENTS = BigInt(Math.round(MOST_AMOUNT * 100));
 
 // Cents as "1234.56".
 export function centsText(cents: bigint): string {

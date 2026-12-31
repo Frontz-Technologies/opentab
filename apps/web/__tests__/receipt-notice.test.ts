@@ -17,6 +17,7 @@ const notice = (
   receiptNoticeOf({
     items,
     usesInclusiveTax,
+    currency: "EUR",
     totalAmount,
     vatAmount,
     linesRead: false,

@@ -19,6 +19,7 @@ vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRate: vi.fn(),
   isCurrencySupported: (c: string) => c === "EUR",
 }));

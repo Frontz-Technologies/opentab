@@ -3,11 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "@/lib/capabilities";
-import {
-  ACTIONS,
-  WRITE_ROUTES,
-  resolveEntry,
-} from "./helpers/action-permissions";
+import { ACTIONS, resolveEntry } from "./helpers/action-permissions";
 import { actionFiles } from "./helpers/server-actions";
 import {
   coverageProblems,
@@ -15,6 +11,7 @@ import {
   readTree,
   writeMethodsOf,
   type CoverageLists,
+  type Exemption,
 } from "./helpers/capability-scan";
 
 const state = vi.hoisted(() => ({
@@ -39,44 +36,66 @@ vi.mock("@/lib/db", () => ({
   ),
 }));
 
-/** Document kinds: #817 moves them and deletes this list. */
-const PENDING_DOCUMENT_KIND = [
-  "app/(app)/expenses/bill-actions.ts",
-  "app/(app)/expenses/bill-supplier-actions.ts",
-  "app/(app)/invoices/sale-form-actions.ts",
-  "app/(app)/expenses/bill-receipt-actions.ts",
-  "app/(app)/expenses/edit-actions.ts",
-  "app/(app)/documents/actions.ts",
-  "app/(app)/import/[entity]/actions.ts",
-  // A write route reaches the database like an action does.
-  ...WRITE_ROUTES.map((r) => r.file),
-];
-
-/** Files that are not capabilities yet and are not document kinds. Empty. */
-const NOT_YET_MOVED: string[] = [];
-
-/** Never capabilities, with the reason. */
-const EXEMPT: Record<string, string> = {
-  "app/(auth)/login/actions.ts": "public demo login, no principal",
-  "app/(app)/proposals/actions.ts":
-    "approving runs the proposals service: a command cannot run inside a command",
-  "app/api/ai/chat/route.ts":
-    "streams the assistant; its tool calls run capabilities",
-  "app/api/mcp/route.ts": "the MCP transport; its tools run capabilities",
-  "app/api/auth/[...all]/route.ts": "Better Auth, before any principal exists",
-  "app/share/package/[token]/unlock/route.ts":
-    "the accountant's link and password, no principal",
-  "app/.well-known/oauth-authorization-server/api/auth/route.ts":
-    "OAuth discovery, answers the same on every method",
-  "app/.well-known/oauth-protected-resource/[[...path]]/route.ts":
-    "OAuth discovery, answers the same on every method",
+/**
+ * Never capabilities, with the reason and all each may export: a route's write
+ * methods, or every value of an action file. A GET route and a page are not
+ * checked here, though nothing stops one from writing.
+ */
+const EXEMPT: Record<string, Exemption> = {
+  "app/(app)/import/[entity]/temp-file-actions.ts": {
+    reason:
+      "temporary upload of the import wizard and the AI column match, no record is written",
+    exports: ["uploadImportCsv", "cleanupImport", "getAiSuggestions"],
+  },
+  "app/api/import/cleanup/route.ts": {
+    reason:
+      "temporary upload of the import wizard, no record is written; a beacon cannot call an action",
+    exports: ["POST"],
+  },
+  "app/(auth)/login/actions.ts": {
+    reason: "public demo login, no principal",
+    exports: ["getDemoCredentialsAction"],
+  },
+  "app/(app)/expenses/upload-actions.ts": {
+    reason:
+      "takes a file's bytes, which no capability input holds; its writes are claim_file and confirm_file",
+    exports: ["uploadFile", "uploadReceipt"],
+  },
+  "app/(app)/proposals/actions.ts": {
+    reason:
+      "approving runs the proposals service: a command cannot run inside a command",
+    exports: [
+      "getProposalCard",
+      "approveProposal",
+      "editProposalFields",
+      "rejectProposalCard",
+    ],
+  },
+  "app/api/ai/chat/route.ts": {
+    reason: "streams the assistant; its tool calls run capabilities",
+    exports: ["POST"],
+  },
+  "app/api/mcp/route.ts": {
+    reason: "the MCP transport; its tools run capabilities",
+    exports: ["POST", "PUT", "PATCH", "DELETE"],
+  },
+  "app/api/auth/[...all]/route.ts": {
+    reason: "Better Auth, before any principal exists",
+    exports: ["POST"],
+  },
+  "app/share/package/[token]/unlock/route.ts": {
+    reason: "the accountant's link and password, no principal",
+    exports: ["POST"],
+  },
+  "app/.well-known/oauth-authorization-server/api/auth/route.ts": {
+    reason: "OAuth discovery, answers the same on every method",
+    exports: ["POST", "PUT", "PATCH", "DELETE"],
+  },
+  "app/.well-known/oauth-protected-resource/[[...path]]/route.ts": {
+    reason: "OAuth discovery, answers the same on every method",
+    exports: ["POST", "PUT", "PATCH", "DELETE"],
+  },
 };
-
-const LISTED = new Set([
-  ...PENDING_DOCUMENT_KIND,
-  ...NOT_YET_MOVED,
-  ...Object.keys(EXEMPT),
-]);
 
 const entriesOf = (file: string) =>
   Object.entries(ACTIONS).filter(([k]) => k.startsWith(`${file}#`));
@@ -89,21 +108,27 @@ const writeRoutes = Object.entries(tree)
   .filter(([f, src]) => writeMethodsOf(factsOf(f, src)).length > 0)
   .map(([f]) => f);
 const files = [...new Set([...actionFiles(), ...writeRoutes])].sort();
-const moved = files.filter((f) => !LISTED.has(f));
+const moved = files.filter((f) => !(f in EXEMPT));
 
-/** Every export that is not a capability yet, as "path#export". */
-const PENDING_EXPORTS = [
-  ...Object.entries(ACTIONS)
-    .filter(([, e]) => !("capability" in e))
-    .map(([k]) => k),
-  ...WRITE_ROUTES.map((r) => `${r.file}#${r.method}`),
-];
 const LISTS: CoverageLists = {
-  pending: [...PENDING_DOCUMENT_KIND, ...NOT_YET_MOVED],
   exempt: EXEMPT,
-  pendingExports: PENDING_EXPORTS,
   allowedImports: ALLOWED_IMPORTS,
+  noSharedDb: ["app/(app)/expenses/upload-actions.ts"],
 };
+
+/**
+ * The one write that pages run while they render, outside any capability: it
+ * adds the fixed system categories of a country, so it is safe to repeat.
+ */
+const CATEGORY_SEED = "ensureCategoriesSeeded";
+const CATEGORY_SEED_CALLERS = [
+  "app/(app)/expenses/active-categories.ts",
+  "app/(app)/expenses/categories/page.tsx",
+  "app/(app)/expenses/new/load-form.ts",
+  "lib/demo/populate.ts",
+  "lib/expenses/category-seed.ts",
+  "lib/import/resolve-expense-rows.ts",
+];
 
 beforeEach(() => {
   state.touched.length = 0;
@@ -121,8 +146,8 @@ describe("capability coverage", () => {
     );
   });
 
-  it("lists shrink only: every entry exists and none is already moved", () => {
-    const stale = [...LISTED].filter(
+  it("exempts only files that exist and are not thin", () => {
+    const stale = Object.keys(EXEMPT).filter(
       (f) =>
         !files.includes(f) ||
         (entriesOf(f).length > 0 &&
@@ -131,10 +156,11 @@ describe("capability coverage", () => {
     expect(stale).toEqual([]);
   });
 
-  it("warns about what is left", () => {
-    console.warn(
-      `capabilities: ${PENDING_DOCUMENT_KIND.length} document-kind files wait for #817, ${NOT_YET_MOVED.length} files not moved yet`,
-    );
+  it("seeds categories only from the places named here", () => {
+    const callers = Object.keys(tree)
+      .filter((f) => tree[f].includes(`${CATEGORY_SEED}(`))
+      .sort();
+    expect(callers).toEqual(CATEGORY_SEED_CALLERS);
   });
 
   it.each(moved)(
@@ -175,18 +201,19 @@ import { runAction } from "@/lib/capabilities";
 export async function a() { return runAction("x", {}); }
 `;
   const lists: CoverageLists = {
-    pending: ["app/(app)/old/actions.ts", "app/api/old/route.ts"],
-    exempt: {},
-    pendingExports: [
-      "app/(app)/old/actions.ts#oldOne",
-      "app/api/old/route.ts#POST",
-    ],
+    exempt: {
+      "app/(app)/upload/actions.ts": {
+        reason: "takes bytes",
+        exports: ["upload"],
+      },
+    },
     allowedImports: ALLOWED_IMPORTS,
+    noSharedDb: ["app/(app)/upload/actions.ts"],
   };
   const base = {
     "app/(app)/new/actions.ts": THIN,
-    "app/(app)/old/actions.ts": `"use server";\nexport async function oldOne() {}\n`,
-    "app/api/old/route.ts": "export async function POST() {}\n",
+    "app/(app)/upload/actions.ts": `"use server";\nimport { putFile } from "@/lib/files";\nexport async function upload() { return putFile; }\n`,
+    "lib/ai/tools/add.ts": `import { defaultDueDate } from "@/lib/books";\nimport type { Kind } from "@/lib/books";\n`,
   };
   const problems = (extra: Record<string, string>) =>
     coverageProblems({ ...base, ...extra }, lists);
@@ -232,26 +259,64 @@ export async function a() { return runAction("x", {}); }
     expect(problems({ "app/api/fresh/route.ts": src })).toEqual([
       "app/api/fresh/route.ts: value import of @/lib/db",
     ]);
-    // A write method added to a pending route is not on its list either.
-    expect(
-      problems({
-        "app/api/old/route.ts":
-          "export async function POST() {}\nexport async function PUT() {}\n",
-      }),
-    ).toEqual(["app/api/old/route.ts#PUT: not on the pending list"]);
   });
 
-  it("5. a new export in a pending file", () => {
-    const src = `"use server";\nexport async function oldOne() {}\nexport async function sneaky() {}\n`;
-    expect(problems({ "app/(app)/old/actions.ts": src })).toEqual([
-      "app/(app)/old/actions.ts#sneaky: not on the pending list",
+  it("5. an exempt writer that takes the shared db", () => {
+    const src = `"use server";\nimport { db } from "@/lib/db";\nexport async function upload() { return db; }\n`;
+    expect(problems({ "app/(app)/upload/actions.ts": src })).toEqual([
+      "app/(app)/upload/actions.ts: imports the shared db",
     ]);
   });
 
-  it("a listed file that is gone", () => {
-    const { "app/api/old/route.ts": _gone, ...rest } = base;
+  it("6. an assistant tool that reaches the database or writes the books", () => {
+    expect(
+      problems({
+        "lib/ai/tools/add.ts": `import { db } from "@/lib/db";\nimport { createSale, defaultDueDate } from "@/lib/books";\n`,
+        "lib/ai/tools/all.ts": `import * as books from "@/lib/books";\n`,
+      }),
+    ).toEqual([
+      "lib/ai/tools/add.ts: imports the shared db",
+      "lib/ai/tools/add.ts: imports createSale of @/lib/books",
+      "lib/ai/tools/all.ts: imports * of @/lib/books",
+    ]);
+  });
+
+  it("7. a new action in an exempt file", () => {
+    const src = `"use server";
+import { inOrg } from "@/lib/tenancy";
+export async function upload() { return inOrg; }
+export async function book() { return inOrg; }
+`;
+    expect(problems({ "app/(app)/upload/actions.ts": src })).toEqual([
+      "app/(app)/upload/actions.ts#book: not among its exempt exports",
+    ]);
+  });
+
+  it("8. an assistant tool that re-exports, loads or deep-imports the books", () => {
+    expect(
+      problems({
+        "lib/ai/tools/again.ts": `export { createSale } from "@/lib/books";\n`,
+        "lib/ai/tools/late.ts": `export const f = () => import("@/lib/books");\n`,
+        "lib/ai/tools/deep.ts": `import { createSale } from "@/lib/books/create-sale";\n`,
+      }),
+    ).toEqual([
+      "lib/ai/tools/again.ts: re-exports @/lib/books",
+      "lib/ai/tools/late.ts: dynamic import of @/lib/books",
+      "lib/ai/tools/deep.ts: imports inside @/lib/books/create-sale",
+    ]);
+  });
+
+  it("9. a route that exports everything of another module", () => {
+    const src = `export * from "@/lib/books";\n`;
+    expect(problems({ "app/api/all/route.ts": src })).toEqual([
+      "app/api/all/route.ts: export * (name what it exports)",
+    ]);
+  });
+
+  it("an exempt file that is gone", () => {
+    const { "app/(app)/upload/actions.ts": _gone, ...rest } = base;
     expect(coverageProblems(rest, lists)).toEqual([
-      "app/api/old/route.ts: listed but missing",
+      "app/(app)/upload/actions.ts: listed but missing",
     ]);
   });
 });

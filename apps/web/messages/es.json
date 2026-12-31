@@ -727,7 +727,7 @@
       "disconnect": "Desconectar",
       "disconnected": "Buzón desconectado",
       "disconnectTitle": "¿Desconectar este buzón?",
-      "disconnectBody": "Se elimina la contraseña guardada y no se lee nada más. Los documentos y gastos ya creados se quedan en tu cuenta. Los archivos recibidos pero aún no leídos también se quedan, en Requiere atención. Elimina también la contraseña de aplicación en tu proveedor de correo.",
+      "disconnectBody": "Se elimina la contraseña guardada y no se lee nada más. Los documentos y gastos ya creados se quedan en tu cuenta. Los archivos recibidos pero aún no leídos también se quedan, en la Bandeja de entrada. Elimina también la contraseña de aplicación en tu proveedor de correo.",
       "disconnectConfirm": "Desconectar",
       "cancel": "Cancelar",
       "errors": {
@@ -755,10 +755,10 @@
         "kept": "Los archivos adjuntos y lo que se lee de ellos (proveedor, número, fecha, total) se guardan en tu cuenta de OpenTab, como los recibos. Se guarda un código irreversible del ID de cada correo para no leer el mismo correo dos veces. El texto de los correos, los asuntos y los remitentes no se guardan. Tu contraseña de correo se guarda cifrada.",
         "aiTitle": "Lo que se envía al proveedor de IA",
         "aiOn": "Solo el archivo adjunto, para leer los datos de la factura. Se envía a {provider}, configurado en los ajustes de IA. Se aplican los términos del propio proveedor.",
-        "aiOff": "La IA está desactivada para tu organización, así que no se envía nada. Los archivos esperan en Requiere atención hasta que se active la IA.",
+        "aiOff": "La IA está desactivada para tu organización, así que no se envía nada. Los archivos esperan en la Bandeja de entrada hasta que se active la IA.",
         "aiDefaultProvider": "el proveedor de IA predeterminado",
         "disconnectTitle": "Cómo desconectar",
-        "disconnect": "Al desconectar se borra la contraseña guardada y se deja de leer de inmediato. Después no se envía nada más al proveedor de IA. Los documentos y gastos ya creados se quedan en tu cuenta. Los archivos recibidos pero aún no leídos también se quedan, en Requiere atención. Elimina también la contraseña de aplicación en tu proveedor de correo.",
+        "disconnect": "Al desconectar se borra la contraseña guardada y se deja de leer de inmediato. Después no se envía nada más al proveedor de IA. Los documentos y gastos ya creados se quedan en tu cuenta. Los archivos recibidos pero aún no leídos también se quedan, en la Bandeja de entrada. Elimina también la contraseña de aplicación en tu proveedor de correo.",
         "folderNone": "aún sin elegir"
       },
       "status": {
@@ -803,7 +803,7 @@
         "pausedDone": "La lectura está en pausa. La contraseña guardada se conserva.",
         "resumedDone": "La lectura vuelve a estar activa.",
         "notInvoiceTitle": "Archivos que no parecen facturas",
-        "notInvoiceBody": "La IA no tomó estos archivos por facturas. Importar de todos modos pone un archivo en la lista de pendientes de Documentos, donde puedes crear un gasto a partir de él. Los archivos que quedan aquí se eliminan después de 30 días.",
+        "notInvoiceBody": "La IA no tomó estos archivos por facturas. Importar de todos modos pone un archivo en la Bandeja de entrada, donde puedes crear un gasto a partir de él. Los archivos que quedan aquí se eliminan después de 30 días.",
         "importAnyway": "Importar de todos modos",
         "unnamed": "Archivo sin nombre",
         "errors": {
@@ -1141,7 +1141,8 @@
     "notConfigured": "No configurado",
     "noCredentialsDescription": "Esta integración funciona automáticamente. No se requieren credenciales.",
     "connectedAppsName": "Aplicaciones conectadas",
-    "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros"
+    "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros",
+    "loginProblem": "El acceso no se puede leer"
   },
   "settingsConnectedApps": {
     "title": "Aplicaciones conectadas",
@@ -1565,43 +1566,6 @@
     "clearPeriod": "Limpiar el filtro de fecha"
   },
   "documents": {
-    "title": "Documentos",
-    "tabs": {
-      "all": "Todos",
-      "todo": "Pendientes"
-    },
-    "filters": {
-      "all": "Todos",
-      "issued": "Emitidos",
-      "received": "Recibidos",
-      "from": "Desde",
-      "to": "Hasta",
-      "clear": "Limpiar"
-    },
-    "columns": {
-      "date": "Fecha",
-      "number": "Número",
-      "counterparty": "Contraparte",
-      "amount": "Importe",
-      "foundIn": "Encontrado en",
-      "type": "Tipo"
-    },
-    "type": {
-      "expense": "Gasto",
-      "invoice": "Factura",
-      "source": "Registro de origen"
-    },
-    "badge": {
-      "mydata": "myDATA",
-      "email": "Correo",
-      "upload": "Subida",
-      "opentab": "OpenTab"
-    },
-    "empty": {
-      "all": "Aún no hay documentos.",
-      "todo": "Nada pendiente. Todos los documentos están en orden.",
-      "filtered": "Nada coincide con estos filtros."
-    },
     "todo": {
       "kind": {
         "expense_missing_receipt": "Falta el recibo",
@@ -1620,31 +1584,12 @@
         "payment_doubted": "Pagado, pero una copia posterior no coincide",
         "like_cancelled": "Anulada antes"
       },
-      "hint": {
-        "expense_missing_receipt": "Adjunta el recibo a este gasto.",
-        "expense_missing_category": "Elige una categoría para este gasto.",
-        "expense_missing_vat": "El IVA es 0%. Corrige el tipo o confirma que no aplica IVA.",
-        "issued_missing_pdf": "No se ha guardado ningún archivo para este documento emitido.",
-        "received_missing_pdf": "No se ha guardado ningún archivo para este documento recibido.",
-        "unprocessed_source_record": "Encontrado en un origen y aún no convertido en documento.",
-        "amount_mismatch": "El origen muestra un total o IVA diferente al de tu registro.",
-        "source_review": "Los importes de este documento de la administración tributaria no cuadran. No se ha registrado nada.",
-        "possible_duplicate": "Un documento recibido parece un gasto que ya tienes.",
-        "other_flag": "Abre el documento para revisarlo.",
-        "number_conflict": "Dos documentos llevan el mismo número.",
-        "cancelled_in_source": "Este documento se canceló en el origen. El gasto o la factura vinculados siguen ahí.",
-        "suggested_match": "Un gasto nuevo se parece a uno que ya tienes. Quédate con ambos o indica que son el mismo documento.",
-        "payment_doubted": "Un archivo marcó este gasto como pagado. Una copia posterior pide el pago o indica otra forma de pago. Revísalo: deshaz allí el pago, o márcalo como hecho para mantenerlo.",
-        "like_cancelled": "Una factura como esta se anuló antes, así que no se pagó sola. Revísala: anúlala de nuevo o márcalo como hecho para conservarla."
-      },
       "paymentQuote": "El archivo decía: «{quote}»",
       "sourceAmount": "Origen: {amount}",
       "vatLine": "IVA: el tuyo {yours}, origen {source}",
       "noExpenseVat": "No se creó ningún gasto: la fuente indica IVA {source}.",
       "noExpenseAmount": "No se creó ningún gasto: la fuente indica {amount}.",
       "yourAmount": "El tuyo: {amount}",
-      "heading": "{kind} ({count})",
-      "showing": "Mostrando {shown} de {total}. Resuelve algunos o elige un rango de fechas más corto.",
       "decision": {
         "source_differs": "El mismo documento ya se registró con otros valores, así que no se ha vinculado nada.",
         "several": "Varios documentos coinciden, así que no se ha vinculado nada.",
@@ -1676,13 +1621,15 @@
         "number": "Número: el tuyo {yours}, origen {source}",
         "party": "Contacto: el tuyo {yours}, origen {source}"
       },
+      "recordMark": "MARK {mark}",
       "review": {
         "supplier_vat_charged": "El proveedor cobró IVA y ninguna línea muestra tu propio cálculo. No se ha registrado nada.",
         "base_differs": "La base del IVA que calculas no es la base de las líneas de gasto. No se ha registrado nada.",
         "totals_differ": "Las líneas no suman los totales del documento. No se ha registrado nada.",
         "gross_differs": "El total bruto del documento no es su total neto más el IVA. No se ha registrado nada.",
         "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada.",
-        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada."
+        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",
+        "invalid_source": "Este registro llegó en un formato que no se pudo leer. Usa Sincronizar ahora para leerlo de nuevo, o ignóralo."
       },
       "suggested": "Posiblemente el mismo que {number} ({day}, {amount}).",
       "likeCancelled": "Antes se canceló un gasto como este. Compruebe que no sea la misma compra.",
@@ -1708,11 +1655,11 @@
       "createExpense": "Crear gasto",
       "ignore": "Ignorar",
       "ignoreTitle": "¿Ignorar este registro?",
-      "ignoreBody": "Sale de la lista de pendientes y no se convierte en documento. Se mantiene guardado.",
+      "ignoreBody": "Sale de la Bandeja de entrada y no se convierte en documento. Se mantiene guardado.",
       "cancel": "Cancelar",
       "markDone": "Marcar como hecho",
       "doneTitle": "¿Marcar esto como hecho?",
-      "doneBody": "Sale de la lista de pendientes. Si viene de un registro de origen que no está vinculado a un gasto, ese registro se ignora y no se convierte en gasto.",
+      "doneBody": "Sale de la Bandeja de entrada. Si viene de un registro de origen que no está vinculado a un gasto, ese registro se ignora y no se convierte en gasto.",
       "editExpense": "Editar",
       "category": "Categoría",
       "saveCategory": "Guardar",
@@ -1732,10 +1679,10 @@
       "currency": "Esta moneda no se puede convertir, por lo que no se puede crear un gasto.",
       "incomplete": "El registro no tiene importe ni fecha, por lo que no se puede crear un gasto.",
       "flagged": "Resuelve primero la alerta abierta de este registro.",
-      "duplicate_found": "Se encontró un posible duplicado. Revísalo en la lista de pendientes.",
-      "amount_mismatch": "El total o el IVA difieren. Revisa la diferencia en la lista de pendientes.",
+      "duplicate_found": "Se encontró un posible duplicado. Revísalo en la Bandeja de entrada.",
+      "amount_mismatch": "El total o el IVA difieren. Revisa la diferencia en la Bandeja de entrada.",
       "reading": "Este archivo se está leyendo. Aún no necesita nada de ti.",
-      "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la lista de tareas pendientes.",
+      "source_review": "Los importes de este documento no cuadran, así que no se crea ningún gasto. Revísalo en la Bandeja de entrada.",
       "draft_edited": "El gasto nuevo se editó, así que no se eliminó. Revísalo o elige «Diferente».",
       "build_period_closed": "Este registro corresponde a un período cerrado, por lo que no se guardó. Abre el período y vuelve a sincronizar.",
       "supplier_required": "Indica primero el proveedor: un gasto sin pagar se debe a alguien.",
@@ -1748,9 +1695,12 @@
       "build_org_currency": "OpenTab guarda estos registros solo para organizaciones que usan euros, por lo que este no se guardó.",
       "build_number_conflict": "Este número ya lo usa otro documento, por lo que el registro no se guardó. Libera el número y luego usa Sincronizar ahora para intentarlo de nuevo.",
       "build_totals": "Las líneas de este registro no suman sus totales, por lo que OpenTab no puede guardarlo.",
-      "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano."
+      "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano.",
+      "build_decimals": "Un importe de este registro tiene más decimales de los que admite su moneda. Introdúzcalo a mano.",
+      "invalid_source": "Este registro llegó en un formato que no se pudo leer. Usa Sincronizar ahora para leerlo de nuevo, o ignóralo."
     },
     "result": {
+      "busy": "Hay otra importación en curso. Inténtalo de nuevo.",
       "done": "Hecho.",
       "created": "Gasto creado.",
       "alreadyExists": "Esta factura ya tiene un gasto. El archivo quedó vinculado a él.",
@@ -1826,7 +1776,6 @@
     "rateMissing": "El tipo de IVA no aparece en el documento",
     "rateUseDefault": "Usar {rate}%",
     "rateNone": "Sin IVA",
-    "duplicateReceiptTitle": "Este recibo ya fue subido.",
     "duplicateReceiptOpen": "Abrir gasto existente",
     "dismiss": "Cerrar",
     "removeAttachment": "Eliminar",
@@ -1896,8 +1845,8 @@
     "addFile": "Añadir archivo",
     "fileAdded": "Archivo añadido.",
     "removeFile": "Quitar archivo",
-    "removeFileConfirm": "¿Quitar este archivo del gasto? Si también está en Documentos, sigue allí.",
-    "removeLastFileConfirm": "¿Quitar el último archivo? Si viene de Documentos, sigue allí. Este gasto aparecerá en Pendientes como sin recibo.",
+    "removeFileConfirm": "¿Quitar este archivo del gasto? Si también está en la Bandeja de entrada, sigue allí.",
+    "removeLastFileConfirm": "¿Quitar el último archivo? Si viene de la Bandeja de entrada, sigue allí. Este gasto aparecerá en Requiere atención como sin recibo.",
     "match": {
       "introSame": "Ya tienes este documento.",
       "introDiffers": "Tienes un documento con este número, pero con otros valores.",
@@ -1930,22 +1879,6 @@
     "upload": {
       "useAsNew": "Usarlo como gasto nuevo",
       "hint": "Todavía no se ha rellenado nada con tu recibo."
-    },
-    "fileError": {
-      "notFound": "Este gasto o archivo ya no existe.",
-      "empty": "El archivo está vacío.",
-      "tooLarge": "El archivo supera los 10 MB.",
-      "type": "Solo se pueden añadir archivos PDF, JPEG, PNG y WebP.",
-      "tooMany": "Un gasto puede tener hasta 10 archivos.",
-      "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
-      "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
-      "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
-      "fileGone": "El archivo ya no está guardado. Vuelve a subirlo.",
-      "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo.",
-      "sourceFileLocked": "Es el original recibido de este gasto. No se puede quitar.",
-      "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar.",
-      "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí.",
-      "creditNote": "Este archivo es un abono. Regístralo como abono de proveedor."
     },
     "filter": {
       "all": "Todos",
@@ -2002,7 +1935,6 @@
       "left": "Este gasto aún admite un abono de {amount}.",
       "withoutBill": "Sin un gasto elegido, el abono no reduce ningún importe pendiente."
     },
-    "supplierPeriodClosed": "El periodo de este gasto está cerrado, así que no se puede cambiar su proveedor.",
     "lockedFix": "Para corregir el importe, abre la bandeja de entrada",
     "lockedReplace": "Para cambiar el importe, elimina este gasto y añádelo de nuevo.",
     "removeLine": "Quitar línea",
@@ -2222,15 +2154,19 @@
         "startDateLater": "Los documentos anteriores a esta fecha no se importarán a partir de ahora. Los ya importados se quedan.",
         "startDateTakesEffect": "El cambio se aplica en la siguiente sincronización (cada 4 horas) o al pulsar «Sincronizar ahora».",
         "startDateSaved": "Fecha de inicio guardada.",
-        "startDateInvalid": "Elige una fecha desde el 1 de enero de 2021 hasta hoy.",
         "switchWarning": "Cambiar a producción o a otro ID de usuario inicia una sincronización nueva desde tu fecha de inicio. No se conserva nada del entorno de pruebas, porque las pruebas no añaden nada.",
         "deleteTitle": "¿Eliminar las credenciales de myDATA?",
         "deleteBody": "La sincronización se detiene. Los documentos y facturas ya importados se quedan en OpenTab.",
         "deleteAction": "Eliminar credenciales",
-        "actionNoCredentials": "Conecta myDATA primero.",
-        "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
-        "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
-        "actionUnavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos."
+        "refused": {
+          "no_credentials": "Conecta myDATA primero.",
+          "invalid_date": "Elige una fecha desde el 1 de enero de 2021 hasta hoy.",
+          "busy": "Había otro cambio en curso. Inténtalo de nuevo.",
+          "running": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
+          "unavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos.",
+          "login_unreadable": "El acceso guardado no se puede leer. Vuelva a introducirlo.",
+          "login_undecryptable": "El acceso guardado no se puede abrir en este servidor. Compruebe primero la clave de cifrado del servidor."
+        }
       },
       "markPaid": {
         "title": "Marcar facturas importadas como pagadas",
@@ -2245,11 +2181,9 @@
         "cancel": "Cancelar",
         "done": "{count, plural, one {# factura marcada como pagada.} other {# facturas marcadas como pagadas.}}",
         "failed": "No se pudo hacer. Inténtalo de nuevo.",
-        "invalidDate": "Elige una fecha hasta hoy.",
         "nothing": "Nada que cambiar: no queda ninguna factura importada impagada antes de esa fecha.",
         "periodClosed": "La fecha de hoy corresponde a un período contable cerrado. No se marcó nada. Reabra el período o inténtelo de nuevo cuando esté abierto.",
         "changed": "Las facturas cambiaron desde la vista previa. No se marcó nada. Revisa las nuevas cifras y confirma de nuevo.",
-        "noCredentials": "Conecta myDATA primero.",
         "range": "Emitidas entre {from} y {to}.",
         "history": {
           "title": "Cambios masivos recientes",
@@ -2264,8 +2198,15 @@
           "page": "Página {page} de {pages}",
           "previous": "Anterior",
           "next": "Siguiente"
+        },
+        "refused": {
+          "no_credentials": "Conecta myDATA primero.",
+          "invalid_date": "Elige una fecha hasta hoy."
         }
-      }
+      },
+      "unreadableLogin": "El acceso guardado no se puede leer. Vuelva a introducirlo abajo.",
+      "undecryptableLogin": "El acceso guardado no se puede abrir en este servidor. Quien administra el servidor debe comprobar primero su clave de cifrado. Vuelva a introducir el acceso solo si no se puede recuperar la clave.",
+      "unreadableLoginMember": "El acceso guardado de myDATA no se puede usar. Pida a un propietario o administrador que lo revise."
     },
     "common": {
       "decryptNotice": "opentab descifra sus credenciales solo cuando contacta con la autoridad fiscal en su nombre. Las instalaciones autoalojadas mantienen todo en el proceso.",
@@ -2348,6 +2289,7 @@
     "errorPeriodClosed": "{date} está en un periodo cerrado",
     "errorCreditInvoice": "La factura {number} no se puede abonar: falta, no está emitida o tiene otro cliente u otra moneda. Impórtala primero o deja vacía esta columna.",
     "errorCreditDraft": "Un abono sin número pasa a ser un borrador en OpenTab. No puede abonar {number}, emitida en otro lugar. Rellena el número del abono.",
+    "errorVatRate": "{number}: un IVA del {rate}% sobre el importe neto supera el 100%",
     "errorTotalDiffers": "{number}: el archivo indica {fileTotal}, las líneas suman {linesTotal}",
     "errorTotalFitsWithVat": "{number}: el total solo cuadra si los precios incluyen IVA. Cambia esa opción e importa de nuevo.",
     "errorTotalFitsWithoutVat": "El total de {number} solo cuadra si los precios no incluyen IVA. Cambia esa opción e importa de nuevo.",
@@ -2389,11 +2331,13 @@
     "showMore": "Mostrar {remaining} más",
     "importComplete": "Importación completada",
     "importStopped": "La importación se detuvo",
-    "errorStopped": "La importación se detuvo antes del final. {count, plural, one {Se guardó # documento} other {Se guardaron # documentos}}. Importa el mismo archivo otra vez para el resto; nada se guarda dos veces.",
+    "errorStopped": "La importación se detuvo antes del final. {count, plural, one {Se guardó # registro} other {Se guardaron # registros}}. Importa el mismo archivo otra vez para el resto; nada se guarda dos veces.",
     "existingDrafts": "Filas sin número que ya están en OpenTab: {rows}. No se añadió nada para ellas. Si alguna es un documento nuevo, ponle número e impórtala otra vez.",
     "failedRows": "Filas rechazadas",
     "goToEntity": "Ir a {entity}",
     "committing": "Importando…",
+    "committingCount": "Importando… {count} guardados hasta ahora.",
+    "errorSchema": "{message}",
     "reviewSampleHint": "Mostrando las primeras {shown} de {total} filas. Se importarán todas.",
     "notRun": "No se importó nada. Sube el archivo otra vez.",
     "ai": {
@@ -2450,11 +2394,11 @@
       "open": "Aún abiertos",
       "arrivedOf": "{arrived} de {total}",
       "streak": "{count, plural, one {# mes} other {# meses}} seguidos con al menos un documento llegado solo y ninguno sin su archivo (se revisan los últimos 5 meses completos).",
-      "openFlags": "{count, plural, one {# alerta abierta} other {# alertas abiertas}} sin relación con un mes. Vea Documentos.",
+      "openFlags": "{count, plural, one {# alerta abierta} other {# alertas abiertas}} sin relación con un mes. Vea la Bandeja de entrada.",
       "arrivedHelp": "Llegaron solos: gastos creados a partir de un documento de la administración tributaria o del buzón.",
       "enteredHelp": "Introducidos por usted: gastos que escribió, subió o reenvió.",
       "shareHelp": "Porcentaje: documentos llegados solos entre todos los gastos del mes. Un guion significa que no hay gastos.",
-      "openHelp": "Aún abiertos: tareas pendientes a día de hoy, la misma lista que la página Documentos.",
+      "openHelp": "Aún abiertos: tareas pendientes a día de hoy, la misma lista que la Bandeja de entrada.",
       "inProgressHelp": "* El mes en curso. No cuenta para la racha."
     },
     "section": {
@@ -2674,6 +2618,8 @@
     "generic": "Algo no funcionó. Inténtelo de nuevo.",
     "demo": "La cuenta de demostración no permite hacer esto.",
     "exemptionReason": "Una línea sin IVA necesita su motivo de exención antes de emitir el documento.",
+    "exemptionUnknown": "Este motivo de exención de IVA no está en la lista para esta línea. Elija uno de la lista o escriba su propio motivo como texto.",
+    "exemptionNotAllowed": "Una línea con IVA no admite motivo de exención.",
     "quantityNotPositive": "Cada línea necesita una cantidad mayor que 0.",
     "referenceGone": "El cliente o un producto de este documento ya no existe.",
     "textInvalid": "Un texto es demasiado largo o está vacío.",
@@ -2705,13 +2651,27 @@
     "alreadyRestoredQuote": "La cotización ya está restaurada.",
     "inboxGone": "Este elemento ya no está en la bandeja de entrada. Recargue la página.",
     "inboxFileGone": "El archivo ya no está guardado. Súbalo de nuevo.",
-    "inboxBooked": "Ya existe un gasto con esta compra.",
     "unreadableTaxId": "No se puede leer este NIF. Revíselo o déjelo vacío.",
+    "entryTooLong": "Una de las entradas es demasiado larga. Acórtela e inténtelo de nuevo.",
+    "contactNameRequired": "Escriba el nombre del proveedor.",
     "inboxZeroTotal": "Introduzca un total mayor que 0.",
     "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
+    "inboxBooked": "Este documento ya está contabilizado.",
     "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento.",
     "lineTooLarge": "Esta línea es demasiado grande para guardar: sus importes pueden ser como máximo 9.999.999.999,99.",
-    "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99."
+    "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99.",
+    "inboxIgnored": "Este elemento se ignoró en la bandeja de entrada, así que no se registró nada.",
+    "outcomeUnknown": "No llegó respuesta, así que no se sabe si se hizo. Recargue la página y compruébelo antes de volver a intentarlo.",
+    "rateInvalid": "Introduzca el tipo de cambio como un número mayor que 0, por ejemplo 1,08 o 1.08.",
+    "fileEmpty": "El archivo está vacío.",
+    "fileTooLarge": "El archivo supera los 10 MB.",
+    "fileType": "Solo se pueden añadir archivos PDF, JPEG, PNG y WebP.",
+    "tooManyFiles": "Un gasto puede tener hasta 10 archivos.",
+    "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
+    "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí.",
+    "waitsAsCreditNote": "Este archivo es un abono. Regístralo como abono de proveedor.",
+    "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
+    "uploadFailed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

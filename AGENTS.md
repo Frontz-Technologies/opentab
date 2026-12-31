@@ -72,12 +72,15 @@ apps/web/
 │   ├── onboarding/     # Quick Setup widget
 │   └── reports/        # KPI cards, charts, period selector, tax tables
 ├── lib/
+│   ├── books/          # Booked-record rules and the only writers of documents and payments
 │   ├── country/        # Country providers: tax rules + e-invoicing integrations per country (e.g. providers/gr/integrations/mydata/)
 │   ├── expenses/       # AI extraction, category seeding, duplicate detection
-│   ├── invoicing/      # Calculations, numbering, PDF, email
+│   ├── files/          # The one way bytes get into the `file` table, and the sweep of unused files
+│   ├── inbox/          # Received records: stored, linked or drafted, flagged
+│   ├── invoicing/      # Sale form inputs, list rows, PDF, email
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
 │   ├── ...             # Auth, DB, session, utils
-│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, inbox, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions, tenancy, contacts, text-search, company, files (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
+│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, inbox, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions, tenancy, contacts, text-search, company, files, document-files (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 

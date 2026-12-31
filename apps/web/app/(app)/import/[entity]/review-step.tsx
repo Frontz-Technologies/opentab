@@ -26,6 +26,7 @@ interface ReviewStepProps {
   aiLoading: boolean;
   aiSuggestions: AiSuggestion[];
   pending: boolean;
+  savedCount: number;
   onMappingChange: (mapping: Record<string, string | null>) => void;
   onAutoCreateContactChange: (v: boolean) => void;
   onPricesIncludeTaxChange: (v: boolean) => void;
@@ -45,6 +46,7 @@ export function ReviewStep({
   aiLoading,
   aiSuggestions,
   pending,
+  savedCount,
   onMappingChange,
   onAutoCreateContactChange,
   onPricesIncludeTaxChange,
@@ -97,7 +99,11 @@ export function ReviewStep({
         </div>
       </div>
       {pending && (
-        <div className="text-sm text-on-surface-variant">{t("committing")}</div>
+        <div role="status" className="text-sm text-on-surface-variant">
+          {savedCount > 0
+            ? t("committingCount", { count: savedCount })
+            : t("committing")}
+        </div>
       )}
     </>
   );

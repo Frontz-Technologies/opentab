@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { documents, organisations } from "@opentab/db/schema";
-import { getFxRate, isCurrencySupported } from "@/lib/fx";
+import { columnRate, getFxRate, isCurrencySupported } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { inOrg } from "@/lib/tenancy";
 import { reasonError } from "../../core/errors";
@@ -74,7 +74,7 @@ export async function lookUpRate(
     base as SupportedCurrencyCode,
   );
   if (found.kind === "Hit" || found.kind === "StaleFallbackUsed") {
-    return { rate: found.value.rate.toFixed(8), base, seen: stored };
+    return { rate: columnRate(found.value.rate), base, seen: stored };
   }
   throw reasonError(
     "invalid_input",

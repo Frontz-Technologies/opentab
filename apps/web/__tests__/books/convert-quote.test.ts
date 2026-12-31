@@ -264,7 +264,7 @@ describe("convertQuote", () => {
             taxType: "vat" as const,
             categoryCode: "E",
             rate: "0",
-            exemptionReasonCode: "VATEX-EU-132",
+            exemptionReasonCode: "VATEX-EU-132-1C",
             exemptionReasonText: "Exempt supply",
           },
         ],
@@ -278,7 +278,7 @@ describe("convertQuote", () => {
       .where(eq(documentLineTaxes.documentId, made.invoiceId));
     expect(tax).toMatchObject({
       categoryCode: "E",
-      exemptionReasonCode: "VATEX-EU-132",
+      exemptionReasonCode: "VATEX-EU-132-1C",
       exemptionReasonText: "Exempt supply",
     });
   });

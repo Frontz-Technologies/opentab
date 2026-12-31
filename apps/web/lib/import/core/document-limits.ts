@@ -1,4 +1,4 @@
-import { documentNumbers } from "./documents";
+import { documentNumbers, DOCUMENT_NUMBER_FIELD } from "./documents";
 import type { RowResult } from "./types";
 
 type Row = RowResult<Record<string, unknown>>;
@@ -6,11 +6,6 @@ type Row = RowResult<Record<string, unknown>>;
 // A document is saved in one statement. postgres-js refuses a statement with
 // more than 65534 parameters, which a document of about 4,000 rows reaches.
 const MAX_DOCUMENT_ROWS = 1000;
-
-const NUMBER_FIELD: Record<string, string> = {
-  invoices: "invoiceNumber",
-  "credit-notes": "creditNoteNumber",
-};
 
 /**
  * Refuses every row of a numbered document with more than MAX_DOCUMENT_ROWS
@@ -20,9 +15,8 @@ export function oversizedDocumentBlocker(
   entityKey: string,
   fileRows: Record<string, string>[],
   mapping: Record<string, string | null>,
-  tooLongText: (documentNumber: string, max: number) => string,
 ): (rows: Row[]) => Row[] {
-  const field = NUMBER_FIELD[entityKey];
+  const field = DOCUMENT_NUMBER_FIELD[entityKey];
   if (!field) return (rows) => rows;
   const numbers = documentNumbers(fileRows, mapping, field);
   const written = documentNumbers(fileRows, mapping, field, true);
@@ -47,7 +41,15 @@ export function oversizedDocumentBlocker(
         kind: "blocked",
         rowNumber: r.rowNumber,
         raw: fileRows[r.rowNumber - 2] ?? {},
-        messages: [tooLongText(labels.get(key) ?? key, MAX_DOCUMENT_ROWS)],
+        messages: [
+          {
+            key: "errorDocumentTooLong",
+            values: {
+              number: labels.get(key) ?? key,
+              max: MAX_DOCUMENT_ROWS,
+            },
+          },
+        ],
       };
     });
 }

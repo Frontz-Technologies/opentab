@@ -6,7 +6,7 @@ import {
   AMOUNT_TOO_LARGE_MESSAGE,
 } from "@/lib/entities/document-amounts";
 import { lineSchema } from "@/lib/entities/document-line";
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books/quote-figures";
 import {
   documents,
   documentLines,
@@ -88,13 +88,12 @@ describe("amountOverflowOf: the stored amounts, not the operands", () => {
       ["3", "3333333333.33", "0.01", false],
       ["7", "1428571428.57", "24", true],
     ] as const) {
-      const out = calculateLineTotal({
-        quantity: q,
-        unitPrice: p,
-        taxRate: r,
-        usesInclusiveTax: inc,
-      });
-      const fits = [out.netAmount, out.taxAmount, out.lineTotal].every(
+      const { totals: out } = quoteFigures(
+        [{ quantity: q, unitPrice: p, taxRate: r }],
+        inc,
+        "EUR",
+      );
+      const fits = [out.subtotal, out.taxAmount, out.total].every(
         (s) => Number(s) <= Number(MAX),
       );
       expect(amountOverflowOf([line(q, p, r)], inc) === null).toBe(fits);

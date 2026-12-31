@@ -3,7 +3,7 @@
  * deep path.
  */
 export { matchSupplier } from "./supplier-matching";
-export { getFile, isMissingFileError } from "./file-storage";
+export { getFile, getImportTempFile, isMissingFileError } from "./file-storage";
 export { extractReceiptData, ExtractionDeclined } from "./ai-extraction";
 export type {
   ExtractedExpenseData,

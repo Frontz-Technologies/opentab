@@ -1,23 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { validateRows } from "@/lib/import/core/validator";
+import type { validateRows } from "@/lib/import/core/validator";
+import { validateWorded } from "../helpers/import-messages";
 import { invoicesImporter } from "@/lib/import/importers/invoices";
 import { creditNotesImporter } from "@/lib/import/importers/credit-notes";
 import { expensesImporter } from "@/lib/import/importers/expenses";
 
+// Short texts, so that the assertions read as the message.
 const texts = {
-  missing: (field: string) => `${field}: the amount is missing`,
-  ambiguous: (field: string, value: string) =>
-    `${field}: "${value}" is ambiguous`,
-  unreadable: (field: string, value: string) =>
-    `${field}: "${value}" is not an amount`,
-  tooHigh: (field: string, value: string, max: number) =>
-    `${field}: "${value}" is more than ${max}`,
-  lineTotalTooHigh: (value: string, max: number) =>
-    `lineTotal: "${value}" is more than ${max}`,
-  nameTooLong: (max: number) => `name is longer than ${max}`,
-  invalidDate: () => "invalid date",
-  textTooLong: (max: number) => `longer than ${max}`,
-  taxExceedsTotal: () => "tax is more than the total",
+  errorAmountMissing: "{field}: the amount is missing",
+  errorAmountAmbiguous: '{field}: "{value}" is ambiguous',
+  errorAmountUnreadable: '{field}: "{value}" is not an amount',
+  errorAmountTooHigh: '{field}: "{value}" is more than {max}',
+  errorLineTotalTooHigh: 'lineTotal: "{value}" is more than {max}',
+  errorNameTooLong: "name is longer than {max}",
+  errorInvalidDate: "invalid date",
+  errorTextTooLong: "longer than {max}",
+  errorTaxExceedsTotal: "tax is more than the total",
+  errorSchema: "{message}",
 };
 
 const invoiceBase = {
@@ -40,7 +39,10 @@ function run(
   row: Record<string, string>,
   format: "us" | "eu" | "fr" = "us",
 ) {
-  return validateRows([row], mapping(row), importer, "org-1", format, texts)[0];
+  return validateWorded(
+    [[row], mapping(row), importer, "org-1", format],
+    texts,
+  )[0];
 }
 
 const importers = [
@@ -193,7 +195,7 @@ describe("quantity and tax rate", () => {
       ).toBe("blocked");
       const r = run(invoicesImporter, { ...invoiceBase, quantity: q }, f);
       expect(r.kind === "blocked" && r.messages).toEqual([
-        texts.ambiguous("quantity", q),
+        `quantity: "${q}" is ambiguous`,
       ]);
     },
   );
@@ -206,7 +208,7 @@ describe("quantity and tax rate", () => {
     (rate, f) => {
       const r = run(invoicesImporter, { ...invoiceBase, taxRate: rate }, f);
       expect(r.kind === "blocked" && r.messages).toEqual([
-        texts.ambiguous("taxRate", rate),
+        `taxRate: "${rate}" is ambiguous`,
       ]);
     },
   );
@@ -225,7 +227,7 @@ describe("quantity and tax rate", () => {
       "eu",
     );
     expect(high.kind === "blocked" && high.messages).toEqual([
-      texts.tooHigh("taxRate", "1.234,5", 100),
+      'taxRate: "1.234,5" is more than 100',
     ]);
   });
 });

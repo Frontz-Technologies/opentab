@@ -4,14 +4,33 @@ import { accountArea } from "./areas/account";
 import { dashboardArea } from "./areas/dashboard";
 import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
+import { checkBillMatch } from "./areas/bill-match";
 import { keepExpenseSupplier } from "./areas/keep-supplier";
+import {
+  addSupplierContact,
+  findContactByTaxId,
+} from "./areas/supplier-contact";
+import {
+  addDocumentFile,
+  claimFileUpload,
+  confirmFileUpload,
+  fileEntity,
+  removeFileOfDocument,
+} from "./areas/document-files";
 import {
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
 } from "./areas/inbox-bill";
+import {
+  confirmNoVat,
+  createBillFromInboxRecord,
+  ignoreInboxItem,
+  resolveInboxFlag,
+} from "./areas/inbox";
 import { exchangeRateEntity, getSaleRate } from "./areas/sale-form";
 import { expenseCategoryArea } from "./areas/expense-category";
+import { importEntity, importRecords } from "./areas/import";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
 import { connectedAppArea } from "./areas/connected-app";
@@ -41,10 +60,22 @@ const capabilities = [
   ...insightCapabilities,
   ...contactArea.capabilities,
   keepExpenseSupplier,
+  addSupplierContact,
+  findContactByTaxId,
+  claimFileUpload,
+  confirmFileUpload,
+  addDocumentFile,
+  removeFileOfDocument,
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
+  resolveInboxFlag,
+  confirmNoVat,
+  createBillFromInboxRecord,
+  ignoreInboxItem,
+  checkBillMatch,
   getSaleRate,
+  importRecords,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
@@ -70,6 +101,8 @@ export const registry = defineRegistry(
   [
     insightEntity,
     exchangeRateEntity,
+    importEntity,
+    fileEntity,
     ...contactArea.entities,
     ...productArea.entities,
     ...expenseCategoryArea.entities,

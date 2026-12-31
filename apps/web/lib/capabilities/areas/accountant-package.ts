@@ -89,17 +89,11 @@ const startBuild = defineCapability({
       QUEUE.BUILD_ACCOUNTANT_PACKAGE,
       payload,
     );
-    ctx.afterCommit(async () => {
-      try {
-        await enqueue(QUEUE.BUILD_ACCOUNTANT_PACKAGE, payload, { jobId });
-      } catch (err) {
-        log.warn("package build waits for the outbox", {
-          orgId,
-          packageId: pkg.id,
-          errorMessage: message(err),
-        });
-      }
-    });
+    // Optional: the outbox delivers the row when this does not.
+    ctx.afterCommit(
+      () => enqueue(QUEUE.BUILD_ACCOUNTANT_PACKAGE, payload, { jobId }),
+      { optional: true },
+    );
     return { id: pkg.id, created: true };
   },
 });

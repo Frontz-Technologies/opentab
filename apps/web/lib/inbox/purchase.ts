@@ -18,7 +18,7 @@ export function isTransmittedPurchase(
   );
 }
 
-/** A supplier credit note, from any source (myDATA, mail): it books a negative expense. */
+/** A supplier credit note, from any source (myDATA, mail): it is booked as a supplier credit. */
 export function isReceivedCreditNoteRow(
   row: Pick<InboxItem, "kind" | "direction">,
 ): boolean {

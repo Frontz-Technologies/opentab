@@ -1,24 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { validateRows } from "@/lib/import/core/validator";
+import type { validateRows } from "@/lib/import/core/validator";
+import { validateWorded } from "../helpers/import-messages";
 import { invoicesImporter } from "@/lib/import/importers/invoices";
 import { creditNotesImporter } from "@/lib/import/importers/credit-notes";
 import { contactsImporter } from "@/lib/import/importers/contacts";
 import { expensesImporter } from "@/lib/import/importers/expenses";
 
+// Short texts, so that the assertions read as the message.
 const texts = {
-  missing: (field: string) => `${field}: missing`,
-  ambiguous: (field: string, value: string) =>
-    `${field}: "${value}" is ambiguous`,
-  unreadable: (field: string, value: string) =>
-    `${field}: "${value}" is not an amount`,
-  tooHigh: (field: string, value: string, max: number) =>
-    `${field}: "${value}" is more than ${max}`,
-  lineTotalTooHigh: (value: string, max: number) =>
-    `lineTotal: "${value}" is more than ${max}`,
-  nameTooLong: (max: number) => `name is longer than ${max}`,
-  invalidDate: () => "invalid date",
-  textTooLong: (max: number) => `longer than ${max}`,
-  taxExceedsTotal: () => "tax is more than the total",
+  errorAmountMissing: "{field}: missing",
+  errorAmountAmbiguous: '{field}: "{value}" is ambiguous',
+  errorAmountUnreadable: '{field}: "{value}" is not an amount',
+  errorAmountTooHigh: '{field}: "{value}" is more than {max}',
+  errorLineTotalTooHigh: 'lineTotal: "{value}" is more than {max}',
+  errorNameTooLong: "name is longer than {max}",
+  errorInvalidDate: "invalid date",
+  errorTextTooLong: "longer than {max}",
+  errorTaxExceedsTotal: "tax is more than the total",
+  errorSchema: "{message}",
 };
 
 const invoiceBase = {
@@ -38,7 +37,7 @@ function run(
   row: Record<string, string>,
 ) {
   const mapping = Object.fromEntries(Object.keys(row).map((k) => [k, k]));
-  return validateRows([row], mapping, importer, "org-1", "us", texts)[0];
+  return validateWorded([[row], mapping, importer, "org-1", "us"], texts)[0];
 }
 
 function messagesOf(r: ReturnType<typeof run>): string {

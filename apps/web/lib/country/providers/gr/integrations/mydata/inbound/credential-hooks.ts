@@ -5,7 +5,6 @@ import {
   unscheduleIntegrationSync,
 } from "@/lib/jobs";
 import { MYDATA_SYNC_EVERY_MS } from "./sync-interval";
-import { clearAuthError } from "./sync-state";
 
 const log = createLogger("mydata-credentials");
 
@@ -17,21 +16,17 @@ function warn(message: string, orgId: string, err: unknown): void {
 }
 
 /**
- * Call after every myDATA credential save: clears an auth error and schedules
- * the sync, queuing a run at once when an error was cleared. Never throws or
- * awaits the queue, so Redis down cannot fail a save; a lost scheduler returns
- * at the worker's 15 minute reconcile or boot.
+ * Call after a myDATA credential save committed: schedules the sync, and queues
+ * a run at once when `runNow`. Never throws or awaits the queue; a lost
+ * scheduler returns at the worker's 15 minute reconcile or boot.
  */
-export async function onMydataCredentialsSaved(orgId: string): Promise<void> {
-  let cleared = 0;
-  try {
-    cleared = await clearAuthError(orgId);
-  } catch (err) {
-    warn("could not clear mydata sync error", orgId, err);
-  }
+export async function onMydataCredentialsSaved(
+  orgId: string,
+  runNow: boolean,
+): Promise<void> {
   // Not awaited: the save does not wait for the queue. With Redis down this
   // fails within the queue deadline and the reconcile job heals it later.
-  void queueSync(orgId, cleared > 0);
+  void queueSync(orgId, runNow);
 }
 
 async function queueSync(orgId: string, runNow: boolean): Promise<void> {

@@ -297,7 +297,10 @@ describe("executor in a tenant scope", () => {
     );
     const result = await execute("create_contact", { name: "N7" }, ctxFor(db));
     spy.mockRestore();
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "unavailable" },
+    });
     expect(await names(ORG_B)).not.toContain("N7 hook");
   });
 

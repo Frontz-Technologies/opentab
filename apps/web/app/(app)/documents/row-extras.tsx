@@ -26,10 +26,12 @@ export function hasRowExtras(kind: string, expenseId: string | null): boolean {
 export function RowExtras({
   kind,
   expenseId,
+  documentKind,
   categories,
 }: {
   kind: string;
   expenseId: string | null;
+  documentKind?: "bill" | "supplier_credit";
   categories: CategoryOption[];
 }) {
   const t = useTranslations("documents");
@@ -37,8 +39,14 @@ export function RowExtras({
   if (FILE_KINDS.includes(kind)) {
     return <AddFileButton documentId={expenseId} variant="default" />;
   }
-  if (kind === "expense_missing_category") {
-    return <CategoryPicker expenseId={expenseId} categories={categories} />;
+  if (kind === "expense_missing_category" && documentKind) {
+    return (
+      <CategoryPicker
+        expenseId={expenseId}
+        kind={documentKind}
+        categories={categories}
+      />
+    );
   }
   if (kind === "expense_missing_vat") {
     return (

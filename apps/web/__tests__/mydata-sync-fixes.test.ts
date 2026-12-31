@@ -20,6 +20,7 @@ import {
   invoice,
   page,
   type InvoiceSpec,
+  refuseStoring,
 } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, m } = vi.hoisted(() => ({
@@ -42,6 +43,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -54,7 +63,10 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
 );
-vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: m.fx }));
+vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
+  getFxRateWithFallback: m.fx,
+}));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
   () => ({ loadMydataConfig: m.loadMydataConfig }),
@@ -406,11 +418,10 @@ describe("records are never lost on a full attempts map", () => {
 
   it("a new failing MARK is left uncounted, nothing is evicted, and the baseline holds", async () => {
     await seedCursor({ attempts: fullAttempts() });
-    // No rates: the row is stored, but only a failure before storing holds.
-    m.requestPage.mockResolvedValueOnce(
-      page([inv(1, { gross: "12345678901.00" })]),
-    );
+    const allow = await refuseStoring(db(), mark(1));
+    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
     const result = await sync();
+    await allow();
     expect(result.status).toBe("partial");
     const c = await cursor();
     expect(Object.keys(c!.attempts)).toHaveLength(200);

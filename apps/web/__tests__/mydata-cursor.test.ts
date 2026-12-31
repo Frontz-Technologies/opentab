@@ -17,7 +17,6 @@ import {
   withStartDate,
 } from "../lib/country/providers/gr/integrations/mydata/inbound/cursor";
 import {
-  catchUpFromStart,
   isExhausted,
   nextCursorAfterPage,
   noteReplay,
@@ -280,14 +279,6 @@ describe("restartFromGivenUp", () => {
 });
 
 describe("replayFrom", () => {
-  it("parses a cursor saved before the field existed, with the key absent", () => {
-    const { replayFrom: _unused, ...legacy } = base();
-    const parsed = parseCursor(legacy);
-    expect(parsed).not.toBeNull();
-    expect(parsed!.replayFrom).toBeUndefined();
-    expect("replayFrom" in parsed!).toBe(false);
-  });
-
   it("is null on a new cursor, cleared when the start date moves earlier, kept when it moves later", () => {
     expect(base().replayFrom).toBeNull();
     const c = { ...base(), replayFrom: "7", baselineMark: "50" };
@@ -300,24 +291,6 @@ describe("replayFrom", () => {
     expect(a.replayFrom).toBe(BIGGER);
     expect(noteReplay(a, BIG).replayFrom).toBe(BIG);
     expect(noteReplay(noteReplay(a, BIG), BIGGER).replayFrom).toBe(BIG);
-  });
-
-  it("the catch-up starts at MARK 0 and its first page save carries replayFrom: null", () => {
-    const { replayFrom: _unused, ...legacy } = base();
-    const stored = parseCursor({ ...legacy, baselineMark: "50" })!;
-    const c = catchUpFromStart(stored);
-    expect(c.baselineMark).toBe("0");
-    expect(c.continuation).toBeNull();
-    expect(c.replayFrom).toBeNull();
-    // Carried through the page save, so it is not repeated.
-    const next = nextCursorAfterPage(c, {
-      continuation: null,
-      marks: ["60"],
-      partial: false,
-      nowMs: NOW,
-    });
-    expect(next.cursor.replayFrom).toBeNull();
-    expect(next.cursor.baselineMark).toBe("60");
   });
 
   it("Sync now goes below replayFrom and clears it", () => {

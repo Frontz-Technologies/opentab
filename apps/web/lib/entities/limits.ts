@@ -1,2 +1,2 @@
-/** The largest unit price a numeric(12,2) column holds. */
-export const MOST_UNIT_PRICE = 9999999999.99;
+/** The most an amount or a price may be, on a form, a draft or an imported file. */
+export const MOST_AMOUNT = 9_999_999_999.99;

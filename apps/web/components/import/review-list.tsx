@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { ReviewCard } from "./review-card";
+import { mappedCells } from "@/lib/import/core/cell-text";
 import { formatCard } from "@/lib/import/preview-formatter";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 
@@ -39,10 +40,7 @@ export function ReviewList({
       <div className="space-y-2">
         {rows.slice(0, visible).map((row, idx) => {
           const rowNumber = idx + 2;
-          const mapped: Record<string, string> = {};
-          for (const [csvHeader, ourField] of Object.entries(mapping)) {
-            if (ourField) mapped[ourField] = row[csvHeader] ?? "";
-          }
+          const mapped = mappedCells(row, mapping);
           return (
             <ReviewCard
               key={rowNumber}

@@ -14,7 +14,7 @@ import {
   type NewDocument,
 } from "@/lib/books";
 import { matchSupplier } from "@/lib/expenses";
-import { getFxRateWithFallback } from "@/lib/fx";
+import { columnRate, getFxRateWithFallback } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
 import { billFromRecord, type BillRecord } from "./bill-from-record";
@@ -42,13 +42,15 @@ export async function prepareBillFromRecord(
   const rate =
     currency === base
       ? null
-      : (
-          await getFxRateWithFallback(
-            new Date(`${record.issueDate}T00:00:00Z`),
-            currency as SupportedCurrencyCode,
-            base as SupportedCurrencyCode,
-          )
-        ).rate.toFixed(6);
+      : columnRate(
+          (
+            await getFxRateWithFallback(
+              new Date(`${record.issueDate}T00:00:00Z`),
+              currency as SupportedCurrencyCode,
+              base as SupportedCurrencyCode,
+            )
+          ).rate,
+        );
   const supplier = record.counterpartyTaxId
     ? await matchSupplier(
         db,

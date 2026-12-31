@@ -6,7 +6,7 @@ import type { AmountReason } from "@opentab/country-gr/mydata";
 
 export interface SyncCounts {
   created: number;
-  /** Credit notes made: an external credit note, or a negative expense. */
+  /** Credit notes made: an external credit note, or a supplier credit. */
   createdCredit: number;
   linked: number;
   /** Left for the user: an open flag was raised on the matching record. */

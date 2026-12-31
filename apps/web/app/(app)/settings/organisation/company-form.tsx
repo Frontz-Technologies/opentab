@@ -411,7 +411,6 @@ export function CompanyForm({
                   type="text"
                   name="city"
                   className={inputClass}
-                  placeholder="Athens"
                   defaultValue={initialData.city}
                 />
               </Field>
@@ -420,7 +419,6 @@ export function CompanyForm({
                   type="text"
                   name="postalCode"
                   className={inputClass}
-                  placeholder="10431"
                   defaultValue={initialData.postalCode}
                 />
               </Field>
@@ -429,7 +427,6 @@ export function CompanyForm({
                   type="text"
                   name="region"
                   className={inputClass}
-                  placeholder="Attica"
                   defaultValue={initialData.region}
                 />
               </Field>
@@ -446,7 +443,6 @@ export function CompanyForm({
                 type="tel"
                 name="phone"
                 className={inputClass}
-                placeholder="+30 210 0000000"
                 defaultValue={initialData.phone}
               />
             </Field>

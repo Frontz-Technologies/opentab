@@ -11,11 +11,7 @@ In both modes a dump counts only when `pg_dump` and `age` both exit 0. If one
 fails, the upload is aborted and no object is stored, so a bucket never holds a
 cut-off file that looks like a backup.
 
-Files written before this fix can still be cut off. Check one by reading it
-through the restore tool: `set -o pipefail; age -d -i identity.txt db/<file>.dump.age | pg_restore -f /dev/null`.
-Any error printed means the file is bad.
-Listing with `pg_restore -l` is not enough, because the table of contents sits
-at the start of the dump. Also add a lifecycle rule on the bucket that deletes
+Add a lifecycle rule on the bucket that deletes
 incomplete multipart uploads after one day, so an upload that was cut by a crash
 leaves no hidden parts.
 

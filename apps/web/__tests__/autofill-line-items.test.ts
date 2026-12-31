@@ -25,13 +25,15 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
         },
       ],
       usesInclusiveTax: false,
+      currency: "EUR",
     });
 
     expect(items).toHaveLength(3);
     expect(items[0].taxAmount).toBe("5.08");
     expect(items[0].lineTotal).toBe("26.24");
-    expect(items[1].taxAmount).toBe("2.34");
-    expect(items[1].lineTotal).toBe("12.07");
+    // 36.29 x 24% = 8.71 in all: the rows share it.
+    expect(items[1].taxAmount).toBe("2.33");
+    expect(items[1].lineTotal).toBe("12.06");
     expect(items[2].taxAmount).toBe("1.30");
     expect(items[2].lineTotal).toBe("6.70");
   });
@@ -48,6 +50,7 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
       ],
       totalAmount: "20.00",
       usesInclusiveTax: false,
+      currency: "EUR",
     });
 
     expect(items[0]).toMatchObject({
@@ -65,6 +68,7 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
           { name: "ΠΥΡΟΣΒΕΣΤΗΡΑΣ", quantity: "1", unitPrice: "20", taxRate },
         ],
         usesInclusiveTax: true,
+        currency: "EUR",
       });
 
       // Not 0%: the row says "not on the document" until the user picks one.
@@ -82,6 +86,7 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
         { name: "Inc", quantity: "1", unitPrice: "124", taxRate: "24" },
       ],
       usesInclusiveTax: true,
+      currency: "EUR",
     });
     expect(items[0].lineTotal).toBe("124.00");
     expect(items[0].taxAmount).toBe("24.00");
@@ -91,6 +96,7 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
     const items = buildAutofilledLineItems({
       lineItems: [{ name: "A", quantity: "1", unitPrice: "5", taxRate: "24" }],
       usesInclusiveTax: false,
+      currency: "EUR",
     });
     expect(typeof items[0].id).toBe("string");
     expect(items[0].id.length).toBeGreaterThan(0);
@@ -109,6 +115,7 @@ describe("buildAutofilledLineItems — single-item fallback from totalAmount", (
       totalAmount: "45.00",
       description: "Πέμπτη Εκτύπωση",
       usesInclusiveTax: false,
+      currency: "EUR",
     });
     expect(items).toHaveLength(1);
     expect(items[0].name).toBe("Πέμπτη Εκτύπωση");
@@ -123,6 +130,7 @@ describe("buildAutofilledLineItems — single-item fallback from totalAmount", (
     const items = buildAutofilledLineItems({
       lineItems: [],
       usesInclusiveTax: false,
+      currency: "EUR",
     });
     expect(items).toEqual([]);
   });
@@ -134,6 +142,7 @@ describe("buildAutofilledLineItems — total-only line reads the total as the de
       lineItems: [],
       totalAmount,
       usesInclusiveTax,
+      currency: "EUR",
     });
 
   it.each([

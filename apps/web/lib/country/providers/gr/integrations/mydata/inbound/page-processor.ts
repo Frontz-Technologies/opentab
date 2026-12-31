@@ -2,6 +2,8 @@
 // failing before any row is stored keeps the baseline `partial`, so the next
 // run re-reads the window instead of losing it.
 
+import { ZodError } from "zod";
+import { isDamagedRow, storeDamagedRecord } from "@/lib/inbox";
 import { addFailed, addIgnored, addRejected } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
@@ -72,12 +74,27 @@ function noteEventMark(state: PageOutcome, mark: string | undefined): void {
   else state.partial = true;
 }
 
+/** A row for a document that could not be read, so the person sees it. */
+async function keepDamaged(
+  ctx: RecordContext,
+  mark: string,
+  issueDate: string | undefined,
+): Promise<void> {
+  if (ctx.dryRun) return;
+  await storeDamagedRecord(ctx.orgId, {
+    source: sourceForDirection(ctx.direction),
+    externalRef: mark,
+    direction: ctx.direction === "received" ? "purchase" : "sale",
+    issueDate,
+  });
+}
+
 /** One record the parser set aside: counted, and remembered for Sync now. */
-function noteRejected(
+async function noteRejected(
   ctx: RecordContext,
   state: PageOutcome,
   r: RejectedRecord,
-): void {
+): Promise<void> {
   // Issued before the start date: it would be skipped even if valid, so it
   // counts as before start, not as unreadable.
   if (r.issueDate && r.issueDate < ctx.startDate) {
@@ -92,6 +109,9 @@ function noteRejected(
   // lost.
   const isDocument = r.list === "invoices" || r.list === "cancelledInvoices";
   if (r.mark && isDocument) state.cursor = noteReplay(state.cursor, r.mark);
+  if (r.mark && r.list === "invoices") {
+    await keepDamaged(ctx, r.mark, r.issueDate ?? undefined);
+  }
 }
 
 export async function processPage(
@@ -140,7 +160,20 @@ export async function processPage(
       invoice.mark,
       () => dispatchInvoice(ctx, invoice),
       async () => !!(await findSourceRow(ctx.orgId, source, invoice.mark)),
-      (err) => noteSourceFailure(ctx.orgId, source, invoice.mark, err),
+      async (err) => {
+        // Its content was refused before a row was stored.
+        if (err instanceof ZodError) {
+          const { issueDate } = invoice.invoiceHeader;
+          await keepDamaged(ctx, invoice.mark, issueDate);
+        }
+        // A row still damaged after any failure holds nothing of the record,
+        // so Sync now must read it again.
+        const row = await findSourceRow(ctx.orgId, source, invoice.mark);
+        if (row && isDamagedRow(row)) {
+          state.cursor = noteReplay(state.cursor, invoice.mark);
+        }
+        await noteSourceFailure(ctx.orgId, source, invoice.mark, err);
+      },
     );
     for (const event of page.cancelledInvoices) {
       if (event.invoiceMark === invoice.mark) await runCancellation(event);
@@ -163,6 +196,6 @@ export async function processPage(
   }
 
   // Rejected by the parser: counted with MARK and schema path only.
-  for (const r of page.rejected) noteRejected(ctx, state, r);
+  for (const r of page.rejected) await noteRejected(ctx, state, r);
   return state;
 }

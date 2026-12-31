@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { z } from "zod";
 import { organisations, contacts } from "@opentab/db/schema";
-import { runImport } from "../../lib/import/core/runner";
+import { runImport, type RunImportArgs } from "../../lib/import/core/runner";
+import { buildErrorCsv } from "../../lib/import/core/error-csv";
 import type { ImporterDescriptor } from "../../lib/import/core/types";
 
 interface ContactInput extends Record<string, unknown> {
@@ -30,6 +31,17 @@ const descriptor: ImporterDescriptor<ContactInput> = {
 
 const REFUSED = "row refused";
 
+// The run with its error file, worded as the wizard words it.
+async function run(args: RunImportArgs<ContactInput>) {
+  const result = await runImport(args);
+  const t = (key: string) => (key === "errorRowRefused" ? REFUSED : key);
+  return {
+    ...result,
+    failed: result.refused.length,
+    errorCsv: result.refused.length ? buildErrorCsv(result.refused, t) : null,
+  };
+}
+
 describe("runImport", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
   let teardown: () => Promise<void>;
@@ -49,7 +61,7 @@ describe("runImport", () => {
   afterAll(async () => teardown());
 
   it("inserts ok rows + returns counters", async () => {
-    const result = await runImport({
+    const result = await run({
       orgId,
       descriptor,
       rows: [
@@ -66,15 +78,13 @@ describe("runImport", () => {
           idempotencyKey: "k-grace",
         },
       ],
-      skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({
         orgId,
         displayName: row.displayName,
         email: row.email ?? null,
       }),
-      rowRefusedMessage: REFUSED,
-      dbInstance: db,
+      db,
     });
     expect(result.created).toBe(2);
     expect(result.skippedDup).toBe(0);
@@ -82,7 +92,7 @@ describe("runImport", () => {
   });
 
   it("skips rows whose idempotency key already exists (ON CONFLICT)", async () => {
-    const first = await runImport({
+    const first = await run({
       orgId,
       descriptor,
       rows: [
@@ -93,15 +103,13 @@ describe("runImport", () => {
           idempotencyKey: "k-linus",
         },
       ],
-      skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
-      dbInstance: db,
+      db,
     });
     expect(first.created).toBe(1);
 
-    const second = await runImport({
+    const second = await run({
       orgId,
       descriptor,
       rows: [
@@ -112,40 +120,16 @@ describe("runImport", () => {
           idempotencyKey: "k-linus",
         },
       ],
-      skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
-      dbInstance: db,
+      db,
     });
     expect(second.created).toBe(0);
     expect(second.skippedDup).toBe(1);
   });
 
-  it("respects skippedByUser set", async () => {
-    const result = await runImport({
-      orgId,
-      descriptor,
-      rows: [
-        {
-          kind: "ok",
-          rowNumber: 2,
-          data: { displayName: "Skip Me" },
-          idempotencyKey: "k-skip",
-        },
-      ],
-      skippedByUser: new Set([2]),
-      table: contacts,
-      buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
-      dbInstance: db,
-    });
-    expect(result.created).toBe(0);
-    expect(result.skippedByUser).toBe(1);
-  });
-
   it("emits an error CSV when there are blocked rows", async () => {
-    const result = await runImport({
+    const result = await run({
       orgId,
       descriptor,
       rows: [
@@ -153,14 +137,15 @@ describe("runImport", () => {
           kind: "blocked",
           rowNumber: 5,
           raw: { displayName: "", email: "x" },
-          messages: ["displayName: required", "email: invalid"],
+          messages: [
+            { key: "displayName: required" },
+            { key: "email: invalid" },
+          ],
         },
       ],
-      skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
-      dbInstance: db,
+      db,
     });
     expect(result.failed).toBe(1);
     expect(result.errorCsv).not.toBeNull();
@@ -172,7 +157,7 @@ describe("runImport", () => {
   // Error CSV echoes user input; prefix =/+/-/@/\t/\r cells with an apostrophe
   // so Excel/Sheets/Numbers do not execute them as formulas.
   it("guards error-CSV cells against CSV-injection (apostrophe prefix on =, +, -, @, \\t, \\r)", async () => {
-    const result = await runImport({
+    const result = await run({
       orgId,
       descriptor,
       rows: [
@@ -180,14 +165,12 @@ describe("runImport", () => {
           kind: "blocked",
           rowNumber: 7,
           raw: { displayName: "=cmd|/c calc!A0", email: "+1555..." },
-          messages: ["displayName: invalid"],
+          messages: [{ key: "displayName: invalid" }],
         },
       ],
-      skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
-      dbInstance: db,
+      db,
     });
     expect(result.errorCsv).not.toBeNull();
     // Cells have no CSV-special chars, so they stay unquoted and the apostrophe
@@ -204,15 +187,13 @@ describe("runImport", () => {
     idempotencyKey: key,
   });
   const runRows = (rows: ReturnType<typeof okRow>[]) =>
-    runImport({
+    run({
       orgId,
       descriptor,
       rows,
-      skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
-      dbInstance: db,
+      db,
     });
 
   it("imports the other rows when the database refuses one", async () => {
@@ -269,7 +250,7 @@ describe("runImport", () => {
 
   it("rethrows an error that is not a data or constraint error", async () => {
     const failingDb = {
-      insert: () => {
+      transaction: () => {
         throw new Error("connection terminated");
       },
     };
@@ -278,11 +259,9 @@ describe("runImport", () => {
         orgId,
         descriptor,
         rows: [okRow(2, "Net", "k-net")],
-        skippedByUser: new Set(),
         table: contacts,
         buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-        rowRefusedMessage: REFUSED,
-        dbInstance: failingDb as never,
+        db: failingDb as never,
       }),
     ).rejects.toThrow("connection terminated");
   });

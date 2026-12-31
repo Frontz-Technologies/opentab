@@ -9,7 +9,8 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { creditedAmount } from "@/lib/books";
-import { importSales, type OrgWork } from "@/lib/import/sales/run";
+import { type OrgWork } from "@/lib/import/sales/run";
+import { importSalesFile } from "../helpers/import-sales";
 import type { RowResult } from "@/lib/import/core/types";
 
 let teardown: () => Promise<void>;
@@ -41,9 +42,6 @@ function fileRows(data: Record<string, string>[]): Record<string, string>[] {
   return data.map((d) => ({ ...DEFAULTS, ...d }));
 }
 
-const t = (key: string, values?: Record<string, string>) =>
-  `${key} ${Object.values(values ?? {}).join(" ")}`;
-
 let orgSeq = 0;
 async function newOrg(): Promise<string> {
   orgSeq += 1;
@@ -66,14 +64,13 @@ function importFile(
   kind: "invoice" | "credit_note",
   data: Record<string, string>[],
 ) {
-  return importSales(work, {
+  return importSalesFile(work, {
     orgId,
     kind,
     rows: rows(data),
     fileRows: fileRows(data),
     createContacts: true,
     pricesIncludeTax: false,
-    t,
   });
 }
 
