@@ -70,6 +70,19 @@ export function formatNumber(
   return localizeSeparators(plainFormatter.format(amount), numberFormat);
 }
 
+const unitPriceFormatter = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
+
+/** A unit price with the two to six decimals it is stored with; separators from `numberFormat`. */
+export function formatUnitPrice(
+  amount: number,
+  numberFormat: NumberFormat = "eu",
+): string {
+  return localizeSeparators(unitPriceFormatter.format(amount), numberFormat);
+}
+
 /** A percentage with one decimal ("91.5"), separators from `numberFormat`. */
 export function formatPercent(
   value: number,

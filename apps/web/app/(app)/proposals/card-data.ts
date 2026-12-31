@@ -7,6 +7,7 @@ import {
   type CapabilityErrorDto,
   type Outcome,
 } from "@/lib/capabilities";
+import { saleErrorKey } from "@/lib/invoicing";
 import type {
   CardModel,
   ErrorView,
@@ -19,17 +20,35 @@ const uuid = z.uuid();
 
 export const invalid: ErrorView = { code: "invalid_input" };
 
-/** The code, and the demo reason; the English message never leaves. */
+/** Issue paths that say something about a refusal and name no field. */
+const NOT_A_FIELD = new Set(
+  "reason line remaining minimum documentId periodStart periodEnd".split(" "),
+);
+
+/** The code, the field and why, as keys; the English message never leaves. */
 export function errorView(e: CapabilityErrorDto): ErrorView {
   const code = (CAPABILITY_ERROR_CODES as readonly string[]).includes(e.code)
     ? e.code
     : "internal";
-  if (e.issues?.some((i) => i.path === "reason" && i.message === "demo"))
-    return { code, reason: "demo" };
-  const field = e.issues?.find((i) =>
-    /^[A-Za-z][\w.]{0,63}$/.test(i.path),
+  const why = e.issues?.find((i) => i.path === "reason")?.message;
+  if (why === "demo") return { code, reason: "demo" };
+  const field = e.issues?.find(
+    (i) => !NOT_A_FIELD.has(i.path) && /^[A-Za-z][\w.]{0,63}$/.test(i.path),
   )?.path;
-  return field ? { code, field } : { code };
+  const refusal = why === undefined ? undefined : refusalOf(e);
+  return { code, ...(field && { field }), ...(refusal && { refusal }) };
+}
+
+/** The words the sale screens use for a refusal of the books, when they have some. */
+function refusalOf(e: CapabilityErrorDto): ErrorView["refusal"] {
+  const { key, amount, line, start, end } = saleErrorKey(e);
+  if (key === "generic") return undefined;
+  return {
+    key,
+    ...(amount !== undefined && { amount }),
+    ...(line !== undefined && { line }),
+    ...(start !== undefined && { start, end }),
+  };
 }
 
 /** How an answer of the proposals service reads on the card. */

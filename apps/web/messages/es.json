@@ -404,7 +404,7 @@
         "number": "Número de factura del proveedor",
         "contact": "Contacto",
         "counterpartyName": "Proveedor",
-        "taxId": "NIF del proveedor",
+        "taxId": "NIF",
         "country": "País",
         "category": "Categoría",
         "issueDate": "Fecha",
@@ -472,6 +472,8 @@
         "recorded": "Al aprobar, también se registra el importe completo, {amount} {currency}, como pagado el {date}."
       },
       "values": {
+        "invoice": "Factura",
+        "draft": "Borrador",
         "bill": "Gasto",
         "supplierCredit": "Abono de proveedor",
         "booked": "Registrado",

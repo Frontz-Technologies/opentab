@@ -403,7 +403,7 @@
         "number": "Supplier invoice number",
         "contact": "Contact",
         "counterpartyName": "Supplier",
-        "taxId": "Supplier tax number",
+        "taxId": "Tax number",
         "country": "Country",
         "category": "Category",
         "issueDate": "Date",
@@ -472,6 +472,8 @@
         "recorded": "Approving also records the full amount, {amount} {currency}, as paid on {date}."
       },
       "values": {
+        "invoice": "Invoice",
+        "draft": "Draft",
         "bill": "Expense",
         "supplierCredit": "Supplier credit",
         "booked": "Booked",

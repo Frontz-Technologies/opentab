@@ -100,6 +100,20 @@ function refusePeriod(e: PeriodClosedError) {
   );
 }
 
+/** A contact that does not exist, or was deleted since it was picked. */
+function refuseMissingContact() {
+  return new CapabilityError(
+    "invalid_input",
+    "Refused: there is no contact with this contactId. Find it with search(contact).",
+    {
+      issues: [
+        { path: "reason", message: "reference" },
+        { path: "contactId", message: "reference" },
+      ],
+    },
+  );
+}
+
 /** `kind` names the calls to try next and the statuses of a search; a payment has none. */
 export function translate(e: unknown, kind?: Kind): unknown {
   if (e instanceof DocumentNotFoundError) return notFound();
@@ -157,6 +171,12 @@ export function translate(e: unknown, kind?: Kind): unknown {
         : `Refused: ${e.code.replace(/_/g, " ")}`,
       { issues: [{ path: "reason", message: e.code }] },
     );
+  }
+  if (
+    e instanceof DocumentConflictError &&
+    e.constraint === "document_contact_fk"
+  ) {
+    return refuseMissingContact();
   }
   if (e instanceof DocumentConflictError) {
     return refuse(e.code, e.code === "duplicate" ? "conflict" : undefined);

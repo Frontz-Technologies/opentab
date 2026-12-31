@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import {
   auditEvents,
   contacts,
+  documentLineTaxes,
   documents,
   fiscalPeriods,
   organisations,
@@ -38,6 +39,12 @@ vi.mock("@/lib/tenancy", async (original) => {
     ) => real.inOrg(who, fn, { ...options, base: db }),
   };
 });
+
+// The card's own actions run as the signed-in user: the web context below.
+vi.mock("@/lib/capabilities/core/context", async (original) => ({
+  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
+  contextForWeb: async () => person(),
+}));
 
 const OTHER_ORG = randomUUID();
 
@@ -307,7 +314,9 @@ describe("what cannot be proposed", () => {
   it("tells the model when the client does not exist", async () => {
     const result = await run({ contactId: randomUUID() });
 
-    expect(result.error).toBeDefined();
+    expect(result.error?.message).toBe(
+      "Refused: there is no contact with this contactId. Find it with search(contact).",
+    );
     expect(await all()).toEqual([]);
   });
 
@@ -348,5 +357,82 @@ describe("what cannot be proposed", () => {
         person(),
       ),
     ).toMatchObject({ ok: false, error: { code: "invalid_state" } });
+  });
+});
+
+/** The card's actions, as the screen calls them. */
+async function editFields(id: string, change: Record<string, string>) {
+  const { getProposalCard, editProposalFields } =
+    await import("@/app/(app)/proposals/actions");
+  const loaded = await getProposalCard(id);
+  if (!loaded.ok) throw new Error("no card");
+  return editProposalFields(id, loaded.card.revision, {
+    ...loaded.card.fields!,
+    ...change,
+  });
+}
+
+async function approveOnCard(id: string) {
+  const { approveProposal } = await import("@/app/(app)/proposals/actions");
+  return approveProposal(id, (await stored(id)).revision);
+}
+
+describe("editing the card of a draft invoice", () => {
+  const categories = async () =>
+    (await db.select().from(documentLineTaxes)).map((t) => t.categoryCode);
+
+  it.each([
+    [24, "0", "Z"],
+    [0, "24", "S"],
+  ])(
+    "changes a VAT rate of %s to %s, and the category follows",
+    async (from, to, category) => {
+      const { proposalId } = await run({
+        items: [{ ...ITEMS[0], taxRate: from }],
+      });
+
+      expect(
+        await editFields(proposalId, { "lines.0.taxes.0.rate": to }),
+      ).toEqual({ ok: true, result: "saved" });
+      expect(await approve(proposalId)).toMatchObject({ status: "done" });
+
+      expect(await categories()).toEqual([category]);
+    },
+  );
+
+  it("changes the due date the client's terms gave", async () => {
+    const { proposalId } = await run();
+
+    expect(await editFields(proposalId, { dueDate: "2026-12-20" })).toEqual({
+      ok: true,
+      result: "saved",
+    });
+    await approve(proposalId);
+
+    expect((await invoices())[0].dueDate).toBe("2026-12-20");
+  });
+
+  it("says why a due date before the issue date is refused", async () => {
+    const { proposalId } = await run();
+
+    expect(await editFields(proposalId, { dueDate: "2026-11-01" })).toEqual({
+      ok: false,
+      error: { code: "invalid_input", refusal: { key: "dueBeforeIssue" } },
+    });
+  });
+
+  it("names the client that is gone by the time of the approval", async () => {
+    const { proposalId } = await run();
+    await db.delete(contacts).where(eq(contacts.id, client));
+
+    expect(await approveOnCard(proposalId)).toEqual({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        field: "contactId",
+        refusal: { key: "referenceGone" },
+      },
+    });
+    expect(await invoices()).toEqual([]);
   });
 });
