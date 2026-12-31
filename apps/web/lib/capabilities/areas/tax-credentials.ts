@@ -252,8 +252,11 @@ const saveIntegration = defineCapability({
       ),
       { forgetValidation: true },
     );
-    // Lets an integration react to a save.
-    ctx.afterCommit(() => integration.onCredentialsSaved?.(orgId));
+    // Lets an integration react to a save. Optional: the worker's reconcile
+    // makes the schedulers match the saved logins.
+    ctx.afterCommit(() => integration.onCredentialsSaved?.(orgId), {
+      optional: true,
+    });
     return { ok: true as const };
   },
 });
@@ -306,7 +309,9 @@ const deleteIntegration = defineCapability({
       countryCode,
       kind: integration.kind,
     });
-    ctx.afterCommit(() => integration.onCredentialsRemoved?.(orgId));
+    ctx.afterCommit(() => integration.onCredentialsRemoved?.(orgId), {
+      optional: true,
+    });
     return { deleted: true as const };
   },
 });
@@ -351,18 +356,22 @@ const saveMyData = defineCapability({
     // The first run, or a reconnect, uses the chosen date: written before scheduling.
     const chosenDate =
       (!existing || !existing.isActive) && startDate ? startDate : null;
-    ctx.afterCommit(async () => {
-      if (chosenDate) {
-        await setStartDate(orgId, chosenDate).catch((err) =>
-          log.warn("could not set the start date", {
-            orgId,
-            errorMessage: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      }
-      // Never throws: Redis down must not fail the save.
-      await onMydataCredentialsSaved(orgId);
-    });
+    // Optional: the login is saved, and the reconcile schedules the sync.
+    ctx.afterCommit(
+      async () => {
+        if (chosenDate) {
+          await setStartDate(orgId, chosenDate).catch((err) =>
+            log.warn("could not set the start date", {
+              orgId,
+              errorMessage: err instanceof Error ? err.message : String(err),
+            }),
+          );
+        }
+        // Never throws: Redis down must not fail the save.
+        await onMydataCredentialsSaved(orgId);
+      },
+      { optional: true },
+    );
     return { ok: true as const };
   },
 });
@@ -406,7 +415,9 @@ const deleteMyData = defineCapability({
       .delete(countryIntegrationCredentials)
       .where(credentialWhere(orgId, GR, MYDATA));
     log.info("credentials deleted", { orgId, kind: MYDATA });
-    ctx.afterCommit(() => onMydataCredentialsRemoved(orgId));
+    ctx.afterCommit(() => onMydataCredentialsRemoved(orgId), {
+      optional: true,
+    });
     return { deleted: true as const };
   },
 });
