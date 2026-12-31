@@ -100,6 +100,11 @@ function refusePeriod(e: PeriodClosedError) {
   );
 }
 
+function refuseConflict(e: DocumentConflictError) {
+  if (e.constraint === "document_contact_fk") return refuseMissingContact();
+  return refuse(e.code, e.code === "duplicate" ? "conflict" : undefined);
+}
+
 /** A contact that does not exist, or was deleted since it was picked. */
 function refuseMissingContact() {
   return new CapabilityError(
@@ -172,15 +177,7 @@ export function translate(e: unknown, kind?: Kind): unknown {
       { issues: [{ path: "reason", message: e.code }] },
     );
   }
-  if (
-    e instanceof DocumentConflictError &&
-    e.constraint === "document_contact_fk"
-  ) {
-    return refuseMissingContact();
-  }
-  if (e instanceof DocumentConflictError) {
-    return refuse(e.code, e.code === "duplicate" ? "conflict" : undefined);
-  }
+  if (e instanceof DocumentConflictError) return refuseConflict(e);
   return translateOther(e);
 }
 
