@@ -11,10 +11,9 @@ import type { Tx } from "./link";
 const USER_DELETED_REASON = "user_deleted";
 
 /**
- * Call inside the delete transaction, before the document is removed. The
- * FK would null the link, leaving the source MATCHED with no target. IGNORED
- * makes later ingests return `ignored` instead of drafting again. Only linked
- * rows are marked; an open flag alone stays UNMATCHED.
+ * Call when a person voids a purchase. IGNORED makes later ingests return
+ * `ignored` instead of drafting again. Only linked rows are marked; an open
+ * flag alone stays UNMATCHED.
  */
 export async function markSourceRecordsDeleted(
   tx: Tx,
