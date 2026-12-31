@@ -343,7 +343,6 @@ describe("get_tax_set_aside", () => {
         "tax_set_aside_not_tracked",
         "tax_minimum_income_not_modelled",
         "tax_contributions_double_counted",
-        "supplier_credit_notes_partial",
         "no_connectors",
       ]),
     );
@@ -664,8 +663,8 @@ describe("get_tax_set_aside", () => {
           "sync_error",
         ]),
       );
-      // The longest list: 15 estimate caveats (with the start-year one) and two sync ones.
-      expect(codes).toHaveLength(17);
+      // The longest list: 14 estimate caveats (with the start-year one) and two sync ones.
+      expect(codes).toHaveLength(16);
       expect(codes).toContain("tax_start_year_not_set");
       expect(codes.length).toBeLessThanOrEqual(20);
     });
