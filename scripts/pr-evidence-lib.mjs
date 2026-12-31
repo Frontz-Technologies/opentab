@@ -187,7 +187,7 @@ export function checkPrEvidence({ body, base, defaultBranch }) {
 }
 
 const REPLACED_LINE = /^ {0,3}(?:[-*+] +)?pictures replaced:(.*)$/i;
-const UPLOAD = /https:\/\/github\.com\/user-attachments\/assets\/[0-9a-z-]+/gi;
+const UPLOADS = "https://github.com/user-attachments/assets/";
 
 // Every picture a text shows: images, and uploads (a video is a bare link).
 function pictureLinks(source) {
@@ -195,7 +195,10 @@ function pictureLinks(source) {
     .join("\n")
     .replace(/`[^`\n]*`/g, "");
   const urls = imageUrls(text).filter((url) => /^https?:\/\//i.test(url));
-  return [...urls, ...(text.match(UPLOAD) ?? [])];
+  const uploads = (text.match(/https:\/\/[^\s"'<>()\]]+/g) ?? [])
+    .map((url) => url.replace(/[.,;:!?*_]+$/, ""))
+    .filter((url) => url.startsWith(UPLOADS));
+  return [...urls, ...uploads];
 }
 
 /**
