@@ -118,8 +118,7 @@ describe("search_documents", () => {
       ["Undated one", "Undated two", "Undated three"].map((n, i) => ({
         direction: "purchase" as const,
         orgId: ORG_A,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill" as const,
         counterpartyName: n,
         documentNumber: `U-${i}`,
         amount: "1.00",

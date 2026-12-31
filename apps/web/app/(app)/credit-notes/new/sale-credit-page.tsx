@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
-import { creditFormStart } from "@/lib/invoicing";
+import { creditFormStart } from "@/lib/invoicing/client";
 import { can } from "@/lib/permissions";
 import type { SessionContext } from "@/lib/session";
 import { creditBlock, creditLeft } from "../../invoices/sale-credit";

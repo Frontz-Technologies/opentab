@@ -1,4 +1,4 @@
-import { Money, unitWord } from "@/lib/books";
+import { Money, unitWord } from "@/lib/books/client";
 import type { CreditFormValues, VatExemptionId } from "@/lib/entities";
 import { vatExemptionByCode } from "@/lib/entities";
 import { textOrBlank, withExemption } from "./sale-form-input";

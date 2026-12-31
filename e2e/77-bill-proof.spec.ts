@@ -94,7 +94,7 @@ test("a receipt without proof asks whether it was paid on its date", async ({
   await seedMail(account.email, [
     {
       file: "receipt-asks.pdf",
-      kind: "receipt",
+      isReceipt: true,
       amount: "31.00",
       supplier: SUPPLIER,
       read: { quote: "Cash desk 3" },

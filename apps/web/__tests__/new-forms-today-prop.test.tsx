@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("../app/(app)/invoices/sale-form-actions", () => ({
   createQuote: vi.fn(),
 }));
-vi.mock("../app/(app)/invoices/sale-actions", () => ({ saleRate: vi.fn() }));
+vi.mock("../app/(app)/invoices/sale-actions", () => ({ getSaleRate: vi.fn() }));
 vi.mock("../app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 
 import { QuoteForm } from "../app/(app)/quotes/new/quote-form";

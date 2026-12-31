@@ -2,7 +2,7 @@ import { INBOX_ITEM_SOURCE, type InboxItem } from "@opentab/db/schema";
 import { normalizeDocumentNumber } from "@/lib/books";
 import type { DocumentIdentity } from "./reconcile-types";
 import { documentTaxIdKey } from "./tax-id-key";
-import { SOURCE_RECORD_KIND } from "./types";
+import { isCredit } from "./document-kind";
 
 export const money = (v: string) => Math.abs(Number(v)).toFixed(2);
 
@@ -37,8 +37,7 @@ export function identityOfRow(row: InboxItem): DocumentIdentity {
 
   return {
     direction: row.direction,
-    docType:
-      row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE ? "credit_note" : "invoice",
+    docType: isCredit(row.kind) ? "credit_note" : "invoice",
     // Stored as `documentTaxIdKey`; `reconcileDocument` keys it again for the org.
     partyTaxId: row.counterpartyTaxId ?? "",
     partyName: row.counterpartyName ?? "",

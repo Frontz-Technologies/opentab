@@ -4,7 +4,8 @@ import type { IntegrationSyncTrigger } from "@opentab/country-kit";
 // site is a compile error rather than a silently-dropped job.
 export const QUEUE = {
   CLEANUP_TEMP_FILES: "cleanup-temp-files",
-  DELETE_EXPENSE_FILES: "delete-expense-files",
+  DELETE_STORED_FILES: "delete-stored-files",
+  SWEEP_FILES: "sweep-files",
   BACKUP: "backup",
   FX_PREWARM_RATES: "fx-prewarm-rates",
   FX_PRUNE_CACHE: "fx-prune-cache",
@@ -25,12 +26,14 @@ export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];
 // the `enqueue<Q>` helper picks the matching shape via this map.
 interface JobPayloadMap {
   [QUEUE.CLEANUP_TEMP_FILES]: { ageHours: number };
-  [QUEUE.DELETE_EXPENSE_FILES]: {
+  [QUEUE.DELETE_STORED_FILES]: {
     orgId: string;
-    expenseId: string;
+    /** What gave the files up, for the log: a file row or the organisation. */
+    ownerId: string;
     filePaths: string[];
   };
   [QUEUE.BACKUP]: Record<string, never>;
+  [QUEUE.SWEEP_FILES]: Record<string, never>;
   [QUEUE.FX_PREWARM_RATES]: Record<string, never>;
   [QUEUE.FX_PRUNE_CACHE]: { olderThanDays: number };
   [QUEUE.BUILD_ACCOUNTANT_PACKAGE]: { orgId: string; packageId: string };

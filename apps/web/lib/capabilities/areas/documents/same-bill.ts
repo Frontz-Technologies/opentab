@@ -114,6 +114,7 @@ export async function sameBills(
     .select({ country: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
   const [contact] = bill.contactId
     ? await db
         .select({ name: contacts.displayName })
@@ -141,7 +142,7 @@ export async function sameBills(
         currency: bill.currencyCode,
         amount: totalOf(bill),
       },
-      org?.country ?? null,
+      org.country,
     ),
   );
   const ids = [

@@ -17,7 +17,18 @@ import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
-vi.mock("@/app/(app)/invoices/sale-actions", () => ({}));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({
+  issueInvoice: vi.fn(),
+  sendInvoice: vi.fn(),
+  voidInvoice: vi.fn(),
+  deleteInvoice: vi.fn(),
+  restoreInvoice: vi.fn(),
+  issueCreditNote: vi.fn(),
+  sendCreditNote: vi.fn(),
+  voidCreditNote: vi.fn(),
+  deleteCreditNote: vi.fn(),
+  restoreCreditNote: vi.fn(),
+}));
 
 afterEach(cleanup);
 

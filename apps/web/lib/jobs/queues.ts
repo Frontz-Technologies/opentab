@@ -153,7 +153,11 @@ const DEFAULT_JOB_OPTS = {
   removeOnFail: { age: 60 * 60 * 24 * 7, count: 1000 }, // 7d / 1k
 };
 
-interface EnqueueOpts extends Partial<typeof DEFAULT_JOB_OPTS> {
+export interface EnqueueOpts extends Partial<
+  Omit<typeof DEFAULT_JOB_OPTS, "removeOnFail">
+> {
+  /** False keeps a failed job until someone retries or removes it. */
+  removeOnFail?: typeof DEFAULT_JOB_OPTS.removeOnFail | false;
   // A second add with the same id is dropped while the first job is waiting
   // or running (no ttl).
   deduplication?: { id: string; ttl?: number };

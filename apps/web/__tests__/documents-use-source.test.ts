@@ -108,8 +108,7 @@ describe("Use myDATA values: the action", () => {
       .insert(inboxItems)
       .values({
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: over.doc?.direction === "sale" ? "invoice" : "bill",
         source: "mydata_received",
         direction: "purchase",
         externalRef: `US-${counter}-${Math.random()}`,
@@ -245,7 +244,7 @@ describe("Use myDATA values: the action", () => {
   it("writes a supplier credit negative, for a token with negative amounts", async () => {
     const s = await seed({
       bill: { total: "-124.00", taxAmount: "24.00" },
-      doc: { kind: "credit_note" },
+      doc: { kind: "supplier_credit" },
     });
     const token = confirm({
       expenseTotal: "-124.00",
@@ -396,7 +395,7 @@ describe("Use myDATA values: the action", () => {
       ],
       [
         "a credit note record on a bill",
-        { doc: { kind: "credit_note" }, shown: false },
+        { doc: { kind: "supplier_credit" }, shown: false },
       ],
       [
         "a sale",

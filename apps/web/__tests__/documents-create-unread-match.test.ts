@@ -9,7 +9,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, seedFile } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -67,15 +67,15 @@ describe("create expense from an unread file that may already be a bill", () => 
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `unread-match-${n}`,
-        fileName: `scan-${n}.pdf`,
-        mimeType: "application/pdf",
-        fileSize: 10,
-        filePath: `${orgId}/sources/${n}.pdf`,
-        contentSha256: String(n).padStart(64, "b"),
+        fileId: (
+          await seedFile(dbHolder.current, orgId, {
+            originalName: `scan-${n}.pdf`,
+            sha256: String(n).padStart(64, "b"),
+          })
+        ).id,
         fetchedAt: new Date(Date.now() - 2 * 3_600_000),
         counterpartyTaxId: "123456789",
         documentNumber: "77",

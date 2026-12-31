@@ -39,7 +39,6 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   getImportTempFile: async () => fakeFileBuffer.current,
   deleteTempFile: async () => undefined,
   storeImportTempFile: async () => "test-key",
-  storeSourceFile: vi.fn(),
   getFile: vi.fn(),
 }));
 // PGlite has one connection, so the real advisory lock is not available.

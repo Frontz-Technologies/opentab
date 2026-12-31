@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, exists, gte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   documentAttachments,
@@ -7,13 +7,14 @@ import {
   inboxItems,
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_SOURCE,
-  organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { storeSourceFile } from "@/lib/expenses";
+import { safeExtension } from "@/lib/storage";
+import { uploadFile } from "@/lib/files";
+import { itemFileJoin } from "./item-file";
 import { withOrgLock } from "./lock";
 import { READ_STATE } from "./read-state";
-import { SOURCE_FILE_MAX_BYTES, SOURCE_RECORD_KIND } from "./types";
+import { SOURCE_FILE_MAX_BYTES } from "./types";
 
 // Control characters (NUL included) break the database and log lines.
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -43,26 +44,37 @@ export type StageOutcome =
 
 /** True when the organisation already holds a file with these exact bytes. */
 async function holdsFile(orgId: string, sha: string): Promise<boolean> {
-  const [inbound] = await db
-    .select({ id: inboxItems.id })
-    .from(inboxItems)
-    .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.contentSha256, sha)))
-    .limit(1);
-  if (inbound) return true;
   // An upload is stored before its bill is: only a held file counts.
-  const [onDocument] = await db
+  const [held] = await db
     .select({ id: files.id })
     .from(files)
-    .innerJoin(
-      documentAttachments,
+    .where(
       and(
-        eq(documentAttachments.orgId, files.orgId),
-        eq(documentAttachments.fileId, files.id),
+        eq(files.orgId, orgId),
+        eq(files.sha256, sha),
+        or(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(inboxItems)
+              .where(itemFileJoin),
+          ),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(documentAttachments)
+              .where(
+                and(
+                  eq(documentAttachments.orgId, files.orgId),
+                  eq(documentAttachments.fileId, files.id),
+                ),
+              ),
+          ),
+        ),
       ),
     )
-    .where(and(eq(files.orgId, orgId), eq(files.sha256, sha)))
     .limit(1);
-  return Boolean(onDocument);
+  return Boolean(held);
 }
 
 /**
@@ -78,18 +90,17 @@ export async function stageSourceFile(
   const sha = createHash("sha256").update(file.buffer).digest("hex");
   return withOrgLock(orgId, async () => {
     if (await holdsFile(orgId, sha)) return { kind: "duplicate" };
-    const [org] = await db
-      .select({ countryCode: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    if (!org) throw new Error("Organisation not found");
-    const filePath = await storeSourceFile(orgId, sha, file.buffer, file.name);
+    const { id: fileId } = await uploadFile((fn) => db.transaction(fn), orgId, {
+      bytes: file.buffer,
+      name: file.name,
+      mime: file.mimeType,
+      ext: safeExtension(file.name),
+    });
     const [row] = await db
       .insert(inboxItems)
       .values({
         orgId,
-        countryCode: org.countryCode,
-        kind: SOURCE_RECORD_KIND.INVOICE,
+        kind: "bill",
         source: INBOX_ITEM_SOURCE.MAILBOX,
         direction: INBOX_ITEM_DIRECTION.PURCHASE,
         externalRef: file.externalRef,
@@ -97,11 +108,7 @@ export async function stageSourceFile(
           mail: { date: file.mailDate },
           read: { state: READ_STATE.PENDING },
         },
-        contentSha256: sha,
-        filePath,
-        fileName: file.name,
-        mimeType: file.mimeType,
-        fileSize: file.buffer.length,
+        fileId,
         fetchedAt: new Date(),
       })
       .onConflictDoNothing()

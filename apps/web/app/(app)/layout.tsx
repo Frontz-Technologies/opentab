@@ -28,17 +28,22 @@ export default async function AppLayout({
   const cookieStore = await cookies();
   const sidebarOpen = cookieStore.get("sidebar_state")?.value === "true";
 
-  // A transient DB blip must not crash the app shell, so number format falls
-  // back to "eu".
+  // A transient DB blip must not crash the app shell, so the formats fall back
+  // to the defaults.
   let numberFormat = "eu";
+  let dateFormat: string | undefined;
   try {
-    const prefRows = await db
-      .select({ numberFormat: userPreferences.numberFormat })
+    const [prefs] = await db
+      .select({
+        numberFormat: userPreferences.numberFormat,
+        dateFormat: userPreferences.dateFormat,
+      })
       .from(userPreferences)
       .where(eq(userPreferences.userId, session.user.id));
-    numberFormat = prefRows[0]?.numberFormat ?? "eu";
+    numberFormat = prefs?.numberFormat ?? "eu";
+    dateFormat = prefs?.dateFormat ?? undefined;
   } catch (err) {
-    console.warn("[AppLayout] numberFormat lookup failed, using eu", err);
+    console.warn("[AppLayout] format lookup failed, using defaults", err);
   }
 
   // The demo account may not read suggestions; asking would log a refusal per page.
@@ -49,7 +54,7 @@ export default async function AppLayout({
   const aiSetup = chatEnabled ? await getAiSetupState(session.org.id) : "off";
 
   return (
-    <NumberFormatProvider value={numberFormat}>
+    <NumberFormatProvider value={numberFormat} dateFormat={dateFormat}>
       <TooltipProvider>
         <SidebarProvider
           defaultOpen={sidebarOpen}

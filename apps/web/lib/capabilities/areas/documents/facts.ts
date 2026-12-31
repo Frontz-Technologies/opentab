@@ -246,9 +246,10 @@ async function destinationOf(db: Db, orgId: string, kind: string) {
     .select({ country: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
   const integrations = await enabledIntegrations(db, {
     id: orgId,
-    countryCode: org?.country ?? null,
+    countryCode: org.country,
   });
   return sendDestinations({ integrations }, kind).join(",") || "none";
 }

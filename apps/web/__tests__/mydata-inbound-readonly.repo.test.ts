@@ -60,9 +60,9 @@ describe("inbound/ is read-only", () => {
     }
   });
 
-  // A synced cancellation voids the document the sync made earlier.
+  // A synced cancellation voids the document the sync made earlier, with its payments.
   const ALLOWED: Record<string, RegExp[]> = {
-    "cancel-sale-document.ts": [/\bapplyTransition\b/],
+    "cancel-sale-document.ts": [/\bapplyTransition\b/, /\bvoidPayment\b/],
   };
   const BANNED = [
     /\ballocateNumber\b/,
@@ -73,8 +73,9 @@ describe("inbound/ is read-only", () => {
     /invoicing\/email/,
     /\(app\)\/(invoices|credit-notes)\//,
     /sale-(actions|form-actions|credit)\b/,
-    /\b(issue|send|cancel|delete|restore)Sale\b/,
-    /\b(recordSalePayment|voidSalePayment|resolveSend|cancelCopyAgain)\b/,
+    /\b(issue|send|void|delete|restore)(Invoice|CreditNote)\b/,
+    /\bvoidPayment\b/,
+    /\b(recordInvoicePayment|resolveSend(Invoice|CreditNote)|cancelCopyInvoice)\b/,
     /\bcreate(SaleDraft|CreditDraft|AndPublishSale|AndPublishCredit)\b/,
   ];
 

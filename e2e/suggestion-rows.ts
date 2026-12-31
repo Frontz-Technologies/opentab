@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import { seedItemFile } from "./item-file";
 import { seedBills } from "./bills";
 
 // `postgres` belongs to packages/db, not the root; same loading as global-setup.
@@ -67,16 +68,20 @@ export async function seedSuggestion(
     await sql`
       UPDATE document SET updated_at = '2031-05-10T10:00:00.000Z'
       WHERE id = ${draftId}`;
+    const fileId = await seedItemFile(sql, {
+      orgId,
+      name: SUGGESTION.fileName,
+      storageKey: fileKey,
+      sha256: sha.repeat(64),
+      stored: true,
+    });
     const [record] = await sql`
-      INSERT INTO inbox_item (org_id, country_code, kind, source,
+      INSERT INTO inbox_item (org_id, kind, source,
         direction, external_ref, counterparty_name, amount, currency,
-        issue_date, status, document_id, link_method, file_path,
-        file_name, mime_type, file_size, content_sha256)
-      VALUES (${orgId}, 'GR', 'invoice', 'mydata_received', 'purchase',
+        issue_date, status, document_id, link_method, file_id)
+      VALUES (${orgId}, 'bill', 'mydata_received', 'purchase',
         ${`SEED-SUG-${tag}`}, 'Suggest Supplier', ${draftTotal}, 'EUR',
-        '2031-05-10', 2, ${draftId}, 'new',
-        ${fileKey}, ${SUGGESTION.fileName},
-        'application/pdf', 10, ${sha.repeat(64)})
+        '2031-05-10', 2, ${draftId}, 'new', ${fileId})
       RETURNING id`;
     await sql`
       INSERT INTO document_flag (org_id, kind, document_id, related_document_id,

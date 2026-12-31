@@ -2301,6 +2301,7 @@
     "loginCardBody": "Explora facturación, gastos e informes con una empresa de ejemplo lista. Sin registrarte.",
     "loginCardAction": "Probar la demo",
     "loginCardLoading": "Preparando demo…",
+    "cannotStart": "La demo no puede iniciarse en este momento.",
     "bannerText": "Estás explorando datos de muestra. Los números, clientes y facturas son ficticios.",
     "bannerAction": "Reiniciar demo",
     "resetPanelTitle": "Reiniciar datos de demo",

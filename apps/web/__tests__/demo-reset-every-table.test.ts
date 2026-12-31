@@ -55,6 +55,8 @@ const ROW_VALUES: Record<string, Record<string, unknown>> = {
   },
   // A contact identifier: a known scheme.
   contact_identifier: { scheme: "vat" },
+  // An inbox item: a kind that agrees with its direction.
+  inbox_item: { kind: "bill", direction: "purchase", status: 3 },
   // A stored file: a lower-case hash.
   file: { sha256: "a".repeat(64) },
   // A payment in the base currency, saved by itself for one document: its link

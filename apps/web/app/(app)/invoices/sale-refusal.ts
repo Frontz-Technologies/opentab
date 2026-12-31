@@ -1,5 +1,5 @@
 import "server-only";
-import { saleErrorKey } from "@/lib/invoicing";
+import { saleErrorKey } from "@/lib/invoicing/client";
 import { authorizeSession } from "@/lib/permissions";
 import { formatUserDate } from "@/lib/user-format";
 import { getUserFormatPrefs } from "../accountant/user-format-prefs";

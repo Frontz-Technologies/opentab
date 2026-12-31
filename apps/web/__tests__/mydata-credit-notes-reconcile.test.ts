@@ -50,10 +50,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -379,7 +381,11 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       const flag = await flaggedCredit();
       await db()
         .update(inboxItems)
-        .set({ source: "mydata_transmitted", direction: "sale" })
+        .set({
+          source: "mydata_transmitted",
+          direction: "sale",
+          kind: "credit_note",
+        })
         .where(eq(inboxItems.orgId, orgId));
       const before = (await expenseRows()).length;
 

@@ -24,10 +24,12 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 });
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "race/file"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
@@ -86,9 +88,10 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
           ),
         );
       }
-      const seen = await previewMarkPaid(org.id, "2026-04-01", ["invoice"]);
+      const seen = await previewMarkPaid(db, org.id, "2026-04-01", ["invoice"]);
       const run = () =>
         confirmMarkPaid(
+          db,
           org.id,
           null as unknown as string,
           "2026-04-01",

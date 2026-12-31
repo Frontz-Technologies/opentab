@@ -41,10 +41,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -353,11 +355,11 @@ describe("a MARK stated by a person", () => {
     const other = await own({ number: "B 7" });
     await db().insert(inboxItems).values({
       orgId,
-      countryCode: "GR",
       kind: "invoice",
       direction: "sale",
       source: "mydata_transmitted",
       externalRef: MARK,
+      status: 2,
       documentId: other.id,
     });
     await dispatchInvoice(ctx(), record());

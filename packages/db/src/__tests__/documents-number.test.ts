@@ -29,8 +29,7 @@ describe("inbox_item number columns", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         externalRef: "N-1",
         documentNumber: "TPY 0012",
         documentNumberNormalized: "TPY12",
@@ -51,8 +50,7 @@ describe("inbox_item number columns", () => {
     await db.insert(inboxItems).values({
       direction: "purchase",
       orgId,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       externalRef: "N-2",
       documentNumberNormalized: "TPY12",
       counterpartyTaxId: "123456789",

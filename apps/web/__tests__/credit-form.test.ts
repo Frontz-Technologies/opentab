@@ -3,7 +3,7 @@ import {
   creditFormStart,
   toCreditInput,
   type CreditSource,
-} from "@/lib/invoicing";
+} from "@/lib/invoicing/client";
 import type { CreditFormValues, SaleFormLine } from "@/lib/entities";
 import { creditFormSchema, VAT_EXEMPTIONS } from "@/lib/entities";
 import { UNIT_CODES } from "@/lib/books";

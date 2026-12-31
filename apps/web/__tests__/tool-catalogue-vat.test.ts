@@ -209,8 +209,7 @@ describe("get_vat_position", () => {
     await db.insert(inboxItems).values({
       direction: "purchase",
       orgId: ORG_A,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       externalRef: "UNPROC-1",
       issueDate: "2026-05-05",
     });
@@ -340,8 +339,7 @@ describe("get_vat_position", () => {
       .values({
         direction: "purchase",
         orgId: ORG_A,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         externalRef: "FLAGGED-1",
         issueDate: "2026-05-06",
       })

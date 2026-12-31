@@ -43,6 +43,7 @@ import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { refuseExternalVoid, translate } from "./errors";
 import { actFacts, previewOf, recordPaymentFacts } from "./facts";
+import { refreshOf } from "./refresh";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
 import { AGENT_CREATES, DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
@@ -315,6 +316,7 @@ function actCap(k: Kit, action: string) {
       action === "send" ? surfaces.filter((s) => s !== "mcp") : surfaces,
     title: `${action.replace(/_/g, " ")} ${noun}`,
     description: actDescription(kind, noun, action),
+    revalidate: (input) => refreshOf(kind, (input as { id: string }).id),
     input:
       action !== "void"
         ? documentActSchema
@@ -407,6 +409,7 @@ function recordPaymentCap(k: Kit) {
     title: `Record payment on ${noun}`,
     description: `Records a payment on a ${noun}, in the currency of the ${noun}; a payment in a foreign currency needs its own exchangeRate. The direction follows the kind. A payer other than the contact of the ${noun} is allowed and noted.`,
     input: recordPaymentSchema,
+    revalidate: (input) => refreshOf(kind, input.id),
     facts: recordPaymentFacts(kind),
     output: detail.extend({
       paymentId: z.uuid(),

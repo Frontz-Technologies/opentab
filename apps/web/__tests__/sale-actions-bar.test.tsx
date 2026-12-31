@@ -19,26 +19,27 @@ const h = vi.hoisted(() => ({
   cancel: vi.fn(),
   del: vi.fn(),
   rate: vi.fn(),
+  restoreCredit: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: h.push, refresh: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
-  issueSale: h.issue,
-  sendSale: h.send,
-  cancelSale: h.cancel,
-  deleteSale: h.del,
-  restoreSale: vi.fn(),
-  saleRate: h.rate,
-  recordSalePayment: vi.fn(),
-  voidSalePayment: vi.fn(),
-  resolveSend: vi.fn(),
-  cancelCopyAgain: vi.fn(),
+  issueInvoice: h.issue,
+  sendInvoice: h.send,
+  voidInvoice: h.cancel,
+  deleteInvoice: h.del,
+  restoreInvoice: vi.fn(),
+  issueCreditNote: h.issue,
+  sendCreditNote: h.send,
+  voidCreditNote: h.cancel,
+  deleteCreditNote: h.del,
+  restoreCreditNote: h.restoreCredit,
+  getSaleRate: h.rate,
 }));
 
 import { SaleActionsBar } from "@/app/(app)/invoices/[id]/sale-actions-bar";
-import { restoreSale } from "@/app/(app)/invoices/sale-actions";
 import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 
 beforeEach(() => vi.stubGlobal("confirm", () => true));
@@ -106,11 +107,7 @@ describe("the buttons of an invoice", () => {
     expect(labels()).toEqual(["Publish", "Delete"]);
     h.issue.mockResolvedValue({ ok: true });
     fireEvent.click(screen.getByText("Publish"));
-    expect(h.issue).toHaveBeenCalledWith({
-      id: ID,
-      version: "4",
-      kind: "invoice",
-    });
+    expect(h.issue).toHaveBeenCalledWith({ id: ID, version: "4" });
   });
 
   it("offers a document issued elsewhere only the payment", () => {
@@ -245,21 +242,13 @@ describe("the buttons of a credit note", () => {
         name: "Cancel",
       }),
     );
-    expect(h.cancel).toHaveBeenCalledWith({
-      id: ID,
-      version: "4",
-      kind: "credit_note",
-    });
+    expect(h.cancel).toHaveBeenCalledWith({ id: ID, version: "4" });
 
     cleanup();
     h.del.mockResolvedValue({ ok: true });
     bar(credit({ status: "draft", allowedActions: ["delete"] }));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(h.del).toHaveBeenCalledWith({
-      id: ID,
-      version: "4",
-      kind: "credit_note",
-    });
+    expect(h.del).toHaveBeenCalledWith({ id: ID, version: "4" });
     await vi.waitFor(() =>
       expect(h.push).toHaveBeenCalledWith("/credit-notes"),
     );
@@ -269,11 +258,7 @@ describe("the buttons of a credit note", () => {
     h.send.mockResolvedValue({ ok: true });
     bar(credit({ allowedActions: ["send", "void"] }), true, true);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(h.send).toHaveBeenCalledWith({
-      id: ID,
-      version: "4",
-      kind: "credit_note",
-    });
+    expect(h.send).toHaveBeenCalledWith({ id: ID, version: "4" });
     await vi.waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(en.creditNotes.sendQueued),
     );
@@ -281,7 +266,7 @@ describe("the buttons of a credit note", () => {
 
   it("deletes a draft with the credit note text and undoes it with its kind", async () => {
     h.del.mockResolvedValue({ ok: true });
-    vi.mocked(restoreSale).mockResolvedValue({ ok: true });
+    h.restoreCredit.mockResolvedValue({ ok: true });
     bar(credit({ status: "draft", allowedActions: ["delete"] }));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await vi.waitFor(() =>
@@ -295,10 +280,7 @@ describe("the buttons of a credit note", () => {
     };
     act(() => options.action.onClick());
     await vi.waitFor(() =>
-      expect(restoreSale).toHaveBeenCalledWith({
-        id: ID,
-        kind: "credit_note",
-      }),
+      expect(h.restoreCredit).toHaveBeenCalledWith({ id: ID }),
     );
     expect(h.push).toHaveBeenCalledWith(`/credit-notes/${ID}`);
   });

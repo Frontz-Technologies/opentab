@@ -18,7 +18,7 @@ vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
   createSaleDraft: h.draft,
   createAndPublishSale: h.publish,
 }));
-vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: h.rate }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: h.rate }));
 
 vi.mock("@/components/ui/date-picker", async () => {
   const { format } = await import("date-fns");
@@ -264,7 +264,7 @@ const due = () =>
 const issueInput = () => screen.getByRole("textbox", { name: "Issue date" });
 
 beforeEach(() => {
-  h.rate.mockResolvedValue({ ok: true, rate: "0.92000000" });
+  h.rate.mockResolvedValue({ ok: true, data: { rate: "0.92000000" } });
 });
 
 afterEach(() => {
@@ -475,7 +475,7 @@ describe("the exchange rate", () => {
   });
 
   it("keeps the rate when the client has the currency that is already chosen", async () => {
-    h.rate.mockResolvedValue({ ok: true, rate: "0.92" });
+    h.rate.mockResolvedValue({ ok: true, data: { rate: "0.92" } });
     h.draft.mockResolvedValue({ ok: false, key: "generic" });
     renderForm();
     fireEvent.change(screen.getByLabelText("currency"), {
@@ -500,7 +500,7 @@ describe("the exchange rate", () => {
   });
 
   it("two clients with the same foreign currency", async () => {
-    h.rate.mockResolvedValue({ ok: true, rate: "0.92" });
+    h.rate.mockResolvedValue({ ok: true, data: { rate: "0.92" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Gamma" }));
     await vi.waitFor(

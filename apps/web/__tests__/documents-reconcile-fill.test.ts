@@ -66,8 +66,7 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
       .insert(inboxItems)
       .values({
         orgId,
-        countryCode: "GR",
-        kind,
+        kind: kind === "credit_note" ? "supplier_credit" : "bill",
         source: "mydata_received",
         direction: "purchase",
         externalRef: `FILL-${n}`,

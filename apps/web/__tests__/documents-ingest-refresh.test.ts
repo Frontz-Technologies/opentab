@@ -36,18 +36,17 @@ vi.mock("@/lib/db", () => ({
 }));
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
-      files.set(key, buffer);
-      return key;
-    },
-  ),
   getFile: vi.fn(async (key: string) => files.get(key)),
   deleteTempFile: vi.fn(async (key: string) => {
     files.delete(key);
   }),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (key, bytes) => files.set(key, bytes),
+  ),
+);
 
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -155,6 +154,7 @@ describe("ingest of a myDATA record read again", () => {
         withheldAmount: null,
         bareNumber: null,
         direction: "sale",
+        kind: "invoice",
       })
       .where(eq(inboxItems.id, first.inboxItemId));
 
@@ -180,6 +180,7 @@ describe("ingest of a myDATA record read again", () => {
       withheldAmount: "5.00",
       bareNumber: "1",
       direction: "purchase",
+      kind: "bill",
       counterpartyName: "Real Issuer SA",
       counterpartyTaxId: "123456789",
     });
