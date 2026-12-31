@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
+import { COUNTRY_CODES } from "@/lib/country/iso-codes";
 import { numberInput } from "./number-input";
 
 // A form sends "" for an empty field: for text that clears the stored value.
@@ -48,7 +49,7 @@ export const updateOrganisationSettingsSchema = companyFields.extend({
   fiscalYearStart: numberInput({ min: 1, max: 12, int: true }).optional(),
   taxId: text(50),
   taxAuthority: text(255),
-  country: text(2),
+  country: z.enum(COUNTRY_CODES).optional(),
   vatStatus: z.enum(["auto", "yes", "no"]).optional(),
   vatPeriod: z.enum(["unset", "monthly", "quarterly"]).optional(),
   entityType: z

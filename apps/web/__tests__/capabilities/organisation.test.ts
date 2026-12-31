@@ -104,6 +104,25 @@ describe("update_organisation_settings", () => {
     expect(await row(ORG)).toEqual(before);
   });
 
+  it("an empty country is refused", async () => {
+    await tax(form({ country: "GR" }));
+    const before = await row(ORG);
+    const r = await tax(form({ country: "" }));
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(await row(ORG)).toEqual(before);
+  });
+
+  it("a change of country leaves the currency", async () => {
+    await tax(form({ country: "GR", defaultCurrency: "USD" }));
+    expect((await row(ORG)).defaultCurrency).toBe("USD");
+    // A save without a currency field changes the country only.
+    const r = await tax({ name: "Acme", country: "DE" });
+    expect(r.ok).toBe(true);
+    const org = await row(ORG);
+    expect(org.defaultCurrency).toBe("USD");
+    expect(org.countryCode).toBe("DE");
+  });
+
   it("leaves the VAT status alone when the field is missing", async () => {
     await tax(form({ vatStatus: "yes" }));
     await tax(form());
