@@ -66,6 +66,7 @@ export {
   INBOX_BUILD_FAILURE_CODES,
   type InboxItemSource,
   type InboxItemDirection,
+  type InboxItemKind,
   type InboxBuildFailure,
   type InboxItem,
   type NewInboxItem,

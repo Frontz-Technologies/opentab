@@ -14,11 +14,18 @@ describe("parseBackupManifest", () => {
     expect(parseBackupManifest({ version: 1, files: [] }).files).toEqual([]);
   });
 
-  it("accepts a key with no extension and no recorded hash", () => {
-    const bare = { path: path.slice(0, -4), size: 0, sha256: null };
+  it("accepts a key with no extension", () => {
+    const bare = { ...file, path: path.slice(0, -4) };
     expect(parseBackupManifest({ version: 1, files: [bare] }).files).toEqual([
       bare,
     ]);
+  });
+
+  it("rejects a file without a hash", () => {
+    const unhashed = { ...file, sha256: null };
+    expect(() =>
+      parseBackupManifest({ version: 1, files: [unhashed] }),
+    ).toThrow();
   });
 
   it.each([

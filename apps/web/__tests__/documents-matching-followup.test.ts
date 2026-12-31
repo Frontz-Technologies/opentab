@@ -237,7 +237,7 @@ describe("O-5: loadWaiting and documentId", () => {
     });
     await db
       .update(inboxItems)
-      .set({ documentId: id })
+      .set({ documentId: id, status: 2 })
       .where(eq(inboxItems.id, onBill.id));
     await storedRecord(db, b, {
       documentNumber: "W-1",

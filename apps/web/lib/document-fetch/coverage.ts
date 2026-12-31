@@ -21,7 +21,6 @@ export interface PdfCoverage {
   topHosts: { host: string; count: number }[];
 }
 
-const LINKED = [INBOX_ITEM_STATUS.MATCHED];
 const HOST_REASONS = ["html_no_pdf_link", "login_required"];
 
 /**
@@ -43,7 +42,7 @@ export async function getPdfCoverage(orgId: string): Promise<PdfCoverage> {
   const hasLink = sql`${inboxItems.rawPayloadJson}->>'downloadingInvoiceUrl' is not null`;
   const scope = and(
     eq(inboxItems.orgId, orgId),
-    inArray(inboxItems.status, LINKED),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
     inArray(inboxItems.source, [
       INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
       INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,

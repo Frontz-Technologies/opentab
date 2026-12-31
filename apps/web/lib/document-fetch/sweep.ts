@@ -24,7 +24,6 @@ const SWEEP_LIMITS = {
 } as const;
 const HOST_PAUSE_MS = 60 * 60 * 1000;
 
-const LINKED = [INBOX_ITEM_STATUS.MATCHED];
 const SOURCES = [
   INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
   INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
@@ -72,7 +71,7 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
     .from(inboxItems)
     .where(
       and(
-        inArray(inboxItems.status, LINKED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
         inArray(inboxItems.source, SOURCES),
         isNull(inboxItems.fileId),
         sql`jsonb_typeof(${inboxItems.rawPayloadJson}->'downloadingInvoiceUrl') = 'string'`,
@@ -127,7 +126,7 @@ async function pauseDocument(c: Candidate): Promise<void> {
       and(
         eq(inboxItems.id, c.id),
         eq(inboxItems.orgId, c.orgId),
-        inArray(inboxItems.status, LINKED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
         isNull(inboxItems.fileId),
         or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),
         or(

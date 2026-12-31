@@ -44,6 +44,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/inbox";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { normalizeDocumentNumber } from "@/lib/books";
+import { seedFile } from "./helpers/documents-fixtures";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);
@@ -59,7 +60,10 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
   });
   afterAll(async () => teardown());
 
-  async function seedDoc(overrides = {}, forOrg: string) {
+  async function seedDoc(
+    overrides: Partial<typeof inboxItems.$inferInsert>,
+    forOrg: string,
+  ) {
     counter += 1;
     const [row] = await dbHolder.current
       .insert(inboxItems)
@@ -183,10 +187,12 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       const doc = await seedDoc(
         {
           bookedVat: "24.00",
-          filePath: "fixtures/receipt.pdf",
-          fileName: "receipt.pdf",
-          mimeType: "application/pdf",
-          contentSha256: "a".repeat(64),
+          fileId: (
+            await seedFile(dbHolder.current, org, {
+              sha256: "a".repeat(64),
+              originalName: "receipt.pdf",
+            })
+          ).id,
         },
         org,
       );

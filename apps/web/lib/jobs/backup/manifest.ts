@@ -18,10 +18,7 @@ const manifestSchema = z
       z.object({
         path: z.string().regex(storedKey),
         size: z.number().int().nonnegative(),
-        sha256: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
-          .nullable(),
+        sha256: z.string().regex(/^[a-f0-9]{64}$/),
       }),
     ),
   })
@@ -52,12 +49,10 @@ export async function verifyAttachment(
     ) {
       throw new Error("File metadata mismatch");
     }
-    if (file.sha256) {
-      const hash = createHash("sha256");
-      for await (const chunk of createReadStream(path)) hash.update(chunk);
-      if (hash.digest("hex") !== file.sha256)
-        throw new Error("File hash mismatch");
-    }
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    if (hash.digest("hex") !== file.sha256)
+      throw new Error("File hash mismatch");
   } catch {
     throw new Error(`Missing or invalid attachment in backup: ${file.path}`);
   }

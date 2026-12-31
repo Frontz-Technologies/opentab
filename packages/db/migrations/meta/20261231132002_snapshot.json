@@ -1,6 +1,6 @@
 {
-  "id": "27ba6a6b-6e7c-4997-a197-b59649f5112d",
-  "prevId": "5d1ac8e3-76c4-42fa-bcb8-34b5e345a5e6",
+  "id": "37beaef8-5bf0-4a0c-b587-4a1c50eafd82",
+  "prevId": "97e029c3-7f94-470d-bc37-ed1780462404",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2190,27 +2190,6 @@
         }
       },
       "indexes": {
-        "document_flag_inbox_item_idx": {
-          "name": "document_flag_inbox_item_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "inbox_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_flag_document_idx": {
           "name": "document_flag_document_idx",
           "columns": [
@@ -2313,12 +2292,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "document_flag_inbox_item_fk": {
-          "name": "document_flag_inbox_item_fk",
+        "document_flag_inbox_item_id_inbox_item_id_fk": {
+          "name": "document_flag_inbox_item_id_inbox_item_id_fk",
           "tableFrom": "document_flag",
           "tableTo": "inbox_item",
-          "columnsFrom": ["org_id", "inbox_item_id"],
-          "columnsTo": ["org_id", "id"],
+          "columnsFrom": ["inbox_item_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4883,7 +4862,11 @@
         },
         "inbox_item_status_check": {
           "name": "inbox_item_status_check",
-          "value": "\"inbox_item\".\"status\" IN (1, 2, 3)"
+          "value": "(\"inbox_item\".\"status\" = 1 AND \"inbox_item\".\"document_id\" IS NULL) OR (\"inbox_item\".\"status\" = 2 AND \"inbox_item\".\"document_id\" IS NOT NULL) OR \"inbox_item\".\"status\" = 3"
+        },
+        "inbox_item_receipt_check": {
+          "name": "inbox_item_receipt_check",
+          "value": "NOT \"inbox_item\".\"is_receipt\" OR \"inbox_item\".\"kind\" IN ('bill', 'invoice')"
         }
       },
       "isRLSEnabled": false

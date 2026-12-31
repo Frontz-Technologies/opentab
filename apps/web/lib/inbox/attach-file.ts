@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   documentAttachments,
   inboxItems,
@@ -14,8 +14,6 @@ import { lockRecordAndTarget, type Tx } from "./link";
 
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
-
-const LINKED = [INBOX_ITEM_STATUS.MATCHED];
 
 /**
  * Adds the `original` attachment to the document the row is linked to, unless
@@ -45,7 +43,7 @@ async function attachToTarget(
 /**
  * Stores bytes as the linked source row's original file and attaches it. Row
  * lock: two runs attach one file; a file the user added meanwhile wins. Returns
- * "gone" if the row was deleted, ignored or unlinked; blob stays. markFetched
+ * "gone" if the row was deleted, ignored or unlinked; the file row stays. markFetched
  * sets PDF state to fetched in the same transaction, so a crash cannot leave a
  * stored file still marked pending.
  */
@@ -75,7 +73,7 @@ export async function storeAndAttachFile(
         and(
           eq(inboxItems.id, docId),
           eq(inboxItems.orgId, orgId),
-          inArray(inboxItems.status, LINKED),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
         ),
       );
     const documentId = peek?.documentId;
@@ -86,7 +84,7 @@ export async function storeAndAttachFile(
     });
     if (
       !locked ||
-      !(LINKED as number[]).includes(locked.row.status) ||
+      locked.row.status !== INBOX_ITEM_STATUS.MATCHED ||
       locked.row.documentId !== documentId
     ) {
       return "gone";

@@ -368,6 +368,7 @@ describe("fetchDocumentPdf", () => {
     const f = answer(PDF);
     const unlinked = await linkedDoc({
       status: INBOX_ITEM_STATUS.UNMATCHED,
+      documentId: null,
     });
     const mailbox = await linkedDoc({ source: "mailbox" });
     const mine = await linkedDoc();

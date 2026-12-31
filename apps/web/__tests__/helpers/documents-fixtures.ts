@@ -7,6 +7,7 @@ import {
   documents,
   files,
   inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
   users,
   type InboxItem,
@@ -197,6 +198,10 @@ export async function storedRow(
       source: "mydata_received",
       direction: "purchase",
       externalRef: `ROW-${counter}`,
+      // A row on a document is matched, unless the caller says otherwise.
+      status: over.documentId
+        ? INBOX_ITEM_STATUS.MATCHED
+        : INBOX_ITEM_STATUS.UNMATCHED,
       counterpartyTaxId: "123456789",
       counterpartyName: "Supplier SA",
       amount: "124.00",

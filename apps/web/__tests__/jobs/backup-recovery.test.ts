@@ -14,7 +14,7 @@ const id = "a".repeat(64);
 const file = {
   path: "11111111-1111-1111-1111-111111111111/files/22222222-2222-2222-2222-222222222222.pdf",
   size: 3,
-  sha256: null,
+  sha256: "c35b21d6ca39aa7cc3b79a705d989f1a6e88b99ab43988d74048799e3db926a3",
 };
 let references: (typeof file)[];
 

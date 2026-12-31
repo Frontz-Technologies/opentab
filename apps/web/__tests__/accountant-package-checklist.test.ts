@@ -132,7 +132,7 @@ describe("getMonthChecklist", () => {
       source: "mailbox",
       externalRef: n,
       issueDate,
-      status: 2,
+      status: 3,
     });
     const [srcIn, srcOut] = await db
       .insert(inboxItems)

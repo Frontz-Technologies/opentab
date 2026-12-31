@@ -29,6 +29,7 @@ vi.mock("@/lib/storage", async (importOriginal) =>
 import { getPdfCoverage, runDocumentFetchSweep } from "@/lib/document-fetch";
 import { HostPacer } from "@/lib/document-fetch/host-pacing";
 import type { safeFetch } from "@/lib/net-safety";
+import { seedFile } from "./helpers/documents-fixtures";
 
 const PDF = Buffer.from(`%PDF-1.4\n${"x".repeat(300)}\n%%EOF\n`, "latin1");
 
@@ -67,7 +68,11 @@ describe("runDocumentFetchSweep", () => {
     await teardown();
   });
 
-  async function doc(orgId: string, link: string | null, over = {}) {
+  async function doc(
+    orgId: string,
+    link: string | null,
+    over: Partial<typeof inboxItems.$inferInsert> = {},
+  ) {
     n += 1;
     const bill = await seedBill(db(), orgId, {
       supplierInvoiceNumber: `TPY${n}`,
@@ -209,10 +214,13 @@ describe("runDocumentFetchSweep", () => {
 
   it("pausing a document of a failing host never overwrites one that just moved on", async () => {
     for (const settled of [
-      { pdfState: "fetched", filePath: "x/sources/a.pdf" },
+      {
+        pdfState: "fetched",
+        fileId: (await seedFile(db(), orgA)).id,
+      },
       { pdfState: "failed", pdfAttempts: 5 },
       { pdfState: "skipped", pdfReason: "user_file" },
-    ]) {
+    ] satisfies Partial<typeof inboxItems.$inferInsert>[]) {
       await reset();
       const d = await doc(orgA, "https://down.example/1");
       // The state changes between the scan and the pause, as a second run would.

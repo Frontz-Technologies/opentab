@@ -506,6 +506,7 @@ const storeRecord = (documentId: string | null) =>
     externalRef: MARK,
     direction: "sale",
     documentId,
+    status: documentId ? 2 : 1,
   } as never);
 
 describe("It is there", () => {

@@ -208,15 +208,15 @@
     {
       "idx": 29,
       "version": "7",
-      "when": 1798722761032,
-      "tag": "20261231131241_inbox_item_shape",
+      "when": 1798723202784,
+      "tag": "20261231132002_inbox_item_shape",
       "breakpoints": true
     },
     {
       "idx": 30,
       "version": "7",
-      "when": 1798722777530,
-      "tag": "20261231131257_document_flag_inbox_item_fk",
+      "when": 1798723219230,
+      "tag": "20261231132019_document_flag_inbox_item_fk",
       "breakpoints": true
     }
   ]

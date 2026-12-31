@@ -16,7 +16,7 @@ const org = "11111111-1111-1111-1111-111111111111";
 const attachment = {
   path: `${org}/files/22222222-2222-2222-2222-222222222222.pdf`,
   size: 3,
-  sha256: null,
+  sha256: "c35b21d6ca39aa7cc3b79a705d989f1a6e88b99ab43988d74048799e3db926a3",
 };
 const bytes = "abcd";
 const upload = {
