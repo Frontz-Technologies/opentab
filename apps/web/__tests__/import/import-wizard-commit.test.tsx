@@ -13,9 +13,11 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const { commitImport } = vi.hoisted(() => ({ commitImport: vi.fn() }));
 vi.mock("@/app/(app)/import/[entity]/actions", () => ({
-  cleanupImport: vi.fn(),
   commitImport,
   getSampleCsv: vi.fn(),
+}));
+vi.mock("@/app/(app)/import/[entity]/temp-file-actions", () => ({
+  cleanupImport: vi.fn(),
   getAiSuggestions: vi.fn(async () => []),
   uploadImportCsv: vi.fn(async () => ({
     ok: true,
@@ -30,6 +32,10 @@ vi.mock("@/components/import/upload-dropzone", () => ({
 vi.mock("@/components/import/review-list", () => ({ ReviewList: () => null }));
 
 import { ImportWizard } from "@/app/(app)/import/[entity]/import-wizard";
+// The wizard loads these two after the upload. Loaded here first: the first load
+// compiles them, which on a busy machine takes longer than a test waits.
+import "@/lib/import/core/mapper";
+import "@/lib/import/importers";
 
 afterEach(cleanup);
 

@@ -247,7 +247,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/import/[entity]/actions.ts#uploadImportCsv": {
+  "app/(app)/import/[entity]/temp-file-actions.ts#uploadImportCsv": {
     permission: "settings.manage",
     kind: "write",
     demo: "allowed",
@@ -257,7 +257,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/import/[entity]/actions.ts#cleanupImport": {
+  "app/(app)/import/[entity]/temp-file-actions.ts#cleanupImport": {
     permission: "settings.manage",
     kind: "write",
     demo: "allowed",
@@ -267,7 +267,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/import/[entity]/actions.ts#getAiSuggestions": {
+  "app/(app)/import/[entity]/temp-file-actions.ts#getAiSuggestions": {
     permission: "settings.manage",
     kind: "read",
     demo: "allowed",

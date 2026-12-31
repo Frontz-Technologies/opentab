@@ -1,7 +1,6 @@
 import { createLogger } from "@/lib/logging";
 import { writeImportDocument, type OrgWork } from "../core/document-run";
-import { buildErrorCsv } from "../core/runner";
-import type { ImportRunResult, RowResult } from "../core/types";
+import type { ImportRunResult, RefusedRow, RowResult } from "../core/types";
 import {
   indexContact,
   loadContactIndex,
@@ -32,14 +31,6 @@ export interface SalesImport {
   fileRows: Record<string, string>[];
   createContacts: boolean;
   pricesIncludeTax: boolean;
-  // Texts of the "import" messages.
-  t: (key: string, values?: Record<string, string>) => string;
-}
-
-interface ErrorRow {
-  rowNumber: number;
-  messages: string[];
-  raw: Record<string, string>;
 }
 
 /** Writes one group in its own transaction. */
@@ -51,7 +42,7 @@ async function writeOne(
   invoices: NumberIndex,
   group: SaleGroup,
   key: string,
-  errors: ErrorRow[],
+  refused: RefusedRow[],
 ): Promise<"created" | "exists" | "refused" | "stop"> {
   const done = await writeImportDocument<SaleWritten>({
     work,
@@ -73,9 +64,8 @@ async function writeOne(
       }),
     refusal: (e) => {
       const refusal = saleRefusal(e, group);
-      return refusal && input.t(refusal.key, refusal.values);
+      return refusal && { key: refusal.key, values: refusal.values };
     },
-    failed: input.t("errorDocumentFailed", {}),
     onDuplicate: async () => {
       numbers.clear();
       for (const [n, saved] of await work((db) =>
@@ -87,11 +77,11 @@ async function writeOne(
   });
   if (done.kind === "stop") return "stop";
   if (done.kind === "refused") {
-    for (const rowNumber of group.rowNumbers)
-      errors.push({
-        rowNumber,
+    for (const row of group.rowNumbers)
+      refused.push({
+        row,
+        cells: input.fileRows[row - 2] ?? {},
         messages: [done.message],
-        raw: input.fileRows[rowNumber - 2] ?? {},
       });
     return "refused";
   }
@@ -109,12 +99,12 @@ export async function importSales(
   ImportRunResult & { stoppedAtRow: number | null; existingDraftRows: number[] }
 > {
   const { orgId, kind } = input;
-  const errors: ErrorRow[] = [];
+  const refused: RefusedRow[] = [];
   const kept: { rowNumber: number; data: Record<string, unknown> }[] = [];
   for (const row of input.rows) {
     if (row.kind === "blocked") {
       const { rowNumber, messages, raw } = row;
-      errors.push({ rowNumber, messages, raw });
+      refused.push({ row: rowNumber, cells: raw, messages });
     } else kept.push(row);
   }
   const noInvoices: NumberIndex = new Map();
@@ -153,7 +143,7 @@ export async function importSales(
       invoices,
       group,
       key,
-      errors,
+      refused,
     );
     if (outcome === "stop") {
       stoppedAtRow = group.rowNumbers[0];
@@ -165,9 +155,9 @@ export async function importSales(
       if (group.number === null) existingDraftRows.push(...group.rowNumbers);
     }
   }
-  errors.sort((a, b) => a.rowNumber - b.rowNumber);
+  refused.sort((a, b) => a.row - b.row);
   existingDraftRows.sort((a, b) => a - b);
-  const failed = errors.length;
+  const failed = refused.length;
   const summary = {
     orgId,
     kind,
@@ -182,7 +172,7 @@ export async function importSales(
     skippedDup,
     skippedByUser: 0,
     failed,
-    errorCsv: failed > 0 ? buildErrorCsv(errors) : null,
+    refused,
     stoppedAtRow,
     existingDraftRows,
   };

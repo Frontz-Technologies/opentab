@@ -1,12 +1,10 @@
 "use server";
 
-import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { authorize, FORBIDDEN } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { addImportedTaxFields, organisationCountry } from "@/lib/contacts";
 import {
-  storeImportTempFile,
   getImportTempFile,
   deleteTempFile,
   isMissingFileError,
@@ -23,23 +21,15 @@ import { getTranslations } from "next-intl/server";
 import { validateRows } from "@/lib/import/core/validator";
 import { getUserNumberFormat } from "@/app/(app)/documents/user-number-format";
 import {
-  getAiColumnMatches,
-  type AiSuggestion,
-} from "@/lib/import/core/ai-match";
-import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
-import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
-import {
-  aiSuggestionsInputSchema,
-  type AiSuggestionsInput,
-  type AmountMessages,
-  documentSettler,
-} from "@/lib/import";
+  buildErrorCsv,
+  type ImportTranslator,
+} from "@/lib/import/core/error-csv";
+import { documentSettler } from "@/lib/import";
 import { commitBills } from "./import-bills";
 import { commitSales, SALE_KINDS } from "./import-sales";
 
 import type { ImportRunResult, RowResult } from "@/lib/import/core/types";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { StorageLimitError } from "@/lib/storage";
 
 const log = createLogger("import-actions");
 
@@ -59,83 +49,9 @@ type CommitOutcome = ImportRunResult & {
   existingDraftRows?: number[];
 };
 
-export interface ParsedSummary {
-  importId: string;
-  headers: string[];
-  rowCount: number;
-  sample: Record<string, string>[];
-}
-
-const SAMPLE_ROW_CAP = 50;
-
-export async function uploadImportCsv(
-  formData: FormData,
-): Promise<{ ok: true; parsed: ParsedSummary } | { ok: false; error: string }> {
-  const principal = await authorize("settings.manage");
-  if (!principal) return { ok: false, error: FORBIDDEN };
-
-  const file = formData.get("file");
-  if (!(file instanceof Blob)) {
-    return { ok: false, error: "No file supplied" };
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const originalName = file instanceof File ? file.name : "import.csv";
-
-  let parsed;
-  try {
-    parsed = await parseCsv(buffer);
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Failed to parse CSV",
-    };
-  }
-
-  const importId = `tmp_${randomUUID()}`;
-  try {
-    await storeImportTempFile(principal.orgId, importId, buffer, originalName);
-  } catch (err) {
-    if (err instanceof StorageLimitError) {
-      return { ok: false, error: "demoStorage" };
-    }
-    throw err;
-  }
-
-  return {
-    ok: true,
-    parsed: {
-      importId,
-      headers: parsed.headers,
-      rowCount: parsed.rows.length,
-      sample: parsed.rows.slice(0, SAMPLE_ROW_CAP),
-    },
-  };
-}
-
 const TABLE_BY_ENTITY: Record<string, PgTable> = {
   contacts,
 };
-
-// The texts for an amount, a line total or a name that a row cannot hold.
-function amountMessages(
-  t: Awaited<ReturnType<typeof getTranslations<"import">>>,
-): AmountMessages {
-  return {
-    missing: (field) => t("errorAmountMissing", { field }),
-    unreadable: (field, value, decimals) =>
-      t("errorAmountUnreadable", { field, value, decimals }),
-    ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
-    tooHigh: (field, value, max) =>
-      t("errorAmountTooHigh", { field, value, max }),
-    lineTotalTooHigh: (value, max) =>
-      t("errorLineTotalTooHigh", { value, max }),
-    nameTooLong: (max) => t("errorNameTooLong", { max }),
-    invalidDate: () => t("errorInvalidDate"),
-    textTooLong: (max) => t("errorTextTooLong", { max }),
-    taxExceedsTotal: () => t("errorTaxExceedsTotal"),
-  };
-}
 
 function buildInsertForEntity(entityKey: string, orgId: string) {
   switch (entityKey) {
@@ -169,22 +85,17 @@ type CommitRows = RowResult<Record<string, unknown>>[];
 function buildSettle(
   args: CommitArgs,
   fileRows: Record<string, string>[],
-  t: Awaited<ReturnType<typeof getTranslations<"import">>>,
 ): (rows: CommitRows) => CommitRows {
   const settleDocuments = documentSettler(
     args.entityKey,
     fileRows,
     args.mapping,
     new Set(args.skippedByUser),
-    (number, row) => t("errorDocumentRefused", { number, row }),
-    (number, rows) => t("errorMixedCurrencies", { number, rows }),
-    (number, max) => t("errorDocumentTaxTooHigh", { number, max }),
   );
   const limitDocuments = oversizedDocumentBlocker(
     args.entityKey,
     fileRows,
     args.mapping,
-    (number, max) => t("errorDocumentTooLong", { number, max }),
   );
   return (rows) => limitDocuments(settleDocuments(rows));
 }
@@ -242,13 +153,12 @@ export async function commitImport(args: CommitArgs) {
     importer,
     orgId,
     numberFormat,
-    amountMessages(t),
   );
 
   // A numbered invoice or credit note imports whole or not at all. Settle after
   // every step that can block a row, so a refused document leaves no stub
   // contact or lines; a later DB refusal keeps the stub.
-  const settle = buildSettle(args, parsed.rows, t);
+  const settle = buildSettle(args, parsed.rows);
   const settled = settle(validated);
   const unticked = validated.length - settled.length;
 
@@ -264,7 +174,6 @@ export async function commitImport(args: CommitArgs) {
         rows: settled,
         fileRows: parsed.rows,
         settle,
-        t,
         createContacts: args.autoCreateToggles.contact !== false,
         pricesIncludeTax: args.pricesIncludeTax === true,
       })
@@ -274,9 +183,8 @@ export async function commitImport(args: CommitArgs) {
           userId: principal.userId,
           rows: settled,
           fileRows: parsed.rows,
-          t,
         })
-      : await commitRows(args, orgId, parsed.rows, settled, t);
+      : await commitRows(args, orgId, parsed.rows, settled);
   result.skippedByUser += unticked;
 
   try {
@@ -323,7 +231,11 @@ export async function commitImport(args: CommitArgs) {
   // Delete only on success so a thrown error leaves the CSV for retry; the 24h
   // TTL sweep catches files the user never retries.
   await deleteTempFile(storageKey);
-  return { success: true, ...result };
+  const { refused, ...counts } = result;
+  const errorCsv = refused.length
+    ? buildErrorCsv(refused, t as ImportTranslator)
+    : null;
+  return { success: true, ...counts, errorCsv };
 }
 
 // Contacts: resolve the rows and write them.
@@ -332,7 +244,6 @@ async function commitRows(
   orgId: string,
   fileRows: Record<string, string>[],
   settled: CommitRows,
-  t: Awaited<ReturnType<typeof getTranslations<"import">>>,
 ): Promise<CommitOutcome> {
   const orgCountryCode = await organisationCountry(db, orgId);
   return runImport({
@@ -347,21 +258,8 @@ async function commitRows(
         ? (exec, landed, values) =>
             addImportedTaxFields(exec, orgId, orgCountryCode, landed, values)
         : undefined,
-    rowRefusedMessage: t("errorRowRefused"),
     fileRows,
   });
-}
-
-// Idempotently deletes an in-flight import's temp CSV when the user leaves.
-// beforeunload uses /api/import/cleanup: Server Actions can't take beacons.
-export async function cleanupImport(args: { importId: string }) {
-  const principal = await authorize("settings.manage");
-  if (!principal) return { ok: false, error: "forbidden" };
-  // Only touches `${orgId}/imports/tmp/`.
-  if (!isValidImportId(args.importId)) return { ok: false };
-  const key = `${principal.orgId}/imports/tmp/${args.importId}.csv`;
-  await deleteTempFile(key);
-  return { ok: true };
 }
 
 // Server-rendered sample CSV — header row only, derived from the
@@ -384,54 +282,4 @@ export async function getSampleCsv(
     success: true,
     csv: [...required, ...optional].join(",") + "\n",
   };
-}
-
-export async function getAiSuggestions(
-  entityKey: string,
-  input: AiSuggestionsInput,
-): Promise<AiSuggestion[] | { error: AiLimitCode }> {
-  const principal = await authorize("settings.manage");
-  if (!principal) return [];
-
-  const parsed = aiSuggestionsInputSchema.safeParse({ ...input, entityKey });
-  if (!parsed.success) {
-    const t = await getTranslations("import");
-    throw new Error(t("errorInvalidAiInput"));
-  }
-
-  const importer = getImporter(parsed.data.entityKey);
-
-  // The organisation's AI switch overrides a deployment key, as in mail
-  // reading: off means no suggestions. No settings row: the key applies.
-  const settings = await getAiSettings(principal.orgId);
-  if (settings && !settings.enabled) return [];
-
-  const aiSecrets = await getAiSettingsSecret(principal.orgId, "extraction");
-  if (!aiSecrets?.apiKey) return [];
-
-  try {
-    return await getAiColumnMatches({
-      apiKey: aiSecrets.apiKey,
-      baseUrl: aiSecrets.baseUrl,
-      model: aiSecrets.model,
-      usage: {
-        orgId: principal.orgId,
-        feature: "import_match",
-        keySource: aiSecrets.keySource,
-      },
-      entityKey: parsed.data.entityKey,
-      fields: importer.fields.map((f) => ({
-        name: f.name,
-        required: f.required,
-        hint: f.hint,
-        confirmOnly: f.confirmOnly,
-      })),
-      unmappedHeaders: parsed.data.unmappedHeaders,
-      samplesByHeader: parsed.data.samplesByHeader,
-    });
-  } catch (err) {
-    const limit = findAiLimitError(err);
-    if (limit) return { error: limit.code };
-    throw err;
-  }
 }

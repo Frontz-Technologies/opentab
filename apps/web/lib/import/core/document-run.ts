@@ -2,6 +2,7 @@ import type { Db } from "@opentab/db";
 import { DocumentConflictError } from "@/lib/books";
 import { createLogger } from "@/lib/logging";
 import { describeDbError } from "./runner";
+import type { ImportMessage } from "./types";
 
 /**
  * Opens one transaction inside the organisation (inOrg of lib/tenancy). A
@@ -29,7 +30,7 @@ function stopsRun(code: string | undefined): boolean {
 
 export type DocumentOutcome<T> =
   | { kind: "written"; value: T }
-  | { kind: "refused"; message: string }
+  | { kind: "refused"; message: ImportMessage }
   | { kind: "stop" };
 
 const log = createLogger("import:documents");
@@ -45,9 +46,7 @@ export async function writeImportDocument<T>(args: {
   work: OrgWork;
   write: (tx: Db) => Promise<T>;
   /** The message of a refusal the books or the row explain, else null. */
-  refusal: (e: unknown) => string | null;
-  /** The message of a fault of our own on this document. */
-  failed: string;
+  refusal: (e: unknown) => ImportMessage | null;
   /** Runs before the retry of a duplicate. */
   onDuplicate?: () => Promise<void>;
   /** Organisation and kind only: rows carry names and tax IDs. */
@@ -61,7 +60,7 @@ export async function writeImportDocument<T>(args: {
     const fields = { ...context, name: (e as Error).name, code };
     if (!stopsRun(code)) {
       log.error("import document failed", fields);
-      return { kind: "refused", message: args.failed };
+      return { kind: "refused", message: { key: "errorDocumentFailed" } };
     }
     log.error("import stopped", fields);
     return { kind: "stop" };

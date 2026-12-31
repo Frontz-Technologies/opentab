@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { z } from "zod";
 import { organisations, contacts } from "@opentab/db/schema";
-import { runImport } from "../../lib/import/core/runner";
+import { runImport as runRows } from "../../lib/import/core/runner";
+import { buildErrorCsv } from "../../lib/import/core/error-csv";
 import type { ImporterDescriptor } from "../../lib/import/core/types";
 
 interface ContactInput extends Record<string, unknown> {
@@ -29,6 +30,24 @@ const descriptor: ImporterDescriptor<ContactInput> = {
 };
 
 const REFUSED = "row refused";
+
+// runImport with the error file the screen builds.
+async function runImport<T extends Record<string, unknown>>(
+  args: Parameters<typeof runRows<T>>[0],
+) {
+  const result = await runRows(args);
+  const { refused } = result;
+  return {
+    ...result,
+    errorCsv: refused.length
+      ? buildErrorCsv(refused, (key, values) =>
+          String(
+            values?.message ?? (key === "errorRowRefused" ? REFUSED : key),
+          ),
+        )
+      : null,
+  };
+}
 
 describe("runImport", () => {
   let db: Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -73,7 +92,6 @@ describe("runImport", () => {
         displayName: row.displayName,
         email: row.email ?? null,
       }),
-      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.created).toBe(2);
@@ -96,7 +114,6 @@ describe("runImport", () => {
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(first.created).toBe(1);
@@ -115,7 +132,6 @@ describe("runImport", () => {
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(second.created).toBe(0);
@@ -137,7 +153,6 @@ describe("runImport", () => {
       skippedByUser: new Set([2]),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.created).toBe(0);
@@ -153,13 +168,18 @@ describe("runImport", () => {
           kind: "blocked",
           rowNumber: 5,
           raw: { displayName: "", email: "x" },
-          messages: ["displayName: required", "email: invalid"],
+          messages: [
+            {
+              key: "errorSchema",
+              values: { message: "displayName: required" },
+            },
+            { key: "errorSchema", values: { message: "email: invalid" } },
+          ],
         },
       ],
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.failed).toBe(1);
@@ -180,13 +200,14 @@ describe("runImport", () => {
           kind: "blocked",
           rowNumber: 7,
           raw: { displayName: "=cmd|/c calc!A0", email: "+1555..." },
-          messages: ["displayName: invalid"],
+          messages: [
+            { key: "errorSchema", values: { message: "displayName: invalid" } },
+          ],
         },
       ],
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
     expect(result.errorCsv).not.toBeNull();
@@ -211,7 +232,6 @@ describe("runImport", () => {
       skippedByUser: new Set(),
       table: contacts,
       buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-      rowRefusedMessage: REFUSED,
       dbInstance: db,
     });
 
@@ -281,7 +301,6 @@ describe("runImport", () => {
         skippedByUser: new Set(),
         table: contacts,
         buildInsert: (row) => ({ orgId, displayName: row.displayName }),
-        rowRefusedMessage: REFUSED,
         dbInstance: failingDb as never,
       }),
     ).rejects.toThrow("connection terminated");

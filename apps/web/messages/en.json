@@ -2394,6 +2394,7 @@
     "failedRows": "Rows refused",
     "goToEntity": "Go to {entity}",
     "committing": "Importing…",
+    "errorSchema": "{message}",
     "reviewSampleHint": "Showing the first {shown} of {total} rows. All will be imported.",
     "notRun": "Nothing was imported. Upload the file again.",
     "ai": {

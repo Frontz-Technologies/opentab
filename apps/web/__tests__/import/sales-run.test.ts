@@ -9,7 +9,8 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { DocumentConflictError } from "@/lib/books";
-import { importSales, type OrgWork } from "@/lib/import/sales/run";
+import type { OrgWork } from "@/lib/import/sales/run";
+import { importSalesFile } from "../helpers/import-sales";
 import type { RowResult } from "@/lib/import/core/types";
 
 let teardown: () => Promise<void>;
@@ -41,9 +42,6 @@ function fileRows(data: Record<string, string>[]): Record<string, string>[] {
   return data.map((d) => ({ ...DEFAULTS, ...d }));
 }
 
-const t = (key: string, values?: Record<string, string>) =>
-  `${key} ${Object.values(values ?? {}).join(" ")}`;
-
 let orgSeq = 0;
 async function newOrg(): Promise<string> {
   orgSeq += 1;
@@ -62,14 +60,13 @@ async function newOrg(): Promise<string> {
 const work: OrgWork = (fn) => db.transaction((tx) => fn(tx as unknown as Db));
 
 function runImport(orgId: string, data: Record<string, string>[]) {
-  return importSales(work, {
+  return importSalesFile(work, {
     orgId,
     kind: "invoice",
     rows: rows(data),
     fileRows: fileRows(data),
     createContacts: true,
     pricesIncludeTax: false,
-    t,
   });
 }
 
@@ -244,7 +241,7 @@ describe("importSales on PGlite", () => {
   it("puts a blocked row in the error file with its message", async () => {
     const org = await newOrg();
     const data = [{ contactName: "R7 Ltd" }];
-    const res = await importSales(work, {
+    const res = await importSalesFile(work, {
       orgId: org,
       kind: "invoice",
       rows: [
@@ -253,13 +250,12 @@ describe("importSales on PGlite", () => {
           kind: "blocked",
           rowNumber: 3,
           raw: { ...DEFAULTS, contactName: "R7 Ltd" },
-          messages: ["Bad cell"],
+          messages: [{ key: "Bad cell" }],
         },
       ],
       fileRows: fileRows(data),
       createContacts: true,
       pricesIncludeTax: false,
-      t,
     });
     expect(res.created).toBe(1);
     expect(res.failed).toBe(1);
@@ -487,14 +483,13 @@ describe("importSales on PGlite", () => {
       { invoiceNumber: "N-1", contactName: "Racer Ltd", total: "10.00" },
     ];
     const org = await newOrg();
-    const same = await importSales(racing(org), {
+    const same = await importSalesFile(racing(org), {
       orgId: org,
       kind: "invoice",
       rows: rows(data),
       fileRows: fileRows(data),
       createContacts: true,
       pricesIncludeTax: false,
-      t,
     });
     expect(same.created).toBe(0);
     expect(same.skippedDup).toBe(1);
@@ -502,14 +497,13 @@ describe("importSales on PGlite", () => {
     expect(await docsOf(org)).toHaveLength(1);
 
     const orgB = await newOrg();
-    const other = await importSales(racing(orgB), {
+    const other = await importSalesFile(racing(orgB), {
       orgId: orgB,
       kind: "invoice",
       rows: rows([{ ...data[0], total: "20.00", unitPrice: "20.00" }]),
       fileRows: fileRows([{ ...data[0], total: "20.00", unitPrice: "20.00" }]),
       createContacts: true,
       pricesIncludeTax: false,
-      t,
     });
     expect(other.created).toBe(0);
     expect(other.failed).toBe(1);

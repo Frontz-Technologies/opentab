@@ -1,4 +1,3 @@
-import { getTranslations } from "next-intl/server";
 import {
   importSales,
   resolveRates,
@@ -24,19 +23,12 @@ export async function commitSales(input: {
   rows: SettledRows;
   fileRows: Record<string, string>[];
   settle: (rows: SettledRows) => SettledRows;
-  t: Awaited<ReturnType<typeof getTranslations<"import">>>;
   createContacts: boolean;
   pricesIncludeTax: boolean;
 }) {
-  const { orgId, userId, kind, settle, t } = input;
+  const { orgId, userId, kind, settle } = input;
   const resolved = settle(
-    await resolveRates(
-      orgId,
-      input.rows,
-      input.fileRows,
-      "issueDate",
-      (currency, base, date) => t("errorNoRate", { currency, base, date }),
-    ),
+    await resolveRates(orgId, input.rows, input.fileRows, "issueDate"),
   );
   return importSales((fn) => inOrg({ orgId, userId }, fn), {
     orgId,
@@ -45,6 +37,5 @@ export async function commitSales(input: {
     fileRows: input.fileRows,
     createContacts: input.createContacts,
     pricesIncludeTax: input.pricesIncludeTax,
-    t: (key, values) => t(key, values),
   });
 }

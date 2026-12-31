@@ -4,13 +4,12 @@ import { useEffect, useReducer, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { commitImport, getSampleCsv } from "./actions";
 import {
   cleanupImport,
-  commitImport,
-  getSampleCsv,
   getAiSuggestions,
   uploadImportCsv,
-} from "./actions";
+} from "./temp-file-actions";
 import {
   buildSamplesByHeader,
   MAX_HEADERS,

@@ -20,7 +20,9 @@ const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
 }));
 
 vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
+  // A schema's own text stays as it is.
+  getTranslations: async () => (key: string, values?: { message?: string }) =>
+    key === "errorSchema" ? values?.message : key,
 }));
 vi.mock("@/lib/db", () => ({
   get db() {

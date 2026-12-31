@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ImporterDescriptor, RowResult } from "./types";
+import type { ImporterDescriptor, ImportMessage, RowResult } from "./types";
 import { computeIdempotencyKey } from "./idempotency";
 import {
   centsText,
@@ -10,11 +10,7 @@ import {
   TAX_EXCEEDS_TOTAL,
 } from "./row-fields";
 import { MONEY_MAX } from "@/lib/validation";
-import {
-  isAmbiguousQuantity,
-  readImportAmount,
-  type AmountMessages,
-} from "./amount";
+import { isAmbiguousQuantity, readImportAmount } from "./amount";
 import type { NumberFormat } from "@/lib/validation";
 
 // Reads amount columns in the user's number format as dot-decimal text; one
@@ -23,9 +19,8 @@ function readAmounts(
   projected: Record<string, string>,
   descriptor: ImporterDescriptor<Record<string, unknown>>,
   format: NumberFormat,
-  texts: AmountMessages,
-): string[] {
-  const errors: string[] = [];
+): ImportMessage[] {
+  const errors: ImportMessage[] = [];
   for (const [field, decimals] of Object.entries(
     descriptor.amountFields ?? {},
   )) {
@@ -34,7 +29,8 @@ function readAmounts(
       const required = descriptor.fields.find(
         (f) => f.name === field,
       )?.required;
-      if (required) errors.push(texts.missing(field));
+      if (required)
+        errors.push({ key: "errorAmountMissing", values: { field } });
       continue;
     }
     // A quantity or a rate with one separator and three digits after it is
@@ -45,14 +41,20 @@ function readAmounts(
     if (read === null) {
       errors.push(
         isAmbiguousQuantity(text, format, strict)
-          ? texts.ambiguous(field, text)
-          : texts.unreadable(field, text, decimals),
+          ? { key: "errorAmountAmbiguous", values: { field, value: text } }
+          : {
+              key: "errorAmountUnreadable",
+              values: { field, value: text, decimals },
+            },
       );
     } else if (
       descriptor.amountMax?.[field] !== undefined &&
       Number(read) > descriptor.amountMax[field]
     ) {
-      errors.push(texts.tooHigh(field, text, descriptor.amountMax[field]));
+      errors.push({
+        key: "errorAmountTooHigh",
+        values: { field, value: text, max: descriptor.amountMax[field] },
+      });
     } else {
       projected[field] = read;
     }
@@ -64,26 +66,40 @@ function readAmounts(
       taxRate: projected.taxRate,
     });
     if (line !== null && line.total > MONEY_MAX_CENTS) {
-      errors.push(texts.lineTotalTooHigh(centsText(line.total), MONEY_MAX));
+      errors.push({
+        key: "errorLineTotalTooHigh",
+        values: { value: centsText(line.total), max: MONEY_MAX },
+      });
     }
   }
   return errors;
 }
 
-// Translate only issues the user can cause with a file (bad date, text too
-// long); the rest keep the schema's message.
-function issueText(issue: z.core.$ZodIssue, texts: AmountMessages): string {
+// Words the issues the user can cause with a file (bad date, text too long);
+// the rest keep the schema's message.
+function issueMessage(issue: z.core.$ZodIssue): ImportMessage {
+  const column = issue.path.join(".");
   if (issue.message === NAME_TOO_LONG) {
-    return texts.nameTooLong(DISPLAY_NAME_MAX);
+    return {
+      key: "errorNameTooLong",
+      values: { max: DISPLAY_NAME_MAX },
+      column,
+    };
   }
-  if (issue.message === TAX_EXCEEDS_TOTAL) return texts.taxExceedsTotal();
+  if (issue.message === TAX_EXCEEDS_TOTAL) {
+    return { key: "errorTaxExceedsTotal", column };
+  }
   if (issue.code === "invalid_format" && issue.format === "date") {
-    return texts.invalidDate();
+    return { key: "errorInvalidDate", column };
   }
   if (issue.code === "too_big" && issue.origin === "string") {
-    return texts.textTooLong(Number(issue.maximum));
+    return {
+      key: "errorTextTooLong",
+      values: { max: Number(issue.maximum) },
+      column,
+    };
   }
-  return issue.message;
+  return { key: "errorSchema", values: { message: issue.message }, column };
 }
 
 export function validateRows<T extends Record<string, unknown>>(
@@ -92,7 +108,6 @@ export function validateRows<T extends Record<string, unknown>>(
   descriptor: ImporterDescriptor<T>,
   orgId: string,
   numberFormat: NumberFormat,
-  texts: AmountMessages,
 ): RowResult<T>[] {
   const results: RowResult<T>[] = [];
   let rowNumber = 2; // header is line 1
@@ -103,12 +118,7 @@ export function validateRows<T extends Record<string, unknown>>(
         projected[canonical] = raw[header];
       }
     }
-    const amountErrors = readAmounts(
-      projected,
-      descriptor,
-      numberFormat,
-      texts,
-    );
+    const amountErrors = readAmounts(projected, descriptor, numberFormat);
     const parsed = descriptor.rowSchema.safeParse(projected);
     if (amountErrors.length > 0 || !parsed.success) {
       const messages = [
@@ -120,11 +130,11 @@ export function validateRows<T extends Record<string, unknown>>(
             parsed.error.issues
               .filter(
                 (i) =>
-                  !amountErrors.some((e) =>
-                    e.startsWith(`${String(i.path[0])}:`),
+                  !amountErrors.some(
+                    (e) => e.values?.field === String(i.path[0]),
                   ),
               )
-              .map((i) => `${i.path.join(".")}: ${issueText(i, texts)}`)),
+              .map(issueMessage)),
       ];
       results.push({ kind: "blocked", rowNumber, raw, messages });
     } else {

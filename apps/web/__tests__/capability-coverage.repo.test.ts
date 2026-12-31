@@ -57,6 +57,8 @@ const NOT_YET_MOVED: string[] = [];
 
 /** Never capabilities, with the reason. */
 const EXEMPT: Record<string, string> = {
+  "app/(app)/import/[entity]/temp-file-actions.ts":
+    "temporary upload of the import wizard, no record is written",
   "app/(auth)/login/actions.ts": "public demo login, no principal",
   "app/(app)/proposals/actions.ts":
     "approving runs the proposals service: a command cannot run inside a command",

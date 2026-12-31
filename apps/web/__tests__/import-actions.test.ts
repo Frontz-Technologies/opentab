@@ -25,10 +25,8 @@ vi.mock("@/lib/db", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/activities/record", () => ({ recordActivity: vi.fn() }));
 
-import {
-  uploadImportCsv,
-  commitImport,
-} from "@/app/(app)/import/[entity]/actions";
+import { commitImport } from "@/app/(app)/import/[entity]/actions";
+import { uploadImportCsv } from "@/app/(app)/import/[entity]/temp-file-actions";
 
 function ownerSession() {
   return {

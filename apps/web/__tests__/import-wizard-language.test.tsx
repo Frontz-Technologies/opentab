@@ -8,7 +8,6 @@ import en from "../messages/en.json";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/app/(app)/import/[entity]/actions", () => ({
-  cleanupImport: vi.fn(),
   commitImport: vi.fn(async () => ({
     success: true,
     created: 1,
@@ -18,6 +17,9 @@ vi.mock("@/app/(app)/import/[entity]/actions", () => ({
     errorCsv: null,
   })),
   getSampleCsv: vi.fn(),
+}));
+vi.mock("@/app/(app)/import/[entity]/temp-file-actions", () => ({
+  cleanupImport: vi.fn(),
   getAiSuggestions: vi.fn(async () => []),
   uploadImportCsv: vi.fn(async () => ({
     ok: true,
@@ -39,6 +41,10 @@ vi.mock("@/components/import/review-list", () => ({ ReviewList: () => null }));
 import { ImportWizard } from "@/app/(app)/import/[entity]/import-wizard";
 import { DoneSummary } from "@/components/import/done-summary";
 import { WizardStepper } from "@/components/import/wizard-stepper";
+// The wizard loads these two after the upload. Loaded here first: the first load
+// compiles them, which on a busy machine takes longer than a test waits.
+import "@/lib/import/core/mapper";
+import "@/lib/import/importers";
 
 afterEach(cleanup);
 

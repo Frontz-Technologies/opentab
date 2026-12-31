@@ -19,7 +19,6 @@ export async function resolveExpenseRows(
   rows: Row[],
   // The file's own rows, so a refused row goes to the error file as uploaded.
   fileRows: Record<string, string>[],
-  noRateText: (currency: string, base: string, date: string) => string,
 ): Promise<Row[]> {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
@@ -45,13 +44,7 @@ export async function resolveExpenseRows(
   const byCode = new Map(categories.map((c) => [lower(c.code), c.id]));
   const byName = new Map(categories.map((c) => [lower(c.name), c.id]));
 
-  const priced = await resolveRates(
-    orgId,
-    rows,
-    fileRows,
-    "expenseDate",
-    noRateText,
-  );
+  const priced = await resolveRates(orgId, rows, fileRows, "expenseDate");
   return priced.map((r): Row => {
     if (r.kind === "blocked") return r;
     // Either column may hold the code or the name.

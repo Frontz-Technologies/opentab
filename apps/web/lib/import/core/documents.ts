@@ -1,4 +1,4 @@
-import type { RowResult } from "./types";
+import type { ImportMessage, RowResult } from "./types";
 import { lineAmounts, MONEY_MAX_CENTS } from "./row-fields";
 import { cellText } from "./cell-text";
 import { MONEY_MAX } from "@/lib/validation";
@@ -41,7 +41,7 @@ export function blockIncompleteGroups(
   numbers: Map<number, string | undefined>,
   skipped: ReadonlySet<number>,
   fileRows: Record<string, string>[],
-  refusedText: (documentNumber: string, badRow: number) => string,
+  refused: (documentNumber: string, badRow: number) => ImportMessage,
 ): { rows: Row[]; skipped: Set<number> } {
   const skippedOut = new Set(skipped);
   const groups = new Map<string, Row[]>();
@@ -70,7 +70,7 @@ export function blockIncompleteGroups(
             kind: "blocked",
             rowNumber: r.rowNumber,
             raw: fileRows[r.rowNumber - 2] ?? {},
-            messages: [refusedText(n, bad.rowNumber)],
+            messages: [refused(n, bad.rowNumber)],
           }
         : r,
     );
@@ -86,7 +86,7 @@ export function blockMixedCurrencies(
   rows: Row[],
   numbers: Map<number, string | undefined>,
   fileRows: Record<string, string>[],
-  mixedText: (documentNumber: string, rowNumbers: string) => string,
+  mixedMessage: (documentNumber: string, rowNumbers: string) => ImportMessage,
 ): Row[] {
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
@@ -96,7 +96,7 @@ export function blockMixedCurrencies(
       continue;
     groups.set(n, [...(groups.get(n) ?? []), r]);
   }
-  const mixed = new Map<string, string>();
+  const mixed = new Map<string, ImportMessage>();
   for (const [n, members] of groups) {
     const currencies = new Set(
       members.map((m) =>
@@ -106,19 +106,19 @@ export function blockMixedCurrencies(
       ),
     );
     if (currencies.size > 1) {
-      mixed.set(n, mixedText(n, members.map((m) => m.rowNumber).join(", ")));
+      mixed.set(n, mixedMessage(n, members.map((m) => m.rowNumber).join(", ")));
     }
   }
   return rows.map((r): Row => {
     const n = numbers.get(r.rowNumber);
-    const text = n === undefined ? undefined : mixed.get(n);
-    return text === undefined || r.kind === "blocked"
+    const message = n === undefined ? undefined : mixed.get(n);
+    return message === undefined || r.kind === "blocked"
       ? r
       : {
           kind: "blocked",
           rowNumber: r.rowNumber,
           raw: fileRows[r.rowNumber - 2] ?? {},
-          messages: [text],
+          messages: [message],
         };
   });
 }
@@ -132,7 +132,7 @@ export function blockOverflowingTax(
   rows: Row[],
   numbers: Map<number, string | undefined>,
   fileRows: Record<string, string>[],
-  tooHighText: (documentNumber: string, max: number) => string,
+  tooHigh: (documentNumber: string, max: number) => ImportMessage,
 ): Row[] {
   const sums = new Map<string, bigint>();
   for (const r of rows) {
@@ -155,10 +155,17 @@ export function blockOverflowingTax(
           kind: "blocked",
           rowNumber: r.rowNumber,
           raw: fileRows[r.rowNumber - 2] ?? {},
-          messages: [tooHighText(n, MONEY_MAX)],
+          messages: [tooHigh(n, MONEY_MAX)],
         };
   });
 }
+
+// The column that names a document, for the entities that have documents of
+// several rows.
+export const DOCUMENT_NUMBER_FIELD: Record<string, string> = {
+  invoices: "invoiceNumber",
+  "credit-notes": "creditNoteNumber",
+};
 
 /**
  * Settles import rows with blockIncompleteGroups, grouping by the entity's
@@ -169,16 +176,8 @@ export function documentSettler(
   fileRows: Record<string, string>[],
   mapping: Record<string, string | null>,
   skipped: ReadonlySet<number>,
-  refusedText: (documentNumber: string, badRow: number) => string,
-  mixedText: (documentNumber: string, rowNumbers: string) => string,
-  taxTooHighText: (documentNumber: string, max: number) => string,
 ): (rows: Row[]) => Row[] {
-  const numberField =
-    entityKey === "invoices"
-      ? "invoiceNumber"
-      : entityKey === "credit-notes"
-        ? "creditNoteNumber"
-        : null;
+  const numberField = DOCUMENT_NUMBER_FIELD[entityKey];
   const numbers = numberField
     ? documentNumbers(fileRows, mapping, numberField)
     : new Map<number, string | undefined>();
@@ -197,16 +196,23 @@ export function documentSettler(
   return (rows) =>
     blockIncompleteGroups(
       blockOverflowingTax(
-        blockMixedCurrencies(rows, numbers, fileRows, (n, r) =>
-          mixedText(label(n), r),
-        ),
+        blockMixedCurrencies(rows, numbers, fileRows, (n, r) => ({
+          key: "errorMixedCurrencies",
+          values: { number: label(n), rows: r },
+        })),
         numbers,
         fileRows,
-        (n, max) => taxTooHighText(label(n), max),
+        (n, max) => ({
+          key: "errorDocumentTaxTooHigh",
+          values: { number: label(n), max },
+        }),
       ),
       numbers,
       skipped,
       fileRows,
-      (n, row) => refusedText(label(n), row),
+      (n, row) => ({
+        key: "errorDocumentRefused",
+        values: { number: label(n), row },
+      }),
     ).rows;
 }

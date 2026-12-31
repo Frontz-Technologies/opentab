@@ -1,19 +1,6 @@
 import { readMoneyText, SEPARATORS } from "@/lib/validation";
 import type { NumberFormat } from "@/lib/validation";
 
-// Texts for the ways an amount can fail, so the caller can translate them.
-export interface AmountMessages {
-  missing(field: string): string;
-  unreadable(field: string, value: string, decimals: number): string;
-  ambiguous(field: string, value: string): string;
-  tooHigh(field: string, value: string, max: number): string;
-  lineTotalTooHigh(value: string, max: number): string;
-  nameTooLong(max: number): string;
-  invalidDate(): string;
-  textTooLong(max: number): string;
-  taxExceedsTotal(): string;
-}
-
 // Digits with at most one decimal part, or groups of exactly three with one
 // separator kind, then an optional decimal in the other kind.
 const SHAPE = /^(?:\d+(?:[.,]\d+)?|\d{1,3}(?:([.,])\d{3})+(?:(?!\1)[.,]\d+)?)$/;

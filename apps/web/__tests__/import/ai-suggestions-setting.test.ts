@@ -23,7 +23,7 @@ vi.mock("@/lib/import/core/ai-match", () => ({
 }));
 
 import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
-import { getAiSuggestions } from "../../app/(app)/import/[entity]/actions";
+import { getAiSuggestions } from "../../app/(app)/import/[entity]/temp-file-actions";
 
 const input = { unmappedHeaders: ["x"], samplesByHeader: { x: ["1"] } };
 

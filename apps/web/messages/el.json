@@ -2394,6 +2394,7 @@
     "failedRows": "Γραμμές που απορρίφθηκαν",
     "goToEntity": "Μετάβαση σε {entity}",
     "committing": "Εισαγωγή…",
+    "errorSchema": "{message}",
     "reviewSampleHint": "Εμφανίζονται οι πρώτες {shown} από {total} γραμμές. Θα εισαχθούν όλες.",
     "notRun": "Δεν έγινε καμία εισαγωγή. Ανεβάστε ξανά το αρχείο.",
     "ai": {

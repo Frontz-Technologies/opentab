@@ -1,6 +1,14 @@
 import type { ZodSchema } from "zod";
 import type { AliasMap } from "./alias-table";
 
+// A text of the "import" messages, worded by whoever shows it. `column` is the
+// column or field the text is about and goes in front of it.
+export type ImportMessage = {
+  key: string;
+  values?: Record<string, string | number>;
+  column?: string;
+};
+
 // blocked skips the commit; warning commits and surfaces in the preview UI.
 export type RowResult<T> =
   | { kind: "ok"; rowNumber: number; data: T; idempotencyKey: string }
@@ -9,21 +17,28 @@ export type RowResult<T> =
       rowNumber: number;
       data: T;
       idempotencyKey: string;
-      messages: string[];
+      messages: ImportMessage[];
     }
   | {
       kind: "blocked";
       rowNumber: number;
       raw: Record<string, string>;
-      messages: string[];
+      messages: ImportMessage[];
     };
+
+// A row that was not imported, with its cells as uploaded.
+export type RefusedRow = {
+  row: number;
+  cells: Record<string, string>;
+  messages: ImportMessage[];
+};
 
 export interface ImportRunResult {
   created: number;
   skippedDup: number;
   skippedByUser: number;
   failed: number;
-  errorCsv: string | null; // populated only when failed > 0
+  refused: RefusedRow[];
 }
 
 // Per-entity descriptor. Each importer file under

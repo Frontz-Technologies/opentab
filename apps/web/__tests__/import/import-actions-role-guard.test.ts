@@ -24,6 +24,11 @@ import {
   commitImport,
   getSampleCsv,
 } from "../../app/(app)/import/[entity]/actions";
+import {
+  cleanupImport,
+  getAiSuggestions,
+  uploadImportCsv,
+} from "../../app/(app)/import/[entity]/temp-file-actions";
 
 describe("commitImport / getSampleCsv role guard", () => {
   beforeEach(() => {

@@ -3,7 +3,12 @@ import { createLogger } from "@/lib/logging";
 import { db as prodDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import type { PgTable } from "drizzle-orm/pg-core";
-import type { ImporterDescriptor, ImportRunResult, RowResult } from "./types";
+import type {
+  ImporterDescriptor,
+  ImportRunResult,
+  RefusedRow,
+  RowResult,
+} from "./types";
 
 export { oversizedDocumentBlocker } from "./document-limits";
 
@@ -23,9 +28,6 @@ export interface RunImportArgs<T extends Record<string, unknown>> {
   // Builds the column-shape insert payload for one row. Engine adds
   // importIdempotencyKey on top automatically.
   buildInsert(row: T): Record<string, unknown>;
-  // Fixed, already translated text for a row the database refuses.
-  // Never built from the database error: that can carry other rows' values.
-  rowRefusedMessage: string;
   // The parsed CSV rows (row n is at index n - 2), so a refused row keeps
   // its values in the error CSV and the user can fix it and re-upload.
   fileRows?: Record<string, string>[];
@@ -181,22 +183,14 @@ export async function runImport<T extends Record<string, unknown>>(
   let skippedDup = 0;
   let skippedByUserCount = 0;
   let failed = 0;
-  const errors: {
-    rowNumber: number;
-    messages: string[];
-    raw: Record<string, string>;
-  }[] = [];
+  const refused: RefusedRow[] = [];
 
   // Partition: ok+warning go into the insert batch; blocked → error
   // CSV; skippedByUser is taken out of "ok" by row number.
   const insertable: Insertable[] = [];
   for (const r of rows) {
     if (r.kind === "blocked") {
-      errors.push({
-        rowNumber: r.rowNumber,
-        messages: r.messages,
-        raw: r.raw,
-      });
+      refused.push({ row: r.rowNumber, cells: r.raw, messages: r.messages });
       failed++;
       continue;
     }
@@ -211,11 +205,12 @@ export async function runImport<T extends Record<string, unknown>>(
     });
   }
 
+  // Never built from the database error: that can carry other rows' values.
   const refuse = (rowNumber: number) => {
-    errors.push({
-      rowNumber,
-      messages: [args.rowRefusedMessage],
-      raw: args.fileRows?.[rowNumber - 2] ?? {},
+    refused.push({
+      row: rowNumber,
+      cells: args.fileRows?.[rowNumber - 2] ?? {},
+      messages: [{ key: "errorRowRefused" }],
     });
     failed++;
   };
@@ -254,8 +249,7 @@ export async function runImport<T extends Record<string, unknown>>(
     }
   }
 
-  errors.sort((a, b) => a.rowNumber - b.rowNumber);
-  const errorCsv = errors.length > 0 ? buildErrorCsv(errors) : null;
+  refused.sort((a, b) => a.row - b.row);
 
   log.info("import run completed", {
     orgId,
@@ -270,39 +264,6 @@ export async function runImport<T extends Record<string, unknown>>(
     skippedDup,
     skippedByUser: skippedByUserCount,
     failed,
-    errorCsv,
+    refused,
   };
-}
-
-// Prefix fields starting with = + - @ tab CR with an apostrophe so spreadsheets
-// do not run them as formulas; the parser consumes the apostrophe.
-function csvEscape(s: string): string {
-  let v = s;
-  if (v.length > 0 && /^[=+\-@\t\r]/.test(v)) {
-    v = "'" + v;
-  }
-  if (/[",\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
-  return v;
-}
-
-export function buildErrorCsv(
-  errors: {
-    rowNumber: number;
-    messages: string[];
-    raw: Record<string, string>;
-  }[],
-): string {
-  const allHeaders = new Set<string>();
-  for (const e of errors) for (const k of Object.keys(e.raw)) allHeaders.add(k);
-  const headers = ["row_number", "errors", ...Array.from(allHeaders)];
-  const lines = [headers.join(",")];
-  for (const e of errors) {
-    const cells = [
-      String(e.rowNumber),
-      csvEscape(e.messages.join("; ")),
-      ...Array.from(allHeaders).map((h) => csvEscape(e.raw[h] ?? "")),
-    ];
-    lines.push(cells.join(","));
-  }
-  return lines.join("\r\n");
 }
