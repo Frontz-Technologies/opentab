@@ -2222,7 +2222,6 @@
         "startDateLater": "Los documentos anteriores a esta fecha no se importarán a partir de ahora. Los ya importados se quedan.",
         "startDateTakesEffect": "El cambio se aplica en la siguiente sincronización (cada 4 horas) o al pulsar «Sincronizar ahora».",
         "startDateSaved": "Fecha de inicio guardada.",
-        "startDateInvalid": "Elige una fecha desde el 1 de enero de 2021 hasta hoy.",
         "switchWarning": "Cambiar a producción o a otro ID de usuario inicia una sincronización nueva desde tu fecha de inicio. No se conserva nada del entorno de pruebas, porque las pruebas no añaden nada.",
         "deleteTitle": "¿Eliminar las credenciales de myDATA?",
         "deleteBody": "La sincronización se detiene. Los documentos y facturas ya importados se quedan en OpenTab.",

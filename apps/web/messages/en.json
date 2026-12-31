@@ -2222,7 +2222,6 @@
         "startDateLater": "Documents before this date will not be imported from now on. Ones already imported stay.",
         "startDateTakesEffect": "A change takes effect at the next sync (every 4 hours), or press Sync now.",
         "startDateSaved": "Start date saved.",
-        "startDateInvalid": "Pick a date from 1 January 2021 up to today.",
         "switchWarning": "Switching to production, or to a different user ID, starts a fresh sync from your start date. Nothing from the test environment is kept, because test runs add nothing.",
         "deleteTitle": "Delete myDATA credentials?",
         "deleteBody": "Syncing stops. Documents and invoices already imported stay in OpenTab.",

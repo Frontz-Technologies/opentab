@@ -99,7 +99,7 @@ export function MyDataSettingsForm({
       } else if (result.error.code === "invalid_input") {
         const errors =
           capabilityReason(result.error) === "start_date_invalid"
-            ? { startDate: [tSync("startDateInvalid")] }
+            ? { startDate: [tSync("refused.invalid_date")] }
             : fieldErrorsOf(result.error);
         setFieldErrors(errors);
         toast.error(Object.values(errors).flat().join(". ") || t("saveFailed"));

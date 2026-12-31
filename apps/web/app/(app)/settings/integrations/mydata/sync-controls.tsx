@@ -99,7 +99,7 @@ export function SyncControls({ startDate, today }: Props) {
           </Button>
         </div>
         {!valid && (
-          <p className="text-xs text-error">{t("startDateInvalid")}</p>
+          <p className="text-xs text-error">{t("refused.invalid_date")}</p>
         )}
         {warning && (
           <p className="text-sm text-warning" role="status">
