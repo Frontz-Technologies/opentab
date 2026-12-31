@@ -45,7 +45,7 @@ import {
   createExpenseFromSourceRecord,
   raiseAmountMismatch,
 } from "@/lib/documents";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);

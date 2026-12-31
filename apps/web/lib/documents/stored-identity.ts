@@ -1,5 +1,5 @@
 import type { SourceRecordInput } from "./types";
-import { normalizeDocumentNumber } from "./normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 import { documentTaxIdKey } from "./tax-id-key";
 
 type IdentityRecord = Pick<

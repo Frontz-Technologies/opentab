@@ -23,7 +23,7 @@ import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 import { refreshStoredRow } from "@/lib/documents";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {

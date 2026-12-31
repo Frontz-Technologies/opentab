@@ -7,7 +7,8 @@ import {
 import type { Db } from "@opentab/db";
 import { Money, type NewDocument } from "@/lib/books";
 import { owedBy } from "./bill-fill";
-import { normalizeDocumentNumber, sameNumber } from "./normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
+import { sameNumber } from "./normalize-number";
 import { billsOfSupplier } from "./same-bill";
 
 /** Void for a reason that is no person's decision. */

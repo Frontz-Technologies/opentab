@@ -67,12 +67,7 @@ export type {
   Target,
 } from "./reconcile-types";
 export type { MatchTarget } from "./match";
-export {
-  normalizeDocumentNumber,
-  sameNumber,
-  normalizeTaxId,
-  contactNameKey,
-} from "./normalize-number";
+export { sameNumber, normalizeTaxId, contactNameKey } from "./normalize-number";
 export { documentTaxIdKey } from "./tax-id-key";
 export { billsOfSupplier } from "./same-bill";
 export { withinDays } from "./date-window";

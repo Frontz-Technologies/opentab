@@ -141,7 +141,7 @@ const eslintConfig = [
             {
               from: { type: ["app", "components"] },
               disallow: {
-                to: { type: "lib-module", internalPath: "!index.ts" },
+                to: { type: "lib-module", internalPath: "!(index|client).ts" },
               },
               message:
                 "Cross-module imports must go through the module's index.ts. See docs/CONVENTIONS.md 'Module Structure'.",
@@ -149,7 +149,7 @@ const eslintConfig = [
             {
               from: { type: "lib-module" },
               disallow: {
-                to: { type: "lib-module", internalPath: "!index.ts" },
+                to: { type: "lib-module", internalPath: "!(index|client).ts" },
               },
               message:
                 "Cross-module imports must go through the module's index.ts. See docs/CONVENTIONS.md 'Module Structure'.",
@@ -187,7 +187,7 @@ const eslintConfig = [
             {
               from: { type: "lib-module" },
               disallow: {
-                to: { type: "lib-module", internalPath: "!index.ts" },
+                to: { type: "lib-module", internalPath: "!(index|client).ts" },
               },
               message:
                 "Cross-module imports must go through the module's index.ts (strict module).",

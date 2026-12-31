@@ -43,7 +43,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 
 import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/documents";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);

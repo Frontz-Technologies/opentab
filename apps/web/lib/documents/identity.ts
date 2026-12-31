@@ -3,7 +3,7 @@ import {
   type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { normalizeDocumentNumber } from "./normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 import type { DocumentIdentity } from "./reconcile-types";
 import { documentTaxIdKey } from "./tax-id-key";
 import { SOURCE_RECORD_KIND } from "./types";
