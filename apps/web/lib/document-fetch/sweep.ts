@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_PDF_STATE as STATE,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_PDF_STATE as STATE,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
@@ -24,13 +24,10 @@ const SWEEP_LIMITS = {
 } as const;
 const HOST_PAUSE_MS = 60 * 60 * 1000;
 
-const LINKED = [
-  INBOUND_DOCUMENT_STATUS.MATCHED,
-  INBOUND_DOCUMENT_STATUS.CONFIRMED,
-];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
 const SOURCES = [
-  INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-  INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+  INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+  INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
 ];
 
 export interface SweepDeps {
@@ -60,35 +57,35 @@ interface Candidate {
  * due.
  */
 async function dueDocuments(now: Date): Promise<Candidate[]> {
-  const link = sql<string>`${inboundDocuments.rawPayloadJson}->>'downloadingInvoiceUrl'`;
-  const waiting = sql<Date>`coalesce(${inboundDocuments.pdfNextAttemptAt}, ${inboundDocuments.createdAt})`;
+  const link = sql<string>`${inboxItems.rawPayloadJson}->>'downloadingInvoiceUrl'`;
+  const waiting = sql<Date>`coalesce(${inboxItems.pdfNextAttemptAt}, ${inboxItems.createdAt})`;
   const ranked = db
     .select({
-      id: inboundDocuments.id,
-      orgId: inboundDocuments.orgId,
+      id: inboxItems.id,
+      orgId: inboxItems.orgId,
       link: link.as("link"),
       waiting: waiting.as("waiting"),
-      rank: sql<number>`row_number() over (partition by ${inboundDocuments.orgId} order by ${waiting} asc, ${inboundDocuments.id} asc)`.as(
+      rank: sql<number>`row_number() over (partition by ${inboxItems.orgId} order by ${waiting} asc, ${inboxItems.id} asc)`.as(
         "rank",
       ),
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        inArray(inboundDocuments.status, LINKED),
-        inArray(inboundDocuments.source, SOURCES),
-        isNull(inboundDocuments.filePath),
-        sql`jsonb_typeof(${inboundDocuments.rawPayloadJson}->'downloadingInvoiceUrl') = 'string'`,
+        inArray(inboxItems.status, LINKED),
+        inArray(inboxItems.source, SOURCES),
+        isNull(inboxItems.filePath),
+        sql`jsonb_typeof(${inboxItems.rawPayloadJson}->'downloadingInvoiceUrl') = 'string'`,
         // Blank the way `trim()` sees it: the database does not count the
         // no-break space or the byte order mark as space.
         sql`${link} ~ '[^[:space:]\\u00a0\\ufeff]'`,
         or(
-          isNull(inboundDocuments.pdfState),
-          sql`${inboundDocuments.pdfState} = ${STATE.PENDING}`,
+          isNull(inboxItems.pdfState),
+          sql`${inboxItems.pdfState} = ${STATE.PENDING}`,
         ),
         or(
-          isNull(inboundDocuments.pdfNextAttemptAt),
-          lte(inboundDocuments.pdfNextAttemptAt, now),
+          isNull(inboxItems.pdfNextAttemptAt),
+          lte(inboxItems.pdfNextAttemptAt, now),
         ),
       ),
     )
@@ -121,24 +118,21 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
 async function pauseDocument(c: Candidate): Promise<void> {
   const now = new Date();
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
       pdfState: STATE.PENDING,
       pdfNextAttemptAt: new Date(now.getTime() + HOST_PAUSE_MS),
     })
     .where(
       and(
-        eq(inboundDocuments.id, c.id),
-        eq(inboundDocuments.orgId, c.orgId),
-        inArray(inboundDocuments.status, LINKED),
-        isNull(inboundDocuments.filePath),
+        eq(inboxItems.id, c.id),
+        eq(inboxItems.orgId, c.orgId),
+        inArray(inboxItems.status, LINKED),
+        isNull(inboxItems.filePath),
+        or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),
         or(
-          isNull(inboundDocuments.pdfState),
-          eq(inboundDocuments.pdfState, STATE.PENDING),
-        ),
-        or(
-          isNull(inboundDocuments.pdfNextAttemptAt),
-          lte(inboundDocuments.pdfNextAttemptAt, now),
+          isNull(inboxItems.pdfNextAttemptAt),
+          lte(inboxItems.pdfNextAttemptAt, now),
         ),
       ),
     );

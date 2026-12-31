@@ -32,8 +32,8 @@ const { dbHolder, getSessionMock, queued, queueDown } = vi.hoisted(() => ({
   queued: [] as string[],
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -74,7 +74,7 @@ import {
   listNotInvoiceSources,
   NOT_INVOICE_REASON,
   stageSourceFile,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 /** "ok", the fixed reason of a refusal, or its error code. */
 const out = async (call: Promise<CapabilityResult<unknown>>) => {
@@ -136,12 +136,8 @@ describe("mailbox controls", () => {
       mailDate: "2026-03-09",
     });
     if (staged.kind !== "staged") throw new Error("not staged");
-    await ignoreStagedSource(
-      orgId,
-      staged.inboundDocumentId,
-      NOT_INVOICE_REASON,
-    );
-    return staged.inboundDocumentId;
+    await ignoreStagedSource(orgId, staged.inboxItemId, NOT_INVOICE_REASON);
+    return staged.inboxItemId;
   }
 
   beforeAll(async () => {

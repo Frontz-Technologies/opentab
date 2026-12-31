@@ -67,7 +67,7 @@ const SYSTEM_RIGHTS = [
   },
   // Sweeps: document PDF fetch, and removal of old files of mail that was not an invoice.
   {
-    table: "inbound_document",
+    table: "inbox_item",
     columns: [
       "org_id",
       "source",

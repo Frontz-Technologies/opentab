@@ -11,9 +11,9 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
   documents,
 } from "@opentab/db/schema";
 import {
@@ -39,14 +39,13 @@ const { dbHolder, afterDecide } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 // Lets a test change the invoice between the decision and the link.
-vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/documents/reconcile")>();
+vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
   return {
     ...real,
     reconcileDocument: async (
@@ -66,13 +65,9 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { settleSale } from "@/lib/documents/settle-sale";
-import { settleStoredRow } from "@/lib/documents/ingest";
-import {
-  describeExceptions,
-  listExceptions,
-  resolveFlag,
-} from "@/lib/documents";
+import { settleSale } from "@/lib/inbox/settle-sale";
+import { settleStoredRow } from "@/lib/inbox/ingest";
+import { describeExceptions, listExceptions, resolveFlag } from "@/lib/inbox";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -83,19 +78,14 @@ const buildInvoice = vi.fn(async () => ({ invoiceId: "built-invoice" }));
 const buildCreditNote = vi.fn(async () => ({ creditNoteId: "built-credit" }));
 const builders = { buildInvoice, buildCreditNote };
 
-const settle = (row: InboundDocument, options = builders) =>
+const settle = (row: InboxItem, options = builders) =>
   settleSale(row.orgId, row, options as never);
-const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
+const credit = (over: Partial<typeof inboxItems.$inferInsert> = {}) =>
   saleRow(db(), orgId, { kind: "credit_note", amount: "50.00", ...over });
 const flags = (org = orgId) =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
 const rowOf = async (id: string) =>
-  (
-    await db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 const count = async (table: typeof documents) =>
   (await db().select().from(table)).length;
 
@@ -119,7 +109,7 @@ describe("settleSale: invoices", () => {
     const row = await saleRow(db(), orgId);
     expect(await settle(row)).toEqual({
       kind: "created_invoice",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       invoiceId: "built-invoice",
     });
     expect(buildInvoice).toHaveBeenCalledTimes(1);
@@ -131,11 +121,11 @@ describe("settleSale: invoices", () => {
     const row = await saleRow(db(), orgId);
     expect(await settle(row)).toEqual({
       kind: "linked",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       invoiceId: inv.id,
     });
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: inv.id,
       linkMethod: "vat_number_amount",
     });
@@ -153,9 +143,7 @@ describe("settleSale: invoices", () => {
       reason: "values_differ",
       differences: [expect.objectContaining({ field: "amount" })],
     });
-    expect((await rowOf(row.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(buildInvoice).not.toHaveBeenCalled();
   });
 
@@ -203,7 +191,7 @@ describe("settleSale: invoices", () => {
     const inv = await seedInvoice(db(), orgId);
     await saleRow(db(), orgId, {
       sourceUid: "UID-X",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: inv.id,
     });
     const second = await saleRow(db(), orgId, { sourceUid: "UID-X" });
@@ -230,7 +218,7 @@ describe("settleSale: invoices", () => {
     const inv = await seedInvoice(db(), orgId, { total: "124.00" });
     await saleRow(db(), orgId, {
       sourceUid: "UID-D",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: inv.id,
       amount: "126.00",
     });
@@ -271,7 +259,7 @@ describe("settleSale: invoices", () => {
     const inv = await seedInvoice(db(), orgId, { total: "124.00" });
     await saleRow(db(), orgId, {
       sourceUid: "UID-C",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: inv.id,
       amount: "126.00",
     });
@@ -294,14 +282,14 @@ describe("settleSale: invoices", () => {
     const inv = await seedInvoice(db(), orgId);
     await saleRow(db(), orgId, {
       sourceUid: "UID-Y",
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "flag_dismissed",
       documentId: null,
     });
     const row = await saleRow(db(), orgId, { sourceUid: "UID-Y" });
     expect(await settle(row)).toEqual({
       kind: "ignored",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     expect(await rowOf(row.id)).toMatchObject({
       ignoreReason: "same_uid_as_ignored",
@@ -313,7 +301,7 @@ describe("settleSale: invoices", () => {
     await db().delete(documents).where(eq(documents.id, inv.id));
     await saleRow(db(), orgId, {
       sourceUid: "UID-Z",
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
     const next = await saleRow(db(), orgId, { sourceUid: "UID-Z" });
@@ -326,7 +314,7 @@ describe("settleSale: invoices", () => {
       await settle(row, { ...builders, manualOnly: true } as never),
     ).toEqual({
       kind: "unmatched",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     expect(buildInvoice).not.toHaveBeenCalled();
 
@@ -340,9 +328,7 @@ describe("settleSale: invoices", () => {
     });
     const other = await saleRow(db(), orgId, { amount: "130.00" });
     expect(await settle(other, ignore)).toMatchObject({ kind: "flagged" });
-    expect((await rowOf(other.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await rowOf(other.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("SS-9 a record in another currency stays unmatched, or is flagged for a currency difference", async () => {
@@ -398,12 +384,12 @@ describe("settleSale: invoices", () => {
   it("SS-14 a row settled meanwhile is a duplicate and nothing is written", async () => {
     const stale = await saleRow(db(), orgId);
     await db()
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-      .where(eq(inboundDocuments.id, stale.id));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.IGNORED })
+      .where(eq(inboxItems.id, stale.id));
     expect(await settle(stale)).toEqual({
       kind: "duplicate",
-      inboundDocumentId: stale.id,
+      inboxItemId: stale.id,
     });
     expect(buildInvoice).not.toHaveBeenCalled();
     expect(await flags()).toHaveLength(0);
@@ -443,7 +429,7 @@ describe("settleSale: invoices", () => {
       kind: "unsupported",
       reason: "already_settled",
     });
-    expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
   });
 
   it("SS-18 a submitted MARK links before any decision", async () => {
@@ -505,7 +491,7 @@ describe("settleSale: the recheck under the lock", () => {
       expect(await settle(row)).toMatchObject({ kind: "flagged" });
       expect(await rowOf(row.id)).toMatchObject({
         documentId: null,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
       });
       const [flag] = await flags();
       expect(flag).toMatchObject({
@@ -530,7 +516,7 @@ describe("settleSale: the recheck under the lock", () => {
       expect(await settle(row)).toMatchObject({ kind: "flagged" });
       expect(await rowOf(row.id)).toMatchObject({
         documentId: null,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
       });
       const [flag] = await flags();
       expect(flag).toMatchObject({
@@ -550,7 +536,7 @@ describe("settleSale: credit notes", () => {
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row)).toEqual({
       kind: "linked",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       creditNoteId: cn.id,
     });
     expect(await rowOf(row.id)).toMatchObject({
@@ -613,7 +599,7 @@ describe("settleSale: credit notes", () => {
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row)).toEqual({
       kind: "created_credit_note",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       creditNoteId: "built-credit",
     });
   });
@@ -651,7 +637,7 @@ describe("settleSale: credit notes", () => {
     const cn = await seedFifty({ total: "52.00" });
     await credit({
       sourceUid: "UID-C1",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: cn.id,
     });
     const second = await credit({ sourceUid: "UID-C1" });
@@ -666,7 +652,7 @@ describe("settleSale: credit notes", () => {
     const cn = await seedFifty();
     await credit({
       sourceUid: "UID-C2",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: cn.id,
     });
     await db()
@@ -725,7 +711,7 @@ describe("settleSale: every review gives the person something to read", () => {
     const own = await seedInvoice(db(), orgId, { number: "D 1" });
     await saleRow(db(), orgId, {
       sourceUid: "UID-N",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: own.id,
       documentNumber: "D 1",
       documentNumberNormalized: "D1",

@@ -3,11 +3,11 @@ import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import {
   users,
   organisations,
-  inboundDocuments,
+  inboxItems,
   documentFlags,
   connectorSyncStates,
-  INBOUND_DOCUMENT_STATUS,
-  INBOUND_DOCUMENT_SOURCE,
+  INBOX_ITEM_STATUS,
+  INBOX_ITEM_SOURCE,
   DOCUMENT_FLAG_KIND,
 } from "../schema/index";
 import { and, eq, getTableName } from "drizzle-orm";
@@ -22,10 +22,10 @@ describe("documents schema foreign keys", () => {
       getTableName(fk.reference().foreignTable),
     ]);
 
-  it("document_flag links to org, inbound document and document", () => {
+  it("document_flag links to org, inbox item and document", () => {
     expect(targets(documentFlags)).toEqual([
       ["org_id", "organisation"],
-      ["inbound_document_id", "inbound_document"],
+      ["inbox_item_id", "inbox_item"],
       ["org_id", "document"],
       ["org_id", "document"],
     ]);
@@ -42,7 +42,7 @@ describe("documents schema org isolation", () => {
   let orgAId: string;
   let orgBId: string;
 
-  const inboundValues = (orgId: string, externalRef: string) => ({
+  const inboxValues = (orgId: string, externalRef: string) => ({
     orgId,
     direction: "purchase" as const,
     countryCode: "GR",
@@ -79,19 +79,19 @@ describe("documents schema org isolation", () => {
     await teardown();
   });
 
-  it("inbound_document: source amount columns default to null and round-trip", async () => {
+  it("inbox_item: source amount columns default to null and round-trip", async () => {
     const [plain] = await db
-      .insert(inboundDocuments)
-      .values(inboundValues(orgBId, "REF-AMOUNTS-1"))
+      .insert(inboxItems)
+      .values(inboxValues(orgBId, "REF-AMOUNTS-1"))
       .returning();
     expect(plain.sourceGrossAmount).toBeNull();
     expect(plain.selfAssessedVat).toBeNull();
     expect(plain.reviewReason).toBeNull();
 
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
-        ...inboundValues(orgBId, "REF-AMOUNTS-2"),
+        ...inboxValues(orgBId, "REF-AMOUNTS-2"),
         sourceGrossAmount: "224.00",
         selfAssessedVat: "24.00",
         reviewReason: "totals_differ",
@@ -102,73 +102,68 @@ describe("documents schema org isolation", () => {
     expect(row.reviewReason).toBe("totals_differ");
   });
 
-  it("inbound_document: scoped select and update isolate by org", async () => {
-    await db.insert(inboundDocuments).values(inboundValues(orgAId, "REF-1"));
+  it("inbox_item: scoped select and update isolate by org", async () => {
+    await db.insert(inboxItems).values(inboxValues(orgAId, "REF-1"));
     const [rowB] = await db
-      .insert(inboundDocuments)
-      .values(inboundValues(orgBId, "REF-1"))
+      .insert(inboxItems)
+      .values(inboxValues(orgBId, "REF-1"))
       .returning();
 
     const scopedA = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgAId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgAId));
     expect(scopedA.length).toBe(1);
     expect(scopedA[0].orgId).toBe(orgAId);
 
     const updated = await db
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-      .where(
-        and(
-          eq(inboundDocuments.id, rowB.id),
-          eq(inboundDocuments.orgId, orgAId),
-        ),
-      )
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.IGNORED })
+      .where(and(eq(inboxItems.id, rowB.id), eq(inboxItems.orgId, orgAId)))
       .returning();
     expect(updated.length).toBe(0);
 
     const [orgBRow] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, rowB.id));
-    expect(orgBRow.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, rowB.id));
+    expect(orgBRow.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
-  it("inbound_document: unique (org_id, source, external_ref) is per org", async () => {
+  it("inbox_item: unique (org_id, source, external_ref) is per org", async () => {
     const [first] = await db
-      .insert(inboundDocuments)
-      .values(inboundValues(orgAId, "REF-U"))
+      .insert(inboxItems)
+      .values(inboxValues(orgAId, "REF-U"))
       .returning();
-    expect(first.source).toBe(INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED);
+    expect(first.source).toBe(INBOX_ITEM_SOURCE.MYDATA_RECEIVED);
 
     await expect(
-      db.insert(inboundDocuments).values(inboundValues(orgAId, "REF-U")),
+      db.insert(inboxItems).values(inboxValues(orgAId, "REF-U")),
     ).rejects.toThrow();
 
-    await db.insert(inboundDocuments).values(inboundValues(orgBId, "REF-U"));
+    await db.insert(inboxItems).values(inboxValues(orgBId, "REF-U"));
 
-    await db.insert(inboundDocuments).values({
-      ...inboundValues(orgAId, "REF-U"),
-      source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
+    await db.insert(inboxItems).values({
+      ...inboxValues(orgAId, "REF-U"),
+      source: INBOX_ITEM_SOURCE.MAILBOX,
     });
   });
 
   it("document_flag: scoped select and update isolate by org", async () => {
     const [docA] = await db
-      .insert(inboundDocuments)
-      .values(inboundValues(orgAId, "REF-FLAG-A"))
+      .insert(inboxItems)
+      .values(inboxValues(orgAId, "REF-FLAG-A"))
       .returning();
     const [docB] = await db
-      .insert(inboundDocuments)
-      .values(inboundValues(orgBId, "REF-FLAG-B"))
+      .insert(inboxItems)
+      .values(inboxValues(orgBId, "REF-FLAG-B"))
       .returning();
 
     const [flagA] = await db
       .insert(documentFlags)
       .values({
         orgId: orgAId,
-        inboundDocumentId: docA.id,
+        inboxItemId: docA.id,
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
         detailJson: { a: 1 },
       })
@@ -177,7 +172,7 @@ describe("documents schema org isolation", () => {
       .insert(documentFlags)
       .values({
         orgId: orgBId,
-        inboundDocumentId: docB.id,
+        inboxItemId: docB.id,
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
         detailJson: { a: 1 },
       })

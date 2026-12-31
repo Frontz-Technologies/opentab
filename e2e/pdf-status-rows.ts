@@ -47,7 +47,7 @@ export async function seedExpenseWithPdfState(
       },
     ]);
     await sql`
-      insert into inbound_document
+      insert into inbox_item
         (org_id, country_code, kind, direction, external_ref, status,
          document_id, raw_payload_json, pdf_state, pdf_attempts)
       values

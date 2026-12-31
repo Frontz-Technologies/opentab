@@ -43,7 +43,7 @@ vi.mock("@/lib/accountant-package", async (importOriginal) => ({
   listLiveShares: async () => [],
 }));
 const { scorecardDay } = vi.hoisted(() => ({ scorecardDay: { value: "" } }));
-vi.mock("@/lib/documents", () => ({
+vi.mock("@/lib/inbox", () => ({
   getScorecard: async (_org: string, today: string) => {
     scorecardDay.value = today;
     return null;

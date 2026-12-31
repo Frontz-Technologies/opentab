@@ -3,7 +3,7 @@ import {
   SOURCE_FILE_MAX_BYTES,
   SOURCE_RECORD_KIND,
   sourceRecordSchema,
-} from "@/lib/documents/types";
+} from "@/lib/inbox/types";
 import { sourceRecord } from "./helpers/documents-fixtures";
 
 const accepts = (overrides: Record<string, unknown>) =>

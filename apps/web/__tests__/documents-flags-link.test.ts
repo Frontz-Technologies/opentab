@@ -3,9 +3,9 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import {
   fillOf,
@@ -32,8 +32,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -52,7 +52,7 @@ import {
   listExceptions,
   resolveFlag,
   type AfterLink,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // "Keep mine" and "It is a duplicate" attach the record to the user's bill
 // for every source and leave the user's values.
@@ -96,13 +96,13 @@ describe("keep mine and it is a duplicate attach the record", () => {
     );
     if (out.kind !== "flagged") throw new Error("expected flagged");
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set(withFile())
-      .where(eq(inboundDocuments.id, out.inboundDocumentId));
+      .where(eq(inboxItems.id, out.inboxItemId));
     return {
       orgId,
       expense,
-      docId: out.inboundDocumentId,
+      docId: out.inboxItemId,
       flagId: out.flagIds[0],
     };
   }
@@ -119,24 +119,19 @@ describe("keep mine and it is a duplicate attach the record", () => {
     );
     if (out.kind !== "flagged") throw new Error("expected flagged");
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set(withFile())
-      .where(eq(inboundDocuments.id, out.inboundDocumentId));
+      .where(eq(inboxItems.id, out.inboxItemId));
     return {
       orgId,
       expense,
-      docId: out.inboundDocumentId,
+      docId: out.inboxItemId,
       flagId: out.flagIds[0],
     };
   }
 
   const rowOf = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
   const flagOf = async (id: string) =>
     (
       await db().select().from(documentFlags).where(eq(documentFlags.id, id))
@@ -164,7 +159,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
 
     expect(await rowOf(docId)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
       linkMethod: "entered",
     });
@@ -184,7 +179,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
 
     expect(await rowOf(docId)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
       linkMethod: "entered",
     });
@@ -227,7 +222,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       "boom",
     );
     expect((await flagOf(flagId)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect((await rowOf(docId)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect((await rowOf(docId)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(await files(expense.id)).toHaveLength(0);
 
     const fixed = { prepare: vi.fn(() => null) };
@@ -247,7 +242,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       kind: "unsupported",
       reason: "already_settled",
     });
-    expect((await rowOf(docId)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect((await rowOf(docId)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(await files(expense.id)).toHaveLength(0);
   });
 
@@ -257,12 +252,12 @@ describe("keep mine and it is a duplicate attach the record", () => {
       supplierInvoiceNumber: "OTHER",
     });
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: other.id,
       })
-      .where(eq(inboundDocuments.id, docId));
+      .where(eq(inboxItems.id, docId));
 
     expect(await resolveFlag(orgId, flagId, "keep")).toEqual({
       kind: "not_found",
@@ -290,7 +285,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const flag = await seedFlag(db(), orgId, {
       kind: "number_conflict",
       documentId: expense.id,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { reason: "values_differ", documentAmount: "1.00" },
     });
     for (const action of ["keep", "not_duplicate", "use_source"] as const) {
@@ -302,7 +297,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     expect(await resolveFlag(orgId, flag.id, "dismiss")).toEqual({
       kind: "dismissed",
     });
-    expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect((await rowOf(row.id)).documentId).toBeNull();
   });
 
@@ -315,7 +310,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
       documentId: a.id,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { reason: "several", documentAmount: "124.00" },
     });
     expect(await resolveFlag(orgId, flag.id, "keep")).toEqual({
@@ -325,7 +320,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       kind: "dismissed",
     });
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       documentId: null,
     });
     expect(await files(a.id)).toHaveLength(0);
@@ -340,7 +335,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const flag = await seedFlag(db(), orgId, {
       kind: "amount_mismatch",
       documentId: expense.id,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { documentAmount: "150.00" },
     });
     for (const action of ["keep", "dismiss", "not_duplicate"] as const) {
@@ -349,9 +344,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       });
     }
     expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect((await rowOf(row.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     // the page renders the card with no buttons instead of crashing
     const rows = (await listExceptions(orgId)).filter(
       (r) => r.flagId === flag.id,
@@ -375,12 +368,12 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const orgId = await seedOrg(db(), `ca6-${n}`);
     const expense = await seedBill(db(), orgId);
     const row = await storedRow(db(), orgId, {
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
     });
     const flag = await seedFlag(db(), orgId, {
       kind: "amount_mismatch",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { reason: "values_differ", documentAmount: "150.00" },
     });
     const [view] = await describeExceptions(
@@ -401,12 +394,12 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const expense = await seedBill(db(), orgId);
     const row = await storedRow(db(), orgId, {
       ...withFile(),
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
     });
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { reason: "values_differ", documentAmount: "124.00" },
     });
     return { orgId, expense, row, flag };
@@ -432,7 +425,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
     expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
     });
     expect(await files(expense.id)).toHaveLength(0);
@@ -448,7 +441,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       kind: "unsupported",
     });
     expect((await flagOf(flagId)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect((await rowOf(docId)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect((await rowOf(docId)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(await files(expense.id)).toHaveLength(0);
   });
 
@@ -460,7 +453,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
       documentId: a.id,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { reason: "several", documentAmount: "124.00" },
     });
     expect(await resolveFlag(orgId, flag.id, "duplicate")).toEqual({
@@ -478,7 +471,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
       documentId: a.id,
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: { reason: "several", documentAmount: "124.00" },
     });
     const afterLink = { prepare: vi.fn(() => null) };

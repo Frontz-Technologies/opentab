@@ -3,11 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { insertContact } from "../helpers/contact-tax";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  connectorSyncStates,
-  contacts,
-  inboundDocuments,
-} from "@opentab/db/schema";
+import { connectorSyncStates, contacts, inboxItems } from "@opentab/db/schema";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { invoice, page } from "../helpers/mydata-sync-fixtures";
 
@@ -29,20 +25,20 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -99,10 +95,7 @@ describe("mydata sync — cross-org", () => {
   });
 
   const rowsOf = (orgId: string) =>
-    db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+    db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
   const billsOf = (orgId: string) => purchasesOf(db(), orgId);
 
   it("a run for org A writes only org A rows, state and contacts", async () => {

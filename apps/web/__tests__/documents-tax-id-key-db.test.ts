@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documents, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboxItems } from "@opentab/db/schema";
 import { seedInvoice, seedOrg } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
 
@@ -15,8 +15,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -44,9 +44,9 @@ import {
   saveIncompleteReading,
   stageSourceFile,
   type DocumentIdentity,
-} from "@/lib/documents";
-import { identityOfBill } from "@/lib/documents/bill-candidates";
-import { sameTaxId } from "@/lib/documents/normalize-number";
+} from "@/lib/inbox";
+import { identityOfBill } from "@/lib/inbox/bill-candidates";
+import { sameTaxId } from "@/lib/inbox/normalize-number";
 
 // "None stated" and "stated but unreadable" stay different states from the
 // first reading to the stored text: an unreadable ID never links a document
@@ -180,13 +180,13 @@ describe("the stored text of a reading", () => {
       mailDate: "2026-03-11",
     });
     if (staged.kind !== "staged") throw new Error("expected staged");
-    return staged.inboundDocumentId;
+    return staged.inboxItemId;
   };
   const taxIdOf = async (org: string, id: string) => {
     const [row] = await db()
-      .select({ t: inboundDocuments.counterpartyTaxId })
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
+      .select({ t: inboxItems.counterpartyTaxId })
+      .from(inboxItems)
+      .where(eq(inboxItems.id, id));
     expect(row).toBeDefined();
     expect(org).toBeTruthy();
     return row.t;

@@ -45,7 +45,7 @@ export async function seedMail(email: string, rows: MailRow[]): Promise<void> {
 
     for (const row of rows) {
       await sql`
-        INSERT INTO inbound_document (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, country_code, kind, source,
           direction, external_ref, counterparty_name, amount, currency, issue_date, status, build_failure, fetched_at,
           file_name, mime_type, raw_payload_json)
         VALUES (${orgId}, 'GR', ${row.kind ?? "invoice"}, 'mailbox', 'purchase',

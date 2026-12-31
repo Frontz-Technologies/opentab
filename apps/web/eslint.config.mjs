@@ -24,7 +24,7 @@ const STRICT_LIB_MODULES = [
   "fx",
   "net-safety",
   "ai-threads",
-  "documents",
+  "inbox",
   "accountant-package",
   "mailbox",
   "mcp",

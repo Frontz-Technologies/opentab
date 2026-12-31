@@ -4,7 +4,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   countryIntegrationSubmissions,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   contacts,
   organisations,
 } from "@opentab/db/schema";
@@ -21,8 +21,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -36,9 +36,9 @@ import {
   ingestSourceRecord,
   normalizeTaxId,
   reconcileDocument,
-} from "@/lib/documents";
-import { identityOfRow } from "@/lib/documents/identity";
-import { findSubmittedInvoice } from "@/lib/documents/match";
+} from "@/lib/inbox";
+import { identityOfRow } from "@/lib/inbox/identity";
+import { findSubmittedInvoice } from "@/lib/inbox/match";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("normalizeDocumentNumber", () => {
@@ -122,11 +122,11 @@ describe("stored rows against the books", () => {
 
   async function stored(
     org: string,
-    fields: Partial<typeof inboundDocuments.$inferInsert> = {},
+    fields: Partial<typeof inboxItems.$inferInsert> = {},
   ) {
     slugCounter += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: org,
@@ -153,8 +153,8 @@ describe("stored rows against the books", () => {
   ) {
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, rowId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, rowId));
     return reconcileDocument(
       dbHolder.current,
       org,
@@ -319,8 +319,8 @@ describe("stored rows against the books", () => {
       });
       // A waiting record is a candidate for the next one: keep one at a time.
       await dbHolder.current
-        .delete(inboundDocuments)
-        .where(eq(inboundDocuments.id, doc.id));
+        .delete(inboxItems)
+        .where(eq(inboxItems.id, doc.id));
     }
   });
 
@@ -700,8 +700,8 @@ describe("ingestSourceRecord linking", () => {
     expect(outcome).toMatchObject({ kind: "linked", expenseId: expense.id });
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, outcome.inboxItemId));
     expect(doc.linkMethod).toBe("vat_number_amount");
     expect(doc.documentId).toBe(expense.id);
     expect(doc.documentNumberNormalized).toBe("TPY12");
@@ -730,14 +730,14 @@ describe("ingestSourceRecord linking", () => {
     expect(outcome.kind).toBe("created");
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, outcome.inboxItemId));
     expect(doc.documentId).not.toBeNull();
     expect(doc.documentId).not.toBe(expense.id);
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, doc.id));
+      .where(eq(documentFlags.inboxItemId, doc.id));
     expect(flag).toMatchObject({
       kind: "suggested_match",
       documentId: doc.documentId,

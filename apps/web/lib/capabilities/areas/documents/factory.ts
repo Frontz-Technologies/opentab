@@ -17,7 +17,7 @@ import {
   type HeaderChanges,
   type Kind,
 } from "@/lib/books";
-import { isAmountLocked, updateRecordsAfterAct } from "@/lib/documents";
+import { isAmountLocked, updateRecordsAfterAct } from "@/lib/inbox";
 import {
   createDocumentSchema,
   documentActSchema,

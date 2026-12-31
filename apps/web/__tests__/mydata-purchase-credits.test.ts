@@ -13,7 +13,7 @@ import {
   documentFlags,
   documentLinks,
   documents,
-  inboundDocuments,
+  inboxItems,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -38,8 +38,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -92,7 +92,7 @@ const billsOf = () =>
     .where(eq(documents.orgId, orgId))
     .orderBy(documents.payableTotal);
 const rowsOf = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagsOf = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 

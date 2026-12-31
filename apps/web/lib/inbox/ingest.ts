@@ -1,0 +1,351 @@
+import { createHash } from "crypto";
+import { and, eq } from "drizzle-orm";
+import {
+  documentFlags,
+  fiscalPeriods,
+  inboxItems,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
+  DOCUMENT_FLAG_STATUS,
+  organisations,
+} from "@opentab/db/schema";
+import { closedPeriodsOn } from "@/lib/books";
+import { db } from "@/lib/db";
+import { storeSourceFile } from "@/lib/expenses";
+import type { AfterLink } from "./missing-vat";
+import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
+import { refreshStoredRowLocked } from "./refresh-stored-row";
+import { ignoreStillUnmatched } from "./ignore-row";
+import { linkRowToSaleDocument } from "./link";
+import { withOrgLock } from "./lock";
+import { findSubmittedInvoice } from "./match";
+import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
+import { isTransmittedPurchase } from "./purchase";
+import { settlePurchase, settleSourceReview } from "./settle-purchase";
+import { settleSale } from "./settle-sale";
+import {
+  SOURCE_RECORD_KIND,
+  sourceRecordSchema,
+  type IngestOutcome,
+  type SourceRecord,
+  type SourceRecordInput,
+} from "./types";
+
+async function findExisting(orgId: string, record: SourceRecord) {
+  const [row] = await db
+    .select({ id: inboxItems.id, status: inboxItems.status })
+    .from(inboxItems)
+    .where(
+      and(
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, record.source),
+        eq(inboxItems.externalRef, record.externalRef),
+      ),
+    );
+  return row;
+}
+
+async function storeFile(orgId: string, record: SourceRecord) {
+  if (!record.file) return null;
+  const sha256 = createHash("sha256").update(record.file.buffer).digest("hex");
+  const filePath = await storeSourceFile(
+    orgId,
+    sha256,
+    record.file.buffer,
+    record.file.name,
+  );
+  return {
+    contentSha256: sha256,
+    filePath,
+    fileName: record.file.name,
+    mimeType: record.file.mimeType,
+    fileSize: record.file.buffer.length,
+  };
+}
+
+async function insertRow(
+  orgId: string,
+  record: SourceRecord,
+  ignoreReason?: string,
+) {
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
+
+  const file = await storeFile(orgId, record);
+  const [inserted] = await db
+    .insert(inboxItems)
+    .values({
+      orgId,
+      countryCode: org.countryCode,
+      kind: record.kind,
+      source: record.source,
+      externalRef: record.externalRef,
+      // The identity's bareNumber is the source's own, so it comes after the number columns.
+      ...numberColumnsOf(record.documentNumber),
+      ...storedIdentityOf(record, org.countryCode),
+      amount: record.amount,
+      sourceGrossAmount: record.sourceGrossAmount ?? null,
+      selfAssessedVat: record.selfAssessedVat ?? null,
+      bookedVat: record.bookedVat ?? null,
+      reviewReason: record.reviewReason ?? null,
+      currency: record.currency?.toUpperCase() ?? null,
+      issueDate: record.issueDate,
+      rawPayloadJson: record.rawPayload ?? null,
+      fetchedAt: new Date(),
+      ...(ignoreReason
+        ? { status: INBOX_ITEM_STATUS.IGNORED, ignoreReason }
+        : {}),
+      ...file,
+    })
+    .onConflictDoNothing()
+    .returning();
+  return inserted;
+}
+
+export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
+
+/** Links a stored row to the invoice a submitted MARK names; null when the invoice is gone. */
+async function linkSubmitted(
+  orgId: string,
+  row: StoredRow,
+  invoiceId: string,
+): Promise<IngestOutcome | null> {
+  const linked = await db.transaction((tx) =>
+    linkRowToSaleDocument(tx, orgId, {
+      kind: "invoice",
+      rowId: row.id,
+      documentId: invoiceId,
+      method: INBOX_ITEM_LINK_METHOD.MARK,
+    }),
+  );
+  return linked === "linked"
+    ? { kind: "linked", inboxItemId: row.id, invoiceId }
+    : null;
+}
+
+export interface IngestOptions {
+  /**
+   * Prepares the expense of an unmatched purchase instead of the default draft;
+   * null when a person must decide. May throw `BuildError`; must be safe to run twice.
+   */
+  prepare?: (row: InboxItem) => Promise<DraftPlan | null>;
+  /**
+   * Creates the external invoice for an unmatched issued record. Must be safe
+   * to run twice and must never number, send or submit the invoice.
+   */
+  buildInvoice?: (row: InboxItem) => Promise<{ invoiceId: string }>;
+  /**
+   * Creates the external credit note for an unmatched issued credit note.
+   * Same rules as `buildInvoice`.
+   */
+  buildCreditNote?: (row: InboxItem) => Promise<{ creditNoteId: string }>;
+  /**
+   * Runs in the link transaction with the expense locked, so a source can fill
+   * in what the expense lacks.
+   */
+  afterLink?: AfterLink;
+  /** Match and link as usual, but never draft. */
+  manualOnly?: boolean;
+  /** Store the row as IGNORED with this reason. */
+  ignoreReason?: string;
+  /**
+   * Like `manualOnly`, but a row that matches nothing is stored as IGNORED with
+   * this reason.
+   */
+  ignoreIfUnmatched?: string;
+}
+
+/**
+ * An issued document becomes an invoice only in euro. The myDATA mapper states
+ * euro for a record that names none; a row stored without one waits for a person.
+ */
+export function isStatedEuro(currency: string | null): boolean {
+  return currency?.toUpperCase() === "EUR";
+}
+
+async function hasOpenFlag(
+  orgId: string,
+  rowId: string,
+  anyStatus = false,
+): Promise<boolean> {
+  const [flag] = await db
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, rowId),
+        anyStatus
+          ? undefined
+          : eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    )
+    .limit(1);
+  return !!flag;
+}
+
+async function inClosedPeriod(orgId: string, date: string): Promise<boolean> {
+  const [hit] = await db
+    .select({ id: fiscalPeriods.id })
+    .from(fiscalPeriods)
+    .where(closedPeriodsOn(orgId, date))
+    .limit(1);
+  return !!hit;
+}
+
+/**
+ * Whether an UNMATCHED row is meant to stay that way: a credit note (unless
+ * `buildsCreditNotes`), an open flag, or no real exchange rate. The sync repair
+ * leaves these rows alone.
+ */
+export async function isLegitimatelyUnmatched(
+  orgId: string,
+  rowId: string,
+  buildsCreditNotes = false,
+): Promise<boolean> {
+  const [row] = await db
+    .select({
+      kind: inboxItems.kind,
+      source: inboxItems.source,
+      direction: inboxItems.direction,
+      currency: inboxItems.currency,
+      issueDate: inboxItems.issueDate,
+      rawPayloadJson: inboxItems.rawPayloadJson,
+      buildFailure: inboxItems.buildFailure,
+    })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
+  if (!row) return true;
+  // Only a person can name who is owed.
+  if (row.buildFailure === "supplier_required") return true;
+  // Waits for a person to reopen the month; the sweep takes it up afterwards.
+  if (row.issueDate && (await inClosedPeriod(orgId, row.issueDate))) {
+    return true;
+  }
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE && !buildsCreditNotes) {
+    return true;
+  }
+  if (await hasOpenFlag(orgId, rowId)) return true;
+  // A sale needs euro; a purchase is drafted in any currency with a rate.
+  if (
+    row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
+    !isTransmittedPurchase(row)
+  ) {
+    return !isStatedEuro(row.currency);
+  }
+  return !(await canDraftWithRealRate(db, orgId, {
+    currency: row.currency,
+    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+  }));
+}
+
+/**
+ * Stores one source record and links or drafts it. The same
+ * `(source, externalRef)` returns `duplicate`, or `ignored` when the user
+ * deleted the linked document.
+ *
+ * Ingests of one organisation take turns (`withOrgLock`), so two sources cannot
+ * both draft an expense for one document. The record is validated before the
+ * wait. Never issues or submits an invoice. A lock timeout throws `OrgLockTimeoutError` before anything is stored.
+ */
+export async function ingestSourceRecord(
+  orgId: string,
+  input: SourceRecordInput,
+  options: IngestOptions = {},
+): Promise<IngestOutcome> {
+  const record = sourceRecordSchema.parse(input);
+  return withOrgLock(orgId, () => ingestLocked(orgId, record, options));
+}
+
+async function ingestLocked(
+  orgId: string,
+  record: SourceRecord,
+  options: IngestOptions,
+): Promise<IngestOutcome> {
+  const existing = await findExisting(orgId, record);
+  if (existing) {
+    if (existing.status === INBOX_ITEM_STATUS.IGNORED) {
+      return { kind: "ignored", inboxItemId: existing.id };
+    }
+    await refreshStoredRowLocked(orgId, existing.id, record, options);
+    return { kind: "duplicate", inboxItemId: existing.id };
+  }
+
+  const inserted = await insertRow(orgId, record, options.ignoreReason);
+  if (!inserted) {
+    // Lost a race with a parallel ingest of the same record.
+    const raced = await findExisting(orgId, record);
+    if (!raced) throw new Error("Source record insert failed");
+    return { kind: "duplicate", inboxItemId: raced.id };
+  }
+
+  if (options.ignoreReason) {
+    return { kind: "ignored", inboxItemId: inserted.id };
+  }
+
+  return settleStoredRow(orgId, inserted, options);
+}
+
+/**
+ * Matches a stored row (with its amount and date) against what the user has
+ * (link or flag), then drafts. The caller holds the organisation's lock.
+ */
+export async function settleStoredRow(
+  orgId: string,
+  row: StoredRow,
+  options: IngestOptions = {},
+): Promise<IngestOutcome> {
+  // A record with a stored review reason is never handled by a machine.
+  if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
+  // The tax office returns an invoice OpenTab sent: link it, not a new document.
+  if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
+    if (invoiceId) {
+      const outcome = await linkSubmitted(orgId, row, invoiceId);
+      if (outcome) return outcome;
+    }
+  }
+  if (row.direction !== INBOX_ITEM_DIRECTION.SALE) {
+    return settlePurchase(orgId, row, options);
+  }
+  return settleSale(orgId, row, options);
+}
+
+/**
+ * Finishes a stored row that is still UNMATCHED with no target (for example
+ * after a crash between insert and link); null when it is not in that state.
+ *
+ * Reads the row again inside the lock, so of two parallel resumes the second
+ * finds it linked. The link step claims the row only while UNMATCHED, so a row
+ * the user ignored stays ignored.
+ */
+export async function resumeSourceRecord(
+  orgId: string,
+  rowId: string,
+  options: IngestOptions = {},
+): Promise<IngestOutcome | null> {
+  return withOrgLock(orgId, () => resumeLocked(orgId, rowId, options));
+}
+
+async function resumeLocked(
+  orgId: string,
+  rowId: string,
+  options: IngestOptions,
+): Promise<IngestOutcome | null> {
+  const [row] = await db
+    .select()
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
+  if (!row || row.status !== INBOX_ITEM_STATUS.UNMATCHED || row.documentId) {
+    return null;
+  }
+  // A flag of any status means a person has been or is being asked.
+  if (await hasOpenFlag(orgId, row.id, true)) return null;
+  return settleStoredRow(orgId, row, options);
+}

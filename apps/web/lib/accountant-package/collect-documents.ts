@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   documentAttachments,
   files as storedFiles,
   type Document,
@@ -14,7 +14,7 @@ import {
   type Kind,
 } from "@/lib/books";
 import { db as sharedDb } from "@/lib/db";
-import { sourceDateSql } from "@/lib/documents";
+import { sourceDateSql } from "@/lib/inbox";
 import { monthRange } from "./period";
 
 /** `unmatched` holds source records that never became an invoice or expense. */
@@ -201,24 +201,24 @@ async function unmatchedEntries(
   const { from, to } = monthRange(period);
   const rows = await db
     .select({
-      id: inboundDocuments.id,
+      id: inboxItems.id,
       date: sourceDateSql,
-      counterparty: inboundDocuments.counterpartyName,
-      number: inboundDocuments.documentNumber,
-      filePath: inboundDocuments.filePath,
-      fileName: inboundDocuments.fileName,
-      mimeType: inboundDocuments.mimeType,
+      counterparty: inboxItems.counterpartyName,
+      number: inboxItems.documentNumber,
+      filePath: inboxItems.filePath,
+      fileName: inboxItems.fileName,
+      mimeType: inboxItems.mimeType,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
         gte(sourceDateSql, from),
         lte(sourceDateSql, to),
       ),
     )
-    .orderBy(asc(sourceDateSql), asc(inboundDocuments.id));
+    .orderBy(asc(sourceDateSql), asc(inboxItems.id));
   return rows.map((r) => ({
     section: "unmatched" as const,
     documentType: "source-record" as const,

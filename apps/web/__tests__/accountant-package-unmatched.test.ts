@@ -7,9 +7,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   accountantPackages,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   userPreferences,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { readZip } from "./helpers/read-zip";
 import {
@@ -57,7 +57,7 @@ describe("accountant package: unmatched source records", () => {
     kind: "invoice",
     source: "mailbox",
     externalRef: `ref-${n}`,
-    status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    status: INBOX_ITEM_STATUS.UNMATCHED,
     ...fields,
   });
 
@@ -74,7 +74,7 @@ describe("accountant package: unmatched source records", () => {
     const key = `${org.orgId}/sources/credit.pdf`;
     await writeUpload(uploads, key, "supplier credit note");
     const [withFile] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values(
         record(org.orgId, "1", {
           issueDate: "2026-03-05",
@@ -90,10 +90,10 @@ describe("accountant package: unmatched source records", () => {
     await db.insert(documentFlags).values({
       orgId: org.orgId,
       kind: "possible_duplicate",
-      inboundDocumentId: withFileId,
+      inboxItemId: withFileId,
     });
     // No date and no supplier: counts in the month it was fetched, named by file.
-    await db.insert(inboundDocuments).values(
+    await db.insert(inboxItems).values(
       record(org.orgId, "2", {
         fileName: "scan-0042.pdf",
         fetchedAt: new Date("2026-03-20T10:00:00Z"),
@@ -101,15 +101,15 @@ describe("accountant package: unmatched source records", () => {
     );
     // Left out: ignored, other month, linked to an expense, other org.
     const expense = await seedReceived(db, org.orgId);
-    await db.insert(inboundDocuments).values([
+    await db.insert(inboxItems).values([
       record(org.orgId, "3", {
         issueDate: "2026-03-06",
-        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        status: INBOX_ITEM_STATUS.IGNORED,
       }),
       record(org.orgId, "4", { issueDate: "2026-04-02" }),
       record(org.orgId, "5", {
         issueDate: "2026-03-07",
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: expense.id,
       }),
       record(other.orgId, "6", { issueDate: "2026-03-08" }),

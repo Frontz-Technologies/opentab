@@ -77,7 +77,7 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
-  inboundDocuments,
+  inboxItems,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";
@@ -311,7 +311,7 @@ const trail = (id: string) =>
 beforeEach(clearOutbox);
 // One MARK belongs to one document: every test starts with no attempts.
 beforeEach(() => asOwner(() => db.delete(submissions)));
-beforeEach(() => asOwner(() => db.delete(inboundDocuments)));
+beforeEach(() => asOwner(() => db.delete(inboxItems)));
 
 const say = (id: string, answer: string, externalId?: string) => ({
   id,
@@ -500,7 +500,7 @@ describe("It is not there", () => {
 
 /** A record the sync stored for a MARK, linked to a document or not. */
 const storeRecord = (documentId: string | null) =>
-  db.insert(inboundDocuments).values({
+  db.insert(inboxItems).values({
     orgId: ORG,
     countryCode: "GR",
     kind: "mydata",
@@ -643,9 +643,7 @@ describe("It is there", () => {
     expect(
       await refused("resolve_send_invoice", say(id, "present", MARK)),
     ).toBe("mark_linked_elsewhere");
-    await asOwner(() =>
-      db.delete(inboundDocuments).where(eq(inboundDocuments.orgId, ORG)),
-    );
+    await asOwner(() => db.delete(inboxItems).where(eq(inboxItems.orgId, ORG)));
     const foreign = await invoice(OTHER);
     await attempt(OTHER, foreign, { externalId: MARK });
     await ok("resolve_send_invoice", say(id, "present", MARK));

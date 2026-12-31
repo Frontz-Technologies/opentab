@@ -11,8 +11,8 @@ import {
   documentAttachments,
   documents,
   files,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
@@ -36,7 +36,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
-import { storeAndAttachFile } from "@/lib/documents";
+import { storeAndAttachFile } from "@/lib/inbox";
 import { testOrg } from "@opentab/db/test-utils";
 
 const db = appDb as unknown as TestDatabase;
@@ -56,7 +56,7 @@ const linkedRow = (org: string, documentId: string) =>
   storedRow(db, org, {
     direction: "sale",
     documentId,
-    status: INBOUND_DOCUMENT_STATUS.MATCHED,
+    status: INBOX_ITEM_STATUS.MATCHED,
     filePath: null,
   });
 const store = (org: string, rowId: string) =>
@@ -75,9 +75,7 @@ describe.skipIf(!enabled)(
       await db
         .delete(documentAttachments)
         .where(inArray(documentAttachments.orgId, orgs));
-      await db
-        .delete(inboundDocuments)
-        .where(inArray(inboundDocuments.orgId, orgs));
+      await db.delete(inboxItems).where(inArray(inboxItems.orgId, orgs));
       await db.delete(files).where(inArray(files.orgId, orgs));
       await db.delete(documents).where(inArray(documents.orgId, orgs));
       await db.delete(contacts).where(inArray(contacts.orgId, orgs));

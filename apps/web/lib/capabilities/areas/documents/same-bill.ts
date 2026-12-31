@@ -13,7 +13,7 @@ import {
   identityFromFields,
   reconcileDocument,
   type Decision,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 /** What the input of `create_bill` says about the bill that is about to be booked. */
 export type NewBill = {

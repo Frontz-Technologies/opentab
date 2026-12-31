@@ -15,9 +15,9 @@ import {
 import {
   documentFlags,
   fiscalPeriods,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { closedPeriodsOn } from "@/lib/books";
@@ -51,28 +51,26 @@ export function repairableRows(
 ): SQL {
   const received = direction === "received";
   const gaveUp = gaveUpMarks(cursor);
-  const typeOf = sql`(${inboundDocuments.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`;
+  const typeOf = sql`(${inboxItems.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`;
   // Only a purchase may state no currency; a sale without one waits for a person.
   const purchaseCurrency = or(
-    isNull(inboundDocuments.currency),
-    inArray(inboundDocuments.currency, [...SUPPORTED_CURRENCY_CODES]),
+    isNull(inboxItems.currency),
+    inArray(inboxItems.currency, [...SUPPORTED_CURRENCY_CODES]),
   );
   const records = and(
     inArray(typeOf, [...expenseInvoiceTypes(), ...buildableCreditTypes()]),
-    received
-      ? purchaseCurrency
-      : eq(inboundDocuments.currency, MYDATA_CURRENCY),
+    received ? purchaseCurrency : eq(inboxItems.currency, MYDATA_CURRENCY),
   );
   return and(
-    eq(inboundDocuments.orgId, orgId),
+    eq(inboxItems.orgId, orgId),
     eq(
-      inboundDocuments.source,
+      inboxItems.source,
       received
-        ? INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED
-        : INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+        ? INBOX_ITEM_SOURCE.MYDATA_RECEIVED
+        : INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
     ),
-    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-    isNull(inboundDocuments.documentId),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+    isNull(inboxItems.documentId),
     received
       ? records
       : or(
@@ -86,7 +84,7 @@ export function repairableRows(
         .where(
           and(
             eq(documentFlags.orgId, orgId),
-            eq(documentFlags.inboundDocumentId, inboundDocuments.id),
+            eq(documentFlags.inboxItemId, inboxItems.id),
           ),
         ),
     ),
@@ -94,11 +92,9 @@ export function repairableRows(
       db
         .select({ one: sql`1` })
         .from(fiscalPeriods)
-        .where(closedPeriodsOn(orgId, inboundDocuments.issueDate)),
+        .where(closedPeriodsOn(orgId, inboxItems.issueDate)),
     ),
-    gaveUp.length > 0
-      ? notInArray(inboundDocuments.externalRef, gaveUp)
-      : undefined,
+    gaveUp.length > 0 ? notInArray(inboxItems.externalRef, gaveUp) : undefined,
   ) as SQL;
 }
 
@@ -110,12 +106,12 @@ export async function willBeRepaired(
   rowId: string,
 ): Promise<boolean> {
   const [hit] = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.id, rowId),
-        eq(inboundDocuments.orgId, orgId),
+        eq(inboxItems.id, rowId),
+        eq(inboxItems.orgId, orgId),
         repairableRows(orgId, direction, cursor),
       ),
     )

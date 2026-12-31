@@ -13,9 +13,9 @@ vi.mock("@/app/(app)/documents/exception-actions", () => ({
 }));
 
 import { cardLines } from "@/app/(app)/documents/todo-list";
-import { cardButtons, allowsAction } from "@/lib/documents/card-actions";
-import { groupKey, sortByGroup } from "@/lib/documents/group-exceptions";
-import type { ExceptionView } from "@/lib/documents";
+import { cardButtons, allowsAction } from "@/lib/inbox/card-actions";
+import { groupKey, sortByGroup } from "@/lib/inbox/group-exceptions";
+import type { ExceptionView } from "@/lib/inbox";
 
 type Messages = Record<string, unknown>;
 const MESSAGES = { en: enMessages, el: elMessages, es: esMessages };

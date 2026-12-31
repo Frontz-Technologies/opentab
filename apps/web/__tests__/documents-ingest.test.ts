@@ -6,8 +6,8 @@ import {
   contacts,
   countryIntegrationSubmissions,
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
@@ -30,8 +30,8 @@ const { dbHolder, files, getSessionMock } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -63,11 +63,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  ingestSourceRecord,
-  listDocuments,
-  listExceptions,
-} from "@/lib/documents";
+import { ingestSourceRecord, listDocuments, listExceptions } from "@/lib/inbox";
 import { getFxRateWithFallback } from "@/lib/fx";
 
 describe("ingestSourceRecord", () => {
@@ -99,15 +95,15 @@ describe("ingestSourceRecord", () => {
     expect(first.kind).toBe("created");
     expect(second).toEqual({
       kind: "duplicate",
-      inboundDocumentId: first.inboundDocumentId,
+      inboxItemId: first.inboxItemId,
     });
     const rows = await dbHolder.current
       .select()
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.externalRef, "MARK-ONCE"),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.externalRef, "MARK-ONCE"),
         ),
       );
     expect(rows).toHaveLength(1);
@@ -130,8 +126,8 @@ describe("ingestSourceRecord", () => {
     expect(second.kind).toBe("linked");
     const [linked] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, second.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, second.inboxItemId));
     expect(linked.linkMethod).toBe("uid");
 
     const third = await ingestSourceRecord(
@@ -146,7 +142,7 @@ describe("ingestSourceRecord", () => {
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, third.inboundDocumentId));
+      .where(eq(documentFlags.inboxItemId, third.inboxItemId));
     expect(flag.detailJson).toMatchObject({
       differences: [{ field: "amount", ours: "124.00", theirs: "130.00" }],
     });
@@ -159,13 +155,13 @@ describe("ingestSourceRecord", () => {
     expect(out.kind).toBe("linked");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, out.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, out.inboxItemId));
     expect(row.linkMethod).toBe("vat_number_amount");
   });
 
   it("rejects a lone surrogate before storing a row or a file", async () => {
-    const rowsBefore = await dbHolder.current.select().from(inboundDocuments);
+    const rowsBefore = await dbHolder.current.select().from(inboxItems);
     const filesBefore = files.size;
 
     await expect(
@@ -183,7 +179,7 @@ describe("ingestSourceRecord", () => {
       ),
     ).rejects.toThrow();
 
-    expect(await dbHolder.current.select().from(inboundDocuments)).toHaveLength(
+    expect(await dbHolder.current.select().from(inboxItems)).toHaveLength(
       rowsBefore.length,
     );
     expect(files.size).toBe(filesBefore);
@@ -208,9 +204,9 @@ describe("ingestSourceRecord", () => {
     });
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, outcome.inboxItemId));
+    expect(doc.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(doc.linkMethod).toBe("new");
   });
 
@@ -293,9 +289,9 @@ describe("ingestSourceRecord", () => {
 
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, created.inboundDocumentId));
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, created.inboxItemId));
+    expect(doc.status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(doc.ignoreReason).toBe("user_deleted");
     expect(files.has(key)).toBe(true);
 
@@ -303,7 +299,7 @@ describe("ingestSourceRecord", () => {
     const again = await ingestSourceRecord(orgId, record);
     expect(again).toEqual({
       kind: "ignored",
-      inboundDocumentId: created.inboundDocumentId,
+      inboxItemId: created.inboxItemId,
     });
     expect(await countExpenses()).toBe(before);
   });
@@ -312,8 +308,8 @@ describe("ingestSourceRecord", () => {
     (
       await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id))
     )[0];
 
   it("stores a credit note unmatched: no expense, no link, no comparison", async () => {
@@ -341,8 +337,8 @@ describe("ingestSourceRecord", () => {
 
     expect(sameAsInvoice.kind).toBe("unmatched");
     expect(unrelated.kind).toBe("unmatched");
-    const row = await rowFor(sameAsInvoice.inboundDocumentId);
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    const row = await rowFor(sameAsInvoice.inboxItemId);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(row.documentId).toBeNull();
     expect(await billsOf(orgCn)).toHaveLength(before);
     expect(
@@ -372,8 +368,8 @@ describe("ingestSourceRecord", () => {
     );
 
     expect(outcome.kind).toBe("unmatched");
-    expect((await rowFor(outcome.inboundDocumentId)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    expect((await rowFor(outcome.inboxItemId)).status).toBe(
+      INBOX_ITEM_STATUS.UNMATCHED,
     );
     expect(await billsOf(orgFx)).toHaveLength(0);
   });
@@ -491,9 +487,9 @@ describe("ingestSourceRecord", () => {
     await voidedByPerson(dbHolder.current, orgC, created.expenseId);
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, created.inboundDocumentId));
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, created.inboxItemId));
+    expect(doc.status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(doc.ignoreReason).toBe("user_deleted");
   });
 
@@ -516,13 +512,13 @@ describe("ingestSourceRecord", () => {
     await voidedByPerson(dbHolder.current, orgF, expense.id);
 
     // A real document must stay visible: not IGNORED, still UNMATCHED.
-    const row = await rowFor(flagged.inboundDocumentId);
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    const row = await rowFor(flagged.inboxItemId);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(
       (await listExceptions(orgF)).some(
         (e) =>
           e.kind === "unprocessed_source_record" &&
-          e.inboundDocumentId === flagged.inboundDocumentId,
+          e.inboxItemId === flagged.inboxItemId,
       ),
     ).toBe(true);
   });
@@ -558,11 +554,11 @@ describe("ingestSourceRecord", () => {
     expect(outcome).toMatchObject({ kind: "linked", invoiceId: invoice.id });
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, outcome.inboxItemId));
     expect(doc.documentId).toBe(invoice.id);
     expect(doc.linkMethod).toBe("mark");
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(doc.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(await billsOf(orgD)).toHaveLength(0);
   });
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { documentFlags, inboxItems } from "@opentab/db/schema";
 import { planFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
@@ -14,8 +14,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -33,7 +33,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, isLegitimatelyUnmatched } from "@/lib/documents";
+import { ingestSourceRecord, isLegitimatelyUnmatched } from "@/lib/inbox";
 
 describe("ingest hooks used by the myDATA sync", () => {
   let teardown: () => Promise<void>;
@@ -61,8 +61,8 @@ describe("ingest hooks used by the myDATA sync", () => {
     expect(first.kind).toBe("ignored");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, first.inboxItemId));
     expect(row.status).toBe(3);
     expect(row.ignoreReason).toBe("type_not_used");
     expect(await expenseCount()).toBe(before);
@@ -124,9 +124,7 @@ describe("ingest hooks used by the myDATA sync", () => {
       }),
     );
     expect(usd.kind).toBe("unmatched");
-    expect(await isLegitimatelyUnmatched(orgId, usd.inboundDocumentId)).toBe(
-      true,
-    );
+    expect(await isLegitimatelyUnmatched(orgId, usd.inboxItemId)).toBe(true);
     const eur = await ingestSourceRecord(
       orgId,
       sourceRecord({
@@ -136,9 +134,7 @@ describe("ingest hooks used by the myDATA sync", () => {
         currency: "EUR",
       }),
     );
-    expect(await isLegitimatelyUnmatched(orgId, eur.inboundDocumentId)).toBe(
-      false,
-    );
+    expect(await isLegitimatelyUnmatched(orgId, eur.inboxItemId)).toBe(false);
   });
 
   it("isLegitimatelyUnmatched: credit note, open flag and a currency without a rate; not an ordinary row", async () => {
@@ -146,34 +142,26 @@ describe("ingest hooks used by the myDATA sync", () => {
       orgId,
       sourceRecord({ kind: "credit_note" }),
     );
-    expect(await isLegitimatelyUnmatched(orgId, credit.inboundDocumentId)).toBe(
-      true,
-    );
+    expect(await isLegitimatelyUnmatched(orgId, credit.inboxItemId)).toBe(true);
 
     const odd = await ingestSourceRecord(
       orgId,
       sourceRecord({ currency: "ZZZ" }),
     );
     expect(odd.kind).toBe("unmatched");
-    expect(await isLegitimatelyUnmatched(orgId, odd.inboundDocumentId)).toBe(
-      true,
-    );
+    expect(await isLegitimatelyUnmatched(orgId, odd.inboxItemId)).toBe(true);
 
     const plain = await ingestSourceRecord(
       orgId,
       sourceRecord({ counterpartyTaxId: "777777777" }),
       { manualOnly: true },
     );
-    expect(await isLegitimatelyUnmatched(orgId, plain.inboundDocumentId)).toBe(
-      false,
-    );
+    expect(await isLegitimatelyUnmatched(orgId, plain.inboxItemId)).toBe(false);
     await dbHolder.current.insert(documentFlags).values({
       orgId,
       kind: "possible_duplicate",
-      inboundDocumentId: plain.inboundDocumentId,
+      inboxItemId: plain.inboxItemId,
     });
-    expect(await isLegitimatelyUnmatched(orgId, plain.inboundDocumentId)).toBe(
-      true,
-    );
+    expect(await isLegitimatelyUnmatched(orgId, plain.inboxItemId)).toBe(true);
   });
 });

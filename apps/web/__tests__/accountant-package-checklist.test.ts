@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { documentFlags, inboxItems } from "@opentab/db/schema";
 import {
   attachToDocument,
   seedCreditNote,
@@ -136,7 +136,7 @@ describe("getMonthChecklist", () => {
       status: 2,
     });
     const [srcIn, srcOut] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values([src("f-in", "2026-03-04"), src("f-out", "2026-02-04")])
       .returning();
     await db.insert(documentFlags).values([
@@ -149,20 +149,18 @@ describe("getMonthChecklist", () => {
       {
         orgId: flagOrg.orgId,
         kind: "possible_duplicate",
-        inboundDocumentId: srcIn.id,
+        inboxItemId: srcIn.id,
       },
       {
         orgId: flagOrg.orgId,
         kind: "possible_duplicate",
-        inboundDocumentId: srcOut.id,
+        inboxItemId: srcOut.id,
       },
     ]);
     const checklist = await getMonthChecklist(flagOrg.orgId, PERIOD);
     const flags = checklist.exceptions.filter((e) => e.kind === "open_flag");
     expect(
-      flags
-        .map((f) => f.expenseId ?? f.invoiceId ?? f.inboundDocumentId)
-        .sort(),
+      flags.map((f) => f.expenseId ?? f.invoiceId ?? f.inboxItemId).sort(),
     ).toEqual([inMonth.id, inv.id, srcIn.id].sort());
   });
 });

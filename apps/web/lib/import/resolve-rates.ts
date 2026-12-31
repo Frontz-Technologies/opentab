@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { orgCurrencyOf } from "@/lib/documents";
+import { orgCurrencyOf } from "@/lib/inbox";
 import { isSupportedCurrency } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
 import type { RowResult } from "./core/types";

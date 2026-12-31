@@ -299,13 +299,13 @@ export async function removeLegacyMydataReconcile(): Promise<void> {
  */
 export function enqueueSourceRead(
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
 ): Promise<{ id: string }> {
   return enqueue(
     QUEUE.PROCESS_SOURCE_RECORD,
-    { orgId, inboundDocumentId },
+    { orgId, inboxItemId },
     {
-      deduplication: { id: `process-source-${inboundDocumentId}` },
+      deduplication: { id: `process-source-${inboxItemId}` },
       backoff: { type: "exponential", delay: 60_000 },
     },
   );

@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import type { Db } from "@opentab/db";
 import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
-import { orgCurrencyOf } from "@/lib/documents";
+import { orgCurrencyOf } from "@/lib/inbox";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { BuildError } from "./received-builder";
 import {

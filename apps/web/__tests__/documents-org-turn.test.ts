@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "@opentab/db";
-import { OrgLockTimeoutError, takeOrgTurn } from "@/lib/documents/lock";
+import { OrgLockTimeoutError, takeOrgTurn } from "@/lib/inbox/lock";
 
 // PGlite has one connection, so a waiting lock is stated, not made.
 

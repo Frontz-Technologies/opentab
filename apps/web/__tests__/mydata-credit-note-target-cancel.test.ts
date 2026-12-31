@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   organisations,
   documents,
 } from "@opentab/db/schema";
@@ -52,7 +52,7 @@ describe("a source row linked to a credit note", () => {
       .returning();
     const cn = await seedSaleDocument(db, org.id, { kind: "credit_note" });
     const [doc] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: org.id,
@@ -92,7 +92,7 @@ describe("a source row linked to a credit note", () => {
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
       kind: "cancelled_in_source",
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
       documentId: cn,
     });
     // The credit note is left as it is: nothing is sent to the tax authority.

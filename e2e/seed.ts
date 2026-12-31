@@ -117,7 +117,7 @@ export async function seedDocuments(email: string): Promise<void> {
     // A rerun (a retry, or the second viewport project) shares this
     // organisation: clear what an earlier seed and its specs left in the period.
     await sql`
-      DELETE FROM inbound_document WHERE org_id = ${orgId}
+      DELETE FROM inbox_item WHERE org_id = ${orgId}
         AND issue_date BETWEEN ${SEED_PERIOD.from} AND ${SEED_PERIOD.to}`;
     await deleteBillsBetween(sql, orgId, SEED_PERIOD);
 
@@ -180,7 +180,7 @@ export async function seedDocuments(email: string): Promise<void> {
       },
     ): Promise<string> => {
       const [row] = await sql`
-        INSERT INTO inbound_document (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, country_code, kind, source,
           direction, external_ref, document_number, counterparty_name, amount, currency,
           issue_date, status, document_id, booked_vat, review_reason,
           raw_payload_json)
@@ -200,7 +200,7 @@ export async function seedDocuments(email: string): Promise<void> {
       docId: string,
       detail: object,
     ) => sql`
-      INSERT INTO document_flag (org_id, kind, document_id, inbound_document_id,
+      INSERT INTO document_flag (org_id, kind, document_id, inbox_item_id,
         detail_json)
       VALUES (${orgId}, ${kind}, ${expenseId}, ${docId}, ${sql.json(detail)})`;
 
@@ -359,7 +359,7 @@ export async function seedDocuments(email: string): Promise<void> {
       },
     });
     await sql`
-      INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
+      INSERT INTO document_flag (org_id, kind, inbox_item_id, detail_json)
       VALUES (${orgId}, 'source_review', ${rcDoc},
         ${sql.json({ documentAmount: "124.00", canonicalAmount: null })})`;
     // A real base_differs record: the cost line (base 100) and the line of the
@@ -497,7 +497,7 @@ export async function seedDocuments(email: string): Promise<void> {
       theirs: "2031-05-12",
     };
     await sql`
-      INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
+      INSERT INTO document_flag (org_id, kind, inbox_item_id, detail_json)
       VALUES (${orgId}, 'possible_duplicate', ${severalDoc},
         ${sql.json({
           documentAmount: "105.00",
@@ -568,7 +568,7 @@ export async function seedUnreadMail(email: string): Promise<void> {
     const orgId: string = member.orgId;
 
     await sql`
-      DELETE FROM inbound_document WHERE org_id = ${orgId}
+      DELETE FROM inbox_item WHERE org_id = ${orgId}
         AND external_ref LIKE ${`SEED-MAIL-${tag}-%`}`;
     await deleteBillsBetween(sql, orgId, UNREAD_PERIOD);
 
@@ -587,7 +587,7 @@ export async function seedUnreadMail(email: string): Promise<void> {
       // The one that could not be read gave up its date, but no total.
       const issueDate = state === "failed" ? "2031-06-12" : null;
       await sql`
-        INSERT INTO inbound_document (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, country_code, kind, source,
           direction, external_ref, file_name, mime_type, file_path, file_size,
           content_sha256, issue_date, status, fetched_at, raw_payload_json)
         VALUES (${orgId}, 'GR', 'invoice', 'mailbox', 'purchase',

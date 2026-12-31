@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import type { CategoryOption } from "../documents/category-picker";
 import { RowExtras } from "../documents/row-extras";
-import type { ExpenseIssueKind } from "@/lib/documents";
+import type { ExpenseIssueKind } from "@/lib/inbox";
 import { markNoVat } from "../documents/actions";
 
 const ROW_KIND: Record<ExpenseIssueKind, string> = {

@@ -5,7 +5,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { contactNameKey } from "@/lib/documents";
+import { contactNameKey } from "@/lib/inbox";
 import {
   addContactTaxFields,
   addImportedTaxFields,

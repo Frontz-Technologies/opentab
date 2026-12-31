@@ -9,8 +9,8 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -36,19 +36,19 @@ async function recordsFor(db: Db, orgId: string, pair: SentPair) {
   const { doc, sub } = pair;
   const rows = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED),
-        isNotNull(inboundDocuments.rawPayloadJson),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED),
+        isNotNull(inboxItems.rawPayloadJson),
         pair.via === "stated"
-          ? eq(inboundDocuments.externalRef, sub.externalId ?? "")
+          ? eq(inboxItems.externalRef, sub.externalId ?? "")
           : and(
-              eq(inboundDocuments.issueDate, doc.issueDate),
+              eq(inboxItems.issueDate, doc.issueDate),
               or(
-                isNull(inboundDocuments.documentId),
-                eq(inboundDocuments.documentId, doc.id),
+                isNull(inboxItems.documentId),
+                eq(inboxItems.documentId, doc.id),
               ),
             ),
       ),
@@ -143,7 +143,7 @@ async function answer(db: Db, orgId: string, c: Claim): Promise<void> {
     done = await settleSentCopy(db, orgId, c, c.invoice, "cancelled");
   } else if (verdict === "cancelled") {
     await flagCancelled(orgId, {
-      inboundDocumentId: c.rowId,
+      inboxItemId: c.rowId,
       documentId: c.doc.id,
     });
   }

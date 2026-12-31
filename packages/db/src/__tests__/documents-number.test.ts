@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
-import { organisations, inboundDocuments } from "../schema/index";
+import { organisations, inboxItems } from "../schema/index";
 import { and, eq } from "drizzle-orm";
 
-describe("inbound_document number columns", () => {
+describe("inbox_item number columns", () => {
   let db: TestDatabase;
   let teardown: () => Promise<void>;
   let orgId: string;
@@ -25,7 +25,7 @@ describe("inbound_document number columns", () => {
 
   it("round-trips document_number and document_number_normalized", async () => {
     const [inserted] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -40,20 +40,15 @@ describe("inbound_document number columns", () => {
 
     const [row] = await db
       .select()
-      .from(inboundDocuments)
-      .where(
-        and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.id, inserted.id),
-        ),
-      );
+      .from(inboxItems)
+      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, inserted.id)));
 
     expect(row.documentNumber).toBe("TPY 0012");
     expect(row.documentNumberNormalized).toBe("TPY12");
   });
 
   it("looks up by org, tax id and normalized number", async () => {
-    await db.insert(inboundDocuments).values({
+    await db.insert(inboxItems).values({
       direction: "purchase",
       orgId,
       countryCode: "GR",
@@ -65,12 +60,12 @@ describe("inbound_document number columns", () => {
 
     const rows = await db
       .select()
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.counterpartyTaxId, "123456789"),
-          eq(inboundDocuments.documentNumberNormalized, "TPY12"),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.counterpartyTaxId, "123456789"),
+          eq(inboxItems.documentNumberNormalized, "TPY12"),
         ),
       );
 

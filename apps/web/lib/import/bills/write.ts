@@ -14,7 +14,7 @@ import {
   sameNumber,
   WINDOW_DAYS,
   withinDays,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { matchSupplier } from "@/lib/expenses";
 import { lockOrgWork } from "@/lib/tenancy";
 import { cellText } from "../core/cell-text";

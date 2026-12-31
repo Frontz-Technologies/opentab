@@ -53,7 +53,7 @@ const card = (voids?: typeof VOIDS | null) => (
       flagId="f1"
       buttons={["same_document"]}
       expenseId="b1"
-      inboundDocumentId={null}
+      inboxItemId={null}
       draftBlockedBy={null}
       voids={voids}
     />

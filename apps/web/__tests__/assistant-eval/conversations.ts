@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { outcomeOf, type ProposalView } from "@/lib/capabilities";
-import { foldSearchText } from "@/lib/documents";
+import { foldSearchText } from "@/lib/inbox";
 
 /** What the assistant did in one turn, read from the model's steps. */
 export type TurnRecord = {

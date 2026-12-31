@@ -3,7 +3,7 @@ import {
   cleanSearchQuery,
   searchDocuments,
   standingPayments,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { REVENUE_BASIS } from "@/lib/reports";
 import { syncCaveats } from "./connector-status";
 import { metaSchema, buildMeta, type MetaSource } from "./meta";

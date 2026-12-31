@@ -4,13 +4,13 @@
 // duplicates.
 
 import { asc } from "drizzle-orm";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   isLegitimatelyUnmatched,
   resumeSourceRecord,
   type IngestOutcome,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { confirmSentAttempts } from "./confirm-sent-attempts";
 import { linkStoredCredits } from "./credit-links";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";
@@ -76,9 +76,9 @@ export async function completeUnfinished(
   const received = direction === "received";
   const rows = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(repairableRows(orgId, direction, cursor))
-    .orderBy(asc(inboundDocuments.createdAt))
+    .orderBy(asc(inboxItems.createdAt))
     .limit(batch);
 
   let next = cursor;

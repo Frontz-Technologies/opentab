@@ -4,8 +4,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -24,8 +24,8 @@ const { dbHolder, files } = vi.hoisted(() => ({
 
 // PGlite has one connection, so the real advisory lock is not available. The
 // stand-in is re-entrant, like the real one: the engine takes the turn again.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
@@ -57,10 +57,10 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, refreshStoredRow } from "@/lib/documents";
+import { ingestSourceRecord, refreshStoredRow } from "@/lib/inbox";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
-import { claimRow } from "@/lib/documents/claim";
+import { claimRow } from "@/lib/inbox/claim";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 import { fillMissingVat } from "@/lib/country/providers/gr/integrations/mydata/inbound/fill-vat";
 import { db } from "@/lib/db";
@@ -84,8 +84,8 @@ describe("ingest of a myDATA record read again", () => {
     (
       await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id))
     )[0]!;
 
   it("refreshes the source columns, the amount and the review reason of an unlinked row", async () => {
@@ -117,7 +117,7 @@ describe("ingest of a myDATA record read again", () => {
     );
 
     expect(second.kind).toBe("duplicate");
-    const stored = await row(first.inboundDocumentId);
+    const stored = await row(first.inboxItemId);
     expect(stored.amount).toBe("100.00");
     expect(stored.sourceGrossAmount).toBe("224.00");
     expect(stored.selfAssessedVat).toBe("24.00");
@@ -127,7 +127,7 @@ describe("ingest of a myDATA record read again", () => {
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, first.inboundDocumentId));
+      .where(eq(documentFlags.inboxItemId, first.inboxItemId));
     expect(flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toEqual(
       [],
     );
@@ -149,14 +149,14 @@ describe("ingest of a myDATA record read again", () => {
     // The row as an older reader stored it: no identity columns, the wrong
     // party, a sale by the backfill's default of a missing payload.
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         sourceUid: null,
         withheldAmount: null,
         bareNumber: null,
         direction: "sale",
       })
-      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+      .where(eq(inboxItems.id, first.inboxItemId));
 
     await ingestSourceRecord(
       orgId,
@@ -174,7 +174,7 @@ describe("ingest of a myDATA record read again", () => {
       }),
     );
 
-    const stored = await row(first.inboundDocumentId);
+    const stored = await row(first.inboxItemId);
     expect(stored).toMatchObject({
       sourceUid: "UID-ID-1",
       withheldAmount: "5.00",
@@ -204,7 +204,7 @@ describe("ingest of a myDATA record read again", () => {
         counterpartyTaxId: "EL123456789",
       }),
     );
-    const rowAfterFirst = await row(first.inboundDocumentId);
+    const rowAfterFirst = await row(first.inboxItemId);
     expect(rowAfterFirst.documentId).toBe(expense.id);
 
     await ingestSourceRecord(
@@ -221,7 +221,7 @@ describe("ingest of a myDATA record read again", () => {
       }),
     );
 
-    const rowAfterSecond = await row(first.inboundDocumentId);
+    const rowAfterSecond = await row(first.inboxItemId);
     expect(rowAfterSecond.bookedVat).toBe("24.00");
     expect(rowAfterSecond.sourceGrossAmount).toBe("124.00");
     // The row stores what the source states now; the expense keeps its own.
@@ -257,7 +257,7 @@ describe("ingest of a myDATA record read again", () => {
       }),
     );
 
-    const stored = await row(first.inboundDocumentId);
+    const stored = await row(first.inboxItemId);
     expect(stored.amount).toBe("50.00");
     expect(stored.sourceGrossAmount).toBe("50.00");
   });
@@ -278,12 +278,9 @@ describe("ingest of a myDATA record read again", () => {
 
     const [orgARow] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
-        and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.externalRef, "ORG-X"),
-        ),
+        and(eq(inboxItems.orgId, orgId), eq(inboxItems.externalRef, "ORG-X")),
       );
     expect(orgARow!.sourceGrossAmount).toBe("10.00");
   });
@@ -301,7 +298,7 @@ describe("ingest of a myDATA record read again", () => {
       { manualOnly: true },
     );
 
-    const afterFirst = await row(first.inboundDocumentId);
+    const afterFirst = await row(first.inboxItemId);
     expect(afterFirst.documentId).toBeNull();
     expect(afterFirst.reviewReason).toBeNull();
 
@@ -325,7 +322,7 @@ describe("ingest of a myDATA record read again", () => {
       .from(documentFlags)
       .where(
         and(
-          eq(documentFlags.inboundDocumentId, first.inboundDocumentId),
+          eq(documentFlags.inboxItemId, first.inboxItemId),
           eq(documentFlags.orgId, orgId),
         ),
       );
@@ -333,7 +330,7 @@ describe("ingest of a myDATA record read again", () => {
     expect(flags[0]!.kind).toBe(DOCUMENT_FLAG_KIND.SOURCE_REVIEW);
     expect(flags[0]!.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
 
-    const stored = await row(first.inboundDocumentId);
+    const stored = await row(first.inboxItemId);
     expect(stored.amount).toBe("224.00");
     expect(stored.reviewReason).toBe("base_differs");
   });
@@ -352,9 +349,9 @@ describe("ingest of a myDATA record read again", () => {
 
     const orgB = await seedOrg(dbHolder.current, "refresh-direct-b");
 
-    const before = await row(first.inboundDocumentId);
+    const before = await row(first.inboxItemId);
 
-    await refreshStoredRow(orgB, first.inboundDocumentId, {
+    await refreshStoredRow(orgB, first.inboxItemId, {
       source: "mydata_received",
       direction: "purchase",
       amount: "99.00",
@@ -364,7 +361,7 @@ describe("ingest of a myDATA record read again", () => {
       reviewReason: "base_differs",
     });
 
-    const after = await row(first.inboundDocumentId);
+    const after = await row(first.inboxItemId);
     expect(after).toEqual(before);
   });
 
@@ -382,20 +379,20 @@ describe("ingest of a myDATA record read again", () => {
     await dbHolder.current
       .update(documentFlags)
       .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED })
-      .where(eq(documentFlags.inboundDocumentId, first.inboundDocumentId));
+      .where(eq(documentFlags.inboxItemId, first.inboxItemId));
 
     const claimed = await db.transaction((tx) =>
-      claimRow(tx, orgId, first.inboundDocumentId),
+      claimRow(tx, orgId, first.inboxItemId),
     );
     expect(claimed).toBe(false);
 
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ reviewReason: null })
-      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+      .where(eq(inboxItems.id, first.inboxItemId));
 
     const claimedAfter = await db.transaction((tx) =>
-      claimRow(tx, orgId, first.inboundDocumentId),
+      claimRow(tx, orgId, first.inboxItemId),
     );
     expect(claimedAfter).toBe(true);
   });
@@ -414,26 +411,26 @@ describe("ingest of a myDATA record read again", () => {
     );
     const forRow = and(
       eq(documentFlags.orgId, orgId),
-      eq(documentFlags.inboundDocumentId, first.inboundDocumentId),
+      eq(documentFlags.inboxItemId, first.inboxItemId),
     );
     await dbHolder.current.insert(documentFlags).values([
       {
         orgId,
-        inboundDocumentId: first.inboundDocumentId,
+        inboxItemId: first.inboxItemId,
         detailJson: {},
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
         status: DOCUMENT_FLAG_STATUS.OPEN,
       },
       {
         orgId,
-        inboundDocumentId: first.inboundDocumentId,
+        inboxItemId: first.inboxItemId,
         detailJson: {},
         kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
         status: DOCUMENT_FLAG_STATUS.OPEN,
       },
       {
         orgId,
-        inboundDocumentId: first.inboundDocumentId,
+        inboxItemId: first.inboxItemId,
         detailJson: {},
         kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
         status: DOCUMENT_FLAG_STATUS.DISMISSED,
@@ -450,7 +447,7 @@ describe("ingest of a myDATA record read again", () => {
 
     await refreshStoredRow(
       orgId,
-      first.inboundDocumentId,
+      first.inboxItemId,
       {
         source: "mydata_received",
         direction: "purchase",
@@ -497,7 +494,7 @@ describe("ingest of a myDATA record read again", () => {
         .where(
           and(
             eq(documentFlags.orgId, orgId),
-            eq(documentFlags.inboundDocumentId, first.inboundDocumentId),
+            eq(documentFlags.inboxItemId, first.inboxItemId),
           ),
         );
     const opened = await flagsOf();
@@ -530,8 +527,8 @@ describe("ingest of a myDATA record read again", () => {
     const repairable = async () =>
       (
         await dbHolder.current
-          .select({ id: inboundDocuments.id })
-          .from(inboundDocuments)
+          .select({ id: inboxItems.id })
+          .from(inboxItems)
           .where(
             repairableRows(
               orgId,
@@ -540,13 +537,13 @@ describe("ingest of a myDATA record read again", () => {
             ),
           )
       ).map((r) => r.id);
-    expect(await repairable()).not.toContain(first.inboundDocumentId);
+    expect(await repairable()).not.toContain(first.inboxItemId);
 
     await dbHolder.current
       .delete(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, first.inboundDocumentId));
+      .where(eq(documentFlags.inboxItemId, first.inboxItemId));
 
-    expect(await repairable()).toContain(first.inboundDocumentId);
+    expect(await repairable()).toContain(first.inboxItemId);
   });
 
   it("repairableRows leaves a sale without a currency alone", async () => {
@@ -559,22 +556,22 @@ describe("ingest of a myDATA record read again", () => {
         rawPayload: { invoiceHeader: { invoiceType: "1.1" } },
       }),
     );
-    const id = sale.inboundDocumentId;
+    const id = sale.inboxItemId;
     await dbHolder.current
       .delete(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, id));
+      .where(eq(documentFlags.inboxItemId, id));
     const repairableWith = async (currency: string | null) => {
       await dbHolder.current
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           currency,
-          status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+          status: INBOX_ITEM_STATUS.UNMATCHED,
           documentId: null,
         })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
       const rows = await dbHolder.current
-        .select({ id: inboundDocuments.id })
-        .from(inboundDocuments)
+        .select({ id: inboxItems.id })
+        .from(inboxItems)
         .where(
           repairableRows(
             orgId,
@@ -601,24 +598,24 @@ describe("ingest of a myDATA record read again", () => {
     });
     const old = new Date("2020-01-01T00:00:00Z");
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ updatedAt: old })
-      .where(eq(inboundDocuments.id, first.inboundDocumentId));
+      .where(eq(inboxItems.id, first.inboxItemId));
     const same = record;
-    await refreshStoredRow(orgId, first.inboundDocumentId, same, {
+    await refreshStoredRow(orgId, first.inboxItemId, same, {
       manualOnly: true,
     });
-    expect((await row(first.inboundDocumentId)).updatedAt).toEqual(old);
+    expect((await row(first.inboxItemId)).updatedAt).toEqual(old);
 
     await refreshStoredRow(
       orgId,
-      first.inboundDocumentId,
+      first.inboxItemId,
       { ...same, bookedVat: "24.00" },
       { manualOnly: true },
     );
-    expect(
-      (await row(first.inboundDocumentId)).updatedAt.getTime(),
-    ).toBeGreaterThan(old.getTime());
+    expect((await row(first.inboxItemId)).updatedAt.getTime()).toBeGreaterThan(
+      old.getTime(),
+    );
   });
 
   /** The identity a re-read of the stored row carries, so only the field under test differs. */
@@ -649,17 +646,17 @@ describe("ingest of a myDATA record read again", () => {
         counterpartyTaxId: "EL123456789",
       }),
     );
-    const stored = await row(first.inboundDocumentId);
+    const stored = await row(first.inboxItemId);
     expect(stored.documentId).toBe(expense.id);
     expect(stored.reviewReason).toBeNull();
-    return { expense, id: first.inboundDocumentId };
+    return { expense, id: first.inboxItemId };
   };
 
   it("stores the review reason of a linked row and leaves its expense, link and cards alone", async () => {
     const { expense, id } = await seedLinked("LRR1");
     // A purchase payload whose lines build, so a fill is on offer while no reason is stored.
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         rawPayloadJson: invoice("400000000000001", {
           series: "A",
@@ -668,7 +665,7 @@ describe("ingest of a myDATA record read again", () => {
           lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
         }),
       })
-      .where(eq(inboundDocuments.id, id));
+      .where(eq(inboxItems.id, id));
     const rowBefore = await row(id);
     expect(fillMissingVat.prepare?.(rowBefore)).not.toBeNull();
     const expenseOf = async () =>
@@ -709,9 +706,9 @@ describe("ingest of a myDATA record read again", () => {
     const { id } = await seedLinked("LRR2");
     const old = new Date("2020-01-01T00:00:00Z");
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ updatedAt: old })
-      .where(eq(inboundDocuments.id, id));
+      .where(eq(inboxItems.id, id));
 
     await refreshStoredRow(orgId, id, {
       ...identityOf(await row(id)),
@@ -733,15 +730,13 @@ describe("ingest of a myDATA record read again", () => {
       }),
       { ignoreReason: "type_not_used" },
     );
-    await refreshStoredRow(orgId, first.inboundDocumentId, {
+    await refreshStoredRow(orgId, first.inboxItemId, {
       source: "mydata_received",
       direction: "purchase",
       amount: "99.00",
       sourceGrossAmount: "99.00",
     });
-    expect((await row(first.inboundDocumentId)).sourceGrossAmount).toBe(
-      "10.00",
-    );
+    expect((await row(first.inboxItemId)).sourceGrossAmount).toBe("10.00");
   });
 
   it("keeps the stored tax ID of an organisation without a country package when the record is read again", async () => {
@@ -772,14 +767,14 @@ describe("ingest of a myDATA record read again", () => {
       const first = await ingestSourceRecord(otherOrg, record, {
         manualOnly: true,
       });
-      const before = await row(first.inboundDocumentId);
+      const before = await row(first.inboxItemId);
       expect(before.counterpartyTaxId).toBe("EL123456789");
       expect(before.documentId === linkedExpense.id).toBe(linked);
 
-      await refreshStoredRow(otherOrg, first.inboundDocumentId, record, {
+      await refreshStoredRow(otherOrg, first.inboxItemId, record, {
         manualOnly: true,
       });
-      const after = await row(first.inboundDocumentId);
+      const after = await row(first.inboxItemId);
       expect(after.counterpartyTaxId).toBe("EL123456789");
       expect(after.updatedAt).toEqual(before.updatedAt);
     }

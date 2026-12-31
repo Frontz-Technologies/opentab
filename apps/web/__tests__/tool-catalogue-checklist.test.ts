@@ -9,7 +9,7 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedBill } from "./helpers/purchase-view";
 import { seedReceived } from "./helpers/accountant-package-fixture";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
@@ -199,14 +199,14 @@ describe("get_accountant_checklist", () => {
         contactName: name,
         supplierInvoiceNumber: number,
       });
-      await db.insert(inboundDocuments).values({
+      await db.insert(inboxItems).values({
         direction: "purchase",
         orgId: ORG_A,
         countryCode: "GR",
         kind: "invoice",
         source: "mailbox",
         externalRef: `ref-wide-${i}`,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
         issueDate: "2026-09-05",
         counterpartyName: name,
         documentNumber: number,
@@ -223,14 +223,14 @@ describe("get_accountant_checklist", () => {
   });
 
   it("lists unmatched tax-office records and never says all is complete while one is left", async () => {
-    await db.insert(inboundDocuments).values({
+    await db.insert(inboxItems).values({
       direction: "purchase",
       orgId: ORG_A,
       countryCode: "GR",
       kind: "invoice",
       source: "mailbox",
       externalRef: "ref-unmatched-1",
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       issueDate: "2026-02-05",
       counterpartyName: "Record Supplier",
       documentNumber: "R-1",

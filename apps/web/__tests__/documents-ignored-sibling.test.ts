@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { hasIgnoredSibling } from "@/lib/documents/ignore-row";
+import { hasIgnoredSibling } from "@/lib/inbox/ignore-row";
 
 describe("hasIgnoredSibling", () => {
   let teardown: () => Promise<void>;
@@ -33,10 +33,10 @@ describe("hasIgnoredSibling", () => {
 
   async function seedSibling(
     orgId: string,
-    overrides: Partial<typeof inboundDocuments.$inferInsert> = {},
+    overrides: Partial<typeof inboxItems.$inferInsert> = {},
   ) {
     counter += 1;
-    await dbHolder.current.insert(inboundDocuments).values({
+    await dbHolder.current.insert(inboxItems).values({
       orgId,
       countryCode: "GR",
       source: "mydata_received",
@@ -44,7 +44,7 @@ describe("hasIgnoredSibling", () => {
       kind: "invoice",
       externalRef: `IGN-${counter}`,
       sourceUid: "U",
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "user_ignored",
       ...overrides,
     });
@@ -106,7 +106,7 @@ describe("hasIgnoredSibling", () => {
   it("is false for a matched sibling", async () => {
     const org = await seedOrg(dbHolder.current, "ign-matched");
     await seedSibling(org, {
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       ignoreReason: null,
     });
     expect(await hasIgnoredSibling(dbHolder.current, org, arriving())).toBe(

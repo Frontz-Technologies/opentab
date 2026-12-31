@@ -104,7 +104,7 @@ export async function seedMydataStatus(
     await sql`update organisation set country_code = 'GR' where id = ${orgId}`;
     await sql`delete from country_integration_credential where org_id = ${orgId}`;
     await sql`delete from connector_sync_state where org_id = ${orgId}`;
-    await sql`delete from inbound_document where org_id = ${orgId}`;
+    await sql`delete from inbox_item where org_id = ${orgId}`;
     if (seed.credential === false) return;
     await sql`
       insert into country_integration_credential
@@ -127,7 +127,7 @@ export async function seedMydataStatus(
         ${seed.lastError}, ${seed.received ? sql.json(seed.received) : null})`;
     for (let i = 0; i < seed.unmatchedDocuments; i++) {
       await sql`
-        insert into inbound_document
+        insert into inbox_item
           (org_id, country_code, kind, direction, external_ref, status,
            raw_payload_json, issue_date)
         values (${orgId}, 'GR', 'invoice', 'purchase', ${`e2e-sync-${i}`}, 1, '{}'::jsonb,
@@ -168,7 +168,7 @@ export async function seedSyncedCreditNotes(
       },
     ]);
     await sql`
-      insert into inbound_document
+      insert into inbox_item
         (org_id, country_code, kind, source, direction, external_ref,
          document_number, counterparty_name, amount, currency, issue_date,
          status, document_id)

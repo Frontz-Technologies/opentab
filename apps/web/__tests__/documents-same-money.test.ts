@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sameMoney } from "@/lib/documents/draft-expense";
+import { sameMoney } from "@/lib/inbox/draft-expense";
 
 describe("sameMoney", () => {
   it("compares to the cent", () => {

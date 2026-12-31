@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
-import { inboundDocuments } from "./country-integrations";
+import { inboxItems } from "./country-integrations";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
 
@@ -44,10 +44,9 @@ export const documentFlags = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
     kind: varchar("kind", { length: 50 }).notNull(),
-    inboundDocumentId: uuid("inbound_document_id").references(
-      () => inboundDocuments.id,
-      { onDelete: "cascade" },
-    ),
+    inboxItemId: uuid("inbox_item_id").references(() => inboxItems.id, {
+      onDelete: "cascade",
+    }),
     documentId: uuid("document_id"),
     /** `suggested_match` only: the older bill the draft may be. */
     relatedDocumentId: uuid("related_document_id"),
@@ -77,7 +76,7 @@ export const documentFlags = pgTable(
     index("document_flag_org_status_idx").on(table.orgId, table.status),
     // One open card of a kind per record.
     uniqueIndex("document_flag_open_kind_idx")
-      .on(table.orgId, table.inboundDocumentId, table.kind)
+      .on(table.orgId, table.inboxItemId, table.kind)
       .where(sql`${table.status} = 'open'`),
     orgIsolation(table.orgId),
   ],

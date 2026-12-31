@@ -14,7 +14,7 @@ import {
   asksPaidOnDocumentDate,
   hasOpenAmountMismatch,
   isAmountLocked,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { listDocumentFiles } from "@/lib/expenses/document-files";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";

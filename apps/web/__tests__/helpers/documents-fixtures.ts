@@ -1,15 +1,15 @@
-import type { PreparedVatFill } from "@/lib/documents";
+import type { PreparedVatFill } from "@/lib/inbox";
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   organisations,
   users,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
-import { billFromRecord } from "@/lib/documents/bill-from-record";
+import { billFromRecord } from "@/lib/inbox/bill-from-record";
 import { seedSaleDocument } from "./sale-document-fixtures";
 import { testOrg, type createTestDb } from "@opentab/db/test-utils";
 import type {
@@ -18,7 +18,7 @@ import type {
   ResolveFlagResult,
   SourceChange,
   SourceRecordInput,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -105,7 +105,7 @@ export async function resolveWithShownAmounts(
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   const { describeExceptions, listExceptions, resolveFlag } =
-    await import("@/lib/documents");
+    await import("@/lib/inbox");
   await db
     .insert(users)
     .values({
@@ -144,11 +144,11 @@ export async function resolveWithShownAmounts(
 export async function storedRow(
   db: TestDb,
   orgId: string,
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
-): Promise<InboundDocument> {
+  over: Partial<typeof inboxItems.$inferInsert> = {},
+): Promise<InboxItem> {
   counter += 1;
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId,
       countryCode: "GR",
@@ -286,8 +286,8 @@ export const seedCreditNote = (
 export async function saleRow(
   db: TestDb,
   orgId: string,
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
-): Promise<InboundDocument> {
+  over: Partial<typeof inboxItems.$inferInsert> = {},
+): Promise<InboxItem> {
   counter += 1;
   return storedRow(db, orgId, {
     source: "mydata_transmitted",

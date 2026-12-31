@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { isForbidden } from "@/components/forms/is-forbidden";
-import type { CardButton, SourceChange } from "@/lib/documents";
+import type { CardButton, SourceChange } from "@/lib/inbox";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
 import { ConfirmDialog, type ConfirmKind } from "./confirm-dialog";
@@ -35,7 +35,7 @@ export interface ExceptionActionsProps {
   /** The buttons of an open flag, decided on the server (`cardButtons`). */
   buttons: CardButton[];
   expenseId: string | null;
-  inboundDocumentId: string | null;
+  inboxItemId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
   draftBlockedBy: string | null;
   /** A mail file nobody read: after "Create expense" the user types the amount. */
@@ -59,9 +59,7 @@ type RowButton = { label: string; onClick: () => void; testId?: string };
 
 /** A mail file nobody read: its bill is typed in the form, beside the file. */
 const isUnread = (props: ExceptionActionsProps) =>
-  !!props.readState &&
-  props.readState !== "reading" &&
-  !!props.inboundDocumentId;
+  !!props.readState && props.readState !== "reading" && !!props.inboxItemId;
 
 /** The toast after a confirmed decision, when it is not "done". */
 const DONE_TEXT: Partial<Record<ConfirmKind, string>> = {
@@ -82,12 +80,12 @@ const shownInDialog = (kind: ConfirmKind, { source, voids }: Snapshot) =>
 /** The write a confirmed decision makes, or null when the row cannot make it. */
 function confirmedCall(
   kind: ConfirmKind,
-  { flagId, inboundDocumentId }: ExceptionActionsProps,
+  { flagId, inboxItemId }: ExceptionActionsProps,
   { source, voids }: Snapshot,
 ): (() => Promise<Outcome>) | null {
   const change = source?.change;
   if (kind === "ignore") {
-    return inboundDocumentId ? () => ignoreRecord(inboundDocumentId) : null;
+    return inboxItemId ? () => ignoreRecord(inboxItemId) : null;
   }
   if (!flagId) return null;
   if (kind === "done") return () => markFlagDone(flagId);
@@ -103,7 +101,7 @@ function confirmedCall(
 const nameableRecord = (props: ExceptionActionsProps) =>
   (props.kind === "unprocessed_source_record" || props.kind === "open_flag") &&
   props.draftBlockedBy === "supplier_required"
-    ? props.inboundDocumentId
+    ? props.inboxItemId
     : null;
 
 /**
@@ -201,7 +199,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   const unread = isUnread(props);
   const openForm = () =>
-    router.push(`/expenses/new?inbox=${props.inboundDocumentId}`);
+    router.push(`/expenses/new?inbox=${props.inboxItemId}`);
 
   const flagButton = (button: CardButton, id: string): RowButton => {
     switch (button) {
@@ -247,7 +245,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   };
 
-  const { flagId, expenseId, inboundDocumentId, undo } = props;
+  const { flagId, expenseId, inboxItemId, undo } = props;
   const buttons: RowButton[] = [];
   if (undo) {
     buttons.push({
@@ -268,7 +266,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       onClick: () => run(() => markNoVat(expenseId), t("result.done")),
     });
   }
-  if (props.kind === "unprocessed_source_record" && inboundDocumentId) {
+  if (props.kind === "unprocessed_source_record" && inboxItemId) {
     if (!props.draftBlockedBy) {
       buttons.push({
         label: t("action.createExpense"),
@@ -276,7 +274,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           ? openForm
           : () =>
               run(
-                () => createExpenseFromRecord(inboundDocumentId),
+                () => createExpenseFromRecord(inboxItemId),
                 t("result.created"),
               ),
       });

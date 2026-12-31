@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import {
-  documentTaxIdKey,
-  documentTaxIdKeySql,
-} from "@/lib/documents/tax-id-key";
+import { documentTaxIdKey, documentTaxIdKeySql } from "@/lib/inbox/tax-id-key";
 
 // One key per tax ID and country, in TypeScript and in SQL: EL is GR, a prefix
 // is never put twice, bare means the organisation's own country, text that

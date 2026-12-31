@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
-import type { DocumentBadge } from "@/lib/documents";
+import type { DocumentBadge } from "@/lib/inbox";
 
 /** The "found in" badges of one document. */
 export async function DocumentBadges({ badges }: { badges: DocumentBadge[] }) {

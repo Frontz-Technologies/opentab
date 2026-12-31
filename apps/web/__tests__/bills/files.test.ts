@@ -4,8 +4,8 @@ import {
   documentAttachments,
   files,
   fiscalPeriods,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { createBill, createDocument, voidBill } from "@/lib/books";
@@ -17,7 +17,7 @@ vi.mock("@/lib/storage", async (original) => ({
   putObject: async (key: string) => void stored.keys.push(key),
 }));
 
-const { giveCreditItsFile } = await import("@/lib/documents");
+const { giveCreditItsFile } = await import("@/lib/inbox");
 const {
   addDocumentFile,
   attachReceiptFile,
@@ -130,15 +130,15 @@ describe("files of an expense", () => {
     const id = await bill();
     const { bytes } = pdf("waiting");
     const { createHash } = await import("node:crypto");
-    await db.insert(inboundDocuments).values({
+    await db.insert(inboxItems).values({
       orgId: org,
       source: "upload",
       countryCode: "GR",
       kind: "other",
       direction: "purchase",
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       contentSha256: createHash("sha256").update(bytes).digest("hex"),
-    } as typeof inboundDocuments.$inferInsert);
+    } as typeof inboxItems.$inferInsert);
     expect(await add(id, "waiting")).toEqual({
       kind: "refused",
       code: "usedElsewhere",
@@ -245,7 +245,7 @@ describe("the file of a waiting credit note", () => {
     const { createHash } = await import("node:crypto");
     const sha = createHash("sha256").update(pdf(text).bytes).digest("hex");
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         source: "mailbox",
@@ -253,23 +253,18 @@ describe("the file of a waiting credit note", () => {
         countryCode: "GR",
         kind: "credit_note",
         direction: "purchase",
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
         fileName: `${text}.pdf`,
         mimeType: "application/pdf",
         fileSize: 62,
         filePath: `${orgId}/sources/${text}.pdf`,
         contentSha256: sha,
-      } as typeof inboundDocuments.$inferInsert)
+      } as typeof inboxItems.$inferInsert)
       .returning();
     return row;
   }
   const itemOf = async (id: string) =>
-    (
-      await db
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
   const credit = () =>
     scope(org)((tx) =>
       createDocument(tx, {
@@ -307,7 +302,7 @@ describe("the file of a waiting credit note", () => {
     expect((await add(id, "note-add")).kind).toBe("added");
 
     expect(await itemOf(mine.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: id,
     });
     expect((await itemOf(theirs.id)).documentId).toBeNull();

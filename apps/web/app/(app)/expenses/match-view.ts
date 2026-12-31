@@ -4,7 +4,7 @@ import {
   type ExistingDecision,
   type Difference,
   type Target,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { differenceLine } from "../documents/todo-list";
 import { formatAmount } from "../documents/format-amount";
 import { formatDay } from "../documents/format-day";

@@ -1,5 +1,5 @@
 import { canonicalTaxId, taxIdText } from "@/lib/contacts";
-import { documentTaxIdKey, type SourceReviewReason } from "@/lib/documents";
+import { documentTaxIdKey, type SourceReviewReason } from "@/lib/inbox";
 import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
@@ -7,7 +7,7 @@ import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
 export type { MydataDirection };
 
 /**
- * Local copy of the shape the documents module ingests (`sourceRecordSchema`),
+ * Local copy of the shape the inbox module ingests (`sourceRecordSchema`),
  * kept here so this module does not depend on it.
  */
 export interface MydataSourceRecord {
@@ -71,7 +71,7 @@ function truncate(value: string, max: number): string {
 }
 
 /**
- * Control characters become a space: the documents module rejects them, which
+ * Control characters become a space: the inbox module rejects them, which
  * would lose the whole record.
  */
 function cleanText(value: string, max: number): string {

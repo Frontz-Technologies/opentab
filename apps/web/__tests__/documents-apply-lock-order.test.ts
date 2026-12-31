@@ -16,7 +16,7 @@ const { dbHolder, calls } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", async () => {
-  const { inboundDocuments: rowsTable } = await import("@opentab/db/schema");
+  const { inboxItems: rowsTable } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -68,12 +68,12 @@ vi.mock("@/lib/db", async () => {
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     lockBill: async (...args: Parameters<typeof real.lockBill>) => {
@@ -84,9 +84,9 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
 });
 
 import { db as probedDb } from "@/lib/db";
-import { identityOfRow } from "@/lib/documents";
-import { applyReconciled, type ReconciledDoc } from "@/lib/documents/apply";
-import { insertBill } from "@/lib/documents/bill-draft";
+import { identityOfRow } from "@/lib/inbox";
+import { applyReconciled, type ReconciledDoc } from "@/lib/inbox/apply";
+import { insertBill } from "@/lib/inbox/bill-draft";
 
 describe("a write that links a waiting record: lock order", () => {
   let teardown: () => Promise<void>;

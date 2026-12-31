@@ -521,9 +521,7 @@ export async function clearOrgData(
   await db
     .delete(schema.documentFlags)
     .where(eq(schema.documentFlags.orgId, orgId));
-  await db
-    .delete(schema.inboundDocuments)
-    .where(eq(schema.inboundDocuments.orgId, orgId));
+  await db.delete(schema.inboxItems).where(eq(schema.inboxItems.orgId, orgId));
   await db
     .delete(schema.connectorSyncStates)
     .where(eq(schema.connectorSyncStates.orgId, orgId));

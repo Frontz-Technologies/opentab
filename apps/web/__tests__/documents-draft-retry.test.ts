@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { purchasesOf } from "./helpers/purchase-view";
 
@@ -14,8 +14,8 @@ const { dbHolder, linkFail } = vi.hoisted(() => ({
   linkFail: { times: 0 },
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -31,8 +31,8 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     linkDocumentToBill: (
@@ -47,7 +47,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-import { ingestSourceRecord, resumeSourceRecord } from "@/lib/documents";
+import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
 
 describe("drafting a received record is safe to retry", () => {
   let teardown: () => Promise<void>;
@@ -74,16 +74,16 @@ describe("drafting a received record is safe to retry", () => {
     await expect(ingestSourceRecord(orgId, rec)).rejects.toThrow("link_failed");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.externalRef, "mail-1"));
+      .from(inboxItems)
+      .where(eq(inboxItems.externalRef, "mail-1"));
     const outcome = await resumeSourceRecord(orgId, row.id);
     expect(outcome?.kind).toBe("created");
     const rows = await purchasesOf(dbHolder.current, orgId);
     expect(rows).toHaveLength(1);
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(after.documentId).toBe(rows[0].id);
   });
 
@@ -98,8 +98,8 @@ describe("drafting a received record is safe to retry", () => {
     await expect(ingestSourceRecord(org, rec)).rejects.toThrow("link_failed");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.externalRef, "mail-2"));
+      .from(inboxItems)
+      .where(eq(inboxItems.externalRef, "mail-2"));
     const outcome = await resumeSourceRecord(org, row.id);
     expect(outcome?.kind).toBe("created");
     const rows = await purchasesOf(dbHolder.current, org);

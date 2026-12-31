@@ -4,9 +4,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
@@ -21,8 +21,8 @@ const { dbHolder, hooks, calls } = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // Marks the close of a card: an UPDATE of document_flag inside a transaction.
@@ -74,8 +74,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // Runs inside the click's transaction, before the link takes its locks.
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     linkDocumentToBill: async (
@@ -87,11 +87,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-import {
-  ingestSourceRecord,
-  resolveFlag,
-  type AfterLink,
-} from "@/lib/documents";
+import { ingestSourceRecord, resolveFlag, type AfterLink } from "@/lib/inbox";
 
 /** TX-5f-3: "Keep mine" closes its card only after the link worked. */
 describe("keep mine: the card closes after the link", () => {
@@ -130,9 +126,9 @@ describe("keep mine: the card closes after the link", () => {
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
     const [row] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, out.inboundDocumentId));
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, out.inboxItemId));
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("keep mine locks the bill before it closes the card", async () => {

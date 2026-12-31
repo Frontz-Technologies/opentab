@@ -14,9 +14,9 @@ import {
   contacts,
   countryIntegrationSubmissions,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   documentLines,
-  type InboundDocument,
+  type InboxItem,
   documentLineTaxes,
   documents,
   documentSeries,
@@ -36,8 +36,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -53,7 +53,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { ingestSourceRecord } = await import("../lib/documents");
+const { ingestSourceRecord } = await import("../lib/inbox");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { settleOptionsFor } = await import(`${base}/record-dispatch`);
 const { payloadAsInvoice } = await import(`${base}/received-builder`);
@@ -68,7 +68,7 @@ const issued = (n: number, spec: InvoiceSpec = {}) =>
   invoice(mark(n), { counterpartVat: "987654321", ...spec });
 
 /** Builds the sale of a stored row, as the sync does. */
-const build = (org: string, row: InboundDocument, payload: unknown) =>
+const build = (org: string, row: InboxItem, payload: unknown) =>
   settleOptionsFor(org, payloadAsInvoice(payload)).buildInvoice!(row);
 
 /** The same call the sync makes for an issued income document. */
@@ -304,8 +304,8 @@ describe("external invoice is read only", () => {
     expect(await invoiceRows()).toHaveLength(0);
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     expect(row).toMatchObject({ status: 1, documentId: null });
   });
 });
@@ -323,8 +323,8 @@ describe("issued document repeats", () => {
     await ingest(orgId, doc);
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     const again = await build(orgId, row, row.rawPayloadJson);
     const [inv] = await invoiceRows();
     expect(again).toEqual({ invoiceId: inv.id });
@@ -355,8 +355,8 @@ describe("a number clash", () => {
     await ingest(orgId, issued(38, { aa: "0038" }));
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     const clash = {
       ...row,
       id: row.id,

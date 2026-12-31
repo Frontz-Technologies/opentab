@@ -1,0 +1,150 @@
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { documents, inboxItems, type Document } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { PURCHASE_KINDS, type Kind } from "@/lib/books";
+import { billHeldBy } from "./bill-draft";
+import { DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
+import { billGross } from "./bill-total";
+import { money } from "./identity";
+import { normalizeDocumentNumber } from "@/lib/books";
+import { hasTaxId } from "./normalize-number";
+import type { DocumentIdentity } from "./reconcile-types";
+import { windowOf } from "./sql-window";
+import { documentTaxIdKey, documentTaxIdKeySql } from "./tax-id-key";
+
+/** Identity of a bill or supplier credit; a supplier credit is a credit note, compared unsigned. */
+export function identityOfBill(
+  d: Pick<
+    Document,
+    | "kind"
+    | "counterpartyName"
+    | "counterpartyTaxId"
+    | "counterpartyCountry"
+    | "number"
+    | "issueDate"
+    | "currencyCode"
+    | "payableTotal"
+    | "withholdingTotal"
+    | "vatTotal"
+  >,
+  orgCountryCode: string,
+): DocumentIdentity {
+  const number = normalizeDocumentNumber(d.number ?? "");
+  return {
+    direction: "purchase",
+    docType: d.kind === "supplier_credit" ? "credit_note" : "invoice",
+    partyTaxId: documentTaxIdKey(
+      d.counterpartyTaxId ?? "",
+      d.counterpartyCountry,
+      orgCountryCode,
+    ),
+    partyName: d.counterpartyName ?? "",
+    number,
+    numberText: d.number ?? "",
+    bareNumber: number,
+    issueDate: d.issueDate,
+    currency: d.currencyCode.toUpperCase(),
+    amount: money(billGross(d)),
+    bookedVat: money(d.vatTotal),
+  };
+}
+
+/** Booked, undeleted bills the arriving document may be: the same windows as the expense search. */
+export async function loadBills(
+  db: Db,
+  orgId: string,
+  id: DocumentIdentity,
+  countryCode: string,
+): Promise<Document[]> {
+  const wanted: Kind =
+    id.docType === "credit_note" ? "supplier_credit" : "bill";
+  const range = windowOf(id.issueDate, WINDOW_DAYS);
+  const week = windowOf(id.issueDate, DUPLICATE_DAYS);
+  if (!range && !hasTaxId(id.partyTaxId)) return [];
+  const taxId = documentTaxIdKeySql(
+    documents.counterpartyTaxId,
+    documents.counterpartyCountry,
+    countryCode,
+  );
+  const between = (w: NonNullable<typeof range>) =>
+    sql`${documents.issueDate} between ${w.from} and ${w.to}`;
+  const sameSupplier = hasTaxId(id.partyTaxId)
+    ? sql`${taxId} = ${id.partyTaxId}`
+    : undefined;
+  return db
+    .select()
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.kind, wanted),
+        isNull(documents.deletedAt),
+        ne(documents.status, "void"),
+        range && week
+          ? or(sameSupplier && and(sameSupplier, between(range)), between(week))
+          : sameSupplier,
+      ),
+    )
+    .orderBy(asc(documents.createdAt), asc(documents.id));
+}
+
+/** True when `id` is a bill or supplier credit of the org. */
+export async function isBill(
+  db: Db,
+  orgId: string,
+  id: string,
+): Promise<boolean> {
+  const [found] = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.id, id),
+        inArray(documents.kind, [...PURCHASE_KINDS]),
+      ),
+    );
+  return !!found;
+}
+
+/** The ids among `ids` that are bills or supplier credits still booked: not void, not deleted. */
+export async function liveBillIds(
+  db: Db,
+  orgId: string,
+  ids: string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        inArray(documents.id, ids),
+        inArray(documents.kind, [...PURCHASE_KINDS]),
+        isNull(documents.deletedAt),
+        ne(documents.status, "void"),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * The bill an earlier call of this same document made under this key: the
+ * bill, when the document's stored record is linked to it (or has none).
+ */
+export async function billReplay(
+  db: Db,
+  orgId: string,
+  key: string,
+  identity: DocumentIdentity,
+): Promise<string | null> {
+  const found = await billHeldBy(db, orgId, key);
+  if (!found) return null;
+  if (!identity.rowId) return found.id;
+  const [row] = await db
+    .select({ documentId: inboxItems.documentId })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, identity.rowId), eq(inboxItems.orgId, orgId)));
+  return row?.documentId === found.id ? found.id : null;
+}

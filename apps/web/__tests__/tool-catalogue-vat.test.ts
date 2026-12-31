@@ -4,7 +4,7 @@ import {
   contacts,
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   organisations,
 } from "@opentab/db/schema";
 import {
@@ -206,7 +206,7 @@ describe("get_vat_position", () => {
     ids.q1Expense = await expense("2026-03-30", [
       line("24.00", "500.00", "1.00"),
     ]);
-    await db.insert(inboundDocuments).values({
+    await db.insert(inboxItems).values({
       direction: "purchase",
       orgId: ORG_A,
       countryCode: "GR",
@@ -336,7 +336,7 @@ describe("get_vat_position", () => {
 
   it("counts open flags on records dated in the period, once each", async () => {
     const [inbound] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: ORG_A,
@@ -365,7 +365,7 @@ describe("get_vat_position", () => {
       open({ documentId: q2Bill }),
       open({ kind: "amount_mismatch", documentId: q2Bill }),
       open({ documentId: ids.q2Invoice }),
-      open({ inboundDocumentId: inbound.id }),
+      open({ inboxItemId: inbound.id }),
       // Dated outside the quarter, or no longer open: not counted.
       open({ documentId: q1Bill }),
       open({ documentId: ids.q3Invoice }),
@@ -381,9 +381,7 @@ describe("get_vat_position", () => {
       for (const id of [q2Bill, q1Bill]) {
         await db.delete(documents).where(eq(documents.id, id));
       }
-      await db
-        .delete(inboundDocuments)
-        .where(eq(inboundDocuments.id, inbound.id));
+      await db.delete(inboxItems).where(eq(inboxItems.id, inbound.id));
     }
   });
 

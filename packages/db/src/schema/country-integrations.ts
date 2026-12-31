@@ -34,7 +34,7 @@ export const COUNTRY_INTEGRATION_SUBMISSION_STATUS = {
   STATED: 9,
 } as const;
 
-export const INBOUND_DOCUMENT_STATUS = {
+export const INBOX_ITEM_STATUS = {
   UNMATCHED: 1,
   MATCHED: 2,
   IGNORED: 3,
@@ -42,7 +42,7 @@ export const INBOUND_DOCUMENT_STATUS = {
 } as const;
 
 /** Why building a document from a stored record last failed; the codes the inbox explains. */
-export const INBOUND_BUILD_FAILURE_CODES = [
+export const INBOX_BUILD_FAILURE_CODES = [
   "period_closed",
   "exemption_reason_required",
   "kept_back_exceeds_total",
@@ -53,9 +53,9 @@ export const INBOUND_BUILD_FAILURE_CODES = [
   "vat_without_rate",
   "supplier_required",
 ] as const;
-export type InboundBuildFailure = (typeof INBOUND_BUILD_FAILURE_CODES)[number];
+export type InboxBuildFailure = (typeof INBOX_BUILD_FAILURE_CODES)[number];
 
-export const INBOUND_DOCUMENT_PDF_STATE = {
+export const INBOX_ITEM_PDF_STATE = {
   PENDING: "pending",
   FETCHED: "fetched",
   UNAVAILABLE: "unavailable",
@@ -64,40 +64,38 @@ export const INBOUND_DOCUMENT_PDF_STATE = {
   SKIPPED: "skipped",
 } as const;
 
-export const INBOUND_DOCUMENT_SOURCE = {
+export const INBOX_ITEM_SOURCE = {
   MYDATA_RECEIVED: "mydata_received",
   MYDATA_TRANSMITTED: "mydata_transmitted",
   MAILBOX: "mailbox",
 } as const;
 
-export type InboundDocumentSource =
-  (typeof INBOUND_DOCUMENT_SOURCE)[keyof typeof INBOUND_DOCUMENT_SOURCE];
+export type InboxItemSource =
+  (typeof INBOX_ITEM_SOURCE)[keyof typeof INBOX_ITEM_SOURCE];
 
 /**
  * The integration that sends the records of each source; null for a mailed
  * file. Typed by source: a new one does not compile without its entry.
  */
-export const INBOUND_SOURCE_INTEGRATION: Record<
-  InboundDocumentSource,
-  string | null
-> = {
-  [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: "mydata",
-  [INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED]: "mydata",
-  [INBOUND_DOCUMENT_SOURCE.MAILBOX]: null,
-};
+export const INBOX_SOURCE_INTEGRATION: Record<InboxItemSource, string | null> =
+  {
+    [INBOX_ITEM_SOURCE.MYDATA_RECEIVED]: "mydata",
+    [INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED]: "mydata",
+    [INBOX_ITEM_SOURCE.MAILBOX]: null,
+  };
 
 /** Which side of the business a source record is on. */
-export const INBOUND_DOCUMENT_DIRECTION = {
+export const INBOX_ITEM_DIRECTION = {
   /** The business is the buyer: received documents, mail, and a supplier's issuer record. */
   PURCHASE: "purchase",
   /** The business is the seller. */
   SALE: "sale",
 } as const;
 
-export type InboundDocumentDirection =
-  (typeof INBOUND_DOCUMENT_DIRECTION)[keyof typeof INBOUND_DOCUMENT_DIRECTION];
+export type InboxItemDirection =
+  (typeof INBOX_ITEM_DIRECTION)[keyof typeof INBOX_ITEM_DIRECTION];
 
-export const INBOUND_DOCUMENT_LINK_METHOD = {
+export const INBOX_ITEM_LINK_METHOD = {
   MARK: "mark",
   /** Linked because the tax office's unique id of the document is already booked. */
   UID: "uid",
@@ -183,8 +181,8 @@ export const countryIntegrationSubmissions = pgTable(
   ],
 );
 
-export const inboundDocuments = pgTable(
-  "inbound_document",
+export const inboxItems = pgTable(
+  "inbox_item",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     orgId: uuid("org_id")
@@ -229,7 +227,7 @@ export const inboundDocuments = pgTable(
     bareNumber: varchar("bare_number", { length: 100 }),
     // Purchase or sale. No default: every writer states it. Mail rows are purchases.
     direction: varchar("direction", { length: 10 })
-      .$type<InboundDocumentDirection>()
+      .$type<InboxItemDirection>()
       .notNull(),
     // As printed on the document, and the same value normalised for matching
     // (see normalizeDocumentNumber in lib/books).
@@ -240,7 +238,7 @@ export const inboundDocuments = pgTable(
     rawPayloadJson: jsonb("raw_payload_json"),
     source: varchar("source", { length: 30 })
       .notNull()
-      .default(INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED),
+      .default(INBOX_ITEM_SOURCE.MYDATA_RECEIVED),
     contentSha256: varchar("content_sha256", { length: 64 }),
     filePath: text("file_path"),
     fileName: varchar("file_name", { length: 255 }),
@@ -261,38 +259,33 @@ export const inboundDocuments = pgTable(
     // Last code of a failed build from this row; cleared when the row is linked or ignored.
     buildFailure: varchar("build_failure", {
       length: 40,
-    }).$type<InboundBuildFailure>(),
-    status: integer("status")
-      .notNull()
-      .default(INBOUND_DOCUMENT_STATUS.UNMATCHED),
+    }).$type<InboxBuildFailure>(),
+    status: integer("status").notNull().default(INBOX_ITEM_STATUS.UNMATCHED),
     documentId: uuid("document_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
     foreignKey({
-      name: "inbound_document_document_fk",
+      name: "inbox_item_document_fk",
       columns: [table.orgId, table.documentId],
       foreignColumns: [documents.orgId, documents.id],
     }).onDelete("set null"),
-    index("inbound_document_document_idx").on(table.orgId, table.documentId),
-    index("inbound_document_org_status_idx").on(table.orgId, table.status),
-    index("inbound_document_external_ref_idx").on(table.externalRef),
-    uniqueIndex("inbound_document_org_source_ref_idx").on(
+    index("inbox_item_document_idx").on(table.orgId, table.documentId),
+    index("inbox_item_org_status_idx").on(table.orgId, table.status),
+    index("inbox_item_external_ref_idx").on(table.externalRef),
+    uniqueIndex("inbox_item_org_source_ref_idx").on(
       table.orgId,
       table.source,
       table.externalRef,
     ),
-    index("inbound_document_org_sha256_idx").on(
-      table.orgId,
-      table.contentSha256,
-    ),
-    index("inbound_document_pdf_state_idx").on(
+    index("inbox_item_org_sha256_idx").on(table.orgId, table.contentSha256),
+    index("inbox_item_pdf_state_idx").on(
       table.pdfState,
       table.pdfNextAttemptAt,
     ),
     check(
-      "inbound_document_direction_check",
+      "inbox_item_direction_check",
       sql`${table.direction} IN ('purchase', 'sale')`,
     ),
     orgIsolation(table.orgId),
@@ -307,5 +300,5 @@ export type CountryIntegrationSubmission =
   typeof countryIntegrationSubmissions.$inferSelect;
 export type NewCountryIntegrationSubmission =
   typeof countryIntegrationSubmissions.$inferInsert;
-export type InboundDocument = typeof inboundDocuments.$inferSelect;
-export type NewInboundDocument = typeof inboundDocuments.$inferInsert;
+export type InboxItem = typeof inboxItems.$inferSelect;
+export type NewInboxItem = typeof inboxItems.$inferInsert;

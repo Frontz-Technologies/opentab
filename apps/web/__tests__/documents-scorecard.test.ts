@@ -24,9 +24,9 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { getScorecard, listExceptions } from "@/lib/documents";
-import { computeStreak, monthWindow } from "@/lib/documents/scorecard";
-import type { ScorecardMonth } from "@/lib/documents";
+import { getScorecard, listExceptions } from "@/lib/inbox";
+import { computeStreak, monthWindow } from "@/lib/inbox/scorecard";
+import type { ScorecardMonth } from "@/lib/inbox";
 
 const TODAY = "2026-12-15";
 

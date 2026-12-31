@@ -33,7 +33,7 @@ const FIXTURE_TABLES = [
   "file",
   "fiscal_period",
   "idempotency_key",
-  "inbound_document",
+  "inbox_item",
   "invoice",
   "job_outbox",
   "mailbox_account",

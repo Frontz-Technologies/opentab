@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, sessionMock } = vi.hoisted(() => ({
@@ -61,14 +61,14 @@ describe("retry and status of a PDF fetch", () => {
       document: billOf(orgId),
     });
     const [doc] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
         countryCode: "GR",
         kind: "invoice",
         externalRef: `6000${n}`,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: expense.id,
         pdfState: state,
         pdfReason: "timeout",
@@ -79,12 +79,7 @@ describe("retry and status of a PDF fetch", () => {
     return { doc, expense };
   }
   const row = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
   it("reads the state for an expense, only in its own org", async () => {
     const { doc, expense } = await failedDoc(orgA);

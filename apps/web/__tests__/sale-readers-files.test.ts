@@ -17,9 +17,9 @@ import {
   documentAttachments,
   documentFlags,
   files,
-  inboundDocuments,
+  inboxItems,
   organisations,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
@@ -48,8 +48,8 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: vi.fn(),
 }));
 
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     lockRecordAndTarget: (async (tx: unknown, ...rest: unknown[]) => {
@@ -62,7 +62,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/documents/lock", async () => ({
+vi.mock("@/lib/inbox/lock", async () => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
@@ -70,8 +70,8 @@ import {
   linkedTargetHasFile,
   stageSourceFile,
   storeAndAttachFile,
-} from "@/lib/documents";
-import { resolveFlag } from "@/lib/documents/flags";
+} from "@/lib/inbox";
+import { resolveFlag } from "@/lib/inbox/flags";
 import {
   listBatchInvoices,
   listBulkBatches,
@@ -152,7 +152,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     seed(() =>
       storedRow(db, a.orgId, {
         documentId,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         filePath: null,
       }),
     );
@@ -231,8 +231,8 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       });
       const [after] = await db
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, row.id));
+        .from(inboxItems)
+        .where(eq(inboxItems.id, row.id));
       expect(after.filePath).toBe(stored.storageKey);
       // A second run changes nothing.
       expect(await store(row.id)).toBe("already_has_file");
@@ -266,9 +266,9 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       beforeLock.run = async (tx) => {
         beforeLock.run = null;
         await (tx as typeof db)
-          .update(inboundDocuments)
+          .update(inboxItems)
           .set({ documentId: other })
-          .where(eq(inboundDocuments.id, row.id));
+          .where(eq(inboxItems.id, row.id));
       };
       expect(await store(row.id)).toBe("gone");
       expect(await attachments(doc)).toEqual([]);
@@ -493,16 +493,16 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     const ids = async () =>
       (
         await db
-          .select({ id: inboundDocuments.id })
-          .from(inboundDocuments)
+          .select({ id: inboxItems.id })
+          .from(inboxItems)
           .where(repairableRows(a.orgId, "transmitted", cursor))
       ).map((r) => r.id);
     expect(await ids()).toContain(row.id);
     await seed(() =>
       db
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ documentId: doc })
-        .where(eq(inboundDocuments.id, row.id)),
+        .where(eq(inboxItems.id, row.id)),
     );
     expect(await ids()).not.toContain(row.id);
   });

@@ -1,5 +1,5 @@
 import { createBill, createSale, type Kind } from "@/lib/books";
-import { giveCreditItsFile, raiseTypedSuggestion } from "@/lib/documents";
+import { giveCreditItsFile, raiseTypedSuggestion } from "@/lib/inbox";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 import type { ExecutionContext } from "../../core/context";
 import { recordDocumentActivity } from "./activity";

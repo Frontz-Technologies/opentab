@@ -12,9 +12,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   DOCUMENT_FLAG_KIND,
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import {
   saleRow,
@@ -38,8 +38,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -56,14 +56,14 @@ vi.mock("next-intl/server", () => ({
   getFormatter: vi.fn(),
 }));
 
-import { settleSale } from "@/lib/documents/settle-sale";
+import { settleSale } from "@/lib/inbox/settle-sale";
 import {
   describeExceptions,
   groupKey,
   listExceptions,
   type ExceptionView,
-} from "@/lib/documents";
-import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/documents/reconcile-types";
+} from "@/lib/inbox";
+import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/inbox/reconcile-types";
 import { cardLines, showsMismatchLine } from "@/app/(app)/documents/todo-list";
 import { cardHref } from "@/app/(app)/documents/card-href";
 
@@ -91,12 +91,12 @@ const t = ((key: string, vars: Record<string, string> = {}) => {
 const sentence = (reason: string) =>
   lookup(en, `todo.decision.${reason}`) as string;
 
-const settle = (row: InboundDocument) =>
+const settle = (row: InboxItem) =>
   settleSale(row.orgId, row, {
     buildInvoice: async () => ({ invoiceId: "x" }),
     buildCreditNote: async () => ({ creditNoteId: "x" }),
   } as never);
-const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
+const credit = (over: Partial<typeof inboxItems.$inferInsert> = {}) =>
   saleRow(db(), orgId, {
     kind: "credit_note",
     amount: "50.00",
@@ -261,7 +261,7 @@ describe("CT-6 the cancelled card", () => {
       const row = await saleRow(db(), orgId);
       await seedFlag(db(), orgId, {
         kind: "cancelled_in_source",
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
         documentId:
           target === "expense"
             ? (await seedBill(db(), orgId)).id
@@ -283,12 +283,12 @@ describe("a cancelled card with no target of its own", () => {
   it("says the record was booked and links to what it is matched to now", async () => {
     const expense = await seedBill(db(), orgId);
     const row = await saleRow(db(), orgId, {
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
     });
     await seedFlag(db(), orgId, {
       kind: "cancelled_in_source",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     const view = (await views()).find(
       (v) => v.flagKind === "cancelled_in_source",
@@ -348,7 +348,7 @@ describe("every flag kind, reason and target has a card text", () => {
                 orgId,
                 kind,
                 documentId: invoiceId ?? creditNoteId ?? expenseId,
-                inboundDocumentId: row.id,
+                inboxItemId: row.id,
                 detailJson: {
                   documentAmount: "124.00",
                   canonicalAmount: target === "none" ? null : "124.00",

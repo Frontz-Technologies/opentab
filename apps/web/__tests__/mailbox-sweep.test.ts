@@ -11,8 +11,8 @@ import { systemRoleDb } from "./helpers/system-role-db";
 import { eq } from "drizzle-orm";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   mailboxAccounts,
   organisations,
 } from "@opentab/db/schema";
@@ -41,8 +41,8 @@ const { dbHolder, lookupMock, queued, files, queue, storage } = vi.hoisted(
   }),
 );
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -104,7 +104,7 @@ import {
   listNotInvoiceSources,
   NOT_INVOICE_REASON,
   stageSourceFile,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 const base = {
   preset: "custom" as const,
@@ -162,7 +162,7 @@ describe("mailbox sweep", () => {
       mailDate: "2026-03-09",
     });
     if (out.kind !== "staged") throw new Error("expected staged");
-    return out.inboundDocumentId;
+    return out.inboxItemId;
   }
 
   /** Stores a file and settles it as if the model had read it. */
@@ -186,20 +186,15 @@ describe("mailbox sweep", () => {
 
   const age = () =>
     db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
-      .where(eq(inboundDocuments.orgId, orgId));
+      .where(eq(inboxItems.orgId, orgId));
 
   const billCount = async () =>
     (await purchasesOf(db(), orgId)).filter((b) => b.status !== "void").length;
 
   const rowOf = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
   /** A person removes the bill: it is voided and its source row closed. */
   const userDeletes = (documentId: string) =>
@@ -214,7 +209,7 @@ describe("mailbox sweep", () => {
       // What keeps it from coming back is the user's delete itself: the row
       // is closed as user_deleted, so it is no longer an open file.
       expect(await rowOf(id)).toMatchObject({
-        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        status: INBOX_ITEM_STATUS.IGNORED,
         ignoreReason: "user_deleted",
       });
       await age();
@@ -251,7 +246,7 @@ describe("mailbox sweep", () => {
     it("still queues a file that was read but whose settling never ran", async () => {
       const id = await stage("crash");
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           amount: "50.00",
           issueDate: "2026-03-10",
@@ -259,7 +254,7 @@ describe("mailbox sweep", () => {
           counterpartyName: "Late Co",
           rawPayloadJson: { read: { state: "done" } },
         })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
       await age();
       await processMailboxPoll({ orgId });
       expect(queued).toEqual([id]);
@@ -268,7 +263,7 @@ describe("mailbox sweep", () => {
     it("does not use up tries while the queue is down", async () => {
       const id = await stage("outage");
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           amount: "50.00",
           issueDate: "2026-03-10",
@@ -276,7 +271,7 @@ describe("mailbox sweep", () => {
           counterpartyName: "Late Co",
           rawPayloadJson: { read: { state: "done" } },
         })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
       queue.down = true;
       for (let i = 0; i < 8; i++) {
         await age();
@@ -304,9 +299,9 @@ describe("mailbox sweep", () => {
         true,
       );
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ fetchedAt: ago(arrivedDays), updatedAt: ago(verdictDays) })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
       return id;
     }
 
@@ -374,9 +369,9 @@ describe("mailbox sweep", () => {
       const stillStored: number[] = [];
       storage.beforeDelete = async () => {
         const rows = await db()
-          .select({ filePath: inboundDocuments.filePath })
-          .from(inboundDocuments)
-          .where(eq(inboundDocuments.orgId, orgId));
+          .select({ filePath: inboxItems.filePath })
+          .from(inboxItems)
+          .where(eq(inboxItems.orgId, orgId));
         stillStored.push(rows.filter((r) => r.filePath !== null).length);
       };
       try {
@@ -409,7 +404,7 @@ describe("mailbox sweep", () => {
         id,
       );
       await removeExpiredNotInvoiceFiles();
-      expect((await rowOf(id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+      expect((await rowOf(id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
       expect(
         (await listNotInvoiceSources(orgId)).map((r) => r.id),
       ).not.toContain(id);
@@ -422,9 +417,9 @@ describe("mailbox sweep", () => {
       const path = (await rowOf(id)).filePath!;
       const other = await notInvoice("shared", 40);
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ filePath: path })
-        .where(eq(inboundDocuments.id, other));
+        .where(eq(inboxItems.id, other));
       await removeExpiredNotInvoiceFiles();
       expect(files.has(path)).toBe(true);
       expect((await rowOf(other)).filePath).toBe(path);
@@ -435,9 +430,9 @@ describe("mailbox sweep", () => {
       const foreign = "00000000-0000-4000-8000-000000000000/sources/x.pdf";
       files.set(foreign, Buffer.from("x"));
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ filePath: foreign })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
       // The real folder check refuses; the path is put back, the file stays.
       expect(await removeExpiredNotInvoiceFiles()).toBe(0);
       expect(files.has(foreign)).toBe(true);

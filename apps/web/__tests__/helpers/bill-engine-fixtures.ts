@@ -1,8 +1,8 @@
 /** Records and provider fills for tests of the engine that books bills. */
-import type { InboundDocument } from "@opentab/db/schema";
-import { withWithholding } from "@/lib/documents/bill-from-record";
+import type { InboxItem } from "@opentab/db/schema";
+import { withWithholding } from "@/lib/inbox/bill-from-record";
 import { statedContent } from "./documents-fixtures";
-import type { AfterLink, SourceRecordInput } from "@/lib/documents";
+import type { AfterLink, SourceRecordInput } from "@/lib/inbox";
 
 let seq = 0;
 
@@ -40,7 +40,7 @@ export const fillOfLines = (
   rate = "24.00",
 ): AfterLink => ({
   // As a provider does: what the record says is withheld is a row of its own.
-  prepare: (row: InboundDocument) => ({
+  prepare: (row: InboxItem) => ({
     total: (Number(net) + Number(vat)).toFixed(2),
     taxAmount: Number(vat).toFixed(2),
     content: withWithholding(

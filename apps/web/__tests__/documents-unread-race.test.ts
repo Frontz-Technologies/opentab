@@ -13,8 +13,8 @@ import {
   documentAttachments,
   documentFlags,
   DOCUMENT_FLAG_KIND,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
@@ -32,8 +32,8 @@ const { dbHolder, hook, inject } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -49,9 +49,8 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/documents/reconcile")>();
+vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
   return {
     ...real,
     reconcileDocument: async (
@@ -65,8 +64,8 @@ vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     linkDocumentToBill: async (
@@ -85,7 +84,7 @@ import {
   saveBillForInboxItem,
   setReadState,
   stageSourceFile,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // An unread file a person settles while the reader saves its own reading, and
 // when the work dies half-way.
@@ -118,15 +117,15 @@ describe("settling an unread file", () => {
       mailDate: "2026-03-09",
     });
     if (out.kind !== "staged") throw new Error("expected staged");
-    await setReadState(orgId, out.inboundDocumentId, "incomplete");
-    return { orgId, id: out.inboundDocumentId };
+    await setReadState(orgId, out.inboxItemId, "incomplete");
+    return { orgId, id: out.inboxItemId };
   }
   const rowOf = async (id: string) =>
     (
       await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id))
     )[0];
   const billsOf = (orgId: string) => purchasesOf(dbHolder.current, orgId);
 
@@ -168,19 +167,19 @@ describe("settling an unread file", () => {
       supplierInvoiceNumber: "RACE 7",
     });
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         counterpartyTaxId: "123456789",
         documentNumber: "RACE 7",
         documentNumberNormalized: "RACE7",
         issueDate: "2026-03-10",
       })
-      .where(eq(inboundDocuments.id, id));
+      .where(eq(inboxItems.id, id));
     hook.after = async () => {
       await dbHolder.current
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ amount: "50.00" })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
     };
 
     const result = await createExpenseFromSourceRecord(orgId, id);
@@ -203,7 +202,7 @@ describe("settling an unread file", () => {
     expect(bill.total).toBe("123.00");
     expect(result).toEqual({ kind: "booked", id: bill.id, own: true });
     expect(await rowOf(id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: bill.id,
       linkMethod: "new",
     });
@@ -222,7 +221,7 @@ describe("settling an unread file", () => {
 
     expect(await billsOf(orgId)).toMatchObject([{ total: "99.00" }]);
     expect(await rowOf(id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       linkMethod: "entered",
     });
   });
@@ -235,7 +234,7 @@ describe("settling an unread file", () => {
 
     expect(await billsOf(orgId)).toHaveLength(0);
     expect(await rowOf(id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
       amount: null,
     });
@@ -264,11 +263,11 @@ describe("settling an unread file", () => {
     expect(outcome.kind).toBe("flagged");
     const row = await rowOf(id);
     expect(row.documentId).toBeNull();
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, id));
+      .where(eq(documentFlags.inboxItemId, id));
     expect(flag.documentId).toBe(orphan.id);
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
   });

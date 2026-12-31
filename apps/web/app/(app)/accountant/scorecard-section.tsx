@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Scorecard } from "@/lib/documents";
+import type { Scorecard } from "@/lib/inbox";
 
 /** Whole percent, but never 0 or 100 unless the share is exactly that. */
 function percent(share: number): number {

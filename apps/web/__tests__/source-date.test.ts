@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { effectiveSourceDate } from "@/lib/documents/source-date";
+import { effectiveSourceDate } from "@/lib/inbox/source-date";
 
 const fetchedAt = new Date("2020-01-15T10:00:00Z");
 const mail = (date: unknown) => ({
