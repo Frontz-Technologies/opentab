@@ -95,11 +95,9 @@ test.describe("Settings", () => {
       .getByRole("combobox")
       .filter({ hasText: /English|Ελληνικά|Español/ })
       .first();
-    if (await localeSelect.isVisible()) {
-      await localeSelect.click();
-      await expect(page.getByRole("option")).toHaveCount(3);
-      await page.keyboard.press("Escape");
-    }
+    await localeSelect.click();
+    await expect(page.getByRole("option")).toHaveCount(3);
+    await page.keyboard.press("Escape");
   });
 
   test("settings secondary nav highlights active tab", async () => {
@@ -173,12 +171,12 @@ test.describe("Settings", () => {
 
   test("general settings - switch a notification and save", async () => {
     // Flip, save and check after a reload; flip back so the spec can repeat.
-    async function flipAndSave() {
+    async function flipAndSave(checked: boolean) {
       await goReady(page, "/settings/general");
       const box = page.getByRole("checkbox", {
         name: "Email when an invoice is paid",
       });
-      const before = await box.isChecked();
+      await expect(box).toBeChecked({ checked });
       await box.click();
       await page
         .getByRole("button", { name: "Save changes", exact: true })
@@ -187,10 +185,10 @@ test.describe("Settings", () => {
         timeout: 10000,
       });
       await reloadHydrated(page);
-      if (before) await expect(box).not.toBeChecked();
-      else await expect(box).toBeChecked();
+      await expect(box).toBeChecked({ checked: !checked });
     }
-    await flipAndSave();
-    await flipAndSave();
+    // A new account gets this email.
+    await flipAndSave(true);
+    await flipAndSave(false);
   });
 });

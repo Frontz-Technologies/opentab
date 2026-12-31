@@ -64,7 +64,7 @@ test("expenses that need attention are a link, not part of the count", async () 
 });
 
 test("cancelling the use-source dialog changes nothing, at phone and desktop width", async () => {
-  const original = page.viewportSize();
+  const original = page.viewportSize()!;
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     await goReady(page, inbox);
@@ -85,7 +85,7 @@ test("cancelling the use-source dialog changes nothing, at phone and desktop wid
       row.getByRole("button", { name: "Use myDATA values" }),
     ).toBeVisible();
   }
-  if (original) await page.setViewportSize(original);
+  await page.setViewportSize(original);
 });
 
 test("use the source values on an amount mismatch", async () => {
@@ -139,7 +139,7 @@ test("use-source is hidden where the record's lines differ from its amount", asy
 });
 
 test("a VAT-only mismatch shows the VAT line and fits a phone screen", async () => {
-  const original = page.viewportSize();
+  const original = page.viewportSize()!;
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     await goReady(page, inbox);
@@ -155,7 +155,7 @@ test("a VAT-only mismatch shows the VAT line and fits a phone screen", async () 
     );
     expect(overflow, `VAT mismatch card at ${width}px`).toBeLessThanOrEqual(0);
   }
-  if (original) await page.setViewportSize(original);
+  await page.setViewportSize(original);
 });
 
 test("a possible duplicate can be kept as its own expense", async () => {

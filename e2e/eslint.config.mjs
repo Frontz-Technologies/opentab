@@ -46,6 +46,26 @@ export default [
           message:
             "Use goReady(page, path) or reloadHydrated(page) (or the gotoReady / reloadReady fixtures): they wait until React has hydrated the page's controls.",
         },
+        {
+          selector: [
+            // An `if` in the body of a test, unless it only throws.
+            "CallExpression[callee.name='test'] > :matches(ArrowFunctionExpression,FunctionExpression) > BlockStatement > IfStatement:not(:has(> ThrowStatement, > BlockStatement > ThrowStatement))",
+            // An `if` with a check in it, at any depth of a test.
+            "CallExpression[callee.name='test'] IfStatement:has(CallExpression[callee.name='expect'])",
+            // An `if` that asks the page what is there, anywhere.
+            "IfStatement > AwaitExpression.test[argument.callee.property.name=/^(isVisible|isHidden|isEnabled|isDisabled|isChecked|count)$/]",
+          ].join(", "),
+          message:
+            "A test that decides with `if` what it checks can pass without checking anything. Set up the state in the test and write one test per case.",
+        },
+        {
+          selector: [
+            "MemberExpression[property.name='catch'] CallExpression[callee.name='expect']",
+            "TryStatement[handler] > BlockStatement.block CallExpression[callee.name='expect']",
+          ].join(", "),
+          message:
+            "A caught `expect` cannot fail the test. Set up the state in the test and check it.",
+        },
         ...realDateSelectors,
       ],
     },

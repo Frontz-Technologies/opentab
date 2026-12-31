@@ -90,18 +90,12 @@ test.describe("Navigation", () => {
   test("collapsed sidebar shows tooltip for nav icon on hover", async () => {
     await goReady(page, "/dashboard");
     const sidebar = page.locator('[data-slot="sidebar"][data-state]');
-    // Ensure the rail is collapsed (the default).
-    const state = await sidebar.getAttribute("data-state");
-    if (state !== "collapsed") {
-      // beforeAll sets sidebar_state=true; flip the cookie to collapse the rail.
-      await page
-        .context()
-        .addCookies([
-          { name: "sidebar_state", value: "false", url: page.url() },
-        ]);
-      await reloadHydrated(page);
-      await expect(sidebar).toHaveAttribute("data-state", "collapsed");
-    }
+    // beforeAll sets sidebar_state=true; flip the cookie to collapse the rail.
+    await page
+      .context()
+      .addCookies([{ name: "sidebar_state", value: "false", url: page.url() }]);
+    await reloadHydrated(page);
+    await expect(sidebar).toHaveAttribute("data-state", "collapsed");
 
     // Collapsed links are icon-only, so match by href rather than name.
     await sidebar.locator('a[href="/invoices"]').hover();
