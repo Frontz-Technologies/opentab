@@ -7,8 +7,7 @@ import {
   contacts,
   countryIntegrationCredentials,
   documents,
-  expenseAttachments,
-  expenses,
+  files,
   orgMemberships,
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
@@ -66,24 +65,18 @@ async function seed(uploads: string) {
     taxInclusiveTotal: "24.80",
     payableTotal: "24.80",
   });
-  await db.insert(expenses).values({
-    id: expenseId,
-    orgId,
-    expenseNumber: "BACKUP-EXPENSE-001",
-    expenseDate: "2026-01-02",
-  });
-  // The uploads API preserves the suffix from such filenames on Linux and S3.
+  // The key shape of an upload, which the manifest reads back.
   const relativePath = `${orgId}/expenses/${expenseId}.receipt: copy`;
   const localPath = join(uploads, relativePath);
   await mkdir(dirname(localPath), { recursive: true });
   await writeFile(localPath, attachmentBytes);
-  await db.insert(expenseAttachments).values({
-    expenseId,
-    filePath: relativePath,
-    fileName: "synthetic-receipt.pdf",
+  await db.insert(files).values({
+    orgId,
+    storageKey: relativePath,
+    originalName: "synthetic-receipt.pdf",
     mimeType: "application/pdf",
-    fileSize: attachmentBytes.length,
-    fileHash: createHash("sha256").update(attachmentBytes).digest("hex"),
+    size: attachmentBytes.length,
+    sha256: createHash("sha256").update(attachmentBytes).digest("hex"),
   });
   const key = encryptApiKey(aiKey);
   await db

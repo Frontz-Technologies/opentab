@@ -516,8 +516,8 @@ export async function clearOrgData(
   // what visitors did: the next visitor sees only the sample's own history
   await db.delete(schema.activities).where(eq(schema.activities.orgId, orgId));
 
-  // source records and their dependents (flags reference expenses, documents
-  // and inbound documents, so they go first)
+  // source records and their dependents (flags reference documents and inbound
+  // documents, so they go first)
   await db
     .delete(schema.documentFlags)
     .where(eq(schema.documentFlags.orgId, orgId));
@@ -530,20 +530,6 @@ export async function clearOrgData(
   await db
     .delete(schema.mailboxAccounts)
     .where(eq(schema.mailboxAccounts.orgId, orgId));
-
-  // expenses + line items + attachments
-  await db.execute(sql`
-    DELETE FROM ${schema.expenseItems}
-    WHERE expense_id IN (SELECT id FROM ${schema.expenses} WHERE org_id = ${orgId})
-  `);
-  await db.execute(sql`
-    DELETE FROM ${schema.expenseAttachments}
-    WHERE expense_id IN (SELECT id FROM ${schema.expenses} WHERE org_id = ${orgId})
-  `);
-  const deletedExp = await db
-    .delete(schema.expenses)
-    .where(eq(schema.expenses.orgId, orgId));
-  counts.expenses = (deletedExp as { rowCount?: number }).rowCount ?? 0;
 
   // Payments and their allocations, and attachments, name documents and files:
   // they go first. Fiscal periods and contact identifiers name nothing that stays.
@@ -581,7 +567,7 @@ export async function clearOrgData(
     .delete(schema.documentSeries)
     .where(eq(schema.documentSeries.orgId, orgId));
 
-  // Products and contacts (leaf rows now that documents and expenses are gone).
+  // Products and contacts (leaf rows now that documents are gone).
   const deletedProducts = await db
     .delete(schema.products)
     .where(eq(schema.products.orgId, orgId));
@@ -601,11 +587,6 @@ export async function clearOrgData(
     .delete(schema.countryIntegrationCredentials)
     .where(eq(schema.countryIntegrationCredentials.orgId, orgId));
 
-  // Reset invoice numbering so the next invoice starts at 1.
-  await db
-    .delete(schema.invoiceSequences)
-    .where(eq(schema.invoiceSequences.orgId, orgId));
-
   return { deleted: counts };
 }
 
@@ -616,17 +597,6 @@ async function queueAttachmentFiles(db: Db, orgId: string): Promise<void> {
     if (!path) return;
     byOwner.set(owner, [...(byOwner.get(owner) ?? []), path]);
   };
-  const expenseFiles = await db
-    .select({
-      owner: schema.expenseAttachments.expenseId,
-      path: schema.expenseAttachments.filePath,
-    })
-    .from(schema.expenseAttachments)
-    .innerJoin(
-      schema.expenses,
-      eq(schema.expenses.id, schema.expenseAttachments.expenseId),
-    )
-    .where(eq(schema.expenses.orgId, orgId));
   const packageFiles = await db
     .select({
       owner: schema.accountantPackages.id,
@@ -638,7 +608,7 @@ async function queueAttachmentFiles(db: Db, orgId: string): Promise<void> {
     .select({ owner: schema.files.id, path: schema.files.storageKey })
     .from(schema.files)
     .where(eq(schema.files.orgId, orgId));
-  for (const row of [...expenseFiles, ...packageFiles, ...storedFiles]) {
+  for (const row of [...packageFiles, ...storedFiles]) {
     add(row.owner, row.path);
   }
   for (const [owner, filePaths] of byOwner) {
