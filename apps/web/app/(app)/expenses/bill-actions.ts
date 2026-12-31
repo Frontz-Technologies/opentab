@@ -318,6 +318,18 @@ function inboxAnswer(out: {
   };
 }
 
+export async function createBill(input: unknown) {
+  return runAction("create_bill", input);
+}
+export async function createSupplierCredit(input: unknown) {
+  return runAction("create_supplier_credit", input);
+}
+export async function updateSupplierCredit(input: unknown) {
+  return runAction("update_supplier_credit", input);
+}
+export async function createBillFromInbox(input: unknown) {
+  return runAction("create_bill_from_inbox", input);
+}
 export async function linkInboxFile(input: unknown) {
   return runAction("link_inbox_file", input);
 }
