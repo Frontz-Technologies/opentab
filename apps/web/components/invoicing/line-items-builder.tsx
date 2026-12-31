@@ -92,6 +92,9 @@ export function useFocusFirstInvalid(
 const mobileLabel =
   "md:hidden block text-xs font-label text-on-surface/60 mb-1";
 
+/** A catalogue product of these categories carries no VAT when it has no rate. */
+const NO_VAT_CATEGORIES = ["exempt", "zero_rated", "reverse_charge"];
+
 function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
     id: randomUUID(),
@@ -186,7 +189,11 @@ export function LineItemsBuilder({
         unitPrice: product.unitPrice,
         unit: product.unit,
         taxCategory: product.taxCategory,
-        taxRate: product.vatRate ?? defaultTaxRate,
+        taxRate:
+          product.vatRate ??
+          (NO_VAT_CATEGORIES.includes(product.taxCategory)
+            ? "0"
+            : defaultTaxRate),
         taxAmount: "0.00",
         lineTotal: "0.00",
       };

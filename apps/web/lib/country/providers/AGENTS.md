@@ -11,3 +11,7 @@ Greek provider facts and the tax calculator live in `packages/country-gr`: `pack
 5. Update tests: `packages/country-gr/test/tax-calculator.test.ts`, `packages/country-gr/test/tax-tables-source.test.ts`, `apps/web/__tests__/efka-options.test.ts`, `apps/web/__tests__/tax-set-aside.test.ts`, `apps/web/__tests__/country-provider.test.ts`, and the goldens (`apps/web/__tests__/assistant-eval/README.md`).
 
 Youth bands use the age on 31 December of the tax year, never today's date.
+
+EU countries without a country package take their standard rate from `packages/country-kit/src/tax-tables/eu-vat.json` (`euProvider`).
+A package for that country replaces the EU fallback entirely.
+When a rate changes, close the old entry with `toYear` and add a new entry with its own source.
