@@ -114,12 +114,21 @@ function sizeError(held: {
     : undefined;
 }
 
-/** A new record with more lines than its card lists: approving it would book unseen ones. */
+/**
+ * A new record with more lines than its card lists: approving it would book
+ * unseen ones. A new record that lists lines without their count is refused too.
+ */
 function hidesNewLines(diff: Diff): boolean {
+  const keys = Object.keys(diff);
   const count = diff.lineCount;
-  if (!count || count.before !== null) return false;
-  const listed = Object.keys(diff).filter((k) => /^lines\.\d+\.name$/.test(k));
-  return Number(count.after) > listed.length;
+  if (!count) {
+    return (
+      keys.some((k) => k.startsWith("lines.")) &&
+      Object.values(diff).every((d) => d.before === null)
+    );
+  }
+  const listed = keys.filter((k) => /^lines\.\d+\.name$/.test(k));
+  return count.before === null && !(Number(count.after) <= listed.length);
 }
 
 /**

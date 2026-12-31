@@ -1,13 +1,15 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { contacts, documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   computeDocument,
   counterpartyPreview,
+  normalizeDocumentNumber,
   totalsFromRows,
   type LineInput,
 } from "@/lib/books";
 import {
+  contactNameKey,
   identityFromFields,
   reconcileDocument,
   type Decision,
@@ -65,6 +67,46 @@ function bookedIds(decision: Decision): string[] {
 }
 
 /**
+ * Bills of the same supplier name and number, whatever their total, where the
+ * tax IDs cannot settle it because one side has none. Only for this warning:
+ * the shared matcher does not decide on a name.
+ */
+async function sameNameAndNumber(
+  db: Db,
+  orgId: string,
+  bill: { number?: string | null; name?: string | null; taxId: string | null },
+): Promise<string[]> {
+  if (!bill.number || !bill.name) return [];
+  const number = normalizeDocumentNumber(bill.number);
+  const name = contactNameKey(bill.name);
+  const rows = await db
+    .select({
+      id: documents.id,
+      number: documents.number,
+      name: documents.counterpartyName,
+      taxId: documents.counterpartyTaxId,
+    })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.kind, "bill"),
+        isNotNull(documents.number),
+        isNull(documents.voidedAt),
+        isNull(documents.deletedAt),
+      ),
+    );
+  return rows
+    .filter(
+      (r) =>
+        !(bill.taxId && r.taxId) &&
+        normalizeDocumentNumber(r.number!) === number &&
+        contactNameKey(r.name ?? "") === name,
+    )
+    .map((r) => r.id);
+}
+
+/**
  * The bills the books may already have for this one, as one line of text; null
  * when there is none. The same search a typed expense goes through. Call it
  * before the write, so the new bill cannot match itself.
@@ -90,6 +132,7 @@ export async function sameBills(
     counterpartyCountry: null,
     counterpartyDetails: null,
   } as never);
+  const partyName = bill.counterpartyName ?? contact?.name;
   const decision = await reconcileDocument(
     db,
     orgId,
@@ -98,7 +141,7 @@ export async function sameBills(
         direction: "purchase",
         docType: "invoice",
         partyTaxId: supplier.counterpartyTaxId,
-        partyName: bill.counterpartyName ?? contact?.name,
+        partyName,
         number: bill.number,
         issueDate: bill.issueDate,
         currency: bill.currencyCode,
@@ -107,7 +150,14 @@ export async function sameBills(
       org?.country ?? null,
     ),
   );
-  const ids = bookedIds(decision);
+  const ids = [
+    ...bookedIds(decision),
+    ...(await sameNameAndNumber(db, orgId, {
+      number: bill.number,
+      name: partyName,
+      taxId: supplier.counterpartyTaxId ?? null,
+    })),
+  ];
   if (ids.length === 0) return null;
   const rows = await db
     .select({

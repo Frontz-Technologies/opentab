@@ -143,7 +143,7 @@ The cursor is one row per direction in `connector_sync_state` (`mydata:received`
 
 ### File storage keys
 
-Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. Both key shapes are accepted by the backup manifest (`lib/jobs/backup/manifest.ts`), and the manifest and restore drill list files from `expense_attachment` and `inbound_document`. Document attachment files are not in the manifest yet.
+Expense files are keyed by expense id: `<orgId>/expenses/<expenseId>.<ext>`. Source files are keyed by content hash: `<orgId>/sources/<sha256>.<ext>` (`storeSourceFile` in `lib/expenses/file-storage.ts`). They are shared and outlive any expense, so the `delete-expense-files` job skips every key under `sources/`. The files of bills and sales are rows of `file`, uploads keyed `<orgId>/files/<sha256>.<ext>`. The backup manifest (`lib/jobs/backup/manifest.ts`) accepts all three key shapes, and the manifest and restore drill list files from `expense_attachment`, `inbound_document` and `file`, one row per key.
 
 ### Accountant package (`lib/accountant-package/`)
 
@@ -465,7 +465,7 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - **Revenue is net of VAT**: `SUM(tax_exclusive_total * exchange_rate)` over issued sale documents (`lib/reports/document-sql.ts`), credit notes subtracted, by issue date. A credit note reduces revenue once. A void invoice counts only when credit notes credit it in full: it then counts in its own period and the notes in theirs. Any other void invoice, and credit notes linked to it, count as nothing.
 - **Expenses** are net of VAT only when the business reclaims VAT. `organisation.vat_registered` decides (true, false, or null = detect: the business has issued an invoice that charged VAT). A business that does not reclaim VAT keeps expenses at the full amount, because VAT paid is a cost for it. `resolveReclaimsVat()` in `vat-status.ts` is the one place that answers this.
 - **Outstanding and overdue stay gross** (the open balance, what the client still owes) and count issued invoices.
-- **VAT report**: output VAT counts the same documents as revenue and subtracts credit notes; base and VAT come from the stored line taxes, also for tax-inclusive prices. Input VAT comes from expense lines; an expense without lines (for example imported) counts from its header, at the nearest known rate within one cent, and is left out when its tax is not below its total.
+- **VAT report**: output VAT counts the same documents as revenue and subtracts credit notes; base and VAT come from the stored line taxes, also for tax-inclusive prices. Input VAT comes from the same stored line taxes of bills, minus supplier credits: no rate is guessed.
 
 ### Cache Strategy
 

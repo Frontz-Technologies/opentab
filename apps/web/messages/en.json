@@ -128,14 +128,18 @@
       "contactFailed": "The contact could not be checked. Reject this and ask again.",
       "issueDate": "Issue date: {date}",
       "linesLabel": "Lines",
-      "line": "<n>{name}</n>: {quantity} × {price}, VAT {rate}%",
-      "showMoreLines": "Show {count, plural, one {# more line} other {# more lines}}",
-      "showFirstLines": "Show the first {count} only",
+      "line": "<n>{name}</n>: <q>{quantity}</q><u>{unit}</u> × <p>{price}</p>, VAT <r>{rate}</r>%",
       "pricesInclude": "Prices include VAT",
       "pricesExclude": "Prices exclude VAT",
       "dueDate": "Due date: {date}",
       "notes": "Notes: <n>{value}</n>",
-      "terms": "Terms: <n>{value}</n>"
+      "terms": "Terms: <n>{value}</n>",
+      "exchangeRate": "Exchange rate: 1 {currency} = {rate} {base}",
+      "netTotal": "Net: {amount}",
+      "vatTotal": "VAT: {amount}",
+      "total": "Total: {amount}",
+      "totalsLoading": "Working out the totals…",
+      "totalsFailed": "The totals could not be worked out."
     },
     "tool": {
       "label": "Tool",

@@ -128,14 +128,18 @@
       "contactFailed": "No se pudo comprobar el contacto. Recházalo y vuelve a pedirlo.",
       "issueDate": "Fecha de emisión: {date}",
       "linesLabel": "Líneas",
-      "line": "<n>{name}</n>: {quantity} × {price}, IVA {rate}%",
-      "showMoreLines": "Mostrar {count, plural, one {# línea más} other {# líneas más}}",
-      "showFirstLines": "Mostrar solo las primeras {count}",
+      "line": "<n>{name}</n>: <q>{quantity}</q><u>{unit}</u> × <p>{price}</p>, IVA <r>{rate}</r>%",
       "pricesInclude": "Los precios incluyen IVA",
       "pricesExclude": "Los precios no incluyen IVA",
       "dueDate": "Fecha de vencimiento: {date}",
       "notes": "Notas: <n>{value}</n>",
-      "terms": "Condiciones: <n>{value}</n>"
+      "terms": "Condiciones: <n>{value}</n>",
+      "exchangeRate": "Tipo de cambio: 1 {currency} = {rate} {base}",
+      "netTotal": "Base: {amount}",
+      "vatTotal": "IVA: {amount}",
+      "total": "Total: {amount}",
+      "totalsLoading": "Calculando los totales…",
+      "totalsFailed": "No se pudieron calcular los totales."
     },
     "tool": {
       "label": "Herramienta",

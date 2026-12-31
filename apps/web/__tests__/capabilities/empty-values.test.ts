@@ -196,6 +196,11 @@ const MAILBOX = {
 const BASES: Record<string, unknown> = {
   ...Object.fromEntries(KINDS.map((k) => [`get_${k}`, { id: UUID }])),
   save_mailbox: MAILBOX,
+  preview_draft_invoice: {
+    contactId: UUID,
+    issueDate: "2026-01-01",
+    items: [{ name: "Work", quantity: "1", unitPrice: "1", taxRate: "24" }],
+  },
   test_mailbox_connection: {
     host: "imap.example.com",
     port: 993,

@@ -4,7 +4,16 @@ import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getContactForCard } from "@/app/(app)/contacts/actions";
-import { DraftInputList } from "./draft-input-list";
+import { previewDraftForCard } from "@/app/(app)/invoices/draft-card-actions";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
+import { formatNumber, formatRate } from "@/lib/currency";
+import type { NumberFormat } from "@/lib/validation/money";
+import { DraftInputList, Seen } from "./draft-input-list";
+import {
+  useDraftPreview,
+  type DraftFigures,
+  type LoadDraft,
+} from "./use-draft-preview";
 import { useCardContact, type LoadContact } from "./use-card-contact";
 
 type AiConfirmationProps = {
@@ -14,9 +23,12 @@ type AiConfirmationProps = {
   onRespond: (approved: boolean) => void;
   /** Reads the stored contact; tests pass a stub. */
   loadContact?: LoadContact;
+  /** Reads what would be saved; tests pass a stub. */
+  loadDraft?: LoadDraft;
 };
 
 const loadFromServer: LoadContact = getContactForCard;
+const previewFromServer: LoadDraft = previewDraftForCard;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null
@@ -60,19 +72,100 @@ function storedContactLines(t: Translate, contact: CardContact): ReactNode[] {
   const { name, city, taxIdEnd } = contact.contact;
   const lines: ReactNode[] = [
     name
-      ? t.rich("contact", { name, n: (chunks) => <bdi>{chunks}</bdi> })
+      ? t.rich("contact", { name, n: (chunks) => <Seen>{chunks}</Seen> })
       : t("contactUnnamed"),
   ];
   if (city || taxIdEnd) {
     lines.push(
       <>
-        {city ? <bdi>{city}</bdi> : null}
+        {city ? <Seen>{city}</Seen> : null}
         {city && taxIdEnd ? ", " : null}
         {taxIdEnd ? t("taxIdEnd", { end: taxIdEnd }) : null}
       </>,
     );
   }
   return lines;
+}
+
+/** What the save fills in: the due date the input left out, the rate and the totals. */
+function figureLines(
+  t: Translate,
+  figures: DraftFigures,
+  input: Record<string, unknown>,
+  numberFormat: NumberFormat,
+): string[] {
+  const { dueDate, currency, baseCurrency, exchangeRate } = figures;
+  const money = (v: string) =>
+    `${formatNumber(Number(v), numberFormat)} ${currency}`;
+  return [
+    ...(dueDate && !input.dueDate ? [t("dueDate", { date: dueDate })] : []),
+    ...(currency === baseCurrency
+      ? []
+      : [
+          t("exchangeRate", {
+            currency,
+            rate: formatRate(exchangeRate, numberFormat),
+            base: baseCurrency,
+          }),
+        ]),
+    t("netTotal", { amount: money(figures.netTotal) }),
+    t("vatTotal", { amount: money(figures.vatTotal) }),
+    t("total", { amount: money(figures.total) }),
+  ];
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="mt-3 text-sm text-warning">
+      {children}
+    </p>
+  );
+}
+
+function Retry({ onClick }: { onClick: () => void }) {
+  const t = useTranslations("ai.approval");
+  return (
+    <Button type="button" variant="outline" className="mt-3" onClick={onClick}>
+      {t("retry")}
+    </Button>
+  );
+}
+
+/** What an invoice draft will save, or why Approve is still off. */
+function InvoiceState({
+  contact,
+  draft,
+  input,
+  blocked,
+}: {
+  contact: CardContact;
+  draft: ReturnType<typeof useDraftPreview>;
+  input: Record<string, unknown>;
+  blocked: ReturnType<typeof approvalGate>["blocked"];
+}) {
+  const t = useTranslations("ai.approval");
+  const numberFormat = useNumberFormat();
+  // The totals wait for a contact that can be checked.
+  const waiting = !blocked && draft.status !== "found";
+  return (
+    <>
+      {draft.status === "found" ? (
+        <ul className="mt-3 space-y-1 text-sm font-medium text-on-surface">
+          {figureLines(t, draft.figures, input, numberFormat).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      {waiting ? (
+        <Notice>
+          {t(draft.status === "failed" ? "totalsFailed" : "totalsLoading")}
+        </Notice>
+      ) : null}
+      {draft.status === "failed" ? <Retry onClick={draft.retry} /> : null}
+      {blocked ? <Notice>{t(blocked)}</Notice> : null}
+      {contact.status === "failed" ? <Retry onClick={contact.retry} /> : null}
+    </>
+  );
 }
 
 /** Approve and reject card for a write tool call the SDK paused. */
@@ -82,6 +175,7 @@ export function AiConfirmation({
   disabled = false,
   onRespond,
   loadContact = loadFromServer,
+  loadDraft = previewFromServer,
 }: AiConfirmationProps) {
   const t = useTranslations("ai.approval");
   const titleId = useId();
@@ -93,6 +187,8 @@ export function AiConfirmation({
     loadContact,
   );
   const { ready: contactReady, blocked } = approvalGate(contact, isInvoice);
+  const draft = useDraftPreview(isInvoice ? input : null, loadDraft);
+  const ready = contactReady && (!isInvoice || draft.status === "found");
   const details = isInvoice ? storedContactLines(t, contact) : [];
 
   const title = isInvoice
@@ -117,25 +213,18 @@ export function AiConfirmation({
         ))}
       </ul>
       <DraftInputList toolName={toolName} input={input} />
-      {isInvoice && blocked ? (
-        <p role="status" className="mt-3 text-sm text-warning">
-          {t(blocked)}
-        </p>
-      ) : null}
-      {isInvoice && contact.status === "failed" ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="mt-3"
-          onClick={contact.retry}
-        >
-          {t("retry")}
-        </Button>
+      {isInvoice ? (
+        <InvoiceState
+          contact={contact}
+          draft={draft}
+          input={data}
+          blocked={blocked}
+        />
       ) : null}
       <div className="mt-4 flex gap-3">
         <Button
           type="button"
-          disabled={disabled || !contactReady}
+          disabled={disabled || !ready}
           onClick={() => onRespond(true)}
         >
           {t("approve")}

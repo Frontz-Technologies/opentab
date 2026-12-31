@@ -20,6 +20,7 @@ import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
 import { documentArea } from "./areas/documents/factory";
+import { previewDraft } from "./areas/documents/draft-preview";
 import { DOCUMENT_SURFACES } from "./areas/documents/surfaces";
 import { submissionCapabilities } from "./areas/documents/submissions";
 import { convertCapabilities } from "./areas/documents/convert";
@@ -50,6 +51,7 @@ const capabilities = [
   ...dashboardArea.capabilities,
   ...taxCredentialsArea.capabilities,
   ...recordNameArea.capabilities,
+  previewDraft,
 ] as const;
 
 export const registry = defineRegistry(
