@@ -43,8 +43,8 @@ export interface InboxBillInput {
 
 export type InboxBillResult =
   | { kind: "saved"; id: string }
-  /** A bill already stands on this item, or looks like this purchase. */
-  | { kind: "booked"; id: string }
+  /** A bill looks like this purchase, or (`own`) already stands on this item. */
+  | { kind: "booked"; id: string; own?: true }
   | { kind: "not_found" }
   /** A credit note: it is recorded in the supplier credit form. */
   | { kind: "credit_note" }
@@ -197,7 +197,7 @@ async function saveLocked(
   const read = () => rowOfItem(db, orgId, rowId);
   const row = await read();
   if (!row) return { kind: "not_found" };
-  if (row.documentId) return { kind: "booked", id: row.documentId };
+  if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
   if (!isOpen(row)) return { kind: "not_found" };
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return { kind: "credit_note" };
@@ -215,7 +215,7 @@ async function saveLocked(
       if (!(e instanceof ItemTaken)) throw e;
       const now = await read();
       return now?.documentId
-        ? { kind: "booked", id: now.documentId }
+        ? { kind: "booked", id: now.documentId, own: true }
         : { kind: "not_found" };
     },
   );
@@ -263,7 +263,9 @@ export async function linkInboxItemToBill(
       await takeOrgTurn(tx, orgId);
       const row = await rowOfItem(tx, orgId, inboundDocumentId);
       if (!row) return { kind: "not_found" };
-      if (row.documentId) return { kind: "booked", id: row.documentId };
+      if (row.documentId) {
+        return { kind: "booked", id: row.documentId, own: true };
+      }
       if (!isOpen(row)) return { kind: "not_found" };
       if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
       await takeItem(tx, orgId, row.id);

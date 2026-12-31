@@ -21,6 +21,14 @@ import { authorizeSession } from "@/lib/permissions";
 import { findBillMatch } from "./bill-match";
 import type { MatchView } from "./match-view";
 
+export interface BookedBill {
+  own?: boolean;
+  number?: string | null;
+  date?: string;
+  total?: string;
+  currency?: string;
+}
+
 /** What the expense form gets back: the saved document, or the key of the text to show. */
 export type BillSaveResult =
   | { ok: true; id: string; firstContentKept?: true }
@@ -35,6 +43,8 @@ export type BillSaveResult =
       field?: string;
       documentId?: string;
       code?: string;
+      /** The expense that has an inbox file's purchase; `own`: the file's item. */
+      booked?: BookedBill;
       /** The user has this expense already; nothing was saved. */
       match?: MatchView;
     };
@@ -348,13 +358,23 @@ const INBOX_REFUSAL: Record<string, "inboxFileGone" | "inboxCreditNote"> = {
 };
 
 /** What a write on an inbox item answered, as the form and the cards read it. */
-function inboxAnswer(out: { kind: string; id?: string }): BillSaveResult {
+function inboxAnswer(out: {
+  kind: string;
+  id?: string;
+  own?: boolean;
+  bill?: Omit<BookedBill, "own">;
+}): BillSaveResult {
   if (out.kind === "saved" && out.id) {
     refresh(out.id);
     return { ok: true, id: out.id };
   }
   if (out.kind === "booked") {
-    return { ok: false, key: "inboxBooked", documentId: out.id };
+    return {
+      ok: false,
+      key: "inboxBooked",
+      documentId: out.id,
+      booked: { ...out.bill, own: out.own },
+    };
   }
   return {
     ok: false,

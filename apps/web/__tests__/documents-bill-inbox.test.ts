@@ -146,6 +146,7 @@ describe("a bill typed for a file in the inbox", () => {
     expect(second).toEqual({
       kind: "booked",
       id: (first as { id: string }).id,
+      own: true,
     });
     expect(await billsOf(org)).toHaveLength(1);
   });

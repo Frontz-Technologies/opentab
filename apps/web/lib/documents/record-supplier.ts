@@ -99,7 +99,7 @@ export async function bookRecordForSupplier(
   await takeOrgTurn(tx, orgId);
   const row = await rowOfRecord(tx, orgId, inboundDocumentId);
   if (!row) return { kind: "not_found" };
-  if (row.documentId) return { kind: "booked", id: row.documentId };
+  if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
   const { plan } = input;
   if (!plan || !waitsForSupplier(row)) return { kind: "not_found" };
   // "Possibly a duplicate" is answered by naming who is owed.

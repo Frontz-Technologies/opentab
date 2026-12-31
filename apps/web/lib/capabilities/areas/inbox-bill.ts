@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { contacts } from "@opentab/db/schema";
+import { contacts, documents } from "@opentab/db/schema";
 import { computeDocument, contentOf, type ContentInput } from "@/lib/books";
 import {
   canonicalTaxId,
@@ -33,6 +33,17 @@ const answer = z.object({
   /** booked: a bill has this purchase already, and nothing was written. */
   kind: z.enum(["saved", "booked", "not_found", "file_gone", "credit_note"]),
   id: z.uuid().optional(),
+  /** The item itself is booked: no second bill of it is offered. */
+  own: z.boolean().optional(),
+  /** What the panel shows of the bill that has the purchase. */
+  bill: z
+    .object({
+      number: z.string().nullable(),
+      date: z.string(),
+      total: z.string(),
+      currency: z.string(),
+    })
+    .optional(),
 });
 
 const base = {
@@ -48,6 +59,20 @@ const base = {
 } as const;
 
 async function created(ctx: HandlerContext, out: InboxBillResult) {
+  if (out.kind === "booked") {
+    const [bill] = await ctx.db
+      .select({
+        number: documents.number,
+        date: documents.issueDate,
+        total: documents.payableTotal,
+        currency: documents.currencyCode,
+      })
+      .from(documents)
+      .where(
+        and(eq(documents.orgId, ctx.principal.orgId), eq(documents.id, out.id)),
+      );
+    return { ...out, bill };
+  }
   if (out.kind === "saved") {
     await recordDocumentActivity(ctx, {
       kind: "bill",

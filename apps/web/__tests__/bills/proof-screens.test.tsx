@@ -307,18 +307,46 @@ describe("the bill form of an inbox file", () => {
     expect(h.draft).not.toHaveBeenCalled();
   });
 
+  it("drops the panel when the form changes, and offers no second bill of one item", async () => {
+    h.create.mockResolvedValue({
+      ok: false,
+      key: "inboxBooked",
+      documentId: "b9",
+      booked: { own: true },
+    });
+    await open(draft());
+    await click(screen.getByRole("button", { name: "No VAT" }));
+    await click(screen.getByTestId("expense-save"));
+    expect(
+      screen.queryByRole("button", { name: en.expenses.match.separate }),
+    ).toBeNull();
+
+    await act(async () =>
+      fireEvent.change(price(), { target: { value: "130.00" } }),
+    );
+    expect(screen.queryByTestId("inbox-booked")).toBeNull();
+  });
+
   it("names the expense that has the purchase, and adds the file to it", async () => {
     h.create.mockResolvedValue({
       ok: false,
       key: "inboxBooked",
       documentId: "b9",
+      booked: {
+        number: "B 7",
+        date: "2026-12-14",
+        total: "124.00",
+        currency: "EUR",
+      },
     });
     h.link.mockResolvedValue({ ok: true, id: "b9" });
     await open(draft());
 
     await click(screen.getByRole("button", { name: "No VAT" }));
     await click(screen.getByTestId("expense-save"));
-    expect(document.body.textContent).toContain(en.expenses.inbox.booked);
+    expect(screen.getByTestId("inbox-booked").textContent).toContain(
+      "B 7 · 2026-12-14 · 124.00 EUR",
+    );
     await click(
       screen.getByRole("button", { name: en.expenses.match.addFile }),
     );
@@ -467,6 +495,27 @@ describe("the inbox cards", () => {
       name: "Acme",
     });
     expect(screen.getByRole("alert").textContent).toContain("31 Dec");
+  });
+
+  it("drops the named expense when the supplier typed changes", async () => {
+    const words = en.documents.supplier;
+    h.nameSupplier.mockResolvedValue({
+      ok: false,
+      key: "inboxBooked",
+      documentId: "b9",
+    });
+    render(wrap(await list([nameless], true)));
+    await click(screen.getByTestId("name-supplier"));
+    const type = (value: string) =>
+      act(async () =>
+        fireEvent.change(screen.getByLabelText(words.name), {
+          target: { value },
+        }),
+      );
+    await type("Acme");
+    await click(screen.getByTestId("name-supplier-save"));
+    await type("Other");
+    expect(screen.queryByRole("button", { name: words.separate })).toBeNull();
   });
 
   it("offers a separate expense when one has the purchase already", async () => {

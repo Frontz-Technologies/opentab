@@ -40,7 +40,13 @@ function useNaming(itemId: string, close: () => void) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [booked, setBooked] = useState<string | null>(null);
+  // The expense that has the purchase, with what was typed when it was found.
+  const [booked, setBooked] = useState<{
+    id: string;
+    own?: boolean;
+    which: string;
+    typed: string;
+  } | null>(null);
 
   function save(values: typeof BLANK, isNew: boolean) {
     setError(null);
@@ -68,7 +74,19 @@ function useNaming(itemId: string, close: () => void) {
         close();
         router.refresh();
       } else if (result.key === "inboxBooked" && result.documentId) {
-        setBooked(result.documentId);
+        const found = result.booked;
+        setBooked({
+          id: result.documentId,
+          own: found?.own,
+          which: [
+            found?.number,
+            found?.date,
+            found?.total && `${found.total} ${found.currency}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          typed: JSON.stringify(values),
+        });
       } else {
         setError(
           te(result.key as "generic", {
@@ -81,7 +99,10 @@ function useNaming(itemId: string, close: () => void) {
     });
   }
 
-  return { save, pending, error, booked, setError };
+  const bookedFor = (values: typeof BLANK) =>
+    booked?.typed === JSON.stringify(values) ? booked : null;
+
+  return { save, pending, error, bookedFor, setError };
 }
 
 /** "Name the supplier": choose a contact or type one; the record is booked at once. */
@@ -99,6 +120,7 @@ export function NameSupplier({
   const patch = (change: Partial<typeof BLANK>) =>
     setValues((now) => ({ ...now, ...change }));
   const id = (field: string) => `supplier-${field}-${itemId}`;
+  const booked = naming.bookedFor(values);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -180,22 +202,25 @@ export function NameSupplier({
                 {naming.error}
               </p>
             )}
-            {naming.booked && (
+            {booked && (
               <div role="alert" className="space-y-2 text-sm">
                 <p>{t("booked")}</p>
-                <Link href={`/expenses/${naming.booked}`} className="underline">
+                {booked.which && <p>{booked.which}</p>}
+                <Link href={`/expenses/${booked.id}`} className="underline">
                   {t("openIt")}
                 </Link>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="ml-3"
-                  disabled={naming.pending}
-                  onClick={() => naming.save(values, true)}
-                >
-                  {t("separate")}
-                </Button>
+                {!booked.own && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="ml-3"
+                    disabled={naming.pending}
+                    onClick={() => naming.save(values, true)}
+                  >
+                    {t("separate")}
+                  </Button>
+                )}
               </div>
             )}
             <DialogFooter>

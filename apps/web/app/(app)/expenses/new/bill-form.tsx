@@ -119,8 +119,14 @@ function Texts({ form }: { form: BillFormState }) {
 /** The expense that has the purchase of an inbox file already. */
 function Booked({ form }: { form: BillFormState }) {
   const t = useTranslations("expenses");
-  const { booked, busy, addError, linkFile } = form.saving;
+  const { bookedFor, busy, addError, linkFile } = form.saving;
+  const booked = bookedFor(form.fields);
   if (!booked) return null;
+  const which = [
+    booked.number,
+    booked.date,
+    booked.total && `${booked.total} ${booked.currency}`,
+  ].filter(Boolean);
   return (
     <div
       role="alert"
@@ -128,9 +134,12 @@ function Booked({ form }: { form: BillFormState }) {
       className="bg-surface-container rounded-xl p-6 space-y-3"
     >
       <p className="text-sm font-medium text-on-surface">{t("inbox.booked")}</p>
+      {which.length > 0 && (
+        <p className="text-sm text-on-surface-variant">{which.join(" · ")}</p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Link
-          href={`/expenses/${booked}`}
+          href={`/expenses/${booked.id}`}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
           {t("match.openIt")}
@@ -139,19 +148,21 @@ function Booked({ form }: { form: BillFormState }) {
           type="button"
           size="sm"
           disabled={busy}
-          onClick={() => linkFile(booked)}
+          onClick={() => linkFile(booked.id)}
         >
           {t("match.addFile")}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() => form.submit(true)}
-        >
-          {t("match.separate")}
-        </Button>
+        {!booked.own && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => form.submit(true)}
+          >
+            {t("match.separate")}
+          </Button>
+        )}
       </div>
       {addError && <p className="text-xs text-error">{addError}</p>}
     </div>

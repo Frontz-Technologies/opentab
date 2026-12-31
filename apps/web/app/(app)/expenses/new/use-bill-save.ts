@@ -14,6 +14,7 @@ import {
   linkInboxFileAction,
   updateBillAction,
   type BillSaveResult,
+  type BookedBill,
 } from "../bill-actions";
 import { addReceiptToDocument } from "../bill-receipt-actions";
 import type { MatchView } from "../match-view";
@@ -65,12 +66,16 @@ export function useBillSave(options: Options) {
   const [adding, startAdding] = useTransition();
   // What identified the form of the running save.
   const sentForm = useRef("");
-  // The bill that has the purchase of an inbox file already.
-  const [booked, setBooked] = useState<string | null>(null);
+  // The bill that has the purchase of an inbox file already, with the form it
+  // was found for.
+  const [booked, setBooked] = useState<
+    ({ id: string; form: string } & BookedBill) | null
+  >(null);
   const submit = useDocumentSubmit<BillSaveResult>("/expenses", (result) => {
     if (result.ok) return false;
     if (result.key === "inboxBooked" && result.documentId) {
-      setBooked(result.documentId);
+      const id = result.documentId;
+      setBooked({ ...result.booked, id, form: sentForm.current });
       return true;
     }
     if (!result.match) return false;
@@ -153,7 +158,9 @@ export function useBillSave(options: Options) {
     save,
     addFile,
     linkFile,
-    booked,
+    /** The bill of the inbox panel, while the form is still the one it was found for. */
+    bookedFor: (fields: BillFields) =>
+      booked && booked.form === identityOfFields(fields) ? booked : null,
     addError,
     busy: submit.pending || adding,
     pending: submit.pending,
