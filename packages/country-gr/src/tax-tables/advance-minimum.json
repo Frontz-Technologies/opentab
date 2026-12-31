@@ -1,0 +1,17 @@
+{
+  "id": "gr.advance_minimum",
+  "entries": [
+    {
+      "fromYear": 2025,
+      "toYear": null,
+      "values": { "freelancerMinimum": 30 },
+      "sources": [
+        {
+          "url": "https://www.aade.gr/exypiretisi-enimerosi/hristikoi-odigoi/enarxi-epiheirimatikis-drastiriotitas/prokataboli-foroy-eisodimatos-apo-epiheirimatiki",
+          "title": "AADE: advance income tax of individuals; not charged when the amount to assess is not more than 30 euros"
+        }
+      ],
+      "reviewedOn": "2026-12-30"
+    }
+  ]
+}
