@@ -17,7 +17,7 @@ import {
   ignoreStillUnmatched,
   SAME_UID_AS_IGNORED,
 } from "./ignore-row";
-import { isEuroOrUnstated, type IngestOptions } from "./ingest";
+import { isStatedEuro, type IngestOptions } from "./ingest";
 import { linkRowToSaleDocument } from "./link";
 import { methodOfVia } from "./link-method";
 import { documentTaxIdKey } from "./tax-id-key";
@@ -68,12 +68,13 @@ async function raiseSaleFlag(
   return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
 }
 
-async function countryOf(orgId: string): Promise<string | null> {
+async function countryOf(orgId: string): Promise<string> {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  return org?.countryCode ?? null;
+  if (!org) throw new Error("Organisation not found");
+  return org.countryCode;
 }
 
 /**
@@ -156,7 +157,7 @@ async function buildSale(
       creditNoteId,
     };
   }
-  if (!options.buildInvoice || !isEuroOrUnstated(row.currency)) {
+  if (!options.buildInvoice || !isStatedEuro(row.currency)) {
     return unmatched;
   }
   const { invoiceId } = await options.buildInvoice(row);

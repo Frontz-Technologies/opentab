@@ -32,6 +32,7 @@ function addProduct(
         products={[product]}
         defaultTaxRate={defaultTaxRate}
         usesInclusiveTax={false}
+        currencyCode="EUR"
       />
     </NextIntlClientProvider>,
   );

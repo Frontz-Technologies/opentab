@@ -33,6 +33,7 @@ describe("LineItemsBuilder showDescription", () => {
     products: [] as never[],
     defaultTaxRate: "24",
     usesInclusiveTax: false,
+    currencyCode: "EUR",
   };
 
   it("renders the description input by default", () => {
@@ -72,6 +73,7 @@ describe("LineItemsBuilder footer totals", () => {
           products={[] as never[]}
           defaultTaxRate="24"
           usesInclusiveTax={false}
+          currencyCode="EUR"
         />,
       ),
     );
@@ -106,6 +108,7 @@ describe("LineItemsBuilder wrong fields", () => {
         products={[] as never[]}
         defaultTaxRate="24"
         usesInclusiveTax={false}
+        currencyCode="EUR"
         lineErrors={{
           rows: [undefined, ["quantity", "unitPrice", "taxRate"]],
           total: false,
@@ -164,6 +167,7 @@ describe("LineItemsBuilder row buttons", () => {
           products={[] as never[]}
           defaultTaxRate="24"
           usesInclusiveTax={false}
+          currencyCode="EUR"
         />,
       ),
     );
@@ -215,6 +219,7 @@ describe("LineItemsBuilder renderRowExtra", () => {
           products={[] as never[]}
           defaultTaxRate="24"
           usesInclusiveTax={false}
+          currencyCode="EUR"
           renderRowExtra={renderRowExtra}
         />,
       ),
@@ -283,6 +288,7 @@ describe("LineItemsBuilder price error", () => {
           products={[] as never[]}
           defaultTaxRate="24"
           usesInclusiveTax={false}
+          currencyCode="EUR"
           priceDecimals={priceDecimals}
           lineErrors={{ rows: [["unitPrice"]], total: false }}
           recalcOnMount={false}

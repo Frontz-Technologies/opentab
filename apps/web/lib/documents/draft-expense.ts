@@ -23,16 +23,11 @@ export type DraftableRecord = {
   counterpartyTaxId?: string | null;
 };
 
-export async function baseCurrency(db: Db, orgId: string): Promise<string> {
-  // Booking goes on in euros where the organisation names no currency.
-  return (await orgCurrencyOf(db, orgId)) ?? "EUR";
-}
-
 /**
  * Needs the real rate to base currency; without one the record stays unmatched
  * for review, not rate 1 or a failed sync. A missing currency means the
  * organisation default. Reads the base currency through `db`, then asks for
- * the rate: pass a `db` that is not an open scope, or read `baseCurrency` in
+ * the rate: pass a `db` that is not an open scope, or read `orgCurrencyOf` in
  * the scope and call `hasRealRate` after it closed.
  */
 export async function canDraftWithRealRate(
@@ -40,7 +35,7 @@ export async function canDraftWithRealRate(
   orgId: string,
   record: Pick<DraftableRecord, "currency" | "issueDate">,
 ): Promise<boolean> {
-  return hasRealRate(await baseCurrency(db, orgId), record);
+  return hasRealRate(await orgCurrencyOf(db, orgId), record);
 }
 
 /** The rate half of `canDraftWithRealRate`: a network call, so never inside a scope. */

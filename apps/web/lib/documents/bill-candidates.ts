@@ -27,7 +27,7 @@ export function identityOfBill(
     | "withholdingTotal"
     | "vatTotal"
   >,
-  orgCountryCode: string | null | undefined,
+  orgCountryCode: string,
 ): DocumentIdentity {
   const number = normalizeDocumentNumber(d.number ?? "");
   return {

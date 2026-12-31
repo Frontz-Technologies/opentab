@@ -82,7 +82,7 @@ async function insertRow(
     .insert(inboundDocuments)
     .values({
       orgId,
-      countryCode: org.countryCode ?? "GR",
+      countryCode: org.countryCode,
       kind: record.kind,
       source: record.source,
       externalRef: record.externalRef,
@@ -162,11 +162,11 @@ export interface IngestOptions {
 }
 
 /**
- * An issued document becomes an invoice only in euro: the myDATA docs never say
- * amounts are always euro. No currency means euro.
+ * An issued document becomes an invoice only when it states euro: the myDATA docs
+ * never say amounts are always euro. One that states no currency waits for a person.
  */
-export function isEuroOrUnstated(currency: string | null): boolean {
-  return currency === null || currency.toUpperCase() === "EUR";
+export function isStatedEuro(currency: string | null): boolean {
+  return currency?.toUpperCase() === "EUR";
 }
 
 async function hasOpenFlag(
@@ -239,7 +239,7 @@ export async function isLegitimatelyUnmatched(
     row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
     !isTransmittedPurchase(row)
   ) {
-    return !isEuroOrUnstated(row.currency);
+    return !isStatedEuro(row.currency);
   }
   return !(await canDraftWithRealRate(db, orgId, {
     currency: row.currency,

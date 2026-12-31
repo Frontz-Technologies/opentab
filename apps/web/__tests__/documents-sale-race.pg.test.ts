@@ -42,6 +42,7 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 import { db } from "@/lib/db";
 import { applyTransition, softDeleteDocument } from "@/lib/books";
 import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/documents";
+import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
@@ -55,7 +56,7 @@ async function newOrg() {
   const slug = `sale-race-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   createdOrgs.push(org.id);
   return org.id;

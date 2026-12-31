@@ -24,6 +24,7 @@ import {
 import { BuildError } from "./received-builder";
 import { saleDocumentInput } from "./sale-document-input";
 import { checkLineTotals } from "./vat-groups";
+import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
 
 /** Days from the issue date to the due date: AADE has none. */
 const DUE_DAYS = 30;
@@ -47,7 +48,7 @@ export async function buildSaleDocument(
   if (
     kind === "credit_note" &&
     row.currency !== null &&
-    row.currency.toUpperCase() !== "EUR"
+    row.currency.toUpperCase() !== MYDATA_CURRENCY
   ) {
     throw new BuildError("currency_not_eur");
   }

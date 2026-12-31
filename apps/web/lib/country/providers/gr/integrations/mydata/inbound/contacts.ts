@@ -30,7 +30,7 @@ const sha256 = (value: string) =>
 /** One contact of the organisation, as the sync needs it. */
 async function readOne(
   orgId: string,
-  orgCountry: string | null,
+  orgCountry: string,
   where: SQL,
 ): Promise<ClientContact | undefined> {
   const [row] = await selectContactsWithVat(db, orgCountry, {
@@ -51,7 +51,7 @@ async function createOnce(
   orgId: string,
   key: string,
   values: Partial<typeof contacts.$inferInsert> & { displayName: string },
-  orgCountry: string | null,
+  orgCountry: string,
   vatNumber?: string,
 ): Promise<ClientContact> {
   const sameTaxId = await db.transaction(async (tx) => {
@@ -98,7 +98,7 @@ async function createOnce(
 async function findByVat(
   orgId: string,
   party: ParsedParty,
-  orgCountry: string | null,
+  orgCountry: string,
 ): Promise<ClientContact | undefined> {
   const [id] = await contactIdsByTaxId(
     db,

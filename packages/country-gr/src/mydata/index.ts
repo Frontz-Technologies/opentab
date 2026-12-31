@@ -1,4 +1,5 @@
 // Protocol side of myDATA: XML, client, read-side parsing. No database, no core imports.
+export { MYDATA_CURRENCY } from "./currency";
 export * from "./classification-codes";
 export * from "./client";
 export * from "./document-types";

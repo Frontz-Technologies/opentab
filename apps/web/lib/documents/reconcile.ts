@@ -214,7 +214,8 @@ export async function reconcileDocument(
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  const countryCode = org?.countryCode ?? null;
+  if (!org) throw new Error("Organisation not found");
+  const countryCode = org.countryCode;
   // Tax IDs are compared the way the org's expenses are.
   identity = {
     ...identity,

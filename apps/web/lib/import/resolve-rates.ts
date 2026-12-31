@@ -1,6 +1,5 @@
-import { eq } from "drizzle-orm";
-import { organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { orgCurrencyOf } from "@/lib/documents";
 import { isSupportedCurrency } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
 import type { RowResult } from "./core/types";
@@ -20,11 +19,7 @@ export async function resolveRates(
   dateField: string,
   noRateText: (currency: string, base: string, date: string) => string,
 ): Promise<Row[]> {
-  const [org] = await db
-    .select({ defaultCurrency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  const base = (org?.defaultCurrency ?? "EUR").toUpperCase();
+  const base = (await orgCurrencyOf(db, orgId)).toUpperCase();
 
   // One lookup at a time: a big file must not hit the rate service in parallel.
   const rates = new Map<string, string | null>();

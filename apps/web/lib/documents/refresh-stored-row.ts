@@ -78,7 +78,7 @@ function sourceDiffers(
 function changesOf(
   row: InboundDocument,
   record: RefreshRecord,
-  orgCountry: string | null,
+  orgCountry: string,
 ) {
   const unlinked = isUnlinked(row);
   const amountChanged = !sameMoney(row.amount, record.amount);
@@ -154,7 +154,8 @@ export async function refreshStoredRowLocked(
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
-    const changes = changesOf(row, record, org?.countryCode ?? null);
+    if (!org) throw new Error("Organisation not found");
+    const changes = changesOf(row, record, org.countryCode);
     if (!changes) return null;
     const [updated] = await tx
       .update(inboundDocuments)

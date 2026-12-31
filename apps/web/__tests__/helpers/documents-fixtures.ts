@@ -11,7 +11,7 @@ import {
 } from "@opentab/db/schema";
 import { billFromRecord } from "@/lib/documents/bill-from-record";
 import { seedSaleDocument } from "./sale-document-fixtures";
-import type { createTestDb } from "@opentab/db/test-utils";
+import { testOrg, type createTestDb } from "@opentab/db/test-utils";
 import type {
   AfterLink,
   DraftPlan,
@@ -25,7 +25,7 @@ type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 export async function seedOrg(db: TestDb, slug: string, countryCode = "GR") {
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode })
+    .values(testOrg({ name: slug, slug, countryCode }))
     .returning();
   return org.id;
 }

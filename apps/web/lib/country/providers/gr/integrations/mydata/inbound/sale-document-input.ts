@@ -8,6 +8,7 @@ import type { InboundDocument } from "@opentab/db/schema";
 import { computeExternalTotals, externalExtrasNote } from "./external-totals";
 import { fromCents, toCents, ZERO } from "./money-cents";
 import { adjustedGroups, groupDetailsByVat } from "./vat-groups";
+import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
 
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
@@ -163,9 +164,9 @@ export function saleDocumentInput(args: {
     counterpartyCountry: party?.country ?? null,
     issueDate: issued,
     dueDate: args.dueDate,
-    currencyCode: "EUR",
+    currencyCode: MYDATA_CURRENCY,
     exchangeRate: "1",
-    rateBase: "EUR",
+    rateBase: MYDATA_CURRENCY,
     sentAt: new Date(`${issued}T00:00:00Z`),
     issuedAt: new Date(`${issued}T00:00:00Z`),
     internalNotes: [`myDATA MARK ${invoice.mark}`, extras]

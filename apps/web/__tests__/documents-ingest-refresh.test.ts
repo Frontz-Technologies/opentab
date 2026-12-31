@@ -703,13 +703,13 @@ describe("ingest of a myDATA record read again", () => {
     );
   });
 
-  it("keeps the stored tax ID of an organisation without a country when the record is read again", async () => {
-    const noCountryOrg = await seedOrg(dbHolder.current, "refresh-no-country");
-    await dbHolder.current
-      .update(organisations)
-      .set({ countryCode: null })
-      .where(eq(organisations.id, noCountryOrg));
-    const linkedExpense = await seedBill(dbHolder.current, noCountryOrg, {
+  it("keeps the stored tax ID of an organisation without a country package when the record is read again", async () => {
+    const otherOrg = await seedOrg(
+      dbHolder.current,
+      "refresh-no-package",
+      "CH",
+    );
+    const linkedExpense = await seedBill(dbHolder.current, otherOrg, {
       total: "124.00",
       subtotal: "100.00",
       taxAmount: "24.00",
@@ -728,14 +728,14 @@ describe("ingest of a myDATA record read again", () => {
         documentNumber: number,
         counterpartyTaxId: "EL123456789",
       });
-      const first = await ingestSourceRecord(noCountryOrg, record, {
+      const first = await ingestSourceRecord(otherOrg, record, {
         manualOnly: true,
       });
       const before = await row(first.inboundDocumentId);
       expect(before.counterpartyTaxId).toBe("EL123456789");
       expect(before.documentId === linkedExpense.id).toBe(linked);
 
-      await refreshStoredRow(noCountryOrg, first.inboundDocumentId, record, {
+      await refreshStoredRow(otherOrg, first.inboundDocumentId, record, {
         manualOnly: true,
       });
       const after = await row(first.inboundDocumentId);

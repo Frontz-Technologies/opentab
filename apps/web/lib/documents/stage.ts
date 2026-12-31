@@ -93,7 +93,7 @@ export async function stageSourceFile(
       .insert(inboundDocuments)
       .values({
         orgId,
-        countryCode: org.countryCode ?? "GR",
+        countryCode: org.countryCode,
         kind: SOURCE_RECORD_KIND.INVOICE,
         source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
         direction: INBOUND_DOCUMENT_DIRECTION.PURCHASE,
