@@ -12,7 +12,7 @@ import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import { NumberFormatProvider } from "../../components/providers/number-format-provider";
 import type { ExceptionView, InboxDraft } from "@/lib/documents";
-import type { SaleDetail } from "@/app/(app)/documents/sale-detail";
+import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 
 const h = vi.hoisted(() => ({
   push: vi.fn(),
@@ -311,7 +311,7 @@ describe("the bill form of an inbox file", () => {
 });
 
 describe("the inbox cards", () => {
-  const row = (over: Partial<ExceptionView>) =>
+  const row = (over: object) =>
     ({
       kind: "unprocessed_source_record",
       flagKind: null,
