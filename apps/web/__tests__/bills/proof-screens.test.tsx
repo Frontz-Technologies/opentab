@@ -503,6 +503,10 @@ describe("the inbox cards", () => {
     });
     render(wrap(await list([nameless], true)));
     await click(screen.getByTestId("name-supplier"));
+    // No country typed: the contact gets the organisation's.
+    expect(screen.getAllByText("Same as your company").length).toBeGreaterThan(
+      0,
+    );
 
     await click(screen.getByTestId("name-supplier-save"));
     expect(screen.getByText(words.required)).toBeTruthy();

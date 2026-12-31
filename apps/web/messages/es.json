@@ -1797,7 +1797,7 @@
       "separate": "Guardar como gasto aparte",
       "cancel": "Cancelar",
       "save": "Guardar gasto",
-      "anyCountry": "Sin indicar",
+      "ownCountry": "El mismo que el de tu empresa",
       "savedFor": "Gasto registrado a nombre de {name}."
     }
   },

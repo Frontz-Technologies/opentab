@@ -1797,7 +1797,7 @@
       "separate": "Save as a separate expense",
       "cancel": "Cancel",
       "save": "Save expense",
-      "anyCountry": "Not stated",
+      "ownCountry": "Same as your company",
       "savedFor": "Expense booked for {name}."
     }
   },

@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { contacts, documents } from "@opentab/db/schema";
 import { computeDocument, contentOf, type ContentInput } from "@/lib/books";
@@ -255,20 +255,55 @@ const supplierInput = z
     message: "supplier_required",
   });
 
-/** The oldest contact of exactly this name, but for case and outer spaces. */
-async function contactIdByName(ctx: HandlerContext, name: string) {
+const namedAs = (orgId: string, name: string) =>
+  and(
+    eq(contacts.orgId, orgId),
+    sql`lower(btrim(${contacts.displayName})) = lower(btrim(${name}))`,
+  );
+
+/**
+ * The oldest contact of exactly this name, but for case and outer spaces. With
+ * a country typed: one of that country, else one with no country.
+ */
+async function contactIdByName(
+  ctx: HandlerContext,
+  name: string,
+  country: string | null,
+) {
   const [row] = await ctx.db
     .select({ id: contacts.id })
     .from(contacts)
     .where(
       and(
-        eq(contacts.orgId, ctx.principal.orgId),
-        sql`lower(btrim(${contacts.displayName})) = lower(${name})`,
+        namedAs(ctx.principal.orgId, name),
+        country
+          ? or(isNull(contacts.countryCode), eq(contacts.countryCode, country))
+          : undefined,
       ),
     )
-    .orderBy(asc(contacts.createdAt), asc(contacts.id))
+    .orderBy(
+      sql`${contacts.countryCode} is null`,
+      asc(contacts.createdAt),
+      asc(contacts.id),
+    )
     .limit(1);
   return row?.id;
+}
+
+/** The name, with what tells it apart when another contact has it too. */
+async function toldApart(
+  ctx: HandlerContext,
+  supplier: { name: string; country: string | null; taxId: string | null },
+) {
+  const namesakes = await ctx.db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(namedAs(ctx.principal.orgId, supplier.name))
+    .limit(2);
+  const marks = [supplier.country, supplier.taxId].filter(Boolean).join(", ");
+  return namesakes.length > 1 && marks
+    ? `${supplier.name} (${marks})`
+    : supplier.name;
 }
 
 /** The contact to owe: the one chosen, else the one with this tax ID or, with none typed, this name; else a new one. */
@@ -300,7 +335,7 @@ async function contactFor(
           orgCountry,
           country,
         )
-      : await contactIdByName(ctx, input.name!);
+      : await contactIdByName(ctx, input.name!, isoCountry(input.country));
     id ??= (
       (await createContact.handler(
         ctx,
@@ -359,7 +394,7 @@ export const nameRecordSupplier = defineCapability({
           plan: plan ?? null,
           supplier: async () => {
             const supplier = await contactFor(ctx, input);
-            owed = supplier.name;
+            owed = await toldApart(ctx, supplier);
             return supplier;
           },
           isNew: input.isNew,

@@ -318,6 +318,36 @@ describe("name_record_supplier", () => {
     expect(out).toMatchObject({ ok: true, data: { supplier: "Acme" } });
   });
 
+  it("reuses a name only for the country typed, and says which one it owes", async () => {
+    const book = async (n: number, country?: string, name_ = "Acme") =>
+      name({
+        inboundDocumentId: (await parked(n)).id,
+        name: name_,
+        ...(country && { country }),
+        isNew: true,
+      });
+    await book(41, "GR");
+
+    const german = await book(42, "DE");
+    const again = await book(43, "DE");
+
+    const made = await contactsOf();
+    expect(made.map((c) => c.countryCode).sort()).toEqual(["DE", "GR"]);
+    expect(german).toMatchObject({ data: { supplier: "Acme (DE)" } });
+    expect(again).toMatchObject({ data: { supplier: "Acme (DE)" } });
+
+    await db()
+      .insert(contacts)
+      .values({
+        orgId,
+        type: "supplier",
+        classification: "business",
+        displayName: "Nowhere",
+      } as typeof contacts.$inferInsert);
+    await book(44, "DE", "Nowhere");
+    expect(await contactsOf()).toHaveLength(3);
+  });
+
   it("says why a record cannot be booked: no rate for its currency", async () => {
     const row = await parked(24);
     await db()
