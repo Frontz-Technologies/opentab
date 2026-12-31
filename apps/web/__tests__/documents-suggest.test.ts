@@ -64,10 +64,7 @@ import {
 } from "@/lib/inbox";
 import { openFlagId } from "@/lib/inbox/open-flag";
 import { settlePurchase } from "@/lib/inbox/settle-purchase";
-import {
-  resolveFlag,
-  createExpenseFromSourceRecord,
-} from "./helpers/inbox-writers";
+import { resolveFlag, createBillFromRecord } from "./helpers/inbox-writers";
 
 describe("suggested_match card", () => {
   let teardown: () => Promise<void>;
@@ -228,7 +225,7 @@ describe("suggested_match card", () => {
     const org = await newOrg();
     await older(org);
     const row = await arriving(org, { source: "mailbox", sourceUid: null });
-    const created = await createExpenseFromSourceRecord(org, row.id);
+    const created = await createBillFromRecord(org, row.id);
     expect(created.kind).toBe("created");
     expect((await flagsOf(org)).map((f) => f.kind)).toEqual([
       "suggested_match",
@@ -242,7 +239,7 @@ describe("suggested_match card", () => {
       issueDate: null,
       amount: null,
     });
-    await createExpenseFromSourceRecord(other, unread.id);
+    await createBillFromRecord(other, unread.id);
     expect(await flagsOf(other)).toHaveLength(0);
   });
 

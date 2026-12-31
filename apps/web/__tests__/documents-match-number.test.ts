@@ -59,10 +59,7 @@ import {
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
-import {
-  createExpenseFromSourceRecord,
-  resolveFlag,
-} from "./helpers/inbox-writers";
+import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 // A flag only, never a link: the same bill must not become a second expense
 // without a question, and a different bill must not be flagged.
@@ -241,7 +238,7 @@ describe("one bill that is read twice", () => {
       })
       .where(eq(inboxItems.id, staged.inboxItemId));
 
-    const out = await createExpenseFromSourceRecord(orgId, staged.inboxItemId);
+    const out = await createBillFromRecord(orgId, staged.inboxItemId);
     expect(out).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await count(orgId)).toBe(1);
     const [flag] = await db()

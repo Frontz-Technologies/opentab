@@ -38,7 +38,7 @@ vi.mock("@/lib/fx", () => ({
 
 import { ingestSourceRecord, reconcileDocument } from "@/lib/inbox";
 import { identityOfRow } from "@/lib/inbox/identity";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 // A stored amount is compared with a record amount in the sign of the
 // record's kind: a supplier credit is negative, its record is not.
@@ -138,7 +138,7 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
     const e = await fillable("800000001", "CN3", "-120.00");
     const row = await record("credit_note", "CN3");
     const before = (await purchasesOf(dbHolder.current, orgId)).length;
-    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+    const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillOf("120.00", "24.00"),
       prepare: vi.fn(),
     });

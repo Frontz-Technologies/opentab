@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
@@ -8,7 +9,7 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 const { dbHolder, hooks } = vi.hoisted(() => ({
   dbHolder: {
@@ -16,7 +17,7 @@ const { dbHolder, hooks } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-  hooks: { beforeDraft: null as null | (() => Promise<void>) },
+  hooks: { afterCheck: null as null | ((tx: Db) => Promise<void>) },
 }));
 
 vi.mock("@/lib/tenancy/pool", async () => {
@@ -41,16 +42,16 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // Runs between the early open-flag check and the claim of the row.
-vi.mock("@/lib/inbox/draft-expense", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/lib/inbox/draft-expense")>();
+vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
   return {
     ...actual,
-    canDraftWithRealRate: async (
-      ...args: Parameters<typeof actual.canDraftWithRealRate>
+    reconcileDocument: async (
+      ...args: Parameters<typeof actual.reconcileDocument>
     ) => {
-      await hooks.beforeDraft?.();
-      return actual.canDraftWithRealRate(...args);
+      // On the connection of the write: PGlite has only one.
+      await hooks.afterCheck?.(args[0]);
+      return actual.reconcileDocument(...args);
     },
   };
 });
@@ -85,18 +86,20 @@ describe("drafting a bill from a source record: claim step", () => {
       .returning();
     const before = (await purchasesOf(dbHolder.current, orgId)).length;
 
-    hooks.beforeDraft = async () => {
-      hooks.beforeDraft = null;
-      await dbHolder.current.insert(documentFlags).values({
+    hooks.afterCheck = async (tx) => {
+      hooks.afterCheck = null;
+      await tx.insert(documentFlags).values({
         orgId,
         kind: "number_conflict",
         documentId: target.id,
         inboxItemId: doc.id,
       });
     };
-    const result = await createExpenseFromSourceRecord(orgId, doc.id);
+    const result = await createBillFromRecord(orgId, doc.id);
 
     expect(result.kind).toBe("not_found");
+    // The hook ran, so the flag was not there at the early check.
+    expect(hooks.afterCheck).toBeNull();
     const after = await purchasesOf(dbHolder.current, orgId);
     expect(after).toHaveLength(before);
     const [row] = await dbHolder.current

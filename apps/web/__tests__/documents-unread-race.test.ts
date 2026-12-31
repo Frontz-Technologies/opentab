@@ -7,6 +7,7 @@ import {
   afterEach,
   vi,
 } from "vitest";
+import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -26,7 +27,7 @@ const { dbHolder, hook, inject } = vi.hoisted(() => ({
     >["db"],
   },
   /** Runs once, after the item is matched and before anything is written. */
-  hook: { after: null as null | (() => Promise<void>) },
+  hook: { after: null as null | ((tx: Db) => Promise<void>) },
   /** Makes the link step die, as a crash between bill and link would. */
   inject: { failLink: false },
 }));
@@ -69,7 +70,8 @@ vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
       const decision = await real.reconcileDocument(...args);
       const run = hook.after;
       hook.after = null;
-      await run?.();
+      // On the connection of the write: PGlite has only one.
+      await run?.(args[0]);
       return decision;
     },
   };
@@ -94,7 +96,7 @@ import {
   setReadState,
   stageSourceFile,
 } from "@/lib/inbox";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 // An unread file a person settles while the reader saves its own reading, and
 // when the work dies half-way.
@@ -185,14 +187,14 @@ describe("settling an unread file", () => {
         issueDate: "2026-03-10",
       })
       .where(eq(inboxItems.id, id));
-    hook.after = async () => {
-      await dbHolder.current
+    hook.after = async (tx) => {
+      await tx
         .update(inboxItems)
         .set({ amount: "50.00" })
         .where(eq(inboxItems.id, id));
     };
 
-    const result = await createExpenseFromSourceRecord(orgId, id);
+    const result = await createBillFromRecord(orgId, id);
 
     expect(result.kind).toBe("not_found");
     expect((await rowOf(id)).documentId).toBeNull();

@@ -51,7 +51,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
 });
 
 import { normalizeDocumentNumber } from "@/lib/books";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 describe("create expense from a document: the VAT differs", () => {
   let teardown: () => Promise<void>;
@@ -99,7 +99,7 @@ describe("create expense from a document: the VAT differs", () => {
     await editedByPerson(dbHolder.current, org, bill.id);
     const doc = await seedDoc({ bookedVat: "24.00" }, org);
 
-    const result = await createExpenseFromSourceRecord(org, doc.id);
+    const result = await createBillFromRecord(org, doc.id);
 
     expect(result).toEqual({
       kind: "unsupported",

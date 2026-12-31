@@ -435,9 +435,8 @@ describe("a reconciled record in the other flows", () => {
     await sync();
     const [flag] = await flagRows();
     const [row] = await sourceRows();
-    const { createExpenseFromSourceRecord } =
-      await import("./helpers/inbox-writers");
-    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+    const { createBillFromRecord } = await import("./helpers/inbox-writers");
+    const result = await createBillFromRecord(orgId, row.id, {
       closeFlagId: flag.id,
     });
     expect(result.kind).toBe("created");

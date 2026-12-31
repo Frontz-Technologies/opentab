@@ -44,7 +44,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 import { describeExceptions, ingestSourceRecord } from "@/lib/inbox";
 import { normalizeSupplierName } from "@/lib/inbox/normalize-number";
 import { normalizeDocumentNumber } from "@/lib/books";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
 
@@ -134,7 +134,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       const org = await seedOrg(dbHolder.current, `pur-ok-${type}`);
       const row = await seedTransmitted(org, type);
 
-      const result = await createExpenseFromSourceRecord(org, row.id);
+      const result = await createBillFromRecord(org, row.id);
 
       expect(result.kind).toBe("created");
       const [expense] = await expensesOf(org);
@@ -157,9 +157,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       name: "Fictional Corner Shop",
     });
 
-    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
-      "created",
-    );
+    expect((await createBillFromRecord(org, row.id)).kind).toBe("created");
     const [expense] = await expensesOf(org);
     expect(expense.counterpartyName).toBe("Fictional Corner Shop");
     expect(expense.counterpartyTaxId ?? "").toBe("");
@@ -172,7 +170,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       const org = await seedOrg(dbHolder.current, `pur-sale-${type}`);
       const row = await seedTransmitted(org, type);
 
-      expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+      expect(await createBillFromRecord(org, row.id)).toEqual({
         kind: "unsupported",
         reason: "issued",
       });
@@ -183,7 +181,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
   it.each(["14.5", "15.1"])("leaves %s alone, as issued", async (type) => {
     const org = await seedOrg(dbHolder.current, `pur-left-${type}`);
     const row = await seedTransmitted(org, type);
-    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+    expect(await createBillFromRecord(org, row.id)).toEqual({
       kind: "unsupported",
       reason: "issued",
     });
@@ -192,7 +190,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
   it("refuses a buyer's credit note: no button for it", async () => {
     const org = await seedOrg(dbHolder.current, "pur-credit");
     const row = await seedTransmitted(org, "14.31");
-    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+    expect(await createBillFromRecord(org, row.id)).toEqual({
       kind: "unsupported",
       reason: "credit_note",
     });
@@ -207,7 +205,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
     const row = await seedTransmitted(org, "14.2");
 
-    const result = await createExpenseFromSourceRecord(org, row.id);
+    const result = await createBillFromRecord(org, row.id);
 
     expect(result).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await expensesOf(org)).toHaveLength(1);
@@ -231,9 +229,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
     const row = await seedTransmitted(org, "14.2");
 
-    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
-      "created",
-    );
+    expect((await createBillFromRecord(org, row.id)).kind).toBe("created");
     expect(await expensesOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(1);
     expect((await flagsOf(org))[0]).toMatchObject({
@@ -252,9 +248,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
     const row = await seedTransmitted(org, "14.2");
 
-    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
-      "created",
-    );
+    expect((await createBillFromRecord(org, row.id)).kind).toBe("created");
     expect(await expensesOf(org)).toHaveLength(2);
     expect(await flagsOf(org)).toHaveLength(0);
   });
@@ -275,9 +269,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
     const row = await seedTransmitted(org, "14.2");
 
-    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
-      "created",
-    );
+    expect((await createBillFromRecord(org, row.id)).kind).toBe("created");
     expect(await flagsOf(org)).toHaveLength(0);
   });
 
@@ -289,7 +281,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     });
     const row = await seedTransmitted(org, "14.2");
 
-    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+    expect(await createBillFromRecord(org, row.id)).toEqual({
       kind: "exists",
       expenseId: typed.id,
     });
@@ -385,9 +377,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     );
     const row = await seedTransmitted(org, "14.2");
 
-    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
-      "created",
-    );
+    expect((await createBillFromRecord(org, row.id)).kind).toBe("created");
     expect((await flagsOf(org)).map((f) => f.kind)).toEqual([
       "suggested_match",
     ]);
@@ -421,14 +411,12 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const row = await seedTransmitted(org, "14.2", {
       name: "FICTIONAL SUPPLIES SA",
     });
-    expect((await createExpenseFromSourceRecord(org, row.id)).kind).toBe(
-      "created",
-    );
+    expect((await createBillFromRecord(org, row.id)).kind).toBe("created");
     expect((await flagsOf(org)).map((f) => f.kind)).toEqual([
       "suggested_match",
     ]);
     // The record is booked: a second click finds nothing to do.
-    expect(await createExpenseFromSourceRecord(org, row.id)).toEqual({
+    expect(await createBillFromRecord(org, row.id)).toEqual({
       kind: "not_found",
     });
   });
@@ -437,7 +425,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const org = await seedOrg(dbHolder.current, "pur-own");
     const other = await seedOrg(dbHolder.current, "pur-foreign");
     const row = await seedTransmitted(org, "14.2");
-    expect(await createExpenseFromSourceRecord(other, row.id)).toEqual({
+    expect(await createBillFromRecord(other, row.id)).toEqual({
       kind: "not_found",
     });
   });

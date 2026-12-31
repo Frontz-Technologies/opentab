@@ -28,7 +28,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 }));
 
 import { ingestSourceRecord } from "@/lib/inbox";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -73,7 +73,7 @@ describe("an arriving purchase", () => {
       })
       .returning();
 
-    const result = await createExpenseFromSourceRecord(org, row.id);
+    const result = await createBillFromRecord(org, row.id);
 
     expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
     expect(await billsOf(org)).toHaveLength(0);

@@ -77,10 +77,7 @@ import type { Tx } from "@/lib/inbox/link";
 import type { InboxItem } from "@opentab/db/schema";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { getInputVat } from "@/lib/reports/queries";
-import {
-  createExpenseFromSourceRecord,
-  resolveFlag,
-} from "./helpers/inbox-writers";
+import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
@@ -402,7 +399,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       .set({ status: DOCUMENT_FLAG_STATUS.DISMISSED })
       .where(eq(documentFlags.id, flag.id));
     const row = await taxOfficeRow(orgId);
-    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+    const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillMissingVat,
     });
     expect(result).toEqual({ kind: "exists", expenseId: mine.id });

@@ -5,7 +5,7 @@
 import { db } from "@/lib/db";
 import {
   confirmNoVatWith,
-  createBillFromRecord,
+  createBillFromRecord as book,
   ignoreSourceRecord as ignore,
   planBillFromRecord,
   planFlagBill,
@@ -14,16 +14,21 @@ import {
   type FlagAction,
   type PrepareFromRow,
 } from "@/lib/inbox";
+import { isCredit } from "@/lib/inbox/document-kind";
 
 type Context = NonNullable<Parameters<typeof resolve>[4]>;
 
-/** A record without a provider plan is drafted as a mailed one. */
+/**
+ * A record without a provider plan is drafted as a mailed one. A credit note
+ * has no lines to negate without the provider.
+ */
 const asMailed: PrepareFromRow = async (row) => {
+  if (isCredit(row.kind)) return { refused: "credit_note" };
   const { prepareBillOfRow } = await import("@/lib/inbox/settle-purchase");
   return prepareBillOfRow(row);
 };
 
-export async function createExpenseFromSourceRecord(
+export async function createBillFromRecord(
   orgId: string,
   inboxItemId: string,
   options: {
@@ -36,7 +41,7 @@ export async function createExpenseFromSourceRecord(
   const { prepare = asMailed, ...rest } = options;
   const plan = await planBillFromRecord(orgId, inboxItemId, prepare);
   return db.transaction((tx) =>
-    createBillFromRecord(tx, orgId, inboxItemId, { ...rest, plan }),
+    book(tx, orgId, inboxItemId, { ...rest, plan }),
   );
 }
 

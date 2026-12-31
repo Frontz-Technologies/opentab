@@ -53,7 +53,7 @@ import { draftKeyFor } from "@/lib/inbox";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { normalizeDocumentNumber } from "@/lib/books";
 import { seedFile } from "./helpers/documents-fixtures";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);
@@ -105,7 +105,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       supplierInvoiceNumber: "ZZZ99",
     });
 
-    const result = await createExpenseFromSourceRecord(org, doc.id);
+    const result = await createBillFromRecord(org, doc.id);
 
     expect(result).toEqual({
       kind: "unsupported",
@@ -161,7 +161,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       });
       if (edited) await editedByPerson(dbHolder.current, org, draft.id);
 
-      const result = await createExpenseFromSourceRecord(org, doc.id, {
+      const result = await createBillFromRecord(org, doc.id, {
         afterLink: fillMissingVat,
       });
 
@@ -248,7 +248,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       })
       .returning();
 
-    const result = await createExpenseFromSourceRecord(org, doc.id, {
+    const result = await createBillFromRecord(org, doc.id, {
       closeFlagId: named.id,
     });
 

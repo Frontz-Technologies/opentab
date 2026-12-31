@@ -356,9 +356,8 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
         fetchedAt: new Date(),
       })
       .returning();
-    const { createExpenseFromSourceRecord } =
-      await import("./helpers/inbox-writers");
-    expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
+    const { createBillFromRecord } = await import("./helpers/inbox-writers");
+    expect(await createBillFromRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
       reason: "source_review",
     });

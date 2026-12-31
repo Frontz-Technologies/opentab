@@ -54,8 +54,7 @@ const { prepareReceived, payloadAsInvoice } = await import(
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { ingestSourceRecord, resumeSourceRecord, draftKeyFor } =
   await import("@/lib/inbox");
-const { createExpenseFromSourceRecord } =
-  await import("./helpers/inbox-writers");
+const { createBillFromRecord } = await import("./helpers/inbox-writers");
 
 describe("prepareReceived through the documents engine", () => {
   let teardown: () => Promise<void>;
@@ -325,7 +324,7 @@ describe("prepareReceived through the documents engine", () => {
         reason: "number_missing",
       },
     );
-    const made = await createExpenseFromSourceRecord(orgId, second.id, {
+    const made = await createBillFromRecord(orgId, second.id, {
       closeFlagId: flagId,
       rejectedExpenseId: a.expenseId,
       prepare,

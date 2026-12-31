@@ -39,7 +39,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 }));
 
 import { describeExceptions, listExceptions } from "@/lib/inbox";
-import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 // Mail files nobody could read: what the button answers and how the to-do
 // lists them. The bill is typed in the bill form (documents-bill-inbox).
@@ -100,7 +100,7 @@ describe("documents: unread mailbox files", () => {
       fetchedAt: new Date(),
       rawPayloadJson: { read: { state: "pending" } },
     });
-    expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
+    expect(await createBillFromRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
       reason: "reading",
     });

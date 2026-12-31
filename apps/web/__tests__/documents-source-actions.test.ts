@@ -59,7 +59,7 @@ import {
   listExceptions,
 } from "@/lib/inbox";
 import {
-  createExpenseFromSourceRecord,
+  createBillFromRecord,
   ignoreSourceRecord,
   resolveFlag,
 } from "./helpers/inbox-writers";
@@ -116,7 +116,7 @@ describe("documents: create bill and ignore from a source record", () => {
   it("drafts a bill from a received invoice and links the record", async () => {
     const doc = await seedRecord();
     const before = await billCount();
-    const result = await createExpenseFromSourceRecord(orgId, doc.id);
+    const result = await createBillFromRecord(orgId, doc.id);
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
     expect(await billCount()).toBe(before + 1);
@@ -134,16 +134,14 @@ describe("documents: create bill and ignore from a source record", () => {
     const doc = await seedRecord();
     const before = await billCount();
     const results = await Promise.all([
-      createExpenseFromSourceRecord(orgId, doc.id),
-      createExpenseFromSourceRecord(orgId, doc.id),
-      createExpenseFromSourceRecord(orgId, doc.id),
+      createBillFromRecord(orgId, doc.id),
+      createBillFromRecord(orgId, doc.id),
+      createBillFromRecord(orgId, doc.id),
     ]);
     expect(results.filter((r) => r.kind === "created")).toHaveLength(1);
     expect(results.filter((r) => r.kind === "not_found")).toHaveLength(2);
     expect(await billCount()).toBe(before + 1);
-    expect((await createExpenseFromSourceRecord(orgId, doc.id)).kind).toBe(
-      "not_found",
-    );
+    expect((await createBillFromRecord(orgId, doc.id)).kind).toBe("not_found");
     expect(await billCount()).toBe(before + 1);
   });
 
@@ -155,15 +153,15 @@ describe("documents: create bill and ignore from a source record", () => {
       direction: "sale",
     });
     const exotic = await seedRecord({ currency: "XYZ" });
-    expect(await createExpenseFromSourceRecord(orgId, credit.id)).toEqual({
+    expect(await createBillFromRecord(orgId, credit.id)).toEqual({
       kind: "unsupported",
       reason: "credit_note",
     });
-    expect(await createExpenseFromSourceRecord(orgId, issued.id)).toEqual({
+    expect(await createBillFromRecord(orgId, issued.id)).toEqual({
       kind: "unsupported",
       reason: "issued",
     });
-    expect(await createExpenseFromSourceRecord(orgId, exotic.id)).toEqual({
+    expect(await createBillFromRecord(orgId, exotic.id)).toEqual({
       kind: "unsupported",
       reason: "currency",
     });
@@ -181,7 +179,7 @@ describe("documents: create bill and ignore from a source record", () => {
       inboxItemId: doc.id,
       detailJson: { reason: "values_differ" },
     });
-    expect(await createExpenseFromSourceRecord(orgId, doc.id)).toEqual({
+    expect(await createBillFromRecord(orgId, doc.id)).toEqual({
       kind: "unsupported",
       reason: "flagged",
     });
@@ -190,13 +188,11 @@ describe("documents: create bill and ignore from a source record", () => {
 
   it("never touches another org's record, or a malformed id", async () => {
     const theirs = await seedRecord({}, otherOrgId);
-    expect((await createExpenseFromSourceRecord(orgId, theirs.id)).kind).toBe(
+    expect((await createBillFromRecord(orgId, theirs.id)).kind).toBe(
       "not_found",
     );
     expect(await ignoreSourceRecord(orgId, theirs.id)).toBe("not_found");
-    expect((await createExpenseFromSourceRecord(orgId, "nope")).kind).toBe(
-      "not_found",
-    );
+    expect((await createBillFromRecord(orgId, "nope")).kind).toBe("not_found");
     expect(await ignoreSourceRecord(orgId, "nope")).toBe("not_found");
     expect((await rowOf(theirs.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
@@ -244,7 +240,7 @@ describe("documents: create bill and ignore from a source record", () => {
       fileName: "scan.pdf",
       draftBlockedBy: "incomplete",
     });
-    expect(await createExpenseFromSourceRecord(orgId, bare.id)).toEqual({
+    expect(await createBillFromRecord(orgId, bare.id)).toEqual({
       kind: "unsupported",
       reason: "incomplete",
     });
@@ -253,7 +249,7 @@ describe("documents: create bill and ignore from a source record", () => {
 
   it("does not ignore a record that already became a bill", async () => {
     const doc = await seedRecord();
-    await createExpenseFromSourceRecord(orgId, doc.id);
+    await createBillFromRecord(orgId, doc.id);
     expect(await ignoreSourceRecord(orgId, doc.id)).toBe("not_found");
     expect((await rowOf(doc.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
   });
