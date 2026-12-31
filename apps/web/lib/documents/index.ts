@@ -67,13 +67,11 @@ export type {
   Target,
 } from "./reconcile-types";
 export type { MatchTarget } from "./match";
-export {
-  normalizeDocumentNumber,
-  normalizeTaxId,
-  contactNameKey,
-} from "./normalize-number";
+export { sameNumber, normalizeTaxId, contactNameKey } from "./normalize-number";
 export { documentTaxIdKey } from "./tax-id-key";
-export { billsOfSupplier, sameNumber } from "./same-bill";
+export { billsOfSupplier } from "./same-bill";
+export { withinDays } from "./date-window";
+export { WINDOW_DAYS } from "./decide";
 export { listExceptions, listInbox } from "./exceptions";
 export { countExpenseIssues, expenseIssueCondition } from "./expense-issues";
 export type { ExpenseIssueFilter, ExpenseIssueKind } from "./expense-issues";

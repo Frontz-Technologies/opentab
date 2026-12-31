@@ -1,7 +1,12 @@
 import { bookedVatAgrees } from "./booked-vat";
 import { daysApart, withinDays } from "./date-window";
 import { diffIdentities, valueDifferences } from "./differences";
-import { hasTaxId, normalizeSupplierName, sameTaxId } from "./normalize-number";
+import {
+  otherParts,
+  hasTaxId,
+  normalizeSupplierName,
+  sameTaxId,
+} from "./normalize-number";
 import type {
   Candidate,
   Decision,
@@ -197,6 +202,10 @@ function byNumber(ctx: Ctx, pool: Candidate[]): Decision | null {
   if (inWindow.length === 0) return null;
   const exact = inWindow.filter((c) => valuesAgree(ctx, c));
   if (exact.length === 1) {
+    // "1/12" and "11/2" match as one number: a person says whether they are.
+    if (otherParts(exact[0].identity.numberText ?? "", id.numberText ?? "")) {
+      return reviewOf("number_differs", exact, id);
+    }
     return { kind: "link", target: exact[0].target, via: "number_amount" };
   }
   if (exact.length > 1 || inWindow.length > 1) {

@@ -34,12 +34,12 @@ vi.mock("@/lib/db", () => ({
 
 import {
   ingestSourceRecord,
-  normalizeDocumentNumber,
   normalizeTaxId,
   reconcileDocument,
 } from "@/lib/documents";
 import { identityOfRow } from "@/lib/documents/identity";
 import { findSubmittedInvoice } from "@/lib/documents/match";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("normalizeDocumentNumber", () => {
   it.each([

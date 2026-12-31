@@ -1,0 +1,68 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// A client component imports the books (money, totals). Anything the books
+// reach ends in the browser bundle, where a server-only module fails the build.
+
+const root = resolve(__dirname, "..");
+const IMPORTS =
+  /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/g;
+
+function fileOf(from: string, spec: string): string | null {
+  if (!spec.startsWith(".") && !spec.startsWith("@/")) return null;
+  const base = spec.startsWith("@/")
+    ? join(root, spec.slice(2))
+    : resolve(dirname(from), spec);
+  return (
+    [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find(
+      (path) => existsSync(path) && statSync(path).isFile(),
+    ) ?? null
+  );
+}
+
+/** Every module `entry` reaches by a value import, with the specifiers it names. */
+function reachedFrom(entry: string) {
+  const seen = new Set<string>();
+  const specifiers = new Set<string>();
+  const queue = [entry];
+  for (let path = queue.pop(); path; path = queue.pop()) {
+    if (seen.has(path)) continue;
+    seen.add(path);
+    for (const match of readFileSync(path, "utf8").matchAll(IMPORTS)) {
+      const spec = match[1] ?? match[2];
+      specifiers.add(spec);
+      const next = fileOf(path, spec);
+      if (next) queue.push(next);
+    }
+  }
+  return { seen, specifiers };
+}
+
+describe("what a browser bundle may reach of the books", () => {
+  const { seen, specifiers } = reachedFrom(join(root, "lib/books/client.ts"));
+
+  it("is nothing with a server dependency", () => {
+    expect(
+      [...specifiers].filter(
+        (spec) => !spec.startsWith(".") && spec !== "decimal.js",
+      ),
+    ).toEqual([]);
+    expect(
+      [...seen].filter((path) => !path.startsWith(join(root, "lib/books"))),
+    ).toEqual([]);
+  });
+});
+
+describe("what the books reach", () => {
+  const { seen, specifiers } = reachedFrom(join(root, "lib/books/index.ts"));
+
+  it("is no module of lib/documents", () => {
+    const documents = join(root, "lib/documents");
+    expect([...seen].filter((path) => path.startsWith(documents))).toEqual([]);
+  });
+
+  it("is nothing that only a server may load", () => {
+    expect(specifiers.has("server-only")).toBe(false);
+  });
+});

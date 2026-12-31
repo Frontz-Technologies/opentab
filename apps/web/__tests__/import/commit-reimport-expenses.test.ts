@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
 import {
+  documentLineTaxes,
   organisations,
   contacts,
   expenseCategories,
@@ -422,6 +423,51 @@ describe("commitImport: re-import, category and exchange rate", () => {
     expect((result as { errorCsv: string }).errorCsv).toContain(
       "errorTotalDiffers",
     );
+  });
+
+  it.each([
+    ["the next year's", "A 1", "A 1", "2025-01-10", "2026-01-10", "124.00"],
+    ["1/12 beside 11/2", "1/12", "11/2", "2026-04-25", "2026-04-26", "124.00"],
+    ["a second with -", "-", "-", "2026-04-25", "2026-04-26", "124.00"],
+    ["a second with 000", "000", "000", "2026-04-25", "2026-04-26", "124.00"],
+    ["another total", "A 2", "A 2", "2026-04-25", "2026-04-26", "62.00"],
+  ])(
+    "books %s bill of a supplier",
+    async (name, number, other, day, otherDay, total) => {
+      const row = { supplierName: `Real ${name}`, total: "124.00" };
+      await commit("expenses", [
+        expenseRow({ ...row, supplierInvoiceNumber: number, expenseDate: day }),
+      ]);
+      const again = await commit("expenses", [
+        expenseRow({
+          ...row,
+          total,
+          supplierInvoiceNumber: other,
+          expenseDate: otherDay,
+        }),
+      ]);
+      expect(again).toMatchObject({ created: 1, failed: 0 });
+    },
+  );
+
+  it.each([
+    ["10.00", "1.94", "24.00"],
+    ["124.00", "24.00", "24.00"],
+    ["113.00", "13.00", "13.00"],
+    ["124.00", "10.00", "8.77"],
+  ])("a total of %s with VAT %s is booked at %s", async (total, vat, rate) => {
+    const supplierInvoiceNumber = `R ${total} ${vat}`;
+    await commit("expenses", [
+      expenseRow({ supplierInvoiceNumber, total, taxAmount: vat }),
+    ]);
+    const bill = await billByNumber(supplierInvoiceNumber);
+    const taxes = await dbHolder.current
+      .select()
+      .from(documentLineTaxes)
+      .where(eq(documentLineTaxes.documentId, bill.id));
+    expect(taxes.map((t) => [Number(t.rate), t.amount])).toEqual([
+      [Number(rate), vat],
+    ]);
   });
 
   it("skips a row whose number is written with other spaces", async () => {

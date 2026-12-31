@@ -26,7 +26,7 @@ vi.mock("@opentab/db", () => ({
           return [{ snapshot: "00000003-1" }];
         },
         selectDistinct: () => ({
-          from: () =>
+          from: (table: unknown) =>
             refuse.listing
               ? Promise.reject(
                   new Error(
@@ -38,13 +38,19 @@ vi.mock("@opentab/db", () => ({
                     },
                   ),
                 )
-              : Object.assign(Promise.resolve([]), { where: async () => [] }),
+              : Object.assign(Promise.resolve(rowsOf(table)), {
+                  where: async () => [],
+                }),
         }),
       }),
   }),
 }));
 
+import { files } from "@opentab/db/schema";
 import { withBackupSnapshot } from "../../lib/tenancy/backup";
+
+const stored = { path: "org/files/abc.pdf", size: 3, sha256: "abc" };
+const rowsOf = (table: unknown) => (table === files ? [stored] : []);
 
 const texts = () =>
   statements.map((q) => new PgDialect().sqlToQuery(q as never).sql);
@@ -65,6 +71,10 @@ describe("the backup snapshot transaction", () => {
       "set local row_security = off",
       "select pg_export_snapshot() as snapshot",
     ]);
+  });
+
+  it("lists the files of bills", async () => {
+    await expect(withBackupSnapshot(async () => {})).resolves.toEqual([stored]);
   });
 
   it("logs why a refused role switch failed and names BACKUP_DATABASE_URL", async () => {

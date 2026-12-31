@@ -207,6 +207,8 @@ Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on
 
 Tests under `apps/web/__tests__/` are exempt — they may import internals to stub source adapters. Production code is not. If a consumer legitimately needs deeper access (rare), promote what they need to the module's `index.ts` instead of widening the boundary rule.
 
+A module whose `index.ts` reaches the server (database, `node:` imports) may add `client.ts`: the pure part a client component imports. `books` has one.
+
 ---
 
 ## Import Order

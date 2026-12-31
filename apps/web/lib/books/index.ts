@@ -28,6 +28,7 @@ export {
   totalsFromRows,
 } from "./totals";
 export { quoteFigures } from "./quote-figures";
+export { normalizeDocumentNumber } from "./document-number";
 export type { QuoteFigures, QuoteFigureInput } from "./quote-figures";
 export type {
   ComputedLine,
