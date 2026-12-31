@@ -1,24 +1,14 @@
 import { revalidatePath } from "next/cache";
 import { defineTool } from "./define-tool";
-import { z } from "zod";
-import { draftInvoiceLines, checkDraftAmounts } from "./draft-lines";
+import { checkDraftAmounts } from "./draft-lines";
 import { firstNonPositiveQuantity } from "@/lib/books";
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
+import {
+  draftInvoiceArgs,
+  draftInvoiceInput,
+} from "@/lib/invoicing/draft-resolve";
 
-const createDraftInvoiceParameters = z
-  .object({
-    contactId: z.string().uuid(),
-    issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    dueDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
-    currencyCode: z.string().length(3).optional(),
-    usesInclusiveTax: z.boolean().optional(),
-    notes: z.string().optional(),
-    terms: z.string().optional(),
-    items: draftInvoiceLines,
-  })
+const createDraftInvoiceParameters = draftInvoiceArgs
   .superRefine(checkDraftAmounts)
   .superRefine((data, ctx) => {
     // A document line needs a quantity above 0.
@@ -31,29 +21,6 @@ const createDraftInvoiceParameters = z
       });
     }
   });
-
-function normalizeArgs(args: z.infer<typeof createDraftInvoiceParameters>) {
-  return {
-    contactId: args.contactId,
-    issueDate: args.issueDate,
-    dueDate: args.dueDate ?? "",
-    currencyCode: args.currencyCode ?? "EUR",
-    usesInclusiveTax: args.usesInclusiveTax ?? false,
-    notes: args.notes ?? "",
-    terms: args.terms ?? "",
-    internalNotes: "",
-    items: args.items.map((item, index) => ({
-      sortOrder: index,
-      name: item.name,
-      description: item.description ?? "",
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      unit: item.unit ?? "",
-      taxCategory: "standard",
-      taxRate: item.taxRate,
-    })),
-  };
-}
 
 function safeRevalidate(path: string) {
   try {
@@ -75,7 +42,10 @@ export function createCreateDraftInvoiceTool(orgId: string) {
     execute: async (rawArgs) => {
       const args = createDraftInvoiceParameters.parse(rawArgs);
 
-      const { invoice } = await createDraftInvoice(orgId, normalizeArgs(args));
+      const { invoice } = await createDraftInvoice(
+        orgId,
+        draftInvoiceInput(args),
+      );
       safeRevalidate("/invoices");
 
       return {

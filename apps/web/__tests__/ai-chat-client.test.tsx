@@ -29,6 +29,21 @@ vi.mock("@/app/(app)/contacts/actions", () => ({
   }),
 }));
 
+vi.mock("@/app/(app)/invoices/draft-card-actions", () => ({
+  previewDraftForCard: async () => ({
+    ok: true,
+    data: {
+      dueDate: null,
+      currency: "EUR",
+      baseCurrency: "EUR",
+      exchangeRate: "1.000000",
+      netTotal: "100.00",
+      vatTotal: "24.00",
+      total: "124.00",
+    },
+  }),
+}));
+
 vi.mock("@/lib/actions/ai-threads", () => ({
   // The mocks below answer in the thread's own shape; wrap it as a result.
   listAiThreads: async () => ({
