@@ -17,6 +17,7 @@ import {
   lockDocument,
   recordPayment,
   reopenPeriod,
+  updateBill,
   saveDocumentContent,
 } from "@/lib/books";
 
@@ -251,7 +252,7 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     };
     const written = new Promise<void>((r) => (saved = r));
     const writer = asApp(async (tx) => {
-      await saveDocumentContent(tx, {
+      await updateBill(tx, {
         orgId: org,
         documentId: id,
         content: oneLine,
@@ -272,7 +273,7 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     await closer;
     await expect(
       asApp((tx) =>
-        saveDocumentContent(tx, {
+        updateBill(tx, {
           orgId: org,
           documentId: id,
           content: oneLine,
