@@ -16,8 +16,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
-  recordSalePayment: h.pay,
-  saleRate: h.rate,
+  recordInvoicePayment: h.pay,
+  getSaleRate: h.rate,
 }));
 
 import { PaymentDialog } from "@/app/(app)/documents/payment-dialog";
@@ -45,7 +45,18 @@ const input = (label: string) =>
   screen.getByLabelText(label) as HTMLInputElement;
 const save = () =>
   fireEvent.click(screen.getByRole("button", { name: "Record payment" }));
-const keyOf = (call: number) => h.pay.mock.calls[call][0].attemptKey;
+const keyOf = (call: number) => h.pay.mock.calls[call][1];
+const refused = (
+  reason: string,
+  more: { path: string; message: string }[] = [],
+) => ({
+  ok: false as const,
+  error: {
+    code: "invalid_state" as const,
+    message: "",
+    issues: [{ path: "reason", message: reason }, ...more],
+  },
+});
 
 describe("the repeat key of the payment dialog", () => {
   it("keeps one key for the same input sent again, also after a lost answer", async () => {
@@ -70,7 +81,7 @@ describe("the repeat key of the payment dialog", () => {
     ["a lost answer", () => Promise.reject(new Error("lost"))],
     [
       "a conflict, which can mean that it was saved",
-      () => Promise.resolve({ ok: false, key: "changedElsewhere" }),
+      () => Promise.resolve(refused("changed_elsewhere")),
     ],
   ])("keeps the key for changed input after %s", async (_n, first) => {
     dialog();
@@ -84,7 +95,7 @@ describe("the repeat key of the payment dialog", () => {
   });
 
   it("takes a new key when the input changes after a refusal and in a new dialog", async () => {
-    h.pay.mockResolvedValue({ ok: false, key: "exceedsOpen" });
+    h.pay.mockResolvedValue(refused("exceeds_open_balance"));
     dialog();
     save();
     await vi.waitFor(() => expect(h.pay).toHaveBeenCalledTimes(1));
@@ -100,12 +111,12 @@ describe("the repeat key of the payment dialog", () => {
   });
 
   it("shows the refusal of the server and keeps the fields", async () => {
-    h.pay.mockResolvedValue({
-      ok: false,
-      key: "periodClosed",
-      start: "01/11/2026",
-      end: "30/11/2026",
-    });
+    h.pay.mockResolvedValue(
+      refused("period_closed", [
+        { path: "periodStart", message: "2026-11-01" },
+        { path: "periodEnd", message: "2026-11-30" },
+      ]),
+    );
     dialog();
     fireEvent.change(input("Amount"), { target: { value: "10.00" } });
     save();
@@ -129,7 +140,7 @@ describe("an amount with a decimal comma", () => {
 
 describe("a change elsewhere", () => {
   it("reloads the page and says that it shows the current state", async () => {
-    h.pay.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+    h.pay.mockResolvedValue(refused("changed_elsewhere"));
     dialog();
     save();
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -141,7 +152,7 @@ describe("a change elsewhere", () => {
 
 describe("a foreign currency", () => {
   it("shows the rate of the day, editable, and sends it", async () => {
-    h.rate.mockResolvedValue({ ok: true, rate: "1.08000000" });
+    h.rate.mockResolvedValue({ ok: true, data: { rate: "1.08000000" } });
     h.pay.mockResolvedValue({ ok: true });
     dialog("USD");
     await vi.waitFor(() =>
@@ -158,7 +169,7 @@ describe("a foreign currency", () => {
   });
 
   it("says that none is known and does not save", async () => {
-    h.rate.mockResolvedValue({ ok: false, key: "rateRequired" });
+    h.rate.mockResolvedValue(refused("exchange_rate_required"));
     dialog("USD");
     expect((await screen.findByRole("alert")).textContent).toContain(
       "no exchange rate",
@@ -169,7 +180,7 @@ describe("a foreign currency", () => {
 });
 
 describe("a rate the person typed", () => {
-  type Answer = { ok: boolean; rate?: string; key?: string };
+  type Answer = Record<string, unknown>;
   /** The next lookup waits until the test answers it. */
   const held = () => {
     let answer!: (a: Answer) => void;
@@ -182,8 +193,8 @@ describe("a rate the person typed", () => {
     fireEvent.change(input(label), { target: { value } });
 
   it.each([
-    ["finds 0.94366", { ok: true, rate: "0.94366" }],
-    ["finds none", { ok: false, key: "rateRequired" }],
+    ["finds 0.94366", { ok: true, data: { rate: "0.94366" } }],
+    ["finds none", refused("exchange_rate_required")],
   ])("stays when the lookup answers later and %s", async (_, answer) => {
     h.pay.mockResolvedValue({ ok: true });
     const answered = held();
@@ -198,7 +209,7 @@ describe("a rate the person typed", () => {
   });
 
   it("stays when the date changes afterwards", () => {
-    h.rate.mockResolvedValue({ ok: true, rate: "0.94366" });
+    h.rate.mockResolvedValue({ ok: true, data: { rate: "0.94366" } });
     dialog("USD");
     type("Exchange rate", "0.95");
     type("Payment date", "2026-12-20");
@@ -210,7 +221,7 @@ describe("a rate the person typed", () => {
   it("does not keep the old day's rate while the new one is looked up", async () => {
     const first = held();
     dialog("USD");
-    await first({ ok: true, rate: "0.94366" });
+    await first({ ok: true, data: { rate: "0.94366" } });
     held();
     type("Payment date", "2026-12-20");
 

@@ -17,7 +17,7 @@ import {
   toCreditInput,
   toQuoteInput,
   toSaleInput,
-} from "@/lib/invoicing";
+} from "@/lib/invoicing/client";
 import { authorizeSession } from "@/lib/permissions";
 import { inOrg } from "@/lib/tenancy";
 import { saleRefusal } from "./sale-refusal";

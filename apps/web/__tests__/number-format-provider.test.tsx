@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
   NumberFormatProvider,
+  useDateFormat,
   useNumberFormat,
 } from "../components/providers/number-format-provider";
 
@@ -19,6 +20,24 @@ describe("NumberFormatProvider", () => {
       </NumberFormatProvider>,
     );
     expect(screen.getByTestId("fmt").textContent).toBe("fr");
+  });
+
+  it("holds the date format, the settings default for an unknown one", () => {
+    function Date() {
+      return <span data-testid="date">{useDateFormat()}</span>;
+    }
+    const shown = (dateFormat?: string) => {
+      const view = render(
+        <NumberFormatProvider value="eu" dateFormat={dateFormat}>
+          <Date />
+        </NumberFormatProvider>,
+      );
+      const text = view.getByTestId("date").textContent;
+      view.unmount();
+      return text;
+    };
+    expect(shown("YYYY-MM-DD")).toBe("YYYY-MM-DD");
+    expect(shown("yesterday")).toBe("DD/MM/YYYY");
   });
 
   it("defaults to eu when no provider", () => {

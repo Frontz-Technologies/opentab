@@ -74,8 +74,8 @@ vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
   createSupplierContact: vi.fn(),
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
-  saleRate: vi.fn(),
-  voidSalePayment: vi.fn(),
+  getSaleRate: vi.fn(),
+  voidPayment: vi.fn(),
 }));
 vi.mock("@/app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 vi.mock("@/lib/inbox", async (original) => ({

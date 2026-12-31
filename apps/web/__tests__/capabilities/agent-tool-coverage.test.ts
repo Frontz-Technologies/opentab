@@ -24,6 +24,7 @@ const WEB_ONLY: Record<string, string> = {
   create_bill_from_inbox: "screen: the form beside a file in the inbox",
   link_inbox_file: "screen: the panel of that form",
   name_record_supplier: "screen: the button on an inbox card",
+  get_sale_rate: "screen: the rate field of a sale form",
   delete_contact: "never: permanent delete",
   delete_product: "never: permanent delete",
   delete_expense_category: "never: permanent delete",

@@ -2301,6 +2301,7 @@
     "loginCardBody": "Explore invoicing, expenses, and reports with a ready-made sample business. No signup required.",
     "loginCardAction": "Try the demo",
     "loginCardLoading": "Preparing demo…",
+    "cannotStart": "The demo cannot start right now.",
     "bannerText": "You're exploring sample data. Numbers, clients, and invoices are fictional.",
     "bannerAction": "Reset demo",
     "resetPanelTitle": "Reset demo data",

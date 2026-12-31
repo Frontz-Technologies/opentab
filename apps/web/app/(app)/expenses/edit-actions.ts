@@ -13,7 +13,7 @@ import {
 import type { FileScope } from "@/lib/files";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { authorizeSession } from "@/lib/permissions";
-import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
+import { saleErrorKey } from "@/lib/invoicing/client";
 import { inOrg } from "@/lib/tenancy";
 
 /** Error codes the file buttons turn into translated text. */

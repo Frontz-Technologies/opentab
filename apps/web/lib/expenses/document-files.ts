@@ -303,7 +303,10 @@ export async function addDocumentFile(
 export type RemoveDocumentFileResult =
   "removed" | "notFound" | "sourceFileLocked" | "periodClosed";
 
-/** Takes a file off an expense. The stored object stays. */
+/**
+ * Takes a file off an expense. The daily sweep removes it when nothing else
+ * uses it.
+ */
 export async function removeDocumentFile(
   db: Db,
   orgId: string,

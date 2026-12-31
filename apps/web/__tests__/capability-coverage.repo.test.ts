@@ -43,7 +43,6 @@ vi.mock("@/lib/db", () => ({
 const PENDING_DOCUMENT_KIND = [
   "app/(app)/expenses/bill-actions.ts",
   "app/(app)/expenses/bill-supplier-actions.ts",
-  "app/(app)/invoices/sale-actions.ts",
   "app/(app)/invoices/sale-form-actions.ts",
   "app/(app)/expenses/bill-receipt-actions.ts",
   "app/(app)/expenses/edit-actions.ts",

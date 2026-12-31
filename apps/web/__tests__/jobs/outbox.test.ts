@@ -134,6 +134,17 @@ describe("outbox", () => {
     }
   });
 
+  it("waits out a storage outage and keeps a delete that still failed", async () => {
+    const id = await insertRow(orgA);
+    await drainOutbox();
+    expect(h.opts.get(id)).toEqual({
+      jobId: id,
+      attempts: 8,
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnFail: false,
+    });
+  });
+
   it("saves a row with the org id inside the transaction", async () => {
     const id = await insertRow(orgA);
     const row = await rowById(id);

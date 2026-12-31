@@ -8,5 +8,5 @@
 export { Money } from "./money";
 export { computeDocument, totalsFromRows } from "./totals";
 export { contentOf } from "./echo";
-export { unitCodeFor } from "./units";
+export { unitCodeFor, unitWord } from "./units";
 export { canBePaidOn } from "./paid-date";

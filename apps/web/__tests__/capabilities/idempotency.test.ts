@@ -81,7 +81,7 @@ function counting(
 }
 
 describe("replay", () => {
-  it("returns the first answer, runs nothing again and audits once", async () => {
+  it("returns the first answer, runs nothing again, audits once and refreshes", async () => {
     const execute = executorFor(
       counting([], { revalidate: () => ["/contacts"] }),
     );
@@ -97,10 +97,28 @@ describe("replay", () => {
     );
     expect(first).toMatchObject({ ok: true });
     expect(second).toEqual({ ...first, replayed: true });
-    expect(revalidatePath).toHaveBeenCalledTimes(1);
+    // The first answer may never have arrived, so the screens refresh again.
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([
+      ["/contacts"],
+      ["/contacts"],
+    ]);
     expect(runs).toBe(1);
     expect(await contactCount(db)).toBe(1);
     expect(await audits()).toBe(1);
+  });
+
+  it("refreshes a replay answered before `prepare` too", async () => {
+    const execute = executorFor(
+      counting([], {
+        revalidate: () => ["/contacts"],
+        prepare: async () => null,
+      }),
+    );
+    for (let call = 0; call < 2; call += 1) {
+      await execute("create_contact", { name: "A" }, await agent("k1"));
+    }
+    expect(revalidatePath).toHaveBeenCalledTimes(2);
+    expect(runs).toBe(1);
   });
 
   it("gives forbidden, not the stored answer, to a user who lost the permission", async () => {

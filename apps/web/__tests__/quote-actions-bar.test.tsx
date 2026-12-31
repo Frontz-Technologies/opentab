@@ -30,9 +30,9 @@ vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   acceptQuote: h.accept,
   rejectQuote: h.reject,
   deleteQuote: h.del,
-  convertQuoteToInvoice: h.convert,
+  convertQuote: h.convert,
   restoreQuote: vi.fn(),
-  restoreSale: h.restore,
+  restoreInvoice: h.restore,
 }));
 
 import { QuoteActionsBar } from "@/app/(app)/quotes/[id]/quote-actions-bar";
@@ -94,7 +94,7 @@ describe("the buttons of a quote", () => {
   });
 
   it("converts to the invoice and opens it", async () => {
-    h.convert.mockResolvedValue({ ok: true, invoiceId: INV });
+    h.convert.mockResolvedValue({ ok: true, data: { invoiceId: INV } });
     bar(quote({ status: "accepted", allowedActions: ["convert"] }));
     fireEvent.click(screen.getByText("Convert to Invoice"));
     expect(h.convert).toHaveBeenCalledWith({ id: ID, version: "4" });
@@ -106,8 +106,14 @@ describe("the buttons of a quote", () => {
   it("offers restore on a page read before the invoice was made and deleted", async () => {
     h.convert.mockResolvedValue({
       ok: false,
-      key: "alreadySavedGone",
-      documentId: INV,
+      error: {
+        code: "invalid_state",
+        message: "",
+        issues: [
+          { path: "reason", message: "replayed_deleted" },
+          { path: "documentId", message: INV },
+        ],
+      },
     });
     bar(quote({ status: "accepted", allowedActions: ["convert"] }));
     fireEvent.click(screen.getByText("Convert to Invoice"));
@@ -159,14 +165,17 @@ describe("the buttons of a quote", () => {
     fireEvent.click(
       screen.getByRole("button", { name: en.quotes.restoreInvoice }),
     );
-    expect(h.restore).toHaveBeenCalledWith({ id: INV, kind: "invoice" });
+    expect(h.restore).toHaveBeenCalledWith({ id: INV });
     await vi.waitFor(() =>
       expect(h.push).toHaveBeenCalledWith(`/invoices/${INV}`),
     );
   });
 
   it("reloads the page when another tab already restored the invoice", async () => {
-    h.restore.mockResolvedValue({ ok: false, key: "generic" });
+    h.restore.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     bar(
       quote({
         status: "converted",

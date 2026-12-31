@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { voidBillPayment } from "@/app/(app)/expenses/bill-actions";
-import { voidSalePayment } from "@/app/(app)/invoices/sale-actions";
+import { voidPayment } from "@/app/(app)/invoices/sale-actions";
 import { useSaleRun } from "./sale-run";
 
 /** Takes one payment back after a confirmation. */
@@ -34,7 +34,7 @@ export function VoidPaymentButton(p: {
         run(() =>
           p.kind === "bill"
             ? voidBillPayment({ id: p.paymentId, documentId: p.documentId })
-            : voidSalePayment({ id: p.paymentId, invoiceId: p.documentId }),
+            : voidPayment({ id: p.paymentId }),
         )
       }
     >

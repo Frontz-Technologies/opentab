@@ -8,25 +8,26 @@ import { Receipt, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   acceptQuote,
-  convertQuoteToInvoice,
+  convertQuote,
   deleteQuote,
   rejectQuote,
+  restoreInvoice,
   restoreQuote,
-  restoreSale,
   sendQuote,
 } from "../../invoices/sale-actions";
 import type { SaleDetail } from "../../invoices/sale-load";
 import { useSaleRun } from "@/app/(app)/documents/sale-run";
+import { useRefusal } from "@/components/forms/use-refusal";
 
 /** The buttons of a quote read from `document`; each acts on the version the page was read at. */
 export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
   const { sale } = p;
   const t = useTranslations("quotes");
   const ta = useTranslations("saleActions");
-  const te = useTranslations("saleErrors");
   const tf = useTranslations("saleForm");
   const router = useRouter();
   const { run, pending } = useSaleRun();
+  const refusal = useRefusal();
   const act = { id: sale.id, version: sale.version };
   const allowed = new Set(sale.allowedActions);
   const can = (action: string) => p.canWrite && allowed.has(action);
@@ -50,39 +51,34 @@ export function QuoteActionsBar(p: { sale: SaleDetail; canWrite: boolean }) {
 
   const restore = (invoiceId: string) =>
     run(
-      () => restoreSale({ id: invoiceId, kind: "invoice" }),
+      () => restoreInvoice({ id: invoiceId }),
       () => router.push(`/invoices/${invoiceId}`),
     );
 
-  // The convert answers the first invoice, so its id is kept for the redirect;
-  // an already saved and deleted one is offered for restore, never linked.
-  const convert = () => {
-    let made = "";
-    run(
+  // A second convert answers the first invoice; one already saved and deleted
+  // is offered for restore, never linked.
+  const convert = () =>
+    run<{ invoiceId: string } | null>(
       async () => {
-        const r = await convertQuoteToInvoice(act);
-        if (r.ok) {
-          made = r.invoiceId;
-          return r;
-        }
-        const gone = r.key === "alreadySavedGone" ? r.documentId : undefined;
-        if (!gone) return r;
+        const r = await convertQuote(act);
+        if (r.ok) return r;
+        const { key, documentId } = refusal(r.error);
+        if (key !== "alreadySavedGone" || !documentId) return r;
         toast.error(t("convertedDeleted"), {
           action: {
             label: ta("restore"),
-            onClick: () => restore(gone),
+            onClick: () => restore(documentId),
           },
         });
         // Said above, with the way out: no second error toast.
-        return { ok: true as const };
+        return { ok: true as const, data: null };
       },
-      () => {
+      (made) => {
         // Without a new invoice the quote still moved: show it as it is now.
-        if (made) router.push(`/invoices/${made}`);
+        if (made) router.push(`/invoices/${made.invoiceId}`);
         else router.refresh();
       },
     );
-  };
 
   const button = (
     on: boolean,

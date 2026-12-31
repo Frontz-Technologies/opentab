@@ -209,9 +209,9 @@ export async function runPrepare(
 }
 
 /** After the commit: a failing `revalidate` is logged and never fails the call. */
-function refreshScreens(def: Capability, pending: Pending) {
+function refreshScreens(def: Capability, committed: Pending["committed"]) {
   try {
-    const { input, output } = pending.committed ?? {};
+    const { input, output } = committed ?? {};
     for (const target of def.revalidate?.(input, output) ?? []) {
       if (typeof target === "string") revalidatePath(target);
       else revalidatePath(target.path, "layout");
@@ -222,6 +222,23 @@ function refreshScreens(def: Capability, pending: Pending) {
       capability: def.name,
     });
   }
+}
+
+/**
+ * A replayed answer changed nothing, but the first one may never have arrived:
+ * the screens refresh as after the first run.
+ */
+export function refreshReplay(
+  def: Capability,
+  ctx: ExecutionContext,
+  input: unknown,
+  result: CapabilityResult<unknown>,
+): CapabilityResult<unknown> {
+  if (result.replayed && ctx.channel !== "job") {
+    const output = result.ok ? result.data : undefined;
+    refreshScreens(def, { input, output });
+  }
+  return result;
 }
 
 /** A committed command runs its hooks and refreshes screens. */
@@ -240,7 +257,7 @@ export async function afterRun(
     await finishKey(def, ctx, pending.key, hookError);
   }
   // The command committed, so screens refresh even when a hook failed.
-  if (ctx.channel !== "job") refreshScreens(def, pending);
+  if (ctx.channel !== "job") refreshScreens(def, pending.committed);
   return hookError
     ? fail(hookError, { def, ctx })
     : { ok: true, data: result.data };

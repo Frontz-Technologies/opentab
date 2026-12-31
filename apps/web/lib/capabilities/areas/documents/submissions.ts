@@ -12,6 +12,7 @@ import { defineCapability, type Capability } from "../../core/define";
 import { CapabilityError } from "../../core/errors";
 import { recordDocumentActivity } from "./activity";
 import { notFound, refuse } from "./errors";
+import { refreshOf } from "./refresh";
 import { queueCancelIfSent } from "./send-queue";
 import { detail, viewOf } from "./view";
 
@@ -60,6 +61,7 @@ function resolveCap(kind: SubmissionKind, surfaces: Capability["surfaces"]) {
     description: `Settles a send of a ${noun} that stayed unclear. \`answer\` "absent" lets it be sent again (a lookup that finds it wins over this answer); "present" needs the \`externalId\` the authority gave. Where the integration has a lookup, the id is checked by it. Refused while a send or a cancel runs.`,
     input: resolveInput,
     output: detail,
+    revalidate: (input) => refreshOf(kind, input.id),
     // The lookup calls the authority: it runs before the transaction, outside any lock.
     prepare: (input, orgId) =>
       prepareResolution(
@@ -127,6 +129,7 @@ function cancelAgainCap(surfaces: Capability["surfaces"]) {
       "Queues the cancel at the tax authority for a void invoice whose copy may still be valid (the notice valid_at_tax_authority or maybe_valid_at_tax_authority). Two calls queue one cancel.",
     input: z.strictObject({ id: z.uuid() }),
     output: detail,
+    revalidate: (input) => refreshOf("invoice", input.id),
     handler: async (ctx, { id }) => {
       const { orgId } = ctx.principal;
       try {

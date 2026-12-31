@@ -15,7 +15,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { recordBillPayment } from "@/app/(app)/expenses/bill-actions";
-import { recordSalePayment, saleRate } from "@/app/(app)/invoices/sale-actions";
+import {
+  getSaleRate,
+  recordInvoicePayment,
+} from "@/app/(app)/invoices/sale-actions";
+import { useRefusal } from "@/components/forms/use-refusal";
 import { checkAmount } from "@/app/(app)/invoices/sale-payment-check";
 
 type Props = {
@@ -33,6 +37,7 @@ export function PaymentDialog(p: Props) {
   const t = useTranslations("saleActions");
   const te = useTranslations("saleErrors");
   const router = useRouter();
+  const refusal = useRefusal();
   const foreign = p.currencyCode !== p.baseCurrency;
   const [amount, setAmount] = useState(p.openBalance);
   const [date, setDate] = useState(p.today);
@@ -63,20 +68,20 @@ export function PaymentDialog(p: Props) {
   useEffect(() => {
     if (!foreign || typedRate.current) return;
     let current = true;
-    saleRate({ currency: p.currencyCode, date }).then((r) => {
+    getSaleRate({ currency: p.currencyCode, date }).then((r) => {
       if (!current || typedRate.current) return;
       if (r.ok) {
-        setRate(r.rate);
+        setRate(r.data.rate);
         setProblem(null);
       } else {
         setRate("");
-        setProblem(te("rateRequired"));
+        setProblem(refusal(r.error).text);
       }
     });
     return () => {
       current = false;
     };
-  }, [foreign, p.currencyCode, date, te]);
+  }, [foreign, p.currencyCode, date, refusal]);
 
   async function save() {
     // Greek and Spanish keyboards type a decimal comma.
@@ -96,27 +101,24 @@ export function PaymentDialog(p: Props) {
     }
     setBusy(true);
     try {
-      const record = p.kind === "bill" ? recordBillPayment : recordSalePayment;
-      const r = await record({
+      const input = {
         id: p.id,
-        attemptKey: attempt,
         paidOn: date,
         amount: paid,
         ...(foreign && { exchangeRate: rate }),
-      });
+      };
+      const r =
+        p.kind === "bill"
+          ? await recordBillPayment({ ...input, attemptKey: attempt })
+          : await recordInvoicePayment(input, attempt);
       if (r.ok) {
         toast.success(t("paymentRecorded"));
         p.onClose();
       } else {
-        setUnsure(["changedElsewhere", "generic"].includes(r.key));
-        const stale = r.key === "changedElsewhere";
-        setProblem(
-          te(stale ? "changedElsewhereShown" : r.key, {
-            amount: r.amount ?? "",
-            start: r.start ?? "",
-            end: r.end ?? "",
-          }),
-        );
+        const { key, text } = refusal("error" in r ? r.error : r);
+        setUnsure(["changedElsewhere", "generic"].includes(key));
+        const stale = key === "changedElsewhere";
+        setProblem(stale ? te("changedElsewhereShown") : text);
         // As the other actions: the page shows what is there now.
         if (stale) router.refresh();
       }
