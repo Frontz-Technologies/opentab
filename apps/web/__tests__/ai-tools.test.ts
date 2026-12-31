@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
+import { buildToolContext } from "./helpers/tool-catalogue-db";
 
 const { proposeMock } = vi.hoisted(() => ({ proposeMock: vi.fn() }));
 

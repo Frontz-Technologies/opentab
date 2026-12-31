@@ -101,4 +101,47 @@ describe("migrations", () => {
       rmSync(behindFolder, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("a migration that fails halfway rolls back whole", async () => {
+    const failingFolder = mkdtempSync(join(tmpdir(), "migrations-failing-"));
+    const client = new PGlite();
+    const count = async () => {
+      const { rows } = await client.query<{ n: number }>(
+        "select count(*)::int as n from drizzle.__drizzle_migrations",
+      );
+      return rows[0].n;
+    };
+    try {
+      cpSync(migrationsFolder, failingFolder, { recursive: true });
+      const last = journal.entries[journal.entries.length - 1];
+      const extra = {
+        ...last,
+        idx: last.idx + 1,
+        when: last.when + 1,
+        tag: "99999999999999_fails",
+      };
+      writeFileSync(
+        join(failingFolder, "meta", "_journal.json"),
+        JSON.stringify({ ...journal, entries: [...journal.entries, extra] }),
+      );
+      writeFileSync(
+        join(failingFolder, `${extra.tag}.sql`),
+        'CREATE TABLE "half_done" ("id" integer);--> statement-breakpoint\nSELECT 1/0;',
+      );
+      await migrate(drizzle(client), { migrationsFolder });
+
+      await expect(
+        migrate(drizzle(client), { migrationsFolder: failingFolder }),
+      ).rejects.toThrow();
+
+      const { rows } = await client.query<{ gone: boolean }>(
+        "select to_regclass('public.half_done') is null as gone",
+      );
+      expect(rows[0].gone).toBe(true);
+      expect(await count()).toBe(journal.entries.length);
+    } finally {
+      await client.close();
+      rmSync(failingFolder, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
