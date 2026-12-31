@@ -16,7 +16,7 @@ const retry = defineCapability({
   entity: entity.name,
   operation: "act",
   action: "retry",
-  target: "entity",
+  target: "record",
   effect: "write",
   risk: "R1",
   permission: "settings.manage",
