@@ -35,7 +35,7 @@ vi.mock("@/app/(app)/documents/row-extras", () => ({
   hasRowExtras: () => false,
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
-  voidSalePayment: vi.fn(),
+  voidPayment: vi.fn(),
 }));
 
 const { ExceptionActions } =

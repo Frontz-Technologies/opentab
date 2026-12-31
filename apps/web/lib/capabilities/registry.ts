@@ -10,6 +10,7 @@ import {
   linkInboxFile,
   nameRecordSupplier,
 } from "./areas/inbox-bill";
+import { exchangeRateEntity, getSaleRate } from "./areas/sale-form";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
@@ -41,6 +42,7 @@ const capabilities = [
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
+  getSaleRate,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
@@ -63,6 +65,7 @@ const capabilities = [
 export const registry = defineRegistry(
   [
     insightEntity,
+    exchangeRateEntity,
     ...contactArea.entities,
     ...productArea.entities,
     ...expenseCategoryArea.entities,

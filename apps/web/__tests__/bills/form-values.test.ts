@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { billFormSchema } from "@/lib/entities";
-import { toBillChanges } from "@/lib/invoicing";
+import { toBillChanges } from "@/lib/invoicing/client";
 import {
   emptyFields,
   recordedErrors,

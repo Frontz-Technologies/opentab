@@ -300,85 +300,71 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/invoices/sale-actions.ts#issueSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#issueInvoice": {
+    capability: "issue_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#sendSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#issueCreditNote": {
+    capability: "issue_credit_note",
   },
-  "app/(app)/invoices/sale-actions.ts#cancelSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#sendInvoice": {
+    capability: "send_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#deleteSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#sendCreditNote": {
+    capability: "send_credit_note",
   },
-  "app/(app)/invoices/sale-actions.ts#restoreSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#voidInvoice": {
+    capability: "void_invoice",
+  },
+  "app/(app)/invoices/sale-actions.ts#voidCreditNote": {
+    capability: "void_credit_note",
+  },
+  "app/(app)/invoices/sale-actions.ts#deleteInvoice": {
+    capability: "delete_invoice",
+  },
+  "app/(app)/invoices/sale-actions.ts#deleteCreditNote": {
+    capability: "delete_credit_note",
+  },
+  "app/(app)/invoices/sale-actions.ts#restoreInvoice": {
+    capability: "restore_invoice",
+  },
+  "app/(app)/invoices/sale-actions.ts#restoreCreditNote": {
+    capability: "restore_credit_note",
   },
   "app/(app)/invoices/sale-actions.ts#sendQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "send_quote",
   },
   "app/(app)/invoices/sale-actions.ts#acceptQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "accept_quote",
   },
   "app/(app)/invoices/sale-actions.ts#rejectQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "reject_quote",
   },
   "app/(app)/invoices/sale-actions.ts#deleteQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "delete_quote",
   },
   "app/(app)/invoices/sale-actions.ts#restoreQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "restore_quote",
   },
-  "app/(app)/invoices/sale-actions.ts#convertQuoteToInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#convertQuote": {
+    capability: "convert_quote",
   },
-  "app/(app)/invoices/sale-actions.ts#recordSalePayment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#recordInvoicePayment": {
+    capability: "record_payment_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#voidSalePayment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#voidPayment": {
+    capability: "void_payment",
   },
-  "app/(app)/invoices/sale-actions.ts#saleRate": {
-    permission: "books.write",
-    kind: "read",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#getSaleRate": {
+    capability: "get_sale_rate",
   },
-  "app/(app)/invoices/sale-actions.ts#resolveSend": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#resolveSendInvoice": {
+    capability: "resolve_send_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#cancelCopyAgain": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#resolveSendCreditNote": {
+    capability: "resolve_send_credit_note",
+  },
+  "app/(app)/invoices/sale-actions.ts#cancelCopyInvoice": {
+    capability: "cancel_copy_invoice",
   },
   "app/(app)/products/actions.ts#createProduct": {
     capability: "create_product",

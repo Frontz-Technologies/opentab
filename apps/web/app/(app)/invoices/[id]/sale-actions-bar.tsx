@@ -6,13 +6,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { CheckCircle2, FileCheck2, Send, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  cancelSale,
-  deleteSale,
-  issueSale,
-  restoreSale,
-  sendSale,
-} from "../sale-actions";
+import { saleActionsOf } from "../sale-screen-actions";
 import type { SaleDetail } from "../sale-load";
 import { SALE_SCREENS, type IssuedSaleKind } from "../sale-screen";
 import { useSaleRun } from "@/app/(app)/documents/sale-run";
@@ -62,7 +56,8 @@ export function SaleActionsBar(p: {
   const { run, pending } = useSaleRun();
   const [dialog, setDialog] = useState<"pay" | "cancel" | null>(null);
   const show = saleButtons(sale, p.canWrite);
-  const act = { id: sale.id, version: sale.version, kind };
+  const act = { id: sale.id, version: sale.version };
+  const actions = saleActionsOf(kind);
   const validCopy = sale.submissions.some(
     (s) => s.integration === "mydata" && s.current && s.status === "confirmed",
   );
@@ -79,7 +74,7 @@ export function SaleActionsBar(p: {
         label: ta("undo"),
         onClick: () =>
           run(
-            () => restoreSale({ id: sale.id, kind }),
+            () => actions.restore({ id: sale.id }),
             () => router.push(`${screen.path}/${sale.id}`),
           ),
       },
@@ -105,7 +100,7 @@ export function SaleActionsBar(p: {
         show.issue,
         t("publish"),
         <FileCheck2 className="h-4 w-4 mr-1" />,
-        () => confirm(tk("publishConfirm")) && run(() => issueSale(act)),
+        () => confirm(tk("publishConfirm")) && run(() => actions.issue(act)),
       )}
       {button(
         show.send,
@@ -116,7 +111,7 @@ export function SaleActionsBar(p: {
             st(p.sendsToTaxAuthority ? bt.sendConfirmTax : bt.sendConfirm),
           ) &&
           run(
-            () => sendSale(act),
+            () => actions.send(act),
             () =>
               toast.success(
                 st(p.sendsToTaxAuthority ? bt.sendQueued : bt.markedSent),
@@ -151,7 +146,8 @@ export function SaleActionsBar(p: {
         t("delete"),
         <Trash2 className="h-4 w-4 mr-1" />,
         () =>
-          confirm(tk("deleteConfirm")) && run(() => deleteSale(act), deleted),
+          confirm(tk("deleteConfirm")) &&
+          run(() => actions.remove(act), deleted),
       )}
       {dialog === "pay" && (
         <PaymentDialog
@@ -172,7 +168,7 @@ export function SaleActionsBar(p: {
           pending={pending}
           onConfirm={() => {
             const close = () => setDialog(null);
-            run(() => cancelSale(act), close, close);
+            run(() => actions.cancel(act), close, close);
           }}
           onClose={() => setDialog(null)}
         />

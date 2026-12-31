@@ -130,6 +130,25 @@ describe("approve and reject actions", () => {
     });
   });
 
+  it.each([
+    ["create_bill", "overCreditExpense"],
+    ["create_supplier_credit", "overCreditExpense"],
+    ["create_credit_note", "overCredit"],
+  ])("words the refusal of %s", async (capability, key) => {
+    m.runAction.mockResolvedValue({ ok: true, data: view({ capability }) });
+    m.runProposal.mockResolvedValueOnce({
+      status: "failed",
+      error: {
+        code: "invalid_state",
+        message: "x",
+        issues: [{ path: "reason", message: "over_credit" }],
+      },
+    });
+    expect(await approveProposal(ID, 1)).toMatchObject({
+      error: { refusal: { key } },
+    });
+  });
+
   it("a change too large to approve is an error", async () => {
     m.runProposal.mockResolvedValueOnce({ status: "too_large" });
     expect(await approveProposal(ID, 1)).toEqual({

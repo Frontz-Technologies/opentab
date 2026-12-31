@@ -4,14 +4,19 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
-const h = vi.hoisted(() => ({ resolve: vi.fn(), again: vi.fn() }));
+const h = vi.hoisted(() => ({
+  resolve: vi.fn(),
+  resolveCredit: vi.fn(),
+  again: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
-  resolveSend: h.resolve,
-  cancelCopyAgain: h.again,
+  resolveSendInvoice: h.resolve,
+  resolveSendCreditNote: h.resolveCredit,
+  cancelCopyInvoice: h.again,
 }));
 
 import { SaleCopyActions } from "@/app/(app)/invoices/[id]/sale-copy-actions";
@@ -20,6 +25,15 @@ import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+const refused = (reason: string) => ({
+  ok: false as const,
+  error: {
+    code: "invalid_state" as const,
+    message: "",
+    issues: [{ path: "reason", message: reason }],
+  },
 });
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -70,14 +84,14 @@ describe("an unclear send", () => {
     await vi.waitFor(() =>
       expect(h.resolve).toHaveBeenCalledWith({
         id: ID,
-        kind: "invoice",
+        integration: "mydata",
         answer: "absent",
       }),
     );
   });
 
   it("asks for the MARK on 'It is there' and shows the refusal in words", async () => {
-    h.resolve.mockResolvedValue({ ok: false, key: "markInvalid" });
+    h.resolve.mockResolvedValue(refused("mark_invalid"));
     view(unclear);
     fireEvent.click(
       screen.getByRole("button", {
@@ -97,14 +111,21 @@ describe("an unclear send", () => {
     );
     expect(h.resolve).toHaveBeenCalledWith({
       id: ID,
-      kind: "invoice",
+      integration: "mydata",
       answer: "present",
       externalId: "12",
     });
   });
 
   it("shows the demo text for a demo account", async () => {
-    h.resolve.mockResolvedValue({ ok: false, key: "demo" });
+    h.resolve.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "forbidden",
+        message: "",
+        issues: [{ path: "reason", message: "demo" }],
+      },
+    });
     view(unclear);
     fireEvent.click(
       screen.getByRole("button", {
@@ -166,7 +187,7 @@ describe("a credit note", () => {
   });
 
   it("resolves the send with its own kind", async () => {
-    h.resolve.mockResolvedValue({ ok: true });
+    h.resolveCredit.mockResolvedValue({ ok: true });
     view(credit({ submissions: [copy({ unclear: true })] }));
     fireEvent.click(
       screen.getByRole("button", {
@@ -175,9 +196,9 @@ describe("a credit note", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "It is not there" }));
     await vi.waitFor(() =>
-      expect(h.resolve).toHaveBeenCalledWith({
+      expect(h.resolveCredit).toHaveBeenCalledWith({
         id: ID,
-        kind: "credit_note",
+        integration: "mydata",
         answer: "absent",
       }),
     );

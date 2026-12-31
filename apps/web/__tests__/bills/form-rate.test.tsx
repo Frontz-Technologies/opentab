@@ -44,7 +44,7 @@ vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
   findContactByVat: h.find,
   createSupplierContact: vi.fn(),
 }));
-vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: h.rate }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: h.rate }));
 vi.mock("@/app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
@@ -126,7 +126,7 @@ const vatField = () => screen.getByPlaceholderText("VAT / Tax ID");
 beforeEach(() => {
   h.update.mockResolvedValue({ ok: true, id: "e1" });
   h.create.mockResolvedValue({ ok: true, id: "new" });
-  h.rate.mockResolvedValue({ ok: true, rate: "0.95" });
+  h.rate.mockResolvedValue({ ok: true, data: { rate: "0.95" } });
   h.find.mockResolvedValue(contact("EUR"));
 });
 afterEach(() => {

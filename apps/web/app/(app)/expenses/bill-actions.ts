@@ -16,7 +16,7 @@ import {
   statedTotalFits,
   toBillChanges,
   toBillInput,
-} from "@/lib/invoicing";
+} from "@/lib/invoicing/client";
 import { authorizeSession } from "@/lib/permissions";
 import { findBillMatch } from "./bill-match";
 import type { MatchView } from "./match-view";
