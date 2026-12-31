@@ -306,16 +306,22 @@ test.describe("Form fields", () => {
         // space-y-1.5 between the label and the input.
         expect(s.input.gapBelowLabel).toBe(6);
 
-        if (s.heading) {
-          expect(s.heading.fontSize).toBe("18px");
-          expect(s.heading.fontWeight).toBe("700");
-          expect(s.heading.marginBottom).toBe("16px");
-          expect(s.heading.color).toBe(s.probes.onSurface);
-        }
-        if (form.hint) {
-          expect(s.hint?.fontSize).toBe("12px");
-          expect(s.hint?.color).toBe(s.probes.onSurfaceVariantHint);
-        }
+        // null is expected where the form has no heading or no hint.
+        expect(s.heading).toEqual(
+          form.heading
+            ? {
+                fontSize: "18px",
+                fontWeight: "700",
+                marginBottom: "16px",
+                color: s.probes.onSurface,
+              }
+            : null,
+        );
+        expect(s.hint).toEqual(
+          form.hint
+            ? { fontSize: "12px", color: s.probes.onSurfaceVariantHint }
+            : null,
+        );
       });
     }
   }

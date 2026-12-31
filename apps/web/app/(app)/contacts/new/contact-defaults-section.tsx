@@ -14,6 +14,8 @@ import {
   SectionHeading,
   inputClass,
 } from "@/components/forms/form-field";
+import { CurrencyCombobox } from "@/components/ui/currency-combobox";
+import type { SupportedCurrencyCode } from "@/lib/currency";
 
 interface ContactDefaultsSectionProps {
   defaultCurrency: string;
@@ -36,20 +38,14 @@ export function ContactDefaultsSection({
       <SectionHeading>{t("defaults")}</SectionHeading>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <Field label={t("defaultCurrency")}>
-          <Select
-            value={defaultCurrency || undefined}
-            onValueChange={(v) => onDefaultCurrencyChange(v)}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="---" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="EUR">Euro (EUR)</SelectItem>
-              <SelectItem value="USD">US Dollar (USD)</SelectItem>
-              <SelectItem value="GBP">British Pound (GBP)</SelectItem>
-            </SelectContent>
-          </Select>
-          <input type="hidden" name="defaultCurrency" value={defaultCurrency} />
+          <CurrencyCombobox
+            name="defaultCurrency"
+            value={
+              (defaultCurrency || undefined) as
+                SupportedCurrencyCode | undefined
+            }
+            onChange={onDefaultCurrencyChange}
+          />
         </Field>
         <Field label={t("defaultLanguage")}>
           <Select

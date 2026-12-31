@@ -1,8 +1,9 @@
 name: Tax table review
 
 # Monthly report of tax tables that are missing for this or next year, end
-# soon or were not reviewed for long. It keeps one open issue up to date and
-# never changes a table. No secrets and no calls to a tax authority.
+# soon, run this year on an open entry not reviewed since the year began, or
+# were not reviewed for long. It keeps one open issue up to date and never
+# changes a table. No secrets and no calls to a tax authority.
 on:
   schedule:
     - cron: "0 6 1 * *" # 1st of the month, 06:00 UTC

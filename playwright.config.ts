@@ -104,6 +104,8 @@ export default defineConfig({
           DEMO_SAMPLE_DATA_ENABLED: "true",
           FEATURE_AI_CHAT: "on",
           FEATURE_MCP: "on",
+          // No mail server, also when the shell names one.
+          EMAIL_SMTP_HOST: "",
           // The specs show seeded myDATA rows. None of them presses a send button.
           EINVOICING_DIRECT_SUBMISSION: "on",
           // Scripted chat model, so the chat works with no real key. The mock

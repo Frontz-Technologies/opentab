@@ -193,14 +193,13 @@ export function CompanyForm({
                   ? `Detected country: ${
                       countryNames.of(detectedCountry) ?? detectedCountry
                     }`
-                  : "Enter your VAT number (e.g. EL123456789 or 123456789)"
+                  : undefined
               }
             >
               <input
                 type="text"
                 name="taxId"
                 className={inputClass}
-                placeholder="EL123456789"
                 defaultValue={initialData.taxId}
                 onBlur={handleTaxIdBlur}
               />
@@ -210,7 +209,6 @@ export function CompanyForm({
                 type="text"
                 name="taxAuthority"
                 className={inputClass}
-                placeholder="e.g. AADE"
                 defaultValue={initialData.taxAuthority}
               />
             </Field>
