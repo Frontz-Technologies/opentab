@@ -38,7 +38,7 @@ const credentials = {
 function renderForm() {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <MyDataSettingsForm credentials={credentials} />
+      <MyDataSettingsForm credentials={credentials} today="2026-07-15" />
     </NextIntlClientProvider>,
   );
 }

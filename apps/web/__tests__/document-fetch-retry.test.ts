@@ -22,6 +22,7 @@ vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { createBill } from "@/lib/books";
+import { registry } from "@/lib/capabilities";
 import { getPdfStateForExpense, retryPdfFetch } from "@/lib/document-fetch";
 import { retryPdfFetchAction } from "../app/(app)/expenses/[id]/pdf-fetch-actions";
 
@@ -80,6 +81,12 @@ describe("retry and status of a PDF fetch", () => {
   }
   const row = async (id: string) =>
     (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
+
+  it("is an action on one record, so the registry checks its id", () => {
+    expect(
+      registry.entities.find((e) => e.name === "document_pdf")?.singleton,
+    ).toBe(false);
+  });
 
   it("reads the state for an expense, only in its own org", async () => {
     const { doc, expense } = await failedDoc(orgA);

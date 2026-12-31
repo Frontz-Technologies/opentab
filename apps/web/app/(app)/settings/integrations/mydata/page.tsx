@@ -102,6 +102,7 @@ export default async function MyDataIntegrationPage() {
             enabled={enabled}
             savedStartDate={status.startDate}
             sendingOn={sendingOn}
+            today={today}
           />
         )}
       </main>

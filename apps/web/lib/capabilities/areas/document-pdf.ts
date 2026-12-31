@@ -8,7 +8,7 @@ const entity = defineEntity({
   name: "document_pdf",
   title: "PDF of a record",
   description: "The PDF fetched from the provider link of an imported record.",
-  singleton: true,
+  singleton: false,
 });
 
 const retry = defineCapability({

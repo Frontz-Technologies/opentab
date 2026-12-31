@@ -18,10 +18,14 @@ vi.mock("@/app/(app)/settings/integrations/mydata/actions", () => ({
 const { MyDataSettingsForm } =
   await import("../app/(app)/settings/integrations/mydata/mydata-settings-form");
 
-function renderForm(savedStartDate?: string) {
+function renderForm(savedStartDate?: string, today = "2026-07-15") {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <MyDataSettingsForm credentials={null} savedStartDate={savedStartDate} />
+      <MyDataSettingsForm
+        credentials={null}
+        savedStartDate={savedStartDate}
+        today={today}
+      />
     </NextIntlClientProvider>,
   );
   return screen.getByLabelText(/start/i) as HTMLInputElement;
@@ -32,8 +36,11 @@ describe("MyDataSettingsForm start date", () => {
     expect(renderForm("2024-07-01").value).toBe("2024-07-01");
   });
 
-  it("offers 1 January of this year when none was saved", () => {
-    const year = new Date().toISOString().slice(0, 4);
-    expect(renderForm().value).toBe(`${year}-01-01`);
+  it("offers 1 January of the company's year when none was saved", () => {
+    expect(renderForm(undefined, "2031-01-01").value).toBe("2031-01-01");
+  });
+
+  it("allows dates up to the company's day", () => {
+    expect(renderForm(undefined, "2031-03-05").max).toBe("2031-03-05");
   });
 });
