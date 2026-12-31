@@ -62,11 +62,11 @@ beforeEach(() => {
 
 describe("SyncControls", () => {
   it.each([
-    ["no_credentials", sync.actionNoCredentials],
-    ["invalid_date", sync.startDateInvalid],
-    ["busy", sync.actionBusy],
-    ["running", sync.actionRunning],
-    ["unavailable", sync.actionUnavailable],
+    ["no_credentials", sync.refused.no_credentials],
+    ["invalid_date", sync.refused.invalid_date],
+    ["busy", sync.refused.busy],
+    ["running", sync.refused.running],
+    ["unavailable", sync.refused.unavailable],
   ])("words the reason %s", async (reason, text) => {
     m.sync.mockResolvedValue(refused(reason));
     show(<SyncControls startDate="2026-01-01" today="2026-07-15" />);
@@ -83,7 +83,7 @@ describe("SyncControls", () => {
     [
       "a call that did not arrive",
       () => Promise.reject(new Error("off")),
-      sync.actionBusy,
+      sync.refused.busy,
     ],
   ])("says something for %s", async (_name, answer, text) => {
     m.sync.mockImplementation(answer);
@@ -108,8 +108,8 @@ const says = async (text: string) =>
 
 describe("MarkPaidPanel", () => {
   it.each([
-    ["no_credentials", paid.noCredentials],
-    ["invalid_date", paid.invalidDate],
+    ["no_credentials", paid.refused.no_credentials],
+    ["invalid_date", paid.refused.invalid_date],
   ])("words the reason %s", async (reason, text) => {
     m.preview.mockResolvedValue(refused(reason));
     showPaid();

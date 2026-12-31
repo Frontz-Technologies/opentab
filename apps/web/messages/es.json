@@ -2227,10 +2227,13 @@
         "deleteTitle": "¿Eliminar las credenciales de myDATA?",
         "deleteBody": "La sincronización se detiene. Los documentos y facturas ya importados se quedan en OpenTab.",
         "deleteAction": "Eliminar credenciales",
-        "actionNoCredentials": "Conecta myDATA primero.",
-        "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
-        "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
-        "actionUnavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos."
+        "refused": {
+          "no_credentials": "Conecta myDATA primero.",
+          "invalid_date": "Elige una fecha desde el 1 de enero de 2021 hasta hoy.",
+          "busy": "Había otro cambio en curso. Inténtalo de nuevo.",
+          "running": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
+          "unavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos."
+        }
       },
       "markPaid": {
         "title": "Marcar facturas importadas como pagadas",
@@ -2245,11 +2248,9 @@
         "cancel": "Cancelar",
         "done": "{count, plural, one {# factura marcada como pagada.} other {# facturas marcadas como pagadas.}}",
         "failed": "No se pudo hacer. Inténtalo de nuevo.",
-        "invalidDate": "Elige una fecha hasta hoy.",
         "nothing": "Nada que cambiar: no queda ninguna factura importada impagada antes de esa fecha.",
         "periodClosed": "La fecha de hoy corresponde a un período contable cerrado. No se marcó nada. Reabra el período o inténtelo de nuevo cuando esté abierto.",
         "changed": "Las facturas cambiaron desde la vista previa. No se marcó nada. Revisa las nuevas cifras y confirma de nuevo.",
-        "noCredentials": "Conecta myDATA primero.",
         "range": "Emitidas entre {from} y {to}.",
         "history": {
           "title": "Cambios masivos recientes",
@@ -2264,6 +2265,10 @@
           "page": "Página {page} de {pages}",
           "previous": "Anterior",
           "next": "Siguiente"
+        },
+        "refused": {
+          "no_credentials": "Conecta myDATA primero.",
+          "invalid_date": "Elige una fecha hasta hoy."
         }
       }
     },

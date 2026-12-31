@@ -14,10 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  capabilityErrorMessage,
-  capabilityReason,
-} from "@/components/forms/capability-error";
+import { reasonKey, useRefusal } from "@/components/forms/use-refusal";
 import type { CapabilityResult } from "@/lib/capabilities";
 import { rescan, saveStartDate, syncNow } from "./sync-actions";
 
@@ -33,7 +30,7 @@ interface Props {
 /** Sync now, Check history again and the start date. Owner and admin only. */
 export function SyncControls({ startDate, today }: Props) {
   const t = useTranslations("integrations.mydata.sync");
-  const tCommon = useTranslations("common");
+  const refusal = useRefusal(reasonKey, "integrations.mydata.sync.refused");
   const [pending, startTransition] = useTransition();
   const [date, setDate] = useState(startDate);
   const [confirmRescan, setConfirmRescan] = useState(false);
@@ -50,16 +47,9 @@ export function SyncControls({ startDate, today }: Props) {
     startTransition(async () => {
       // A call that does not arrive throws: say so, never stay silent.
       const result = await action().catch(() => null);
-      if (!result) toast.error(t("actionBusy"));
+      if (!result) toast.error(t("refused.busy"));
       else if (result.ok) toast.success(done);
-      else {
-        const reason = capabilityReason(result.error) ?? "";
-        toast.error(
-          reason in ERROR_KEY
-            ? t(ERROR_KEY[reason as keyof typeof ERROR_KEY])
-            : capabilityErrorMessage(result.error, tCommon),
-        );
-      }
+      else toast.error(refusal(result.error).text);
     });
   }
 
@@ -147,11 +137,3 @@ export function SyncControls({ startDate, today }: Props) {
     </div>
   );
 }
-
-const ERROR_KEY = {
-  no_credentials: "actionNoCredentials",
-  invalid_date: "startDateInvalid",
-  busy: "actionBusy",
-  running: "actionRunning",
-  unavailable: "actionUnavailable",
-} as const;

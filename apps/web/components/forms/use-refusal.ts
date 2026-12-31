@@ -10,7 +10,7 @@ import type { CapabilityErrorDto } from "@/lib/capabilities";
 import { formatMoney } from "@/lib/currency";
 import { saleErrorKey } from "@/lib/invoicing/client";
 import { formatUserDate } from "@/lib/user-format";
-import { capabilityErrorMessage } from "./capability-error";
+import { capabilityErrorMessage, capabilityReason } from "./capability-error";
 
 /** An error the screen found or already named by its text key, its dates written for the user. */
 export type FormError = {
@@ -24,12 +24,23 @@ export type FormError = {
   field?: string;
 };
 
+/** For an area whose texts are named after the reason words of its capabilities. */
+export function reasonKey(e: CapabilityErrorDto) {
+  return { key: capabilityReason(e) ?? "generic" };
+}
+
 /**
- * The one way to word a refused capability: the reason table of `keyOf` (an
- * expense passes `purchaseErrorKey`), else the general capability text.
+ * The one way to word a refused capability: the text of `namespace` that
+ * `keyOf` names (an expense passes `purchaseErrorKey`), else the general
+ * capability text.
  */
-export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
-  const t = useTranslations("saleErrors");
+export function useRefusal(
+  keyOf: (
+    e: CapabilityErrorDto,
+  ) => ReturnType<typeof saleErrorKey> = saleErrorKey,
+  namespace = "saleErrors",
+) {
+  const t = useTranslations(namespace);
   const tForm = useTranslations("saleForm");
   const tCommon = useTranslations("common");
   const dateFormat = useDateFormat();
@@ -49,9 +60,9 @@ export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
             });
       // The issues of a refused input are English text for a model.
       const general =
-        key === "generic" &&
         !("key" in refused) &&
-        refused.code !== "invalid_input";
+        (!t.has(key) ||
+          (key === "generic" && refused.code !== "invalid_input"));
       const reason = general
         ? capabilityErrorMessage(refused, tCommon)
         : t(key, {

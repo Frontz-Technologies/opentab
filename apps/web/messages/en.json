@@ -2227,10 +2227,13 @@
         "deleteTitle": "Delete myDATA credentials?",
         "deleteBody": "Syncing stops. Documents and invoices already imported stay in OpenTab.",
         "deleteAction": "Delete credentials",
-        "actionNoCredentials": "Connect myDATA first.",
-        "actionBusy": "Another change was in progress. Try again.",
-        "actionRunning": "A sync is already running. Try again when it has finished.",
-        "actionUnavailable": "The job queue is not reachable right now. Nothing was started. Try again in a few minutes."
+        "refused": {
+          "no_credentials": "Connect myDATA first.",
+          "invalid_date": "Pick a date from 1 January 2021 up to today.",
+          "busy": "Another change was in progress. Try again.",
+          "running": "A sync is already running. Try again when it has finished.",
+          "unavailable": "The job queue is not reachable right now. Nothing was started. Try again in a few minutes."
+        }
       },
       "markPaid": {
         "title": "Mark imported invoices as paid",
@@ -2245,11 +2248,9 @@
         "cancel": "Cancel",
         "done": "{count, plural, one {# invoice marked as paid.} other {# invoices marked as paid.}}",
         "failed": "Could not do this. Try again.",
-        "invalidDate": "Pick a date up to today.",
         "nothing": "Nothing to change: no unpaid imported invoice is left before that date.",
         "periodClosed": "Today falls in a closed accounting period. Nothing was marked. Reopen the period, or try again once it is open.",
         "changed": "The invoices changed since the preview. Nothing was marked. Check the new numbers and confirm again.",
-        "noCredentials": "Connect myDATA first.",
         "range": "Issued between {from} and {to}.",
         "history": {
           "title": "Recent bulk changes",
@@ -2264,6 +2265,10 @@
           "page": "Page {page} of {pages}",
           "previous": "Previous",
           "next": "Next"
+        },
+        "refused": {
+          "no_credentials": "Connect myDATA first.",
+          "invalid_date": "Pick a date up to today."
         }
       }
     },
