@@ -5,11 +5,13 @@ import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { credentialCheckCode, type Integration } from "@opentab/country-kit";
 import {
   MydataIntegration,
+  clearAuthError,
   decryptConfig,
   enabledIntegrations,
   encryptConfig,
   encryptMydataKey,
   getCountryProvider,
+  isMydataLoginReadable,
   isValidStartDate,
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
@@ -26,6 +28,7 @@ import { todayFor } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError, issuesFromZod, reasonError } from "../core/errors";
+import { requireSaved } from "./mydata-sync";
 import type { HandlerContext } from "../core/context";
 
 const log = createLogger("country-integration-credentials");
@@ -253,8 +256,6 @@ const saveIntegration = defineCapability({
       ),
       { forgetValidation: true },
     );
-    // Lets an integration react to a save.
-    ctx.afterCommit(() => integration.onCredentialsSaved?.(orgId));
     return { ok: true as const };
   },
 });
@@ -307,7 +308,6 @@ const deleteIntegration = defineCapability({
       countryCode,
       kind: integration.kind,
     });
-    ctx.afterCommit(() => integration.onCredentialsRemoved?.(orgId));
     return { deleted: true as const };
   },
 });
@@ -350,21 +350,14 @@ const saveMyData = defineCapability({
     // The first run, or a reconnect, uses the chosen date: written before scheduling.
     const chosenDate =
       (!existing || !existing.isActive) && startDate ? startDate : null;
-    ctx.afterCommit(async ({ inOrg }) => {
-      if (chosenDate) {
-        await inOrg((db) => setStartDate(db, orgId, chosenDate, today))
-          .then((saved) => {
-            if (!saved.ok) throw new Error(saved.reason);
-          })
-          .catch((err) =>
-            log.warn("could not set the start date", {
-              orgId,
-              errorMessage: err instanceof Error ? err.message : String(err),
-            }),
-          );
-      }
-      // Never throws: Redis down must not fail the save.
-      await onMydataCredentialsSaved(orgId);
+    if (chosenDate) {
+      requireSaved(await setStartDate(ctx.db, orgId, chosenDate, today));
+    }
+    // A good login again: the sync stops waiting, and runs now.
+    const cleared = await clearAuthError(ctx.db, orgId);
+    // Optional: the login is saved, and the reconcile schedules the sync.
+    ctx.afterCommit(() => onMydataCredentialsSaved(orgId, cleared > 0), {
+      optional: true,
     });
     return { ok: true as const };
   },
@@ -409,7 +402,9 @@ const deleteMyData = defineCapability({
       .delete(countryIntegrationCredentials)
       .where(credentialWhere(orgId, GR, MYDATA));
     log.info("credentials deleted", { orgId, kind: MYDATA });
-    ctx.afterCommit(() => onMydataCredentialsRemoved(orgId));
+    ctx.afterCommit(() => onMydataCredentialsRemoved(orgId), {
+      optional: true,
+    });
     return { deleted: true as const };
   },
 });
@@ -429,6 +424,8 @@ const getMyDataStatus = defineCapability({
       aadeUserId: z.string(),
       environment: z.string(),
       isActive: z.boolean(),
+      /** False: the stored login must be entered again. */
+      readable: z.boolean(),
       lastValidatedAt: z.string().nullable(),
     })
     .nullable(),
@@ -452,6 +449,7 @@ const getMyDataStatus = defineCapability({
       aadeUserId: cfg.aadeUserId,
       environment: cfg.environment,
       isActive: cred.isActive,
+      readable: await isMydataLoginReadable(ctx.db, orgId),
       lastValidatedAt: cred.lastValidatedAt?.toISOString() ?? null,
     };
   },

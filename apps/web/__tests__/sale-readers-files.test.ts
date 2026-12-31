@@ -32,6 +32,14 @@ const { dbHolder, storage, beforeLock } = vi.hoisted(() => ({
   // Runs inside the attach transaction, just before it locks the sale.
   beforeLock: { run: null as null | ((tx: unknown) => Promise<void>) },
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -72,7 +80,6 @@ import {
   stageSourceFile,
   storeAndAttachFile,
 } from "@/lib/inbox";
-import { resolveFlag } from "@/lib/inbox/flags";
 import {
   listBatchInvoices,
   listBulkBatches,
@@ -83,6 +90,7 @@ import {
 } from "@/lib/country/providers/gr/integrations/mydata/inbound/mark-paid";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { attachFile } from "@/lib/books";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 const BYTES = Buffer.from("%PDF-1.4 a sale");

@@ -88,140 +88,75 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/dashboard/actions.ts#hasAnyData": {
     capability: "has_any_data",
   },
-  "app/(app)/documents/actions.ts#applySourceValues": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#resolveInboxFlag": {
+    capability: "resolve_inbox_flag",
   },
-  "app/(app)/documents/actions.ts#keepMine": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#confirmNoVat": {
+    capability: "confirm_no_vat",
   },
-  "app/(app)/documents/actions.ts#confirmDuplicate": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#createBillFromRecord": {
+    capability: "create_bill_from_record",
   },
-  "app/(app)/documents/actions.ts#notDuplicate": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#ignoreInboxItem": {
+    capability: "ignore_inbox_item",
   },
-  "app/(app)/documents/actions.ts#sameDocument": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-supplier-actions.ts#addSupplierContact": {
+    capability: "add_supplier_contact",
   },
-  "app/(app)/documents/actions.ts#markDifferent": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-supplier-actions.ts#findContactByTaxId": {
+    capability: "find_contact_by_tax_id",
   },
-  "app/(app)/documents/actions.ts#markFlagDone": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#markNoVat": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#createExpenseFromRecord": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#ignoreRecord": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-supplier-actions.ts#keepExpenseSupplier": {
+    capability: "keep_expense_supplier",
   },
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts#retryPdfFetchAction": {
     capability: "retry_document_pdf",
   },
-  "app/(app)/expenses/bill-actions.ts#payBillOnDate": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#createBill": {
+    capability: "create_bill",
   },
-  "app/(app)/expenses/bill-actions.ts#createInboxBillAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#createSupplierCredit": {
+    capability: "create_supplier_credit",
   },
-  "app/(app)/expenses/bill-actions.ts#linkInboxFileAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#updateBill": {
+    capability: "update_bill",
   },
-  "app/(app)/expenses/bill-actions.ts#nameRecordSupplierAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#updateSupplierCredit": {
+    capability: "update_supplier_credit",
+  },
+  "app/(app)/expenses/bill-actions.ts#createBillFromInbox": {
+    capability: "create_bill_from_inbox",
+  },
+  "app/(app)/expenses/bill-actions.ts#linkInboxFile": {
+    capability: "link_inbox_file",
+  },
+  "app/(app)/expenses/bill-actions.ts#nameRecordSupplier": {
+    capability: "name_record_supplier",
   },
   "app/(app)/expenses/bill-actions.ts#checkBillMatch": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "check_bill_match",
   },
-  "app/(app)/expenses/bill-actions.ts#createSupplierCreditAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#voidBill": {
+    capability: "void_bill",
   },
-  "app/(app)/expenses/bill-actions.ts#createBillAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#addDocumentFile": {
+    capability: "add_document_file",
   },
-  "app/(app)/expenses/bill-actions.ts#updateBillAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#removeDocumentFile": {
+    capability: "remove_document_file",
+  },
+  "app/(app)/expenses/bill-actions.ts#voidSupplierCredit": {
+    capability: "void_supplier_credit",
   },
   "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
+    capability: "record_payment_bill",
+  },
+  "app/(app)/expenses/upload-actions.ts#uploadFile": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/bill-actions.ts#voidBillPayment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-actions.ts#deleteExpenseDocument": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-receipt-actions.ts#uploadReceipt": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-receipt-actions.ts#addReceiptToDocument": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#lookupVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#findContactByVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#createSupplierContact": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#saveSupplierContact": {
+  "app/(app)/expenses/upload-actions.ts#uploadReceipt": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
@@ -231,21 +166,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   },
   "app/(app)/expenses/categories/actions.ts#setCategoryActive": {
     capability: "set_expense_category_active",
-  },
-  "app/(app)/expenses/edit-actions.ts#addExpenseFile": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/edit-actions.ts#setExpenseCategory": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/edit-actions.ts#removeExpenseFile": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
   },
   "app/(app)/import/[entity]/actions.ts#uploadImportCsv": {
     permission: "settings.manage",

@@ -25,6 +25,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -47,12 +55,11 @@ vi.mock("@/lib/fx", () => ({
 
 import {
   completeSourceRecord,
-  createExpenseFromSourceRecord,
   ingestSourceRecord,
-  resolveFlag,
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 // A flag only, never a link: the same bill must not become a second expense
 // without a question, and a different bill must not be flagged.
@@ -231,7 +238,7 @@ describe("one bill that is read twice", () => {
       })
       .where(eq(inboxItems.id, staged.inboxItemId));
 
-    const out = await createExpenseFromSourceRecord(orgId, staged.inboxItemId);
+    const out = await createBillFromRecord(orgId, staged.inboxItemId);
     expect(out).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await count(orgId)).toBe(1);
     const [flag] = await db()

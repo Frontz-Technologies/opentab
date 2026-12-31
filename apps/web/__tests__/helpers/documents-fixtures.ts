@@ -147,8 +147,8 @@ export async function resolveWithShownAmounts(
   flagId: string,
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
-  const { describeExceptions, listExceptions, resolveFlag } =
-    await import("@/lib/inbox");
+  const { describeExceptions, listExceptions } = await import("@/lib/inbox");
+  const { resolveFlag } = await import("./inbox-writers");
   await db
     .insert(users)
     .values({

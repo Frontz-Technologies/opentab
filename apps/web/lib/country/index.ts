@@ -26,9 +26,11 @@ export {
 } from "./test-connection-throttle";
 export {
   MydataIntegration,
+  clearAuthError,
   confirmMarkPaid,
   encrypt as encryptMydataKey,
   fillMissingVat,
+  isMydataLoginReadable,
   isSyncRunning,
   isValidStartDate,
   listBatchInvoices,

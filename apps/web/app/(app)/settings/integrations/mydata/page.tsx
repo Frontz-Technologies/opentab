@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -12,6 +13,29 @@ import { getRecentBulkBatches } from "./sync-actions";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
+
+/** The sync status, or that the stored login does not work: never both. */
+function SyncSection({
+  readable,
+  unreadable,
+  ...card
+}: ComponentProps<typeof SyncStatusCard> & {
+  readable: boolean;
+  unreadable: string;
+}) {
+  return readable === false ? (
+    <p
+      role="alert"
+      className="rounded-2xl bg-error/10 p-4 text-sm text-error mb-6"
+    >
+      {unreadable}
+    </p>
+  ) : (
+    <div className="mb-6">
+      <SyncStatusCard {...card} />
+    </div>
+  );
+}
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
@@ -63,14 +87,14 @@ export default async function MyDataIntegrationPage() {
           </p>
         )}
         {credentials && (
-          <div className="mb-6">
-            <SyncStatusCard
-              status={status}
-              environment={credentials.environment}
-              canManage={canManage}
-              today={today}
-            />
-          </div>
+          <SyncSection
+            readable={credentials.readable}
+            unreadable={t("unreadableLogin")}
+            status={status}
+            environment={credentials.environment}
+            canManage={canManage}
+            today={today}
+          />
         )}
         {credentials && canManage && (
           <div className="mb-6">

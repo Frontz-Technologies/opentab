@@ -4,6 +4,7 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { signedBillTotal } from "./bill-total";
 import { closeFlag } from "./close-flag";
@@ -61,6 +62,7 @@ export async function raiseSuggestion(
 
 /** "Different" on a suggestion card only closes it. */
 export async function dismissSuggestion(
+  db: Db,
   orgId: string,
   flagId: string,
 ): Promise<ResolveFlagResult> {

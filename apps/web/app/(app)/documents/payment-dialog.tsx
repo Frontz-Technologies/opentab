@@ -20,6 +20,7 @@ import {
   recordInvoicePayment,
 } from "@/app/(app)/invoices/sale-actions";
 import { useRefusal } from "@/components/forms/use-refusal";
+import { purchaseErrorKey, saleErrorKey } from "@/lib/invoicing/client";
 import { checkAmount } from "@/app/(app)/invoices/sale-payment-check";
 
 type Props = {
@@ -37,7 +38,9 @@ export function PaymentDialog(p: Props) {
   const t = useTranslations("saleActions");
   const te = useTranslations("saleErrors");
   const router = useRouter();
-  const refusal = useRefusal();
+  const refusal = useRefusal(
+    p.kind === "bill" ? purchaseErrorKey : saleErrorKey,
+  );
   const foreign = p.currencyCode !== p.baseCurrency;
   const [amount, setAmount] = useState(p.openBalance);
   const [date, setDate] = useState(p.today);
@@ -95,8 +98,9 @@ export function PaymentDialog(p: Props) {
       );
       return;
     }
-    if (foreign && !/^\d{1,6}(\.\d{1,8})?$/.test(rate)) {
-      setProblem(te("rateRequired"));
+    const fx = rate.trim().replace(",", ".");
+    if (foreign && !/^\d{1,6}(\.\d{1,8})?$/.test(fx)) {
+      setProblem(te(fx ? "rateInvalid" : "rateRequired"));
       return;
     }
     setBusy(true);
@@ -105,17 +109,16 @@ export function PaymentDialog(p: Props) {
         id: p.id,
         paidOn: date,
         amount: paid,
-        ...(foreign && { exchangeRate: rate }),
+        ...(foreign && { exchangeRate: fx }),
       };
-      const r =
-        p.kind === "bill"
-          ? await recordBillPayment({ ...input, attemptKey: attempt })
-          : await recordInvoicePayment(input, attempt);
+      const record =
+        p.kind === "bill" ? recordBillPayment : recordInvoicePayment;
+      const r = await record(input, attempt);
       if (r.ok) {
         toast.success(t("paymentRecorded"));
         p.onClose();
       } else {
-        const { key, text } = refusal("error" in r ? r.error : r);
+        const { key, text } = refusal(r.error);
         setUnsure(["changedElsewhere", "generic"].includes(key));
         const stale = key === "changedElsewhere";
         setProblem(stale ? te("changedElsewhereShown") : text);

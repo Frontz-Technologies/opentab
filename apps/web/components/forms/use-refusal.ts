@@ -20,6 +20,7 @@ export type FormError = {
   end?: string;
   line?: number;
   documentId?: string;
+  inboxId?: string;
   /** The form field the text names. */
   field?: string;
 };
@@ -50,14 +51,14 @@ export function useRefusal(
     (refused: CapabilityErrorDto | FormError, currencyCode?: string) => {
       const found = "key" in refused ? refused : keyOf(refused);
       const { key, amount, start, end, line, documentId } = found;
+      const inboxId = "inboxId" in found ? found.inboxId : undefined;
       const field = "field" in found ? found.field : undefined;
       const day = (value = "") =>
-        "key" in refused || !value
-          ? value
-          : formatUserDate(new Date(`${value}T00:00:00Z`), {
-              dateFormat,
-              timeZone: "UTC",
-            });
+        value &&
+        formatUserDate(new Date(`${value}T00:00:00Z`), {
+          dateFormat,
+          timeZone: "UTC",
+        });
       // The issues of a refused input are English text for a model.
       const general =
         !("key" in refused) &&
@@ -85,6 +86,7 @@ export function useRefusal(
           line === undefined ? text : tForm("onLine", { line, message: text }),
         line,
         documentId,
+        inboxId,
       };
     },
     [keyOf, t, tForm, tCommon, dateFormat, numberFormat],

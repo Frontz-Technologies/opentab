@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   session: {} as unknown,
-  execute: vi.fn(),
+  run: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -11,7 +11,7 @@ vi.mock("@/lib/permissions", () => ({
 }));
 vi.mock("@/lib/capabilities", () => ({
   contextForWeb: async () => ({ ctx: true }),
-  execute: h.execute,
+  runAction: h.run,
 }));
 
 const bill = vi.hoisted(() => ({ current: null as unknown }));
@@ -19,78 +19,48 @@ vi.mock("@/app/(app)/expenses/[id]/bill-load", () => ({
   loadBill: async () => bill.current,
 }));
 
-const { saveSupplierContact } =
-  await import("@/app/(app)/expenses/bill-supplier-actions");
-const { deleteExpenseDocument, recordBillPayment, voidBillPayment } =
-  await import("@/app/(app)/expenses/bill-actions");
+const supplier = await import("@/app/(app)/expenses/bill-supplier-actions");
+const actions = await import("@/app/(app)/expenses/bill-actions");
 
 const ID = "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11";
-const PAYMENT = "0b9e0c57-52c4-4a55-9a5a-0f2f4b6d1c22";
 
 beforeEach(() => {
   h.session = {};
-  h.execute.mockReset();
-  h.execute.mockResolvedValue({ ok: true, data: {} });
+  h.run.mockReset();
+  h.run.mockResolvedValue({ ok: true, data: {} });
 });
 
 describe("the buttons of the expense page", () => {
+  it.each([
+    ["voidBill", "void_bill"],
+    ["voidSupplierCredit", "void_supplier_credit"],
+    ["updateBill", "update_bill"],
+    ["nameRecordSupplier", "name_record_supplier"],
+    ["linkInboxFile", "link_inbox_file"],
+    ["checkBillMatch", "check_bill_match"],
+  ] as const)("%s is one call of %s", async (action, name) => {
+    const input = { id: ID };
+    await actions[action](input);
+    expect(h.run.mock.calls).toEqual([[name, input]]);
+  });
+
   it("records a payment on the bill with the attempt key", async () => {
     const input = { id: ID, paidOn: "2026-12-20", amount: "50.00" };
-    await recordBillPayment({ ...input, attemptKey: "k-1" });
-    expect(h.execute).toHaveBeenCalledWith("record_payment_bill", input, {
-      ctx: true,
-      idempotencyKey: "k-1",
-    });
-  });
-
-  it("cancels a payment", async () => {
-    await voidBillPayment({ id: PAYMENT, documentId: ID });
-    expect(h.execute.mock.calls[0].slice(0, 2)).toEqual([
-      "void_payment",
-      { id: PAYMENT },
+    await actions.recordBillPayment(input, "k-1");
+    expect(h.run.mock.calls).toEqual([
+      ["record_payment_bill", input, { idempotencyKey: "k-1" }],
     ]);
-  });
-
-  it("deleting voids the bill with its payment, or the supplier credit", async () => {
-    await deleteExpenseDocument({ id: ID, kind: "bill", withPayment: true });
-    await deleteExpenseDocument({
-      id: ID,
-      kind: "supplier_credit",
-      withPayment: false,
-    });
-    expect(h.execute.mock.calls.map((c) => c.slice(0, 2))).toEqual([
-      ["void_bill", { id: ID, withPayment: true }],
-      ["void_supplier_credit", { id: ID }],
-    ]);
-  });
-
-  it("says in words what must go first", async () => {
-    h.execute.mockResolvedValue({
-      ok: false,
-      error: {
-        code: "invalid_state",
-        nextActions: ["void_supplier_credit"],
-      },
-    });
-    expect(
-      await deleteExpenseDocument({ id: ID, kind: "bill", withPayment: false }),
-    ).toEqual({ ok: false, key: "voidSupplierCreditFirst" });
-  });
-
-  it("does nothing for a role that may not write", async () => {
-    h.session = null;
-    expect(
-      await voidBillPayment({ id: PAYMENT, documentId: ID }),
-    ).toMatchObject({ key: "noPermission" });
-    expect(h.execute).not.toHaveBeenCalled();
   });
 });
 
-describe("keeping the named supplier as a contact", () => {
-  it("is one call, so a refused expense leaves no contact", async () => {
-    expect(await saveSupplierContact({ documentId: ID })).toEqual({ ok: true });
-    expect(h.execute.mock.calls.map((c) => c.slice(0, 2))).toEqual([
-      ["keep_expense_supplier", { documentId: ID }],
-    ]);
+describe("the supplier of an expense", () => {
+  it.each([
+    ["addSupplierContact", "add_supplier_contact"],
+    ["findContactByTaxId", "find_contact_by_tax_id"],
+    ["keepExpenseSupplier", "keep_expense_supplier"],
+  ] as const)("%s is one call of %s", async (action, name) => {
+    const input = { documentId: ID };
+    await supplier[action](input);
+    expect(h.run.mock.calls).toEqual([[name, input]]);
   });
 });

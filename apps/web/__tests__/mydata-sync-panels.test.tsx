@@ -66,6 +66,7 @@ describe("SyncControls", () => {
     ["invalid_date", sync.refused.invalid_date],
     ["busy", sync.refused.busy],
     ["running", sync.refused.running],
+    ["login_unreadable", sync.refused.login_unreadable],
     ["unavailable", sync.refused.unavailable],
   ])("words the reason %s", async (reason, text) => {
     m.sync.mockResolvedValue(refused(reason));

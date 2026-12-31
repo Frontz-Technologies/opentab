@@ -1141,7 +1141,8 @@
     "notConfigured": "No configurado",
     "noCredentialsDescription": "Esta integración funciona automáticamente. No se requieren credenciales.",
     "connectedAppsName": "Aplicaciones conectadas",
-    "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros"
+    "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros",
+    "loginAgain": "Vuelva a introducir el acceso"
   },
   "settingsConnectedApps": {
     "title": "Aplicaciones conectadas",
@@ -1676,13 +1677,15 @@
         "number": "Número: el tuyo {yours}, origen {source}",
         "party": "Contacto: el tuyo {yours}, origen {source}"
       },
+      "recordMark": "MARK {mark}",
       "review": {
         "supplier_vat_charged": "El proveedor cobró IVA y ninguna línea muestra tu propio cálculo. No se ha registrado nada.",
         "base_differs": "La base del IVA que calculas no es la base de las líneas de gasto. No se ha registrado nada.",
         "totals_differ": "Las líneas no suman los totales del documento. No se ha registrado nada.",
         "gross_differs": "El total bruto del documento no es su total neto más el IVA. No se ha registrado nada.",
         "extra_charges": "El documento tiene cargos, impuesto de timbre, otros impuestos o retenciones. No se ha registrado nada.",
-        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada."
+        "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",
+        "invalid_source": "Este registro llegó en un formato que no se pudo leer. Usa Sincronizar ahora para leerlo de nuevo, o ignóralo."
       },
       "suggested": "Posiblemente el mismo que {number} ({day}, {amount}).",
       "likeCancelled": "Antes se canceló un gasto como este. Compruebe que no sea la misma compra.",
@@ -1748,9 +1751,11 @@
       "build_org_currency": "OpenTab guarda estos registros solo para organizaciones que usan euros, por lo que este no se guardó.",
       "build_number_conflict": "Este número ya lo usa otro documento, por lo que el registro no se guardó. Libera el número y luego usa Sincronizar ahora para intentarlo de nuevo.",
       "build_totals": "Las líneas de este registro no suman sus totales, por lo que OpenTab no puede guardarlo.",
-      "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano."
+      "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano.",
+      "invalid_source": "Este registro llegó en un formato que no se pudo leer. Usa Sincronizar ahora para leerlo de nuevo, o ignóralo."
     },
     "result": {
+      "busy": "Hay otra importación en curso. Inténtalo de nuevo.",
       "done": "Hecho.",
       "created": "Gasto creado.",
       "alreadyExists": "Esta factura ya tiene un gasto. El archivo quedó vinculado a él.",
@@ -1826,7 +1831,6 @@
     "rateMissing": "El tipo de IVA no aparece en el documento",
     "rateUseDefault": "Usar {rate}%",
     "rateNone": "Sin IVA",
-    "duplicateReceiptTitle": "Este recibo ya fue subido.",
     "duplicateReceiptOpen": "Abrir gasto existente",
     "dismiss": "Cerrar",
     "removeAttachment": "Eliminar",
@@ -1931,22 +1935,6 @@
       "useAsNew": "Usarlo como gasto nuevo",
       "hint": "Todavía no se ha rellenado nada con tu recibo."
     },
-    "fileError": {
-      "notFound": "Este gasto o archivo ya no existe.",
-      "empty": "El archivo está vacío.",
-      "tooLarge": "El archivo supera los 10 MB.",
-      "type": "Solo se pueden añadir archivos PDF, JPEG, PNG y WebP.",
-      "tooMany": "Un gasto puede tener hasta 10 archivos.",
-      "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
-      "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
-      "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
-      "fileGone": "El archivo ya no está guardado. Vuelve a subirlo.",
-      "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo.",
-      "sourceFileLocked": "Es el original recibido de este gasto. No se puede quitar.",
-      "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar.",
-      "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí.",
-      "creditNote": "Este archivo es un abono. Regístralo como abono de proveedor."
-    },
     "filter": {
       "all": "Todos",
       "unpaid": "Sin pagar",
@@ -2002,7 +1990,6 @@
       "left": "Este gasto aún admite un abono de {amount}.",
       "withoutBill": "Sin un gasto elegido, el abono no reduce ningún importe pendiente."
     },
-    "supplierPeriodClosed": "El periodo de este gasto está cerrado, así que no se puede cambiar su proveedor.",
     "lockedFix": "Para corregir el importe, abre la bandeja de entrada",
     "lockedReplace": "Para cambiar el importe, elimina este gasto y añádelo de nuevo.",
     "removeLine": "Quitar línea",
@@ -2231,7 +2218,8 @@
           "invalid_date": "Elige una fecha desde el 1 de enero de 2021 hasta hoy.",
           "busy": "Había otro cambio en curso. Inténtalo de nuevo.",
           "running": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
-          "unavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos."
+          "unavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos.",
+          "login_unreadable": "El acceso guardado no se puede leer. Vuelva a introducirlo."
         }
       },
       "markPaid": {
@@ -2269,7 +2257,8 @@
           "no_credentials": "Conecta myDATA primero.",
           "invalid_date": "Elige una fecha hasta hoy."
         }
-      }
+      },
+      "unreadableLogin": "El acceso guardado no se puede leer. Vuelva a introducirlo abajo."
     },
     "common": {
       "decryptNotice": "opentab descifra sus credenciales solo cuando contacta con la autoridad fiscal en su nombre. Las instalaciones autoalojadas mantienen todo en el proceso.",
@@ -2711,11 +2700,25 @@
     "inboxFileGone": "El archivo ya no está guardado. Súbalo de nuevo.",
     "inboxBooked": "Ya existe un gasto con esta compra.",
     "unreadableTaxId": "No se puede leer este NIF. Revíselo o déjelo vacío.",
+    "entryTooLong": "Una de las entradas es demasiado larga. Acórtela e inténtelo de nuevo.",
+    "contactNameRequired": "Escriba el nombre del proveedor.",
     "inboxZeroTotal": "Introduzca un total mayor que 0.",
     "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
     "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento.",
     "lineTooLarge": "Esta línea es demasiado grande para guardar: sus importes pueden ser como máximo 9.999.999.999,99.",
-    "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99."
+    "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99.",
+    "inboxIgnored": "Este elemento se ignoró en la bandeja de entrada, así que no se registró nada.",
+    "outcomeUnknown": "No llegó respuesta, así que no se sabe si se hizo. Recargue la página y compruébelo antes de volver a intentarlo.",
+    "rateInvalid": "Introduzca el tipo de cambio como un número mayor que 0, por ejemplo 1,08 o 1.08.",
+    "fileEmpty": "El archivo está vacío.",
+    "fileTooLarge": "El archivo supera los 10 MB.",
+    "fileType": "Solo se pueden añadir archivos PDF, JPEG, PNG y WebP.",
+    "tooManyFiles": "Un gasto puede tener hasta 10 archivos.",
+    "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
+    "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí.",
+    "waitsAsCreditNote": "Este archivo es un abono. Regístralo como abono de proveedor.",
+    "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
+    "uploadFailed": "No se pudo cambiar el archivo. Inténtelo de nuevo."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",
