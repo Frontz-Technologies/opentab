@@ -2,7 +2,7 @@
 // database; the scripted model (OPENTAB_E2E_MOCK_MODEL=1) picks the tool from
 // a marker in the prompt and quotes its headline number.
 import type { BrowserContext, Page } from "@playwright/test";
-import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
+import { test, expect, signUp, goReady } from "./fixtures";
 import {
   chooseSelectOption,
   createContact,
@@ -43,22 +43,11 @@ async function seedExpense(page: Page) {
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15000 });
 }
 
-// Sets a Greek country, VAT registered and a freelancer profile so the VAT
-// and tax cards show figures.
+// Sets VAT registered and a freelancer profile, so the VAT and tax cards of
+// this Greek company show figures.
 async function seedCountry(page: Page) {
   await goReady(page, "/settings/organisation");
   const entityType = page.locator('[data-testid="entity-type"]:visible');
-  if ((await entityType.count()) === 0) {
-    // A tax number sets the country, which unlocks the tax profile fields.
-    const taxId = page.locator('input[name="taxId"]:visible');
-    await taxId.fill("EL123456789");
-    await taxId.blur();
-    await page
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(page.getByText("Changes saved successfully")).toBeVisible();
-    await reloadHydrated(page);
-  }
   await chooseSelectOption(
     page,
     page
