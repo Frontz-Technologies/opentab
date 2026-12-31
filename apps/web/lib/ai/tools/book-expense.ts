@@ -79,7 +79,10 @@ const bookExpenseParameters = z
   });
 
 /** The arguments as the input of `create_bill`; a field that was not said is left out. */
-function billInput(args: z.infer<typeof bookExpenseParameters>) {
+function billInput(
+  args: z.infer<typeof bookExpenseParameters>,
+  baseCurrency: string,
+) {
   const said = {
     contactId: args.contactId,
     counterpartyName: args.contactName,
@@ -93,7 +96,7 @@ function billInput(args: z.infer<typeof bookExpenseParameters>) {
   return {
     ...Object.fromEntries(Object.entries(said).filter(([, v]) => v)),
     issueDate: args.expenseDate,
-    currencyCode: args.currencyCode ?? "EUR",
+    currencyCode: args.currencyCode ?? baseCurrency,
     pricesIncludeTax: args.usesInclusiveTax ?? false,
     lines: toDocumentLines(
       args.items.map((item) => ({ ...item, taxCategory: "standard" })),
@@ -116,7 +119,7 @@ export function createBookExpenseTool(ctx: ExecutionContext) {
       const asked = await propose(
         { ...ctx, approvalMode: "manual" },
         "create_bill",
-        billInput(args),
+        billInput(args, ctx.org.baseCurrency),
       );
       if (asked.status === "failed") {
         const { code, message } = asked.error;

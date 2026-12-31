@@ -59,13 +59,13 @@ afterEach(async () => {
   await teardown();
 });
 
-const ctx = () =>
+const ctx = (baseCurrency = "EUR") =>
   buildContext({
     principal: { orgId: ORG, userId: USER, role: "owner", demo: false },
     channel: "agent",
     actor: { kind: "agent", threadId: null },
     countryCode: "GR",
-    baseCurrency: "EUR",
+    baseCurrency,
     locale: "en",
     now: () => new Date("2026-12-10T12:00:00Z"),
     db,
@@ -97,6 +97,21 @@ async function approve(id: string, revision?: number) {
 }
 
 describe("bookExpense asks before it books a bill", () => {
+  it("proposes a bill with no currency in the organisation's own", async () => {
+    await db
+      .update(organisations)
+      .set({ defaultCurrency: "GBP" })
+      .where(eq(organisations.id, ORG));
+    const tool = createTools(ctx("GBP"), { role: "owner" }).bookExpense;
+    const result = (await tool.execute!(
+      { expenseDate: "2026-12-01", items: ITEMS, contactName: "Acme" } as never,
+      { toolCallId: "call-gbp", messages: [] } as never,
+    )) as { proposalId: string };
+    expect((await stored(result.proposalId)).input).toMatchObject({
+      currencyCode: "GBP",
+    });
+  });
+
   it("books nothing until the person approves the stored proposal", async () => {
     const result = await run({
       contactName: "Acme",
