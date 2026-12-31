@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useRefusal } from "@/components/forms/use-refusal";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
 import type { CardButton, SourceChange } from "@/lib/inbox";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
@@ -150,7 +151,7 @@ const ANSWER_TEXT: Partial<Record<Answered["kind"], string>> = {
 /** Toasts what a button answered; `done` is the text of a plain success. */
 function useAnswerToast() {
   const t = useTranslations("documents");
-  const refusal = useRefusal();
+  const refusal = useRefusal(purchaseErrorKey);
   return (result: Outcome, done: string) => {
     if (!result.ok) {
       const why = result.error.issues?.find((i) => i.path === "reason");
@@ -159,8 +160,9 @@ function useAnswerToast() {
       else if (why?.message === "source_review") toast.info(t(key));
       else if (why?.message === "draft_edited") toast.info(t(key));
       else if (why && t.has(key)) toast.error(t(key));
-      else if (why) toast.error(t("result.unsupported"));
-      else toast.error(refusal(result.error).text);
+      else if (why?.message === "unsupported") {
+        toast.error(t("result.unsupported"));
+      } else toast.error(refusal(result.error).text);
       return;
     }
     const { kind, reason } = result.data as Answered & { reason?: string };

@@ -66,4 +66,4 @@ export const confirmNoVat = (orgId: string, billId: string) =>
   confirmNoVatWith(db, orgId, billId);
 
 export const ignoreSourceRecord = (orgId: string, inboxItemId: string) =>
-  ignore(db, orgId, inboxItemId);
+  db.transaction((tx) => ignore(tx, orgId, inboxItemId));

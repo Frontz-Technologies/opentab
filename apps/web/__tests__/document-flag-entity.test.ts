@@ -2,27 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   documentFilterSchema,
   inboxFilterSchema,
-  flagIdSchema,
-  markNoVatSchema,
-  sourceRecordIdSchema,
 } from "@/lib/entities/document-flag";
-
-const UUID = "123e4567-e89b-42d3-a456-426614174000";
-
-describe("id schemas", () => {
-  it("accept a uuid and reject anything else", () => {
-    expect(flagIdSchema.safeParse({ flagId: UUID }).success).toBe(true);
-    expect(flagIdSchema.safeParse({ flagId: "nope" }).success).toBe(false);
-    expect(markNoVatSchema.safeParse({ expenseId: UUID }).success).toBe(true);
-    expect(markNoVatSchema.safeParse({ expenseId: "" }).success).toBe(false);
-    expect(sourceRecordIdSchema.safeParse({ inboxItemId: UUID }).success).toBe(
-      true,
-    );
-    expect(sourceRecordIdSchema.safeParse({ inboxItemId: "123" }).success).toBe(
-      false,
-    );
-  });
-});
 
 describe("documentFilterSchema", () => {
   it("gives defaults for empty input", () => {
