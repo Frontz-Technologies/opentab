@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { organisations, orgMemberships } from "@opentab/db/schema";
-import { createCompanySchema } from "@/lib/entities/company";
+import { createCompanySchema } from "@/lib/entities";
 import { inOrg } from "@/lib/tenancy";
 import { generateUniqueSlug } from "@/lib/utils";
 

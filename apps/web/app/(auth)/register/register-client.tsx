@@ -7,15 +7,13 @@ import { useTranslations } from "next-intl";
 import { Landmark } from "lucide-react";
 import { signUp } from "@/lib/auth-client";
 import { authErrorMessage, trackRetryAfter } from "@/lib/auth-errors";
-import { suggestedCurrency, type SupportedCurrencyCode } from "@/lib/currency";
 import { useOAuthContinue } from "@/hooks/use-oauth-continue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
-import { CountryCombobox } from "@/components/forms/country-combobox";
-import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import { FormError } from "@/components/auth/form-error";
+import { CompanyFields, type CompanyFieldsValue } from "./company-fields";
 
 interface RegisterClientProps {
   // Server passes null when LEGAL_TERMS_URL or LEGAL_PRIVACY_URL is unset. The
@@ -37,19 +35,12 @@ export function RegisterClient({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [country, setCountry] = useState("");
-  const [currency, setCurrency] = useState<SupportedCurrencyCode | "">("");
-  // Once the person has picked a currency, the country never touches it.
-  const [currencyPicked, setCurrencyPicked] = useState(false);
+  const [company, setCompany] = useState<CompanyFieldsValue>({
+    country: "",
+    currency: "",
+  });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  function handleCountryChange(code: string) {
-    setCountry(code);
-    if (!currencyPicked) {
-      setCurrency(suggestedCurrency(code) ?? "");
-    }
-  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -74,7 +65,7 @@ export function RegisterClient({
         email,
         password,
         // Spread: Better Auth types its own body fields only.
-        ...{ country, currency },
+        ...company,
         fetchOptions: wait.fetchOptions,
       });
       if (result.error) {
@@ -141,39 +132,11 @@ export function RegisterClient({
           />
         </div>
 
-        <div className="space-y-2">
-          <Label className="text-on-surface-variant">
-            {t("businessCountry")}
-          </Label>
-          <CountryCombobox
-            value={country}
-            onChange={handleCountryChange}
-            ariaLabel={t("businessCountry")}
-            className="bg-surface-container-lowest border-none focus:bg-surface-container-high transition-colors h-12"
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label className="text-on-surface-variant">
-            {t("booksCurrency")}
-          </Label>
-          <CurrencyCombobox
-            value={currency || undefined}
-            onChange={(next) => {
-              setCurrency(next);
-              setCurrencyPicked(true);
-            }}
-            ariaLabel={t("booksCurrency")}
-            ariaDescribedBy="books-currency-hint"
-            className="bg-surface-container-lowest border-none focus:bg-surface-container-high transition-colors h-12"
-          />
-          <p
-            id="books-currency-hint"
-            className="text-xs text-on-surface-variant/60"
-          >
-            {t("booksCurrencyHint")}
-          </p>
-        </div>
+        <CompanyFields
+          value={company}
+          onChange={setCompany}
+          className="bg-surface-container-lowest border-none focus:bg-surface-container-high transition-colors h-12"
+        />
 
         <div className="space-y-2">
           <Label htmlFor="password" className="text-on-surface-variant">
@@ -238,8 +201,8 @@ export function RegisterClient({
             !email.trim() ||
             !password.trim() ||
             !confirmPassword.trim() ||
-            !country ||
-            !currency
+            !company.country ||
+            !company.currency
           }
           className="w-full h-12 bg-primary text-on-primary font-bold text-base border-none hover:opacity-90"
         >
