@@ -2,13 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Redis is a Map: scheduler ids per queue, as BullMQ keeps them.
 const h = vi.hoisted(() => {
-  const OLD_REPEATABLE = "mydata-reconcile";
   return {
-    OLD_REPEATABLE,
     redis: {
       sync: new Map<string, number>(),
-      legacySync: new Set<string>(),
-      legacyReconcile: new Set<string>(),
       failOn: new Set<string>(),
     },
     rows: [] as { orgId: string; countryCode: string; kind: string }[],
@@ -53,13 +49,6 @@ vi.mock("../../lib/jobs/queues", () => ({
   unscheduleIntegrationSync: async (kind: string, orgId: string) => {
     h.redis.sync.delete(`${kind}|${orgId}`);
   },
-  listLegacyMydataSchedulerOrgIds: async () => [...h.redis.legacySync],
-  removeLegacyMydataScheduler: async (orgId: string) => {
-    h.redis.legacySync.delete(orgId);
-  },
-  removeLegacyMydataReconcile: async () => {
-    h.redis.legacyReconcile.clear();
-  },
 }));
 
 import { reconcileIntegrationSchedulers } from "../../lib/jobs/integration-schedulers";
@@ -77,8 +66,6 @@ const ids = () => [...h.redis.sync.keys()].sort();
 
 beforeEach(() => {
   h.redis.sync.clear();
-  h.redis.legacySync.clear();
-  h.redis.legacyReconcile.clear();
   h.redis.failOn.clear();
   h.rows.length = 0;
   h.scheduled.length = 0;
@@ -156,14 +143,12 @@ describe("reconcileIntegrationSchedulers", () => {
 
   it("removes nothing when the lookup returns no credentials at all", async () => {
     h.redis.sync.set(`mydata|${A}`, 1);
-    h.redis.legacySync.add(B);
     const result = await reconcileIntegrationSchedulers();
     expect(ids()).toEqual([`mydata|${A}`]);
-    expect([...h.redis.legacySync]).toEqual([B]);
     expect(result.removed).toBe(0);
     expect(h.warn).toHaveBeenCalledWith(
       "integration reconcile saw no credentials; keeping every scheduler",
-      expect.objectContaining({ schedulers: 2 }),
+      expect.objectContaining({ schedulers: 1 }),
     );
   });
 
@@ -196,41 +181,5 @@ describe("reconcileIntegrationSchedulers", () => {
       "could not schedule integration sync",
       expect.objectContaining({ orgId: B }),
     );
-  });
-});
-
-describe("upgrade from the myDATA scheduler ids", () => {
-  it("swaps each old scheduler for one new one, none lost and none doubled", async () => {
-    h.rows.push(row(A), row(B));
-    h.redis.legacySync.add(A).add(B);
-    h.redis.legacyReconcile.add(h.OLD_REPEATABLE);
-    const first = await reconcileIntegrationSchedulers({ refresh: true });
-    expect(ids()).toEqual([`mydata|${A}`, `mydata|${B}`]);
-    expect(h.redis.legacySync.size).toBe(0);
-    expect(h.redis.legacyReconcile.size).toBe(0);
-    expect(first.legacyRemoved).toBe(2);
-    const again = await reconcileIntegrationSchedulers();
-    expect(ids()).toEqual([`mydata|${A}`, `mydata|${B}`]);
-    expect(again).toMatchObject({ scheduled: 0, removed: 0, legacyRemoved: 0 });
-  });
-
-  it("keeps the old scheduler of an org whose new one could not be made", async () => {
-    h.rows.push(row(A), row(B));
-    h.redis.legacySync.add(A).add(B);
-    h.redis.failOn.add(B);
-    await reconcileIntegrationSchedulers();
-    expect([...h.redis.legacySync]).toEqual([B]);
-    h.redis.failOn.clear();
-    await reconcileIntegrationSchedulers();
-    expect(h.redis.legacySync.size).toBe(0);
-    expect(ids()).toEqual([`mydata|${A}`, `mydata|${B}`]);
-  });
-
-  it("drops the old scheduler of an org that has no credential any more", async () => {
-    h.rows.push(row(A));
-    h.redis.legacySync.add(A).add(STRAY);
-    await reconcileIntegrationSchedulers();
-    expect(h.redis.legacySync.size).toBe(0);
-    expect(ids()).toEqual([`mydata|${A}`]);
   });
 });

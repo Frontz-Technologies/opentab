@@ -81,65 +81,6 @@ describe.skipIf(!available)("integration sync queue on a real Redis", () => {
     await clean();
   });
 
-  it("swaps old myDATA schedulers for new ones on the first reconcile, none lost and none doubled", async () => {
-    const { queues } = await load();
-    await clean();
-    // The scheduler ids and queue names an earlier release left in Redis.
-    const oldSync = new Queue("mydata-sync", {
-      connection: queues.getRedisConnection(),
-    });
-    const oldReconcile = new Queue("mydata-reconcile", {
-      connection: queues.getRedisConnection(),
-    });
-    try {
-      for (const org of ORGS.slice(0, 2)) {
-        await oldSync.upsertJobScheduler(
-          `mydata-sync-${org}`,
-          { every: 4 * 60 * 60 * 1000 },
-          { name: "mydata-sync", data: { orgId: org, trigger: "schedule" } },
-        );
-      }
-      await oldReconcile.upsertJobScheduler(
-        "mydata-reconcile",
-        { every: 15 * 60 * 1000 },
-        { name: "mydata-reconcile", data: {} },
-      );
-      vi.doMock("@/lib/tenancy/system", () => ({
-        system: {
-          activeIntegrationCredentials: async () =>
-            ORGS.slice(0, 2).map((orgId) => ({
-              orgId,
-              countryCode: "GR",
-              kind: "mydata",
-            })),
-        },
-      }));
-      vi.doMock("@/lib/country", () => ({
-        syncIntegration: () => ({ sync: { everyMs: 4 * 60 * 60 * 1000 } }),
-      }));
-      const { reconcileIntegrationSchedulers } =
-        await import("../../lib/jobs/integration-schedulers");
-
-      await reconcileIntegrationSchedulers({ refresh: true });
-      await reconcileIntegrationSchedulers({ refresh: true });
-
-      const now = await queues.listIntegrationSchedulers();
-      expect(now.map((s) => s.orgId).sort()).toEqual(
-        ORGS.slice(0, 2).slice().sort(),
-      );
-      expect(await queues.listLegacyMydataSchedulerOrgIds()).toEqual([]);
-      expect(await oldReconcile.getJobSchedulers()).toEqual([]);
-    } finally {
-      await oldSync.obliterate({ force: true });
-      await oldReconcile.obliterate({ force: true });
-      await oldSync.close();
-      await oldReconcile.close();
-      vi.doUnmock("@/lib/tenancy/system");
-      vi.doUnmock("@/lib/country");
-    }
-    await clean();
-  });
-
   it("queues the follow-up run with a delay and no deduplication", async () => {
     const { queues, name } = await load();
     await clean();

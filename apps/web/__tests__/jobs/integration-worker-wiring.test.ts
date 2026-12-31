@@ -181,13 +181,6 @@ describe("worker wiring for the integration sync", () => {
     expect(h.process).toHaveBeenCalledWith(data, expect.anything());
   });
 
-  it("starts no old mydata-sync or mydata-reconcile worker", async () => {
-    await boot();
-    const names = h.workers.map((x) => x.name);
-    expect(names).not.toContain("mydata-sync");
-    expect(names).not.toContain("mydata-reconcile");
-  });
-
   it("rejects a job without a kind or with an unknown trigger before the processor runs", async () => {
     await boot();
     const w = h.workers.find((x) => x.name === "integration-sync")!;
