@@ -50,3 +50,23 @@ test("Different closes the card and keeps both expenses", async ({
     2,
   );
 });
+
+test("Same document is refused when the two state different totals", async ({
+  page,
+  account,
+  gotoReady,
+}) => {
+  const { draft } = await seedSuggestion(account.email, "A", "90.00");
+  await gotoReady("/inbox");
+
+  const card = page.locator("li").filter({ hasText: draft }).first();
+  await card.getByRole("button", { name: "Same document" }).click();
+  await expect(
+    page.getByText("These two bills cannot be merged.", { exact: false }),
+  ).toBeVisible();
+
+  await gotoReady("/expenses");
+  await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
+    2,
+  );
+});
