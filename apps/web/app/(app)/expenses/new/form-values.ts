@@ -1,4 +1,5 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
+import { statedOverflow } from "@/lib/entities/bill-form";
 import type { BillFormValues } from "@/lib/entities";
 import type { CurrentFormState } from "@/lib/expenses/extraction-preview-state";
 
@@ -156,6 +157,17 @@ export const identityOfFields = (s: BillFields) =>
 
 const MONEY = /^\d{1,12}(\.\d{1,4})?$/;
 
+/** Marks the line, or the total, whose typed amounts are over the limit. */
+function addOverflow(fields: BillFields, wrong: Set<string>) {
+  const over = statedOverflow(
+    fields.items.map((i) => fields.amounts[i.id] ?? {}),
+  );
+  for (const row of over?.lines ?? []) {
+    wrong.add(`${fields.items[row].id}.amount`);
+  }
+  if (over?.total) wrong.add("total");
+}
+
 /** The wrong fields of a recorded bill's lines, as `<line id>.<field>`. */
 export function recordedErrors(
   fields: BillFields,
@@ -187,5 +199,6 @@ export function recordedErrors(
   if (fields.totalAsPrinted && !MONEY.test(fields.totalAsPrinted)) {
     wrong.add("totalAsPrinted");
   }
+  addOverflow(fields, wrong);
   return wrong;
 }

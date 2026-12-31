@@ -52,6 +52,8 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["too_many_decimals", "tooManyDecimals"],
   ["invalid_amount", "invalidAmount"],
   ["invalid_value", "invalidValue"],
+  ["line_too_large", "lineTooLarge"],
+  ["total_too_large", "totalTooLarge"],
   ["supplier_required", "supplierRequired"],
   ["several_payments", "severalPayments"],
   ["amount_locked", "amountLocked"],

@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { documentTaxSchema, MAX_LINE_TAXES } from "./document";
-import { saleFormLineSchema } from "./sale-form";
+import { savedFiguresOf, saleFormLineSchema } from "./sale-form";
+import {
+  AMOUNT_TOO_LARGE_MESSAGE,
+  amountOverflowOf,
+  overflowOfSaved,
+  type AmountOverflow,
+} from "./document-amounts";
+import { billLineSchema } from "./document-line";
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 
@@ -62,7 +69,47 @@ const fields = z.strictObject({
   lines: z.array(billFormLineSchema).min(1).max(1000),
 });
 
+/** Typed amounts as they would be stored: a line is its net and its VAT. */
+export function statedOverflow(
+  lines: { netAmount?: string; vatAmount?: string }[],
+): AmountOverflow | null {
+  const saved = lines.map((l) => {
+    const tax = Number(l.vatAmount) || 0;
+    const total = (Number(l.netAmount) || 0) + tax;
+    return { taxAmount: String(tax), lineTotal: total.toFixed(2) };
+  });
+  return overflowOfSaved(saved, () => {
+    const sum = (of: "taxAmount" | "lineTotal") =>
+      saved.reduce((all, l) => all + Number(l[of]), 0).toFixed(2);
+    return {
+      subtotal: "0",
+      taxAmount: sum("taxAmount"),
+      total: sum("lineTotal"),
+    };
+  });
+}
+
+/** Which amounts of a bill are over the limit of the sales form. */
+function billOverflow(form: z.infer<typeof fields>): AmountOverflow | null {
+  if (form.amountsMode === "recorded") return statedOverflow(form.lines);
+  return amountOverflowOf(
+    form.lines.map((l, sortOrder) => ({ ...l, sortOrder, description: "" })),
+    form.pricesIncludeTax,
+    savedFiguresOf(form.currencyCode),
+    billLineSchema,
+  );
+}
+
+function refuseOverflow(form: z.infer<typeof fields>, ctx: z.RefinementCtx) {
+  const over = billOverflow(form);
+  const refuse = (path: (string | number)[]) =>
+    ctx.addIssue({ code: "custom", message: AMOUNT_TOO_LARGE_MESSAGE, path });
+  for (const row of over?.lines ?? []) refuse(["lines", row, "lineTotal"]);
+  if (over?.total) refuse(["total"]);
+}
+
 export const billFormSchema = fields.superRefine((form, ctx) => {
+  refuseOverflow(form, ctx);
   if (form.amountsMode !== "recorded") return;
   const refuse = (i: number, field: string) =>
     ctx.addIssue({

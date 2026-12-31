@@ -2742,7 +2742,9 @@
     "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
     "inboxZeroTotal": "Enter a total above 0.",
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
-    "inboxBusy": "Another import is running. Try again in a moment."
+    "inboxBusy": "Another import is running. Try again in a moment.",
+    "lineTooLarge": "Line {line} is too large to save: its amounts can be at most 9,999,999,999.99.",
+    "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",
