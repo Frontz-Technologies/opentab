@@ -432,7 +432,8 @@ describe("settleSale: invoices", () => {
     const first = await resolveFlag(orgId, flag.id, "dismiss");
     expect(first.kind).not.toBe("not_found");
     expect(await resolveFlag(orgId, flag.id, "dismiss")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
     expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
   });
