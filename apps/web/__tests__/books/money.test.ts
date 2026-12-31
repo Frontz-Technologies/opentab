@@ -33,6 +33,7 @@ describe("minorUnits", () => {
 
   it("throws for an unknown currency", () => {
     expect(() => minorUnits("XYZ")).toThrow(RangeError);
-    expect(() => minorUnits("")).toThrow(RangeError);
+    // "" is a preview that has no currency yet.
+    expect(minorUnits("")).toBe(2);
   });
 });

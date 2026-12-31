@@ -72,6 +72,7 @@ vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
 );
 vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: m.fx,
 }));
 vi.mock(

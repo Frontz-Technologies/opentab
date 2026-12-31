@@ -32,7 +32,10 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: fx }));
+vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
+  getFxRateWithFallback: fx,
+}));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
 vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),

@@ -63,7 +63,10 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
 );
-vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: m.fx }));
+vi.mock("@/lib/fx", () => ({
+  columnRate: (r: number) => r.toFixed(8),
+  getFxRateWithFallback: m.fx,
+}));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
   () => ({ loadMydataConfig: m.loadMydataConfig }),
