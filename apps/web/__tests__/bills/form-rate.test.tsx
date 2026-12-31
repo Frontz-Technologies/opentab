@@ -30,10 +30,10 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  createBillAction: h.create,
-  updateBillAction: h.update,
-  createSupplierCreditAction: vi.fn(),
-  checkBillMatch: vi.fn(async () => null),
+  createBill: h.create,
+  updateBill: h.update,
+  createSupplierCredit: vi.fn(),
+  checkBillMatch: vi.fn(async () => ({ ok: true, data: { match: null } })),
 }));
 vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
   uploadReceipt: vi.fn(),
@@ -124,8 +124,8 @@ const rateField = () =>
 const vatField = () => screen.getByPlaceholderText("VAT / Tax ID");
 
 beforeEach(() => {
-  h.update.mockResolvedValue({ ok: true, id: "e1" });
-  h.create.mockResolvedValue({ ok: true, id: "new" });
+  h.update.mockResolvedValue({ ok: true, data: { id: "e1" } });
+  h.create.mockResolvedValue({ ok: true, data: { id: "new" } });
   h.rate.mockResolvedValue({ ok: true, data: { rate: "0.95" } });
   h.find.mockResolvedValue(contact("EUR"));
 });
@@ -141,10 +141,11 @@ describe("a stored expense whose supplier is now a saved contact", () => {
     await type(screen.getByLabelText(en.expenses.notes), "for the office");
     await save();
     const [values] = h.update.mock.calls[0];
-    expect(values).toMatchObject({
-      contactId: null,
-      currencyCode: "USD",
-      exchangeRate: "0.9",
+    // Only the note is sent: no contact, currency or rate.
+    expect(values).toEqual({
+      id: storedBill().id,
+      version: "3",
+      internalNotes: "for the office",
     });
   });
 
@@ -154,11 +155,10 @@ describe("a stored expense whose supplier is now a saved contact", () => {
     await type(vatField(), "EL123456789");
     await later();
     await save();
-    expect(h.update.mock.calls[0][0]).toMatchObject({
-      contactId: contact("EUR").id,
-      currencyCode: "USD",
-      exchangeRate: "0.9",
-    });
+    const [[values]] = h.update.mock.calls;
+    expect(values).toMatchObject({ contactId: contact("EUR").id });
+    expect(values).not.toHaveProperty("currencyCode");
+    expect(values).not.toHaveProperty("exchangeRate");
   });
 });
 

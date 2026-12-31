@@ -22,8 +22,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { BillSaveResult } from "../expenses/bill-actions";
-import { nameRecordSupplierAction } from "../expenses/bill-actions";
+import { useRefusal } from "@/components/forms/use-refusal";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
+import { nameRecordSupplier } from "../expenses/bill-actions";
+import { inboxErrorKey, inboxRefusalKey } from "../expenses/inbox-answer";
 import type { SupplierOption } from "./supplier-options";
 import { COUNTRY_CODES } from "@/lib/country/iso-codes";
 
@@ -39,6 +41,7 @@ function useNaming(itemId: string, close: () => void) {
   const t = useTranslations("documents.supplier");
   const te = useTranslations("saleErrors");
   const tWhy = useTranslations("documents.notDraftable");
+  const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +57,9 @@ function useNaming(itemId: string, close: () => void) {
     setError(null);
     start(async () => {
       const { contactId, name, taxId, country } = values;
-      let result: BillSaveResult;
+      let result: Awaited<ReturnType<typeof nameRecordSupplier>>;
       try {
-        result = await nameRecordSupplierAction({
+        result = await nameRecordSupplier({
           inboxItemId: itemId,
           ...(contactId
             ? { contactId }
@@ -71,38 +74,37 @@ function useNaming(itemId: string, close: () => void) {
         setError(te("generic"));
         return;
       }
-      if (result.ok) {
+      if (!result.ok) {
+        const why = result.error.issues?.find((i) => i.path === "reason");
+        const key = inboxErrorKey(result.error);
+        if (key) setError(te(key as "generic"));
+        else if (why && tWhy.has(why.message as "currency")) {
+          setError(tWhy(why.message as "currency"));
+        } else setError(refusal(result.error).text);
+        return;
+      }
+      const out = result.data;
+      if (out.kind === "saved") {
         toast.success(
-          result.supplier
-            ? t("savedFor", { name: result.supplier })
-            : t("saved"),
+          out.supplier ? t("savedFor", { name: out.supplier }) : t("saved"),
         );
         close();
         router.refresh();
-      } else if (result.key === "inboxBooked" && result.documentId) {
-        const found = result.booked;
+      } else if (out.kind === "booked" && out.id) {
         setBooked({
-          id: result.documentId,
-          own: found?.own,
+          id: out.id,
+          own: out.own,
           which: [
-            found?.number,
-            found?.date,
-            found?.total && `${found.total} ${found.currency}`,
+            out.bill?.number,
+            out.bill?.date,
+            out.bill?.total && `${out.bill.total} ${out.bill.currency}`,
           ]
             .filter(Boolean)
             .join(" · "),
           typed: JSON.stringify(values),
         });
-      } else if (result.reason && tWhy.has(result.reason as "currency")) {
-        setError(tWhy(result.reason as "currency"));
       } else {
-        setError(
-          te(result.key as "generic", {
-            start: result.start ?? "",
-            end: result.end ?? "",
-            amount: result.amount ?? "",
-          }),
-        );
+        setError(te(inboxRefusalKey(out.kind) as "generic"));
       }
     });
   }

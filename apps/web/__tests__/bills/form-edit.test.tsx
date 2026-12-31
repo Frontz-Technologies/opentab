@@ -30,9 +30,9 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  createBillAction: h.create,
-  updateBillAction: h.update,
-  createSupplierCreditAction: h.credit,
+  createBill: h.create,
+  updateBill: h.update,
+  createSupplierCredit: h.credit,
   checkBillMatch: h.check,
 }));
 vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
@@ -105,7 +105,7 @@ const byId = (suffix: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.update.mockResolvedValue({ ok: true, id: "x" });
+  h.update.mockResolvedValue({ ok: true, data: { id: "x" } });
 });
 afterEach(cleanup);
 
@@ -125,8 +125,7 @@ describe("an expense whose total a received record states", () => {
     await save();
     expect(sent()[0]).toMatchObject({
       netAmount: "110.71",
-      taxRate: "12",
-      vatAmount: "13.29",
+      taxes: [{ rate: "12", amount: "13.29" }],
     });
   });
 
@@ -162,8 +161,9 @@ describe("the lines of a recorded expense", () => {
       name: "Stamp",
       quantity: "1",
       netAmount: "2",
-      taxRate: "0",
     });
+    // No VAT was typed for it, so none is made up.
+    expect(sent()[1].taxes).toEqual([]);
   });
 
   it("loses a line, but never its last one", async () => {
@@ -187,7 +187,11 @@ describe("the lines of a recorded expense", () => {
 
 describe("the category of an expense", () => {
   it("can be cleared again", async () => {
-    const category = { id: "c1", name: "Rent", groupCode: "other" };
+    const category = {
+      id: "55555555-5555-4555-8555-555555555555",
+      name: "Rent",
+      groupCode: "other",
+    };
     show({
       ...editOf(storedBill({ categoryId: category.id })),
       categories: [category as never],

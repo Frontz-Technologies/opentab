@@ -4,6 +4,7 @@ import { accountArea } from "./areas/account";
 import { dashboardArea } from "./areas/dashboard";
 import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
+import { checkBillMatch } from "./areas/bill-match";
 import { keepExpenseSupplier } from "./areas/keep-supplier";
 import {
   createBillFromInbox,
@@ -54,6 +55,7 @@ const capabilities = [
   confirmNoVat,
   createBillFromInboxRecord,
   ignoreInboxItem,
+  checkBillMatch,
   getSaleRate,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,

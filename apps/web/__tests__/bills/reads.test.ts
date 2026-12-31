@@ -6,7 +6,7 @@ import { asApp, createOrg } from "../books/writer-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
 
 // What the expense form reads and writes beside saving: the bills a credit can
-// lower, the panel for an expense the user has, and the receipt. Each only ever
+// lower, and the receipt. Each only ever
 // reaches the caller's own organisation.
 
 const h = vi.hoisted(() => ({
@@ -22,10 +22,6 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-  getFormatter: async () => ({ dateTime: (d: Date) => d.toISOString() }),
-}));
 vi.mock("@/lib/permissions", async (original) => ({
   ...(await original<typeof import("@/lib/permissions")>()),
   authorizeSession: async () => h.session,
@@ -43,7 +39,6 @@ vi.mock("@/lib/expenses/ai-extraction", () => ({
 }));
 
 const { creditTargets } = await import("@/lib/expenses/credit-targets");
-const { findBillMatch } = await import("@/app/(app)/expenses/bill-match");
 const { uploadReceipt, addReceiptToDocument } =
   await import("@/app/(app)/expenses/bill-receipt-actions");
 
@@ -57,7 +52,6 @@ const signIn = (orgId: string) => {
     user: { id: "u1" },
     org: { id: orgId, countryCode: "GR" },
   };
-  return h.session as Parameters<typeof findBillMatch>[0];
 };
 
 const bill = (orgId: string, issueDate: string, number: string) =>
@@ -119,29 +113,6 @@ describe("the bills a supplier credit can lower", () => {
     const list = await targets(org, theirs);
     expect(list.map((b) => b.id)).not.toContain(theirs);
     expect((await targets(other)).map((b) => b.id)).toEqual([theirs]);
-  });
-});
-
-describe("the panel for an expense the user has", () => {
-  const check = (number: string) => ({
-    kind: "bill" as const,
-    attemptId: "0b9e0c57-52c4-4a55-9a5a-0f2f4b6d1c22",
-    contactId: null,
-    supplierName: "Acme",
-    supplierTaxId: "",
-    number,
-    issueDate: "2026-12-14",
-    currencyCode: "EUR",
-    pricesIncludeTax: false,
-    receiptFields: [],
-    lines: [{ quantity: "1", unitPrice: "100", taxRate: "0" }],
-  });
-
-  it("finds the same number of the caller's organisation only", async () => {
-    const mine = await findBillMatch(signIn(other), check("THEIRS-1"));
-    expect(mine?.items.map((i) => i.id)).toEqual([theirs]);
-    const elsewhere = await findBillMatch(signIn(org), check("THEIRS-1"));
-    expect((elsewhere?.items ?? []).map((i) => i.id)).not.toContain(theirs);
   });
 });
 

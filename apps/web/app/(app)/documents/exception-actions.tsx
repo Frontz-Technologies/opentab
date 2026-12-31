@@ -19,7 +19,7 @@ import {
 } from "./actions";
 import { NameSupplier } from "./name-supplier";
 import type { SupplierOption } from "./supplier-options";
-import { voidBillPayment } from "../expenses/bill-actions";
+import { voidPayment } from "../invoices/sale-actions";
 import { useSaleRun } from "./sale-run";
 
 type Outcome = Awaited<
@@ -121,12 +121,11 @@ const nameableRecord = (props: ExceptionActionsProps) =>
  */
 function useUndo(undo: ExceptionActionsProps["undo"], close: () => void) {
   const t = useTranslations("documents");
-  const sale = useSaleRun();
+  const sale = useSaleRun(purchaseErrorKey);
   const run = () => {
     if (!undo) return;
     sale.run(
-      () =>
-        voidBillPayment({ id: undo.paymentId, documentId: undo.documentId }),
+      () => voidPayment({ id: undo.paymentId }),
       () => {
         toast.success(t("result.done"));
         close();

@@ -52,6 +52,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       "convert_quote",
       // An inbox item: its bill typed, its file put on a bill, its supplier named.
       "create_bill_from_inbox",
+      "check_bill_match",
       "link_inbox_file",
       "name_record_supplier",
       // What a person answers in the inbox, and a bill confirmed without VAT.

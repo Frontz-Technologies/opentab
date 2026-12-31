@@ -24,7 +24,6 @@ import {
 } from "@/lib/expenses/extraction-preview-state";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { uploadReceipt, type UploadedReceipt } from "../bill-receipt-actions";
-import type { MatchView } from "../match-view";
 import { identityOfFields, type BillFields } from "./form-values";
 import {
   matchOf,
@@ -307,9 +306,7 @@ export function useBillReceipt({
     setOrigin,
   } = filling;
   // The receipt matches an expense the user has: shown before the form is filled.
-  const [match, setMatch] = useState<{ view: MatchView; form: string } | null>(
-    null,
-  );
+  const [match, setMatch] = useState<Awaited<ReturnType<typeof matchOf>>>(null);
 
   async function upload(picked: File) {
     onError(null);

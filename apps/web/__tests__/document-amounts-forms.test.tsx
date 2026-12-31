@@ -14,9 +14,16 @@ import es from "../messages/es.json";
 
 const { createSaleMock } = vi.hoisted(() => ({ createSaleMock: vi.fn() }));
 
+// The inputs are built in the browser; `sale-form-input.test.ts` covers them.
+vi.mock("@/lib/invoicing/client", async (original) => ({
+  ...(await original<typeof import("@/lib/invoicing/client")>()),
+  toSaleInput: (form: unknown) => form,
+  toQuoteInput: (form: unknown) => form,
+  toCreditInput: (form: unknown) => form,
+}));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
-  createSaleDraft: createSaleMock,
-  createAndPublishSale: vi.fn(),
+  createInvoice: createSaleMock,
+  createIssuedInvoice: vi.fn(),
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: vi.fn() }));
 vi.mock("../app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
@@ -157,7 +164,7 @@ async function fillInvoice(rows: Row[], inclusive = false) {
 
 describe("new invoice: an amount that does not fit is named before saving", () => {
   it("reads a price with VAT included as the line total", async () => {
-    createSaleMock.mockResolvedValue({ ok: true, id: "i1" });
+    createSaleMock.mockResolvedValue({ ok: true, data: { id: "i1" } });
     await fillInvoice(
       [{ ...small, unitPrice: "9999999999.99", rate: "24" }],
       true,
@@ -205,7 +212,7 @@ describe("new invoice: an amount that does not fit is named before saving", () =
   });
 
   it("saves a line that fits", async () => {
-    createSaleMock.mockResolvedValue({ ok: true, id: "i1" });
+    createSaleMock.mockResolvedValue({ ok: true, data: { id: "i1" } });
     // With 24% VAT this is 9,999,999,999.96.
     await fillInvoice([taxed({ ...small, unitPrice: "8064516129.00" })]);
     expect(createSaleMock).toHaveBeenCalledTimes(1);

@@ -135,7 +135,10 @@ describe("create_bill_from_inbox", () => {
       inboxItemId: row.id,
       bill: bill("Cap Zero", "0.00"),
     });
-    expect(out.ok).toBe(false);
+    expect(out).toMatchObject({
+      ok: false,
+      error: { issues: [{ path: "reason", message: "inbox_zero_total" }] },
+    });
     expect(await billsOf(ORG, "Cap Zero")).toHaveLength(0);
     expect((await rowOf(row.id)).documentId).toBeNull();
   });

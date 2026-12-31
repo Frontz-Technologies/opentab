@@ -379,6 +379,8 @@ describe("attemptId", () => {
     const a = await ok("create_invoice", sale({ attemptId: ATTEMPT }));
     const b = await ok("create_invoice", sale({ attemptId: ATTEMPT }));
     expect(b.id).toBe(a.id);
+    // The same content again writes nothing, so an open editor stays current.
+    expect(b.version).toBe(a.version);
     expect(await countAll(ORG)).toEqual({
       docs: before.docs + 1,
       acts: before.acts + 1,
