@@ -152,8 +152,7 @@ async function inbound(
     .values({
       orgId,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       externalRef: `R-${n}`,
       amount: "10.00",
       issueDate: b.date,

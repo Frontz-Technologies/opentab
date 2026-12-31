@@ -50,10 +50,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -296,8 +298,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_transmitted",
         reviewReason: "supplier_vat_charged",
         externalRef: mark(1),
@@ -335,8 +336,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_transmitted",
         reviewReason: "supplier_vat_charged",
         externalRef: mark(1),

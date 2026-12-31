@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
@@ -14,7 +13,8 @@ import {
 } from "@opentab/db/schema";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
-import { storeSourceFile } from "@/lib/expenses";
+import { safeExtension } from "@/lib/storage";
+import { uploadFile } from "@/lib/files";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
@@ -33,6 +33,7 @@ import {
   type SourceRecord,
   type SourceRecordInput,
 } from "./types";
+import { documentKindOf, isCredit } from "./document-kind";
 
 async function findExisting(orgId: string, record: SourceRecord) {
   const [row] = await db
@@ -50,20 +51,13 @@ async function findExisting(orgId: string, record: SourceRecord) {
 
 async function storeFile(orgId: string, record: SourceRecord) {
   if (!record.file) return null;
-  const sha256 = createHash("sha256").update(record.file.buffer).digest("hex");
-  const filePath = await storeSourceFile(
-    orgId,
-    sha256,
-    record.file.buffer,
-    record.file.name,
-  );
-  return {
-    contentSha256: sha256,
-    filePath,
-    fileName: record.file.name,
-    mimeType: record.file.mimeType,
-    fileSize: record.file.buffer.length,
-  };
+  const { id } = await uploadFile((fn) => db.transaction(fn), orgId, {
+    bytes: record.file.buffer,
+    name: record.file.name,
+    mime: record.file.mimeType,
+    ext: safeExtension(record.file.name),
+  });
+  return { fileId: id };
 }
 
 async function insertRow(
@@ -82,8 +76,8 @@ async function insertRow(
     .insert(inboxItems)
     .values({
       orgId,
-      countryCode: org.countryCode,
-      kind: record.kind,
+      kind: documentKindOf(record.direction, record.kind),
+      isReceipt: record.kind === SOURCE_RECORD_KIND.RECEIPT,
       source: record.source,
       externalRef: record.externalRef,
       // The identity's bareNumber is the source's own, so it comes after the number columns.
@@ -228,7 +222,7 @@ export async function isLegitimatelyUnmatched(
   if (row.issueDate && (await inClosedPeriod(orgId, row.issueDate))) {
     return true;
   }
-  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE && !buildsCreditNotes) {
+  if (isCredit(row.kind) && !buildsCreditNotes) {
     return true;
   }
   if (await hasOpenFlag(orgId, rowId)) return true;
@@ -304,7 +298,7 @@ export async function settleStoredRow(
   // A record with a stored review reason is never handled by a machine.
   if (row.reviewReason !== null) return settleSourceReview(orgId, row, options);
   // The tax office returns an invoice OpenTab sent: link it, not a new document.
-  if (row.kind !== SOURCE_RECORD_KIND.CREDIT_NOTE) {
+  if (!isCredit(row.kind)) {
     const invoiceId = await findSubmittedInvoice(db, orgId, row.externalRef);
     if (invoiceId) {
       const outcome = await linkSubmitted(orgId, row, invoiceId);

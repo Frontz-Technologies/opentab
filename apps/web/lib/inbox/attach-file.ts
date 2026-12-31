@@ -1,5 +1,4 @@
-import { createHash } from "crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   documentAttachments,
   inboxItems,
@@ -8,22 +7,14 @@ import {
 } from "@opentab/db/schema";
 import { attachFile } from "@/lib/books";
 import { db } from "@/lib/db";
-import { storeSourceFile } from "@/lib/expenses";
+import { safeExtension } from "@/lib/storage";
+import { uploadFile } from "@/lib/files";
 import { isUuid } from "./ids";
-import { lockRecordAndTarget, storedFileId, type Tx } from "./link";
+import { lockRecordAndTarget, type Tx } from "./link";
+import { takeOrgTurn } from "./lock";
 
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
-
-const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
-
-interface FileFacts {
-  filePath: string;
-  fileName: string;
-  mimeType: string;
-  fileSize: number;
-  fileHash: string;
-}
 
 /**
  * Adds the `original` attachment to the document the row is linked to, unless
@@ -33,7 +24,7 @@ async function attachToTarget(
   tx: Tx,
   orgId: string,
   documentId: string,
-  file: FileFacts,
+  fileId: string,
 ): Promise<"attached" | "skipped_user_file"> {
   const [any] = await tx
     .select({ id: documentAttachments.id })
@@ -46,13 +37,6 @@ async function attachToTarget(
     )
     .limit(1);
   if (any) return "skipped_user_file";
-  const fileId = await storedFileId(tx, orgId, {
-    filePath: file.filePath,
-    fileName: file.fileName,
-    mimeType: file.mimeType,
-    fileSize: file.fileSize,
-    contentSha256: file.fileHash,
-  });
   await attachFile(tx, { orgId, documentId, fileId, provenance: "original" });
   return "attached";
 }
@@ -60,7 +44,7 @@ async function attachToTarget(
 /**
  * Stores bytes as the linked source row's original file and attaches it. Row
  * lock: two runs attach one file; a file the user added meanwhile wins. Returns
- * "gone" if the row was deleted, ignored or unlinked; blob stays. markFetched
+ * "gone" if the row was deleted, ignored or unlinked; the file row stays. markFetched
  * sets PDF state to fetched in the same transaction, so a crash cannot leave a
  * stored file still marked pending.
  */
@@ -73,17 +57,17 @@ export async function storeAndAttachFile(
   markFetched = false,
 ): Promise<AttachResult> {
   if (!isUuid(docId)) return "gone";
-  const sha256 = createHash("sha256").update(buffer).digest("hex");
-  const filePath = await storeSourceFile(orgId, sha256, buffer, fileName);
-  const file: FileFacts = {
-    filePath,
-    fileName,
-    mimeType,
-    fileSize: buffer.length,
-    fileHash: sha256,
-  };
+  const { id: fileId } = await uploadFile((fn) => db.transaction(fn), orgId, {
+    bytes: buffer,
+    name: fileName,
+    mime: mimeType,
+    ext: safeExtension(fileName),
+  });
 
   return db.transaction(async (tx) => {
+    // A merge of two bills moves the record to the one that stays: in the
+    // organisation's turn it cannot do so between the read and the lock below.
+    await takeOrgTurn(tx, orgId);
     // Read without a lock to learn the document; the lock order is the document
     // first, then the record, and the link is checked again under both.
     const [peek] = await tx
@@ -93,7 +77,7 @@ export async function storeAndAttachFile(
         and(
           eq(inboxItems.id, docId),
           eq(inboxItems.orgId, orgId),
-          inArray(inboxItems.status, LINKED),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
         ),
       );
     const documentId = peek?.documentId;
@@ -104,23 +88,19 @@ export async function storeAndAttachFile(
     });
     if (
       !locked ||
-      !(LINKED as number[]).includes(locked.row.status) ||
+      locked.row.status !== INBOX_ITEM_STATUS.MATCHED ||
       locked.row.documentId !== documentId
     ) {
       return "gone";
     }
-    if (locked.row.filePath) return "already_has_file";
+    if (locked.row.fileId) return "already_has_file";
 
-    const result = await attachToTarget(tx, orgId, documentId, file);
+    const result = await attachToTarget(tx, orgId, documentId, fileId);
     if (result !== "attached") return result;
     await tx
       .update(inboxItems)
       .set({
-        contentSha256: sha256,
-        filePath,
-        fileName,
-        mimeType,
-        fileSize: buffer.length,
+        fileId,
         fetchedAt: new Date(),
         updatedAt: new Date(),
         ...(markFetched

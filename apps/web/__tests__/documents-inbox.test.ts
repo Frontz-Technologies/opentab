@@ -47,8 +47,7 @@ describe("listInbox", () => {
       .values({
         direction: "purchase",
         orgId: org,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         externalRef,
         ...extra,
       })

@@ -38,7 +38,7 @@ import { reconcileDocument } from "./reconcile";
 import type { Decision, Difference, ReviewReason } from "./reconcile-types";
 import { effectiveSourceDate } from "./source-date";
 import { prepareBillOfRow, reviewFlagOf, writeRow } from "./settle-purchase";
-import { SOURCE_RECORD_KIND } from "./types";
+import { isCredit } from "./document-kind";
 
 export { openFlagOn };
 
@@ -142,7 +142,7 @@ function refusalFor(
   if (!canBecomeExpense(row.source) && !isTransmittedPurchase(row)) {
     return unsupported("issued");
   }
-  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+  if (isCredit(row.kind)) {
     if (!isReceivedCreditNoteRow(row)) return unsupported("issued");
     // A mailed credit note has no lines to negate.
     if (!options.prepare || row.source === INBOX_ITEM_SOURCE.MAILBOX) {

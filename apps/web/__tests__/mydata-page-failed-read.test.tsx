@@ -23,7 +23,10 @@ vi.mock("@/app/(app)/settings/integrations/mydata/actions", () => ({
   getMyDataCredentialsStatus: m.status,
 }));
 vi.mock("@/app/(app)/settings/integrations/mydata/sync-actions", () => ({
-  getRecentBulkBatches: vi.fn(async () => ({ ok: true, batches: [] })),
+  getRecentBulkBatches: vi.fn(async () => ({
+    ok: true,
+    data: { batches: [] },
+  })),
 }));
 vi.mock("@/lib/country/providers/gr/integrations/mydata", async (orig) => ({
   ...(await orig<object>()),

@@ -22,6 +22,7 @@ import {
   saveMyDataCredentialsSchema,
 } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { todayFor } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError, issuesFromZod, reasonError } from "../core/errors";
@@ -328,10 +329,8 @@ const saveMyData = defineCapability({
   handler: async (ctx, input) => {
     const orgId = ctx.principal.orgId;
     const { aadeUserId, subscriptionKey, environment, startDate } = input;
-    if (
-      startDate &&
-      !isValidStartDate(startDate, ctx.now().toISOString().slice(0, 10))
-    ) {
+    const today = todayFor(ctx);
+    if (startDate && !isValidStartDate(startDate, today)) {
       throw reasonError(
         "invalid_input",
         "The start date is not valid.",
@@ -351,14 +350,18 @@ const saveMyData = defineCapability({
     // The first run, or a reconnect, uses the chosen date: written before scheduling.
     const chosenDate =
       (!existing || !existing.isActive) && startDate ? startDate : null;
-    ctx.afterCommit(async () => {
+    ctx.afterCommit(async ({ inOrg }) => {
       if (chosenDate) {
-        await setStartDate(orgId, chosenDate).catch((err) =>
-          log.warn("could not set the start date", {
-            orgId,
-            errorMessage: err instanceof Error ? err.message : String(err),
-          }),
-        );
+        await inOrg((db) => setStartDate(db, orgId, chosenDate, today))
+          .then((saved) => {
+            if (!saved.ok) throw new Error(saved.reason);
+          })
+          .catch((err) =>
+            log.warn("could not set the start date", {
+              orgId,
+              errorMessage: err instanceof Error ? err.message : String(err),
+            }),
+          );
       }
       // Never throws: Redis down must not fail the save.
       await onMydataCredentialsSaved(orgId);

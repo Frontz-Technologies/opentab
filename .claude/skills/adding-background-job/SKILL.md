@@ -13,7 +13,7 @@ description: Guides adding or changing a BullMQ background job in OpenTab - queu
 ## Steps
 
 1. Add the queue name to `QUEUE` and its payload to `JobPayloadMap` in `apps/web/lib/jobs/types.ts`. A typo is then a compile error and `enqueue` is typed.
-2. Write the processor in `apps/web/lib/jobs/processors/<name>.ts` as `process<Name>(rawPayload: unknown)`. Parse the payload with zod first and reject bad values (see `delete-expense-files.ts`, which blocks path traversal, and `cleanup-temp-files.ts`). Log with `createLogger("job:<name>")`. Throw to trigger a retry.
+2. Write the processor in `apps/web/lib/jobs/processors/<name>.ts` as `process<Name>(rawPayload: unknown)`. Parse the payload with zod first and reject bad values (see `delete-stored-files.ts`, which blocks path traversal, and `cleanup-temp-files.ts`). Log with `createLogger("job:<name>")`. Throw to trigger a retry.
 3. Add a `new Worker(QUEUE.X, ...)` to the `workers` array in `apps/web/worker.ts`. Without it the job sits in Redis and never runs. The shared `completed` and `failed` listeners there do the logging.
 4. Enqueue with `enqueue(QUEUE.X, payload)` from `@/lib/jobs`. In the web app every call has a 3 s deadline (`ENQUEUE_DEADLINE_MS`) and throws `QueueUnavailableError` when Redis cannot be reached: callers catch it and return a translated error (see `apps/web/app/(app)/settings/integrations/mydata/sync-actions.ts`). Work that must not be lost when Redis is down goes through `enqueueInTx` in the same transaction as the change; the `outbox-drain` job delivers it (row id is the job id, 10 tries, then `failed_at` is set). `enqueue` alone is not durable. To find dead rows run `SELECT id, queue, last_error FROM job_outbox WHERE failed_at IS NOT NULL;` and to retry one run `UPDATE job_outbox SET failed_at = NULL, attempts = 0, next_attempt_at = now() WHERE id = '<id>';`. The worker process calls `runAsWorker()` first: its calls wait for Redis and have no deadline.
 5. For scheduled work, add a `queue.add(..., { repeat: { every: <ms> }, jobId: "<stable-id>" })` (or `repeat: { pattern: "<cron>" }`, as backup and the fx jobs do) to `registerRepeatables()` in `apps/web/worker.ts`. The stable `jobId` makes re-registering on every worker boot a no-op. Gate optional jobs on an env var in both places, as backup does with `BACKUP_AGE_PUBLIC_KEY`.
@@ -29,7 +29,7 @@ description: Guides adding or changing a BullMQ background job in OpenTab - queu
 
 ## Testing
 
-- Unit test the processor directly with its dependencies mocked, including an invalid payload: `apps/web/__tests__/jobs/processors/delete-expense-files.test.ts`.
+- Unit test the processor directly with its dependencies mocked, including an invalid payload: `apps/web/__tests__/jobs/processors/delete-stored-files.test.ts`.
 - Enqueue wiring mocks `bullmq` and `ioredis`: `apps/web/__tests__/jobs/queues.test.ts`.
 - Add an e2e spec only for a user-visible effect, and assert the visible result with a timeout on that assertion, as `e2e/35-accountant-package.spec.ts` does for the built ZIP. The worker must be running.
 

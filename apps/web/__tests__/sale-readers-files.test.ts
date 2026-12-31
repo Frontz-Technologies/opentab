@@ -38,15 +38,15 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha: string) => `${orgId}/sources/${sha}.pdf`,
-  ),
   deleteStoredFile: vi.fn(async (key: string) => {
     storage.deleted.push(key);
   }),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 
 vi.mock("@/lib/inbox/link", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/link")>();
@@ -64,6 +64,7 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
 
 vi.mock("@/lib/inbox/lock", async () => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
+  takeOrgTurn: async () => {},
 }));
 
 import {
@@ -154,7 +155,6 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       storedRow(db, a.orgId, {
         documentId,
         status: INBOX_ITEM_STATUS.MATCHED,
-        filePath: null,
       }),
     );
 
@@ -228,13 +228,13 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         .where(and(eq(files.orgId, a.orgId), eq(files.id, attached.fileId)));
       expect(stored).toMatchObject({
         sha256: SHA,
-        storageKey: `${a.orgId}/sources/${SHA}.pdf`,
+        storageKey: expect.stringContaining(`${a.orgId}/files/`),
       });
       const [after] = await db
         .select()
         .from(inboxItems)
         .where(eq(inboxItems.id, row.id));
-      expect(after.filePath).toBe(stored.storageKey);
+      expect(after.fileId).toBe(stored.id);
       // A second run changes nothing.
       expect(await store(row.id)).toBe("already_has_file");
       expect(await attachments(doc)).toHaveLength(1);
@@ -268,7 +268,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         beforeLock.run = null;
         await (tx as typeof db)
           .update(inboxItems)
-          .set({ documentId: other })
+          .set({ documentId: other, status: 2 })
           .where(eq(inboxItems.id, row.id));
       };
       expect(await store(row.id)).toBe("gone");
@@ -374,10 +374,17 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     /** A real batch: the preview and confirm the action calls, over external sales in `document`. */
     const markPaid = (orgId: string, userId: string) =>
       seed(async () => {
-        const preview = await previewMarkPaid(orgId, CUTOFF);
-        const result = await confirmMarkPaid(orgId, userId, CUTOFF, preview, {
-          today: TODAY,
-        });
+        const preview = await previewMarkPaid(db, orgId, CUTOFF);
+        const result = await confirmMarkPaid(
+          db,
+          orgId,
+          userId,
+          CUTOFF,
+          preview,
+          {
+            today: TODAY,
+          },
+        );
         if (result.status !== "done") throw new Error("batch not written");
         return result.batchId;
       });
@@ -402,7 +409,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         }),
       ]);
       const batchId = await markPaid(a.orgId, a.userId);
-      const [batch] = await listBulkBatches(a.orgId);
+      const [batch] = await listBulkBatches(db, a.orgId);
       expect(batch).toMatchObject({
         batchId,
         cutoff: CUTOFF,
@@ -410,7 +417,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         total: "238.08",
         currency: "EUR",
       });
-      const page = await listBatchInvoices(a.orgId, batchId, 1);
+      const page = await listBatchInvoices(db, a.orgId, batchId, 1);
       expect(page.total).toBe(2);
       expect(page.invoices).toEqual([
         {
@@ -446,7 +453,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
           .set({ defaultCurrency: "USD" })
           .where(eq(organisations.id, a.orgId)),
       );
-      const batch = (await listBulkBatches(a.orgId)).find(
+      const batch = (await listBulkBatches(db, a.orgId)).find(
         (x) => x.batchId === batchId,
       );
       expect(batch).toMatchObject({ currency: "EUR" });
@@ -463,9 +470,9 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       );
       const foreign = await markPaid(b.orgId, b.userId);
       expect(
-        (await listBulkBatches(a.orgId)).map((x) => x.batchId),
+        (await listBulkBatches(db, a.orgId)).map((x) => x.batchId),
       ).not.toContain(foreign);
-      expect(await listBatchInvoices(a.orgId, foreign, 1)).toEqual({
+      expect(await listBatchInvoices(db, a.orgId, foreign, 1)).toEqual({
         invoices: [],
         total: 0,
       });
@@ -476,7 +483,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         seedSaleDocument(db, b.orgId, { number: `H5 ${who}` }),
       );
       await batchOf([foreign], `named-${who}`);
-      const page = await listBatchInvoices(a.orgId, `named-${who}`, 1);
+      const page = await listBatchInvoices(db, a.orgId, `named-${who}`, 1);
       expect(page.invoices).toEqual([]);
     });
   });
@@ -503,7 +510,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     await seed(() =>
       db
         .update(inboxItems)
-        .set({ documentId: doc })
+        .set({ documentId: doc, status: 2 })
         .where(eq(inboxItems.id, row.id)),
     );
     expect(await ids()).not.toContain(row.id);

@@ -15,6 +15,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  capabilityErrorMessage,
+  capabilityReason,
+} from "@/components/forms/capability-error";
+import type { CapabilityErrorDto } from "@/lib/capabilities";
+import {
   confirmMarkImportedPaid,
   previewMarkImportedPaid,
 } from "./sync-actions";
@@ -35,26 +40,22 @@ interface Preview {
 }
 
 const ERROR_KEY = {
-  noCredentials: "noCredentials",
-  invalidDate: "invalidDate",
-  invalidInput: "invalidDate",
-  nothing: "nothing",
-  periodClosed: "periodClosed",
-  changed: "changed",
+  no_credentials: "noCredentials",
+  invalid_date: "invalidDate",
 } as const;
 
 /** Preview, then confirm, marking imported unpaid sales invoices as paid. */
 export function MarkPaidPanel({ today, currency }: Props) {
   const t = useTranslations("integrations.mydata.markPaid");
   const tCommon = useTranslations("common");
-  const errorText = (
-    result: { error: "forbidden" | keyof typeof ERROR_KEY } | null,
-  ) =>
-    !result
-      ? t("failed")
-      : result.error === "forbidden"
-        ? tCommon("noPermission")
-        : t(ERROR_KEY[result.error]);
+  /** `null`: the call did not arrive. */
+  const errorText = (error: CapabilityErrorDto | null) => {
+    if (!error) return t("failed");
+    const reason = capabilityReason(error) ?? "";
+    return reason in ERROR_KEY
+      ? t(ERROR_KEY[reason as keyof typeof ERROR_KEY])
+      : capabilityErrorMessage(error, tCommon);
+  };
   const format = useFormatter();
   const [pending, startTransition] = useTransition();
   const [date, setDate] = useState("");
@@ -75,13 +76,13 @@ export function MarkPaidPanel({ today, currency }: Props) {
     setMessage(null);
     startTransition(async () => {
       const result = await previewMarkImportedPaid(date).catch(() => null);
-      if (!result || !result.ok) {
-        setMessage(errorText(result));
-      } else if (result.preview.count === 0) {
+      if (!result?.ok) {
+        setMessage(errorText(result?.error ?? null));
+      } else if (result.data.count === 0) {
         setPreview(null);
         setMessage(t("nothing"));
       } else {
-        setPreview({ date, ...result.preview });
+        setPreview({ date, ...result.data });
       }
     });
   }
@@ -97,17 +98,22 @@ export function MarkPaidPanel({ today, currency }: Props) {
         fingerprint,
       }).catch(() => null);
       setConfirming(false);
-      if (result?.ok) {
+      const outcome = result?.ok ? result.data : null;
+      if (outcome?.kind === "done") {
         setPreview(null);
         setMessage(null);
-        toast.success(t("done", { count: result.count }));
+        toast.success(t("done", { count: outcome.count }));
         return;
       }
-      setMessage(errorText(result));
+      setMessage(
+        outcome
+          ? t(outcome.kind === "period_closed" ? "periodClosed" : outcome.kind)
+          : errorText(result?.ok === false ? result.error : null),
+      );
       // Show the numbers as they are now, never mark what was not previewed.
       setPreview(
-        result?.error === "changed"
-          ? { date: cutoff, ...result.preview }
+        outcome?.kind === "changed"
+          ? { date: cutoff, ...outcome.preview }
           : null,
       );
     });

@@ -31,7 +31,6 @@ import { normalizeDocumentNumber } from "@/lib/books";
 import { hasTaxId } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
 import { loadSaleCandidates } from "./sale-candidates";
-import { SOURCE_RECORD_KIND } from "./types";
 import { signedAmount } from "./signed-amount";
 import { windowOf } from "./sql-window";
 import { documentTaxIdKey, documentTaxIdKeySql } from "./tax-id-key";
@@ -68,8 +67,8 @@ async function loadWaiting(
         // A flagged record waits for its card; claimRow refuses it as well.
         notExists(openFlagOn(db, orgId)),
         id.docType === "credit_note"
-          ? eq(inboxItems.kind, SOURCE_RECORD_KIND.CREDIT_NOTE)
-          : ne(inboxItems.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
+          ? eq(inboxItems.kind, "supplier_credit")
+          : ne(inboxItems.kind, "supplier_credit"),
         id.rowId ? ne(inboxItems.id, id.rowId) : undefined,
         range
           ? or(
@@ -169,7 +168,7 @@ async function documentTargets(
 
 /** The source-record kind whose sign a document type carries. */
 const kindOf = (docType: DocumentIdentity["docType"]) =>
-  docType === "credit_note" ? SOURCE_RECORD_KIND.CREDIT_NOTE : null;
+  docType === "credit_note" ? "supplier_credit" : null;
 
 /**
  * Bills that carry the arriving number but not its VAT, and may still

@@ -57,16 +57,15 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer) => {
-      const key = `${orgId}/sources/${sha256}.pdf`;
-      files.set(key, buffer);
-      return key;
-    },
-  ),
   getFile: vi.fn(async (key: string) => files.get(key)),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (key, bytes) => files.set(key, bytes),
+  ),
+);
 vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/expenses/ai-extraction")>()),
   extractReceiptData: (...args: unknown[]) => m.extract(...args),

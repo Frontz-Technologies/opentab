@@ -60,20 +60,7 @@ export async function processCombinedBackup(
     const stored = await withBackupSnapshot((snapshot) =>
       writeDump(join(directory, "database.dump.age"), snapshot),
     );
-    const byPath = new Map<
-      string,
-      { path: string; size: number; sha256: string | null }
-    >();
-    for (const file of stored) {
-      if (!byPath.has(file.path)) byPath.set(file.path, file);
-    }
-    const manifest = parseBackupManifest({
-      version: 1,
-      files: [...byPath.values()].map((file) => ({
-        ...file,
-        sha256: file.sha256 || null,
-      })),
-    });
+    const manifest = parseBackupManifest({ version: 1, files: stored });
 
     await stageUploads(directory, manifest);
     await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest));

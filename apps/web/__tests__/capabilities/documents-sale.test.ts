@@ -744,8 +744,7 @@ describe("a synced record linked to a draft", () => {
             .insert(inboxItems)
             .values({
               orgId: ORG,
-              countryCode: "GR",
-              kind,
+              kind: kind as "invoice" | "credit_note",
               direction: "sale",
               documentId,
               status: INBOX_ITEM_STATUS.MATCHED,

@@ -31,10 +31,12 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => `key-${Math.random()}`),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -48,6 +50,7 @@ import {
 } from "@/lib/inbox";
 import { takeOrgTurn } from "@/lib/inbox/lock";
 import { execute } from "@/lib/capabilities";
+import { seedFile } from "./helpers/documents-fixtures";
 import { testOrg } from "@opentab/db/test-utils";
 
 const db = appDb as unknown as TestDatabase;
@@ -210,15 +213,16 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       .values({
         orgId,
         direction: "purchase",
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `nameless-${randomUUID()}`,
-        fileName: "scan.pdf",
-        mimeType: "application/pdf",
-        fileSize: 10,
-        filePath: `${orgId}/sources/scan.pdf`,
-        contentSha256: "c".repeat(64),
+        fileId: (
+          await seedFile(db, orgId, {
+            sha256: "c".repeat(64),
+            originalName: "scan.pdf",
+            storageKey: `${orgId}/sources/scan.pdf`,
+          })
+        ).id,
         amount: "80.00",
         currency: "EUR",
         issueDate: "2026-03-10",

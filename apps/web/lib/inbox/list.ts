@@ -21,6 +21,7 @@ import {
 import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import { signedAmount } from "./signed-amount";
 import type { DocumentRow } from "./types";
+import { selectItemsWithFile } from "./item-file";
 
 const OPENTAB = "opentab";
 const MAX_PAGE_SIZE = 200;
@@ -269,12 +270,9 @@ export async function documentsForKeys(
 
   const [sourceRows, documentRows] = await Promise.all([
     sourceIds.length
-      ? db
-          .select()
-          .from(inboxItems)
-          .where(
-            and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, sourceIds)),
-          )
+      ? selectItemsWithFile(db).where(
+          and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, sourceIds)),
+        )
       : [],
     loadDocuments(db, orgId, documentIds),
   ]);
