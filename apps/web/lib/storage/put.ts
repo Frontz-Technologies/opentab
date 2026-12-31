@@ -1,7 +1,6 @@
-import { mkdir, writeFile } from "fs/promises";
-import { dirname } from "path";
+import { writeFile } from "fs/promises";
 import { isDemoOrganisation } from "./demo-org";
-import { resolveLocalPath } from "./local-path";
+import { writeLocal } from "./local-write";
 import { orgStorageBytes } from "./usage";
 
 /** What everything stored for a demo organisation may add up to. */
@@ -88,8 +87,6 @@ export async function putObject(key: string, body: Buffer): Promise<void> {
       );
       return;
     }
-    const target = resolveLocalPath(key);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, body);
+    await writeLocal(key, (tmp) => writeFile(tmp, body));
   });
 }

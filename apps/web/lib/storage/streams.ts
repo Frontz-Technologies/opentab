@@ -1,10 +1,9 @@
-import { randomUUID } from "crypto";
 import { createReadStream, createWriteStream } from "fs";
-import { mkdir, rename, stat, unlink } from "fs/promises";
-import { dirname } from "path";
+import { stat, unlink } from "fs/promises";
 import { pipeline } from "stream/promises";
 import { Transform, pipeline as pipelineCb, type Readable } from "stream";
 import { resolveLocalPath } from "./local-path";
+import { writeLocal } from "./local-write";
 import { StorageLimitError, withUploadRoom } from "./put";
 
 // Streaming counterparts of the buffered helpers in
@@ -35,34 +34,6 @@ export async function getFileStream(key: string): Promise<Readable> {
   // get the missing-file error from this call.
   await stat(path);
   return createReadStream(path);
-}
-
-const RENAME_RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
-const RENAME_ATTEMPTS = 6;
-
-/**
- * Windows refuses to replace a file that another handle holds for a moment: a
- * second writer of the same key mid-rename, a virus scanner or the indexer
- * looking at a fresh file. The lock clears in milliseconds, so retry a few
- * times, then fail with the original error. Other errors fail at once.
- */
-async function renameOverTarget(from: string, to: string): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await rename(from, to);
-      return;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (
-        attempt >= RENAME_ATTEMPTS ||
-        !code ||
-        !RENAME_RETRY_CODES.has(code)
-      ) {
-        throw err;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 25 * attempt));
-    }
-  }
 }
 
 /**
@@ -107,16 +78,7 @@ async function writeStream(key: string, stream: Readable): Promise<void> {
     return;
   }
 
-  const target = resolveLocalPath(key);
-  await mkdir(dirname(target), { recursive: true });
-  const tmp = `${target}.${randomUUID()}.tmp`;
-  try {
-    await pipeline(stream, createWriteStream(tmp));
-    await renameOverTarget(tmp, target);
-  } catch (err) {
-    await unlink(tmp).catch(() => undefined);
-    throw err;
-  }
+  await writeLocal(key, (tmp) => pipeline(stream, createWriteStream(tmp)));
 }
 
 /** Deletes a stored object. A key that is already gone is not an error. */
