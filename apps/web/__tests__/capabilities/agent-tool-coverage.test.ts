@@ -21,6 +21,10 @@ import { FACTS_LATER } from "../helpers/capability-contract";
  */
 const WEB_ONLY: Record<string, string> = {
   keep_expense_supplier: "screen: the button on an expense",
+  claim_file: "screen: the first step of an upload",
+  confirm_file: "screen: the last step of an upload",
+  add_document_file: "screen: the file button of an expense",
+  remove_document_file: "screen: the file list of an expense",
   create_bill_from_inbox: "screen: the form beside a file in the inbox",
   link_inbox_file: "screen: the panel of that form",
   name_record_supplier: "screen: the button on an inbox card",
@@ -176,7 +180,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(54);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(58);
   });
 
   it("answering a proposal is never offered to the agent", () => {
