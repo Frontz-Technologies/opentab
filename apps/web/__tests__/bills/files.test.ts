@@ -26,7 +26,7 @@ const {
   removeDocumentFile,
   storeReceiptFile,
   MAX_DOCUMENT_FILES,
-} = await import("@/lib/expenses/document-files");
+} = await import("@/lib/document-files");
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

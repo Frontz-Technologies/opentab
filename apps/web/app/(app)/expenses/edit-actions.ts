@@ -6,10 +6,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import { PURCHASE_KINDS } from "@/lib/books";
 import { contextForWeb, execute } from "@/lib/capabilities";
-import {
-  addDocumentFile,
-  removeDocumentFile,
-} from "@/lib/expenses/document-files";
+import { addDocumentFile, removeDocumentFile } from "@/lib/document-files";
 import type { FileScope } from "@/lib/files";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { authorizeSession } from "@/lib/permissions";

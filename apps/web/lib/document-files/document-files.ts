@@ -20,6 +20,7 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
+import { checkReceiptFile } from "@/lib/expenses";
 import {
   claimFile,
   confirmFile,
@@ -33,7 +34,6 @@ import {
 import { linkWaitingCredit, waitingItemOfFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import { StorageLimitError } from "@/lib/storage";
-import { checkReceiptFile } from "./file-checks";
 
 const log = createLogger("document-files");
 

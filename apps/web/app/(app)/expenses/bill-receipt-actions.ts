@@ -1,10 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import {
-  attachReceiptFile,
-  storeReceiptFile,
-} from "@/lib/expenses/document-files";
+import { attachReceiptFile, storeReceiptFile } from "@/lib/document-files";
 import type { FileScope } from "@/lib/files";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { readReceipt, type ReceiptRead } from "@/lib/expenses/read-receipt";

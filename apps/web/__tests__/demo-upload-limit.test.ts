@@ -74,7 +74,7 @@ import {
   storeSourceFile,
 } from "@/lib/expenses/file-storage";
 import { createHash } from "node:crypto";
-import { storeReceiptFile } from "@/lib/expenses/document-files";
+import { storeReceiptFile } from "@/lib/document-files";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
