@@ -121,7 +121,7 @@ describe("retry and status of a PDF fetch", () => {
       org: { id: orgA },
       role: "owner",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+    expect(await retryPdfFetchAction({ id: doc.id })).toMatchObject({
       ok: true,
     });
     expect(await retryPdfFetch(db(), orgB, doc.id)).toBe(false);
@@ -137,14 +137,14 @@ describe("retry and status of a PDF fetch", () => {
   it("the action needs a session, a role of owner or admin, and a uuid", async () => {
     const { doc } = await failedDoc(orgA);
     sessionMock.mockResolvedValue(null);
-    await expect(retryPdfFetchAction({ documentId: doc.id })).rejects.toThrow();
+    await expect(retryPdfFetchAction({ id: doc.id })).rejects.toThrow();
 
     sessionMock.mockResolvedValue({
       user: { id: "u1" },
       org: { id: orgA },
       role: "member",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+    expect(await retryPdfFetchAction({ id: doc.id })).toMatchObject({
       ok: false,
       error: { code: "forbidden" },
     });
@@ -153,7 +153,7 @@ describe("retry and status of a PDF fetch", () => {
       org: { id: orgA },
       role: "owner",
     });
-    expect(await retryPdfFetchAction({ documentId: "x" })).toMatchObject({
+    expect(await retryPdfFetchAction({ id: "x" })).toMatchObject({
       ok: false,
       error: { code: "invalid_input" },
     });
@@ -164,7 +164,7 @@ describe("retry and status of a PDF fetch", () => {
       org: { id: orgB },
       role: "owner",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+    expect(await retryPdfFetchAction({ id: doc.id })).toMatchObject({
       ok: false,
       error: { code: "not_found" },
     });
@@ -173,7 +173,7 @@ describe("retry and status of a PDF fetch", () => {
       org: { id: orgA },
       role: "admin",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+    expect(await retryPdfFetchAction({ id: doc.id })).toMatchObject({
       ok: true,
     });
     expect(
@@ -185,6 +185,7 @@ describe("retry and status of a PDF fetch", () => {
       expect.objectContaining({
         capability: "retry_document_pdf",
         orgId: orgA,
+        entityId: doc.id,
       }),
     );
     expect((await row(doc.id)).pdfState).toBe("pending");

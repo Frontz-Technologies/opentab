@@ -74,10 +74,13 @@ export async function SyncStatusCard({
   status,
   environment,
   canManage,
+  today,
 }: {
   status: SyncStatus;
   environment: string;
   canManage: boolean;
+  /** Today in the user's time zone, `YYYY-MM-DD`. */
+  today: string;
 }) {
   const t = await getTranslations("integrations.mydata.sync");
   const format = await getFormatter();
@@ -186,12 +189,7 @@ export async function SyncStatusCard({
           <p className="text-xs text-on-surface/50">{t("pdfHelp")}</p>
         </div>
       )}
-      {canManage && (
-        <SyncControls
-          startDate={status.startDate}
-          today={new Date().toISOString().slice(0, 10)}
-        />
-      )}
+      {canManage && <SyncControls startDate={status.startDate} today={today} />}
     </section>
   );
 }

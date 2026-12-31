@@ -9,7 +9,7 @@ import {
   rescanHistory,
   setStartDate,
 } from "@/lib/country";
-import { enqueueIntegrationSync, QueueUnavailableError } from "@/lib/jobs";
+import { enqueueIntegrationSync } from "@/lib/jobs";
 import { todayFor, type HandlerContext } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
@@ -52,19 +52,25 @@ async function requireConnected(ctx: HandlerContext) {
     countryCode: ctx.org.countryCode,
   });
   if (!enabled.some((i) => i.kind === "mydata")) {
-    throw reasonError(
-      "invalid_state",
-      "myDATA is not connected.",
-      "no_credentials",
-    );
+    throw notConnected();
   }
 }
+
+const notConnected = () =>
+  reasonError("invalid_state", "myDATA is not connected.", "no_credentials");
 
 const invalidDate = () =>
   reasonError("invalid_input", "The date is not valid.", "invalid_date");
 
 const busy = () =>
   reasonError("conflict", "Another change was in progress.", "busy");
+
+/** Turns a refused rewrite of the sync cursors into the capability's error. */
+function requireSaved(result: Awaited<ReturnType<typeof setStartDate>>) {
+  if (result.ok) return;
+  if (result.reason === "busy") throw busy();
+  throw result.reason === "no_credentials" ? notConnected() : invalidDate();
+}
 
 /** A real calendar date that is not after today in the user's time zone. */
 function requireCutoff(ctx: HandlerContext, date: string) {
@@ -77,8 +83,8 @@ function queueSync(ctx: HandlerContext) {
   ctx.afterCommit(async () => {
     try {
       await enqueueIntegrationSync("mydata", ctx.principal.orgId, "manual");
-    } catch (err) {
-      if (!(err instanceof QueueUnavailableError)) throw err;
+    } catch {
+      // Any failure means no job was queued.
       throw reasonError(
         "unavailable",
         "The job queue is not reachable.",
@@ -121,7 +127,7 @@ const rescan = defineCapability({
     if (await isSyncRunning(ctx.db, orgId)) {
       throw reasonError("invalid_state", "A sync is running.", "running");
     }
-    if (!(await rescanHistory(ctx.db, orgId)).ok) throw busy();
+    requireSaved(await rescanHistory(ctx.db, orgId));
     queueSync(ctx);
     return { ok: true as const };
   },
@@ -139,8 +145,8 @@ const saveStartDate = defineCapability({
   revalidate: settingsPage,
   handler: async (ctx, { date }) => {
     await requireConnected(ctx);
-    const result = await setStartDate(ctx.db, ctx.principal.orgId, date);
-    if (!result.ok) throw result.reason === "busy" ? busy() : invalidDate();
+    const { orgId } = ctx.principal;
+    requireSaved(await setStartDate(ctx.db, orgId, date, todayFor(ctx)));
     return { ok: true as const };
   },
 });

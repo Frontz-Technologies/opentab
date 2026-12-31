@@ -50,6 +50,8 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 const { encryptMydataKey } = await import("@/lib/country");
+const { markRunStarted } =
+  await import("@/lib/country/providers/gr/integrations/mydata/inbound/sync-state");
 
 const CUTOFF = "2026-03-01";
 
@@ -181,6 +183,18 @@ describe("who may use the controls", () => {
     expect(reason(await run("sync_mydata_now"))).toBe("no_credentials");
   });
 
+  it.each([
+    ["rescan_mydata", {}],
+    ["set_mydata_start_date", { date: "2025-05-01" }],
+  ] as const)(
+    "%s asks to connect again for an unreadable login",
+    async (name, input) => {
+      await db.update(countryIntegrationCredentials).set({ configJson: {} });
+      expect(reason(await run(name, input))).toBe("no_credentials");
+      expect(m.enqueue).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not let the demo account queue a run", async () => {
     const ctx = ctxFor(db);
     const demo = { ...ctx, principal: { ...ctx.principal, demo: true } };
@@ -203,9 +217,18 @@ describe("sync_mydata_now", () => {
     ]);
   });
 
-  it("answers unavailable when the queue is down", async () => {
-    m.enqueue.mockRejectedValue(new QueueUnavailableError());
-    expect(reason(await run("sync_mydata_now"))).toBe("unavailable");
+  it.each([new QueueUnavailableError(), new Error("boom")])(
+    "answers unavailable when nothing was queued: %s",
+    async (error) => {
+      m.enqueue.mockRejectedValue(error);
+      expect(reason(await run("sync_mydata_now"))).toBe("unavailable");
+    },
+  );
+
+  it("is allowed after an auth error", async () => {
+    await run("set_mydata_start_date", { date: "2025-06-01" });
+    await setRun({ lastError: "auth" });
+    expect(await run("sync_mydata_now")).toMatchObject({ ok: true });
   });
 });
 
@@ -232,6 +255,27 @@ describe("set_mydata_start_date", () => {
       expect(await stored()).toBeUndefined();
     },
   );
+
+  it("accepts the company's day when UTC is still a day behind", async () => {
+    const at = {
+      timeZone: "Europe/Athens",
+      now: () => new Date("2026-07-15T22:30:00Z"),
+    };
+    const set = (date: string) =>
+      execute("set_mydata_start_date", { date }, ctxFor(db, at));
+    expect(await set("2026-07-16")).toMatchObject({ ok: true });
+    expect((await stored())?.startDate).toBe("2026-07-16");
+    expect(reason(await set("2026-07-17"))).toBe("invalid_date");
+  });
+
+  it("reads the history again for an earlier date", async () => {
+    await run("set_mydata_start_date", { date: "2025-06-01" });
+    await setRun({
+      cursorJson: { ...(await stored()), baselineMark: "400000000000099" },
+    });
+    await run("set_mydata_start_date", { date: "2025-01-01" });
+    expect((await stored())?.baselineMark).toBe("0");
+  });
 
   it("leaves another organisation alone", async () => {
     const other: string = await seedOrg(db as never, "sync-peer");
@@ -290,6 +334,12 @@ describe("rescan_mydata", () => {
   it("is allowed after a run that failed", async () => {
     await setRun({ lastStartedAt: new Date(), lastError: "auth" });
     expect(await run("rescan_mydata")).toMatchObject({ ok: true });
+  });
+
+  it("is refused when a run started after an earlier failed run", async () => {
+    await setRun({ lastError: "auth", lastStartedAt: new Date() });
+    await markRunStarted(ORG, "mydata:received");
+    expect(reason(await run("rescan_mydata"))).toBe("running");
   });
 
   it("keeps the reset when the queue is down", async () => {

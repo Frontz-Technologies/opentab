@@ -7,7 +7,7 @@ import {
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
 
-// loadMydataConfig(dbHolder.current, orgId) must only ever return the decrypted config of that
+// loadMydataConfig(db, orgId) must only ever return the decrypted config of that
 // organisation's own active myDATA row.
 
 const { dbHolder } = vi.hoisted(() => ({

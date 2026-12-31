@@ -1,4 +1,5 @@
 import type { Db } from "@opentab/db";
+import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { loadMydataConfig } from "./credentials";
 import {
   accountKeyFor,
@@ -18,12 +19,14 @@ import {
 
 const MAX_TRIES = 3;
 
-export type SetStartDateResult = { ok: true } | { ok: false; reason: string };
+export type SetStartDateResult =
+  | { ok: true }
+  | { ok: false; reason: "busy" | "invalid_start_date" | "no_credentials" };
 
 /**
  * Rewrites each direction's cursor with `change`, bumping the revision so a run
- * in progress stops without writing. Throws `no_credentials` when the
- * organisation has no active myDATA credentials.
+ * in progress stops without writing. Answers `no_credentials` when the
+ * organisation has no myDATA login that can be read.
  */
 async function updateCursors(
   db: Db,
@@ -31,7 +34,13 @@ async function updateCursors(
   startDate: string,
   change: (cursor: MydataCursor) => MydataCursor,
 ): Promise<SetStartDateResult> {
-  const config = await loadMydataConfig(db, orgId);
+  let config;
+  try {
+    config = await loadMydataConfig(db, orgId);
+  } catch (err) {
+    if (!(err instanceof MydataInboundError)) throw err;
+    return { ok: false, reason: "no_credentials" };
+  }
   const identity = {
     startDate,
     environment: config.environment,
@@ -59,9 +68,9 @@ export async function setStartDate(
   db: Db,
   orgId: string,
   date: string,
-  now: Date = new Date(),
+  today: string = new Date().toISOString().slice(0, 10),
 ): Promise<SetStartDateResult> {
-  if (!isValidStartDate(date, now.toISOString().slice(0, 10))) {
+  if (!isValidStartDate(date, today)) {
     return { ok: false, reason: "invalid_start_date" };
   }
   return updateCursors(db, orgId, date, (cursor) =>

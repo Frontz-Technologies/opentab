@@ -68,6 +68,7 @@ export default async function MyDataIntegrationPage() {
               status={status}
               environment={credentials.environment}
               canManage={canManage}
+              today={today}
             />
           </div>
         )}

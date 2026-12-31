@@ -15,12 +15,11 @@ export type ActionEntry =
     };
 
 /**
- * What the shared demo account may do with an action that is not a capability:
- * `allowed`, or `refused` under its name on `DEMO_LIMITS.actions.refused`. A
- * moved action takes this from `DEMO_LIMITS.capabilities`. A new action or
- * route must say which, or this file does not compile.
+ * An action that is not a capability is open to the shared demo account: what
+ * the demo may not do has to be a capability. A new action or route must say
+ * so, or this file does not compile.
  */
-export type DemoEntry = "allowed" | { refused: string };
+export type DemoEntry = "allowed";
 
 /** The permission and kind of an entry, from the registry for a moved action. */
 export function resolveEntry(entry: ActionEntry): {

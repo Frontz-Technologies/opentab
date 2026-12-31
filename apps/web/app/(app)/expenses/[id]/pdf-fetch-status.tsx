@@ -39,7 +39,7 @@ export function PdfFetchStatus({
   function retry() {
     setError(false);
     startTransition(async () => {
-      const result = await retryPdfFetchAction({ documentId });
+      const result = await retryPdfFetchAction({ id: documentId });
       if (result.ok) router.refresh();
       else setError(true);
     });

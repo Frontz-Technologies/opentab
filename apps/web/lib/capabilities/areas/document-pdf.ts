@@ -23,12 +23,12 @@ const retry = defineCapability({
   surfaces: ["web"],
   title: "Fetch a PDF again",
   description: "Puts a failed PDF fetch back in the queue.",
-  /** `documentId` is the id of the inbox item the PDF belongs to. */
-  input: z.object({ documentId: z.uuid() }),
+  /** `id` is the inbox item the PDF belongs to. */
+  input: z.object({ id: z.uuid() }),
   output: z.object({ ok: z.literal(true) }),
   revalidate: () => ["/expenses"],
-  handler: async (ctx, { documentId }) => {
-    if (!(await retryPdfFetch(ctx.db, ctx.principal.orgId, documentId))) {
+  handler: async (ctx, { id }) => {
+    if (!(await retryPdfFetch(ctx.db, ctx.principal.orgId, id))) {
       throw new CapabilityError("not_found", "No failed PDF fetch found.");
     }
     return { ok: true as const };

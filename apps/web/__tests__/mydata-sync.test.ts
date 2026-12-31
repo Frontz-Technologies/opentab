@@ -990,14 +990,13 @@ describe("setStartDate", () => {
     expect(later.rev).toBeGreaterThan(mid.rev);
   });
 
-  it("without credentials it throws no_credentials", async () => {
+  it("without a readable login it answers no_credentials", async () => {
     m.loadMydataConfig.mockRejectedValueOnce(
       new MydataInboundError("no_credentials"),
     );
-    await expect(setStartDate(db(), orgId, "2024-01-01")).rejects.toMatchObject(
-      {
-        code: "no_credentials",
-      },
-    );
+    expect(await setStartDate(db(), orgId, "2024-01-01")).toEqual({
+      ok: false,
+      reason: "no_credentials",
+    });
   });
 });

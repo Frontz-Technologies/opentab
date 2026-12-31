@@ -26,7 +26,7 @@ const EARLIEST = "2021-01-01";
 interface Props {
   /** Saved start date, `YYYY-MM-DD`. */
   startDate: string;
-  /** Today in UTC, `YYYY-MM-DD`: the latest date the sync accepts. */
+  /** Today in the user's time zone, `YYYY-MM-DD`: the latest date accepted. */
   today: string;
 }
 
