@@ -1799,7 +1799,7 @@
       "newContact": "A new supplier",
       "name": "Name",
       "taxId": "Tax ID",
-      "country": "Country code (two letters)",
+      "country": "Country",
       "required": "Choose a contact or type a name.",
       "saved": "Expense saved.",
       "booked": "An expense with this purchase exists already.",
