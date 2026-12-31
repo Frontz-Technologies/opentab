@@ -68,16 +68,15 @@ const busy = () =>
 
 /** A real calendar date that is not after today in the user's time zone. */
 function requireCutoff(ctx: HandlerContext, date: string) {
-  const parsed = z.iso.date().safeParse(date);
-  if (!parsed.success || date > todayFor(ctx)) throw invalidDate();
+  const isDate = z.iso.date().safeParse(date).success;
+  if (!isDate || date > todayFor(ctx)) throw invalidDate();
 }
 
 /** Queues a run after the commit. A second one while one waits or runs is dropped. */
 function queueSync(ctx: HandlerContext) {
-  const { orgId } = ctx.principal;
   ctx.afterCommit(async () => {
     try {
-      await enqueueIntegrationSync("mydata", orgId, "manual");
+      await enqueueIntegrationSync("mydata", ctx.principal.orgId, "manual");
     } catch (err) {
       if (!(err instanceof QueueUnavailableError)) throw err;
       throw reasonError(
