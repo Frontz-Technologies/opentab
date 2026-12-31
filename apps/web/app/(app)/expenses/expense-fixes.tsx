@@ -20,10 +20,12 @@ const ROW_KIND: Record<ExpenseIssueKind, string> = {
 /** The fix buttons of one expense on the "Needs attention" list. */
 export function ExpenseFixes({
   expenseId,
+  documentKind,
   kinds,
   categories,
 }: {
   expenseId: string;
+  documentKind: "bill" | "supplier_credit";
   kinds: ExpenseIssueKind[];
   categories: CategoryOption[];
 }) {
@@ -54,6 +56,7 @@ export function ExpenseFixes({
           key={kind}
           kind={ROW_KIND[kind]}
           expenseId={expenseId}
+          documentKind={documentKind}
           categories={categories}
         />
       ))}

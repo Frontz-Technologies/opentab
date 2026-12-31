@@ -100,6 +100,15 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/documents/actions.ts#ignoreInboxItem": {
     capability: "ignore_inbox_item",
   },
+  "app/(app)/expenses/bill-supplier-actions.ts#addSupplierContact": {
+    capability: "add_supplier_contact",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#findContactByTaxId": {
+    capability: "find_contact_by_tax_id",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#keepExpenseSupplier": {
+    capability: "keep_expense_supplier",
+  },
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts#retryPdfFetchAction": {
     capability: "retry_document_pdf",
   },
@@ -130,38 +139,24 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/expenses/bill-actions.ts#voidBill": {
     capability: "void_bill",
   },
+  "app/(app)/expenses/bill-actions.ts#addDocumentFile": {
+    capability: "add_document_file",
+  },
+  "app/(app)/expenses/bill-actions.ts#removeDocumentFile": {
+    capability: "remove_document_file",
+  },
   "app/(app)/expenses/bill-actions.ts#voidSupplierCredit": {
     capability: "void_supplier_credit",
   },
   "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
     capability: "record_payment_bill",
   },
-  "app/(app)/expenses/bill-receipt-actions.ts#uploadReceipt": {
+  "app/(app)/expenses/upload-actions.ts#uploadFile": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/bill-receipt-actions.ts#addReceiptToDocument": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#lookupVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#findContactByVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#createSupplierContact": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#saveSupplierContact": {
+  "app/(app)/expenses/upload-actions.ts#uploadReceipt": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
@@ -171,21 +166,6 @@ export const ACTIONS: Record<string, ActionEntry> = {
   },
   "app/(app)/expenses/categories/actions.ts#setCategoryActive": {
     capability: "set_expense_category_active",
-  },
-  "app/(app)/expenses/edit-actions.ts#addExpenseFile": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/edit-actions.ts#setExpenseCategory": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/edit-actions.ts#removeExpenseFile": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
   },
   "app/(app)/import/[entity]/actions.ts#uploadImportCsv": {
     permission: "settings.manage",

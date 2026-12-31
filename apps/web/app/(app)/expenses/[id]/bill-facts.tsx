@@ -113,6 +113,7 @@ export async function BillFacts({
               <CategoryPicker
                 key={bill.categoryId}
                 expenseId={bill.id}
+                kind={bill.kind as "bill" | "supplier_credit"}
                 categories={categories}
                 current={bill.categoryId ?? ""}
               />

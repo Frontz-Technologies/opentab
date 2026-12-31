@@ -75,6 +75,11 @@ export const DEMO_LIMITS = {
     ],
     allowed: [
       "keep_expense_supplier",
+      "add_supplier_contact",
+      "claim_file",
+      "confirm_file",
+      "add_document_file",
+      "remove_document_file",
       "create_bill_from_inbox",
       "link_inbox_file",
       "name_record_supplier",

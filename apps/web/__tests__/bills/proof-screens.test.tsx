@@ -53,6 +53,7 @@ vi.mock("sonner", () => ({
   toast: { error: h.toastError, success: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
+  addDocumentFile: vi.fn(),
   createBill: vi.fn(),
   createBillFromInbox: h.create,
   linkInboxFile: h.link,
@@ -62,14 +63,15 @@ vi.mock("@/app/(app)/expenses/bill-actions", () => ({
   checkBillMatch: vi.fn(async () => ({ ok: true, data: { match: null } })),
 }));
 vi.mock("@/app/(app)/documents/actions", () => ({}));
-vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
+vi.mock("@/app/(app)/expenses/upload-actions", () => ({
   uploadReceipt: vi.fn(),
-  addReceiptToDocument: vi.fn(),
 }));
 vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
-  lookupVat: vi.fn(),
-  findContactByVat: vi.fn(async () => null),
-  createSupplierContact: vi.fn(),
+  findContactByTaxId: vi.fn(async () => ({
+    ok: true,
+    data: { contact: null },
+  })),
+  addSupplierContact: vi.fn(),
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   getSaleRate: vi.fn(),

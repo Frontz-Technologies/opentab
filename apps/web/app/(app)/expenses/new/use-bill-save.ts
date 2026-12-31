@@ -6,9 +6,8 @@ import { useTranslations } from "next-intl";
 import { useDocumentSubmit } from "@/components/documents/use-document-submit";
 import { useRefusal } from "@/components/forms/use-refusal";
 import { purchaseErrorKey } from "@/lib/invoicing/client";
-import { linkInboxFile } from "../bill-actions";
+import { addDocumentFile, linkInboxFile } from "../bill-actions";
 import { inboxErrorKey, inboxRefusalKey } from "../inbox-answer";
-import { addReceiptToDocument } from "../bill-receipt-actions";
 import {
   findMatch,
   readBill,
@@ -52,7 +51,6 @@ export function useBillSave(options: Options) {
   const { stored, baseCurrency, attemptId, fileId, edit, credit, inboxId } =
     options;
   const t = useTranslations("expenses");
-  const tCommon = useTranslations("common");
   const tErrors = useTranslations("saleErrors");
   const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
@@ -135,15 +133,13 @@ export function useBillSave(options: Options) {
     setAddError(null);
     startAdding(async () => {
       try {
-        const result = await addReceiptToDocument({ documentId, fileId });
-        if (result.ok) {
+        const result = await addDocumentFile({ documentId, fileId });
+        const refused = result.ok ? undefined : refusal(result.error);
+        // Clicking again after a lost answer finds it there: that is what was asked.
+        if (!refused || refused.key === "alreadyAttached") {
           router.push(`/expenses/${documentId}`);
         } else {
-          setAddError(
-            result.code === "forbidden"
-              ? tCommon("noPermission")
-              : t(`fileError.${result.code}` as "fileError.failed"),
-          );
+          setAddError(refused.text);
         }
       } catch {
         // Clicking again is safe: the same file on the same expense is added once.

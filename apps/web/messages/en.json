@@ -1827,7 +1827,6 @@
     "rateMissing": "VAT rate not on the document",
     "rateUseDefault": "Use {rate}%",
     "rateNone": "No VAT",
-    "duplicateReceiptTitle": "This receipt was already uploaded.",
     "duplicateReceiptOpen": "Open existing expense",
     "dismiss": "Dismiss",
     "removeAttachment": "Remove",
@@ -1932,22 +1931,6 @@
       "useAsNew": "Use it as a new expense",
       "hint": "Nothing from your receipt is filled in yet."
     },
-    "fileError": {
-      "notFound": "This expense or file no longer exists.",
-      "empty": "The file is empty.",
-      "tooLarge": "The file is larger than 10 MB.",
-      "type": "Only PDF, JPEG, PNG and WebP files can be added.",
-      "tooMany": "An expense can hold up to 10 files.",
-      "alreadyAttached": "This file is already attached to this expense.",
-      "usedElsewhere": "This file is already attached to another expense or document.",
-      "demoStorage": "The demo has no room for more files.",
-      "fileGone": "The file is no longer stored. Upload it again.",
-      "failed": "Could not change the file. Try again.",
-      "sourceFileLocked": "This is the received original of the expense. It cannot be removed.",
-      "periodClosed": "The period of this expense is closed. Its files cannot be removed.",
-      "waitsInInbox": "This file waits in the inbox. Add it from there.",
-      "creditNote": "This file is a credit note. Record it as a supplier credit."
-    },
     "filter": {
       "all": "All",
       "unpaid": "Unpaid",
@@ -2003,7 +1986,6 @@
       "left": "This expense can still be credited {amount}.",
       "withoutBill": "Without a chosen expense, the credit lowers no open amount."
     },
-    "supplierPeriodClosed": "The period of this expense is closed, so its supplier cannot be changed.",
     "lockedFix": "To fix the amount, open the Inbox",
     "lockedReplace": "To change the amount, delete this expense and add it again.",
     "removeLine": "Remove line",
@@ -2708,11 +2690,22 @@
     "inboxFileGone": "The file is no longer stored. Upload it again.",
     "inboxBooked": "An expense with this purchase exists already.",
     "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
+    "entryTooLong": "One of the entries is too long. Shorten it and try again.",
+    "contactNameRequired": "Enter the supplier's name.",
     "inboxZeroTotal": "Enter a total above 0.",
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
     "inboxBusy": "Another import is running. Try again in a moment.",
     "lineTooLarge": "This line is too large to save: its amounts can be at most 9,999,999,999.99.",
-    "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99."
+    "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99.",
+    "fileEmpty": "The file is empty.",
+    "fileTooLarge": "The file is larger than 10 MB.",
+    "fileType": "Only PDF, JPEG, PNG and WebP files can be added.",
+    "tooManyFiles": "An expense can hold up to 10 files.",
+    "alreadyAttached": "This file is already attached to this expense.",
+    "waitsInInbox": "This file waits in the inbox. Add it from there.",
+    "waitsAsCreditNote": "This file is a credit note. Record it as a supplier credit.",
+    "demoStorage": "The demo has no room for more files.",
+    "uploadFailed": "Could not change the file. Try again."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",
