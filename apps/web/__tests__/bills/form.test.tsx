@@ -30,14 +30,14 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
+  addDocumentFile: h.add,
   createBill: h.create,
   updateBill: h.update,
   createSupplierCredit: h.credit,
   checkBillMatch: h.check,
 }));
-vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
+vi.mock("@/app/(app)/expenses/upload-actions", () => ({
   uploadReceipt: h.upload,
-  addReceiptToDocument: h.add,
 }));
 vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
   lookupVat: vi.fn(),
@@ -136,12 +136,14 @@ async function upload() {
 
 const read = (over: object = {}) => ({
   ok: true,
-  fileId: "33333333-3333-4333-8333-333333333333",
-  fileName: "r.pdf",
-  fileSize: 2048,
-  supplierMatch: null,
-  extractedData: null,
-  ...over,
+  data: {
+    fileId: "33333333-3333-4333-8333-333333333333",
+    fileName: "r.pdf",
+    fileSize: 2048,
+    supplierMatch: null,
+    extractedData: null,
+    ...over,
+  },
 });
 const unread = {
   vendorName: "Supplier SA",
@@ -233,11 +235,9 @@ describe("a new expense", () => {
   });
 
   it("links to the expense that has the uploaded file (B22)", async () => {
-    h.upload.mockResolvedValue({
-      ok: false,
-      code: "usedElsewhere",
-      documentId: "e9",
-    });
+    h.upload.mockResolvedValue(
+      refused("file_in_use", { path: "documentId", message: "e9" }),
+    );
     show();
     await upload();
     const [, options] = h.toastError.mock.calls[0];
@@ -383,14 +383,9 @@ describe("a supplier credit", () => {
   });
 
   it("takes a file, uploaded as a credit's", async () => {
-    h.upload.mockResolvedValue({
-      ok: true,
-      fileId: "66666666-6666-4666-8666-666666666666",
-      fileName: "r.pdf",
-      fileSize: 1,
-      extractedData: null,
-      supplierMatch: null,
-    });
+    h.upload.mockResolvedValue(
+      read({ fileId: "66666666-6666-4666-8666-666666666666" }),
+    );
     h.credit.mockResolvedValue({ ok: true, data: { id: "c1" } });
     show({ initial, credit: { bills } });
 
@@ -405,23 +400,20 @@ describe("a supplier credit", () => {
   });
 
   it("is where a credit note's file is sent from the bill form", async () => {
-    h.upload.mockResolvedValue({
-      ok: false,
-      code: "creditNote",
-      inboxId: "i1",
-    });
+    h.upload.mockResolvedValue(
+      refused("waits_as_credit_note", { path: "inboxId", message: "i1" }),
+    );
     show();
 
     await upload();
 
     const [words, options] = h.toastError.mock.calls[0];
-    expect(words).toBe(en.expenses.fileError.creditNote);
+    expect(words).toBe(en.saleErrors.waitsAsCreditNote);
     options.action.onClick();
     expect(h.push).toHaveBeenCalledWith("/expenses/new?inbox=i1");
   });
 
-  const readAsCredit = {
-    ok: true,
+  const readAsCredit = read({
     fileId: "77777777-7777-4777-8777-777777777777",
     fileName: "r.pdf",
     fileSize: 1,
@@ -440,7 +432,7 @@ describe("a supplier credit", () => {
       categoryId: null,
       lineItems: [],
     },
-  };
+  });
 
   it("never lets a file read as a credit note fill the bill form", async () => {
     h.upload.mockResolvedValue(readAsCredit);
@@ -449,7 +441,7 @@ describe("a supplier credit", () => {
     await upload();
 
     expect(screen.getByRole("alert").textContent).toContain(
-      en.expenses.fileError.creditNote,
+      en.saleErrors.waitsAsCreditNote,
     );
     expect((supplier() as HTMLInputElement).value).toBe("");
     expect(screen.queryByText("r.pdf")).toBeNull();

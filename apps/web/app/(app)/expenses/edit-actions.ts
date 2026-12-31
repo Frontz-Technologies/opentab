@@ -6,48 +6,12 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import { PURCHASE_KINDS } from "@/lib/books";
 import { contextForWeb, execute } from "@/lib/capabilities";
-import {
-  addDocumentFile,
-  removeDocumentFile,
-} from "@/lib/expenses/document-files";
 import type { FileScope } from "@/lib/files";
-import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { authorizeSession } from "@/lib/permissions";
 import { saleErrorKey } from "@/lib/invoicing/client";
 import { inOrg } from "@/lib/tenancy";
 
-/** Error codes the file buttons turn into translated text. */
-export type ExpenseFileError =
-  | "forbidden"
-  | "notFound"
-  | "empty"
-  | "tooLarge"
-  | "type"
-  | "tooMany"
-  | "alreadyAttached"
-  | "usedElsewhere"
-  | "waitsInInbox"
-  | "creditNote"
-  | "demoStorage"
-  | "fileGone"
-  | "sourceFileLocked"
-  | "periodClosed"
-  | "failed";
-
-export type ExpenseFileResult =
-  | { success: true }
-  | {
-      success: false;
-      error: ExpenseFileError;
-      /** With `usedElsewhere`: the expense of the caller's org that holds the file. */
-      documentId?: string;
-    };
-
 const uuid = z.uuid();
-const failed = (error: ExpenseFileError) => ({
-  success: false as const,
-  error,
-});
 
 function refresh(documentId: string) {
   revalidatePath(`/expenses/${documentId}`);
@@ -61,51 +25,6 @@ async function writer(): Promise<{ orgId: string; scope: FileScope } | null> {
   if (!session) return null;
   const tenant = { orgId: session.org.id, userId: session.user.id };
   return { orgId: tenant.orgId, scope: (fn) => inOrg(tenant, fn) };
-}
-
-/** Adds the file in the form field `file` to an expense of the caller's org. */
-export async function addExpenseFile(
-  documentId: string,
-  formData: FormData,
-): Promise<ExpenseFileResult> {
-  const who = await writer();
-  if (!who) return failed("forbidden");
-  if (!uuid.safeParse(documentId).success) return failed("notFound");
-  const file = formData.get("file");
-  if (!(file instanceof File)) return failed("empty");
-  // Refuse before the bytes are read into memory.
-  if (file.size > MAX_RECEIPT_BYTES) return failed("tooLarge");
-
-  const result = await addDocumentFile(who.scope, who.orgId, documentId, {
-    bytes: Buffer.from(await file.arrayBuffer()),
-    name: file.name,
-  });
-  if (result.kind === "refused") {
-    return {
-      ...failed(result.code),
-      ...(result.documentId && { documentId: result.documentId }),
-    };
-  }
-  refresh(documentId);
-  return { success: true };
-}
-
-/** Removes one file from an expense of the caller's org. */
-export async function removeExpenseFile(
-  documentId: string,
-  fileId: string,
-): Promise<ExpenseFileResult> {
-  const who = await writer();
-  if (!who) return failed("forbidden");
-  if (!uuid.safeParse(documentId).success || !uuid.safeParse(fileId).success) {
-    return failed("notFound");
-  }
-  const result = await who.scope((db) =>
-    removeDocumentFile(db, who.orgId, documentId, fileId),
-  );
-  if (result !== "removed") return failed(result);
-  refresh(documentId);
-  return { success: true };
 }
 
 /** Which of the two expense kinds this is, or null when it is not the organisation's. */

@@ -2,7 +2,7 @@ import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
 import { acceptExtractionPreview } from "@/lib/expenses/extraction-preview-state";
 import { decidePriceBasis } from "@/lib/expenses/price-basis";
 import { checkBillMatch } from "../bill-actions";
-import type { UploadedReceipt } from "../bill-receipt-actions";
+import type { UploadedReceipt } from "../upload-actions";
 import { identityOfFields, type BillFields } from "./form-values";
 
 /** The fields the person set themselves; a read leaves those alone. */

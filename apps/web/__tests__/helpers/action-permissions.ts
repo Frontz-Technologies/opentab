@@ -168,18 +168,24 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/expenses/bill-actions.ts#voidBill": {
     capability: "void_bill",
   },
+  "app/(app)/expenses/bill-actions.ts#addDocumentFile": {
+    capability: "add_document_file",
+  },
+  "app/(app)/expenses/bill-actions.ts#removeDocumentFile": {
+    capability: "remove_document_file",
+  },
   "app/(app)/expenses/bill-actions.ts#voidSupplierCredit": {
     capability: "void_supplier_credit",
   },
   "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
     capability: "record_payment_bill",
   },
-  "app/(app)/expenses/bill-receipt-actions.ts#uploadReceipt": {
+  "app/(app)/expenses/upload-actions.ts#uploadFile": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/bill-receipt-actions.ts#addReceiptToDocument": {
+  "app/(app)/expenses/upload-actions.ts#uploadReceipt": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
@@ -210,17 +216,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/expenses/categories/actions.ts#setCategoryActive": {
     capability: "set_expense_category_active",
   },
-  "app/(app)/expenses/edit-actions.ts#addExpenseFile": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
   "app/(app)/expenses/edit-actions.ts#setExpenseCategory": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/edit-actions.ts#removeExpenseFile": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",

@@ -30,14 +30,14 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
+  addDocumentFile: h.add,
   createBill: h.create,
   updateBill: h.update,
   createSupplierCredit: h.credit,
   checkBillMatch: h.check,
 }));
-vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
+vi.mock("@/app/(app)/expenses/upload-actions", () => ({
   uploadReceipt: h.upload,
-  addReceiptToDocument: h.add,
 }));
 vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
   lookupVat: vi.fn(),
