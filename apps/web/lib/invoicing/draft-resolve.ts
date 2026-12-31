@@ -85,11 +85,23 @@ export type CreateDraftInvoiceInput = z.infer<
   typeof createDraftInvoiceInputSchema
 >;
 
+type RateOf = (
+  issueDate: string,
+  from: SupportedCurrencyCode,
+  to: SupportedCurrencyCode,
+) => number | Promise<number>;
+
+const fetchedRate: RateOf = async (issueDate, from, to) =>
+  (await getFxRateWithFallback(new Date(`${issueDate}T00:00:00Z`), from, to))
+    .rate;
+
 /** What the input does not state and the save fills in. */
 export async function resolveDraft(
   db: Db,
   orgId: string,
   input: CreateDraftInvoiceInput,
+  /** Looks the rate up; a caller inside a transaction passes one it already has. */
+  rateOf: RateOf = fetchedRate,
 ) {
   const data = createDraftInvoiceInputSchema.parse(input);
   const [contact] = await selectContactsWithVat(
@@ -134,12 +146,12 @@ export async function resolveDraft(
     isSupportedCurrency(resolvedCurrency) &&
     isSupportedCurrency(orgDefaultCurrency)
   ) {
-    const fx = await getFxRateWithFallback(
-      new Date(`${data.issueDate}T00:00:00Z`),
+    const rate = await rateOf(
+      data.issueDate,
       resolvedCurrency as SupportedCurrencyCode,
       orgDefaultCurrency as SupportedCurrencyCode,
     );
-    exchangeRate = fx.rate.toFixed(6);
+    exchangeRate = rate.toFixed(6);
   }
 
   return {
@@ -159,11 +171,14 @@ export async function previewDraftInvoice(
   db: Db,
   orgId: string,
   input: CreateDraftInvoiceInput,
+  /** The rate already looked up; without one, it is looked up here. */
+  rate?: string,
 ) {
   const { data, fixed, orgDefaultCurrency } = await resolveDraft(
     db,
     orgId,
     input,
+    rate === undefined ? undefined : () => Number(rate),
   );
   const { totals } = computeDocument({
     currency: fixed.currencyCode,

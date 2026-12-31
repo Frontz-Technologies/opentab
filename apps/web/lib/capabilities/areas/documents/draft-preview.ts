@@ -5,6 +5,7 @@ import {
   previewDraftInvoice,
 } from "@/lib/invoicing";
 import { defineCapability } from "../../core/define";
+import { lookUpRate } from "./rate";
 
 /** What the chat card of a draft invoice shows before the user approves it. */
 export const previewDraft = defineCapability({
@@ -30,6 +31,16 @@ export const previewDraft = defineCapability({
     vatTotal: z.string(),
     total: z.string(),
   }),
-  handler: (ctx, input) =>
-    previewDraftInvoice(ctx.db, ctx.principal.orgId, draftInvoiceInput(input)),
+  // The rate service may be called: before any transaction opens.
+  prepare: (input, orgId) => {
+    const { currencyCode, issueDate } = draftInvoiceInput(input);
+    return lookUpRate(orgId, { currency: currencyCode, date: issueDate });
+  },
+  handler: (ctx, input, looked) =>
+    previewDraftInvoice(
+      ctx.db,
+      ctx.principal.orgId,
+      draftInvoiceInput(input),
+      looked?.rate,
+    ),
 });
