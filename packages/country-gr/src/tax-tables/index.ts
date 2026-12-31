@@ -10,6 +10,7 @@ import incomeTax from "./income-tax.json";
 import socialSecurity from "./social-security.json";
 import corporate from "./corporate.json";
 import advance from "./advance.json";
+import advanceMinimum from "./advance-minimum.json";
 import newBusinessAdvance from "./new-business-advance.json";
 
 /**
@@ -106,6 +107,9 @@ export const socialSecurityTable =
   socialSecurity as TaxTable<SocialSecurityValues>;
 export const corporateTable = corporate as TaxTable<CorporateValues>;
 export const advanceTable = advance as TaxTable<{ freelancerRate: number }>;
+export const advanceMinimumTable = advanceMinimum as TaxTable<{
+  freelancerMinimum: number;
+}>;
 export const newBusinessAdvanceTable = newBusinessAdvance as TaxTable<{
   /** Share of the advance that stays due in the reduced period. */
   share: number;
@@ -122,6 +126,7 @@ export const TAX_TABLES: TaxTable<unknown>[] = [
   socialSecurityTable,
   corporateTable,
   advanceTable,
+  advanceMinimumTable,
   newBusinessAdvanceTable,
 ];
 

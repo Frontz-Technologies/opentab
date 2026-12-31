@@ -7,6 +7,7 @@ import {
   type BracketBreakdown,
 } from "@opentab/country-kit";
 import {
+  advanceMinimumTable,
   advanceTable,
   corporateTable,
   TAX_TABLES,
@@ -182,7 +183,13 @@ function computeGreekTax(input: TaxProjectionInput): TaxProjectionResult {
     taxYear < input.businessStartYear + reducedYears &&
     (isFreelancer || !input.formedByConversionOrMerger);
   const prepaymentRate = baseRate * (advanceReduced ? newBusiness.share : 1);
-  const taxPrepayment = Math.round(incomeTax * prepaymentRate * 100) / 100;
+  const advance = Math.round(incomeTax * prepaymentRate * 100) / 100;
+  // AADE: an individual's advance up to this amount is not charged.
+  const notCharged =
+    isFreelancer &&
+    advance <=
+      taxTableFor(advanceMinimumTable, taxYear).values.freelancerMinimum;
+  const taxPrepayment = notCharged ? 0 : advance;
 
   const efkaCategories = taxTableFor(socialSecurityTable, taxYear).values
     .selfEmployed.categories;
