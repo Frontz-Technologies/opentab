@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { useRefusal } from "@/components/forms/use-refusal";
 import type { CategoryOption } from "../documents/category-picker";
 import { RowExtras } from "../documents/row-extras";
 import type { ExpenseIssueKind } from "@/lib/inbox";
-import { markNoVat } from "../documents/actions";
+import { confirmNoVat } from "../documents/actions";
 
 const ROW_KIND: Record<ExpenseIssueKind, string> = {
   receipt: "expense_missing_receipt",
@@ -20,26 +20,28 @@ const ROW_KIND: Record<ExpenseIssueKind, string> = {
 /** The fix buttons of one expense on the "Needs attention" list. */
 export function ExpenseFixes({
   expenseId,
+  documentKind,
   kinds,
   categories,
 }: {
   expenseId: string;
+  documentKind: "bill" | "supplier_credit";
   kinds: ExpenseIssueKind[];
   categories: CategoryOption[];
 }) {
   const t = useTranslations("expenses.needs");
-  const tCommon = useTranslations("common");
+  const refusal = useRefusal();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   function noVat() {
     startTransition(async () => {
       try {
-        const result = await markNoVat(expenseId);
-        if (result.success) toast.success(t("done"));
-        else if (isForbidden(result)) toast.error(tCommon("noPermission"));
-        else if (result.error === "invalid") toast.error(t("error"));
-        else toast.error(t("notFound"));
+        const result = await confirmNoVat({ documentId: expenseId });
+        if (result.ok) toast.success(t("done"));
+        else if (["not_found", "invalid_state"].includes(result.error.code)) {
+          toast.error(t("notFound"));
+        } else toast.error(refusal(result.error).text);
       } catch {
         toast.error(t("error"));
       }
@@ -54,6 +56,7 @@ export function ExpenseFixes({
           key={kind}
           kind={ROW_KIND[kind]}
           expenseId={expenseId}
+          documentKind={documentKind}
           categories={categories}
         />
       ))}

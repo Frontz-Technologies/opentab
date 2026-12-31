@@ -46,7 +46,9 @@ function useProblems(props: BillFormProps, fields: BillFields) {
     figures,
     supplier: supplier ? t("supplierRequired") : undefined,
     date: fields.expenseDate ? undefined : t("dateRequired"),
-    rate: rate ? te("rateRequired") : undefined,
+    rate: rate
+      ? te(fields.exchangeRate ? "rateInvalid" : "rateRequired")
+      : undefined,
     recorded,
     lines,
     noLines: fields.items.length === 0,

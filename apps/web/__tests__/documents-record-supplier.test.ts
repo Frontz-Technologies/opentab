@@ -253,8 +253,8 @@ describe("name_record_supplier", () => {
       error: { code: "forbidden" },
     });
     expect(await name(input, undefined, other)).toMatchObject({
-      ok: true,
-      data: { kind: "not_found" },
+      ok: false,
+      error: { code: "not_found" },
     });
     expect(await billsOf()).toHaveLength(0);
     expect(await contactsOf()).toHaveLength(0);
@@ -358,8 +358,8 @@ describe("name_record_supplier", () => {
       .where(eq(inboxItems.id, row.id));
 
     expect(await name({ inboxItemId: row.id, name: "Acme" })).toMatchObject({
-      ok: true,
-      data: { kind: "refused", reason: "currency" },
+      ok: false,
+      error: { issues: [{ path: "reason", message: "currency" }] },
     });
     expect(await contactsOf()).toHaveLength(0);
   });

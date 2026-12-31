@@ -47,8 +47,15 @@ export type HandlerContext = ExecutionContext & {
    * transaction, so it may call out (mail, queue). Its database work goes
    * through the bound `inOrg`, which opens a tenant transaction for that
    * organisation and nothing else.
+   *
+   * A hook's failure is the call's answer: its CapabilityError, or else
+   * `unavailable`. Pass `optional` when the person loses nothing by it; the
+   * failure is then logged only.
    */
-  afterCommit(fn: (scope: HookScope) => unknown): void;
+  afterCommit(
+    fn: (scope: HookScope) => unknown,
+    options?: { optional: true },
+  ): void;
   inOrg: HookScope["inOrg"];
 };
 

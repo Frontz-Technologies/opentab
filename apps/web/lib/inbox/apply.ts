@@ -16,7 +16,6 @@ import { claimRow, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
 import { identityOfRow } from "./identity";
 import { linkDocumentToBill, lockBill, type Tx } from "./link";
-import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
 import type {
   Decision,
@@ -235,7 +234,25 @@ async function targetOffered(
   return targetExists(db, orgId, target);
 }
 
-async function applyLocked(
+/**
+ * The one write path of a document that arrives, for a caller that holds the
+ * organisation's turn:
+ * 1. An expense already made under `idempotencyKey` is returned as `created`
+ *    with `replayed` when the document is already linked to it (or has no
+ *    stored record). Not for a link to an expense or a UID sibling sharing the
+ *    key. A doc without `rowId` needs a key unique to it: replay is by key alone.
+ * 2. With `expect`, or without `resolve`, the decision is made again; if it
+ *    differs from `expect` nothing is written and the result is `changed`.
+ * 3. A review is returned, never written.
+ * 4. A new document goes through `doc.insert`; a link to an expense through
+ *    `doc.link` or the empty `fill` fields; a link to a waiting record inserts
+ *    the expense and links it, in one transaction, when values and VAT agree.
+ * 5. A hook returning `{ failed }` rolls back: `lost` is `changed`,
+ *    `amount_differs` is a `values_differ` review.
+ *
+ * Never submits anything to a tax system. Await nested calls one at a time.
+ */
+export async function applyLocked(
   db: Db,
   orgId: string,
   doc: ReconciledDoc,
@@ -327,32 +344,4 @@ async function applyLocked(
     "linked",
     [target],
   );
-}
-
-/**
- * The one write path of a document that arrives, in the organisation's turn
- * (`withOrgLock`):
- * 1. An expense already made under `idempotencyKey` is returned as `created`
- *    with `replayed` when the document is already linked to it (or has no
- *    stored record). Not for a link to an expense or a UID sibling sharing the
- *    key. A doc without `rowId` needs a key unique to it: replay is by key alone.
- * 2. With `expect`, or without `resolve`, the decision is made again; if it
- *    differs from `expect` nothing is written and the result is `changed`.
- * 3. A review is returned, never written.
- * 4. A new document goes through `doc.insert`; a link to an expense through
- *    `doc.link` or the empty `fill` fields; a link to a waiting record inserts
- *    the expense and links it, in one transaction, when values and VAT agree.
- * 5. A hook returning `{ failed }` rolls back: `lost` is `changed`,
- *    `amount_differs` is a `values_differ` review.
- *
- * Never submits anything to a tax system. Await nested calls one at a time.
- * Not inside an open scope: the organisation's turn goes outside, scopes inside.
- */
-export function applyReconciled(
-  db: Db,
-  orgId: string,
-  doc: ReconciledDoc,
-  options: ApplyOptions,
-): Promise<ApplyResult> {
-  return withOrgLock(orgId, () => applyLocked(db, orgId, doc, options));
 }

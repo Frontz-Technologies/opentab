@@ -11,8 +11,9 @@ import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 
 const h = vi.hoisted(() => ({
-  same: vi.fn(async (): Promise<{ success: boolean; error?: string }> => ({
-    success: true,
+  answer: vi.fn(async (_: object) => ({
+    ok: true as const,
+    data: { kind: "resolved" },
   })),
   error: vi.fn(),
 }));
@@ -23,10 +24,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({
   toast: { error: h.error, success: vi.fn(), info: vi.fn() },
 }));
-vi.mock("@/app/(app)/documents/actions", () => ({ sameDocument: h.same }));
-vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  voidBillPayment: vi.fn(),
+vi.mock("@/app/(app)/documents/actions", () => ({
+  resolveInboxFlag: h.answer,
 }));
+vi.mock("@/app/(app)/expenses/bill-actions", () => ({}));
 vi.mock("@/app/(app)/documents/name-supplier", () => ({
   NameSupplier: () => null,
 }));
@@ -45,6 +46,11 @@ const TEXT = "Keeps the payment of 10 March and voids the one of 15 March.";
 const action = en.documents.action;
 
 const VOIDS = { staysId: "p10", goesId: "p15", text: TEXT };
+const confirmed = {
+  flagId: "f1",
+  action: "same_document",
+  confirmed: { staysId: "p10", goesId: "p15" },
+};
 
 const card = (voids?: typeof VOIDS | null) => (
   <NextIntlClientProvider locale="en" messages={en}>
@@ -68,7 +74,7 @@ const click = (element: HTMLElement) =>
   });
 
 beforeEach(() => {
-  h.same.mockClear();
+  h.answer.mockClear();
   h.error.mockClear();
 });
 afterEach(cleanup);
@@ -79,7 +85,7 @@ describe("Same document on a card", () => {
 
     await click(screen.getByRole("button", { name: action.sameDocument }));
 
-    expect(h.same).not.toHaveBeenCalled();
+    expect(h.answer).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog").textContent).toContain(TEXT);
 
     const buttons = screen.getAllByRole("button", {
@@ -87,10 +93,7 @@ describe("Same document on a card", () => {
     });
     await click(buttons[buttons.length - 1]);
 
-    expect(h.same).toHaveBeenCalledWith("f1", {
-      staysId: "p10",
-      goesId: "p15",
-    });
+    expect(h.answer).toHaveBeenCalledWith(confirmed);
   });
 
   it("merges in one click when no typed payment goes", async () => {
@@ -99,11 +102,17 @@ describe("Same document on a card", () => {
     await click(screen.getByRole("button", { name: action.sameDocument }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(h.same).toHaveBeenCalledWith("f1");
+    expect(h.answer).toHaveBeenCalledWith({
+      flagId: "f1",
+      action: "same_document",
+    });
   });
 
   it("says the payments changed, not the amounts", async () => {
-    h.same.mockResolvedValueOnce({ success: false, error: "payments_changed" });
+    h.answer.mockResolvedValueOnce({
+      ok: true,
+      data: { kind: "payments_changed" },
+    });
     show();
 
     await click(screen.getByRole("button", { name: action.sameDocument }));
@@ -129,9 +138,6 @@ describe("Same document on a card", () => {
     });
     await click(buttons[buttons.length - 1]);
 
-    expect(h.same).toHaveBeenCalledWith("f1", {
-      staysId: "p10",
-      goesId: "p15",
-    });
+    expect(h.answer).toHaveBeenCalledWith(confirmed);
   });
 });

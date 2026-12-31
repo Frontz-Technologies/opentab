@@ -44,6 +44,8 @@ export const SOURCE_REVIEW_REASON = {
   GROSS_DIFFERS: "gross_differs",
   /** Fees, stamp duty, other taxes, deductions or withholding are present. */
   EXTRA_CHARGES: "extra_charges",
+  /** The record arrived in a form that cannot be read: only its name is kept. */
+  INVALID_SOURCE: "invalid_source",
 } as const;
 
 export type SourceReviewReason =
@@ -232,6 +234,8 @@ export type ExceptionRow = {
   expenseId: string | null;
   /** The document a fix row is about (the same id as `expenseId`). */
   documentId?: string;
+  /** Its kind, on a fix row about an expense. */
+  documentKind?: "bill" | "supplier_credit";
   /** `suggested_match` only: the older expense the draft may be. */
   relatedDocumentId: string | null;
   invoiceId: string | null;
