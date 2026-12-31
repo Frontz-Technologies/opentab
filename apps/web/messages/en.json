@@ -1711,7 +1711,9 @@
       "saveCategory": "Save",
       "sameDocument": "Same document",
       "different": "Different",
-      "undo": "Undo payment"
+      "undo": "Undo payment",
+      "undoTitle": "Undo this payment?",
+      "undoBody": "The expense is unpaid again, and no later email or sync pays it."
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",
@@ -1773,13 +1775,6 @@
       "separate": "Save as a separate expense",
       "cancel": "Cancel",
       "save": "Save expense"
-    },
-    "confirm": {
-      "undo": {
-        "title": "Undo this payment?",
-        "body": "The expense is unpaid again, and no later email or sync pays it.",
-        "action": "Undo payment"
-      }
     }
   },
   "expenses": {

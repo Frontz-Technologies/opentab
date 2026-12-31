@@ -46,6 +46,22 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+// The plan reads the record in a scope of its own: give it the test db.
+vi.mock("@/lib/tenancy", async (original) => {
+  const real = await original<typeof import("@/lib/tenancy")>();
+  return {
+    ...real,
+    inOrg: (
+      who: Parameters<typeof real.inOrg>[0],
+      fn: never,
+      options?: object,
+    ) =>
+      real.inOrg(who, fn, {
+        ...options,
+        base: dbHolder.current as never,
+      }),
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

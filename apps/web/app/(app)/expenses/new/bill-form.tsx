@@ -240,6 +240,17 @@ function Lines({ form, props }: { form: BillFormState; props: BillFormProps }) {
   );
 }
 
+/** The total of a half-read file is filled in, to be checked. */
+function CheckTotal({ total }: { total?: string | null }) {
+  const t = useTranslations("expenses.inbox");
+  if (!total) return null;
+  return (
+    <p role="status" className={ALERT}>
+      {t("checkTotal", { total })}
+    </p>
+  );
+}
+
 /** Where Cancel goes: nothing is changed by it. */
 function backTo({ edit, inbox }: BillFormProps) {
   if (edit) return `/expenses/${edit.id}`;
@@ -259,11 +270,7 @@ export function BillForm(props: BillFormProps) {
   return (
     <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={form.dirty} />
-      {props.inbox?.checkTotal && (
-        <p role="status" className={ALERT}>
-          {t("inbox.checkTotal", { total: props.inbox.checkTotal })}
-        </p>
-      )}
+      <CheckTotal total={props.inbox?.checkTotal} />
       {!edit && !credit && !props.inbox && (
         <ReceiptCard
           receipt={receipt}

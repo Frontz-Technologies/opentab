@@ -7,7 +7,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { billHeldBy } from "./bill-draft";
 import { matchingBill } from "./bill-inbox";
 import { insertKeyedDraft } from "./claim";
@@ -56,12 +56,15 @@ export async function planRecordWithoutSupplier(
   prepare: PrepareFromRow,
 ): Promise<DraftPlan | { refused: string } | null> {
   if (!isUuid(inboundDocumentId)) return null;
-  const row = await rowOfRecord(sharedDb, orgId, inboundDocumentId);
-  if (!row || !waitsForSupplier(row) || !row.issueDate) return null;
-  const record = { ...row, issueDate: row.issueDate };
-  if (!(await canDraftWithRealRate(sharedDb, orgId, record))) {
-    return { refused: "currency" };
-  }
+  const found = await inOrg({ orgId }, async (db) => {
+    const row = await rowOfRecord(db, orgId, inboundDocumentId);
+    if (!row || !waitsForSupplier(row) || !row.issueDate) return null;
+    const record = { ...row, issueDate: row.issueDate };
+    return { row, rated: await canDraftWithRealRate(db, orgId, record) };
+  });
+  if (!found) return null;
+  if (!found.rated) return { refused: "currency" };
+  const { row } = found;
   return row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
     ? prepareBillOfRow(row)
     : prepare(row);

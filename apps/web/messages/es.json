@@ -1711,7 +1711,9 @@
       "saveCategory": "Guardar",
       "sameDocument": "Mismo documento",
       "different": "Diferente",
-      "undo": "Deshacer pago"
+      "undo": "Deshacer pago",
+      "undoTitle": "¿Deshacer este pago?",
+      "undoBody": "El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga."
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",
@@ -1773,13 +1775,6 @@
       "separate": "Guardar como gasto aparte",
       "cancel": "Cancelar",
       "save": "Guardar gasto"
-    },
-    "confirm": {
-      "undo": {
-        "title": "¿Deshacer este pago?",
-        "body": "El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga.",
-        "action": "Deshacer pago"
-      }
     }
   },
   "expenses": {

@@ -71,7 +71,6 @@ export function InboxFile({
         </a>
       )}
       {href && mimeType.startsWith("image/") && (
-        // eslint-disable-next-line @next/next/no-img-element -- a private file of this organisation
         <img
           src={href}
           alt={name}

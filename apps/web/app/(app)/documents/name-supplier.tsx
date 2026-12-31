@@ -15,11 +15,21 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { BillSaveResult } from "../expenses/bill-actions";
 import { nameRecordSupplierAction } from "../expenses/bill-actions";
 import type { SupplierOption } from "./supplier-options";
 
 const LABEL = "block text-sm font-label text-on-surface/60 mb-1";
+
+/** The choice of a supplier that is not a contact yet. */
+const NEW = "new";
 
 const BLANK = { contactId: "", name: "", taxId: "", country: "" };
 
@@ -135,19 +145,27 @@ export function NameSupplier({
                 <label htmlFor={id("contact")} className={LABEL}>
                   {t("contact")}
                 </label>
-                <select
-                  id={id("contact")}
-                  value={values.contactId}
-                  onChange={(e) => patch({ contactId: e.target.value })}
-                  className="h-10 w-full rounded-md bg-surface-container-high px-3 text-sm"
+                <Select
+                  value={values.contactId || NEW}
+                  onValueChange={(v) =>
+                    patch({ contactId: !v || v === NEW ? "" : String(v) })
+                  }
                 >
-                  <option value="">{t("newContact")}</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id={id("contact")} className="w-full">
+                    <SelectValue>
+                      {suppliers.find((s) => s.id === values.contactId)?.name ??
+                        t("newContact")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NEW}>{t("newContact")}</SelectItem>
+                    {suppliers.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
             {!values.contactId && (

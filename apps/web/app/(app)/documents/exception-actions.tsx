@@ -9,14 +9,7 @@ import { isForbidden } from "@/components/forms/is-forbidden";
 import type { CardButton, SourceChange } from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog, type ConfirmKind } from "./confirm-dialog";
 import {
   confirmDuplicate,
   createExpenseFromRecord,
@@ -61,8 +54,44 @@ export interface ExceptionActionsProps {
 
 type RowButton = { label: string; onClick: () => void };
 
-/** The decisions that leave the list only after a confirm dialog. */
-type ConfirmKind = "ignore" | "done" | "useSource" | "undo";
+/** A mail file nobody read: its bill is typed in the form, beside the file. */
+const isUnread = (props: ExceptionActionsProps) =>
+  !!props.readState &&
+  props.readState !== "reading" &&
+  !!props.inboundDocumentId;
+
+/** Voiding the payment closes its question in the same step. */
+async function undoPayment(paid: { paymentId: string; documentId: string }) {
+  const result = await voidBillPayment({
+    id: paid.paymentId,
+    documentId: paid.documentId,
+  });
+  if (result.ok) return { success: true as const };
+  const error = result.key === "noPermission" ? "forbidden" : "unsupported";
+  return { success: false as const, error: error as "forbidden" };
+}
+
+/** The write a confirmed decision makes, or null when the row cannot make it. */
+function confirmedCall(
+  kind: ConfirmKind,
+  { flagId, inboundDocumentId, undo }: ExceptionActionsProps,
+  change: SourceChange | undefined,
+): (() => Promise<Outcome>) | null {
+  if (kind === "undo") return undo ? () => undoPayment(undo) : null;
+  if (kind === "ignore") {
+    return inboundDocumentId ? () => ignoreRecord(inboundDocumentId) : null;
+  }
+  if (!flagId) return null;
+  if (kind === "done") return () => markFlagDone(flagId);
+  return change ? () => applySourceValues(flagId, change) : null;
+}
+
+/** The record that waits for a person to name who is owed, or null. */
+const nameableRecord = (props: ExceptionActionsProps) =>
+  props.kind === "unprocessed_source_record" &&
+  props.draftBlockedBy === "supplier_required"
+    ? props.inboundDocumentId
+    : null;
 
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
@@ -122,11 +151,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     });
   }
 
-  // A mail file nobody read: its bill is typed in the form, beside the file.
-  const unread =
-    !!props.readState &&
-    props.readState !== "reading" &&
-    !!props.inboundDocumentId;
+  const unread = isUnread(props);
   const openForm = () =>
     router.push(`/expenses/new?inbox=${props.inboundDocumentId}`);
 
@@ -214,36 +239,14 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   }
 
-  /** Voiding the payment closes its question in the same step. */
-  async function undoPayment(paid: { paymentId: string; documentId: string }) {
-    const result = await voidBillPayment({
-      id: paid.paymentId,
-      documentId: paid.documentId,
-    });
-    if (result.ok) return { success: true as const };
-    const error = result.key === "noPermission" ? "forbidden" : "unsupported";
-    return { success: false as const, error: error as "forbidden" };
-  }
-
   function confirmAction() {
-    if (confirm === "undo" && undo) {
-      run(() => undoPayment(undo), t("result.done"));
-    } else if (confirm === "useSource" && flagId && snapshot) {
-      const { change } = snapshot;
-      run(() => applySourceValues(flagId, change), t("result.done"));
-    } else if (confirm === "done" && flagId) {
-      run(() => markFlagDone(flagId), t("result.done"));
-    } else if (confirm === "ignore" && inboundDocumentId) {
-      run(() => ignoreRecord(inboundDocumentId), t("result.ignored"));
-    }
+    const call = confirmedCall(confirm, props, snapshot?.change);
+    const done = confirm === "ignore" ? "result.ignored" : "result.done";
+    if (call) run(call, t(done));
   }
 
   const extras = hasRowExtras(props.kind, expenseId);
-  const nameable =
-    props.kind === "unprocessed_source_record" &&
-    props.draftBlockedBy === "supplier_required"
-      ? inboundDocumentId
-      : null;
+  const nameable = nameableRecord(props);
   if (buttons.length === 0 && !props.draftBlockedBy && !extras) return null;
 
   return (
@@ -277,28 +280,14 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           {t(`notDraftable.${props.draftBlockedBy}`)}
         </p>
       ) : null}
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent>
-          <DialogHeader className="pr-8">
-            <DialogTitle>{t(`action.${confirm}Title`)}</DialogTitle>
-            <DialogDescription>
-              {t(`action.${confirm}Body`, { ...snapshot?.shown })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => setConfirmOpen(false)}
-            >
-              {t("action.cancel")}
-            </Button>
-            <Button disabled={pending} onClick={confirmAction}>
-              {t(`action.${confirm === "done" ? "markDone" : confirm}`)}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        kind={confirm}
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        shown={snapshot?.shown}
+        pending={pending}
+        onConfirm={confirmAction}
+      />
     </div>
   );
 }
