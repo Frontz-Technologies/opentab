@@ -1696,6 +1696,7 @@
       "build_number_conflict": "Este número ya lo usa otro documento, por lo que el registro no se guardó. Libera el número y luego usa Sincronizar ahora para intentarlo de nuevo.",
       "build_totals": "Las líneas de este registro no suman sus totales, por lo que OpenTab no puede guardarlo.",
       "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano.",
+      "build_decimals": "Un importe de este registro tiene más decimales de los que admite su moneda. Introdúzcalo a mano.",
       "invalid_source": "Este registro llegó en un formato que no se pudo leer. Usa Sincronizar ahora para leerlo de nuevo, o ignóralo."
     },
     "result": {
@@ -2288,6 +2289,7 @@
     "errorPeriodClosed": "{date} está en un periodo cerrado",
     "errorCreditInvoice": "La factura {number} no se puede abonar: falta, no está emitida o tiene otro cliente u otra moneda. Impórtala primero o deja vacía esta columna.",
     "errorCreditDraft": "Un abono sin número pasa a ser un borrador en OpenTab. No puede abonar {number}, emitida en otro lugar. Rellena el número del abono.",
+    "errorVatRate": "{number}: un IVA del {rate}% sobre el importe neto supera el 100%",
     "errorTotalDiffers": "{number}: el archivo indica {fileTotal}, las líneas suman {linesTotal}",
     "errorTotalFitsWithVat": "{number}: el total solo cuadra si los precios incluyen IVA. Cambia esa opción e importa de nuevo.",
     "errorTotalFitsWithoutVat": "El total de {number} solo cuadra si los precios no incluyen IVA. Cambia esa opción e importa de nuevo.",

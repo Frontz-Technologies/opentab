@@ -274,7 +274,7 @@ The factory layer lives in `apps/web/lib/demo/` and is composed of:
 
 - `rng.ts` — seeded mulberry32 PRNG so every populate is byte-identical for a given seed.
 - `data-pool.ts` — narrative data for "Aegean Systems Ltd.", a fictional Athens tech consultancy (clients, suppliers, products, invoice/expense narratives).
-- `populate.ts` — `populateOrgDemo(db, orgId)` and `clearOrgData(db, orgId)` — order-aware inserts respecting FK/denormalised-snapshot invariants; uses the real `calculateLineTotal` helper so totals match the production code path.
+- `populate.ts` — `populateOrgDemo(db, orgId)` and `clearOrgData(db, orgId)` — order-aware inserts respecting FK/denormalised-snapshot invariants; writes through the same books calls, so totals match the production code path.
 - `ensure.ts` — idempotent provisioning + reset.
 
 Prod-safety guards (two independent layers):

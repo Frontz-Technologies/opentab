@@ -42,6 +42,7 @@ export const INBOX_BUILD_FAILURE_CODES = [
   "totals_mismatch",
   "vat_without_rate",
   "supplier_required",
+  "too_many_decimals",
 ] as const;
 export type InboxBuildFailure = (typeof INBOX_BUILD_FAILURE_CODES)[number];
 

@@ -1696,6 +1696,7 @@
       "build_number_conflict": "This number is already used by another document, so the record was not saved. Free the number, then use Sync now to try again.",
       "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it.",
       "build_vat_without_rate": "A line carries VAT at a rate OpenTab does not know, so this record was not saved. Enter it by hand.",
+      "build_decimals": "An amount on this record has more decimals than its currency allows. Enter it by hand.",
       "invalid_source": "This record arrived in a form that could not be read. Use Sync now to read it again, or ignore it."
     },
     "result": {
@@ -2288,6 +2289,7 @@
     "errorPeriodClosed": "{date} is in a closed period",
     "errorCreditInvoice": "Invoice {number} cannot be credited: it is missing, not issued, or has another client or currency. Import it first, or empty this column.",
     "errorCreditDraft": "A credit note without a number becomes a draft in OpenTab. It cannot credit {number}, which was issued elsewhere. Fill in the credit note's number.",
+    "errorVatRate": "{number}: VAT of {rate}% on the net amount is more than 100%",
     "errorTotalDiffers": "{number}: the file says {fileTotal}, the lines add up to {linesTotal}",
     "errorTotalFitsWithVat": "{number}: the total fits only if the prices include VAT. Change that choice and import again.",
     "errorTotalFitsWithoutVat": "The total of {number} fits only if the prices do not include VAT. Change that choice and import again.",

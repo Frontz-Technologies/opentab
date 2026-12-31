@@ -50,8 +50,7 @@ export function toAmount(v: string | null): string {
   return Number(Number(plain).toFixed(2)).toString();
 }
 
-// Max values numeric(12,2) and numeric(12,4) hold; CSV importers refuse more.
-export const MONEY_MAX = 9_999_999_999.99;
+// The largest quantity a numeric(12,4) column holds; CSV importers refuse more.
 export const QUANTITY_MAX = 99_999_999.9999;
 
 export type NumberFormat = "us" | "eu" | "fr";
