@@ -49,19 +49,7 @@ async function seedOrg(label: string): Promise<SeededOrg> {
   await db.execute(
     sql`insert into contact (org_id, display_name) values (${orgId}, ${`Contact ${label}`})`,
   );
-  await db.execute(
-    sql`insert into expense (org_id, expense_number, expense_date) values (${orgId}, ${`E-${label}`}, '2026-01-01')`,
-  );
   return { orgId, userId, label };
-}
-
-async function itemFor(org: SeededOrg) {
-  const { rows } = await db.execute(
-    sql`select id from expense where org_id = ${org.orgId}`,
-  );
-  await db.execute(
-    sql`insert into expense_item (expense_id, name) values (${rows[0]!.id as string}, ${`Item ${org.label}`})`,
-  );
 }
 
 function asApp<T>(orgId: string, fn: (tx: TestDatabase) => Promise<T>) {
@@ -80,8 +68,6 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
     teardown = at.teardown;
     a = await seedOrg("a");
     b = await seedOrg("b");
-    await itemFor(a);
-    await itemFor(b);
     await db.execute(sql`
       insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at)
       values ('acc-a', ${a.userId}, 'credential', ${a.userId}, ${await hashPassword(PASSWORD)}, now(), now())
@@ -140,13 +126,11 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
     ).rejects.toThrow();
   });
 
-  it("shows each organisation only its own rows, line tables included", async () => {
+  it("shows each organisation only its own rows", async () => {
     const own = await asApp(a.orgId, async (tx) => {
       const contacts = await tx.execute(sql`select org_id from contact`);
-      const items = await tx.execute(sql`select name from expense_item`);
-      return { contacts: contacts.rows, items: items.rows };
+      return contacts.rows;
     });
-    expect(own.contacts).toEqual([{ org_id: a.orgId }]);
-    expect(own.items).toEqual([{ name: "Item a" }]);
+    expect(own).toEqual([{ org_id: a.orgId }]);
   });
 });

@@ -46,16 +46,10 @@ export async function seedOrg(
     sql`insert into expense_category (org_id, group_code, code, name) values (${orgId}, 'rent', ${`rent-${label}`}, ${`Rent ${label}`})`,
   );
   await db.execute(
-    sql`insert into expense (org_id, expense_number, expense_date) values (${orgId}, ${`E-${label}`}, ${day})`,
-  );
-  await db.execute(
     sql`insert into inbound_document (org_id, country_code, kind, direction) values (${orgId}, 'GR', 'invoice', 'purchase')`,
   );
   await db.execute(
     sql`insert into document_flag (org_id, kind) values (${orgId}, 'test')`,
-  );
-  await db.execute(
-    sql`insert into invoice_number_sequence (org_id, type) values (${orgId}, 'invoice')`,
   );
   const documentRes = await db.execute(
     sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, ${day}, 'EUR', 1, '380', ${`D-${label}`}) returning id`,

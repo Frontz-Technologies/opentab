@@ -82,8 +82,8 @@ the caller is operating on the same session's org. Inserts MUST set
 their WHERE clause by `orgId` even when a preceding SELECT was scoped
 (defence-in-depth — closes the TOCTOU window).
 
-**Org-owned tables** (non-exhaustive): `expenses`, `expense_attachment`,
-`expense_category`, `documents`, `document_line`, `contacts`, `products`,
+**Org-owned tables** (non-exhaustive): `documents`, `document_line`,
+`document_attachment`, `file`, `expense_category`, `contacts`, `products`,
 `country_integration_credential`,
 `country_integration_submission`, `ai_settings`. Per-user tables like
 `user_preferences` filter by `userId`; the user belonging to the right

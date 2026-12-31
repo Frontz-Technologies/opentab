@@ -99,7 +99,6 @@ describe("recovery of source files", () => {
       );
     });
     expect(referenceQuery).toContain("public.inbound_document");
-    expect(referenceQuery).toContain("public.expense_attachment");
   });
 
   it("restores the PDF of a bill, which only the file table names", async () => {
@@ -147,6 +146,6 @@ describe("recovery of source files", () => {
       });
     });
     expect(referenceQuery).not.toContain("inbound_document");
-    expect(referenceQuery).toContain("public.expense_attachment");
+    expect(referenceQuery).toContain("public.file");
   });
 });

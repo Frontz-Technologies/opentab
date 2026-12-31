@@ -235,17 +235,6 @@ describe("update_invoice_numbering", () => {
     });
   });
 
-  it("writes no row to the old invoice_number_sequence table", async () => {
-    await execute("update_invoice_numbering", valid, ctxFor(db));
-    const result = (await db.execute(
-      sql`select count(*)::int as n from invoice_number_sequence`,
-    )) as unknown;
-    const rows = Array.isArray(result)
-      ? result
-      : ((result as { rows: unknown[] }).rows as unknown[]);
-    expect(rows[0]).toMatchObject({ n: 0 });
-  });
-
   it("a patch keeps the fields it does not send", async () => {
     await execute("update_invoice_numbering", valid, ctxFor(db));
     await execute("update_invoice_numbering", { prefix: "X-" }, ctxFor(db));
