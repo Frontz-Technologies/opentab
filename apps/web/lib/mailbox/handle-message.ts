@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { stageSourceFile } from "@/lib/documents";
+import { stageSourceFile } from "@/lib/inbox";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { ZodError } from "zod";

@@ -13,7 +13,7 @@ import {
   markSourceRecordsDeleted,
   releaseSourceRecords,
   updateRecordsAfterAct,
-} from "@/lib/documents/delete-hook";
+} from "@/lib/inbox/delete-hook";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

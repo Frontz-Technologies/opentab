@@ -37,8 +37,8 @@ import {
   identityFromFields,
   identityOfRow,
   reconcileDocument,
-} from "@/lib/documents";
-import { loadSaleCandidates } from "@/lib/documents/sale-candidates";
+} from "@/lib/inbox";
+import { loadSaleCandidates } from "@/lib/inbox/sale-candidates";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;

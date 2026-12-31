@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { isForbidden } from "@/components/forms/is-forbidden";
-import type { CardButton, SourceChange } from "@/lib/documents";
+import type { CardButton, SourceChange } from "@/lib/inbox";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
 import { ConfirmDialog, type ConfirmKind } from "./confirm-dialog";

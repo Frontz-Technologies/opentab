@@ -3,7 +3,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { identityFromFields, identityOfRow } from "@/lib/documents/identity";
+import { identityFromFields, identityOfRow } from "@/lib/inbox/identity";
 
 const row = (o: Partial<InboundDocument> = {}) =>
   ({

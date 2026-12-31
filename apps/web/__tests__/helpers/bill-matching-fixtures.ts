@@ -1,6 +1,6 @@
 import { inboundDocuments, type InboundDocument } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
-import { identityFromFields } from "@/lib/documents/identity";
+import { identityFromFields } from "@/lib/inbox/identity";
 
 /** What the arriving purchase document says; the base bill agrees with it. */
 export const ARRIVING = identityFromFields({

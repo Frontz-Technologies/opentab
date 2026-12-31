@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
-import { draftKeyFor } from "@/lib/documents/draft-expense";
+import { draftKeyFor } from "@/lib/inbox/draft-expense";
 
 const h = (s: string) =>
   createHash("sha256").update(s).digest("hex").slice(0, 32);

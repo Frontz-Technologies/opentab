@@ -34,14 +34,13 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 0.92 })),
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 // Lets a test act between the check of an inbox item and its write.
-vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/documents/reconcile")>();
+vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
   return {
     ...real,
     reconcileDocument: async (
@@ -66,12 +65,12 @@ import {
   type AfterLink,
   resolveFlag,
   type SourceRecordInput,
-} from "@/lib/documents";
-import { saveBillForInboxItem } from "@/lib/documents/bill-inbox";
-import { mergeSuggestedBills } from "@/lib/documents/bill-merge";
-import { refreshStoredRow } from "@/lib/documents/refresh-stored-row";
-import { claimAndFill } from "@/lib/documents/claim";
-import { withOrgLock } from "@/lib/documents/lock";
+} from "@/lib/inbox";
+import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
+import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
+import { refreshStoredRow } from "@/lib/inbox/refresh-stored-row";
+import { claimAndFill } from "@/lib/inbox/claim";
+import { withOrgLock } from "@/lib/inbox/lock";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

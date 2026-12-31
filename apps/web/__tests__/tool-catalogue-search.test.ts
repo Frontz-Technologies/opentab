@@ -15,7 +15,7 @@ import { setSharedDb } from "./helpers/shared-db-mock";
 import { sourceRecord } from "./helpers/documents-fixtures";
 import { seedBill, type TypedPurchase } from "./helpers/purchase-view";
 
-// The documents module reads the global db, so it is replaced by the same
+// The inbox module reads the global db, so it is replaced by the same
 // PGlite database the tool gets through its context.
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
@@ -23,8 +23,8 @@ vi.mock("@/lib/db", async () =>
 
 // Ingesting a record locks, converts currency and queues jobs; none of that
 // is under test, so the lock, rates and queue are stubbed.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/fx", () => ({
@@ -36,7 +36,7 @@ import {
   ingestSourceRecord,
   listDocuments,
   searchDocuments,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { CapabilityError } from "@/lib/capabilities";
 

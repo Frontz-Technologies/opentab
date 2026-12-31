@@ -6,7 +6,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { isUuid } from "@/lib/documents";
+import { isUuid } from "@/lib/inbox";
 
 export interface PdfCoverage {
   /** Linked documents that have a provider link, not counting those where the user's own file won. */

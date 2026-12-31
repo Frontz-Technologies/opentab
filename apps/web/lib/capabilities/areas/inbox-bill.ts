@@ -17,7 +17,7 @@ import {
   planRecordWithoutSupplier,
   saveBillForInboxItem,
   type InboxBillResult,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import {
   ACTIVITY_TYPE,
   createContactSchema,

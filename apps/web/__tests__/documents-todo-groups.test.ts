@@ -4,7 +4,7 @@ import {
   groupKey,
   TODO_GROUP_LIMIT,
   type ExceptionRow,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 function row(
   kind: ExceptionRow["kind"],

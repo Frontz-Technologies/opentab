@@ -25,11 +25,11 @@ const { dbHolder, lock } = vi.hoisted(() => ({
 
 // A stand-in for the advisory lock: one turn at a time, in order; a nested
 // call for the same organisation runs at once, like the real lock.
-vi.mock("@/lib/documents/lock", async (importOriginal) => {
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const { serialReentrantLock } = await import("./helpers/org-lock-stub");
   const turn = serialReentrantLock();
   return {
-    ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+    ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
     withOrgLock: (orgId: string, fn: () => Promise<unknown>) =>
       turn(orgId, async () => {
         lock.turns.push(orgId);
@@ -56,8 +56,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, resumeSourceRecord } from "@/lib/documents";
-import { linkDocumentToBill } from "@/lib/documents/link";
+import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
+import { linkDocumentToBill } from "@/lib/inbox/link";
 
 describe("resumeSourceRecord", () => {
   let teardown: () => Promise<void>;

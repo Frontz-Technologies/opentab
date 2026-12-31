@@ -31,8 +31,8 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -55,7 +55,7 @@ const { dispatchInvoice, isOwnCreditNote } = await import(
 );
 const { linkWaitingCredits } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
-const { findSubmittedInvoice } = await import("@/lib/documents/match");
+const { findSubmittedInvoice } = await import("@/lib/inbox/match");
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;

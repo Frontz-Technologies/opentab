@@ -40,8 +40,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -258,7 +258,7 @@ describe("AC-6: Mark as done on a review flag", () => {
     );
     await sync();
     const [flag] = await flagRows();
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const result = await resolveFlag(orgId, flag!.id, "dismiss");
     expect(result.kind).toBe("dismissed");
     expect((await sourceRows())[0]!.status).toBe(

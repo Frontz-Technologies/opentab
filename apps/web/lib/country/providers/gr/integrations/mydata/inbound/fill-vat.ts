@@ -10,7 +10,7 @@ import {
   statedTotals,
   type AfterLink,
   type PreparedVatFill,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import {
   BuildError,
   payloadAsInvoice,

@@ -12,7 +12,7 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { identityFromFields } from "@/lib/documents/identity";
+import { identityFromFields } from "@/lib/inbox/identity";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
 import {
   ARRIVING,
@@ -34,18 +34,18 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
-import { reconcileDocument } from "@/lib/documents/reconcile";
+import { reconcileDocument } from "@/lib/inbox/reconcile";
 import {
   settlePurchase,
   settleSourceReview,
-} from "@/lib/documents/settle-purchase";
-import { claimAndFill } from "@/lib/documents/claim";
-import { applyReconciled } from "@/lib/documents/apply";
+} from "@/lib/inbox/settle-purchase";
+import { claimAndFill } from "@/lib/inbox/claim";
+import { applyReconciled } from "@/lib/inbox/apply";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -376,7 +376,7 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
 
 describe("N-8: the signed total of a bill exists once", () => {
   it("the list shows gross, signed, and never -0.00", async () => {
-    const { signedBillTotal } = await import("@/lib/documents/bill-total");
+    const { signedBillTotal } = await import("@/lib/inbox/bill-total");
     const gross = { payableTotal: "104.00", withholdingTotal: "20.00" };
     expect(signedBillTotal({ kind: "bill", ...gross })).toBe("124.00");
     expect(signedBillTotal({ kind: "supplier_credit", ...gross })).toBe(

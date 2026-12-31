@@ -32,8 +32,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { confirmNoVat, listExceptions } from "@/lib/documents";
-import type { ExceptionKind } from "@/lib/documents";
+import { confirmNoVat, listExceptions } from "@/lib/inbox";
+import type { ExceptionKind } from "@/lib/inbox";
 
 describe("listExceptions", () => {
   let teardown: () => Promise<void>;

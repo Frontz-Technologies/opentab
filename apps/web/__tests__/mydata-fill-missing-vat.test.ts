@@ -7,7 +7,7 @@ import {
   seedBill,
   vatEntered,
 } from "./helpers/purchase-view";
-import { fillBillVat } from "@/lib/documents/bill-fill";
+import { fillBillVat } from "@/lib/inbox/bill-fill";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -34,8 +34,8 @@ const { dbHolder, files } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -67,8 +67,8 @@ import {
   type ReadRecord,
   describeExceptions,
   listExceptions,
-} from "@/lib/documents";
-import type { Tx } from "@/lib/documents/link";
+} from "@/lib/inbox";
+import type { Tx } from "@/lib/inbox/link";
 import type { InboundDocument } from "@opentab/db/schema";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { getInputVat } from "@/lib/reports/queries";

@@ -32,8 +32,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/app/(app)/documents/exception-actions", () => ({
@@ -45,15 +45,15 @@ vi.mock("next-intl/server", () => ({
   getFormatter: vi.fn(),
 }));
 
-import { createFlag } from "@/lib/documents/create-flag";
-import { settlePurchase } from "@/lib/documents/settle-purchase";
-import { settleSale } from "@/lib/documents/settle-sale";
+import { createFlag } from "@/lib/inbox/create-flag";
+import { settlePurchase } from "@/lib/inbox/settle-purchase";
+import { settleSale } from "@/lib/inbox/settle-sale";
 import {
   describeExceptions,
   groupKey,
   listExceptions,
   type ExceptionView,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { cardLines } from "@/app/(app)/documents/todo-list";
 
 type Messages = Record<string, unknown>;

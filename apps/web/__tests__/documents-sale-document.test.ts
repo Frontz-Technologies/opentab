@@ -23,8 +23,8 @@ import { serialReentrantLock } from "./helpers/org-lock-stub";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -49,12 +49,8 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 
-import {
-  describeExceptions,
-  listExceptions,
-  labelTargets,
-} from "@/lib/documents";
-import { resolveFlag } from "@/lib/documents/flags";
+import { describeExceptions, listExceptions, labelTargets } from "@/lib/inbox";
+import { resolveFlag } from "@/lib/inbox/flags";
 import {
   buildContext,
   createExecutor,
@@ -64,16 +60,13 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
-import {
-  isAmountLocked,
-  hasOpenAmountMismatch,
-} from "@/lib/documents/amount-lock";
-import { linkRowToSaleDocument } from "@/lib/documents/link";
-import { flagDocumentSlots } from "@/lib/documents/flag-documents";
-import { findSubmittedInvoice } from "@/lib/documents/match";
-import { identityOfRow } from "@/lib/documents/identity";
-import { loadSaleCandidates } from "@/lib/documents/sale-candidates";
-import { settleSale } from "@/lib/documents/settle-sale";
+import { isAmountLocked, hasOpenAmountMismatch } from "@/lib/inbox/amount-lock";
+import { linkRowToSaleDocument } from "@/lib/inbox/link";
+import { flagDocumentSlots } from "@/lib/inbox/flag-documents";
+import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { identityOfRow } from "@/lib/inbox/identity";
+import { loadSaleCandidates } from "@/lib/inbox/sale-candidates";
+import { settleSale } from "@/lib/inbox/settle-sale";
 
 const MARK = "400001234567890";
 

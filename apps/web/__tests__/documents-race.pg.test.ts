@@ -33,8 +33,8 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 // RACE-6 turns the organisation's turn off, so the unique index and the row
 // locks alone must keep the books right.
 const lockOff = vi.hoisted(() => ({ on: false }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/documents/lock")>();
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...actual,
     withOrgLock: <T>(orgId: string, fn: () => Promise<T>) =>
@@ -63,9 +63,9 @@ import {
   resolveFlag,
   resumeSourceRecord,
   storeAndAttachFile,
-} from "@/lib/documents";
-import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
-import { createFlag } from "@/lib/documents/create-flag";
+} from "@/lib/inbox";
+import { NestedOrgLockError, withOrgLock } from "@/lib/inbox/lock";
+import { createFlag } from "@/lib/inbox/create-flag";
 import { lockDocuments } from "@/lib/books";
 import {
   editedByPerson,

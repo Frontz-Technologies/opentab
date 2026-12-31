@@ -3,7 +3,7 @@
 // columns; outside this file only the expense builder calls interpretPurchase,
 // for a purchase's lines.
 
-import { SOURCE_REVIEW_REASON, type SourceReviewReason } from "@/lib/documents";
+import { SOURCE_REVIEW_REASON, type SourceReviewReason } from "@/lib/inbox";
 import { purchaseVatRule } from "./document-policy";
 import { fromCents, ONE, toCents, ZERO } from "./money-cents";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";

@@ -23,7 +23,7 @@ import {
   listDocuments,
   listExceptions,
   listInbox,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 const CARD_KINDS = [
   "amount_mismatch",

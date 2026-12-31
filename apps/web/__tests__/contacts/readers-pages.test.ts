@@ -33,7 +33,7 @@ vi.mock("@/lib/ai/settings", () => ({
 vi.mock("@/lib/expenses/category-seed", () => ({
   ensureCategoriesSeeded: vi.fn(async () => undefined),
 }));
-vi.mock("@/lib/documents", () => ({
+vi.mock("@/lib/inbox", () => ({
   isAmountLocked: vi.fn(async () => false),
   hasOpenAmountMismatch: vi.fn(async () => false),
   asksPaidOnDocumentDate: vi.fn(async () => null),

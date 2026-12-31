@@ -6,11 +6,7 @@ import { X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { Pagination } from "@/components/ui/pagination";
-import {
-  countExpenseIssues,
-  describeExceptions,
-  listInbox,
-} from "@/lib/documents";
+import { countExpenseIssues, describeExceptions, listInbox } from "@/lib/inbox";
 import { fillMissingVat } from "@/lib/country";
 import { inboxFilterSchema } from "@/lib/entities";
 import {

@@ -39,14 +39,13 @@ const { dbHolder, afterDecide } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 // Lets a test change the invoice between the decision and the link.
-vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/documents/reconcile")>();
+vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
   return {
     ...real,
     reconcileDocument: async (
@@ -66,13 +65,9 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { settleSale } from "@/lib/documents/settle-sale";
-import { settleStoredRow } from "@/lib/documents/ingest";
-import {
-  describeExceptions,
-  listExceptions,
-  resolveFlag,
-} from "@/lib/documents";
+import { settleSale } from "@/lib/inbox/settle-sale";
+import { settleStoredRow } from "@/lib/inbox/ingest";
+import { describeExceptions, listExceptions, resolveFlag } from "@/lib/inbox";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;

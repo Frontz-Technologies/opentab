@@ -5,7 +5,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { isUuid } from "@/lib/documents";
+import { isUuid } from "@/lib/inbox";
 
 export interface PdfState {
   documentId: string;

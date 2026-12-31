@@ -12,7 +12,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-// Before anything that reaches lib/documents: the lock mock below needs it.
+// Before anything that reaches lib/inbox: the lock mock below needs it.
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
@@ -39,8 +39,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
@@ -49,9 +49,9 @@ import {
   draftKeyFor,
   resolveFlag,
   type FlagAction,
-} from "@/lib/documents";
-import { createFlag } from "@/lib/documents/create-flag";
-import { settlePurchase } from "@/lib/documents/settle-purchase";
+} from "@/lib/inbox";
+import { createFlag } from "@/lib/inbox/create-flag";
+import { settlePurchase } from "@/lib/inbox/settle-purchase";
 import { notDuplicate } from "@/app/(app)/documents/actions";
 
 /**

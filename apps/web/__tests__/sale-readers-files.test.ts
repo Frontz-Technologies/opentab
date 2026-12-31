@@ -48,8 +48,8 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: vi.fn(),
 }));
 
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     lockRecordAndTarget: (async (tx: unknown, ...rest: unknown[]) => {
@@ -62,7 +62,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/documents/lock", async () => ({
+vi.mock("@/lib/inbox/lock", async () => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
@@ -70,8 +70,8 @@ import {
   linkedTargetHasFile,
   stageSourceFile,
   storeAndAttachFile,
-} from "@/lib/documents";
-import { resolveFlag } from "@/lib/documents/flags";
+} from "@/lib/inbox";
+import { resolveFlag } from "@/lib/inbox/flags";
 import {
   listBatchInvoices,
   listBulkBatches,

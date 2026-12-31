@@ -46,8 +46,8 @@ const { dbHolder, files, storage, ai } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -98,7 +98,7 @@ import {
   savedTotal,
   stageSourceFile,
   setReadState,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 let n = 0;
 const reading = (over: Record<string, unknown> = {}) => ({
@@ -501,7 +501,7 @@ describe("process-source-record", () => {
       ai.extract.mockResolvedValue(reading({ documentNumber: "SECRET-INV-9" }));
       // A broken storage layer: the reading contains text we must not log.
       const spy = vi
-        .spyOn(await import("@/lib/documents/complete"), "completeSourceRecord")
+        .spyOn(await import("@/lib/inbox/complete"), "completeSourceRecord")
         .mockRejectedValue(new Error("boom SECRET-INV-9 Supplier SA"));
       try {
         await expect(run(orgA, id)).rejects.toThrow(/^settle_failed$/);

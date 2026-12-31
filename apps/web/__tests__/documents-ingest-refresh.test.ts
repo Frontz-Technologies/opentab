@@ -23,8 +23,8 @@ const { dbHolder, files } = vi.hoisted(() => ({
 
 // PGlite has one connection, so the real advisory lock is not available. The
 // stand-in is re-entrant, like the real one: the engine takes the turn again.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
@@ -56,10 +56,10 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, refreshStoredRow } from "@/lib/documents";
+import { ingestSourceRecord, refreshStoredRow } from "@/lib/inbox";
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
-import { claimRow } from "@/lib/documents/claim";
+import { claimRow } from "@/lib/inbox/claim";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 import { fillMissingVat } from "@/lib/country/providers/gr/integrations/mydata/inbound/fill-vat";
 import { db } from "@/lib/db";

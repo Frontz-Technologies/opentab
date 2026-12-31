@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import { NumberFormatProvider } from "../../components/providers/number-format-provider";
-import type { ExceptionView, InboxDraft } from "@/lib/documents";
+import type { ExceptionView, InboxDraft } from "@/lib/inbox";
 import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 
 const h = vi.hoisted(() => ({
@@ -78,8 +78,8 @@ vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   voidSalePayment: vi.fn(),
 }));
 vi.mock("@/app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
-vi.mock("@/lib/documents", async (original) => ({
-  ...(await original<typeof import("@/lib/documents")>()),
+vi.mock("@/lib/inbox", async (original) => ({
+  ...(await original<typeof import("@/lib/inbox")>()),
   getInboxDraft: h.draft,
 }));
 vi.mock("@/lib/tenancy", async (original) => ({

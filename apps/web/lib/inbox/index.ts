@@ -9,7 +9,7 @@
  * `duplicate`.
  *
  * @example
- *   import { ingestSourceRecord, listExceptions } from "@/lib/documents";
+ *   import { ingestSourceRecord, listExceptions } from "@/lib/inbox";
  *
  *   const outcome = await ingestSourceRecord(orgId, record);
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);

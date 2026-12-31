@@ -1,4 +1,4 @@
-import type { ExceptionKind, ExceptionRow } from "@/lib/documents";
+import type { ExceptionKind, ExceptionRow } from "@/lib/inbox";
 
 /** Exception kinds about an expense, named as the tool shows them. */
 export const EXPENSE_ISSUE_KINDS = [

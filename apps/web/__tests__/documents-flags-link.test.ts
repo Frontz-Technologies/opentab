@@ -32,8 +32,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -52,7 +52,7 @@ import {
   listExceptions,
   resolveFlag,
   type AfterLink,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // "Keep mine" and "It is a duplicate" attach the record to the user's bill
 // for every source and leave the user's values.

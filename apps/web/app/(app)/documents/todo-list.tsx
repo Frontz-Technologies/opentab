@@ -2,12 +2,8 @@ import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount, sourceChangeProp } from "./format-amount";
-import type {
-  ExceptionGroup,
-  ExceptionView,
-  FlagDetail,
-} from "@/lib/documents";
-import type { Difference } from "@/lib/documents/reconcile-types";
+import type { ExceptionGroup, ExceptionView, FlagDetail } from "@/lib/inbox";
+import type { Difference } from "@/lib/inbox/reconcile-types";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 import { cardHref } from "./card-href";

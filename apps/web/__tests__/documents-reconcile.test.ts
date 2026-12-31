@@ -29,8 +29,8 @@ import {
   identityFromFields,
   identityOfRow,
   reconcileDocument,
-} from "@/lib/documents";
-import { loadBills } from "@/lib/documents/bill-candidates";
+} from "@/lib/inbox";
+import { loadBills } from "@/lib/inbox/bill-candidates";
 
 // reconcileDocument reads candidates from the database and hands them to the
 // pure `decide` (see documents-reconcile-decide.test.ts for every tier).

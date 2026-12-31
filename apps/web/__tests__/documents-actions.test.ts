@@ -21,7 +21,7 @@ import {
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
-import { refreshStoredRow } from "@/lib/documents";
+import { refreshStoredRow } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -42,8 +42,8 @@ vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // The records seeded here carry no payload, so the country has no lines to offer.

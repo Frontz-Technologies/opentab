@@ -15,8 +15,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -44,9 +44,9 @@ import {
   saveIncompleteReading,
   stageSourceFile,
   type DocumentIdentity,
-} from "@/lib/documents";
-import { identityOfBill } from "@/lib/documents/bill-candidates";
-import { sameTaxId } from "@/lib/documents/normalize-number";
+} from "@/lib/inbox";
+import { identityOfBill } from "@/lib/inbox/bill-candidates";
+import { sameTaxId } from "@/lib/inbox/normalize-number";
 
 // "None stated" and "stated but unreadable" stay different states from the
 // first reading to the stored text: an unreadable ID never links a document

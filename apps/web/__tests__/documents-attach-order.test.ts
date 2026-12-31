@@ -29,8 +29,8 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   deleteTempFile: vi.fn(),
 }));
 // Runs after the attach read the record's target and before it takes the lock.
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     lockRecordAndTarget: async (
@@ -42,7 +42,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-import { storeAndAttachFile } from "@/lib/documents/attach-file";
+import { storeAndAttachFile } from "@/lib/inbox/attach-file";
 
 /** TX-5f-2: the target is read unlocked, locked first, and checked again. */
 describe("attaching a file takes the bill lock first", () => {

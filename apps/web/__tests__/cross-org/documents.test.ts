@@ -15,7 +15,7 @@ import {
 } from "../helpers/documents-fixtures";
 import { seedBill } from "../helpers/purchase-view";
 
-// Cross-org isolation for lib/documents: every function takes an orgId and
+// Cross-org isolation for lib/inbox: every function takes an orgId and
 // must never read, link or change another org's rows.
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -27,8 +27,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -48,8 +48,8 @@ import {
   listExceptions,
   markSourceRecordsDeleted,
   resolveFlag,
-} from "@/lib/documents";
-import { findSubmittedInvoice } from "@/lib/documents/match";
+} from "@/lib/inbox";
+import { findSubmittedInvoice } from "@/lib/inbox/match";
 
 describe("documents — cross-org isolation", () => {
   let teardown: () => Promise<void>;

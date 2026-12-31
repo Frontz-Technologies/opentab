@@ -25,8 +25,8 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -38,7 +38,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-const { createFlag } = await import("@/lib/documents/create-flag");
+const { createFlag } = await import("@/lib/inbox/create-flag");
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { prepareReceived, payloadAsInvoice } = await import(
   `${base}/received-builder`
@@ -49,7 +49,7 @@ const {
   resumeSourceRecord,
   createExpenseFromSourceRecord,
   draftKeyFor,
-} = await import("@/lib/documents");
+} = await import("@/lib/inbox");
 
 describe("prepareReceived through the documents engine", () => {
   let teardown: () => Promise<void>;

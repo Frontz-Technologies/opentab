@@ -7,11 +7,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import {
-  isUuid,
-  linkedTargetHasFile,
-  storeAndAttachFile,
-} from "@/lib/documents";
+import { isUuid, linkedTargetHasFile, storeAndAttachFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import type { safeFetch } from "@/lib/net-safety";
 import { fetchPdf } from "./fetch-pdf";

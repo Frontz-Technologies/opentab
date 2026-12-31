@@ -20,14 +20,14 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
-import { resolveFlag } from "@/lib/documents";
+import { resolveFlag } from "@/lib/inbox";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
-vi.mock("@/lib/documents/lock", () => ({
+vi.mock("@/lib/inbox/lock", () => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

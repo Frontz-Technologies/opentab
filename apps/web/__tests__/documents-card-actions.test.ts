@@ -6,8 +6,8 @@ import {
   cardFactsOf,
   type CardButton,
   type CardFacts,
-} from "@/lib/documents/card-actions";
-import { FLAG_ACTIONS } from "@/lib/documents/flags";
+} from "@/lib/inbox/card-actions";
+import { FLAG_ACTIONS } from "@/lib/inbox/flags";
 
 const facts = (over: Partial<CardFacts> = {}): CardFacts => ({
   flagKind: "amount_mismatch",

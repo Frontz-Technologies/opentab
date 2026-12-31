@@ -25,7 +25,7 @@ import { seedBill } from "./helpers/purchase-view";
 import {
   bookedPurchases,
   documentIssueConditions,
-} from "@/lib/documents/document-issues";
+} from "@/lib/inbox/document-issues";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -40,11 +40,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import {
-  confirmNoVat,
-  countExpenseIssues,
-  listExceptions,
-} from "@/lib/documents";
+import { confirmNoVat, countExpenseIssues, listExceptions } from "@/lib/inbox";
 
 describe("a record that states the VAT", () => {
   let teardown: () => Promise<void>;

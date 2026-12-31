@@ -45,8 +45,8 @@ import {
   saveBillForInboxItem,
   setReadState,
   stageSourceFile,
-} from "@/lib/documents";
-import { takeOrgTurn } from "@/lib/documents/lock";
+} from "@/lib/inbox";
+import { takeOrgTurn } from "@/lib/inbox/lock";
 import { execute } from "@/lib/capabilities";
 
 const db = appDb as unknown as TestDatabase;

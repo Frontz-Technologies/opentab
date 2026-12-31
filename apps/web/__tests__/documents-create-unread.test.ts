@@ -25,8 +25,8 @@ vi.mock("@/lib/fx", () => ({
 }));
 // PGlite has one connection, so the real advisory lock is not available.
 // One turn per organisation at a time; a nested call of the holder runs at once.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
@@ -34,7 +34,7 @@ import {
   createExpenseFromSourceRecord,
   describeExceptions,
   listExceptions,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // Mail files nobody could read: what the button answers and how the to-do
 // lists them. The bill is typed in the bill form (documents-bill-inbox).

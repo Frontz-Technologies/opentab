@@ -33,8 +33,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
@@ -43,16 +43,16 @@ import {
   identityFromFields,
   identityOfRow,
   type Tx,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import {
   applyReconciled,
   type ApplyOptions,
   type ReconciledDoc,
   type WriteFailure,
-} from "@/lib/documents/apply";
-import * as reconcileModule from "@/lib/documents/reconcile";
-import { insertBill } from "@/lib/documents/bill-draft";
-import { linkDocumentToBill } from "@/lib/documents/link";
+} from "@/lib/inbox/apply";
+import * as reconcileModule from "@/lib/inbox/reconcile";
+import { insertBill } from "@/lib/inbox/bill-draft";
+import { linkDocumentToBill } from "@/lib/inbox/link";
 
 describe("applyReconciled", () => {
   let teardown: () => Promise<void>;

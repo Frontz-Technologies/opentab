@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { chooseForNotDuplicate } from "@/lib/documents/not-duplicate-choice";
-import type { Decision } from "@/lib/documents/reconcile-types";
+import { chooseForNotDuplicate } from "@/lib/inbox/not-duplicate-choice";
+import type { Decision } from "@/lib/inbox/reconcile-types";
 
 describe("chooseForNotDuplicate", () => {
   it("C-1: new decision stays new", () => {

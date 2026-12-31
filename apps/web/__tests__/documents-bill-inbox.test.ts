@@ -21,8 +21,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
@@ -33,7 +33,7 @@ import {
   saveBillForInboxItem,
   waitingItemOfFile,
   type InboxBillInput,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

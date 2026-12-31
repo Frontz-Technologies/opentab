@@ -30,7 +30,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { identityOfRow, reconcileDocument } from "@/lib/documents";
+import { identityOfRow, reconcileDocument } from "@/lib/inbox";
 
 // What the engine decides for a stored sale row, branch by branch. The last
 // block pins the cases decided differently from the matchers it replaced.

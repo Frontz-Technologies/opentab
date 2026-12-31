@@ -6,7 +6,7 @@ import {
   countSourceFilesSince,
   listWaitingSources,
   releaseUnsettledTries,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";

@@ -44,8 +44,8 @@ const { dbHolder, lookupMock, logs, queued, files, ai } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -107,7 +107,7 @@ import {
 } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
 import { forgetLookupKeys, recordLookupKeys } from "./helpers/lookup-keys";
-import { listExceptions, stageSourceFile } from "@/lib/documents";
+import { listExceptions, stageSourceFile } from "@/lib/inbox";
 
 const HOST = "imap.acme-books.test";
 const base = {

@@ -25,8 +25,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -40,8 +40,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/documents";
-import { createFlag } from "@/lib/documents/create-flag";
+import { confirmNoVat, ingestSourceRecord, resolveFlag } from "@/lib/inbox";
+import { createFlag } from "@/lib/inbox/create-flag";
 
 describe("document flags", () => {
   let teardown: () => Promise<void>;

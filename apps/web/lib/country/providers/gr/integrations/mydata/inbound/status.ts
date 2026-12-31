@@ -10,7 +10,7 @@ import {
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { getPdfCoverage, type PdfCoverage } from "@/lib/document-fetch";
-import { listExceptions, type ExceptionKind } from "@/lib/documents";
+import { listExceptions, type ExceptionKind } from "@/lib/inbox";
 import { parseCursor } from "./cursor";
 import { describeSyncError, type SyncErrorView } from "./describe-error";
 import { MYDATA_CONNECTOR, type MydataConnector } from "./sync-state";

@@ -47,8 +47,8 @@ const { dbHolder, files, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -109,10 +109,10 @@ const {
   resolveFlag,
   stageSourceFile,
   updateRecordsAfterAct,
-} = await import("@/lib/documents");
+} = await import("@/lib/inbox");
 const { voidBill, voidPayment } = await import("@/lib/books");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
-const { raisePaymentDoubt } = await import("@/lib/documents/payment-doubt");
+const { raisePaymentDoubt } = await import("@/lib/inbox/payment-doubt");
 
 let teardown: () => Promise<void>;
 let orgId: string;

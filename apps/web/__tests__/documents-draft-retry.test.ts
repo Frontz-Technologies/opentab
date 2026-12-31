@@ -14,8 +14,8 @@ const { dbHolder, linkFail } = vi.hoisted(() => ({
   linkFail: { times: 0 },
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -31,8 +31,8 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     linkDocumentToBill: (
@@ -47,7 +47,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-import { ingestSourceRecord, resumeSourceRecord } from "@/lib/documents";
+import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
 
 describe("drafting a received record is safe to retry", () => {
   let teardown: () => Promise<void>;

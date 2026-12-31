@@ -38,8 +38,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -56,14 +56,14 @@ vi.mock("next-intl/server", () => ({
   getFormatter: vi.fn(),
 }));
 
-import { settleSale } from "@/lib/documents/settle-sale";
+import { settleSale } from "@/lib/inbox/settle-sale";
 import {
   describeExceptions,
   groupKey,
   listExceptions,
   type ExceptionView,
-} from "@/lib/documents";
-import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/documents/reconcile-types";
+} from "@/lib/inbox";
+import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/inbox/reconcile-types";
 import { cardLines, showsMismatchLine } from "@/app/(app)/documents/todo-list";
 import { cardHref } from "@/app/(app)/documents/card-href";
 

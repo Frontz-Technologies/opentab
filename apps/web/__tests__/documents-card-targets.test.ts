@@ -25,8 +25,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { createFlag } from "@/lib/documents/create-flag";
-import { describeExceptions, listExceptions } from "@/lib/documents";
+import { createFlag } from "@/lib/inbox/create-flag";
+import { describeExceptions, listExceptions } from "@/lib/inbox";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { applyCancelledTarget } = await import(`${base}/record-dispatch`);

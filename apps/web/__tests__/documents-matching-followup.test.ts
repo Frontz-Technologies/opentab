@@ -24,18 +24,18 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
-import { claimAndFill } from "@/lib/documents/claim";
-import { billReplay } from "@/lib/documents/bill-candidates";
-import { createFlag } from "@/lib/documents/create-flag";
-import { identityFromFields } from "@/lib/documents/identity";
-import { linkRowToSaleDocument } from "@/lib/documents/link";
-import { reconcileDocument } from "@/lib/documents/reconcile";
-import { raiseSuggestion } from "@/lib/documents/suggest";
+import { claimAndFill } from "@/lib/inbox/claim";
+import { billReplay } from "@/lib/inbox/bill-candidates";
+import { createFlag } from "@/lib/inbox/create-flag";
+import { identityFromFields } from "@/lib/inbox/identity";
+import { linkRowToSaleDocument } from "@/lib/inbox/link";
+import { reconcileDocument } from "@/lib/inbox/reconcile";
+import { raiseSuggestion } from "@/lib/inbox/suggest";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

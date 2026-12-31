@@ -24,17 +24,17 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // Runs between the early open-flag check and the claim of the row.
-vi.mock("@/lib/documents/draft-expense", async (importOriginal) => {
+vi.mock("@/lib/inbox/draft-expense", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/lib/documents/draft-expense")>();
+    await importOriginal<typeof import("@/lib/inbox/draft-expense")>();
   return {
     ...actual,
     canDraftWithRealRate: async (
@@ -46,7 +46,7 @@ vi.mock("@/lib/documents/draft-expense", async (importOriginal) => {
   };
 });
 
-import { createExpenseFromSourceRecord } from "@/lib/documents";
+import { createExpenseFromSourceRecord } from "@/lib/inbox";
 
 describe("drafting a bill from a source record: claim step", () => {
   let teardown: () => Promise<void>;

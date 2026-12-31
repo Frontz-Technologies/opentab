@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount } from "./format-amount";
-import type { DocumentRow } from "@/lib/documents";
+import type { DocumentRow } from "@/lib/inbox";
 import { DocumentBadges } from "./document-badges";
 
 /** Shown where a source row has no value yet (for example no date). */

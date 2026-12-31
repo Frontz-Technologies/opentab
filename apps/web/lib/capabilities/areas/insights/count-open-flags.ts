@@ -2,7 +2,7 @@ import type { Db } from "@opentab/db";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { inboundDocuments } from "@opentab/db/schema";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
-import type { ExceptionRow } from "@/lib/documents";
+import type { ExceptionRow } from "@/lib/inbox";
 import type { ExecutionContext } from "../../core/context";
 
 /** Record ids per query, so one statement never carries thousands of binds. */

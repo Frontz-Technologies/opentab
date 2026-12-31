@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { contactNameKey } from "@/lib/documents";
+import { contactNameKey } from "@/lib/inbox";
 
 describe("contactNameKey", () => {
   it.each([

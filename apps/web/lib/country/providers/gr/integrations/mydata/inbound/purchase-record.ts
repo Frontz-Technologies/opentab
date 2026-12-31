@@ -6,7 +6,7 @@ type PurchaseRow = Pick<InboundDocument, "source" | "rawPayloadJson">;
 
 const PURCHASE_TYPES = new Set(purchaseInvoiceTypes());
 
-// Control characters would make the documents module reject the whole record.
+// Control characters would make the inbox module reject the whole record.
 const CONTROL = /[\u0000-\u001f\u007f]+/g;
 
 const asRecord = (v: unknown): Record<string, unknown> | null =>

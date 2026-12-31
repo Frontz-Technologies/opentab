@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { DOCUMENT_FLAG_KIND } from "@opentab/db/schema";
-import { reviewFlagOf } from "@/lib/documents/settle-purchase";
+import { reviewFlagOf } from "@/lib/inbox/settle-purchase";
 import type {
   Decision,
   Difference,
   ReviewReason,
   Target,
-} from "@/lib/documents/reconcile-types";
+} from "@/lib/inbox/reconcile-types";
 
 const rev = (
   reason: ReviewReason,

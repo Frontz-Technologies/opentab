@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Document, InboundDocument } from "@opentab/db/schema";
-import type { PreparedVatFill } from "@/lib/documents";
-import { billSourceChange } from "@/lib/documents/bill-source";
+import type { PreparedVatFill } from "@/lib/inbox";
+import { billSourceChange } from "@/lib/inbox/bill-source";
 
 /**
  * Guards "Use myDATA values": the record's lines may replace a bill's only when

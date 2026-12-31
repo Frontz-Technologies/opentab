@@ -3,8 +3,8 @@ import { inboundDocuments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
-import { listExceptions, sourceDateSql } from "@/lib/documents";
-import type { ExceptionRow } from "@/lib/documents";
+import { listExceptions, sourceDateSql } from "@/lib/inbox";
+import type { ExceptionRow } from "@/lib/inbox";
 import {
   collectPackageDocuments,
   type DocumentType,
@@ -47,7 +47,7 @@ export type MonthChecklist = {
 };
 
 /**
- * Open flags are not period-filtered by the documents module. Keep the ones
+ * Open flags are not period-filtered by the inbox module. Keep the ones
  * whose document (expense, invoice or source record) falls in the month.
  */
 async function flagsInMonth(

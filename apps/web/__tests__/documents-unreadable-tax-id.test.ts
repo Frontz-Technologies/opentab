@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { decide, saleAgrees } from "@/lib/documents/decide";
-import { documentTaxIdKey } from "@/lib/documents/tax-id-key";
-import { storedIdentityOf } from "@/lib/documents/stored-identity";
-import type { DocumentIdentity } from "@/lib/documents/reconcile-types";
+import { decide, saleAgrees } from "@/lib/inbox/decide";
+import { documentTaxIdKey } from "@/lib/inbox/tax-id-key";
+import { storedIdentityOf } from "@/lib/inbox/stored-identity";
+import type { DocumentIdentity } from "@/lib/inbox/reconcile-types";
 
 // "None stated" and "stated but unreadable" are different states: text that
 // cannot be read never agrees with anything, another unreadable text included.

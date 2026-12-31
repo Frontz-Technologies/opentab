@@ -43,8 +43,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // The plan reads the record in a scope of its own: give it the test db.
@@ -265,7 +265,7 @@ describe("name_record_supplier", () => {
       kind: "possible_duplicate",
       inboundDocumentId: row.id,
     });
-    const { describeExceptions, listInbox } = await import("@/lib/documents");
+    const { describeExceptions, listInbox } = await import("@/lib/inbox");
     const [card] = await describeExceptions(orgId, await listInbox(orgId));
     expect(card).toMatchObject({
       kind: "open_flag",
@@ -367,7 +367,7 @@ describe("name_record_supplier", () => {
   it("books nothing when the record changed after it was planned", async () => {
     const row = await parked(25);
     const { bookRecordForSupplier, planRecordWithoutSupplier } =
-      await import("@/lib/documents");
+      await import("@/lib/inbox");
     const { prepareReceivedFromRow } = await import("@/lib/country");
     const planned = await planRecordWithoutSupplier(
       orgId,

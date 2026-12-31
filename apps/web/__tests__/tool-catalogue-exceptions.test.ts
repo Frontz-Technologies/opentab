@@ -27,7 +27,7 @@ vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
 
-import { confirmNoVat, listExceptions } from "@/lib/documents";
+import { confirmNoVat, listExceptions } from "@/lib/inbox";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 
 const HOSTILE =

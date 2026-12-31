@@ -20,7 +20,7 @@ import {
   storedReadState,
   type StoredReadState,
   usableFields,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import {
   getAiSettings,
   getAiSettingsSecret,

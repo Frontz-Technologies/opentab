@@ -19,8 +19,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { claimExpiredNotInvoiceFile } from "@/lib/documents/expire-files";
-import { NOT_INVOICE_REASON } from "@/lib/documents/staged";
+import { claimExpiredNotInvoiceFile } from "@/lib/inbox/expire-files";
+import { NOT_INVOICE_REASON } from "@/lib/inbox/staged";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

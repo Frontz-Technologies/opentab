@@ -18,8 +18,8 @@ const { dbHolder, m, calls } = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // Marks the claim of the source row: an UPDATE of inbound_document inside a

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
-import { deriveBadges } from "@/lib/documents/badges";
+import { deriveBadges } from "@/lib/inbox/badges";
 
 describe("deriveBadges", () => {
   it("gives a manual expense the upload badge", () => {

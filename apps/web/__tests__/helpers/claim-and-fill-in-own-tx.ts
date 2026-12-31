@@ -4,7 +4,7 @@ import {
   claimAndFill,
   inOneTransaction,
   type LinkAndFillResult,
-} from "@/lib/documents/claim";
+} from "@/lib/inbox/claim";
 
 /** `claimAndFill` in its own transaction: rolled back unless the result is "linked". */
 export async function claimAndFillInOwnTx(

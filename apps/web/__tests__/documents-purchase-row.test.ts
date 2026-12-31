@@ -3,8 +3,8 @@ import {
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
 } from "@opentab/db/schema";
-import { methodOfVia } from "@/lib/documents/link-method";
-import { isReceivedCreditNoteRow } from "@/lib/documents/purchase";
+import { methodOfVia } from "@/lib/inbox/link-method";
+import { isReceivedCreditNoteRow } from "@/lib/inbox/purchase";
 
 describe("methodOfVia", () => {
   it("M-1 maps uid", () => {

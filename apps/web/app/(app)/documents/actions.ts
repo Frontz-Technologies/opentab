@@ -10,7 +10,7 @@ import {
   type FlagAction,
   type NotDraftableReason,
   type SourceChange,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import type { ConfirmedPayments } from "@/lib/books";
 import {
   confirmedPaymentsSchema,

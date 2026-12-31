@@ -21,7 +21,7 @@ import {
   raiseAmountMismatch,
   type DraftPlan,
   type NotDraftableReason,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { matchSupplier } from "@/lib/expenses";
 import { recordPaidOnSpot } from "./document-policy";
 import { receivedExpenseExtras } from "./external-totals";

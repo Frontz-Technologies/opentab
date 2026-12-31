@@ -10,7 +10,7 @@ import {
   groupExceptions,
   listDocuments,
   listExceptions,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { fillMissingVat } from "@/lib/country";
 import { documentFilterSchema } from "@/lib/entities";
 import {

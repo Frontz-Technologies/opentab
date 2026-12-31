@@ -36,7 +36,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
-import { storeAndAttachFile } from "@/lib/documents";
+import { storeAndAttachFile } from "@/lib/inbox";
 
 const db = appDb as unknown as TestDatabase;
 const BYTES = Buffer.from("%PDF-1.4 a sale, twice");

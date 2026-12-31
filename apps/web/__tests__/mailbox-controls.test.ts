@@ -32,8 +32,8 @@ const { dbHolder, getSessionMock, queued, queueDown } = vi.hoisted(() => ({
   queued: [] as string[],
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -74,7 +74,7 @@ import {
   listNotInvoiceSources,
   NOT_INVOICE_REASON,
   stageSourceFile,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 /** "ok", the fixed reason of a refusal, or its error code. */
 const out = async (call: Promise<CapabilityResult<unknown>>) => {

@@ -14,7 +14,7 @@ import {
   type Kind,
 } from "@/lib/books";
 import { db as sharedDb } from "@/lib/db";
-import { sourceDateSql } from "@/lib/documents";
+import { sourceDateSql } from "@/lib/inbox";
 import { monthRange } from "./period";
 
 /** `unmatched` holds source records that never became an invoice or expense. */

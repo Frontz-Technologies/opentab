@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { classifyExtraction } from "@/lib/documents/classify-extraction";
-import { paidProofOf, proofQuoteOf } from "@/lib/documents/paid-proof";
+import { classifyExtraction } from "@/lib/inbox/classify-extraction";
+import { paidProofOf, proofQuoteOf } from "@/lib/inbox/paid-proof";
 import { normalizeExtractedData } from "@/lib/expenses/ai-extraction";
 
 const NOW = new Date("2026-12-20T12:00:00Z");

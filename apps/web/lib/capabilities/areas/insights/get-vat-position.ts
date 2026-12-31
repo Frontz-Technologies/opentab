@@ -2,7 +2,7 @@ import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
-import { listExceptions } from "@/lib/documents";
+import { listExceptions } from "@/lib/inbox";
 import {
   REVENUE_BASIS,
   describeBasis,

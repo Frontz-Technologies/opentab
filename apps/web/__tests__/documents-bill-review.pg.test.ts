@@ -40,9 +40,9 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
-import { resolveFlag } from "@/lib/documents";
-import { saveBillForInboxItem } from "@/lib/documents/bill-inbox";
-import { claimAndFill } from "@/lib/documents/claim";
+import { resolveFlag } from "@/lib/inbox";
+import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
+import { claimAndFill } from "@/lib/inbox/claim";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];

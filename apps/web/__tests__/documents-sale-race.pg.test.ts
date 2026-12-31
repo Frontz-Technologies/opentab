@@ -41,7 +41,7 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import { db } from "@/lib/db";
 import { applyTransition, softDeleteDocument } from "@/lib/books";
-import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/documents";
+import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/inbox";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);

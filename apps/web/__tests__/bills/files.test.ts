@@ -17,7 +17,7 @@ vi.mock("@/lib/storage", async (original) => ({
   putObject: async (key: string) => void stored.keys.push(key),
 }));
 
-const { giveCreditItsFile } = await import("@/lib/documents");
+const { giveCreditItsFile } = await import("@/lib/inbox");
 const {
   addDocumentFile,
   attachReceiptFile,

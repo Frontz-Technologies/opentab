@@ -34,8 +34,8 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -59,9 +59,8 @@ const { BuildError } = await import(`${base}/received-builder`);
 const { completeUnfinished } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
-const { describeExceptions } =
-  await import("@/lib/documents/describe-exceptions");
-const { ignoreStillUnmatched } = await import("@/lib/documents/ignore-row");
+const { describeExceptions } = await import("@/lib/inbox/describe-exceptions");
+const { ignoreStillUnmatched } = await import("@/lib/inbox/ignore-row");
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;

@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { hasIgnoredSibling } from "@/lib/documents/ignore-row";
+import { hasIgnoredSibling } from "@/lib/inbox/ignore-row";
 
 describe("hasIgnoredSibling", () => {
   let teardown: () => Promise<void>;

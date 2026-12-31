@@ -3,7 +3,7 @@ import {
   claimExpiredNotInvoiceFile,
   listOrgsWithExpiredFiles,
   restoreExpiredFile,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { deleteSourceFile } from "@/lib/expenses";
 import { createLogger } from "@/lib/logging";
 import { NOT_INVOICE_KEEP_DAYS } from "./limits";

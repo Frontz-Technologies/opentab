@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
-import { readStateOf } from "@/lib/documents/read-state";
+import { readStateOf } from "@/lib/inbox/read-state";
 
 const NOW = new Date("2026-06-01T12:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000);

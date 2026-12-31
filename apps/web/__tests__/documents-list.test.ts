@@ -19,7 +19,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { listDocuments } from "@/lib/documents";
+import { listDocuments } from "@/lib/inbox";
 
 describe("listDocuments paging", () => {
   let teardown: () => Promise<void>;

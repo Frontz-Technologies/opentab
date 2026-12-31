@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { countDocuments, listDocuments } from "@/lib/documents";
+import { countDocuments, listDocuments } from "@/lib/inbox";
 
 describe("listDocuments filters, count and badges", () => {
   let teardown: () => Promise<void>;

@@ -1,8 +1,8 @@
 /** Records and provider fills for tests of the engine that books bills. */
 import type { InboundDocument } from "@opentab/db/schema";
-import { withWithholding } from "@/lib/documents/bill-from-record";
+import { withWithholding } from "@/lib/inbox/bill-from-record";
 import { statedContent } from "./documents-fixtures";
-import type { AfterLink, SourceRecordInput } from "@/lib/documents";
+import type { AfterLink, SourceRecordInput } from "@/lib/inbox";
 
 let seq = 0;
 

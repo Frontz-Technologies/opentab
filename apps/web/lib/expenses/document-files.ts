@@ -19,7 +19,7 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
-import { linkWaitingCredit, waitingItemOfFile } from "@/lib/documents";
+import { linkWaitingCredit, waitingItemOfFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import { putObject, StorageLimitError } from "@/lib/storage";
 import { checkReceiptFile } from "./file-checks";

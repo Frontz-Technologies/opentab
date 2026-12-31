@@ -9,7 +9,7 @@ vi.mock("@opentab/db", () => ({
   createLockClient: vi.fn(() => ({ begin: beginMock })),
 }));
 
-import { OrgLockTimeoutError, withOrgLock } from "@/lib/documents/lock";
+import { OrgLockTimeoutError, withOrgLock } from "@/lib/inbox/lock";
 
 /** A fake transaction: records the lock query, then runs the callback. */
 function runBegin() {
@@ -45,7 +45,7 @@ describe("withOrgLock", () => {
   it("creates the client on first use, once, not at import", async () => {
     runBegin();
     vi.resetModules();
-    const fresh = await import("@/lib/documents/lock");
+    const fresh = await import("@/lib/inbox/lock");
     const { createLockClient: create } = await import("@opentab/db");
     vi.mocked(create).mockClear();
     expect(create).not.toHaveBeenCalled();

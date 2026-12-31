@@ -46,23 +46,23 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
-import { closeFlag } from "@/lib/documents/close-flag";
-import { createFlag } from "@/lib/documents/create-flag";
+import { closeFlag } from "@/lib/inbox/close-flag";
+import { createFlag } from "@/lib/inbox/create-flag";
 import {
   baseCurrency,
   canDraftWithRealRate,
   hasRealRate,
-} from "@/lib/documents/draft-expense";
+} from "@/lib/inbox/draft-expense";
 import {
   hasIgnoredSibling,
   ignoreStillUnmatched,
-} from "@/lib/documents/ignore-row";
-import { identityOfRow } from "@/lib/documents/identity";
-import { findSubmittedInvoice } from "@/lib/documents/match";
-import { openFlagId } from "@/lib/documents/open-flag";
-import { reconcileDocument } from "@/lib/documents/reconcile";
-import { raiseSourceReview } from "@/lib/documents/source-review";
-import { lockBill } from "@/lib/documents/link";
+} from "@/lib/inbox/ignore-row";
+import { identityOfRow } from "@/lib/inbox/identity";
+import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { openFlagId } from "@/lib/inbox/open-flag";
+import { reconcileDocument } from "@/lib/inbox/reconcile";
+import { raiseSourceReview } from "@/lib/inbox/source-review";
+import { lockBill } from "@/lib/inbox/link";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import {

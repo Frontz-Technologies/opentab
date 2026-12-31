@@ -27,8 +27,8 @@ const { dbHolder, files } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -58,7 +58,7 @@ import {
   resolveFlag,
   stageSourceFile,
   type ReadRecord,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // A flag on a mail file: only the tax office may overwrite amounts, and
 // "duplicate" or "keep mine" attach the mail's file to the existing bill.

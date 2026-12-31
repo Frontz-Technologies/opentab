@@ -40,8 +40,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -75,7 +75,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
-const { listDocuments, searchDocuments } = await import("@/lib/documents");
+const { listDocuments, searchDocuments } = await import("@/lib/inbox");
 
 const production = {
   aadeUserId: "user1",
@@ -216,7 +216,7 @@ describe("use the source total on a transmitted purchase", () => {
       kind: "amount_mismatch",
       documentId: mine.id,
     });
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
       await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
@@ -249,7 +249,7 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
       .update(inboundDocuments)
       .set({ counterpartyName: "Client SA" })
       .where(eq(inboundDocuments.orgId, orgId));
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat);
     return (await expenseRows())[0];
@@ -319,7 +319,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
         detailJson: { documentAmount: "124.00", canonicalAmount: "120.00" },
       })
       .returning();
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
       await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),
@@ -348,7 +348,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
         fetchedAt: new Date(),
       })
       .returning();
-    const { createExpenseFromSourceRecord } = await import("@/lib/documents");
+    const { createExpenseFromSourceRecord } = await import("@/lib/inbox");
     expect(await createExpenseFromSourceRecord(orgId, row.id)).toEqual({
       kind: "unsupported",
       reason: "source_review",

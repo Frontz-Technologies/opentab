@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { contacts, documents } from "@opentab/db/schema";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
-import { isExisting, reconcileDocument } from "@/lib/documents";
+import { isExisting, reconcileDocument } from "@/lib/inbox";
 import { saleFormFigures, type BillCheckValues } from "@/lib/entities";
 import { inOrg } from "@/lib/tenancy";
 import { matchView, type MatchView } from "./match-view";

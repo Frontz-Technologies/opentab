@@ -10,7 +10,7 @@ import {
   isLegitimatelyUnmatched,
   resumeSourceRecord,
   type IngestOutcome,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { confirmSentAttempts } from "./confirm-sent-attempts";
 import { linkStoredCredits } from "./credit-links";
 import { addFailed, addIgnored, type SyncCounts } from "./counts";

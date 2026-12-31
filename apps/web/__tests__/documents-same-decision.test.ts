@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sameDecision } from "@/lib/documents/same-decision";
-import type { Decision, Target } from "@/lib/documents/reconcile-types";
+import { sameDecision } from "@/lib/inbox/same-decision";
+import type { Decision, Target } from "@/lib/inbox/reconcile-types";
 
 const link = (target: Target, via: "uid" | "mark" = "uid"): Decision => ({
   kind: "link",

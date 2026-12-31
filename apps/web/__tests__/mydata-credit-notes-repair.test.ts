@@ -41,8 +41,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -77,8 +77,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { toSourceRecord } = await import(`${base}/mapper`);
-const { documentTaxIdKey, ingestSourceRecord } =
-  await import("@/lib/documents");
+const { documentTaxIdKey, ingestSourceRecord } = await import("@/lib/inbox");
 const { getRevenue } = await import("../lib/reports/queries");
 
 const production = {
@@ -201,8 +200,7 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     ).toBe("990.00");
     expect((await expenseRows()).map((r) => r.total)).toEqual(["-1000.00"]);
 
-    const { describeExceptions, listExceptions } =
-      await import("@/lib/documents");
+    const { describeExceptions, listExceptions } = await import("@/lib/inbox");
     const cards = (
       await describeExceptions(orgId, await listExceptions(orgId))
     ).filter((c) => c.flagDetail);

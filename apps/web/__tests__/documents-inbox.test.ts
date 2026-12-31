@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { listExceptions, listInbox } from "@/lib/documents";
+import { listExceptions, listInbox } from "@/lib/inbox";
 
 describe("listInbox", () => {
   let teardown: () => Promise<void>;

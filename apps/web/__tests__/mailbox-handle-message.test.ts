@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { Readable } from "node:stream";
 import type { MessageStructureObject } from "imapflow";
 
-vi.mock("@/lib/documents", () => ({ stageSourceFile: vi.fn() }));
+vi.mock("@/lib/inbox", () => ({ stageSourceFile: vi.fn() }));
 vi.mock("@/lib/jobs", () => ({ enqueueSourceRead: vi.fn() }));
 
 import {

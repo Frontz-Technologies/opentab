@@ -40,8 +40,8 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
@@ -53,10 +53,10 @@ import {
   resolveFlag,
   raiseAmountMismatch,
   describeExceptions,
-} from "@/lib/documents";
-import { openFlagId } from "@/lib/documents/open-flag";
-import { settlePurchase } from "@/lib/documents/settle-purchase";
-import { createExpenseFromSourceRecord } from "@/lib/documents/draft-source-record";
+} from "@/lib/inbox";
+import { openFlagId } from "@/lib/inbox/open-flag";
+import { settlePurchase } from "@/lib/inbox/settle-purchase";
+import { createExpenseFromSourceRecord } from "@/lib/inbox/draft-source-record";
 
 describe("suggested_match card", () => {
   let teardown: () => Promise<void>;

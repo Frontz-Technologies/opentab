@@ -1,4 +1,4 @@
-import type { PreparedVatFill } from "@/lib/documents";
+import type { PreparedVatFill } from "@/lib/inbox";
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
@@ -9,7 +9,7 @@ import {
   users,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { billFromRecord } from "@/lib/documents/bill-from-record";
+import { billFromRecord } from "@/lib/inbox/bill-from-record";
 import { seedSaleDocument } from "./sale-document-fixtures";
 import type { createTestDb } from "@opentab/db/test-utils";
 import type {
@@ -18,7 +18,7 @@ import type {
   ResolveFlagResult,
   SourceChange,
   SourceRecordInput,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -105,7 +105,7 @@ export async function resolveWithShownAmounts(
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   const { describeExceptions, listExceptions, resolveFlag } =
-    await import("@/lib/documents");
+    await import("@/lib/inbox");
   await db
     .insert(users)
     .values({

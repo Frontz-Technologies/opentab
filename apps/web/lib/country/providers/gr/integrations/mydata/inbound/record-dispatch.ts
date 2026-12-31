@@ -22,7 +22,7 @@ import {
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {

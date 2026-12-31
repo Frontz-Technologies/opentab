@@ -37,8 +37,8 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -60,7 +60,7 @@ import {
   ingestSourceRecord,
   resolveFlag,
   resumeSourceRecord,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => {
   let teardown: () => Promise<void>;

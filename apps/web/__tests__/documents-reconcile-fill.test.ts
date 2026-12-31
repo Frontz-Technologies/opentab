@@ -14,8 +14,8 @@ const { dbHolder } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -32,8 +32,8 @@ import {
   createExpenseFromSourceRecord,
   ingestSourceRecord,
   reconcileDocument,
-} from "@/lib/documents";
-import { identityOfRow } from "@/lib/documents/identity";
+} from "@/lib/inbox";
+import { identityOfRow } from "@/lib/inbox/identity";
 
 // A stored amount is compared with a record amount in the sign of the
 // record's kind: a supplier credit is negative, its record is not.

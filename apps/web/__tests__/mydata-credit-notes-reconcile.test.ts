@@ -15,7 +15,7 @@ import {
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import type { PrepareFromRow } from "@/lib/documents";
+import type { PrepareFromRow } from "@/lib/inbox";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -40,8 +40,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -162,7 +162,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(expense.total).toBe("-1000.00");
 
     const prepare = vi.fn();
-    const { ingestSourceRecord } = await import("@/lib/documents");
+    const { ingestSourceRecord } = await import("@/lib/inbox");
     const outcome = await ingestSourceRecord(
       orgId,
       sourceRecord({
@@ -218,7 +218,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [flag] = await flagRows();
     await asDuplicate(flag.id);
 
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -254,7 +254,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(flag.kind).toBe("amount_mismatch");
     await asDuplicate(flag.id);
 
-    const { resolveFlag, draftKeyFor } = await import("@/lib/documents");
+    const { resolveFlag, draftKeyFor } = await import("@/lib/inbox");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -320,7 +320,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     });
     const [typedBefore] = await expenseRows();
 
-    const { resolveFlag } = await import("@/lib/documents");
+    const { resolveFlag } = await import("@/lib/inbox");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -361,7 +361,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       flagId: string,
       wrap: (real: PrepareFromRow) => PrepareFromRow = (real) => real,
     ) => {
-      const { resolveFlag } = await import("@/lib/documents");
+      const { resolveFlag } = await import("@/lib/inbox");
       const { prepareReceivedFromRow } = await import(
         `${base}/received-builder`
       );

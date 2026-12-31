@@ -10,7 +10,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createDocumentOnce, recordAutomaticPayment } from "@/lib/books";
-import { linkRowToSaleDocument } from "@/lib/documents";
+import { linkRowToSaleDocument } from "@/lib/inbox";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { clientContactFor } from "./contacts";
 import { linkCredit, parentsOfMarks } from "./credit-links";

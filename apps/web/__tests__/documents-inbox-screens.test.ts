@@ -13,7 +13,7 @@ import {
   getInboxDraft,
   waitingItemOfFile,
   NOT_INVOICE_REASON,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";

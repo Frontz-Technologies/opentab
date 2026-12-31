@@ -22,8 +22,8 @@ const { dbHolder, files } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -57,7 +57,7 @@ import {
   setReadState,
   stageSourceFile,
   type ReadRecord,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 let n = 0;
 const pdf = (text: string) => Buffer.from(`%PDF-1.7 ${text}`);

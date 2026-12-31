@@ -38,7 +38,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 
 import { fetchDocumentPdf } from "@/lib/document-fetch";
-import { storeAndAttachFile } from "@/lib/documents";
+import { storeAndAttachFile } from "@/lib/inbox";
 import { storeSourceFile } from "@/lib/expenses/file-storage";
 import { StorageLimitError } from "@/lib/storage";
 import type { safeFetch } from "@/lib/net-safety";

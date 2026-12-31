@@ -37,8 +37,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -71,7 +71,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
-const { ingestSourceRecord } = await import("../lib/documents");
+const { ingestSourceRecord } = await import("../lib/inbox");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { accountKeyFor, emptyCursor } = await import(`${base}/cursor`);
@@ -514,7 +514,7 @@ describe("control characters in names and numbers", () => {
     expect(long.counterpartyName).toBe(`${"x".repeat(254)} `.slice(0, 255));
   });
 
-  it("the record is accepted by the documents module and stored clean", async () => {
+  it("the record is accepted by the inbox module and stored clean", async () => {
     const outcome = await ingestSourceRecord(
       orgId,
       toSourceRecord(messy(), "received"),

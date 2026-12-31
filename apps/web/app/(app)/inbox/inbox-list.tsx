@@ -6,7 +6,7 @@ import { cardLines, voidsProp, type CardFormat } from "../documents/todo-list";
 import { formatDay } from "../documents/format-day";
 import { cardHref } from "../documents/card-href";
 import { Inbox } from "lucide-react";
-import { groupKey, type ExceptionView } from "@/lib/documents";
+import { groupKey, type ExceptionView } from "@/lib/inbox";
 import { cn } from "@/lib/utils";
 import type { SupplierOption } from "../documents/supplier-options";
 import { ExceptionActions } from "../documents/exception-actions";

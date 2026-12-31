@@ -21,8 +21,8 @@ const { dbHolder, hooks, calls } = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // Marks the close of a card: an UPDATE of document_flag inside a transaction.
@@ -74,8 +74,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // Runs inside the click's transaction, before the link takes its locks.
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     linkDocumentToBill: async (
@@ -87,11 +87,7 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-import {
-  ingestSourceRecord,
-  resolveFlag,
-  type AfterLink,
-} from "@/lib/documents";
+import { ingestSourceRecord, resolveFlag, type AfterLink } from "@/lib/inbox";
 
 /** TX-5f-3: "Keep mine" closes its card only after the link worked. */
 describe("keep mine: the card closes after the link", () => {

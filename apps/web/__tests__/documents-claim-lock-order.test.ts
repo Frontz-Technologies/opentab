@@ -52,8 +52,8 @@ vi.mock("@/lib/db", async () => {
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/documents/link", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/documents/link")>();
+vi.mock("@/lib/inbox/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/link")>();
   return {
     ...real,
     lockBill: async (...args: Parameters<typeof real.lockBill>) => {
@@ -67,7 +67,7 @@ import {
   inOneTransaction,
   insertKeyedDraft,
   claimAndFill,
-} from "@/lib/documents/claim";
+} from "@/lib/inbox/claim";
 
 const METHOD = INBOUND_DOCUMENT_LINK_METHOD.UID;
 

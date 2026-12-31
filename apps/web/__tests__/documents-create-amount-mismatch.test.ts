@@ -27,10 +27,10 @@ vi.mock("@/lib/fx", () => ({
 }));
 // PGlite has one connection, so the real advisory lock is not available.
 // This stand-in keeps its promise: one turn per organisation at a time.
-vi.mock("@/lib/documents/lock", async (importOriginal) => {
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const tails = new Map<string, Promise<unknown>>();
   return {
-    ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+    ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
     withOrgLock: <T>(orgId: string, fn: () => Promise<T>): Promise<T> => {
       const run = (tails.get(orgId) ?? Promise.resolve()).then(fn, fn);
       tails.set(
@@ -42,7 +42,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
   };
 });
 
-import { createExpenseFromSourceRecord } from "@/lib/documents";
+import { createExpenseFromSourceRecord } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("create expense from a document: the VAT differs", () => {
