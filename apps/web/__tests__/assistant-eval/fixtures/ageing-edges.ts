@@ -6,6 +6,7 @@ import {
   INVOICE_STATUS as S,
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
+import { testOrg } from "@opentab/db/test-utils";
 
 export const ORG_AGEING = "55555555-5555-4555-8555-555555555555";
 
@@ -14,12 +15,14 @@ export const ORG_AGEING = "55555555-5555-4555-8555-555555555555";
  * with its own balance, so a one-day bucket shift changes a total.
  */
 export async function seedAgeingEdges(db: TestDb): Promise<void> {
-  await db.insert(organisations).values({
-    id: ORG_AGEING,
-    name: "Ageing Edges Co",
-    slug: "ageing-edges",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: ORG_AGEING,
+      name: "Ageing Edges Co",
+      slug: "ageing-edges",
+      defaultCurrency: "EUR",
+    }),
+  );
   const contactId = await addContact(db, ORG_AGEING, "Edge Client");
   const due: [string, string][] = [
     ["2026-07-15", "5.00"],

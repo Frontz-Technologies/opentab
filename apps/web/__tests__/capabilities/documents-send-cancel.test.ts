@@ -38,7 +38,12 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { eq } from "drizzle-orm";
 import {
   contacts,
@@ -75,12 +80,14 @@ beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
   held.db = db;
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other",
+      defaultCurrency: "EUR",
+    }),
+  );
   const made = await db
     .insert(contacts)
     .values([

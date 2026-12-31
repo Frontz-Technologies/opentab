@@ -39,6 +39,7 @@ import {
   ctxFor,
   setupDb,
 } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const UNKNOWN = "44444444-4444-4444-8444-444444444444";
@@ -51,12 +52,14 @@ let teardown: () => Promise<void>;
 beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other",
+      defaultCurrency: "EUR",
+    }),
+  );
 });
 afterAll(() => teardown());
 beforeEach(async () => {

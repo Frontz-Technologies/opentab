@@ -13,6 +13,7 @@ import {
   createTestDb,
   resetRole,
   type TestDatabase,
+  testOrg,
 } from "@opentab/db/test-utils";
 import {
   oauthClient,
@@ -55,10 +56,12 @@ beforeAll(async () => {
   db = test.db as unknown as Db;
   teardown = test.teardown;
   holder.db = test.db;
-  await db.insert(organisations).values([
-    { id: ORG, name: "a", slug: "a", defaultCurrency: "EUR" },
-    { id: ORG_B, name: "b", slug: "b", defaultCurrency: "EUR" },
-  ]);
+  await db
+    .insert(organisations)
+    .values([
+      testOrg({ id: ORG, name: "a", slug: "a", defaultCurrency: "EUR" }),
+      testOrg({ id: ORG_B, name: "b", slug: "b", defaultCurrency: "EUR" }),
+    ]);
   for (const id of ["owner", "granted-none", "other"]) {
     await db.insert(users).values({ id, email: `${id}@x.test`, name: id });
   }

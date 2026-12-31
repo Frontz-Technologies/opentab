@@ -99,7 +99,7 @@ describe.skipIf(!enabled)("payments race (PostgreSQL)", () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 10 });
     for (const id of [org, otherOrg]) {
       await owner.$client.unsafe(
-        `insert into organisation (id, name, slug, default_currency) values ('${id}', 'Race', 'x-${id}', 'EUR')`,
+        `insert into organisation (id, name, slug, default_currency, country_code) values ('${id}', 'Race', 'x-${id}', 'EUR', 'CH')`,
       );
     }
   });

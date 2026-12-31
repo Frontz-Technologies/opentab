@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -37,7 +37,7 @@ describe("resolveRates", () => {
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "T", slug: "t-rates", countryCode: "GR" })
+      .values(testOrg({ name: "T", slug: "t-rates", countryCode: "GR" }))
       .returning();
     orgId = org.id;
   });

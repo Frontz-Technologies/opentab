@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   users,
   organisations,
@@ -43,7 +43,9 @@ describe("session user locale", () => {
     dbHolder.current = db;
     await db
       .insert(organisations)
-      .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+      .values(
+        testOrg({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" }),
+      );
     for (const id of ["u-el", "u-none", "u-bad", "u-demo"]) {
       await db
         .insert(users)

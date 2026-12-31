@@ -7,7 +7,7 @@ import {
   afterEach,
   vi,
 } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, users, contacts } from "@opentab/db/schema";
 import { SALE, insertInvoices } from "./helpers/sale-rows";
 
@@ -82,7 +82,9 @@ describe("dashboard data when a card's query fails", () => {
     dbHolder.current = created.db;
     await created.db
       .insert(organisations)
-      .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+      .values(
+        testOrg({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" }),
+      );
     await created.db.insert(users).values({
       id: "u1",
       email: "u@example.test",

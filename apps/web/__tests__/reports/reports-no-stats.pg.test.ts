@@ -34,7 +34,7 @@ describe.skipIf(!enabled)("readers on a fresh import (PostgreSQL)", () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 4 });
     for (const id of [org, otherOrg]) {
       await owner.$client.unsafe(
-        `insert into organisation (id, name, slug, default_currency) values ('${id}', 'Fresh import', 'x-${id}', 'EUR')`,
+        `insert into organisation (id, name, slug, default_currency, country_code) values ('${id}', 'Fresh import', 'x-${id}', 'EUR', 'CH')`,
       );
     }
     await owner.$client.unsafe(

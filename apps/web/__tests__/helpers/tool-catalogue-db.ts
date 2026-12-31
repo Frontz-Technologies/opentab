@@ -1,4 +1,4 @@
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
@@ -27,8 +27,18 @@ export type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 export async function setupToolDb() {
   const { db, teardown } = await createTestDb();
   await db.insert(organisations).values([
-    { id: ORG_A, name: "Org A", slug: "org-a", defaultCurrency: "EUR" },
-    { id: ORG_B, name: "Org B", slug: "org-b", defaultCurrency: "EUR" },
+    testOrg({
+      id: ORG_A,
+      name: "Org A",
+      slug: "org-a",
+      defaultCurrency: "EUR",
+    }),
+    testOrg({
+      id: ORG_B,
+      name: "Org B",
+      slug: "org-b",
+      defaultCurrency: "EUR",
+    }),
   ]);
   return { db, teardown };
 }

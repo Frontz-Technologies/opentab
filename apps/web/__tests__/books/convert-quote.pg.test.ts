@@ -40,7 +40,7 @@ describe.skipIf(!enabled)("quote conversion (PostgreSQL)", () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 8 });
     const q = owner.$client.unsafe.bind(owner.$client);
     await q(
-      `insert into organisation (id, name, slug, default_currency) values ('${org}', 'Race', 'x-${org}', 'EUR')`,
+      `insert into organisation (id, name, slug, default_currency, country_code) values ('${org}', 'Race', 'x-${org}', 'EUR', 'CH')`,
     );
     await q(
       `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'C')`,

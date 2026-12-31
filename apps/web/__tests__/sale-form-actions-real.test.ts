@@ -67,7 +67,12 @@ vi.mock("@/lib/capabilities", async (original) => ({
 
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import {
   contacts,
   documents,
@@ -165,7 +170,9 @@ beforeAll(async () => {
   const other = randomUUID();
   await db
     .insert(organisations)
-    .values({ id: other, name: "B", slug: "b", defaultCurrency: "EUR" });
+    .values(
+      testOrg({ id: other, name: "B", slug: "b", defaultCurrency: "EUR" }),
+    );
   const made = await db
     .insert(contacts)
     .values([

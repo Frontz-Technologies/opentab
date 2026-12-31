@@ -8,6 +8,7 @@ import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
 import { getOutstandingAgeing, getRevenueByClient } from "@/lib/reports";
 import { END, figures, START, TODAY } from "./helpers/sale-day";
 import { setSharedDb } from "./helpers/shared-db-mock";
+import { testOrg } from "@opentab/db/test-utils";
 
 const h = vi.hoisted(() => ({ db: undefined as unknown }));
 
@@ -87,12 +88,14 @@ describe("a day in the books", () => {
     // A second organisation, seeded first, with one issued invoice of 999.00:
     // no figure of the day may ever show it.
     const otherOrg = randomUUID();
-    await db.insert(organisations).values({
-      id: otherOrg,
-      name: "Other",
-      slug: `other-${otherOrg}`,
-      defaultCurrency: "EUR",
-    });
+    await db.insert(organisations).values(
+      testOrg({
+        id: otherOrg,
+        name: "Other",
+        slug: `other-${otherOrg}`,
+        defaultCurrency: "EUR",
+      }),
+    );
     await createDocument(db as never, otherOrg, "invoice", {
       payable: "999.00",
     });

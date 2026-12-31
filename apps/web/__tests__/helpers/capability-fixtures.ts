@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { contacts, organisations, proposals, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
@@ -32,7 +32,9 @@ export async function setupDb() {
   const { db, teardown } = await createTestDb();
   await db
     .insert(organisations)
-    .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+    .values(
+      testOrg({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" }),
+    );
   // A key row names its user by foreign key.
   await db
     .insert(users)

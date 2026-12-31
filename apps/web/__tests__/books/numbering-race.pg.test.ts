@@ -35,7 +35,7 @@ describe.skipIf(!enabled)("number allocation race (PostgreSQL)", () => {
   beforeAll(async () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 8 });
     await owner.$client.unsafe(
-      `insert into organisation (id, name, slug, default_currency) values ('${org}', 'Race', 'x-${org}', 'EUR')`,
+      `insert into organisation (id, name, slug, default_currency, country_code) values ('${org}', 'Race', 'x-${org}', 'EUR', 'CH')`,
     );
     const contact = randomUUID();
     await owner.$client.unsafe(
@@ -95,7 +95,7 @@ describe.skipIf(!enabled)("number allocation race (PostgreSQL)", () => {
     for (let round = 0; round < 10; round++) {
       const raceOrg = randomUUID();
       await owner.$client.unsafe(
-        `insert into organisation (id, name, slug, default_currency) values ('${raceOrg}', 'Race', 'x-${raceOrg}', 'EUR')`,
+        `insert into organisation (id, name, slug, default_currency, country_code) values ('${raceOrg}', 'Race', 'x-${raceOrg}', 'EUR', 'CH')`,
       );
       try {
         await Promise.all([

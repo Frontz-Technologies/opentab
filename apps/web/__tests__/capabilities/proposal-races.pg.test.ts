@@ -31,6 +31,7 @@ import { proposalArea } from "@/lib/capabilities/areas/proposal";
 import { CapabilityError } from "@/lib/capabilities/core/errors";
 import type { Facts } from "@/lib/capabilities/core/diff";
 import { ctxFor } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -231,12 +232,14 @@ describe.skipIf(!enabled)("races on one proposal, real connections", () => {
     url.username = ROLE;
     url.password = PASSWORD;
     pool = createDb(url.toString(), { max: 8 });
-    await owner.insert(organisations).values({
-      id: R_ORG,
-      name: "Org",
-      slug: "races-pg",
-      defaultCurrency: "EUR",
-    });
+    await owner.insert(organisations).values(
+      testOrg({
+        id: R_ORG,
+        name: "Org",
+        slug: "races-pg",
+        defaultCurrency: "EUR",
+      }),
+    );
     await owner
       .insert(users)
       .values({ id: R_USER, email: "races-pg@example.test", name: "User" });

@@ -8,7 +8,12 @@ import {
   afterEach,
   vi,
 } from "vitest";
-import { createTestDb, asRole, resetRole } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  asRole,
+  resetRole,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { users, organisations, orgMemberships } from "@opentab/db/schema";
 import { eq, sql } from "drizzle-orm";
 
@@ -69,8 +74,18 @@ describe("getSession as the app role", () => {
     ({ db, teardown } = await createTestDb());
     dbHolder.current = db;
     await db.insert(organisations).values([
-      { id: ORG_A, name: "Alpha", slug: "alpha", defaultCurrency: "EUR" },
-      { id: ORG_B, name: "Beta", slug: "beta", defaultCurrency: "EUR" },
+      testOrg({
+        id: ORG_A,
+        name: "Alpha",
+        slug: "alpha",
+        defaultCurrency: "EUR",
+      }),
+      testOrg({
+        id: ORG_B,
+        name: "Beta",
+        slug: "beta",
+        defaultCurrency: "EUR",
+      }),
     ]);
     for (const id of ["u-a", "u-b", "u-none"]) {
       await db

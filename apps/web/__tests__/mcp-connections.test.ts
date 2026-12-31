@@ -43,6 +43,7 @@ import {
   rpc,
   type Connection,
 } from "./helpers/mcp-connect";
+import { testOrg } from "@opentab/db/test-utils";
 
 const mine0 = (apps: { canSuggest: boolean }[]) => apps[0].canSuggest;
 
@@ -59,9 +60,14 @@ describe("MCP connected apps", () => {
     h = await setupMcpAuth();
     db = h.db as unknown as Db;
     dbHolder.current = db;
-    await db
-      .insert(organisations)
-      .values({ id: ORG_ID, name: "Org", slug: "org", defaultCurrency: "EUR" });
+    await db.insert(organisations).values(
+      testOrg({
+        id: ORG_ID,
+        name: "Org",
+        slug: "org",
+        defaultCurrency: "EUR",
+      }),
+    );
     post = createMcpPost({
       auth: h.auth as never,
       config: h.config,
