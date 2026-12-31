@@ -202,13 +202,13 @@ import { QuoteForm } from "@/app/(app)/quotes/new/quote-form";
 
 const contacts = [
   {
-    id: "c1",
+    id: "00000000-0000-4000-8000-0000000000c1",
     displayName: "Acme",
     defaultCurrency: null,
     defaultPaymentTerms: 30,
   },
   {
-    id: "c2",
+    id: "00000000-0000-4000-8000-0000000000c2",
     displayName: "Beta",
     defaultCurrency: "USD",
     defaultPaymentTerms: null,
@@ -374,7 +374,7 @@ describe("saving", () => {
     const arg = h.quote.mock.calls[0][0] as Record<string, unknown>;
     expect(arg.validUntil).toBe("2026-12-31");
     expect("dueDate" in arg).toBe(false);
-    expect(arg.contactId).toBe("c1");
+    expect(arg.contactId).toBe("00000000-0000-4000-8000-0000000000c1");
     expect(arg.issueDate).toBe("2026-12-01");
   });
 

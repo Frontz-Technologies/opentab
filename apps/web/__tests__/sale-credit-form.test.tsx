@@ -190,9 +190,9 @@ const invLine = (
 
 const creditInvoice = (over: Partial<CreditInvoice> = {}) =>
   ({
-    id: "inv1",
+    id: "00000000-0000-4000-8000-0000000000a1",
     number: "INV-2026-001",
-    contactId: "c1",
+    contactId: "00000000-0000-4000-8000-0000000000c1",
     clientName: "Acme",
     currencyCode: "EUR",
     exchangeRate: "1",
@@ -273,7 +273,7 @@ describe("the copy of the invoice", () => {
       timeout: 5_000,
     });
     const arg = h.publish.mock.calls[0][0] as Record<string, unknown>;
-    expect(arg.invoiceId).toBe("inv1");
+    expect(arg.invoiceId).toBe("00000000-0000-4000-8000-0000000000a1");
     expect(arg.reason).toBe("return");
     const lines = sentLines();
     expect(lines).toHaveLength(1);

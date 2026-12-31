@@ -199,25 +199,25 @@ import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
 
 const contacts = [
   {
-    id: "c1",
+    id: "00000000-0000-4000-8000-0000000000c1",
     displayName: "Acme",
     defaultCurrency: null,
     defaultPaymentTerms: 30,
   },
   {
-    id: "c2",
+    id: "00000000-0000-4000-8000-0000000000c2",
     displayName: "Beta",
     defaultCurrency: null,
     defaultPaymentTerms: null,
   },
   {
-    id: "c3",
+    id: "00000000-0000-4000-8000-0000000000c3",
     displayName: "Gamma",
     defaultCurrency: "USD",
     defaultPaymentTerms: null,
   },
   {
-    id: "c4",
+    id: "00000000-0000-4000-8000-0000000000c4",
     displayName: "Delta",
     defaultCurrency: "USD",
     defaultPaymentTerms: null,
@@ -823,7 +823,7 @@ describe("saving", () => {
       { timeout: 5_000 },
     );
     const arg = h.draft.mock.calls[0][0] as Record<string, unknown>;
-    expect(arg.contactId).toBe("c1");
+    expect(arg.contactId).toBe("00000000-0000-4000-8000-0000000000c1");
     expect(arg.issueDate).toBe("2026-12-01");
     expect(arg.currencyCode).toBe("EUR");
     expect(arg.pricesIncludeTax).toBe(false);
@@ -948,8 +948,7 @@ describe("saving", () => {
   it("shows the notice on a repeated publish and does not leave the form", async () => {
     h.publish.mockResolvedValue({
       ok: true,
-      id: "inv1",
-      firstContentKept: true,
+      data: { id: "inv1", status: "issued", replayed: true },
     });
     ready();
     fireEvent.click(publishBtn());

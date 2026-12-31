@@ -4,11 +4,12 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useRefusal, type KeyRefusal } from "@/components/forms/use-refusal";
+import { useRefusal, type FormError } from "@/components/forms/use-refusal";
 import type { CapabilityResult } from "@/lib/capabilities";
 
 /** What a button's action answers: a capability result, or a key from an action that still words its own. */
-type Answer<T> = CapabilityResult<T> | KeyRefusal | { ok: true };
+type Answer<T> =
+  CapabilityResult<T> | ({ ok: false } & FormError) | { ok: true };
 
 /**
  * Runs one button of a document. A refusal and a lost answer reload the page:

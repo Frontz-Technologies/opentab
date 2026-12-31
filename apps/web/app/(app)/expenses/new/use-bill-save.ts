@@ -3,10 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  useDocumentSubmit,
-  type DocumentSaveResult,
-} from "@/components/documents/use-document-submit";
+import { useDocumentSubmit } from "@/components/documents/use-document-submit";
 import {
   createBillAction,
   createInboxBillAction,
@@ -71,17 +68,19 @@ export function useBillSave(options: Options) {
   const [booked, setBooked] = useState<
     ({ id: string; form: string } & BookedBill) | null
   >(null);
-  const submit = useDocumentSubmit<BillSaveResult>("/expenses", (result) => {
-    if (result.ok) return false;
+  const submit = useDocumentSubmit("/expenses");
+
+  /** Shows the answer of a bill action that did not save: its own panel, or the text of its key. */
+  function stopOf(result: Extract<BillSaveResult, { ok: false }>) {
     if (result.key === "inboxBooked" && result.documentId) {
       const id = result.documentId;
       setBooked({ ...result.booked, id, form: sentForm.current });
       return true;
     }
-    if (!result.match) return false;
+    if (!result.match) return result;
     setFound({ view: result.match, form: sentForm.current });
     return true;
-  });
+  }
 
   const values = (fields: BillFields) =>
     toValues(fields, stored, { attemptId, fileId }, baseCurrency);
@@ -114,7 +113,18 @@ export function useBillSave(options: Options) {
     sentForm.current = identityOfFields(fields);
     const asNew =
       separate || (!!separateFor && isChosenForm(separateFor, fields));
-    submit.save(values(fields), send(fields, asNew));
+    const act = send(fields, asNew);
+    // The bill actions still answer keys: they run as the check, and only a saved one goes on.
+    let saved = { id: "", replayed: false };
+    submit.save(
+      values(fields),
+      async () => ({ ok: true, data: saved }),
+      async () => {
+        const result = await act();
+        if (!result.ok) return stopOf(result);
+        saved = { id: result.id, replayed: !!result.firstContentKept };
+      },
+    );
   }
 
   /** "Add my file to it": the uploaded receipt goes to the expense the panel named. */
@@ -168,7 +178,7 @@ export function useBillSave(options: Options) {
     addError,
     busy: submit.pending || adding,
     pending: submit.pending,
-    outcome: submit.outcome as DocumentSaveResult | "lost" | null,
+    outcome: submit.outcome,
     /** The panel, only while the form is still the one it was found for. */
     matchFor: (fields: BillFields) =>
       found && found.form === identityOfFields(fields) ? found.view : null,

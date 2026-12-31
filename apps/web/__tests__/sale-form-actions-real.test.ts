@@ -391,7 +391,7 @@ describe("header fields left out on the repeat", () => {
     const history = await asApp(db as unknown as TestDatabase, ORG, (tx) =>
       tx.select().from(activities).where(eq(activities.entityId, id)),
     );
-    expect(history.map((a) => a.activityType).sort()).toEqual([
+    expect(history.map((a) => a.type).sort()).toEqual([
       "document.created",
       "document.updated",
     ]);

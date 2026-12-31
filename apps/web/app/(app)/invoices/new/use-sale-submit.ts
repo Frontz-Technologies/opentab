@@ -39,33 +39,35 @@ export type SaleTarget = { baseCurrency: string } & (
 
 type Values = SaleFormValues | CreditFormValues | QuoteFormValues;
 
-/** Checks the values with the form's own schema, then builds the input and calls the action. */
-async function checked<T>(
+/** The form's own check, and the call over the values it passed. */
+function stepsOf<T>(
   schema: z.ZodType<T>,
   values: Values,
-  send: (form: T) => Promise<SavedSale>,
+  call: (form: T) => Promise<SavedSale>,
 ) {
   const form = schema.safeParse(values);
-  return form.success
-    ? send(form.data)
-    : { ok: false as const, ...saleFormRefusal(form.error.issues) };
+  return {
+    check: () =>
+      form.success ? undefined : saleFormRefusal(form.error.issues),
+    send: () => call(form.data as T),
+  };
 }
 
-function sendSale(target: SaleTarget, publish: boolean, values: Values) {
+function saleSteps(target: SaleTarget, publish: boolean, values: Values) {
   const { baseCurrency } = target;
   if (target.kind === "quote") {
-    return checked(quoteFormSchema, values, (form) =>
+    return stepsOf(quoteFormSchema, values, (form) =>
       createQuote(toQuoteInput(form, baseCurrency)),
     );
   }
   if (target.kind === "credit_note") {
     const create = publish ? createIssuedCreditNote : createCreditNote;
-    return checked(creditFormSchema, values, (form) =>
+    return stepsOf(creditFormSchema, values, (form) =>
       create(toCreditInput(form, target.invoice, baseCurrency)),
     );
   }
   const create = publish ? createIssuedInvoice : createInvoice;
-  return checked(saleFormSchema, values, (form) =>
+  return stepsOf(saleFormSchema, values, (form) =>
     create(toSaleInput(form, baseCurrency)),
   );
 }
@@ -77,7 +79,9 @@ export function useSaleSubmit(target: SaleTarget) {
   return {
     pending,
     outcome,
-    save: (publish: boolean, values: Values) =>
-      save(values, () => sendSale(target, publish, values)),
+    save: (publish: boolean, values: Values) => {
+      const { check, send } = saleSteps(target, publish, values);
+      save(values, send, check);
+    },
   };
 }

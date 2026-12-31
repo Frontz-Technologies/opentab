@@ -12,9 +12,8 @@ import { saleErrorKey } from "@/lib/invoicing/client";
 import { formatUserDate } from "@/lib/user-format";
 import { capabilityErrorMessage } from "./capability-error";
 
-/** A refusal already turned into a text key, its dates written for the user. */
-export type KeyRefusal = {
-  ok: false;
+/** An error the screen found or already named by its text key, its dates written for the user. */
+export type FormError = {
   key: string;
   amount?: string;
   start?: string;
@@ -37,7 +36,7 @@ export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
   const numberFormat = useNumberFormat();
   return useCallback(
     /** With `currencyCode`, the amount of the refusal is money in that currency. */
-    (refused: CapabilityErrorDto | KeyRefusal, currencyCode?: string) => {
+    (refused: CapabilityErrorDto | FormError, currencyCode?: string) => {
       const found = "key" in refused ? refused : keyOf(refused);
       const { key, amount, start, end, line, documentId } = found;
       const field = "field" in found ? found.field : undefined;

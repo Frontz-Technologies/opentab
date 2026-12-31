@@ -31,10 +31,7 @@ describe("SaleOutcomeNotice", () => {
   });
 
   it("links to the invoice when the first content was kept", () => {
-    show({
-      ok: true,
-      data: { id: "inv1", status: "issued", replayed: true },
-    });
+    show({ kept: "inv1" });
     expect(screen.getByRole("alert").textContent).toContain(
       "This invoice was already issued with what you saved first. What you changed since was not saved, and no second invoice was made.",
     );
@@ -43,7 +40,7 @@ describe("SaleOutcomeNotice", () => {
   });
 
   it("shows the message with a line prefix and no link when a line is named", () => {
-    show({ ok: false, key: "exemptionReason", line: 2 });
+    show({ refused: { key: "exemptionReason", line: 2 } });
     expect(screen.getByRole("alert").textContent).toBe(
       "Line 2: A line without VAT needs its exemption reason before the document is issued.",
     );
@@ -51,14 +48,14 @@ describe("SaleOutcomeNotice", () => {
   });
 
   it("shows the message without a line prefix when no line is named", () => {
-    show({ ok: false, key: "exemptionReason" });
+    show({ refused: { key: "exemptionReason" } });
     expect(screen.getByRole("alert").textContent).toBe(
       "A line without VAT needs its exemption reason before the document is issued.",
     );
   });
 
   it("links to the draft when a document is named", () => {
-    show({ ok: false, key: "savedAsDraft", documentId: "d1" });
+    show({ refused: { key: "savedAsDraft", documentId: "d1" } });
     expect(screen.getByRole("alert").textContent).toContain(
       "This was already saved as a draft. Changes you made after that are not in it, so check the draft before you publish it.",
     );
@@ -67,7 +64,7 @@ describe("SaleOutcomeNotice", () => {
   });
 
   it("fills in the amount", () => {
-    show({ ok: false, key: "exceedsOpen", amount: "5.00 EUR" });
+    show({ refused: { key: "exceedsOpen", amount: "5.00 EUR" } });
     expect(screen.getByRole("alert").textContent).toBe(
       "Only 5.00 EUR is still open.",
     );
@@ -77,7 +74,7 @@ describe("SaleOutcomeNotice", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <SaleOutcomeNotice
-          outcome={{ ok: false, key: "exceedsOpen", amount: "5.00" }}
+          outcome={{ refused: { key: "exceedsOpen", amount: "5.00" } }}
           currencyCode="EUR"
         />
       </NextIntlClientProvider>,
@@ -88,14 +85,14 @@ describe("SaleOutcomeNotice", () => {
   });
 
   it("names the field when a field is named", () => {
-    show({ ok: false, key: "invalidValue", field: "contactId" });
+    show({ refused: { key: "invalidValue", field: "contactId" } });
     expect(screen.getByRole("alert").textContent).toBe(
       "Client: A value is not valid.",
     );
   });
 
   it("names the line and the field together", () => {
-    show({ ok: false, key: "invalidValue", line: 1, field: "unit" });
+    show({ refused: { key: "invalidValue", line: 1, field: "unit" } });
     expect(screen.getByRole("alert").textContent).toBe(
       "Line 1: Unit: A value is not valid.",
     );
@@ -115,10 +112,7 @@ describe("SaleOutcomeNotice", () => {
   it("links to the credit note when the first content was kept", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <SaleOutcomeNotice
-          outcome={{ ok: true, id: "cn1", firstContentKept: true }}
-          kind="credit_note"
-        />
+        <SaleOutcomeNotice outcome={{ kept: "cn1" }} kind="credit_note" />
       </NextIntlClientProvider>,
     );
     expect(screen.getByRole("alert").textContent).toContain(
@@ -142,10 +136,7 @@ describe("SaleOutcomeNotice", () => {
   it("links to the quote when the first content was kept", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <SaleOutcomeNotice
-          outcome={{ ok: true, id: "q1", firstContentKept: true }}
-          kind="quote"
-        />
+        <SaleOutcomeNotice outcome={{ kept: "q1" }} kind="quote" />
       </NextIntlClientProvider>,
     );
     expect(screen.getByRole("alert").textContent).toContain(
@@ -159,7 +150,7 @@ describe("SaleOutcomeNotice", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <SaleOutcomeNotice
-          outcome={{ ok: false, key: "savedAsDraft", documentId: "d3" }}
+          outcome={{ refused: { key: "savedAsDraft", documentId: "d3" } }}
           kind="quote"
         />
       </NextIntlClientProvider>,
@@ -172,7 +163,7 @@ describe("SaleOutcomeNotice", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <SaleOutcomeNotice
-          outcome={{ ok: false, key: "savedAsDraft", documentId: "d2" }}
+          outcome={{ refused: { key: "savedAsDraft", documentId: "d2" } }}
           kind="credit_note"
         />
       </NextIntlClientProvider>,
@@ -183,8 +174,7 @@ describe("SaleOutcomeNotice", () => {
 
   it("words a capability's refusal, names its line and links the document", () => {
     show({
-      ok: false,
-      error: {
+      refused: {
         code: "conflict",
         message: "",
         issues: [
@@ -198,7 +188,7 @@ describe("SaleOutcomeNotice", () => {
   });
 
   it("names the field of a value the form refused", () => {
-    show({ ok: false, key: "invalidValue", field: "issueDate" });
+    show({ refused: { key: "invalidValue", field: "issueDate" } });
     expect(screen.getByRole("alert").textContent).toContain(
       `${en.saleForm.field.issueDate}: `,
     );

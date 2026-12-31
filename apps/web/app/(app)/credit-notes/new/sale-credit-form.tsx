@@ -91,7 +91,7 @@ export function SaleCreditForm({
     reasonMissing;
   // After a save that went through, the page reloads with a smaller left; the
   // user's mistake is no longer shown.
-  const succeeded = outcome !== null && outcome !== "lost" && outcome.ok;
+  const succeeded = outcome !== null && outcome !== "lost" && "kept" in outcome;
 
   // a line keeps the invoice's unit code while its unit still reads as the stored word
   function sentLines() {

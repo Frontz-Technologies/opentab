@@ -1,7 +1,11 @@
 "use client";
 
 import { useRef } from "react";
-import { otherTaxFigures, recordedTotal } from "@/lib/invoicing/client";
+import {
+  otherTaxFigures,
+  purchaseErrorKey,
+  recordedTotal,
+} from "@/lib/invoicing/client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
@@ -185,6 +189,7 @@ function Actions({ form, backTo }: { form: BillFormState; backTo: string }) {
           outcome={saving.outcome}
           path="/expenses"
           currencyCode={form.fields.currencyCode}
+          keyOf={purchaseErrorKey}
           texts={{
             lost: tForm("lostAnswerExpense"),
             kept: tForm("firstContentKeptExpense"),

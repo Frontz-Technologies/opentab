@@ -3,7 +3,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { useRefusal } from "@/components/forms/use-refusal";
-import { savedOf, type DocumentOutcome } from "./use-document-submit";
+import type { saleErrorKey } from "@/lib/invoicing/client";
+import type { DocumentOutcome } from "./use-document-submit";
 
 /** The box of a notice; it takes the focus, because the save buttons are far below it. */
 function Notice({ children }: { children: ReactNode }) {
@@ -27,6 +28,7 @@ export function DocumentOutcomeNotice({
   path,
   texts,
   currencyCode,
+  keyOf,
 }: {
   outcome: Exclude<DocumentOutcome, null>;
   /** Where a named document opens: `<path>/<id>`. */
@@ -34,29 +36,25 @@ export function DocumentOutcomeNotice({
   /** The words that depend on the kind of document. */
   texts: { lost: string; kept: string; open: string; refusedLink: string };
   currencyCode?: string;
+  /** The words of a refused capability: an expense passes `purchaseErrorKey`. */
+  keyOf?: typeof saleErrorKey;
 }) {
-  const refusalOf = useRefusal();
+  const refusalOf = useRefusal(keyOf);
 
   if (outcome === "lost") return <Notice>{texts.lost}</Notice>;
 
-  if (outcome.ok) {
+  if ("kept" in outcome) {
     return (
       <Notice>
         {texts.kept}
-        <Link
-          href={`${path}/${savedOf(outcome).id}`}
-          className="ml-1 underline"
-        >
+        <Link href={`${path}/${outcome.kept}`} className="ml-1 underline">
           {texts.open}
         </Link>
       </Notice>
     );
   }
 
-  const { text, documentId } = refusalOf(
-    "error" in outcome ? outcome.error : outcome,
-    currencyCode,
-  );
+  const { text, documentId } = refusalOf(outcome.refused, currencyCode);
   return (
     <Notice>
       {text}
