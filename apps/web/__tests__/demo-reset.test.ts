@@ -58,7 +58,8 @@ import { removeFilesBefore, resetDemoOrg } from "../lib/demo/reset";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
-describe("resetting the demo organisation", () => {
+// Every reset fills the whole demo account, which takes seconds on a busy CI machine.
+describe("resetting the demo organisation", { timeout: 30_000 }, () => {
   let teardown: () => Promise<void>;
   let db: TestDb;
   let orgId: string;
