@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { seedBills } from "./bills";
 import { expect, test } from "./fixtures";
 import { fillLineItem } from "./helpers";
+import { fillVat } from "./sale-form";
 
 // A bill with two VAT rates and tax withheld, as a received record states it:
 // its page, the payments typed on it, a supplier credit against it, and
@@ -95,6 +96,7 @@ test("a supplier credit lowers what is owed on its bill", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: "Returned item", qty: "1", price: "50" });
+  await fillVat(page, "0");
   await page.getByTestId("expense-save").click();
   await page.waitForURL(EXPENSE_PAGE);
 
