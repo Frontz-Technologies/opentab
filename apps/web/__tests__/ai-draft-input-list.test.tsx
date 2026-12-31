@@ -124,6 +124,27 @@ describe("DraftInputList: nothing is left behind", () => {
     expect(text()).toContain("xU+202Ey");
     expect(text()).toContain("dU+00A0e");
   });
+
+  it("marks them in the unit and in every value shown as sent", () => {
+    show("createDraftInvoice", {
+      issueDate: "20\u202E26",
+      currencyCode: "X\u202EQ",
+      items: [
+        line({
+          unit: "p\u202Es",
+          quantity: "1\u202E2",
+          unitPrice: "3\u202E4",
+          taxRate: "5\u202E6",
+        }),
+      ],
+    });
+    for (const marked of ["pU+202Es", "1U+202E2", "3U+202E4", "5U+202E6"]) {
+      expect(text()).toContain(marked);
+    }
+    expect(text()).toContain("XU+202EQ");
+    expect(text()).toContain("20U+202E26");
+    expect(text()).not.toContain("\u202E");
+  });
 });
 
 describe("DraftInputList: input of any shape", () => {

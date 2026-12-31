@@ -48,25 +48,44 @@ const plainNumber = new Intl.NumberFormat("en", {
   useGrouping: false,
 });
 
+/** A value of the line; `asSent` when it could not be formatted. */
+type Shown = { text: string; asSent: boolean };
+
 /** A number as stored, in the user's separators; anything else as sent. */
-function plain(value: unknown, numberFormat: NumberFormat): string {
+function plain(value: unknown, numberFormat: NumberFormat): Shown {
   const text = asText(value);
   const n = Number(text);
   return text.trim() !== "" && Number.isFinite(n)
-    ? localizeSeparators(plainNumber.format(n), numberFormat)
-    : text;
+    ? {
+        text: localizeSeparators(plainNumber.format(n), numberFormat),
+        asSent: false,
+      }
+    : { text, asSent: true };
 }
 
 /** A price in its currency when both are fine, else as sent with the code. */
-function price(value: unknown, currency: string, numberFormat: NumberFormat) {
+function price(
+  value: unknown,
+  currency: string,
+  numberFormat: NumberFormat,
+): Shown {
   const text = asText(value);
   const n = Number(text);
   return text.trim() !== "" &&
     Number.isFinite(n) &&
     isSupportedCurrency(currency)
-    ? formatMoney(n, currency, { numberFormat })
-    : `${plain(value, numberFormat)} ${currency}`.trim();
+    ? { text: formatMoney(n, currency, { numberFormat }), asSent: false }
+    : {
+        text: `${plain(value, numberFormat).text} ${currency}`.trim(),
+        asSent: true,
+      };
 }
+
+/** A formatted value as it is, its own spaces included; a sent one marked. */
+const shown = (value: Shown) =>
+  function ShownValue(chunks: ReactNode) {
+    return value.asSent ? <Seen>{chunks}</Seen> : <>{chunks}</>;
+  };
 
 /** Typed text in its own direction, with every invisible character marked. */
 export function Seen({ children }: { children: ReactNode }) {
@@ -92,15 +111,28 @@ function DraftLine({ line, currency }: { line: Rec; currency: string }) {
   const numberFormat = useNumberFormat();
   const unit = asText(line.unit);
   const quantity = plain(line.quantity, numberFormat);
+  const unitPrice = price(line.unitPrice, currency, numberFormat);
+  const rate = plain(line.taxRate, numberFormat);
   const description = asText(line.description);
   return (
     <li>
       {t.rich("line", {
         name: asText(line.name),
-        quantity: unit ? `${quantity} ${unit}` : quantity,
-        price: price(line.unitPrice, currency, numberFormat),
-        rate: plain(line.taxRate, numberFormat),
+        quantity: quantity.text,
+        unit,
+        price: unitPrice.text,
+        rate: rate.text,
         n: (chunks) => <Seen>{chunks}</Seen>,
+        q: shown(quantity),
+        u: (chunks) =>
+          unit ? (
+            <>
+              {" "}
+              <Seen>{chunks}</Seen>
+            </>
+          ) : null,
+        p: shown(unitPrice),
+        r: shown(rate),
       })}
       {description ? (
         <bdi className="block text-xs text-on-surface/60">
@@ -136,7 +168,7 @@ export function DraftInputList({
     if (!value) continue;
     rows.push(
       param === "date"
-        ? t(message, { date: value })
+        ? showInvisible(t(message, { date: value }))
         : t.rich(message, { value, n: (chunks) => <Seen>{chunks}</Seen> }),
     );
   }

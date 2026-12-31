@@ -1480,6 +1480,21 @@ describe("a proposed bill", () => {
     expect(screen.queryByText("No payment is recorded.")).toBeNull();
   });
 
+  it("marks what cannot be seen in the currency and amount of the payment line", () => {
+    const { container } = show({
+      initial: bill({
+        ...paid,
+        currency: { before: null, after: "E\u202ER" },
+        paidTotal: { before: null, after: "6\u202E2" },
+      }),
+    });
+    const line = [...container.querySelectorAll("p")].find((p) =>
+      p.textContent?.startsWith("Approving also records"),
+    )!;
+    expect(line.textContent).toContain("6U+202E2 EU+202ER");
+    expect(line.textContent).not.toContain("\u202E");
+  });
+
   it("says it in Greek too", () => {
     show({ initial: bill(paid) }, { locale: "el" });
     expect(screen.getByText("Καταχώριση εξόδου")).toBeTruthy();

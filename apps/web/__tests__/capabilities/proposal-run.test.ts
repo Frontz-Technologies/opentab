@@ -29,7 +29,13 @@ import {
   readRow,
   tooLargeDiff,
 } from "@/lib/capabilities/proposals/store";
-import { ORG, USER, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import {
+  createContactDef,
+  ctxFor,
+  ORG,
+  setupDb,
+  USER,
+} from "../helpers/capability-fixtures";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -729,6 +735,26 @@ describe("the size is the table's own formula", () => {
         + octet_length(${JSON.stringify(diff)}::jsonb::text) as n`);
     const row = (res as unknown as { rows: { n: number }[] }).rows[0];
     expect(proposalBytes({ input: v, diff })).toBe(Number(row.n));
+  });
+});
+
+describe("a new record whose card does not say how many lines it has", () => {
+  it.each([
+    ["every line named", { "lines.0.name": "A" }],
+    ["a line with no name", { "lines.0.name": "A", "lines.1.quantity": "2" }],
+  ])("is refused: %s", async (_case, lines) => {
+    const create = createContactDef({
+      facts: async (_ctx, _input, output) => (output ? lines : {}),
+    } as Partial<Capability>);
+    const q = createProposals(registryOf(create));
+
+    const out = await q.propose(agent(), "create_contact", { name: "A" });
+
+    expect(out).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_input" },
+    });
+    expect(await db.select().from(proposals)).toEqual([]);
   });
 });
 

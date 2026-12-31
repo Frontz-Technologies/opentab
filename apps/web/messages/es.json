@@ -128,7 +128,7 @@
       "contactFailed": "No se pudo comprobar el contacto. Recházalo y vuelve a pedirlo.",
       "issueDate": "Fecha de emisión: {date}",
       "linesLabel": "Líneas",
-      "line": "<n>{name}</n>: {quantity} × {price}, IVA {rate}%",
+      "line": "<n>{name}</n>: <q>{quantity}</q><u>{unit}</u> × <p>{price}</p>, IVA <r>{rate}</r>%",
       "pricesInclude": "Los precios incluyen IVA",
       "pricesExclude": "Los precios no incluyen IVA",
       "dueDate": "Fecha de vencimiento: {date}",
