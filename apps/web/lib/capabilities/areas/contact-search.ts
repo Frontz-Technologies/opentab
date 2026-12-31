@@ -224,7 +224,7 @@ export const searchContacts = defineCapability({
 
 const NOTES_MAX = 4000;
 
-/** Without `fields`, what the approval card shows. */
+/** What a contact is read as when no field is asked for. */
 const CARD_FIELDS = ["name", "city", "taxIdEnd"] as const;
 
 /** Every field `get_contact` can return; the AI settings notice names them. */
@@ -329,8 +329,7 @@ const contactOutput = z.object({
 
 /**
  * One contact: the fields asked for, any of them (`fields` lists them; without
- * it the card's name, city and tax number end). Web and chat, never MCP. The
- * approval card reads it without `fields`.
+ * it the name, city and tax number end). Web and chat, never MCP.
  */
 export const getContact = defineCapability({
   name: "get_contact",

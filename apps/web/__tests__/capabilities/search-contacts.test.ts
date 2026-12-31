@@ -542,7 +542,7 @@ describe("search_contacts: text from the books (AC-6)", () => {
   });
 });
 
-describe("get_contact: the name the approval card shows", () => {
+describe("get_contact: what it gives when no field is asked for", () => {
   const get = (id: string, orgId = ORG_A, over = {}) =>
     execute("get_contact", { id }, ctxFor(orgId, { channel: "web", ...over }));
 

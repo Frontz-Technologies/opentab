@@ -1,16 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agentTools, buildToolContext } from "./helpers/tool-catalogue-db";
 
-const { createDraftInvoiceMock, proposeMock } = vi.hoisted(() => ({
-  createDraftInvoiceMock: vi.fn(),
-  proposeMock: vi.fn(),
-}));
+const { proposeMock } = vi.hoisted(() => ({ proposeMock: vi.fn() }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
-
-vi.mock("@/lib/invoicing/draft-invoices", () => ({
-  createDraftInvoice: createDraftInvoiceMock,
-}));
 
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
@@ -64,62 +57,5 @@ describe("AI tools", () => {
     expect(ownerTools).toHaveProperty("bookExpense");
     expect(accountantTools).not.toHaveProperty("createDraftInvoice");
     expect(accountantTools).not.toHaveProperty("bookExpense");
-  });
-
-  it("creates the draft invoice when the tool executes", async () => {
-    createDraftInvoiceMock.mockResolvedValue({
-      invoice: {
-        id: "invoice-1",
-        invoiceNumber: "INV-0001",
-        total: "124.00",
-      },
-    });
-
-    const { createTools } = await import("@/lib/ai/tools");
-    const tools = createTools(ctx, { role: "owner" });
-
-    const result = await (tools as any).createDraftInvoice.execute(
-      {
-        contactId: "11111111-1111-4111-8111-111111111111",
-        issueDate: "2026-04-13",
-        items: [
-          {
-            name: "Development",
-            quantity: 1,
-            unitPrice: 100,
-            taxRate: 24,
-          },
-        ],
-      },
-      { toolCallId: "tool-2", messages: [] },
-    );
-
-    expect(createDraftInvoiceMock).toHaveBeenCalledWith("org-1", {
-      contactId: "11111111-1111-4111-8111-111111111111",
-      issueDate: "2026-04-13",
-      dueDate: "",
-      currencyCode: "EUR",
-      usesInclusiveTax: false,
-      notes: "",
-      terms: "",
-      internalNotes: "",
-      items: [
-        {
-          sortOrder: 0,
-          name: "Development",
-          description: "",
-          quantity: "1",
-          unitPrice: "100",
-          unit: "",
-          taxCategory: "standard",
-          taxRate: "24",
-        },
-      ],
-    });
-    expect(result).toMatchObject({
-      created: true,
-      invoiceId: "invoice-1",
-      invoiceNumber: "INV-0001",
-    });
   });
 });

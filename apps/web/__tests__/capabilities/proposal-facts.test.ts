@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Db } from "@opentab/db";
 import {
   contacts,
+  documentSeries,
   expenseCategories,
   files,
   products,
@@ -125,12 +126,30 @@ SAMPLES.create_bill = {
   fileId: FILE,
 };
 
+const OTHER_CONTACT = "99999999-9999-4999-8999-999999999995";
+const SERIES = "99999999-9999-4999-8999-999999999994";
+
+SAMPLES.create_invoice = {
+  contactId: OTHER_CONTACT,
+  seriesId: SERIES,
+  issueDate: "2026-02-02",
+  dueDate: "2026-03-01",
+  currencyCode: "GBP",
+  exchangeRate: "0.9",
+  pricesIncludeTax: true,
+  notes: "Thank you",
+  terms: "On delivery",
+  internalNotes: "For the archive",
+  lines: [{ name: "Ink", quantity: "1", unitPrice: "20", taxes: [] }],
+};
+
 /** Where the card shows a field under another name than the input's. */
 const SHOWN_AS: Record<string, string> = {
   contactId: "contact",
   counterpartyTaxId: "taxId",
   counterpartyCountry: "country",
   categoryId: "category",
+  seriesId: "series",
   currencyCode: "currency",
   lines: "lines.0.name",
   fileId: "file",
@@ -143,6 +162,9 @@ const OMITTED: Record<string, Record<string, string>> = {
   create_contact: {},
   create_product: {},
   create_bill: {
+    attemptId: "stops a second save of one form; it changes no record",
+  },
+  create_invoice: {
     attemptId: "stops a second save of one form; it changes no record",
   },
 };
@@ -162,6 +184,13 @@ const BASE: Record<string, Record<string, unknown>> = {
   },
   update_contact: { id: CONTACT },
   update_product: { id: PRODUCT },
+  create_invoice: {
+    contactId: CONTACT,
+    issueDate: "2026-01-01",
+    currencyCode: "USD",
+    exchangeRate: "0.8",
+    lines: [{ name: "Base", quantity: "1", unitPrice: "10", taxes: [] }],
+  },
   create_bill: {
     counterpartyName: "Base Ltd",
     issueDate: "2026-01-01",
@@ -205,6 +234,20 @@ beforeEach(async () => {
     company: "Old Co",
     type: "client",
     classification: "business",
+  });
+  await db.insert(contacts).values({
+    id: OTHER_CONTACT,
+    orgId: ORG,
+    displayName: "Other Co",
+    company: "Other Co",
+    type: "client",
+    classification: "business",
+  });
+  await db.insert(documentSeries).values({
+    id: SERIES,
+    orgId: ORG,
+    kind: "invoice",
+    prefix: "EXP",
   });
   await db.insert(products).values({
     id: PRODUCT,
@@ -278,7 +321,8 @@ describe("facts show every input field", () => {
     async (name, field, value) => {
       const base = await diffOf(name, BASE[name]).catch(() => ({}));
       const changed = await diffOf(name, { ...BASE[name], [field]: value });
-      const key = (name === "create_bill" && SHOWN_AS[field]) || field;
+      const document = name === "create_bill" || name === "create_invoice";
+      const key = (document && SHOWN_AS[field]) || field;
       expect(changed[key], `${field} missing from the diff`).toBeDefined();
       expect(changed[key]).not.toEqual((base as typeof changed)[key]);
     },

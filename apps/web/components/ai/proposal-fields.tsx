@@ -133,7 +133,7 @@ export function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
   const known = (key: string) => t.has(`fields.${key}`);
   const nth = (index: string) => Number(index) + 1;
-  const line = /^lines\.(\d+)\.([A-Za-z]+)$/.exec(field);
+  const line = /^lines\.(\d+)\.(?:taxes\.\d+\.)?([A-Za-z]+)$/.exec(field);
   if (line && known(line[2])) {
     const name = t(`fields.${line[2] as "city"}`);
     return <>{t("lineField", { line: nth(line[1]), field: name })}</>;

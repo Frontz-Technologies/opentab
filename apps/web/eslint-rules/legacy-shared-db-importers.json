@@ -78,7 +78,6 @@
   "lib/import/core/runner.ts",
   "lib/import/resolve-expense-rows.ts",
   "lib/import/resolve-rates.ts",
-  "lib/invoicing/draft-invoices.ts",
   "lib/mailbox/account.ts",
   "lib/mailbox/sync-state.ts",
   "lib/mailbox/test-connection.ts",

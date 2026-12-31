@@ -6,6 +6,7 @@ import {
   documentAttachments,
   documentLinks,
   documents,
+  documentSeries,
   files,
   organisations,
   paymentAllocations,
@@ -252,6 +253,16 @@ async function destinationOf(db: Db, orgId: string, kind: string) {
   return sendDestinations({ integrations }, kind).join(",") || "none";
 }
 
+/** The prefix of the series the user picked; null while the kind's default one applies. */
+async function seriesPrefix(db: Db, orgId: string, id: string | null) {
+  if (!id) return null;
+  const [row] = await db
+    .select({ prefix: documentSeries.prefix })
+    .from(documentSeries)
+    .where(and(eq(documentSeries.orgId, orgId), eq(documentSeries.id, id)));
+  return row?.prefix ?? null;
+}
+
 /** The names of the files attached to the document. */
 async function fileNames(db: Db, orgId: string, id: string) {
   const rows = await db
@@ -367,6 +378,7 @@ async function documentFacts(
     names,
     before,
   );
+  f.series = await seriesPrefix(db, orgId, view.seriesId);
   if (PURCHASE_KINDS.includes(kind)) {
     f.file = await fileNames(db, orgId, id);
   }

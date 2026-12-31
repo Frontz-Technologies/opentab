@@ -3,12 +3,12 @@ import {
   wrapLanguageModel,
   type LanguageModel,
   type ModelMessage,
+  type StopCondition,
   type ToolSet,
 } from "ai";
 import type { Db } from "@opentab/db";
 import { contacts } from "@opentab/db/schema";
 import { addContactTaxFields } from "@/lib/contacts";
-import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
 import { getSystemPrompt } from "@/lib/ai/system-prompt";
 import { chatStepOptions } from "@/lib/ai/chat-steps";
 import { createTools } from "@/lib/ai/tools";
@@ -87,6 +87,12 @@ const SESSION: SessionContext = {
   role: "owner",
 } as unknown as SessionContext;
 
+const isCardCall = (c: { toolName: string; invalid?: boolean }) =>
+  c.toolName === "createDraftInvoice" && !c.invalid;
+
+const asksForCard: StopCondition<ToolSet> = ({ steps }) =>
+  steps.at(-1)?.toolCalls.some(isCardCall) ?? false;
+
 export type CaseRun = {
   failures: string[];
   turns: TurnRecord[];
@@ -95,8 +101,8 @@ export type CaseRun = {
 
 /**
  * One conversation: the real prompt, the real tools and a PGlite database
- * with the case's contacts. It stops at the approval request, so no draft is
- * created.
+ * with the case's contacts. It stops at the first draft invoice call, whose
+ * card a person would decide, so no draft is created.
  */
 export async function runCase(
   model: LanguageModel,
@@ -146,6 +152,7 @@ export async function runCase(
     let tokens = 0;
     // A card in a later turn may use an id that an earlier turn searched for.
     const found: string[] = [];
+    const options = chatStepOptions();
     for (const text of c.turns) {
       messages.push({ role: "user", content: text });
       const result = await generateText({
@@ -153,9 +160,8 @@ export async function runCase(
         system,
         messages,
         tools: tools as unknown as ToolSet,
-        ...chatStepOptions(),
-        toolApproval: TOOL_APPROVAL,
-        experimental_toolApprovalSecret: "eval-secret",
+        ...options,
+        stopWhen: [options.stopWhen, asksForCard].flat(),
       });
       // `response.messages` holds the last step only; the model needs the search too.
       messages.push(...result.steps.flatMap((x) => x.response.messages));
@@ -172,22 +178,17 @@ export async function runCase(
         calls: parts
           .filter((p) => p.type === "tool-call")
           .map((p) => ({ name: p.toolName, input: p.input })),
-        approval: null,
+        card: null,
         foundIds: [...found],
         text: parts
           .filter((p) => p.type === "text")
           .map((p) => p.text)
           .join("\n"),
       };
-      const request = parts.find((p) => p.type === "tool-approval-request");
-      if (request) {
-        record.approval = {
-          name: request.toolCall.toolName,
-          input: request.toolCall.input,
-        };
-      }
+      const asked = parts.find((p) => p.type === "tool-call" && isCardCall(p));
+      if (asked) record.card = { name: asked.toolName, input: asked.input };
       turns.push(record);
-      if (record.approval) break;
+      if (record.card) break;
     }
     return { failures: c.check(turns, ids), turns, tokens };
   } finally {

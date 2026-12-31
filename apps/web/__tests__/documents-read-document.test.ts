@@ -33,7 +33,6 @@ import { branchFilters, documentKeys } from "@/lib/documents/list";
 import { documentIssueConditions } from "@/lib/documents/document-issues";
 import type { DocumentFilters } from "@/lib/documents/list-filters";
 import { applyTransition, convertQuote } from "@/lib/books";
-import { createDraftInvoice as createDraftInvoiceLib } from "@/lib/invoicing/draft-invoices";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -219,35 +218,6 @@ describe("a draft shows and searches by its contact's name", () => {
     });
     const rows = await listed(org);
     expect(rows.find((r) => r.id === id)?.counterparty).toBe("Omega Trading");
-  });
-
-  it("covers a draft made by createDraftInvoice", async () => {
-    const made = await createDraftInvoiceLib(org, {
-      contactId: mueller,
-      issueDate: "2026-12-20",
-      currencyCode: "EUR",
-      usesInclusiveTax: false,
-      notes: "",
-      terms: "",
-      internalNotes: "",
-      dueDate: "",
-      items: [
-        {
-          sortOrder: 0,
-          name: "Work",
-          description: "",
-          quantity: "2",
-          unitPrice: "50.00",
-          unit: "",
-          taxCategory: "standard",
-          taxRate: "24",
-        },
-      ],
-    });
-    const rows = await listed(org);
-    expect(rows.find((r) => r.id === made.invoice.id)?.counterparty).toBe(
-      "Müller & Söhne",
-    );
   });
 
   it("keeps an issued invoice's own name when the contact is renamed", async () => {

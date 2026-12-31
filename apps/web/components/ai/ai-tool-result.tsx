@@ -1,18 +1,14 @@
 "use client";
 
-import { AI_CONTACT_GONE_TEXT, AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
-import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
+import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
-import { AiConfirmation } from "@/components/ai/ai-confirmation";
 import { ProposalCard } from "@/components/ai/proposal-card";
 import { ToolResultCard } from "@/components/ai/tool-results";
 import { callKey, failureCode } from "@/components/ai/tool-call-key";
 
 type AiToolResultProps = {
   part: ToolUIPart | DynamicToolUIPart;
-  disabled: boolean;
-  onRespond: (approvalId: string, approved: boolean) => void;
 };
 
 function formatToolName(toolName: string) {
@@ -30,77 +26,17 @@ function proposalOf(part: AiToolResultProps["part"]): string | null {
 }
 
 /**
- * What a finished or failed call shows. A failed or read-only lookup shows no
- * tool name and none of its output: the answer text carries the figures, and
- * error text stays off the screen. Two errors are not failures: a call whose
- * outcome is unknown, and one whose contact was deleted before the user
- * approved, where saying so is the whole answer. A shared tool reports its
- * failure as a result (`failure`): it is a failure here too.
+ * One tool call. A failed or read-only lookup shows no tool name and none of
+ * its output: the answer text carries the figures, and error text stays off
+ * the screen. A shared tool reports its failure as a result (`failureCode`):
+ * it is a failure here too.
  */
-function describeOutcome(
-  part: AiToolResultProps["part"],
-  isWriteTool: boolean,
-  failure: string | null,
-): {
-  body:
-    | "denied"
-    | "contactGone"
-    | "unknownOutcome"
-    | "failed"
-    | "created"
-    | "resultLoaded"
-    | null;
-  stateKey: string;
-  showName: boolean;
-} {
-  const failed = part.state === "output-error" || failure !== null;
-  const errorText = part.state === "output-error" ? part.errorText : undefined;
-  const unknown = failed && errorText === UNKNOWN_OUTCOME_TEXT;
-  const gone = failed && errorText === AI_CONTACT_GONE_TEXT;
-  const body =
-    part.state === "output-denied"
-      ? "denied"
-      : gone
-        ? "contactGone"
-        : failed
-          ? unknown
-            ? "unknownOutcome"
-            : "failed"
-          : part.state === "output-available"
-            ? isWriteTool
-              ? "created"
-              : "resultLoaded"
-            : null;
-  return {
-    body,
-    stateKey: unknown
-      ? "unknown-outcome"
-      : gone
-        ? "refused"
-        : failed
-          ? "output-error"
-          : part.state,
-    showName: isWriteTool && (!failed || unknown || gone),
-  };
-}
-
-export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
+export function AiToolResult({ part }: AiToolResultProps) {
   const t = useTranslations("ai.tool");
   const toolName = getToolName(part);
   const key = callKey(toolName, part.input);
   const failure =
     part.state === "output-available" ? failureCode(part.output) : null;
-
-  if (part.state === "approval-requested") {
-    return (
-      <AiConfirmation
-        toolName={toolName}
-        input={part.input}
-        disabled={disabled}
-        onRespond={(approved) => onRespond(part.approval.id, approved)}
-      />
-    );
-  }
 
   // The model was told why the input was refused and tries again: no failure to show.
   if (part.state === "output-error" && part.errorText === AI_INPUT_REFUSED_TEXT)
@@ -115,16 +51,18 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
 
   const isWriteTool =
     toolName === "bookExpense" || toolName === "createDraftInvoice";
-  const outcome = describeOutcome(part, isWriteTool, failure);
-  const { body, stateKey } = outcome;
+  const failed = part.state === "output-error" || failure !== null;
+  const body = failed
+    ? "failed"
+    : part.state === "output-available"
+      ? "resultLoaded"
+      : null;
   // A read shows its name only when it worked and the name is known; a
   // failure stays unnamed.
   const showName =
-    outcome.showName ||
-    (!isWriteTool &&
-      part.state === "output-available" &&
-      !failure &&
-      t.has(`names.${key}`));
+    !failed &&
+    (isWriteTool ||
+      (part.state === "output-available" && t.has(`names.${key}`)));
 
   const plain = (
     <div className="rounded-2xl border border-on-surface/10 bg-surface-container-high px-4 py-3">
@@ -132,7 +70,9 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-on-surface/50">
           {t("label")}
         </p>
-        <p className="text-xs text-on-surface/50">{t(`state.${stateKey}`)}</p>
+        <p className="text-xs text-on-surface/50">
+          {t(`state.${failed ? "output-error" : part.state}`)}
+        </p>
       </div>
       {showName ? (
         <p className="mt-1 text-sm font-medium text-on-surface">

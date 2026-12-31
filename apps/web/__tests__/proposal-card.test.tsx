@@ -880,6 +880,44 @@ describe("editing", () => {
     );
   });
 
+  it("edits the lines of a new invoice, and no id of it", async () => {
+    const fields = {
+      contactId: "c-1",
+      "lines.0.productId": null,
+      "lines.0.quantity": "2",
+      "lines.0.taxes.0.taxType": "vat",
+      "lines.0.taxes.0.rate": "24",
+    };
+    const api = makeApi();
+    show({
+      initial: base({
+        entity: "invoice",
+        operation: "create",
+        record: { state: "none" },
+        diff: { "lines.0.quantity": { before: null, after: "2.0000" } },
+        fields,
+      }),
+      api,
+    });
+    expect(screen.getByText("Create a draft invoice")).toBeTruthy();
+    fireEvent.click(editBtn());
+    expect(screen.queryByRole("textbox", { name: /contactId|product/i })).toBe(
+      null,
+    );
+    expect(screen.getAllByRole("textbox")).toHaveLength(2);
+    expect(screen.getByLabelText("Line 1: VAT rate")).toBeTruthy();
+    const quantity = screen.getByLabelText("Line 1: Quantity");
+    await userEvent.clear(quantity);
+    await userEvent.type(quantity, "2,5");
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, {
+        ...fields,
+        "lines.0.quantity": "2.5",
+      }),
+    );
+  });
+
   it("keeps a yes/no field as proposed and says it cannot be changed here", async () => {
     const api = makeApi();
     show({
