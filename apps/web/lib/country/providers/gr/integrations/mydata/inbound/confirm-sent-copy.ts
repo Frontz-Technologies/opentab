@@ -25,7 +25,7 @@ import {
   type ParsedInvoice,
 } from "@opentab/country-gr/mydata";
 import { recordActivityInTx } from "@/lib/activities";
-import { normalizeDocumentNumber } from "@/lib/documents";
+import { normalizeDocumentNumber } from "@/lib/books";
 import {
   DocumentNotFoundError,
   Money,

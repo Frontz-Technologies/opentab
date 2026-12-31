@@ -83,6 +83,7 @@ export const DEMO_LIMITS = {
       "list_unpaid_invoices",
       "get_expense_breakdown",
       "list_expense_exceptions",
+      "preview_draft_invoice",
       "get_vat_position",
       "get_sync_status",
       "search_documents",

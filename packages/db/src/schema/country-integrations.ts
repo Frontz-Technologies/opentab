@@ -233,7 +233,7 @@ export const inboundDocuments = pgTable(
       .$type<InboundDocumentDirection>()
       .notNull(),
     // As printed on the document, and the same value normalised for matching
-    // (see normalizeDocumentNumber in lib/documents).
+    // (see normalizeDocumentNumber in lib/books).
     documentNumber: varchar("document_number", { length: 100 }),
     documentNumberNormalized: varchar("document_number_normalized", {
       length: 100,

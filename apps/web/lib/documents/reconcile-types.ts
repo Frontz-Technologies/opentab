@@ -69,7 +69,8 @@ export type Target =
  * Why a decision is a review: source_differs (same UID or MARK booked with
  * other values), several (several documents fit), values_differ (same number,
  * other amount, currency or VAT), no_date (arriving document has no date),
- * series (bare number vs one with a series), no_tax_id / number_missing
+ * series (bare number vs one with a series), number_differs (read alike, written
+ * in other parts), no_tax_id / number_missing
  * (missing on one side). cancelled and needs_person never take a record.
  */
 export const REVIEW_REASONS = [
@@ -78,6 +79,7 @@ export const REVIEW_REASONS = [
   "values_differ",
   "no_date",
   "series",
+  "number_differs",
   "no_tax_id",
   "number_missing",
   "cancelled",

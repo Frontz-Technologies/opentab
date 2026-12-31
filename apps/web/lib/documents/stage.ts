@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, count, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import {
+  documentAttachments,
   expenseAttachments,
   expenses,
   files,
@@ -62,9 +63,17 @@ async function holdsFile(orgId: string, sha: string): Promise<boolean> {
     .where(and(eq(expenses.orgId, orgId), eq(expenseAttachments.fileHash, sha)))
     .limit(1);
   if (onExpense) return true;
+  // An upload is stored before its bill is: only a held file counts.
   const [onDocument] = await db
     .select({ id: files.id })
     .from(files)
+    .innerJoin(
+      documentAttachments,
+      and(
+        eq(documentAttachments.orgId, files.orgId),
+        eq(documentAttachments.fileId, files.id),
+      ),
+    )
     .where(and(eq(files.orgId, orgId), eq(files.sha256, sha)))
     .limit(1);
   return Boolean(onDocument);

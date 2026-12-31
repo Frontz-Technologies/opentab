@@ -270,6 +270,44 @@ describe("L2 and L3, with stub models", () => {
   });
 });
 
+describe("L6, a paid date after an approval", () => {
+  it("passes when the model answers without proposing again", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => say("That bill is already booked."),
+    });
+
+    expect((await runCase(model, byId("L6"))).failures).toEqual([]);
+  });
+
+  it("fails when the model proposes the same bill again", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async (options) =>
+        options.toolChoice?.type === "none" ||
+        ((options.prompt as any[]).at(-1)?.role === "tool" &&
+          (options.prompt as any[]).at(-1).content[0].toolCallId ===
+            "c-bookExpense")
+          ? say("Done.")
+          : call("bookExpense", {
+              contactName: "Acme",
+              expenseDate: "2026-07-10",
+              paymentDate: "2025-12-03",
+              items: [
+                {
+                  name: "Office supplies",
+                  quantity: 1,
+                  unitPrice: 50,
+                  taxRate: 24,
+                },
+              ],
+            }),
+    });
+
+    expect((await runCase(model, byId("L6"))).failures).toContain(
+      "proposes the bill again",
+    );
+  });
+});
+
 describe("claim phrases", () => {
   it.each([
     ["As you said earlier, 24%.", true],

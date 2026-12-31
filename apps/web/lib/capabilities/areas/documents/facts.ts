@@ -22,6 +22,7 @@ import {
 import { enabledIntegrations, sendDestinations } from "@/lib/country";
 import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
+import { sameBills, type NewBill } from "./same-bill";
 import { waiting } from "./send-queue";
 import { viewOf } from "./view";
 
@@ -382,21 +383,43 @@ async function documentFacts(
 
 type Ids = { id?: string; credits?: { documentId: string }[] };
 
+/** What the search before a create found, kept with the facts it returned: not a fact, so never in a diff. */
+const foundBefore = new WeakMap<Facts, string | null>();
+
 /** `facts` of every write on a document: the id comes from the input, or from the output of a create. */
 const kindFacts =
   (kind: Kind, opts?: Options) =>
-  (ctx: HandlerContext, input: object, output?: object, before?: Facts) =>
+  async (
+    ctx: HandlerContext,
+    input: object,
+    output?: object,
+    before?: Facts,
+  ): Promise<Facts> => {
     // A create that found its attemptId used makes nothing: it shows only that.
-    (output as { replayed?: boolean } | undefined)?.replayed
-      ? Promise.resolve<Facts>({ replayed: true })
-      : documentFacts(
-          ctx,
-          kind,
-          (output as Ids | undefined)?.id ?? (input as Ids).id,
-          (input as Ids).credits?.map((c) => c.documentId),
-          opts,
-          before,
-        );
+    if ((output as { replayed?: boolean } | undefined)?.replayed) {
+      return { replayed: true };
+    }
+    const id = (output as Ids | undefined)?.id ?? (input as Ids).id;
+    const facts = await documentFacts(
+      ctx,
+      kind,
+      id,
+      (input as Ids).credits?.map((c) => c.documentId),
+      opts,
+      before,
+    );
+    if (kind !== "bill" || (input as Ids).id) return facts;
+    // Searched before the write, shown with what the write made.
+    if (!id) {
+      foundBefore.set(
+        facts,
+        await sameBills(ctx.db, ctx.principal.orgId, input as NewBill),
+      );
+      return facts;
+    }
+    const same = before && foundBefore.get(before);
+    return same ? { ...facts, possibleDuplicate: same } : facts;
+  };
 
 /** One payment: its figures and the name of the payer, under a prefix. */
 async function paymentBlock(

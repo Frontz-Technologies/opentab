@@ -51,3 +51,4 @@ export type { CapabilityFlag, ModelCapabilities } from "./model-capabilities";
 /** Drops saved tool parts whose tool is no longer offered, before the history goes to the model. */
 export { dropUnknownToolParts } from "./drop-unknown-tool-parts";
 export { dropStaleReasoning } from "./drop-stale-reasoning";
+export { withProposalOutcomes } from "./tool-outcomes";

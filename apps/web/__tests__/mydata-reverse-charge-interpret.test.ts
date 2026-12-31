@@ -88,8 +88,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
-const { normalizeDocumentNumber } =
-  await import("@/lib/documents/normalize-number");
+const { normalizeDocumentNumber } = await import("@/lib/books");
 
 const { readAmounts } = await import(`${base}/interpret`);
 

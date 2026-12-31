@@ -1,7 +1,12 @@
 import type { BillFormValues } from "@/lib/entities";
 import { textOrBlank } from "./sale-form-input";
 import { toDocumentLines, type SaleLine } from "./sale-lines";
-import { computeDocument, contentOf, Money, totalsFromRows } from "@/lib/books";
+import {
+  computeDocument,
+  contentOf,
+  Money,
+  totalsFromRows,
+} from "@/lib/books/client";
 
 /** The form's texts under the names the capabilities use; blank is null. */
 function headerOf(form: BillFormValues) {

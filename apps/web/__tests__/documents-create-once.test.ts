@@ -29,7 +29,7 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 }));
 
 import { createExpenseFromSourceRecord } from "@/lib/documents";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 describe("create expense from a document: one expense per invoice", () => {
   let teardown: () => Promise<void>;

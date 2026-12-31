@@ -1,6 +1,10 @@
 import { isNotNull, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
-import { expenseAttachments, inboundDocuments } from "@opentab/db/schema";
+import {
+  expenseAttachments,
+  files as storedFiles,
+  inboundDocuments,
+} from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("backup");
@@ -68,6 +72,7 @@ export async function withBackupSnapshot(
       let exported: { snapshot: string }[];
       let files: BackupFileRow[];
       let sources: BackupFileRow[];
+      let uploads: BackupFileRow[];
       try {
         await tx.execute(sql`set local row_security = off`);
         exported = (await tx.execute(
@@ -90,6 +95,14 @@ export async function withBackupSnapshot(
           })
           .from(inboundDocuments)
           .where(isNotNull(inboundDocuments.filePath));
+        // The files of bills and sales; a key may repeat one above.
+        uploads = await tx
+          .selectDistinct({
+            path: storedFiles.storageKey,
+            size: storedFiles.size,
+            sha256: storedFiles.sha256,
+          })
+          .from(storedFiles);
       } catch (err) {
         // Without BYPASSRLS this is a row-level security error, which a bare "Failed query" hides.
         log.error("backup could not read the database", {
@@ -98,7 +111,7 @@ export async function withBackupSnapshot(
         throw err;
       }
       await writeDump(exported[0].snapshot);
-      return [...files, ...sources];
+      return [...files, ...sources, ...uploads];
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

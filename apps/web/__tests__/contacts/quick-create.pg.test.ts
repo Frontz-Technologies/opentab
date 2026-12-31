@@ -199,17 +199,17 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
         documentNumber: "A 0901",
         issueDate: null,
         currency: "EUR",
-        amount: null,
+        amount: "10.00",
         bookedVat: null,
       };
       const out = await overlapped("888123456", "GR", () =>
         prepareReceived(ORG, row, parsed),
       );
       expect(out.waited).toBe(true);
-      expect(
-        (out.result as { prepared: { contactId: string } } | null)?.prepared
-          .contactId,
-      ).toBe(out.heldId);
+      const planned = out.result as {
+        bill: { document: { contactId: string } };
+      } | null;
+      expect(planned?.bill.document.contactId).toBe(out.heldId);
       expect(out.rows).toHaveLength(1);
       expect(
         await owner

@@ -38,7 +38,7 @@ import {
   ingestSourceRecord,
 } from "@/lib/documents";
 import { normalizeSupplierName } from "@/lib/documents/normalize-number";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
 

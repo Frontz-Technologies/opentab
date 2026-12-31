@@ -128,14 +128,18 @@
       "contactFailed": "No se pudo comprobar el contacto. Recházalo y vuelve a pedirlo.",
       "issueDate": "Fecha de emisión: {date}",
       "linesLabel": "Líneas",
-      "line": "<n>{name}</n>: {quantity} × {price}, IVA {rate}%",
-      "showMoreLines": "Mostrar {count, plural, one {# línea más} other {# líneas más}}",
-      "showFirstLines": "Mostrar solo las primeras {count}",
+      "line": "<n>{name}</n>: <q>{quantity}</q><u>{unit}</u> × <p>{price}</p>, IVA <r>{rate}</r>%",
       "pricesInclude": "Los precios incluyen IVA",
       "pricesExclude": "Los precios no incluyen IVA",
       "dueDate": "Fecha de vencimiento: {date}",
       "notes": "Notas: <n>{value}</n>",
-      "terms": "Condiciones: <n>{value}</n>"
+      "terms": "Condiciones: <n>{value}</n>",
+      "exchangeRate": "Tipo de cambio: 1 {currency} = {rate} {base}",
+      "netTotal": "Base: {amount}",
+      "vatTotal": "IVA: {amount}",
+      "total": "Total: {amount}",
+      "totalsLoading": "Calculando los totales…",
+      "totalsFailed": "No se pudieron calcular los totales."
     },
     "tool": {
       "label": "Herramienta",
@@ -463,7 +467,10 @@
         "netAmount": "Importe neto",
         "taxes": "Impuestos",
         "file": "Archivo adjunto",
-        "product": "Producto"
+        "product": "Producto",
+        "possibleDuplicate": "Quizá ya está registrada",
+        "credited": "Importe abonado",
+        "notices": "Aviso"
       },
       "recordFailed": "Este registro ya no existe o no se pudo verificar.",
       "tooLarge": "Este cambio era demasiado grande para mostrarlo.",
@@ -501,11 +508,26 @@
         "paid": "Pagado",
         "unpaid": "Sin pagar",
         "computed": "Calculados a partir de las líneas",
-        "recorded": "Como figuran"
+        "recorded": "Como figuran",
+        "vat": "IVA",
+        "exempt": "exento ({reason})",
+        "active": "Vigente",
+        "void": "Anulado",
+        "in": "Cobro",
+        "out": "Pago"
       },
       "lineField": "Línea {line}: {field}",
       "paymentsItem": "Pago {number}",
-      "linksItem": "Vínculo {number}"
+      "linksItem": "Vínculo {number}",
+      "notices": {
+        "credit_amount_unknown": "No se conoce el importe de un abono.",
+        "credit_partly_unlinked": "Parte del abono no está vinculada a un documento.",
+        "counterparty_tax_id_missing": "Falta el NIF de la otra parte.",
+        "supplier_missing": "No se indica ningún proveedor.",
+        "valid_at_tax_authority": "La autoridad fiscal todavía lo da por válido.",
+        "maybe_valid_at_tax_authority": "Puede que la autoridad fiscal todavía lo dé por válido."
+      },
+      "taxText": "{tax} sobre {base} = {amount}"
     }
   },
   "auth": {
@@ -1653,6 +1675,7 @@
         "values_differ": "El documento coincidente tiene otros valores, así que no se ha vinculado nada.",
         "no_date": "El registro no tiene fecha, así que no se ha vinculado nada.",
         "series": "El número coincide con un documento que tiene serie, así que no se ha vinculado nada.",
+        "number_differs": "Los números se parecen pero no se escriben igual, así que no se vinculó nada.",
         "no_tax_id": "Falta el NIF en uno de los lados, así que no se ha vinculado nada.",
         "number_missing": "Falta el número en uno de los lados, así que no se ha vinculado nada.",
         "cancelled": "El documento coincidente está cancelado, así que no se ha vinculado nada.",

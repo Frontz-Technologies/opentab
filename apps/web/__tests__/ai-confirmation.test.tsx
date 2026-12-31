@@ -11,8 +11,28 @@ import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 import { AiConfirmation } from "../components/ai/ai-confirmation";
 import type { LoadContact } from "../components/ai/use-card-contact";
+import type { LoadDraft } from "../components/ai/use-draft-preview";
 
 vi.mock("@/app/(app)/contacts/actions", () => ({ getContactForCard: vi.fn() }));
+vi.mock("@/app/(app)/invoices/draft-card-actions", () => ({
+  previewDraftForCard: vi.fn(async () => ({ ok: false })),
+}));
+
+/** What the server says the draft will be saved with. */
+const preview = (over = {}) =>
+  vi.fn(async () => ({
+    ok: true as const,
+    data: {
+      dueDate: "2026-05-13",
+      currency: "USD",
+      baseCurrency: "EUR",
+      exchangeRate: "0.912345",
+      netTotal: "1000.00",
+      vatTotal: "240.00",
+      total: "1240.00",
+      ...over,
+    },
+  })) as unknown as LoadDraft;
 
 const invoiceInput = {
   contactId: "c-1",
@@ -45,6 +65,7 @@ function renderCard(
         toolName="createDraftInvoice"
         input={invoiceInput}
         loadContact={stored()}
+        loadDraft={preview()}
         onRespond={onRespond}
         {...props}
       />
@@ -104,7 +125,9 @@ describe("AiConfirmation: the contact behind the card", () => {
     });
 
   const lines = () =>
-    Array.from(document.querySelectorAll("li")).map((li) => li.textContent);
+    Array.from(
+      document.querySelectorAll('[role="group"] > ul:not(:last-of-type) > li'),
+    ).map((li) => li.textContent);
 
   it("shows the stored name, then city and tax number end on a second line", async () => {
     const load = stored();
@@ -280,5 +303,34 @@ describe("AiConfirmation: the contact behind the card", () => {
     });
     await screen.findByText("Stored Ltd");
     expect(approve().disabled).toBe(true);
+  });
+});
+
+describe("AiConfirmation: what the draft will be saved with", () => {
+  const shown = () => document.body.textContent ?? "";
+
+  it("shows the due date, the rate and the totals before Approve", async () => {
+    cleanup();
+    renderCard();
+
+    await waitFor(() => expect(approve().disabled).toBe(false));
+    expect(shown()).toContain("Due date: 2026-05-13");
+    expect(shown()).toContain("Exchange rate: 1 USD = 0,912345 EUR");
+    expect(shown()).toMatch(/Net.*1\.000,00/);
+    expect(shown()).toMatch(/VAT.*240,00/);
+    expect(shown()).toMatch(/Total.*1\.240,00/);
+  });
+
+  it("keeps Approve off while the figures are not there", async () => {
+    cleanup();
+    renderCard({
+      loadDraft: vi.fn(async () => ({ ok: false as const })),
+    });
+
+    await waitFor(() =>
+      expect(shown()).toContain("The totals could not be worked out"),
+    );
+    expect(approve().disabled).toBe(true);
+    expect(reject().disabled).toBe(false);
   });
 });

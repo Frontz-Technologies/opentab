@@ -191,6 +191,21 @@ describe("stage and complete a mailbox file", () => {
     });
   });
 
+  it("stages bytes of an upload that no document holds", async () => {
+    const abandoned = pdf("uploaded, form closed");
+    await db()
+      .insert(fileRows)
+      .values({
+        orgId: orgA,
+        storageKey: "x/abandoned.pdf",
+        sha256: sha(abandoned),
+        mimeType: "application/pdf",
+        size: 10,
+        originalName: "a.pdf",
+      });
+    expect((await stageSourceFile(orgA, input(abandoned))).kind).toBe("staged");
+  });
+
   it("does not treat another organisation's identical file as known", async () => {
     await stage(orgA, "shared");
     expect((await stageSourceFile(orgB, input(pdf("shared")))).kind).toBe(

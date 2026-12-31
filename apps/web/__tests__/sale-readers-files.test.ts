@@ -1,3 +1,4 @@
+import { serialReentrantLock } from "./helpers/org-lock-stub";
 import {
   afterAll,
   afterEach,
@@ -294,13 +295,23 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
   it("stages no mailbox file whose bytes a document of the organisation holds", async () => {
     const held = Buffer.from("%PDF-1.4 held by a sale");
     await seed(async () => {
-      await db.insert(files).values({
+      const sale = await seedSaleDocument(db, a.orgId, { number: `H ${who}` });
+      const [file] = await db
+        .insert(files)
+        .values({
+          orgId: a.orgId,
+          storageKey: `${a.orgId}/sales/held.pdf`,
+          sha256: createHash("sha256").update(held).digest("hex"),
+          mimeType: "application/pdf",
+          size: held.length,
+          originalName: "held.pdf",
+        })
+        .returning();
+      await db.insert(documentAttachments).values({
         orgId: a.orgId,
-        storageKey: `${a.orgId}/sales/held.pdf`,
-        sha256: createHash("sha256").update(held).digest("hex"),
-        mimeType: "application/pdf",
-        size: held.length,
-        originalName: "held.pdf",
+        documentId: sale,
+        fileId: file.id,
+        provenance: "original",
       });
     });
     const input = {

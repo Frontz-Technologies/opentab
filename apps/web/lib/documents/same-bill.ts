@@ -1,7 +1,7 @@
 import { and, eq, type SQL } from "drizzle-orm";
 import { documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { contactNameKey, normalizeDocumentNumber } from "./normalize-number";
+import { contactNameKey } from "./normalize-number";
 import { documentTaxIdKey } from "./tax-id-key";
 
 /** Who a bill is from, as far as it says. */
@@ -47,7 +47,3 @@ export async function billsOfSupplier(
       : !!name && contactNameKey(bill.name ?? "") === contactNameKey(name),
   );
 }
-
-/** Whether two numbers are one, however they are spaced or written. */
-export const sameNumber = (a: string, b: string): boolean =>
-  normalizeDocumentNumber(a) === normalizeDocumentNumber(b);

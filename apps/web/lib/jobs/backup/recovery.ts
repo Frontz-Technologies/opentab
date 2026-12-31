@@ -154,17 +154,19 @@ async function verifyDatabase(
     ],
     options,
   );
-  // Mirrors the manifest query in combined.ts: attachments plus source
-  // documents, one row per file key, attachment row first.
+  // Mirrors the manifest query in combined.ts: attachments, source documents
+  // and the files of bills and sales, one row per file key, in that order.
   const attachmentRefs = `select file_path as path, file_size as size, nullif(file_hash, '') as sha256, 0 as priority
         from public.expense_attachment`;
   const sourceRefs = `select file_path, coalesce(file_size, 0), nullif(content_sha256, ''), 1
         from public.inbound_document
         where file_path is not null`;
-  const references =
-    sourceColumns.trim() === "t"
-      ? `${attachmentRefs} union all ${sourceRefs}`
-      : attachmentRefs;
+  const fileRefs = `select storage_key, size, sha256::text, 2 from public.file`;
+  const references = [
+    attachmentRefs,
+    ...(sourceColumns.trim() === "t" ? [sourceRefs] : []),
+    fileRefs,
+  ].join(" union all ");
 
   const rows = join(directory, "restored-attachments.jsonl");
   await runBackupTool(
