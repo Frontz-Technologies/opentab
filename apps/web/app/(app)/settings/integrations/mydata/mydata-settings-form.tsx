@@ -54,6 +54,8 @@ interface MyDataSettingsFormProps {
   savedStartDate?: string;
   /** Direct submission is on: sending also sends documents to AADE. */
   sendingOn?: boolean;
+  /** Today in the user's time zone, `YYYY-MM-DD`: the latest start date. */
+  today: string;
 }
 
 export function MyDataSettingsForm({
@@ -61,6 +63,7 @@ export function MyDataSettingsForm({
   enabled = credentials !== null,
   savedStartDate,
   sendingOn = false,
+  today,
 }: MyDataSettingsFormProps) {
   const t = useTranslations("integrations.mydata");
   const tCommon = useTranslations("integrations.common");
@@ -78,7 +81,6 @@ export function MyDataSettingsForm({
   );
   const [aadeUserId, setAadeUserId] = useState(credentials?.aadeUserId ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
   // A new environment or user id starts a fresh sync: say so before saving.
   const startsFresh =
     !!credentials &&

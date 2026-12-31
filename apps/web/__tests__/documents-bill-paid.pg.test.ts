@@ -41,14 +41,15 @@ const { m } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async (org: string, sha: string, buffer: Buffer) => {
-    const key = `${org}/sources/${sha}.pdf`;
-    m.stored.set(key, buffer);
-    return key;
-  }),
   getFile: vi.fn(async (key: string) => m.stored.get(key)),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (key, bytes) => m.stored.set(key, bytes),
+  ),
+);
 vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/expenses/ai-extraction")>()),
   extractReceiptData: (...args: unknown[]) => m.extract(...args),

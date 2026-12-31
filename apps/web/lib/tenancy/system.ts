@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import {
   countryIntegrationCredentials,
+  files,
   idempotencyKeys,
   jobOutbox,
   mailboxAccounts,
@@ -86,6 +87,14 @@ export const system = {
       .select({ orgId: mailboxAccounts.orgId, id: mailboxAccounts.id })
       .from(mailboxAccounts)
       .where(eq(mailboxAccounts.enabled, true));
+  },
+
+  /** Where to look for files to remove: the organisations that have any. */
+  async orgsWithFiles(): Promise<string[]> {
+    const rows = await systemDb()
+      .selectDistinct({ orgId: files.orgId })
+      .from(files);
+    return rows.map((r) => r.orgId);
   },
 
   /**

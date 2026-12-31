@@ -1,4 +1,4 @@
-import { SOURCE_RECORD_KIND } from "./types";
+import { isCredit } from "./document-kind";
 
 const NUMERIC = /^[+-]?\d+(\.\d+)?$/;
 
@@ -16,7 +16,7 @@ export function signedAmount(
   amount: string | null,
 ): string | null {
   if (amount === null) return null;
-  if (kind !== SOURCE_RECORD_KIND.CREDIT_NOTE || !NUMERIC.test(amount)) {
+  if (!isCredit(kind ?? "") || !NUMERIC.test(amount)) {
     return amount;
   }
   const unsigned = amount.replace(/^[+-]/, "");

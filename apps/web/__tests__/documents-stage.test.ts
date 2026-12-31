@@ -9,7 +9,7 @@ import {
   documentAttachments,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, fileOfItem } from "./helpers/documents-fixtures";
 
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 const { dbHolder, files } = vi.hoisted(() => ({
@@ -32,15 +32,14 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
-      files.set(key, buffer);
-      return key;
-    },
-  ),
   getFile: vi.fn(async (key: string) => files.get(key)),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    (key, bytes) => files.set(key, bytes),
+  ),
+);
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 vi.mock("@/lib/fx", () => ({
@@ -118,14 +117,14 @@ describe("stage and complete a mailbox file", () => {
       source: "mailbox",
       amount: null,
       issueDate: null,
-      contentSha256: sha(buffer),
       mimeType: "application/pdf",
       rawPayloadJson: {
         mail: { date: "2026-03-09" },
         read: { state: "pending" },
       },
     });
-    expect(files.get(row!.filePath!)).toEqual(buffer);
+    expect(files.get(row!.storageKey!)).toEqual(buffer);
+    expect((await fileOfItem(db(), row!)).sha256).toBe(sha(buffer));
   });
 
   it("answers duplicate for the same bytes, whatever the row status or the mail", async () => {
@@ -140,7 +139,7 @@ describe("stage and complete a mailbox file", () => {
     const rows = await db()
       .select()
       .from(inboxItems)
-      .where(eq(inboxItems.contentSha256, sha(pdf("twice"))));
+      .where(eq(inboxItems.fileId, (await getStagedSource(orgA, id))!.fileId!));
     expect(rows).toHaveLength(1);
   });
 

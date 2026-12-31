@@ -59,8 +59,7 @@ describe("listDocuments paging", () => {
       ...Array.from({ length: 40 }, (_, n) => ({
         direction: "purchase" as const,
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill" as const,
         externalRef: `S-${n}`,
         amount: "10.00",
         issueDate: dates[n % 3],
@@ -69,8 +68,7 @@ describe("listDocuments paging", () => {
       ...Array.from({ length: 10 }, (_, n) => ({
         direction: "purchase" as const,
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill" as const,
         externalRef: `S-NODATE-${n}`,
         source: "mailbox",
         amount: "10.00",

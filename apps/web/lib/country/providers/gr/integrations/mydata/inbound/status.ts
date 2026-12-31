@@ -8,6 +8,7 @@ import {
   inboxItems,
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { getPdfCoverage, type PdfCoverage } from "@/lib/document-fetch";
 import { listExceptions, type ExceptionKind } from "@/lib/inbox";
@@ -141,6 +142,7 @@ export function deriveSyncPhase(
 
 /** True while a run of this organisation started, has not finished and has stored no error: a failed run stores its error and counts as finished. */
 export async function isSyncRunning(
+  db: Db,
   orgId: string,
   now: Date = new Date(),
 ): Promise<boolean> {

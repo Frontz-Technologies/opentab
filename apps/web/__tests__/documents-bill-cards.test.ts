@@ -362,7 +362,7 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
     const org = await seedOrg(db, "n7-sign");
     await bill(org, { kind: "supplier_credit", payable: "50.00" });
     const row = await storedRecord(db, org, {
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "-49.00",
     });
     expect((await settle(org, row)).kind).toBe("flagged");

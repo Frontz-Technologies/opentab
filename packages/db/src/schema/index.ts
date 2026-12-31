@@ -58,6 +58,7 @@ export {
 export {
   inboxItems,
   INBOX_ITEM_STATUS,
+  NOT_INVOICE_REASON,
   INBOX_ITEM_PDF_STATE,
   INBOX_ITEM_SOURCE,
   INBOX_SOURCE_INTEGRATION,
@@ -66,6 +67,7 @@ export {
   INBOX_BUILD_FAILURE_CODES,
   type InboxItemSource,
   type InboxItemDirection,
+  type InboxItemKind,
   type InboxBuildFailure,
   type InboxItem,
   type NewInboxItem,

@@ -128,12 +128,11 @@ describe("getMonthChecklist", () => {
     const src = (n: string, issueDate: string) => ({
       direction: "purchase" as const,
       orgId: flagOrg.orgId,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill" as const,
       source: "mailbox",
       externalRef: n,
       issueDate,
-      status: 2,
+      status: 3,
     });
     const [srcIn, srcOut] = await db
       .insert(inboxItems)

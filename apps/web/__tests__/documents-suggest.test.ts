@@ -21,6 +21,7 @@ import {
   seedFlag,
   seedOrg,
   storedRow,
+  seedFile,
 } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
@@ -83,7 +84,7 @@ describe("suggested_match card", () => {
     });
 
   /** A received record with no number and a file, 90.00. */
-  const arriving = (
+  const arriving = async (
     org: string,
     over: Partial<typeof inboxItems.$inferInsert> = {},
   ) =>
@@ -93,11 +94,7 @@ describe("suggested_match card", () => {
       documentNumberNormalized: "",
       amount: "90.00",
       bookedVat: null,
-      filePath: `${org}/sources/${(n += 1)}.pdf`,
-      fileName: "file.pdf",
-      mimeType: "application/pdf",
-      fileSize: 10,
-      contentSha256: String((n += 1)).padStart(64, "a"),
+      fileId: (await seedFile(db(), org)).id,
       ...over,
     });
 
@@ -308,7 +305,6 @@ describe("suggested_match card", () => {
     const sibling = await arriving(org, {
       status: INBOX_ITEM_STATUS.MATCHED,
       documentId: draft.id,
-      fileName: "second.pdf",
     });
     expect(await resolveFlag(org, flag.id, "same_document")).toEqual({
       kind: "resolved",

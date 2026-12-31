@@ -20,6 +20,21 @@ import { viewOf } from "./view";
 type NewContent = Parameters<typeof createBill>[1]["document"];
 type Credits = { documentId: string; amount?: string }[];
 
+/** A sale draft sent again takes the new content; a bill keeps its first. */
+const takesResend = (kind: Kind) => !PURCHASE_KINDS.includes(kind);
+
+/** Whether a create found its attemptId used and therefore writes nothing. */
+export function writesNothing(kind: Kind, output?: object) {
+  const made = output as { replayed?: boolean; status?: string } | undefined;
+  return !!made?.replayed && !(takesResend(kind) && made.status === "draft");
+}
+
+/** A document without what every write renews, to tell whether one changed it. */
+const contentShown = (view: object) =>
+  JSON.stringify(view, (key, value) =>
+    ["id", "lineId", "version", "updatedAt"].includes(key) ? undefined : value,
+  );
+
 const linksOf = (credits?: Credits) =>
   credits?.map((c) => ({ toDocumentId: c.documentId, amount: c.amount }));
 
@@ -55,15 +70,27 @@ async function bringDraftTo(
     });
     changes.dueDate = due ?? null;
   }
-  await updateDocument(ctx.db, {
-    orgId,
-    documentId: id,
-    changes,
-    content,
-    rateBase,
-    version: stored.version,
-    credits: linksOf(credits),
-  });
+  // The same content again is rolled back: no new version and no history.
+  let same = false;
+  await ctx.db
+    .transaction(async (tx) => {
+      await updateDocument(tx, {
+        orgId,
+        documentId: id,
+        changes,
+        content,
+        rateBase,
+        version: stored.version,
+        credits: linksOf(credits),
+      });
+      const written = await viewOf(tx, orgId, id, kind);
+      same = contentShown(written) === contentShown(stored);
+      if (same) tx.rollback();
+    })
+    .catch((e) => {
+      if (!same) throw e;
+    });
+  if (same) return;
   await recordDocumentActivity(ctx, {
     kind,
     id,
@@ -116,8 +143,7 @@ export async function makeDocument(
           now: ctx.now(),
         });
   if (!made.created) {
-    // A bill keeps its first content.
-    if (!issue && !PURCHASE_KINDS.includes(kind)) {
+    if (!issue && takesResend(kind)) {
       await bringDraftTo(ctx, kind, made.id, document, credits);
     }
     return made;

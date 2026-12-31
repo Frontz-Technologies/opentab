@@ -57,10 +57,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: m.fx,
 }));
@@ -254,7 +256,7 @@ describe("AC-4: the credit note", () => {
     ]);
     const [row] = await sourceRows();
     expect(row).toMatchObject({
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "100.00",
       sourceGrossAmount: "224.00",
       selfAssessedVat: "24.00",
@@ -367,8 +369,7 @@ describe("the review gate in matching", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_transmitted",
         externalRef: mark(1),
         counterpartyName: "Supplier SA",

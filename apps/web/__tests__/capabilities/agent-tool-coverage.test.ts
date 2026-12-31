@@ -45,6 +45,14 @@ const WEB_ONLY: Record<string, string> = {
   delete_mydata_credentials: "secret: a tax credential",
   test_mydata_connection: "secret: uses a tax credential",
   get_mydata_credentials_status: "screen: the settings page of the login",
+  sync_mydata_now: "screen: a button of the sync settings",
+  rescan_mydata: "screen: a button of the sync settings",
+  set_mydata_start_date: "screen: a field of the sync settings",
+  preview_mydata_mark_paid: "screen: the first step of mark as paid",
+  mark_mydata_imported_paid: "screen: the confirm step of mark as paid",
+  get_mydata_batch_invoices: "screen: the history of bulk changes",
+  search_mydata_bulk_batches: "screen: the history of bulk changes",
+  retry_document_pdf: "screen: the button on a failed PDF",
   create_accountant_share_link: "secret: returns a link and its password",
   email_accountant_share_link: "secret: takes the link's token",
   revoke_accountant_share_link: "screen: the package page",
@@ -168,7 +176,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(46);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(54);
   });
 
   it("answering a proposal is never offered to the agent", () => {

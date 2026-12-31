@@ -1040,6 +1040,16 @@ describe("a replayed create, credited balances, link order", () => {
     expect(Object.keys(d)).toEqual(["replayed"]);
     expect(d.replayed.after).toBe(true);
   });
+  it("an attemptId of an open sale draft shows what the resend writes", async () => {
+    const attemptId = "44444444-4444-4444-8444-444444444444";
+    await ok("create_invoice", sale({ attemptId }));
+    const lines = [
+      { name: "Changed", quantity: "1", unitPrice: "200", taxes: [] },
+    ];
+    const d = await shown("create_invoice", sale({ attemptId, lines }));
+    expect(Object.keys(d)).not.toContain("replayed");
+    expect(JSON.stringify(d)).toContain("Changed");
+  });
   it("a credit note shows each credited invoice's balance before and after, keyed by its number", async () => {
     const one = await ok("create_issued_invoice", sale());
     const two = await ok("create_issued_invoice", sale());

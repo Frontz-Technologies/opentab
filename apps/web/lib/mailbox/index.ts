@@ -36,7 +36,6 @@ export type { RunCounts, SkippedItem } from "./tally";
 export { createMessageHandler } from "./handle-message";
 export { OwnSideFault } from "./errors";
 export { processMailboxPoll } from "./run";
-export { removeExpiredNotInvoiceFiles } from "./expire";
 export { processMailboxTick, isMailboxDue } from "./tick";
 export { planMailboxPoll } from "./request";
 export type { RequestPollOutcome } from "./request";

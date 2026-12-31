@@ -6,7 +6,12 @@ import {
   INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { planFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import {
+  planFor,
+  seedOrg,
+  sourceRecord,
+  seedFile,
+} from "./helpers/documents-fixtures";
 import { db as appDb } from "@/lib/db";
 
 import { purchaseFiles, purchasesOf, seedBill } from "./helpers/purchase-view";
@@ -48,10 +53,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -125,16 +132,15 @@ describe("resumeSourceRecord", () => {
       .where(eq(inboxItems.id, id));
     const expense = await seedBill(db(), orgId);
 
+    const { id: fileId } = await seedFile(db(), orgId);
+
     const linked = await appDb.transaction((tx) =>
       linkDocumentToBill(
         tx,
         orgId,
         {
           ...row!,
-          filePath: "k",
-          fileName: "a.pdf",
-          mimeType: "application/pdf",
-          contentSha256: "h",
+          fileId,
         },
         expense.id,
         INBOX_ITEM_LINK_METHOD.NEW,

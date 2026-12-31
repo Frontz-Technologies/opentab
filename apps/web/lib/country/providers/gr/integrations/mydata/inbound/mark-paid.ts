@@ -6,7 +6,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, asc, eq, isNull, lt, not, sql } from "drizzle-orm";
 import { documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import { recordActivityInTx } from "@/lib/activities";
 import {
   PeriodClosedError,
@@ -89,6 +88,7 @@ async function previewWith(
 
 /** Count and balance of what a confirm with the same date would change. */
 export function previewMarkPaid(
+  db: Db,
   orgId: string,
   cutoff: string,
 ): Promise<MarkPaidPreview> {
@@ -102,6 +102,7 @@ export function previewMarkPaid(
  * preview, else nothing is written.
  */
 export async function confirmMarkPaid(
+  db: Db,
   orgId: string,
   userId: string,
   cutoff: string,

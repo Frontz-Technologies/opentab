@@ -67,8 +67,7 @@ describe("drafting a bill from a source record: claim step", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: "RACE-1",
         amount: "124.00",
