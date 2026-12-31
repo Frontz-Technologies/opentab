@@ -1,15 +1,10 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Paperclip } from "lucide-react";
 import { CARD } from "@/app/(app)/documents/sale-detail-parts";
+import { Button } from "@/components/ui/button";
 
 /**
  * A PDF as a local copy: the server forbids framing its own pages. The type is
@@ -44,46 +39,48 @@ function usePdfCopy(href: string | null, failed: () => void) {
   return copy;
 }
 
-const TYPED_IN = "input, textarea, [contenteditable='true']";
+const focusOnMount = (box: HTMLElement | null) => box?.focus();
 
 /**
- * Chrome's PDF viewer takes the focus when the copy has loaded, seconds after
- * the form is in use, and what the person types then is lost: the field gets it
- * back. A frame the person goes to, by Tab or with the pointer, keeps it.
+ * A PDF is embedded only when the person asks: Chrome's viewer takes the focus
+ * when it loads, and what is being typed then would be lost.
  */
-function useKeepTyping(frame: RefObject<HTMLIFrameElement | null>) {
-  useEffect(() => {
-    let field: HTMLElement | null = null;
-    let tabbed = false;
-    const focused = (e: FocusEvent) => {
-      const at = e.target as HTMLElement;
-      if (at !== frame.current) field = at.matches(TYPED_IN) ? at : null;
-    };
-    const pressed = (e: KeyboardEvent) => {
-      tabbed = e.key === "Tab";
-    };
-    const released = () => {
-      tabbed = false;
-    };
-    const left = () => {
-      const taken = frame.current;
-      if (!taken || document.activeElement !== taken) return;
-      if (tabbed || taken.matches(":hover")) return;
-      const back = field;
-      // Not inside the blur itself: the browser ignores a focus() there.
-      setTimeout(() => back?.focus({ preventScroll: true }));
-    };
-    document.addEventListener("focusin", focused);
-    document.addEventListener("keydown", pressed, true);
-    document.addEventListener("keyup", released, true);
-    window.addEventListener("blur", left);
-    return () => {
-      document.removeEventListener("focusin", focused);
-      document.removeEventListener("keydown", pressed, true);
-      document.removeEventListener("keyup", released, true);
-      window.removeEventListener("blur", left);
-    };
-  }, [frame]);
+function PdfPreview({
+  name,
+  href,
+  failed,
+}: {
+  name: string;
+  href: string;
+  failed: () => void;
+}) {
+  const t = useTranslations("expenses.inbox");
+  const [asked, setAsked] = useState(false);
+  const copy = usePdfCopy(asked ? href : null, failed);
+  if (!asked) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setAsked(true)}
+      >
+        {t("showFile")}
+      </Button>
+    );
+  }
+  // The button is gone: the focus goes to where the file appears.
+  return (
+    <div ref={focusOnMount} role="group" aria-label={name} tabIndex={-1}>
+      {copy && (
+        <iframe
+          title={name}
+          src={copy}
+          className="h-[60vh] w-full rounded-lg"
+        />
+      )}
+    </div>
+  );
 }
 
 /** The file of the inbox item, beside the form that types its bill. */
@@ -101,9 +98,6 @@ export function InboxFile({
   const [broken, setBroken] = useState(false);
   const fail = useCallback(() => setBroken(true), []);
   const shown = href && `${href}?preview=1`;
-  const pdf = usePdfCopy(mimeType === "application/pdf" ? shown : null, fail);
-  const frame = useRef<HTMLIFrameElement>(null);
-  useKeepTyping(frame);
   return (
     <section
       data-testid="inbox-file"
@@ -139,13 +133,8 @@ export function InboxFile({
           className="max-h-[70vh] w-full object-contain"
         />
       )}
-      {pdf && (
-        <iframe
-          ref={frame}
-          title={name}
-          src={pdf}
-          className="h-[60vh] w-full rounded-lg"
-        />
+      {shown && !broken && mimeType === "application/pdf" && (
+        <PdfPreview name={name} href={shown} failed={fail} />
       )}
     </section>
   );
