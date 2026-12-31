@@ -1,11 +1,7 @@
 import type { BillFormValues } from "@/lib/entities";
 import { textOrBlank } from "./sale-form-input";
 import { toDocumentLines, type SaleLine } from "./sale-lines";
-// Client-safe files of the books module: the form imports this file, and the
-// module's index also holds server-only code.
-import { contentOf } from "@/lib/books/echo";
-import { Money } from "@/lib/books/money";
-import { computeDocument, totalsFromRows } from "@/lib/books/totals";
+import { computeDocument, contentOf, Money, totalsFromRows } from "@/lib/books";
 
 /** The form's texts under the names the capabilities use; blank is null. */
 function headerOf(form: BillFormValues) {

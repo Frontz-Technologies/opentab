@@ -1,5 +1,4 @@
-// Client-safe file of the books module: its index also holds server-only code.
-import { unitCodeFor } from "@/lib/books/units";
+import { unitCodeFor } from "@/lib/books";
 import { vatExemptionByCode } from "@/lib/entities";
 
 export interface FormLine {
