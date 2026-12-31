@@ -11,7 +11,6 @@ import {
   uniqueIndex,
   foreignKey,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
