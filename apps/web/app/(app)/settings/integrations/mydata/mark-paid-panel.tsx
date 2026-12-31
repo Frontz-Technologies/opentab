@@ -106,15 +106,9 @@ export function MarkPaidPanel({ today, currency }: Props) {
         return;
       }
       setMessage(
-        !result?.ok
-          ? errorText(result?.error ?? null)
-          : t(
-              outcome?.kind === "changed"
-                ? "changed"
-                : outcome?.kind === "period_closed"
-                  ? "periodClosed"
-                  : "nothing",
-            ),
+        outcome
+          ? t(outcome.kind === "period_closed" ? "periodClosed" : outcome.kind)
+          : errorText(result?.ok === false ? result.error : null),
       );
       // Show the numbers as they are now, never mark what was not previewed.
       setPreview(
