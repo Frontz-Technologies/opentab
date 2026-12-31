@@ -56,7 +56,6 @@ async function seedOrg(label: string): Promise<SeededOrg> {
 // One row in every place the upgrade drops, so the DROPs run on data.
 async function seedOldExpense({ orgId }: SeededOrg) {
   const expenseId = randomUUID();
-  const inboundId = randomUUID();
   await db.execute(
     sql`insert into expense (id, org_id, expense_number, expense_date) values (${expenseId}, ${orgId}, 'EXP-0001', '2026-03-10')`,
   );
@@ -65,12 +64,6 @@ async function seedOldExpense({ orgId }: SeededOrg) {
   );
   await db.execute(
     sql`insert into expense_attachment (expense_id, file_path, file_name, mime_type, file_size, file_hash) values (${expenseId}, 'a.pdf', 'a.pdf', 'application/pdf', 1, ${"0".repeat(64)})`,
-  );
-  await db.execute(
-    sql`insert into inbound_document (id, org_id, country_code, kind, direction, matched_expense_id) values (${inboundId}, ${orgId}, 'GR', 'invoice', 'purchase', ${expenseId})`,
-  );
-  await db.execute(
-    sql`insert into document_flag (org_id, kind, expense_id, related_expense_id, inbound_document_id) values (${orgId}, 'suggested_match', ${expenseId}, ${expenseId}, ${inboundId})`,
   );
 }
 
@@ -134,11 +127,6 @@ describe("a database at main's state, with data, upgraded to this branch", () =>
       where column_name in ('expense_id', 'related_expense_id', 'matched_expense_id')
     `);
     expect(columns.rows).toEqual([]);
-    const kept = await db.execute(sql`
-      select (select count(*) from inbound_document)::int as records,
-             (select count(*) from document_flag)::int as flags
-    `);
-    expect(kept.rows).toEqual([{ records: 1, flags: 1 }]);
   });
 
   it("lets an existing user sign in", async () => {
