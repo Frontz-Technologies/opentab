@@ -29,7 +29,7 @@ beforeAll(async () => {
 });
 afterAll(() => teardown());
 
-const run = <T>(name: string, input: unknown) =>
+const run = <T>(name: Parameters<typeof execute>[0], input: unknown) =>
   execute(name, input, ctxFor(db as never)) as Promise<
     { ok: true; data: T } | { ok: false; error: { code: string } }
   >;
