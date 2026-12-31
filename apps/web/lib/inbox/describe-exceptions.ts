@@ -28,6 +28,7 @@ import { describeDocuments, loadDocumentRows } from "./describe-documents";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
 import {
+  SOURCE_REVIEW_REASON,
   type ExceptionRow,
   type FlagDetail,
   type SourceReviewReason,
@@ -60,6 +61,8 @@ export type ExceptionView = ExceptionRow & {
   /** Source rows only: how far reading an unread mail file got. */
   readState: ReadState | null;
   recordSource: string | null;
+  /** The source's name for a record that could not be read. */
+  recordRef: string | null;
   reviewReason: SourceReviewReason | null;
   /**
    * What the record is linked to: the flag's own targets, else what its source
@@ -201,7 +204,9 @@ export async function describeExceptions(
         fileName: d.fileName,
         recordKind: d.kind,
         draftBlockedBy: d.reviewReason
-          ? "source_review"
+          ? d.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE
+            ? "invalid_source"
+            : "source_review"
           : blockedBy(
               d,
               readStateOf(d, new Date()),
@@ -209,7 +214,10 @@ export async function describeExceptions(
               suppliers.has(d.id),
             ),
         reviewReason: d.reviewReason as SourceReviewReason | null,
-        readState: readStateOf(d, new Date()),
+        // Nothing of an unreadable record is waiting to be read or typed.
+        ...(d.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE
+          ? { readState: null, recordRef: d.externalRef }
+          : { readState: readStateOf(d, new Date()) }),
         recordSource: d.source,
       },
     ]),
@@ -337,6 +345,14 @@ const namelessDuplicate = (row: ExceptionRow, doc: Described | undefined) =>
     ? { draftBlockedBy: doc.draftBlockedBy }
     : {};
 
+/** What a card takes from its source row, whatever else it names. */
+const sourceFacts = (doc: Described | undefined) => ({
+  documentCurrency: doc?.currency ?? null,
+  readState: doc?.readState ?? null,
+  recordSource: doc?.recordSource ?? null,
+  recordRef: doc?.recordRef ?? null,
+});
+
 function withDetails(
   row: ExceptionRow,
   byId: {
@@ -373,12 +389,10 @@ function withDetails(
     counterparty: null,
     amount: null,
     currency: null,
-    documentCurrency: doc?.currency ?? null,
+    ...sourceFacts(doc),
     fileName: null,
     recordKind: null,
     draftBlockedBy: null,
-    readState: doc?.readState ?? null,
-    recordSource: doc?.recordSource ?? null,
     reviewReason,
     target,
     undo: null,

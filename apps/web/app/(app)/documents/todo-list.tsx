@@ -47,6 +47,7 @@ export function mismatchLine(
     case "totals_differ":
     case "gross_differs":
     case "extra_charges":
+    case "invalid_source":
       return t(`todo.review.${row.reason}`);
     case "amounts": {
       const show = (
@@ -245,7 +246,9 @@ export function cardLines(
       ...(quote ? [t("todo.paymentQuote", { quote })] : []),
     ];
   }
-  if (!flag) return [];
+  if (!flag) {
+    return row.recordRef ? [t("todo.recordMark", { mark: row.recordRef })] : [];
+  }
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason
@@ -400,6 +403,7 @@ export async function TodoList({
                       flagId={row.flagId}
                       buttons={row.buttons}
                       expenseId={row.target.expenseId}
+                      documentKind={row.documentKind}
                       inboxItemId={row.inboxItemId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}

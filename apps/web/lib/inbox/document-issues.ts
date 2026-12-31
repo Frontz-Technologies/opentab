@@ -151,7 +151,12 @@ export function documentIssueConditions(
   };
 }
 
-export type IssueRow = { id: string; date: string; received: boolean };
+export type IssueRow = {
+  id: string;
+  date: string;
+  received: boolean;
+  kind: string;
+};
 export type DocumentIssues = {
   receipt: IssueRow[];
   category: IssueRow[];
@@ -182,6 +187,7 @@ export async function documentIssueRows(
         id: documents.id,
         date: documents.issueDate,
         received: arrivedSql,
+        kind: documents.kind,
       })
       .from(documents)
       .where(and(where, extra))

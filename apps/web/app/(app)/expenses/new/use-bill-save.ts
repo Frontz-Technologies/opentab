@@ -6,9 +6,8 @@ import { useTranslations } from "next-intl";
 import { useDocumentSubmit } from "@/components/documents/use-document-submit";
 import { useRefusal } from "@/components/forms/use-refusal";
 import { purchaseErrorKey } from "@/lib/invoicing/client";
-import { linkInboxFile } from "../bill-actions";
-import { inboxRefusalKey } from "../inbox-answer";
-import { addReceiptToDocument } from "../bill-receipt-actions";
+import { addDocumentFile, linkInboxFile } from "../bill-actions";
+import { inboxErrorKey, inboxRefusalKey, inboxStop } from "../inbox-answer";
 import {
   findMatch,
   readBill,
@@ -52,7 +51,6 @@ export function useBillSave(options: Options) {
   const { stored, baseCurrency, attemptId, fileId, edit, credit, inboxId } =
     options;
   const t = useTranslations("expenses");
-  const tCommon = useTranslations("common");
   const tErrors = useTranslations("saleErrors");
   const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
@@ -76,7 +74,10 @@ export function useBillSave(options: Options) {
 
   /** What an inbox booking answered when it saved nothing. */
   function stopOf(result: BillSaved) {
-    if (!result.ok || !("kind" in result.data)) return;
+    // A saved document has a `kind` too: only the answer of a booking is read here.
+    if (!inboxId) return;
+    if (!result.ok) return inboxStop(result.error);
+    if (!("kind" in result.data)) return;
     const { kind, id, own, bill } = result.data;
     if (kind === "saved") return;
     if (kind === "booked" && id) {
@@ -131,15 +132,13 @@ export function useBillSave(options: Options) {
     setAddError(null);
     startAdding(async () => {
       try {
-        const result = await addReceiptToDocument({ documentId, fileId });
-        if (result.ok) {
+        const result = await addDocumentFile({ documentId, fileId });
+        const refused = result.ok ? undefined : refusal(result.error);
+        // Clicking again after a lost answer finds it there: that is what was asked.
+        if (!refused || refused.key === "alreadyAttached") {
           router.push(`/expenses/${documentId}`);
         } else {
-          setAddError(
-            result.code === "forbidden"
-              ? tCommon("noPermission")
-              : t(`fileError.${result.code}` as "fileError.failed"),
-          );
+          setAddError(refused.text);
         }
       } catch {
         // Clicking again is safe: the same file on the same expense is added once.
@@ -155,8 +154,12 @@ export function useBillSave(options: Options) {
     startAdding(async () => {
       try {
         const result = await linkInboxFile({ inboxItemId: inboxId, billId });
-        if (!result.ok) setAddError(refusal(result.error).text);
-        else if (result.data.kind === "saved") {
+        if (!result.ok) {
+          const key = inboxErrorKey(result.error);
+          setAddError(
+            key ? tErrors(key as "generic") : refusal(result.error).text,
+          );
+        } else if (result.data.kind === "saved") {
           router.push(`/expenses/${result.data.id}`);
         } else {
           setAddError(tErrors(inboxRefusalKey(result.data.kind) as "generic"));

@@ -51,6 +51,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -105,10 +113,10 @@ const {
   isLegitimatelyUnmatched,
   describeExceptions,
   listExceptions,
-  resolveFlag,
   stageSourceFile,
   updateRecordsAfterAct,
 } = await import("@/lib/inbox");
+const { resolveFlag } = await import("./helpers/inbox-writers");
 const { voidBill, voidPayment } = await import("@/lib/books");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 const { raisePaymentDoubt } = await import("@/lib/inbox/payment-doubt");

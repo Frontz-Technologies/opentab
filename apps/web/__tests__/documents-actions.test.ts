@@ -33,6 +33,14 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -59,17 +67,30 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  applySourceValues,
-  confirmDuplicate,
-  createExpenseFromRecord,
-  ignoreRecord,
-  keepMine,
-  markDifferent,
-  markFlagDone,
-  markNoVat,
-  notDuplicate,
-  sameDocument,
+  confirmNoVat,
+  createBillFromRecord,
+  ignoreInboxItem,
+  resolveInboxFlag,
 } from "@/app/(app)/documents/actions";
+
+/** One card button. */
+const answer = (flagId: string, action: string, extra: object = {}) =>
+  resolveInboxFlag({ flagId, action, ...extra });
+const keepMine = (id: string) => answer(id, "keep");
+const sourceValues = (id: string, amounts: unknown) =>
+  answer(id, "use_source", { shown: amounts });
+const noVat = (documentId: string) => confirmNoVat({ documentId });
+const create = (inboxItemId: string) => createBillFromRecord({ inboxItemId });
+const ignore = (inboxItemId: string) => ignoreInboxItem({ inboxItemId });
+
+const done = (kind: string) => ({ ok: true, data: { kind } });
+const failed = (code: string, reason?: string) => ({
+  ok: false,
+  error: {
+    code,
+    ...(reason && { issues: [{ path: "reason", message: reason }] }),
+  },
+});
 
 /** What the dialog shows for seedMismatch: expense 124 / VAT 24, record 130 / VAT 30. */
 const shown = {
@@ -157,12 +178,17 @@ describe("documents page actions", () => {
         }),
       })
       .returning();
-    const result = await createExpenseFromRecord(doc.id);
-    expect(result).toMatchObject({ success: true });
+    const result = await create(doc.id);
+    expect(result).toMatchObject(done("created"));
     const [bill] = await dbHolder.current
       .select()
       .from(documents)
-      .where(eq(documents.id, (result as { expenseId: string }).expenseId));
+      .where(
+        eq(
+          documents.id,
+          (result as { data: { expenseId: string } }).data.expenseId,
+        ),
+      );
     expect(bill.payableTotal).toBe("124.00");
     const flags = await dbHolder.current
       .select()
@@ -192,18 +218,16 @@ describe("documents page actions", () => {
         }),
       })
       .returning();
-    expect(await createExpenseFromRecord(doc.id)).toEqual({
-      success: false,
-      error: "unsupported",
-      reason: "build_kept_back",
-    });
+    expect(await create(doc.id)).toMatchObject(
+      failed("invalid_state", "build_kept_back"),
+    );
   });
 
   it("throws without a session", async () => {
     getSessionMock.mockResolvedValue(null);
     await expect(keepMine(NIL_UUID)).rejects.toThrow("Unauthorized");
-    await expect(ignoreRecord(NIL_UUID)).rejects.toThrow("Unauthorized");
-    await expect(applySourceValues("not-a-uuid", {} as never)).rejects.toThrow(
+    await expect(ignore(NIL_UUID)).rejects.toThrow("Unauthorized");
+    await expect(sourceValues("not-a-uuid", {} as never)).rejects.toThrow(
       "Unauthorized",
     );
   });
@@ -211,38 +235,31 @@ describe("documents page actions", () => {
   it("SG-15 an accountant cannot settle a suggestion card, and a bad id is invalid", async () => {
     const { flag } = await seedMismatch();
     asRole("accountant");
-    expect(await sameDocument(flag.id)).toEqual({
-      success: false,
-      error: "forbidden",
-    });
-    expect(await markDifferent(flag.id)).toEqual({
-      success: false,
-      error: "forbidden",
-    });
+    expect(await answer(flag.id, "same_document")).toMatchObject(
+      failed("forbidden"),
+    );
+    expect(await answer(flag.id, "different")).toMatchObject(
+      failed("forbidden"),
+    );
     asRole("owner");
-    expect(await sameDocument("not-a-uuid")).toMatchObject({
-      error: "invalid",
-    });
-    expect(await markDifferent(NIL_UUID)).toMatchObject({
-      error: "not_found",
-    });
+    expect(await answer("not-a-uuid", "same_document")).toMatchObject(
+      failed("invalid_input"),
+    );
+    expect(await answer(NIL_UUID, "different")).toMatchObject(
+      failed("not_found"),
+    );
   });
 
   it("rejects the accountant role without changing anything", async () => {
     const { flag, doc, expense } = await seedMismatch();
     asRole("accountant");
-    expect(await keepMine(flag.id)).toEqual({
-      success: false,
-      error: "forbidden",
-    });
-    expect(await applySourceValues(flag.id, shown)).toMatchObject({
-      error: "forbidden",
-    });
-    expect(await markNoVat(expense.id)).toMatchObject({ error: "forbidden" });
-    expect(await createExpenseFromRecord(doc.id)).toMatchObject({
-      error: "forbidden",
-    });
-    expect(await ignoreRecord(doc.id)).toMatchObject({ error: "forbidden" });
+    expect(await keepMine(flag.id)).toMatchObject(failed("forbidden"));
+    expect(await sourceValues(flag.id, shown)).toMatchObject(
+      failed("forbidden"),
+    );
+    expect(await noVat(expense.id)).toMatchObject(failed("forbidden"));
+    expect(await create(doc.id)).toMatchObject(failed("forbidden"));
+    expect(await ignore(doc.id)).toMatchObject(failed("forbidden"));
     const [still] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -256,10 +273,9 @@ describe("documents page actions", () => {
       .update(documentFlags)
       .set({ kind: "source_review", documentId: null })
       .where(eq(documentFlags.id, flag.id));
-    expect(await keepMine(flag.id)).toMatchObject({
-      success: false,
-      error: "unsupported",
-    });
+    expect(await keepMine(flag.id)).toMatchObject(
+      failed("invalid_state", "unsupported"),
+    );
     const [still] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -276,24 +292,23 @@ describe("documents page actions", () => {
     const { flag } = await seedMismatch();
     asRole("accountant");
     for (const token of [undefined, {}, { ...shown, recordVat: "30,00" }]) {
-      expect(await applySourceValues(flag.id, token as never)).toEqual({
-        success: false,
-        error: "forbidden",
-      });
+      expect(await sourceValues(flag.id, token as never)).toMatchObject(
+        failed("forbidden"),
+      );
     }
   });
 
   it("rejects ids that are not UUIDs", async () => {
     for (const call of [
       () => keepMine("nope"),
-      () => applySourceValues("nope", shown),
-      () => confirmDuplicate("nope"),
-      () => notDuplicate("nope"),
-      () => markNoVat("nope"),
-      () => createExpenseFromRecord("nope"),
-      () => ignoreRecord("nope"),
+      () => sourceValues("nope", shown),
+      () => answer("nope", "duplicate"),
+      () => answer("nope", "not_duplicate"),
+      () => noVat("nope"),
+      () => create("nope"),
+      () => ignore("nope"),
     ]) {
-      expect(await call()).toEqual({ success: false, error: "invalid" });
+      expect(await call()).toMatchObject(failed("invalid_input"));
     }
   });
 
@@ -318,8 +333,8 @@ describe("documents page actions", () => {
       reviewReason: "supplier_vat_charged",
     });
 
-    expect(await applySourceValues(flag.id, shown)).toMatchObject({
-      success: false,
+    expect(await sourceValues(flag.id, shown)).toMatchObject({
+      ok: false,
     });
     const [still] = await dbHolder.current
       .select()
@@ -330,12 +345,10 @@ describe("documents page actions", () => {
 
   it("settles a flag once; the second click says already settled", async () => {
     const { flag, expense } = await seedMismatch();
-    expect(await applySourceValues(flag.id, shown)).toEqual({ success: true });
-    expect(await applySourceValues(flag.id, shown)).toEqual({
-      success: false,
-      error: "unsupported",
-      reason: "already_settled",
-    });
+    expect(await sourceValues(flag.id, shown)).toMatchObject(done("resolved"));
+    expect(await sourceValues(flag.id, shown)).toMatchObject(
+      failed("invalid_state", "already_settled"),
+    );
     // One audit row, by the person who clicked.
     const trace = await dbHolder.current
       .select()
@@ -354,10 +367,9 @@ describe("documents page actions", () => {
       { ...shown, recordVat: "30,00" },
       { ...shown, expenseTotal: "abc" },
     ]) {
-      expect(await applySourceValues(flag.id, token as never)).toEqual({
-        success: false,
-        error: "invalid",
-      });
+      expect(await sourceValues(flag.id, token as never)).toMatchObject(
+        failed("invalid_input"),
+      );
     }
     const [open] = await dbHolder.current
       .select()
@@ -369,8 +381,8 @@ describe("documents page actions", () => {
   it("returns changed when the amounts are not the ones shown", async () => {
     const { flag, expense } = await seedMismatch();
     expect(
-      await applySourceValues(flag.id, { ...shown, expenseTotal: "125.00" }),
-    ).toEqual({ success: false, error: "changed" });
+      await sourceValues(flag.id, { ...shown, expenseTotal: "125.00" }),
+    ).toMatchObject(done("changed"));
     const trace = await dbHolder.current
       .select()
       .from(activities)
@@ -380,18 +392,10 @@ describe("documents page actions", () => {
 
   it("cannot touch another org's flag, expense or record", async () => {
     const theirs = await seedMismatch(otherOrgId);
-    expect(await keepMine(theirs.flag.id)).toMatchObject({
-      error: "not_found",
-    });
-    expect(await markNoVat(theirs.expense.id)).toMatchObject({
-      error: "not_found",
-    });
-    expect(await ignoreRecord(theirs.doc.id)).toMatchObject({
-      error: "not_found",
-    });
-    expect(await createExpenseFromRecord(theirs.doc.id)).toMatchObject({
-      error: "not_found",
-    });
+    expect(await keepMine(theirs.flag.id)).toMatchObject(failed("not_found"));
+    expect(await noVat(theirs.expense.id)).toMatchObject(failed("not_found"));
+    expect(await ignore(theirs.doc.id)).toMatchObject(failed("not_found"));
+    expect(await create(theirs.doc.id)).toMatchObject(failed("not_found"));
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -412,7 +416,9 @@ describe("documents page actions", () => {
     it("dismisses any open flag and ignores its unlinked record", async () => {
       for (const kind of ["number_conflict", "cancelled_in_source", "x_new"]) {
         const { flag, doc } = await seedFlag(kind);
-        expect(await markFlagDone(flag.id)).toEqual({ success: true });
+        expect(await answer(flag.id, "dismiss")).toMatchObject(
+          done("dismissed"),
+        );
         const [closed] = await dbHolder.current
           .select()
           .from(documentFlags)
@@ -423,26 +429,25 @@ describe("documents page actions", () => {
           .from(inboxItems)
           .where(eq(inboxItems.id, doc.id));
         expect(row.status).toBe(INBOX_ITEM_STATUS.IGNORED);
-        expect(await markFlagDone(flag.id)).toMatchObject({
-          reason: "already_settled",
-        });
+        expect(await answer(flag.id, "dismiss")).toMatchObject(
+          failed("invalid_state", "already_settled"),
+        );
       }
     });
 
     it("is refused for an accountant, a bad id and another org", async () => {
       const { flag } = await seedFlag("number_conflict");
       const theirs = await seedFlag("number_conflict", otherOrgId);
-      expect(await markFlagDone("nope")).toEqual({
-        success: false,
-        error: "invalid",
-      });
-      expect(await markFlagDone(theirs.flag.id)).toMatchObject({
-        error: "not_found",
-      });
+      expect(await answer("nope", "dismiss")).toMatchObject(
+        failed("invalid_input"),
+      );
+      expect(await answer(theirs.flag.id, "dismiss")).toMatchObject(
+        failed("not_found"),
+      );
       asRole("accountant");
-      expect(await markFlagDone(flag.id)).toMatchObject({
-        error: "forbidden",
-      });
+      expect(await answer(flag.id, "dismiss")).toMatchObject(
+        failed("forbidden"),
+      );
       const [still] = await dbHolder.current
         .select()
         .from(documentFlags)
@@ -454,7 +459,7 @@ describe("documents page actions", () => {
   it("uses the org of the session, not one from the client", async () => {
     const mine = await seedMismatch(orgId);
     asRole("owner", otherOrgId);
-    expect(await keepMine(mine.flag.id)).toMatchObject({ error: "not_found" });
+    expect(await keepMine(mine.flag.id)).toMatchObject(failed("not_found"));
   });
 
   it("creates an expense from a record and ignores another", async () => {
@@ -473,8 +478,8 @@ describe("documents page actions", () => {
         }),
       })
       .where(eq(inboxItems.id, a.doc.id));
-    const result = await createExpenseFromRecord(a.doc.id);
-    expect(result.success).toBe(true);
+    const result = await create(a.doc.id);
+    expect(result).toMatchObject(done("created"));
     const synced = (await purchasesOf(dbHolder.current, orgId)).filter(
       (b) => b.origin === "integration",
     );
@@ -486,7 +491,7 @@ describe("documents page actions", () => {
     await dbHolder.current
       .delete(documentFlags)
       .where(eq(documentFlags.id, b.flag.id));
-    expect(await ignoreRecord(b.doc.id)).toEqual({ success: true });
+    expect(await ignore(b.doc.id)).toMatchObject(done("ignored"));
     const [row] = await dbHolder.current
       .select()
       .from(inboxItems)
@@ -515,10 +520,9 @@ describe("documents page actions", () => {
         documentNumberNormalized: normalizeDocumentNumber("TPY 0012"),
       })
       .returning();
-    expect(await createExpenseFromRecord(doc.id)).toEqual({
-      success: true,
-      expenseId: typed.id,
-      existing: true,
+    expect(await create(doc.id)).toMatchObject({
+      ok: true,
+      data: { kind: "linked", expenseId: typed.id },
     });
   });
 
@@ -532,10 +536,8 @@ describe("documents page actions", () => {
       // A mailed credit note: nothing states its lines.
       .set({ kind: "supplier_credit", source: "mailbox" })
       .where(eq(inboxItems.id, doc.id));
-    expect(await createExpenseFromRecord(doc.id)).toEqual({
-      success: false,
-      error: "unsupported",
-      reason: "credit_note",
-    });
+    expect(await create(doc.id)).toMatchObject(
+      failed("invalid_state", "credit_note"),
+    );
   });
 });

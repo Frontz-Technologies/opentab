@@ -17,7 +17,8 @@ vi.mock("@/app/(app)/expenses/bill-actions", () => h);
 
 const { findMatch, readBill, sendBill } =
   await import("@/app/(app)/expenses/new/bill-save");
-const { inboxRefusalKey } = await import("@/app/(app)/expenses/inbox-answer");
+const { inboxErrorKey, inboxRefusalKey } =
+  await import("@/app/(app)/expenses/inbox-answer");
 
 const ID = "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11";
 const INBOX = "7c4a1d2e-9b60-4f77-8d21-0e3a5c7b9d44";
@@ -231,11 +232,17 @@ describe("booking a file waiting in the inbox", () => {
   it.each([
     ["busy", "inboxBusy"],
     ["changed", "changedElsewhere"],
-    ["file_gone", "inboxFileGone"],
-    ["credit_note", "inboxCreditNote"],
-    ["not_found", "inboxGone"],
-    ["refused", "refused"],
   ])("words %s as %s", (kind, key) => {
     expect(inboxRefusalKey(kind)).toBe(key);
+  });
+
+  it.each([
+    ["not_found", undefined, "inboxGone"],
+    ["invalid_state", "file_gone", "inboxFileGone"],
+    ["invalid_state", "credit_note", "inboxCreditNote"],
+    ["invalid_state", "currency", null],
+  ])("words a refusal %s %s", (code, reason, key) => {
+    const issues = reason ? [{ path: "reason", message: reason }] : [];
+    expect(inboxErrorKey({ code, message: "", issues } as never)).toBe(key);
   });
 });

@@ -26,6 +26,12 @@ export async function nameRecordSupplier(input: unknown) {
 export async function checkBillMatch(input: unknown) {
   return runAction("check_bill_match", input);
 }
+export async function addDocumentFile(input: unknown) {
+  return runAction("add_document_file", input);
+}
+export async function removeDocumentFile(input: unknown) {
+  return runAction("remove_document_file", input);
+}
 export async function voidBill(input: unknown) {
   return runAction("void_bill", input);
 }

@@ -17,8 +17,8 @@ vi.mock("@/lib/permissions", async (original) => ({
   authorizeSession: async () => h.session,
 }));
 // The real capabilities, run as the owner of the test organisation.
-vi.mock("@/lib/capabilities", async (original) => ({
-  ...(await original<typeof import("@/lib/capabilities")>()),
+vi.mock("@/lib/capabilities/core/context", async (original) => ({
+  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
   contextForWeb: async () =>
     (await import("../helpers/capability-fixtures")).ctxFor(h.db as never),
 }));
@@ -42,12 +42,12 @@ const { db, teardown } = await createTestDb();
 h.db = db;
 setSharedDb(db);
 
-const { saveSupplierContact } =
+const { keepExpenseSupplier } =
   await import("@/app/(app)/expenses/bill-supplier-actions");
-const { setExpenseCategory } =
-  await import("@/app/(app)/expenses/edit-actions");
+const { updateBill } = await import("@/app/(app)/expenses/bill-actions");
 
 const OTHER = "0e6a7c38-52a1-4a39-9d6b-6a1f3c9b7d11";
+const CLOSED = { path: "reason", message: "period_closed" };
 const TAX_ID = "099999999";
 const OTHER_ID = "088888888";
 const bill = (issueDate: string, name = "Acme", taxId?: string) =>
@@ -106,11 +106,13 @@ afterAll(() => teardown());
 describe("keeping the named supplier of an expense as a contact", () => {
   it("makes the contact and puts the expense on it", async () => {
     const id = await bill("2026-12-14");
-    expect(await saveSupplierContact({ documentId: id })).toEqual({ ok: true });
+    expect(await keepExpenseSupplier({ documentId: id })).toMatchObject({
+      ok: true,
+    });
     const [contact] = await db.select().from(contacts);
     expect(contact).toMatchObject({ company: "Acme", type: "supplier" });
     expect((await stored(id)).contactId).toBe(contact.id);
-    expect(await saveSupplierContact({ documentId: id })).toMatchObject({
+    expect(await keepExpenseSupplier({ documentId: id })).toMatchObject({
       ok: false,
     });
     expect(await db.select().from(contacts)).toHaveLength(1);
@@ -118,9 +120,9 @@ describe("keeping the named supplier of an expense as a contact", () => {
 
   it("makes no contact when the expense cannot take it", async () => {
     const before = await db.select().from(contacts);
-    expect(await saveSupplierContact({ documentId: closed })).toEqual({
+    expect(await keepExpenseSupplier({ documentId: closed })).toMatchObject({
       ok: false,
-      key: "periodClosed",
+      error: { issues: expect.arrayContaining([CLOSED]) },
     });
     expect(await db.select().from(contacts)).toHaveLength(before.length);
   });
@@ -133,7 +135,9 @@ describe("keeping the named supplier of an expense as a contact", () => {
     await addContactTaxFields(db, ORG, existing.id, { vatNumber: TAX_ID });
     const id = await bill("2026-12-15", "Beta", TAX_ID);
     const before = await db.select().from(contacts);
-    expect(await saveSupplierContact({ documentId: id })).toEqual({ ok: true });
+    expect(await keepExpenseSupplier({ documentId: id })).toMatchObject({
+      ok: true,
+    });
     expect((await stored(id)).contactId).toBe(existing.id);
     expect(await db.select().from(contacts)).toHaveLength(before.length);
   });
@@ -145,7 +149,9 @@ describe("keeping the named supplier of an expense as a contact", () => {
       .returning();
     await addContactTaxFields(db, OTHER, theirs.id, { vatNumber: OTHER_ID });
     const id = await bill("2026-12-16", "Gamma", OTHER_ID);
-    expect(await saveSupplierContact({ documentId: id })).toEqual({ ok: true });
+    expect(await keepExpenseSupplier({ documentId: id })).toMatchObject({
+      ok: true,
+    });
     const { contactId } = await stored(id);
     expect(contactId).not.toBe(theirs.id);
     const [made] = await db
@@ -157,10 +163,13 @@ describe("keeping the named supplier of an expense as a contact", () => {
 
   it("says the period is closed when a category is refused for it", async () => {
     expect(
-      await setExpenseCategory(
-        categorised,
-        "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11",
-      ),
-    ).toEqual({ success: false, error: "periodClosed" });
+      await updateBill({
+        id: categorised,
+        categoryId: "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11",
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { issues: expect.arrayContaining([CLOSED]) },
+    });
   });
 });

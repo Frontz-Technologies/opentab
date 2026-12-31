@@ -20,6 +20,7 @@ export type FormError = {
   end?: string;
   line?: number;
   documentId?: string;
+  inboxId?: string;
   /** The form field the text names. */
   field?: string;
 };
@@ -39,6 +40,7 @@ export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
     (refused: CapabilityErrorDto | FormError, currencyCode?: string) => {
       const found = "key" in refused ? refused : keyOf(refused);
       const { key, amount, start, end, line, documentId } = found;
+      const inboxId = "inboxId" in found ? found.inboxId : undefined;
       const field = "field" in found ? found.field : undefined;
       const day = (value = "") =>
         value &&
@@ -73,6 +75,7 @@ export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
           line === undefined ? text : tForm("onLine", { line, message: text }),
         line,
         documentId,
+        inboxId,
       };
     },
     [keyOf, t, tForm, tCommon, dateFormat, numberFormat],

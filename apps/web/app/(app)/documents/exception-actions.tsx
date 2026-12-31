@@ -5,30 +5,31 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { useRefusal } from "@/components/forms/use-refusal";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
 import type { CardButton, SourceChange } from "@/lib/inbox";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
 import { ConfirmDialog, type ConfirmKind } from "./confirm-dialog";
 import {
-  confirmDuplicate,
-  createExpenseFromRecord,
-  ignoreRecord,
-  keepMine,
-  markDifferent,
-  markFlagDone,
-  markNoVat,
-  sameDocument,
-  notDuplicate,
-  applySourceValues,
+  confirmNoVat,
+  createBillFromRecord,
+  ignoreInboxItem,
+  resolveInboxFlag,
 } from "./actions";
 import { NameSupplier } from "./name-supplier";
 import type { SupplierOption } from "./supplier-options";
 import { voidPayment } from "../invoices/sale-actions";
-import { purchaseErrorKey } from "@/lib/invoicing/client";
 import { useSaleRun } from "./sale-run";
 
-type Outcome = Awaited<ReturnType<typeof markNoVat>>;
+type Outcome = Awaited<
+  ReturnType<
+    | typeof resolveInboxFlag
+    | typeof confirmNoVat
+    | typeof createBillFromRecord
+    | typeof ignoreInboxItem
+  >
+>;
 
 export interface ExceptionActionsProps {
   kind: string;
@@ -36,6 +37,8 @@ export interface ExceptionActionsProps {
   /** The buttons of an open flag, decided on the server (`cardButtons`). */
   buttons: CardButton[];
   expenseId: string | null;
+  /** Of the expense a fix row is about. */
+  documentKind?: "bill" | "supplier_credit";
   inboxItemId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
   draftBlockedBy: string | null;
@@ -86,16 +89,25 @@ function confirmedCall(
 ): (() => Promise<Outcome>) | null {
   const change = source?.change;
   if (kind === "ignore") {
-    return inboxItemId ? () => ignoreRecord(inboxItemId) : null;
+    return inboxItemId ? () => ignoreInboxItem({ inboxItemId }) : null;
   }
   if (!flagId) return null;
-  if (kind === "done") return () => markFlagDone(flagId);
+  if (kind === "done") {
+    return () => resolveInboxFlag({ flagId, action: "dismiss" });
+  }
   if (kind === "sameDocument") {
     if (!voids) return null;
     const { staysId, goesId } = voids;
-    return () => sameDocument(flagId, { staysId, goesId });
+    return () =>
+      resolveInboxFlag({
+        flagId,
+        action: "same_document",
+        confirmed: { staysId, goesId },
+      });
   }
-  return change ? () => applySourceValues(flagId, change) : null;
+  return change
+    ? () => resolveInboxFlag({ flagId, action: "use_source", shown: change })
+    : null;
 }
 
 /** The record that waits for a person to name who is owed, or null. */
@@ -126,6 +138,44 @@ function useUndo(undo: ExceptionActionsProps["undo"], close: () => void) {
   return { run, pending: sale.pending };
 }
 
+type Answered = Extract<Outcome, { ok: true }>["data"];
+
+/** The text of an answer that is not the plain success of its button. */
+const ANSWER_TEXT: Partial<Record<Answered["kind"], string>> = {
+  linked: "result.alreadyExists",
+  changed: "result.changed",
+  payments_changed: "result.paymentsChanged",
+  busy: "result.busy",
+  needs_supplier: "notDraftable.supplier_required",
+};
+
+/** Toasts what a button answered; `done` is the text of a plain success. */
+function useAnswerToast() {
+  const t = useTranslations("documents");
+  const refusal = useRefusal(purchaseErrorKey);
+  return (result: Outcome, done: string) => {
+    if (!result.ok) {
+      const why = result.error.issues?.find((i) => i.path === "reason");
+      const key = `notDraftable.${why?.message}`;
+      if (result.error.code === "not_found") toast.error(t("result.notFound"));
+      else if (why?.message === "source_review") toast.info(t(key));
+      else if (why?.message === "draft_edited") toast.info(t(key));
+      else if (why && t.has(key)) toast.error(t(key));
+      else if (why?.message === "unsupported") {
+        toast.error(t("result.unsupported"));
+      } else toast.error(refusal(result.error).text);
+      return;
+    }
+    const { kind, reason } = result.data as Answered & { reason?: string };
+    // A card raised is for the person to decide, not a failure.
+    if (kind === "carded") return void toast.info(t(`notDraftable.${reason}`));
+    const text = ANSWER_TEXT[kind];
+    if (!text) toast.success(done);
+    else if (kind === "linked") toast.success(t(text));
+    else toast.error(t(text));
+  };
+}
+
 /** Why a source record is not offered "Create expense". */
 function BlockedReason({ kind, draftBlockedBy }: ExceptionActionsProps) {
   const t = useTranslations("documents");
@@ -140,7 +190,7 @@ function BlockedReason({ kind, draftBlockedBy }: ExceptionActionsProps) {
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
-  const tCommon = useTranslations("common");
+  const answer = useAnswerToast();
   const router = useRouter();
   const [running, startTransition] = useTransition();
   // One confirm dialog serves the ways of leaving the list without a decision
@@ -167,35 +217,18 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         toast.error(t("result.error"));
         return;
       }
-      if (outcome.success) {
-        toast.success(outcome.existing ? t("result.alreadyExists") : done);
-      } else if (outcome.error === "unsupported" && outcome.reason) {
-        // A duplicate found is a warning for the user to decide, not a failure.
-        const show =
-          outcome.reason === "duplicate_found" ||
-          outcome.reason === "amount_mismatch" ||
-          outcome.reason === "draft_edited" ||
-          outcome.reason === "source_review"
-            ? toast.info
-            : toast.error;
-        show(t(`notDraftable.${outcome.reason}`));
-      } else if (isForbidden(outcome)) {
-        toast.error(tCommon("noPermission"));
-      } else if (outcome.error === "changed") {
-        toast.error(t("result.changed"));
-      } else if (outcome.error === "payments_changed") {
-        toast.error(t("result.paymentsChanged"));
-      } else if (outcome.error === "unsupported") {
-        toast.error(t("result.unsupported"));
-      } else if (outcome.error === "invalid") {
-        toast.error(t("result.error"));
-      } else {
-        toast.error(t("result.notFound"));
-      }
+      answer(outcome, done);
       setConfirmOpen(false);
       router.refresh();
     });
   }
+
+  const answerCard = (
+    flagId: string,
+    action:
+      "keep" | "not_duplicate" | "duplicate" | "same_document" | "different",
+    done: string,
+  ) => run(() => resolveInboxFlag({ flagId, action }), done);
 
   const unread = isUnread(props);
   const openForm = () =>
@@ -211,19 +244,19 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       case "keep_mine":
         return {
           label: t("action.keepMine"),
-          onClick: () => run(() => keepMine(id), t("result.done")),
+          onClick: () => answerCard(id, "keep", t("result.done")),
         };
       case "not_duplicate":
         return {
           label: t("action.notDuplicate"),
           onClick: unread
             ? openForm
-            : () => run(() => notDuplicate(id), t("result.created")),
+            : () => answerCard(id, "not_duplicate", t("result.created")),
         };
       case "is_duplicate":
         return {
           label: t("action.itIsDuplicate"),
-          onClick: () => run(() => confirmDuplicate(id), t("result.done")),
+          onClick: () => answerCard(id, "duplicate", t("result.done")),
         };
       case "mark_done":
         return {
@@ -235,12 +268,12 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           label: t("action.sameDocument"),
           onClick: props.voids
             ? () => askConfirm("sameDocument")
-            : () => run(() => sameDocument(id), t("result.sameDocument")),
+            : () => answerCard(id, "same_document", t("result.sameDocument")),
         };
       case "different":
         return {
           label: t("action.different"),
-          onClick: () => run(() => markDifferent(id), t("result.done")),
+          onClick: () => answerCard(id, "different", t("result.done")),
         };
     }
   };
@@ -263,7 +296,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   if (props.kind === "expense_missing_vat" && expenseId) {
     buttons.push({
       label: t("action.markNoVat"),
-      onClick: () => run(() => markNoVat(expenseId), t("result.done")),
+      onClick: () =>
+        run(() => confirmNoVat({ documentId: expenseId }), t("result.done")),
     });
   }
   if (props.kind === "unprocessed_source_record" && inboxItemId) {
@@ -274,7 +308,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           ? openForm
           : () =>
               run(
-                () => createExpenseFromRecord(inboxItemId),
+                () => createBillFromRecord({ inboxItemId }),
                 t("result.created"),
               ),
       });
@@ -305,6 +339,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         <RowExtras
           kind={props.kind}
           expenseId={expenseId}
+          documentKind={props.documentKind}
           categories={props.categories ?? []}
         />
         {nameable && (

@@ -30,19 +30,21 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
+  addDocumentFile: h.add,
   createBill: h.create,
   updateBill: h.update,
   createSupplierCredit: h.credit,
   checkBillMatch: h.check,
 }));
-vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
+vi.mock("@/app/(app)/expenses/upload-actions", () => ({
   uploadReceipt: h.upload,
-  addReceiptToDocument: h.add,
 }));
 vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
-  lookupVat: vi.fn(),
-  findContactByVat: vi.fn(async () => null),
-  createSupplierContact: vi.fn(),
+  findContactByTaxId: vi.fn(async () => ({
+    ok: true,
+    data: { contact: null },
+  })),
+  addSupplierContact: vi.fn(),
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   getSaleRate: vi.fn(async () => ({ ok: true, data: { rate: "0.92" } })),

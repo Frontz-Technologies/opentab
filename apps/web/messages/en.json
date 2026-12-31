@@ -1677,13 +1677,15 @@
         "number": "Number: yours {yours}, source {source}",
         "party": "Contact: yours {yours}, source {source}"
       },
+      "recordMark": "MARK {mark}",
       "review": {
         "supplier_vat_charged": "The supplier charged VAT and no line shows your own calculation. Nothing was booked.",
         "base_differs": "The base of the VAT you calculate is not the base of the cost lines. Nothing was booked.",
         "totals_differ": "The lines do not add up to the record's totals. Nothing was booked.",
         "gross_differs": "The record's gross total is not its net total plus VAT. Nothing was booked.",
         "extra_charges": "The record has fees, stamp duty, other taxes or withholding. Nothing was booked.",
-        "cancelled": "The matching document is cancelled, so nothing was linked."
+        "cancelled": "The matching document is cancelled, so nothing was linked.",
+        "invalid_source": "This record arrived in a form that could not be read. Use Sync now to read it again, or ignore it."
       },
       "suggested": "Possibly the same as {number} ({day}, {amount}).",
       "likeCancelled": "An expense like this was cancelled earlier. Check that this one is not the same purchase.",
@@ -1749,9 +1751,11 @@
       "build_org_currency": "OpenTab saves these records only for organisations that use euro, so this one was not saved.",
       "build_number_conflict": "This number is already used by another document, so the record was not saved. Free the number, then use Sync now to try again.",
       "build_totals": "The lines of this record do not add up to its totals, so OpenTab cannot save it.",
-      "build_vat_without_rate": "A line carries VAT at a rate OpenTab does not know, so this record was not saved. Enter it by hand."
+      "build_vat_without_rate": "A line carries VAT at a rate OpenTab does not know, so this record was not saved. Enter it by hand.",
+      "invalid_source": "This record arrived in a form that could not be read. Use Sync now to read it again, or ignore it."
     },
     "result": {
+      "busy": "Another import is running. Try again.",
       "done": "Done.",
       "created": "Expense created.",
       "alreadyExists": "This invoice already has an expense. The file is now linked to it.",
@@ -1827,7 +1831,6 @@
     "rateMissing": "VAT rate not on the document",
     "rateUseDefault": "Use {rate}%",
     "rateNone": "No VAT",
-    "duplicateReceiptTitle": "This receipt was already uploaded.",
     "duplicateReceiptOpen": "Open existing expense",
     "dismiss": "Dismiss",
     "removeAttachment": "Remove",
@@ -1932,22 +1935,6 @@
       "useAsNew": "Use it as a new expense",
       "hint": "Nothing from your receipt is filled in yet."
     },
-    "fileError": {
-      "notFound": "This expense or file no longer exists.",
-      "empty": "The file is empty.",
-      "tooLarge": "The file is larger than 10 MB.",
-      "type": "Only PDF, JPEG, PNG and WebP files can be added.",
-      "tooMany": "An expense can hold up to 10 files.",
-      "alreadyAttached": "This file is already attached to this expense.",
-      "usedElsewhere": "This file is already attached to another expense or document.",
-      "demoStorage": "The demo has no room for more files.",
-      "fileGone": "The file is no longer stored. Upload it again.",
-      "failed": "Could not change the file. Try again.",
-      "sourceFileLocked": "This is the received original of the expense. It cannot be removed.",
-      "periodClosed": "The period of this expense is closed. Its files cannot be removed.",
-      "waitsInInbox": "This file waits in the inbox. Add it from there.",
-      "creditNote": "This file is a credit note. Record it as a supplier credit."
-    },
     "filter": {
       "all": "All",
       "unpaid": "Unpaid",
@@ -2003,7 +1990,6 @@
       "left": "This expense can still be credited {amount}.",
       "withoutBill": "Without a chosen expense, the credit lowers no open amount."
     },
-    "supplierPeriodClosed": "The period of this expense is closed, so its supplier cannot be changed.",
     "lockedFix": "To fix the amount, open the Inbox",
     "lockedReplace": "To change the amount, delete this expense and add it again.",
     "removeLine": "Remove line",
@@ -2710,6 +2696,8 @@
     "inboxFileGone": "The file is no longer stored. Upload it again.",
     "inboxBooked": "An expense with this purchase exists already.",
     "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
+    "entryTooLong": "One of the entries is too long. Shorten it and try again.",
+    "contactNameRequired": "Enter the supplier's name.",
     "inboxZeroTotal": "Enter a total above 0.",
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
     "inboxBusy": "Another import is running. Try again in a moment.",
@@ -2717,7 +2705,16 @@
     "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99.",
     "inboxIgnored": "This item was ignored in the inbox, so nothing was booked.",
     "outcomeUnknown": "No answer came back, so it is not known whether this was done. Reload the page and check before you try again.",
-    "rateInvalid": "Enter the exchange rate as a number above 0, for example 1,08 or 1.08."
+    "rateInvalid": "Enter the exchange rate as a number above 0, for example 1,08 or 1.08.",
+    "fileEmpty": "The file is empty.",
+    "fileTooLarge": "The file is larger than 10 MB.",
+    "fileType": "Only PDF, JPEG, PNG and WebP files can be added.",
+    "tooManyFiles": "An expense can hold up to 10 files.",
+    "alreadyAttached": "This file is already attached to this expense.",
+    "waitsInInbox": "This file waits in the inbox. Add it from there.",
+    "waitsAsCreditNote": "This file is a credit note. Record it as a supplier credit.",
+    "demoStorage": "The demo has no room for more files.",
+    "uploadFailed": "Could not change the file. Try again."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

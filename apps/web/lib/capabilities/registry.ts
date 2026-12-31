@@ -7,10 +7,27 @@ import { contactArea } from "./areas/contact";
 import { checkBillMatch } from "./areas/bill-match";
 import { keepExpenseSupplier } from "./areas/keep-supplier";
 import {
+  addSupplierContact,
+  findContactByTaxId,
+} from "./areas/supplier-contact";
+import {
+  addDocumentFile,
+  claimFileUpload,
+  confirmFileUpload,
+  fileEntity,
+  removeFileOfDocument,
+} from "./areas/document-files";
+import {
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
 } from "./areas/inbox-bill";
+import {
+  confirmNoVat,
+  createBillFromInboxRecord,
+  ignoreInboxItem,
+  resolveInboxFlag,
+} from "./areas/inbox";
 import { exchangeRateEntity, getSaleRate } from "./areas/sale-form";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
@@ -42,9 +59,19 @@ const capabilities = [
   ...insightCapabilities,
   ...contactArea.capabilities,
   keepExpenseSupplier,
+  addSupplierContact,
+  findContactByTaxId,
+  claimFileUpload,
+  confirmFileUpload,
+  addDocumentFile,
+  removeFileOfDocument,
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
+  resolveInboxFlag,
+  confirmNoVat,
+  createBillFromInboxRecord,
+  ignoreInboxItem,
   checkBillMatch,
   getSaleRate,
   ...productArea.capabilities,
@@ -72,6 +99,7 @@ export const registry = defineRegistry(
   [
     insightEntity,
     exchangeRateEntity,
+    fileEntity,
     ...contactArea.entities,
     ...productArea.entities,
     ...expenseCategoryArea.entities,

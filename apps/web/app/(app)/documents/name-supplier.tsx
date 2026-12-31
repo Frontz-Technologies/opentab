@@ -25,7 +25,7 @@ import {
 import { useRefusal } from "@/components/forms/use-refusal";
 import { purchaseErrorKey } from "@/lib/invoicing/client";
 import { nameRecordSupplier } from "../expenses/bill-actions";
-import { inboxRefusalKey } from "../expenses/inbox-answer";
+import { inboxErrorKey, inboxRefusalKey } from "../expenses/inbox-answer";
 import type { SupplierOption } from "./supplier-options";
 import { COUNTRY_CODES } from "@/lib/country/iso-codes";
 
@@ -75,7 +75,12 @@ function useNaming(itemId: string, close: () => void) {
         return;
       }
       if (!result.ok) {
-        setError(refusal(result.error).text);
+        const why = result.error.issues?.find((i) => i.path === "reason");
+        const key = inboxErrorKey(result.error);
+        if (key) setError(te(key as "generic"));
+        else if (why && tWhy.has(why.message as "currency")) {
+          setError(tWhy(why.message as "currency"));
+        } else setError(refusal(result.error).text);
         return;
       }
       const out = result.data;
@@ -98,8 +103,6 @@ function useNaming(itemId: string, close: () => void) {
             .join(" · "),
           typed: JSON.stringify(values),
         });
-      } else if (out.kind === "refused") {
-        setError(tWhy(out.reason as "currency"));
       } else {
         setError(te(inboxRefusalKey(out.kind) as "generic"));
       }

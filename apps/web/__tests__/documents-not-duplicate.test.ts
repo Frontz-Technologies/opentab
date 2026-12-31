@@ -32,6 +32,14 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -49,19 +57,15 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  draftKeyFor,
-  resolveFlag,
-  type FlagAction,
-} from "@/lib/inbox";
+import { draftKeyFor, type FlagAction } from "@/lib/inbox";
 import { createFlag } from "@/lib/inbox/create-flag";
 import { settlePurchase } from "@/lib/inbox/settle-purchase";
-import { notDuplicate } from "@/app/(app)/documents/actions";
+import { resolveInboxFlag } from "@/app/(app)/documents/actions";
+import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 /**
  * Covers "not a duplicate" and "Create expense" on stored rows via resolveFlag
- * and createExpenseFromSourceRecord. Rows carry no booked VAT, so the default
+ * and createBillFromRecord. Rows carry no booked VAT, so the default
  * draft links without a VAT check.
  */
 describe("not a duplicate, create expense (engine)", () => {
@@ -237,7 +241,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const org = await newOrg();
     const e1 = await book(org, await row(org, { sourceUid: "D4A" }));
     const r2 = await row(org, { sourceUid: "D4A" });
-    expect(await createExpenseFromSourceRecord(org, r2.id)).toEqual({
+    expect(await createBillFromRecord(org, r2.id)).toEqual({
       kind: "exists",
       expenseId: e1,
     });
@@ -288,16 +292,27 @@ describe("not a duplicate, create expense (engine)", () => {
     const f2 = await flagged(org, r2, e1);
     const f3 = await flagged(org, r3, e1);
 
-    const first = await notDuplicate(f2);
-    expect(first).toMatchObject({ success: true });
+    const first = await resolveInboxFlag({
+      flagId: f2,
+      action: "not_duplicate",
+    });
     const e2 = (await reread(r2.id)).documentId!;
-    expect(first).toEqual({ success: true, expenseId: e2 });
+    expect(first).toMatchObject({
+      ok: true,
+      data: { kind: "created", expenseId: e2 },
+    });
     expect((await expense(org, e2)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
     );
 
-    const second = await notDuplicate(f3);
-    expect(second).toEqual({ success: true, expenseId: e2, existing: true });
+    const second = await resolveInboxFlag({
+      flagId: f3,
+      action: "not_duplicate",
+    });
+    expect(second).toMatchObject({
+      ok: true,
+      data: { kind: "linked", expenseId: e2 },
+    });
     expect(await expensesOf(org)).toHaveLength(2);
     expect(await reread(r3.id)).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,
@@ -423,7 +438,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const waiting = await row(org, { sourceUid: "D10", externalRef: "D10-A" });
     const r2 = await row(org, { sourceUid: "D10", externalRef: "D10-B" });
 
-    const result = await createExpenseFromSourceRecord(org, r2.id);
+    const result = await createBillFromRecord(org, r2.id);
 
     expect(result.kind).toBe("created");
     const all = await expensesOf(org);
@@ -459,7 +474,7 @@ describe("not a duplicate, create expense (engine)", () => {
       rawPayloadJson: { read: { state: "incomplete" } },
     });
 
-    const result = await createExpenseFromSourceRecord(org, unread.id);
+    const result = await createBillFromRecord(org, unread.id);
 
     // An unread file is never booked from its record (D17).
     expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
@@ -510,19 +525,17 @@ describe("not a duplicate, create expense (engine)", () => {
     const org = await newOrg();
     await row(org, { sourceUid: "D11", externalRef: "D11-A", amount: "99.00" });
     const r2 = await row(org, { sourceUid: "D11", externalRef: "D11-B" });
-    expect((await createExpenseFromSourceRecord(org, r2.id)).kind).toBe(
-      "created",
-    );
+    expect((await createBillFromRecord(org, r2.id)).kind).toBe("created");
 
     const org2 = await newOrg();
     const e1 = await book(org2, await row(org2, { sourceUid: "D11B" }));
     const dup = await row(org2, { counterpartyTaxId: null });
-    expect(await createExpenseFromSourceRecord(org2, dup.id)).toEqual({
+    expect(await createBillFromRecord(org2, dup.id)).toEqual({
       kind: "unsupported",
       reason: "duplicate_found",
     });
     const differs = await row(org2, { amount: "130.00" });
-    expect(await createExpenseFromSourceRecord(org2, differs.id)).toEqual({
+    expect(await createBillFromRecord(org2, differs.id)).toEqual({
       kind: "unsupported",
       reason: "amount_mismatch",
     });
@@ -542,7 +555,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const r2 = await row(org, { sourceUid: "D12", amount: "150.00" });
     const flag = await flagged(org, r2, e1);
     expect(await notDup(other, flag)).toEqual({ kind: "not_found" });
-    expect(await createExpenseFromSourceRecord(other, r2.id)).toEqual({
+    expect(await createBillFromRecord(other, r2.id)).toEqual({
       kind: "not_found",
     });
     expect(
