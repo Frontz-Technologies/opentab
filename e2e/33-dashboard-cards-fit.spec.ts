@@ -94,8 +94,8 @@ test.describe("Dashboard summary cards never cut an amount", () => {
       qty: "1",
       price: "20000000",
     });
-    await page.getByRole("button", { name: /Save/i }).click();
-    await page.waitForURL("**/expenses", { timeout: 15000 });
+    await page.getByTestId("expense-save").click();
+    await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15000 });
   });
 
   test.afterAll(async () => {

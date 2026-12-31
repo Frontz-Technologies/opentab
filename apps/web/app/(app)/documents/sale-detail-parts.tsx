@@ -152,6 +152,30 @@ export function SaleLines({
 const struck = (p: { voidedAt: string | null }) =>
   p.voidedAt ? "text-on-surface/40 line-through" : "";
 
+/** Where a payment of an expense came from; the words of a file as plain text. */
+function PaymentSource({
+  payment,
+}: {
+  payment: SaleDetail["payments"][number];
+}) {
+  const t = useTranslations("expenses.proof");
+  const { origin, proof, voidedAt } = payment;
+  const from =
+    origin === "record" ? "record" : origin === "file" ? "file" : "manual";
+  return (
+    <span
+      data-testid="payment-source"
+      className="mt-1 block text-xs text-on-surface/60 [overflow-wrap:anywhere]"
+    >
+      {t(from)}
+      {proof && <span className="block">{t("quote", { quote: proof })}</span>}
+      {voidedAt && from !== "manual" && (
+        <span className="block">{t("undone")}</span>
+      )}
+    </span>
+  );
+}
+
 /** The payments; a cancelled one is struck through and named. */
 export function SalePayments({
   sale,
@@ -180,7 +204,10 @@ export function SalePayments({
         <tbody>
           {sale.payments.map((p) => (
             <tr key={p.paymentId} className="border-b border-on-surface/5">
-              <td className={`px-2 py-2 ${struck(p)}`}>{p.paidOn}</td>
+              <td className={`px-2 py-2 ${struck(p)}`}>
+                {p.paidOn}
+                {kind === "bill" && <PaymentSource payment={p} />}
+              </td>
               <td className={`px-2 py-2 text-right font-mono ${struck(p)}`}>
                 <MoneyDisplay amount={p.amount} currencyCode={p.currencyCode} />
               </td>
@@ -192,6 +219,7 @@ export function SalePayments({
                         paymentId={p.paymentId}
                         documentId={sale.id}
                         kind={kind}
+                        automatic={kind === "bill" && p.origin !== "manual"}
                       />
                     )}
               </td>

@@ -33,6 +33,7 @@ const row = (over: Partial<BillRow> = {}): BillRow => ({
   state: "unpaid",
   openBalance: "124.00",
   needs: [],
+  paidByFile: false,
   ...over,
 });
 

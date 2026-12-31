@@ -36,6 +36,7 @@ vi.mock("@/lib/expenses/category-seed", () => ({
 vi.mock("@/lib/documents", () => ({
   isAmountLocked: vi.fn(async () => false),
   hasOpenAmountMismatch: vi.fn(async () => false),
+  asksPaidOnDocumentDate: vi.fn(async () => null),
 }));
 vi.mock("@/app/(app)/expenses/[id]/bill-load", async () => ({
   loadBill: async () =>

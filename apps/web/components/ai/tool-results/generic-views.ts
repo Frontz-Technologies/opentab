@@ -65,7 +65,7 @@ export const exceptionsView = z
     expenses: z.array(
       z.object({
         id: z.string(),
-        number: z.string(),
+        number: z.string().nullable(),
         supplier: z.string().nullable(),
         total: z.number(),
         issues: z.array(z.enum(ISSUE_KINDS)),
@@ -84,7 +84,7 @@ export const exceptionsView = z
       },
     ],
     rows: d.expenses.map((e) => ({
-      label: book(labelOrFallback(e.supplier, e.number), "unnamed"),
+      label: book(labelOrFallback(e.supplier, e.number ?? ""), "unnamed"),
       detail: e.issues.map((i) => ({ t: `exceptions.kind.${i}` })),
       cell: money(e.total, d.meta.currency),
       href: safeHref({ type: "expense", id: e.id }),

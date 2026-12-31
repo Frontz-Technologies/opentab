@@ -52,7 +52,6 @@ import {
   countSourceFilesSince,
   getStagedSource,
   ignoreStagedSource,
-  importNotInvoice,
   listNotInvoiceSources,
   NOT_INVOICE_REASON,
   setReadState,
@@ -294,7 +293,7 @@ describe("stage and complete a mailbox file", () => {
     expect(await setReadState(orgA, id, "failed")).toBe(false);
   });
 
-  it("keeps a not-invoice file, blocks its twin, and imports it anyway once", async () => {
+  it("keeps a not-invoice file and blocks its twin", async () => {
     const orgF = await seedOrg(db(), "stage-import");
     const id = await stage(orgF, "newsletter");
     expect(await ignoreStagedSource(orgB, id, NOT_INVOICE_REASON)).toBe(false);
@@ -304,22 +303,5 @@ describe("stage and complete a mailbox file", () => {
     });
     expect((await listNotInvoiceSources(orgF)).map((r) => r.id)).toEqual([id]);
     expect(await listNotInvoiceSources(orgB)).toEqual([]);
-
-    expect(await importNotInvoice(orgB, id)).toBe(false);
-    expect(await importNotInvoice(orgF, id)).toBe(true);
-    expect(await importNotInvoice(orgF, id)).toBe(false);
-    expect(await getStagedSource(orgF, id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      ignoreReason: null,
-      amount: null,
-      rawPayloadJson: { read: { state: "incomplete" } },
-    });
-    expect(await listNotInvoiceSources(orgF)).toEqual([]);
-  });
-
-  it("does not import anyway a row ignored for another reason", async () => {
-    const id = await stage(orgA, "ignored otherwise");
-    await ignoreStagedSource(orgA, id, "user_choice");
-    expect(await importNotInvoice(orgA, id)).toBe(false);
   });
 });

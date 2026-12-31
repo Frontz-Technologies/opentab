@@ -663,6 +663,7 @@ describe("documents: create bill and ignore from a source record", () => {
         currency: "EUR",
         documentCurrency: "USD",
         sourceChange: null,
+        undo: null,
       });
       expect(byDoc(eurDoc.id).sourceChange).not.toBeNull();
       expect(byDoc(noBillDoc.id).sourceChange).toBeNull();

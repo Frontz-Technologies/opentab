@@ -109,8 +109,15 @@ function useRefusal(onError: (text: string | null) => void) {
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
   const router = useRouter();
-  return function refused(code: string, documentId?: string) {
-    if (code === "usedElsewhere" && documentId) {
+  return function refused(code: string, documentId?: string, inboxId?: string) {
+    if (code === "waitsInInbox" && inboxId) {
+      toast.error(t("fileError.waitsInInbox"), {
+        action: {
+          label: t("inbox.openForm"),
+          onClick: () => router.push(`/expenses/new?inbox=${inboxId}`),
+        },
+      });
+    } else if (code === "usedElsewhere" && documentId) {
       toast.error(t("duplicateReceiptTitle"), {
         action: {
           label: t("duplicateReceiptOpen"),
@@ -296,7 +303,7 @@ export function useBillReceipt({
     try {
       const result = await uploadReceipt(data);
       if (!result.ok) {
-        refused(result.code, result.documentId);
+        refused(result.code, result.documentId, result.inboxId);
         setUploading(false);
         return;
       }

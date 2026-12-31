@@ -9,14 +9,7 @@ import { isForbidden } from "@/components/forms/is-forbidden";
 import type { CardButton, SourceChange } from "@/lib/documents";
 import type { CategoryOption } from "./category-picker";
 import { RowExtras, hasRowExtras } from "./row-extras";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog, type ConfirmKind } from "./confirm-dialog";
 import {
   confirmDuplicate,
   createExpenseFromRecord,
@@ -29,6 +22,10 @@ import {
   notDuplicate,
   applySourceValues,
 } from "./actions";
+import { NameSupplier } from "./name-supplier";
+import type { SupplierOption } from "./supplier-options";
+import { voidBillPayment } from "../expenses/bill-actions";
+import { useSaleRun } from "./sale-run";
 
 type Outcome = Awaited<ReturnType<typeof markNoVat>>;
 
@@ -50,23 +47,86 @@ export interface ExceptionActionsProps {
   useSource?: { change: SourceChange; shown: SourceChange } | null;
   /** Active categories, for the "missing category" row. */
   categories?: CategoryOption[];
+  /** The contacts "Name the supplier" offers. */
+  suppliers?: SupplierOption[];
+  /** A doubted payment: what "Undo" takes back. */
+  undo?: { paymentId: string; documentId: string } | null;
 }
 
-type RowButton = { label: string; onClick: () => void };
+type RowButton = { label: string; onClick: () => void; testId?: string };
 
-/** The decisions that leave the list only after a confirm dialog. */
-type ConfirmKind = "ignore" | "done" | "useSource";
+/** A mail file nobody read: its bill is typed in the form, beside the file. */
+const isUnread = (props: ExceptionActionsProps) =>
+  !!props.readState &&
+  props.readState !== "reading" &&
+  !!props.inboundDocumentId;
+
+/** The write a confirmed decision makes, or null when the row cannot make it. */
+function confirmedCall(
+  kind: ConfirmKind,
+  { flagId, inboundDocumentId }: ExceptionActionsProps,
+  change: SourceChange | undefined,
+): (() => Promise<Outcome>) | null {
+  if (kind === "ignore") {
+    return inboundDocumentId ? () => ignoreRecord(inboundDocumentId) : null;
+  }
+  if (!flagId) return null;
+  if (kind === "done") return () => markFlagDone(flagId);
+  return change ? () => applySourceValues(flagId, change) : null;
+}
+
+/** The record that waits for a person to name who is owed, or null. */
+const nameableRecord = (props: ExceptionActionsProps) =>
+  (props.kind === "unprocessed_source_record" || props.kind === "open_flag") &&
+  props.draftBlockedBy === "supplier_required"
+    ? props.inboundDocumentId
+    : null;
+
+/**
+ * "Undo" of a doubted payment: voiding it closes its question in the same step.
+ * A refusal is the books' own, with its dates.
+ */
+function useUndo(undo: ExceptionActionsProps["undo"], close: () => void) {
+  const t = useTranslations("documents");
+  const sale = useSaleRun();
+  const run = () => {
+    if (!undo) return;
+    sale.run(
+      () =>
+        voidBillPayment({ id: undo.paymentId, documentId: undo.documentId }),
+      () => {
+        toast.success(t("result.done"));
+        close();
+      },
+      close,
+    );
+  };
+  return { run, pending: sale.pending };
+}
+
+/** Why a source record is not offered "Create expense". */
+function BlockedReason({ kind, draftBlockedBy }: ExceptionActionsProps) {
+  const t = useTranslations("documents");
+  if (kind !== "unprocessed_source_record" || !draftBlockedBy) return null;
+  return (
+    <p className="text-xs text-on-surface/60">
+      {t(`notDraftable.${draftBlockedBy}`)}
+    </p>
+  );
+}
 
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const tCommon = useTranslations("common");
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [running, startTransition] = useTransition();
   // One confirm dialog serves the ways of leaving the list without a decision
   // and the one that replaces the user's lines.
   const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const undoing = useUndo(props.undo, () => setConfirmOpen(false));
+  const pending = running || undoing.pending;
   // Snapshot at click: a refresh while open must not swap in unseen values. The
   // action's refresh drops useSource from the closing dialog.
   const [snapshot, setSnapshot] = useState<
@@ -78,7 +138,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     setConfirmOpen(true);
   };
 
-  function run(call: () => Promise<Outcome>, done: string, edit = false) {
+  function run(call: () => Promise<Outcome>, done: string) {
     startTransition(async () => {
       let outcome: Outcome;
       try {
@@ -89,9 +149,6 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       }
       if (outcome.success) {
         toast.success(outcome.existing ? t("result.alreadyExists") : done);
-        if (edit && !outcome.existing && outcome.expenseId) {
-          router.push(`/expenses/${outcome.expenseId}/edit`);
-        }
       } else if (outcome.error === "unsupported" && outcome.reason) {
         // A duplicate found is a warning for the user to decide, not a failure.
         const show =
@@ -118,6 +175,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     });
   }
 
+  const unread = isUnread(props);
+  const openForm = () =>
+    router.push(`/expenses/new?inbox=${props.inboundDocumentId}`);
+
   const flagButton = (button: CardButton, id: string): RowButton => {
     switch (button) {
       case "use_source":
@@ -133,13 +194,9 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       case "not_duplicate":
         return {
           label: t("action.notDuplicate"),
-          onClick: () =>
-            run(
-              () => notDuplicate(id),
-              t("result.created"),
-              // An unread file is drafted with no amount: the user types it.
-              Boolean(props.readState),
-            ),
+          onClick: unread
+            ? openForm
+            : () => run(() => notDuplicate(id), t("result.created")),
         };
       case "is_duplicate":
         return {
@@ -164,8 +221,15 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   };
 
-  const { flagId, expenseId, inboundDocumentId } = props;
+  const { flagId, expenseId, inboundDocumentId, undo } = props;
   const buttons: RowButton[] = [];
+  if (undo) {
+    buttons.push({
+      label: t("action.undo"),
+      testId: "card-undo-payment",
+      onClick: () => askConfirm("undo"),
+    });
+  }
 
   if (props.kind === "open_flag" && flagId) {
     for (const button of props.buttons) {
@@ -182,12 +246,13 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     if (!props.draftBlockedBy) {
       buttons.push({
         label: t("action.createExpense"),
-        onClick: () =>
-          run(
-            () => createExpenseFromRecord(inboundDocumentId),
-            t("result.created"),
-            Boolean(props.readState),
-          ),
+        onClick: unread
+          ? openForm
+          : () =>
+              run(
+                () => createExpenseFromRecord(inboundDocumentId),
+                t("result.created"),
+              ),
       });
     }
     // A file being read needs nothing from the user yet.
@@ -200,17 +265,14 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   }
 
   function confirmAction() {
-    if (confirm === "useSource" && flagId && snapshot) {
-      const { change } = snapshot;
-      run(() => applySourceValues(flagId, change), t("result.done"));
-    } else if (confirm === "done" && flagId) {
-      run(() => markFlagDone(flagId), t("result.done"));
-    } else if (confirm === "ignore" && inboundDocumentId) {
-      run(() => ignoreRecord(inboundDocumentId), t("result.ignored"));
-    }
+    if (confirm === "undo") return undoing.run();
+    const call = confirmedCall(confirm, props, snapshot?.change);
+    const done = confirm === "ignore" ? "result.ignored" : "result.done";
+    if (call) run(call, t(done));
   }
 
   const extras = hasRowExtras(props.kind, expenseId);
+  const nameable = nameableRecord(props);
   if (buttons.length === 0 && !props.draftBlockedBy && !extras) return null;
 
   return (
@@ -221,6 +283,9 @@ export function ExceptionActions(props: ExceptionActionsProps) {
           expenseId={expenseId}
           categories={props.categories ?? []}
         />
+        {nameable && (
+          <NameSupplier itemId={nameable} suppliers={props.suppliers} />
+        )}
         {buttons.map((b, i) => (
           <Button
             key={b.label}
@@ -228,38 +293,21 @@ export function ExceptionActions(props: ExceptionActionsProps) {
             variant={i === 0 ? "default" : "outline"}
             disabled={pending}
             onClick={b.onClick}
+            data-testid={b.testId}
           >
             {b.label}
           </Button>
         ))}
       </div>
-      {props.kind === "unprocessed_source_record" && props.draftBlockedBy ? (
-        <p className="text-xs text-on-surface/60">
-          {t(`notDraftable.${props.draftBlockedBy}`)}
-        </p>
-      ) : null}
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent>
-          <DialogHeader className="pr-8">
-            <DialogTitle>{t(`action.${confirm}Title`)}</DialogTitle>
-            <DialogDescription>
-              {t(`action.${confirm}Body`, { ...snapshot?.shown })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => setConfirmOpen(false)}
-            >
-              {t("action.cancel")}
-            </Button>
-            <Button disabled={pending} onClick={confirmAction}>
-              {t(`action.${confirm === "done" ? "markDone" : confirm}`)}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <BlockedReason {...props} />
+      <ConfirmDialog
+        kind={confirm}
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        shown={snapshot?.shown}
+        pending={pending}
+        onConfirm={confirmAction}
+      />
     </div>
   );
 }

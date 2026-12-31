@@ -22,6 +22,7 @@ import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import { getUserNumberFormat } from "../documents/user-number-format";
+import { supplierOptions } from "../documents/supplier-options";
 import { InboxList } from "./inbox-list";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -66,6 +67,7 @@ export default async function InboxPage({
     items.slice(offset, offset + DEFAULT_PAGE_SIZE),
     fillMissingVat,
   );
+  const suppliers = await supplierOptions(orgId, session.user.id, rows);
   const needAttention = expenseCounts.any;
   const range = [filters.from, filters.to].filter(Boolean).join(" - ");
 
@@ -123,6 +125,7 @@ export default async function InboxPage({
           rows={rows}
           canEdit={can(session.role, "books.write")}
           numberFormat={numberFormat}
+          suppliers={suppliers}
         />
         <Pagination
           totalItems={total}

@@ -11,6 +11,7 @@ import type { Difference } from "@/lib/documents/reconcile-types";
 import type { CategoryOption } from "./category-picker";
 import { ExceptionActions } from "./exception-actions";
 import { cardHref } from "./card-href";
+import type { SupplierOption } from "./supplier-options";
 import { formatDay } from "./format-day";
 
 type Translate = Awaited<ReturnType<typeof getTranslations>>;
@@ -218,10 +219,15 @@ export function cardLines(
     return [t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
   }
   if (groupKey === "suggested_match") return suggestedLines(t, row, fmt);
-  if (!flag) return [];
+  if (groupKey === "like_cancelled") return [t("todo.likeCancelled")];
   if (groupKey === "payment_doubted") {
-    return [t("todo.paymentQuote", { quote: row.flagDetail?.quote ?? "-" })];
+    const { quote } = row.flagDetail ?? {};
+    return [
+      t("todo.paymentDoubted"),
+      ...(quote ? [t("todo.paymentQuote", { quote })] : []),
+    ];
   }
+  if (!flag) return [];
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason
@@ -253,11 +259,13 @@ export async function TodoList({
   canEdit,
   numberFormat,
   categories,
+  suppliers,
 }: {
   groups: ExceptionGroup<ExceptionView>[];
   canEdit: boolean;
   numberFormat: FormatMoneyOptions["numberFormat"];
   categories: CategoryOption[];
+  suppliers: SupplierOption[];
 }) {
   const t = await getTranslations("documents");
   const locale = await getLocale();
@@ -377,7 +385,9 @@ export async function TodoList({
                       inboundDocumentId={row.inboundDocumentId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
+                      undo={row.undo}
                       categories={categories}
+                      suppliers={suppliers}
                     />
                   ) : null}
                 </li>

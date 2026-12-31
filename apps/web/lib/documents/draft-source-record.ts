@@ -357,7 +357,10 @@ async function writeChoice(
     suggestion: d.suggestion,
   });
   const result = await written.catch(refusedBooking);
-  if (typeof result === "string") return unsupported(result);
+  if (typeof result === "string") {
+    if (result === "supplier_required") await waitForSupplier(orgId, row.id);
+    return unsupported(result);
+  }
   if (result.kind === "changed") return { kind: "not_found" };
   if (result.kind === "review") return refuse(d, result.decision, plan);
   // The row was linked to its own key's expense meanwhile: nothing left to do.
@@ -366,6 +369,20 @@ async function writeChoice(
   return result.kind === "created"
     ? { kind: "created", expenseId: result.id }
     : { kind: "exists", expenseId: result.id };
+}
+
+/** Stored, so the inbox row offers "Name the supplier". */
+async function waitForSupplier(orgId: string, rowId: string): Promise<void> {
+  await db
+    .update(inboundDocuments)
+    .set({ buildFailure: "supplier_required", updatedAt: new Date() })
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.id, rowId),
+        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      ),
+    );
 }
 
 /** Why the books refused a bill the row can still be booked as later, else thrown on. */

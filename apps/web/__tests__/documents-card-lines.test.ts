@@ -56,6 +56,7 @@ const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   buttons: [],
   candidatesCut: 0,
   sourceChange: null,
+  undo: null,
   ...over,
 });
 

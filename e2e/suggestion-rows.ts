@@ -57,7 +57,7 @@ export async function seedSuggestion(
         supplier: "Suggest Supplier",
         number: draft,
         date: "2031-05-10",
-        net: "90.00",
+        net: "100.00",
         origin: "integration",
         file: { storageKey: fileKey, name: SUGGESTION.fileName, sha256: sha },
       },
@@ -72,7 +72,7 @@ export async function seedSuggestion(
         issue_date, status, document_id, link_method, file_path,
         file_name, mime_type, file_size, content_sha256)
       VALUES (${orgId}, 'GR', 'invoice', 'mydata_received', 'purchase',
-        ${`SEED-SUG-${tag}`}, 'Suggest Supplier', '90.00', 'EUR',
+        ${`SEED-SUG-${tag}`}, 'Suggest Supplier', '100.00', 'EUR',
         '2031-05-10', 2, ${draftId}, 'new',
         ${fileKey}, ${SUGGESTION.fileName},
         'application/pdf', 10, ${sha.repeat(64)})
@@ -82,7 +82,7 @@ export async function seedSuggestion(
         inbound_document_id, detail_json)
       VALUES (${orgId}, 'suggested_match', ${draftId}, ${olderId},
         ${record.id},
-        ${sql.json({ documentAmount: "90.00", canonicalAmount: "100.00", reason: "suggested", draftUpdatedAt: "2031-05-10T10:00:00.000Z" })})`;
+        ${sql.json({ documentAmount: "100.00", canonicalAmount: "100.00", reason: "suggested", draftUpdatedAt: "2031-05-10T10:00:00.000Z" })})`;
     return { older, draft };
   } finally {
     await sql.end();

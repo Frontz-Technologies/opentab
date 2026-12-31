@@ -10,7 +10,13 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import { contacts, documents, expenseCategories } from "@opentab/db/schema";
+import {
+  contacts,
+  documents,
+  expenseCategories,
+  paymentAllocations,
+  payments,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   PURCHASE_KINDS,
@@ -30,6 +36,8 @@ import {
 export type BillState = ReturnType<typeof paymentState> | "credit" | "void";
 
 export interface BillRow {
+  /** A payment made by the words of a file stands. */
+  paidByFile: boolean;
   id: string;
   kind: string;
   number: string | null;
@@ -145,6 +153,14 @@ export async function listBills(
         receipt: need("receipt"),
         category: need("category"),
         vat: need("vat"),
+        paidByFile: sql<boolean>`exists (
+          select 1 from ${paymentAllocations}
+          join ${payments} on ${payments.orgId} = ${paymentAllocations.orgId}
+            and ${payments.id} = ${paymentAllocations.paymentId}
+          where ${paymentAllocations.orgId} = ${documents.orgId}
+            and ${paymentAllocations.documentId} = ${documents.id}
+            and ${payments.origin} = 'file' and ${payments.voidedAt} is null
+        )`,
       })
       .from(documents)
       .leftJoin(contacts, contactJoin)

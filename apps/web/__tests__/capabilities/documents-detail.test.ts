@@ -321,6 +321,8 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
         meansCode: null,
         reference: null,
         voidedAt: null,
+        origin: "manual",
+        proof: null,
       },
     ]);
     expect(inv.files).toEqual([

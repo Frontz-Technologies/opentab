@@ -50,6 +50,10 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
       "resolve_send_credit_note",
       "cancel_copy_invoice",
       "convert_quote",
+      // An inbox item: its bill typed, its file put on a bill, its supplier named.
+      "create_bill_from_inbox",
+      "link_inbox_file",
+      "name_record_supplier",
     ]);
     const registered = registry.capabilities
       .filter((c) => (KINDS as readonly string[]).includes(c.entity))

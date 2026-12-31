@@ -84,7 +84,11 @@ export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
 export { convertQuote } from "./convert-quote";
 export { assertVersion, nextUpdatedAt, versionOf } from "./version";
-export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
+export {
+  canonicalCounterparty,
+  counterpartyPreview,
+  withContactCountry,
+} from "./counterparty";
 export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";

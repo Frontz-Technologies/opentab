@@ -19,6 +19,7 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
+import { waitingItemOfFile } from "@/lib/documents";
 import { createLogger } from "@/lib/logging";
 import { putObject, StorageLimitError } from "@/lib/storage";
 import { checkReceiptFile } from "./file-checks";
@@ -39,6 +40,7 @@ type RefusalCode =
   | "tooMany"
   | "alreadyAttached"
   | "usedElsewhere"
+  | "waitsInInbox"
   | "demoStorage"
   | "failed";
 
@@ -49,12 +51,15 @@ export type AddDocumentFileResult =
       code: RefusalCode;
       /** With `usedElsewhere`: the other expense that holds the file. */
       documentId?: string;
+      /** With `waitsInInbox`: the item whose form takes the file. */
+      inboxId?: string;
     };
 
-const refused = (code: RefusalCode, documentId?: string) => ({
+const refused = (code: RefusalCode, documentId?: string, inboxId?: string) => ({
   kind: "refused" as const,
   code,
   ...(documentId && { documentId }),
+  ...(inboxId && { inboxId }),
 });
 
 /** A bill or supplier credit of the organisation that is not deleted. */
@@ -225,6 +230,9 @@ export async function storeReceiptFile(
   return scope(async (db) => {
     const fileId = await fileRow(db, row);
     await assertFileFree(db, { orgId, documentId: NO_DOCUMENT, fileId });
+    // Waiting in the inbox: only the form of that item takes it.
+    const waiting = await waitingItemOfFile(db, orgId, row.sha256);
+    if (waiting) return refused("waitsInInbox", undefined, waiting);
     return { kind: "stored" as const, fileId, row };
   }).catch((err) => refusalOf(err));
 }

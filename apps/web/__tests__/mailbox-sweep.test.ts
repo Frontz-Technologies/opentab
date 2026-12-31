@@ -101,7 +101,6 @@ import { saveMailbox } from "./helpers/mailbox-save";
 import {
   completeSourceRecord,
   ignoreStagedSource,
-  importNotInvoice,
   listNotInvoiceSources,
   NOT_INVOICE_REASON,
   stageSourceFile,
@@ -404,22 +403,12 @@ describe("mailbox sweep", () => {
       expect((await rowOf(bad)).filePath).toBe(badPath);
     });
 
-    it("never removes a file that Import anyway brought back", async () => {
-      const id = await notInvoice("imported", 40);
-      expect(await importNotInvoice(orgId, id)).toBe(true);
-      const path = (await rowOf(id)).filePath!;
-      await removeExpiredNotInvoiceFiles();
-      expect(files.has(path)).toBe(true);
-      expect((await rowOf(id)).filePath).toBe(path);
-    });
-
-    it("leaves nothing to import or list once the file is gone", async () => {
+    it("leaves nothing to list once the file is gone", async () => {
       const id = await notInvoice("gone", 40);
       expect((await listNotInvoiceSources(orgId)).map((r) => r.id)).toContain(
         id,
       );
       await removeExpiredNotInvoiceFiles();
-      expect(await importNotInvoice(orgId, id)).toBe(false);
       expect((await rowOf(id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
       expect(
         (await listNotInvoiceSources(orgId)).map((r) => r.id),

@@ -25,10 +25,21 @@ export { linkRowToSaleDocument, lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";
 export { prepareBillOfRow } from "./settle-purchase";
 export {
+  getInboxDraft,
+  linkInboxItemToBill,
   saveBillForInboxItem,
+  matchingBill,
+  waitingItemOfFile,
   type InboxBillInput,
   type InboxBillResult,
+  type InboxDraft,
 } from "./bill-inbox";
+export {
+  bookRecordForSupplier,
+  planRecordWithoutSupplier,
+  type NamedSupplier,
+} from "./record-supplier";
+export { asksPaidOnDocumentDate } from "./paid-question";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
 export { isBill } from "./bill-candidates";
@@ -73,6 +84,7 @@ export { sourceDateSql } from "./source-date";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";
 export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export { standingPayments } from "./payment-doubt";
 export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
@@ -116,12 +128,12 @@ export {
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
+export { raiseTypedSuggestion } from "./typed-suggestion";
 export type { StageInput, StageOutcome } from "./stage";
 export {
   getStagedSource,
   setReadState,
   ignoreStagedSource,
-  importNotInvoice,
   listNotInvoiceSources,
   listWaitingSources,
   claimUnsettledSources,
