@@ -114,6 +114,60 @@ function figureLines(
   ];
 }
 
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="mt-3 text-sm text-warning">
+      {children}
+    </p>
+  );
+}
+
+function Retry({ onClick }: { onClick: () => void }) {
+  const t = useTranslations("ai.approval");
+  return (
+    <Button type="button" variant="outline" className="mt-3" onClick={onClick}>
+      {t("retry")}
+    </Button>
+  );
+}
+
+/** What an invoice draft will save, or why Approve is still off. */
+function InvoiceState({
+  contact,
+  draft,
+  input,
+  blocked,
+}: {
+  contact: CardContact;
+  draft: ReturnType<typeof useDraftPreview>;
+  input: Record<string, unknown>;
+  blocked: ReturnType<typeof approvalGate>["blocked"];
+}) {
+  const t = useTranslations("ai.approval");
+  const numberFormat = useNumberFormat();
+  // The totals wait for a contact that can be checked.
+  const waiting = !blocked && draft.status !== "found";
+  return (
+    <>
+      {draft.status === "found" ? (
+        <ul className="mt-3 space-y-1 text-sm font-medium text-on-surface">
+          {figureLines(t, draft.figures, input, numberFormat).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      {waiting ? (
+        <Notice>
+          {t(draft.status === "failed" ? "totalsFailed" : "totalsLoading")}
+        </Notice>
+      ) : null}
+      {draft.status === "failed" ? <Retry onClick={draft.retry} /> : null}
+      {blocked ? <Notice>{t(blocked)}</Notice> : null}
+      {contact.status === "failed" ? <Retry onClick={contact.retry} /> : null}
+    </>
+  );
+}
+
 /** Approve and reject card for a write tool call the SDK paused. */
 export function AiConfirmation({
   toolName,
@@ -134,7 +188,6 @@ export function AiConfirmation({
   );
   const { ready: contactReady, blocked } = approvalGate(contact, isInvoice);
   const draft = useDraftPreview(isInvoice ? input : null, loadDraft);
-  const numberFormat = useNumberFormat();
   const ready = contactReady && (!isInvoice || draft.status === "found");
   const details = isInvoice ? storedContactLines(t, contact) : [];
 
@@ -160,42 +213,13 @@ export function AiConfirmation({
         ))}
       </ul>
       <DraftInputList toolName={toolName} input={input} />
-      {isInvoice && draft.status === "found" ? (
-        <ul className="mt-3 space-y-1 text-sm font-medium text-on-surface">
-          {figureLines(t, draft.figures, data, numberFormat).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      ) : null}
-      {isInvoice && contactReady && draft.status !== "found" ? (
-        <p role="status" className="mt-3 text-sm text-warning">
-          {t(draft.status === "failed" ? "totalsFailed" : "totalsLoading")}
-        </p>
-      ) : null}
-      {isInvoice && draft.status === "failed" ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="mt-3"
-          onClick={draft.retry}
-        >
-          {t("retry")}
-        </Button>
-      ) : null}
-      {isInvoice && blocked ? (
-        <p role="status" className="mt-3 text-sm text-warning">
-          {t(blocked)}
-        </p>
-      ) : null}
-      {isInvoice && contact.status === "failed" ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="mt-3"
-          onClick={contact.retry}
-        >
-          {t("retry")}
-        </Button>
+      {isInvoice ? (
+        <InvoiceState
+          contact={contact}
+          draft={draft}
+          input={data}
+          blocked={blocked}
+        />
       ) : null}
       <div className="mt-4 flex gap-3">
         <Button
