@@ -62,7 +62,7 @@ export const claimFileUpload = defineCapability({
   description: "Takes the one row of a file's bytes before they are stored.",
   input: z.strictObject({
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
-    size: z.number().int().positive(),
+    size: z.number().int().min(1),
     mime: z.enum(types),
     name: z.string().max(1000),
     /**
