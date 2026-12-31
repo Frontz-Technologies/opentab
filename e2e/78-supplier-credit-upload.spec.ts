@@ -34,6 +34,8 @@ test("a credit note uploaded to the supplier credit form is saved with its file"
   await gotoReady("/expenses/new?credit");
   await page.locator('input[type="file"]').setInputFiles(FILE);
   await page.getByRole("button", { name: "Apply", exact: true }).click();
+  // The file states no VAT rate: the form asks, it never picks one.
+  await page.getByRole("button", { name: "No VAT", exact: true }).click();
   await page.getByTestId("expense-save").click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
 
