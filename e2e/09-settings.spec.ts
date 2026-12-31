@@ -24,12 +24,6 @@ test.describe("Settings", () => {
     expect(page.url()).toContain("/settings/organisation");
   });
 
-  test("old /settings/company redirects to /settings/organisation", async () => {
-    await goReady(page, "/settings/company");
-    await page.waitForURL("**/settings/organisation");
-    expect(page.url()).toContain("/settings/organisation");
-  });
-
   test("organisation settings page renders", async () => {
     await goReady(page, "/settings/organisation");
     await expect(

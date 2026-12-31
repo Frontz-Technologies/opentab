@@ -25,18 +25,6 @@ import {
 
 const log = createLogger("ai-settings");
 
-// Boot warning: OPENROUTER_MODEL is no longer read, so tell operators which
-// per-feature vars replace it.
-if (
-  process.env.OPENROUTER_MODEL &&
-  !process.env.AI_MODEL_CHAT &&
-  !process.env.AI_MODEL_EXTRACTION
-) {
-  log.warn(
-    "OPENROUTER_MODEL is no longer read; use AI_MODEL_CHAT or AI_MODEL_EXTRACTION (or set per-org models in /settings/integrations/ai)",
-  );
-}
-
 export type AiSettingsPublic = {
   enabled: boolean;
   chatModel: string | null;

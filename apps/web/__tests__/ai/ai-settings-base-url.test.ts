@@ -28,7 +28,6 @@ import { getAiSettings, getAiSettingsSecret } from "@/lib/ai/settings";
 
 const ENVS = [
   "AI_API_KEY",
-  "OPENROUTER_API_KEY",
   "AI_BASE_URL",
   "AI_ALLOW_PRIVATE_BASE_URL",
   "AI_MODEL_CHAT",
@@ -141,26 +140,9 @@ describe("getAiSettingsSecret base URL", () => {
   });
 });
 
-describe("env API key names", () => {
+describe("env API key", () => {
   it("AI_API_KEY works", async () => {
     process.env.AI_API_KEY = "new-key";
-    process.env.AI_MODEL_CHAT = "m";
-    expect((await getAiSettingsSecret("org-1", "chat"))?.apiKey).toBe(
-      "new-key",
-    );
-  });
-
-  it("OPENROUTER_API_KEY still works", async () => {
-    process.env.OPENROUTER_API_KEY = "old-key";
-    process.env.AI_MODEL_CHAT = "m";
-    expect((await getAiSettingsSecret("org-1", "chat"))?.apiKey).toBe(
-      "old-key",
-    );
-  });
-
-  it("AI_API_KEY wins when both are set", async () => {
-    process.env.AI_API_KEY = "new-key";
-    process.env.OPENROUTER_API_KEY = "old-key";
     process.env.AI_MODEL_CHAT = "m";
     expect((await getAiSettingsSecret("org-1", "chat"))?.apiKey).toBe(
       "new-key",

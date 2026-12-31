@@ -26,7 +26,7 @@ Unit tests run on PGlite, which `createTestDb()` in `packages/db/src/test-utils.
 - New migrations are named `<timestamp>_<name>.sql` with `meta/<timestamp>_snapshot.json`. CI runs `pnpm --filter @opentab/db db:check`, which fails when two migrations share one parent snapshot.
 - On a conflict in `packages/db/migrations/meta/` (another branch merged a migration first): take main's files, delete your migration (both the `.sql` and `meta/<timestamp>_snapshot.json`), and run `pnpm db:generate` again. Deleting only the `.sql` leaves a clash that `db:generate` reports but does not fail on (`db:check` catches it); deleting only the snapshot leaves an orphan `.sql` that nothing reports. The migrator skips a migration whose `when` in `_journal.json` is not later than the newest applied one; `migrations.test.ts` checks this.
 - A change that loses data (drop or rename column, narrowing a type) is written by hand in the generated SQL, for example copy the data before the drop, and flagged in the pull request. Migrations run in one transaction, so a failing one leaves the schema as it was.
-- There is no `db:push`: the dev entrypoint, e2e and deploys all run `pnpm db:migrate`, so one path builds the schema and the system rows. Never point `db:migrate` at a database you do not own.
+- The dev entrypoint, e2e and deploys all run `pnpm db:migrate`, so one path builds the schema and the system rows. Never point `db:migrate` at a database you do not own.
 - System reference rows (data every organisation needs, such as `expense_group`) are written by a custom migration (`pnpm --filter @opentab/db exec drizzle-kit generate --custom --name <what>`), never by app code or `test-utils.ts`. A change to one of those rows is a new migration.
 - Squash the baseline (pre-release only):
   1. Save the seed SQL (the custom `seed_expense_groups` migration) aside.
@@ -37,7 +37,6 @@ Unit tests run on PGlite, which `createTestDb()` in `packages/db/src/test-utils.
   6. Run prettier on the meta files.
   7. The `when` of the seed entry in `meta/_journal.json` must be later than the baseline's, or the migrator skips it.
   8. Run `pnpm --filter @opentab/db db:check`.
-- Pre-release only: the migrations were squashed into one baseline, so a database made by the earlier files has to be reset once (`docs/self-hosting.md`, "Reset to the squashed schema").
 
 ## 4. Cross-org safety (org-owned tables only)
 
@@ -45,7 +44,7 @@ Full rules: [docs/CONVENTIONS.md](../../../docs/CONVENTIONS.md) section "Cross-o
 
 - Register the new table name in the `ORG_OWNED_TABLES` set in `apps/web/eslint-rules/no-unscoped-org-query.cjs`. The set is a hardcoded list; the rule (`cross-org-scope/no-unscoped-org-query`, error level in `apps/web/eslint.config.mjs`) only checks tables named there. It only catches one shape: a `.from/.update/.delete(<table>)` chain whose `.where(...)` matches `eq(<table>.id, ...)` without referencing `<table>.orgId`. Queries with no `.where` or without an id lookup are not checked, so scoping the rest is on you. It skips `__tests__/`.
 - Every query against the table filters by `eq(<table>.orgId, session.org.id)`, including UPDATE/DELETE.
-- New cross-table FKs accepted from user input must be checked as same-org before the write. Helpers live in `apps/web/lib/security/assert-same-org.ts` (`assertContactInOrg`, `assertProductsInOrg`, ...), exported through `apps/web/lib/security/index.ts`. Add a sibling helper for a new FK target and call it in the create/update actions.
+- New cross-table FKs accepted from user input must be checked as same-org before the write. Helpers live in `apps/web/lib/security/assert-same-org.ts` (for example `assertExpenseCategoryInOrg`), exported through `apps/web/lib/security/index.ts`. Add a sibling helper for a new FK target and call it in the create/update actions.
 
 ## 5. Demo data and seeds
 

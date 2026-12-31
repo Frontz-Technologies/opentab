@@ -89,27 +89,3 @@ export const invoicesImporter: ImporterDescriptor<InvoiceRow> = {
           Number(row.total).toString(),
         ],
 };
-
-// Groups rows sharing an invoiceNumber into one invoice; header from first row.
-// Empty-number rows have no shared key, so each becomes its own invoice.
-export function groupRowsByInvoice(
-  rows: InvoiceRow[],
-): { header: InvoiceRow; lines: InvoiceRow[] }[] {
-  const map = new Map<string, { header: InvoiceRow; lines: InvoiceRow[] }>();
-  let nonumCounter = 0;
-  for (const row of rows) {
-    if (!row.invoiceNumber) {
-      const key = `__nonum__${nonumCounter++}`;
-      map.set(key, { header: row, lines: [row] });
-      continue;
-    }
-    const key = row.invoiceNumber;
-    let entry = map.get(key);
-    if (!entry) {
-      entry = { header: row, lines: [] };
-      map.set(key, entry);
-    }
-    entry.lines.push(row);
-  }
-  return Array.from(map.values());
-}

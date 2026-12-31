@@ -230,9 +230,8 @@ export const taxView = z
       "unsupported_country",
     ]),
     yearToDate: z.object({ from: date, to: date, profit: z.number() }),
-    /** Optional: older chat outputs have neither. */
-    taxYear: z.number().int().optional(),
-    rules: z.object({ year: z.number().int().nullable() }).optional(),
+    taxYear: z.number().int(),
+    rules: z.object({ year: z.number().int().nullable() }),
     scenarios: z
       .object({
         yearToDate: taxScenario,
@@ -273,8 +272,7 @@ export const taxView = z
       notes: [
         ...(d.status === "ok" ? [] : [{ key: `tax.status.${d.status}` }]),
         ...(d.status === "ok" &&
-        d.rules?.year != null &&
-        d.taxYear !== undefined &&
+        d.rules.year !== null &&
         d.rules.year < d.taxYear
           ? [
               {

@@ -12,10 +12,6 @@ export const QUEUE = {
   BUILD_ACCOUNTANT_PACKAGE: "build-accountant-package",
   INTEGRATION_SYNC: "integration-sync",
   INTEGRATION_RECONCILE: "integration-reconcile",
-  // Names an earlier release used. Nothing runs on them; they are read only to
-  // remove the schedulers left in Redis. Delete with that clean-up.
-  MYDATA_SYNC: "mydata-sync",
-  MYDATA_RECONCILE: "mydata-reconcile",
   DOCUMENT_FETCH: "document-fetch",
   PROCESS_SOURCE_RECORD: "process-source-record",
   MAILBOX_POLL_TICK: "mailbox-poll-tick",
@@ -48,11 +44,9 @@ interface JobPayloadMap {
     trigger: IntegrationSyncTrigger;
   };
   [QUEUE.INTEGRATION_RECONCILE]: Record<string, never>;
-  [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: IntegrationSyncTrigger };
   [QUEUE.PROCESS_SOURCE_RECORD]: { orgId: string; inboxItemId: string };
   [QUEUE.MAILBOX_POLL_TICK]: Record<string, never>;
   [QUEUE.MAILBOX_POLL]: { orgId: string };
-  [QUEUE.MYDATA_RECONCILE]: Record<string, never>;
   [QUEUE.OUTBOX_DRAIN]: Record<string, never>;
   [QUEUE.SEND_DOCUMENT]: {
     orgId: string;

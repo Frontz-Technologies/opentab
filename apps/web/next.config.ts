@@ -34,21 +34,6 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      {
-        source: "/settings/company",
-        destination: "/settings/organisation",
-        permanent: true,
-      },
-      {
-        source: "/settings/mydata",
-        destination: "/settings/integrations/mydata",
-        permanent: true,
-      },
-      {
-        source: "/settings/ai",
-        destination: "/settings/integrations/ai",
-        permanent: true,
-      },
       // Not permanent: the page moves again if Documents returns as a list.
       {
         source: "/documents",
