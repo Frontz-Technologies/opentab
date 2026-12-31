@@ -205,7 +205,6 @@ export async function prepareReceived(
     afterInsert: input.mismatch
       ? async (tx, draft) => {
           await raiseAmountMismatch(tx, orgId, {
-            expenseId: null,
             documentId: draft.id,
             inboundDocumentId: row.id,
             documentAmount:

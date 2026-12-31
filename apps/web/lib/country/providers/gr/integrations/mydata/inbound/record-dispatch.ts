@@ -19,7 +19,6 @@ import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import {
   ingestSourceRecord,
-  isBill,
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
@@ -116,7 +115,6 @@ export async function findSourceRow(
     .select({
       id: inboundDocuments.id,
       status: inboundDocuments.status,
-      matchedExpenseId: inboundDocuments.matchedExpenseId,
       documentId: inboundDocuments.documentId,
     })
     .from(inboundDocuments)
@@ -136,11 +134,7 @@ export async function findSourceRow(
  */
 export async function flagCancelled(
   orgId: string,
-  target: {
-    inboundDocumentId: string;
-    expenseId?: string;
-    documentId?: string;
-  },
+  target: { inboundDocumentId: string; documentId?: string },
 ): Promise<void> {
   const [existing] = await db
     .select({ id: documentFlags.id })
@@ -160,7 +154,6 @@ export async function flagCancelled(
       orgId,
       kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
       inboundDocumentId: target.inboundDocumentId,
-      expenseId: target.expenseId ?? null,
       documentId: target.documentId ?? null,
     })
     .onConflictDoNothing();
@@ -175,6 +168,7 @@ export async function applyCancelledTarget(
   orgId: string,
   target: {
     inboundDocumentId: string;
+    /** A bill, as ingest names it. */
     expenseId?: string;
     /** A new or linked sale: ingest names its document by kind. */
     invoiceId?: string;
@@ -184,14 +178,11 @@ export async function applyCancelledTarget(
   },
 ): Promise<void> {
   const { inboundDocumentId } = target;
-  const named = target.documentId ?? target.invoiceId ?? target.creditNoteId;
-  // An ingest names a bill where it once named an expense.
-  const billId =
-    !named && target.expenseId && (await isBill(db, orgId, target.expenseId))
-      ? target.expenseId
-      : undefined;
-  const documentId = named ?? billId;
-  const expenseId = billId ? undefined : target.expenseId;
+  const documentId =
+    target.documentId ??
+    target.invoiceId ??
+    target.creditNoteId ??
+    target.expenseId;
   if (documentId) {
     const outcome = await db.transaction((tx) =>
       cancelSaleDocument(tx, orgId, documentId),
@@ -203,15 +194,11 @@ export async function applyCancelledTarget(
       await closeWaiting(db, orgId, inboundDocumentId);
     }
     if (outcome === "person" || outcome === "gone") {
-      return flagCancelled(orgId, {
-        inboundDocumentId,
-        expenseId,
-        documentId,
-      });
+      return flagCancelled(orgId, { inboundDocumentId, documentId });
     }
     return;
   }
-  await flagCancelled(orgId, { inboundDocumentId, expenseId });
+  await flagCancelled(orgId, { inboundDocumentId });
 }
 
 /** The card for a record that contradicts our sent copy, or cancels one that is not void. */
@@ -326,11 +313,10 @@ async function dispatchKnown(
       await applyCancelledTarget(orgId, settled);
     return;
   }
-  if (known.matchedExpenseId || known.documentId) {
+  if (known.documentId) {
     await applyCancelledTarget(orgId, {
       inboundDocumentId: known.id,
-      expenseId: known.matchedExpenseId ?? undefined,
-      documentId: known.documentId ?? undefined,
+      documentId: known.documentId,
     });
   }
 }
@@ -438,11 +424,10 @@ export async function applyCancellation(
     counts.skipped++;
     return;
   }
-  if (row.matchedExpenseId || row.documentId) {
+  if (row.documentId) {
     await applyCancelledTarget(orgId, {
       inboundDocumentId: row.id,
-      expenseId: row.matchedExpenseId ?? undefined,
-      documentId: row.documentId ?? undefined,
+      documentId: row.documentId,
     });
     return;
   }
