@@ -3,11 +3,7 @@ import {
   INBOUND_DOCUMENT_SOURCE,
   type InboundDocument,
 } from "@opentab/db/schema";
-import {
-  identityFromFields,
-  identityOfExpense,
-  identityOfRow,
-} from "@/lib/documents/identity";
+import { identityFromFields, identityOfRow } from "@/lib/documents/identity";
 
 const row = (o: Partial<InboundDocument> = {}) =>
   ({
@@ -94,48 +90,6 @@ describe("identityOfRow", () => {
       rawPayloadJson: { invoiceSummary: { totalWithheldAmount: "50.00" } },
     } as InboundDocument;
     expect(identityOfRow(withPayload).amountAfterWithholding).toBeNull();
-  });
-});
-
-describe("identityOfExpense", () => {
-  const e = {
-    contactName: "Fictional Supplies",
-    contactVatNumber: "EL 123456789",
-    supplierInvoiceNumber: "TPY 0012",
-    expenseDate: "2026-03-10",
-    currencyCode: "EUR",
-    total: "-124.00",
-    taxAmount: "-24.00",
-  };
-
-  it("reads a negative total as a credit note, unsigned", () => {
-    expect(identityOfExpense(e, "GR")).toMatchObject({
-      partyTaxId: "123456789",
-      number: "TPY12",
-      bareNumber: "TPY12",
-      docType: "credit_note",
-      amount: "124.00",
-      bookedVat: "24.00",
-    });
-  });
-
-  it("reads a positive total as an invoice", () => {
-    expect(identityOfExpense({ ...e, total: "124.00" }, "GR").docType).toBe(
-      "invoice",
-    );
-  });
-
-  it("gives empty text for missing contact fields", () => {
-    const id = identityOfExpense(
-      {
-        ...e,
-        contactName: null,
-        contactVatNumber: null,
-        supplierInvoiceNumber: null,
-      },
-      "GR",
-    );
-    expect([id.partyName, id.partyTaxId, id.number]).toEqual(["", "", ""]);
   });
 });
 

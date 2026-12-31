@@ -6,7 +6,6 @@ import {
   contacts,
   documentFlags,
   documents,
-  expenses,
   organisations,
   payments,
   proposals,
@@ -148,7 +147,6 @@ describe("bookExpense asks before it books a bill", () => {
       internalNotes: "for the archive",
     });
     expect(await db.select().from(payments)).toEqual([]);
-    expect(await db.select().from(expenses)).toEqual([]);
     const audit = await db.select().from(auditEvents);
     expect(audit).toHaveLength(1);
     // Recorded as the assistant's write, under the approval the person gave.

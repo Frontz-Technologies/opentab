@@ -313,7 +313,7 @@ describe("prepareReceived through the documents engine", () => {
       dbHolder.current,
       orgId,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: a.expenseId, document: true },
+      { type: "expense", id: a.expenseId },
       {
         id: second.id,
         amount: second.amount ?? "0",

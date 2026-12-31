@@ -15,7 +15,6 @@ import {
   countryIntegrationSubmissions,
   documentFlags,
   documents,
-  expenseItems,
   inboundDocuments,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";

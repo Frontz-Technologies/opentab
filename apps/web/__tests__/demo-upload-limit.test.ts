@@ -22,7 +22,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, s3 } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },

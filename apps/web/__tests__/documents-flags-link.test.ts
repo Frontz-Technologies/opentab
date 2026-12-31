@@ -3,22 +3,25 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseAttachments,
-  expenseItems,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
   fillOf,
-  seedExpense,
   seedFlag,
   seedOrg,
   saleRow,
   sourceRecord,
   storedRow,
 } from "./helpers/documents-fixtures";
+import {
+  purchaseFiles,
+  purchaseLines,
+  purchasesOf,
+  seedBill,
+  voidedByPerson,
+} from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -51,7 +54,7 @@ import {
   type AfterLink,
 } from "@/lib/documents";
 
-// "Keep mine" and "It is a duplicate" attach the record to the user's expense
+// "Keep mine" and "It is a duplicate" attach the record to the user's bill
 // for every source and leave the user's values.
 
 const SHA = "a".repeat(64);
@@ -70,21 +73,22 @@ describe("keep mine and it is a duplicate attach the record", () => {
   });
 
   let n = 0;
-  const withFile = {
-    filePath: "org/sources/a.pdf",
+  // A storage key belongs to one file row, so each record gets its own.
+  const withFile = () => ({
+    filePath: `org/sources/${(n += 1)}.pdf`,
     fileName: "a.pdf",
     mimeType: "application/pdf",
     fileSize: 10,
     contentSha256: SHA,
-  };
+  });
 
-  /** A user's expense and a myDATA record with other values: an amount_mismatch card. */
+  /** A user's bill and a myDATA record with other values: an amount_mismatch card. */
   async function mismatch(slug: string) {
     n++;
     const orgId = await seedOrg(db(), `${slug}-${n}`);
-    const expense = await seedExpense(db(), orgId, {
+    const expense = await seedBill(db(), orgId, {
       notes: "paid in cash",
-      description: "mine",
+      internalNotes: "mine",
     });
     const out = await ingestSourceRecord(
       orgId,
@@ -93,7 +97,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     if (out.kind !== "flagged") throw new Error("expected flagged");
     await db()
       .update(inboundDocuments)
-      .set(withFile)
+      .set(withFile())
       .where(eq(inboundDocuments.id, out.inboundDocumentId));
     return {
       orgId,
@@ -107,8 +111,8 @@ describe("keep mine and it is a duplicate attach the record", () => {
   async function duplicate(slug: string) {
     n++;
     const orgId = await seedOrg(db(), `${slug}-${n}`);
-    const expense = await seedExpense(db(), orgId);
-    // No tax ID on the record: a possible duplicate of the expense with its number.
+    const expense = await seedBill(db(), orgId);
+    // No tax ID on the record: a possible duplicate of the bill with its number.
     const out = await ingestSourceRecord(
       orgId,
       sourceRecord({ externalRef: `LD${n}`, counterpartyTaxId: undefined }),
@@ -116,7 +120,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     if (out.kind !== "flagged") throw new Error("expected flagged");
     await db()
       .update(inboundDocuments)
-      .set(withFile)
+      .set(withFile())
       .where(eq(inboundDocuments.id, out.inboundDocumentId));
     return {
       orgId,
@@ -137,30 +141,23 @@ describe("keep mine and it is a duplicate attach the record", () => {
     (
       await db().select().from(documentFlags).where(eq(documentFlags.id, id))
     )[0];
-  const files = (expenseId: string) =>
-    db()
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, expenseId));
-  const money = async (id: string) => {
-    const [e] = await db().select().from(expenses).where(eq(expenses.id, id));
-    const items = await db()
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, id));
+  const files = (documentId: string) => purchaseFiles(db(), documentId);
+  const money = async (orgId: string, id: string) => {
+    const bill = (await purchasesOf(db(), orgId)).find((b) => b.id === id)!;
+    const lines = await purchaseLines(db(), id);
     return {
-      total: e.total,
-      subtotal: e.subtotal,
-      tax: e.taxAmount,
-      description: e.description,
-      notes: e.notes,
-      lines: items.map((i) => [i.lineTotal, i.taxAmount]),
+      total: bill.total,
+      subtotal: bill.subtotal,
+      tax: bill.taxAmount,
+      notes: bill.notes,
+      internalNotes: bill.internalNotes,
+      lines: lines.map((l) => [l.netAmount, l.taxAmount]),
     };
   };
 
   it("AC6-1 keep mine links a myDATA record, attaches its file once, leaves the values", async () => {
     const { orgId, expense, docId, flagId } = await mismatch("l1");
-    const before = await money(expense.id);
+    const before = await money(orgId, expense.id);
 
     expect(await resolveFlag(orgId, flagId, "keep")).toEqual({
       kind: "resolved",
@@ -168,19 +165,19 @@ describe("keep mine and it is a duplicate attach the record", () => {
 
     expect(await rowOf(docId)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
       linkMethod: "entered",
     });
     expect((await flagOf(flagId)).status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
     expect(await files(expense.id)).toHaveLength(1);
-    expect(await money(expense.id)).toEqual(before);
+    expect(await money(orgId, expense.id)).toEqual(before);
     // AC6-10: no amount lock after keep mine
-    expect(await isAmountLocked(orgId, { expenseId: expense.id })).toBe(false);
+    expect(await isAmountLocked(orgId, expense.id, db())).toBe(false);
   });
 
   it("AC6-2 it is a duplicate links the record and dismisses the card", async () => {
     const { orgId, expense, docId, flagId } = await duplicate("l2");
-    const before = await money(expense.id);
+    const before = await money(orgId, expense.id);
 
     expect(await resolveFlag(orgId, flagId, "duplicate")).toEqual({
       kind: "dismissed",
@@ -188,19 +185,20 @@ describe("keep mine and it is a duplicate attach the record", () => {
 
     expect(await rowOf(docId)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
       linkMethod: "entered",
     });
     expect((await flagOf(flagId)).status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
     expect(await files(expense.id)).toHaveLength(1);
-    expect(await money(expense.id)).toEqual(before);
+    expect(await money(orgId, expense.id)).toEqual(before);
   });
 
   it("AC6-4 a second click finds nothing to do and attaches nothing twice", async () => {
     const { orgId, expense, flagId } = await mismatch("l4");
     await resolveFlag(orgId, flagId, "keep");
     expect(await resolveFlag(orgId, flagId, "keep")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
     expect(await files(expense.id)).toHaveLength(1);
   });
@@ -220,9 +218,11 @@ describe("keep mine and it is a duplicate attach the record", () => {
 
   it("AC6-6 a failing afterLink rolls everything back and a retry works", async () => {
     const { orgId, expense, docId, flagId } = await mismatch("l6");
-    const broken = vi.fn(async () => {
-      throw new Error("boom");
-    }) as unknown as AfterLink;
+    const broken: AfterLink = {
+      prepare: () => {
+        throw new Error("boom");
+      },
+    };
     await expect(resolveFlag(orgId, flagId, "keep", broken)).rejects.toThrow(
       "boom",
     );
@@ -230,35 +230,37 @@ describe("keep mine and it is a duplicate attach the record", () => {
     expect((await rowOf(docId)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
     expect(await files(expense.id)).toHaveLength(0);
 
-    const fixed = vi.fn(async (..._args: unknown[]) => {});
-    expect(
-      await resolveFlag(orgId, flagId, "keep", fixed as unknown as AfterLink),
-    ).toEqual({
+    const fixed = { prepare: vi.fn(() => null) };
+    expect(await resolveFlag(orgId, flagId, "keep", fixed)).toEqual({
       kind: "resolved",
     });
-    expect(fixed).toHaveBeenCalledTimes(1);
-    expect(fixed.mock.calls[0][2]).toBe(expense.id);
+    expect(fixed.prepare).toHaveBeenCalledTimes(1);
+    expect(fixed.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ id: docId }),
+    );
   });
 
-  it("AC6-7 an expense deleted before the click: nothing to do, the record stays", async () => {
+  it("AC6-7 a bill voided before the click: nothing to do, the record stays", async () => {
     const { orgId, expense, docId, flagId } = await mismatch("l7");
-    await db().delete(expenses).where(eq(expenses.id, expense.id));
+    await voidedByPerson(db(), orgId, expense.id);
     expect(await resolveFlag(orgId, flagId, "keep")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
     expect((await rowOf(docId)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(await files(expense.id)).toHaveLength(0);
   });
 
   it("AC6-8 a record linked elsewhere meanwhile: the card closes and nothing is linked", async () => {
     const { orgId, expense, docId, flagId } = await mismatch("l8");
-    const other = await seedExpense(db(), orgId, {
+    const other = await seedBill(db(), orgId, {
       supplierInvoiceNumber: "OTHER",
     });
     await db()
       .update(inboundDocuments)
       .set({
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: other.id,
+        documentId: other.id,
       })
       .where(eq(inboundDocuments.id, docId));
 
@@ -266,26 +268,28 @@ describe("keep mine and it is a duplicate attach the record", () => {
       kind: "not_found",
     });
     expect((await flagOf(flagId)).status).not.toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect((await rowOf(docId)).matchedExpenseId).toBe(other.id);
+    expect((await rowOf(docId)).documentId).toBe(other.id);
     expect(await files(expense.id)).toHaveLength(0);
   });
 
-  it("AC6-9 afterLink runs for the link with the expense id", async () => {
-    const { orgId, expense, flagId } = await mismatch("l9");
+  it("AC6-9 the fill runs for the linked record", async () => {
+    const { orgId, docId, flagId } = await mismatch("l9");
     const afterLink = fillOf("124.00", "24.00");
     await resolveFlag(orgId, flagId, "keep", afterLink);
-    expect(afterLink).toHaveBeenCalledTimes(1);
-    expect(afterLink.mock.calls[0][2]).toBe(expense.id);
+    expect(afterLink.prepare).toHaveBeenCalledTimes(1);
+    expect(afterLink.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ id: docId }),
+    );
   });
 
   it("AC6-11 a sale card only allows mark as done and never links", async () => {
     n++;
     const orgId = await seedOrg(db(), `l11-${n}`);
-    const expense = await seedExpense(db(), orgId);
+    const expense = await seedBill(db(), orgId);
     const row = await saleRow(db(), orgId);
     const flag = await seedFlag(db(), orgId, {
       kind: "number_conflict",
-      expenseId: expense.id,
+      documentId: expense.id,
       inboundDocumentId: row.id,
       detailJson: { reason: "values_differ", documentAmount: "1.00" },
     });
@@ -299,18 +303,18 @@ describe("keep mine and it is a duplicate attach the record", () => {
       kind: "dismissed",
     });
     expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
-    expect((await rowOf(row.id)).matchedExpenseId).toBeNull();
+    expect((await rowOf(row.id)).documentId).toBeNull();
   });
 
   it("AC6-12 a several card closes and ignores the record, never links", async () => {
     n++;
     const orgId = await seedOrg(db(), `l12-${n}`);
-    const a = await seedExpense(db(), orgId);
-    const b = await seedExpense(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile);
+    const a = await seedBill(db(), orgId);
+    const b = await seedBill(db(), orgId);
+    const row = await storedRow(db(), orgId, withFile());
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
-      expenseId: a.id,
+      documentId: a.id,
       inboundDocumentId: row.id,
       detailJson: { reason: "several", documentAmount: "124.00" },
     });
@@ -322,7 +326,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
     expect(await rowOf(row.id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
-      matchedExpenseId: null,
+      documentId: null,
     });
     expect(await files(a.id)).toHaveLength(0);
     expect(await files(b.id)).toHaveLength(0);
@@ -331,11 +335,11 @@ describe("keep mine and it is a duplicate attach the record", () => {
   it("CA-5 a review flag with no reason is refused and changes nothing", async () => {
     n++;
     const orgId = await seedOrg(db(), `ca5-${n}`);
-    const expense = await seedExpense(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile);
+    const expense = await seedBill(db(), orgId);
+    const row = await storedRow(db(), orgId, withFile());
     const flag = await seedFlag(db(), orgId, {
       kind: "amount_mismatch",
-      expenseId: expense.id,
+      documentId: expense.id,
       inboundDocumentId: row.id,
       detailJson: { documentAmount: "150.00" },
     });
@@ -364,36 +368,15 @@ describe("keep mine and it is a duplicate attach the record", () => {
     const [view] = await describeExceptions(orgId, rows);
     expect(view.buttons).toContain("keep_mine");
     expect(view.target.expenseId).toBe(expense.id);
-
-    // a flag naming another organisation's expense: no button of ours leaks it
-    const other = await seedOrg(db(), `ca4x-${n}`);
-    const foreign = await seedExpense(db(), other);
-    await db()
-      .update(documentFlags)
-      .set({ expenseId: foreign.id })
-      .where(and(eq(documentFlags.id, flagId)));
-    const [broken] = await describeExceptions(
-      orgId,
-      (await listExceptions(orgId)).filter((r) => r.flagId === flagId),
-    );
-    expect(broken.target.expenseId).toBeNull();
-    expect(broken.buttons).toEqual(["mark_done"]);
-    // the server judges the same target: the shown button works
-    expect(await resolveFlag(orgId, flagId, "keep")).toEqual({
-      kind: "unsupported",
-    });
-    expect(await resolveFlag(orgId, flagId, "dismiss")).toEqual({
-      kind: "dismissed",
-    });
   });
 
-  it("CA-6 a flag with no expense of its own shows only Mark as done, on the page and on the server", async () => {
+  it("CA-6 a flag with no bill of its own shows only Mark as done, on the page and on the server", async () => {
     n++;
     const orgId = await seedOrg(db(), `ca6-${n}`);
-    const expense = await seedExpense(db(), orgId);
+    const expense = await seedBill(db(), orgId);
     const row = await storedRow(db(), orgId, {
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
     });
     const flag = await seedFlag(db(), orgId, {
       kind: "amount_mismatch",
@@ -411,15 +394,15 @@ describe("keep mine and it is a duplicate attach the record", () => {
     });
   });
 
-  /** A possible_duplicate flag that names no expense, on a record already matched to one. */
+  /** A possible_duplicate flag that names no bill, on a record already matched to one. */
   async function matchedOnly(slug: string) {
     n++;
     const orgId = await seedOrg(db(), `${slug}-${n}`);
-    const expense = await seedExpense(db(), orgId);
+    const expense = await seedBill(db(), orgId);
     const row = await storedRow(db(), orgId, {
-      ...withFile,
+      ...withFile(),
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
     });
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
@@ -450,7 +433,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
     expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
     expect(await rowOf(row.id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
     });
     expect(await files(expense.id)).toHaveLength(0);
     expect(await resolveFlag(orgId, flag.id, "duplicate")).toEqual({
@@ -471,11 +454,11 @@ describe("keep mine and it is a duplicate attach the record", () => {
   it("TX-5e-12 duplicate on a several card is unsupported", async () => {
     n++;
     const orgId = await seedOrg(db(), `t12-${n}`);
-    const a = await seedExpense(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile);
+    const a = await seedBill(db(), orgId);
+    const row = await storedRow(db(), orgId, withFile());
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
-      expenseId: a.id,
+      documentId: a.id,
       inboundDocumentId: row.id,
       detailJson: { reason: "several", documentAmount: "124.00" },
     });
@@ -485,23 +468,23 @@ describe("keep mine and it is a duplicate attach the record", () => {
     expect((await flagOf(flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
-  it("Mark as done on a several card never changes an expense", async () => {
+  it("Mark as done on a several card never changes a bill", async () => {
     n++;
     const orgId = await seedOrg(db(), `t15-${n}`);
-    const a = await seedExpense(db(), orgId);
-    const b = await seedExpense(db(), orgId);
-    const row = await storedRow(db(), orgId, withFile);
+    const a = await seedBill(db(), orgId);
+    const b = await seedBill(db(), orgId);
+    const row = await storedRow(db(), orgId, withFile());
     const flag = await seedFlag(db(), orgId, {
       kind: "possible_duplicate",
-      expenseId: a.id,
+      documentId: a.id,
       inboundDocumentId: row.id,
       detailJson: { reason: "several", documentAmount: "124.00" },
     });
-    const afterLink = vi.fn() as unknown as AfterLink;
+    const afterLink = { prepare: vi.fn(() => null) };
     expect(await resolveFlag(orgId, flag.id, "dismiss", afterLink)).toEqual({
       kind: "dismissed",
     });
-    expect(afterLink).not.toHaveBeenCalled();
-    expect(await money(a.id)).toEqual(await money(b.id));
+    expect(afterLink.prepare).not.toHaveBeenCalled();
+    expect(await money(orgId, a.id)).toEqual(await money(orgId, b.id));
   });
 });

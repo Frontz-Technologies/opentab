@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { getTableColumns } from "drizzle-orm";
 import {
-  expenses,
   documents,
   documentLines,
   expenseCategories,
@@ -27,7 +26,6 @@ const maxOf = (col: unknown) => {
 };
 const lengthOf = (col: unknown) => (col as Text).length;
 
-const expenseCols = getTableColumns(expenses);
 const documentCols = getTableColumns(documents);
 const lineCols = getTableColumns(documentLines);
 const categoryCols = getTableColumns(expenseCategories);
@@ -35,15 +33,7 @@ const contactCols = getTableColumns(contacts);
 const vatCol = getTableColumns(contactIdentifiers).value;
 
 describe("numeric bounds follow the columns", () => {
-  it.each([
-    ["expenses.total", expenseCols.total],
-    ["expenses.subtotal", expenseCols.subtotal],
-    ["expenses.taxAmount", expenseCols.taxAmount],
-  ])("%s matches MONEY_MAX", (_name, col) => {
-    expect(MONEY_MAX).toBe(maxOf(col));
-  });
-
-  it("an imported sale fits the document columns", () => {
+  it("an imported document fits the document columns", () => {
     expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(documentCols.payableTotal));
     expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(lineCols.unitPrice));
     expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(lineCols.netAmount));
@@ -70,21 +60,21 @@ const textCases: [string, Schema, object, string, unknown][] = [
     expenseRowSchema,
     expenseBase,
     "supplierName",
-    expenseCols.contactName,
+    documentCols.counterpartyName,
   ],
   [
     "expense supplierVat",
     expenseRowSchema,
     expenseBase,
     "supplierVat",
-    expenseCols.contactVatNumber,
+    documentCols.counterpartyTaxId,
   ],
   [
     "expense supplierInvoiceNumber",
     expenseRowSchema,
     expenseBase,
     "supplierInvoiceNumber",
-    expenseCols.supplierInvoiceNumber,
+    documentCols.number,
   ],
   [
     "expense categoryName",

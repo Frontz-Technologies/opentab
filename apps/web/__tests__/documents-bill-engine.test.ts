@@ -5,7 +5,6 @@ import {
   activities,
   documentFlags,
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   payments,
@@ -100,9 +99,6 @@ describe("a mailed file becomes a bill", () => {
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       documentId: bill.id,
     });
-    expect(
-      await db.select().from(expenses).where(eq(expenses.orgId, org)),
-    ).toHaveLength(0);
   });
 
   it("names a supplier without a name by the tax ID", async () => {

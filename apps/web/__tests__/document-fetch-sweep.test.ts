@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -69,7 +70,9 @@ describe("runDocumentFetchSweep", () => {
 
   async function doc(orgId: string, link: string | null, over = {}) {
     n += 1;
-    const expense = await seedExpense(db(), orgId);
+    const bill = await seedBill(db(), orgId, {
+      supplierInvoiceNumber: `TPY${n}`,
+    });
     const [row] = await db()
       .insert(inboundDocuments)
       .values({
@@ -79,7 +82,7 @@ describe("runDocumentFetchSweep", () => {
         kind: "invoice",
         externalRef: `5000${n}`,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: expense.id,
+        documentId: bill.id,
         rawPayloadJson: link ? { downloadingInvoiceUrl: link } : {},
         ...over,
       })
@@ -103,7 +106,7 @@ describe("runDocumentFetchSweep", () => {
     const noLink = await doc(orgA, null);
     const unlinked = await doc(orgA, "https://one.example/b", {
       status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      matchedExpenseId: null,
+      documentId: null,
     });
     const f = server(() => ({ status: 200, body: PDF }));
     const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
@@ -294,7 +297,7 @@ describe("runDocumentFetchSweep", () => {
 
   it("an organisation with more than the scan size of old documents cannot hide another's", async () => {
     await reset();
-    const expense = await seedExpense(db(), orgA);
+    const bill = await seedBill(db(), orgA);
     const old = new Date(Date.now() - 86_400_000);
     for (let start = 0; start < 520; start += 130) {
       await db()
@@ -307,7 +310,7 @@ describe("runDocumentFetchSweep", () => {
             kind: "invoice",
             externalRef: `old-${start + i}`,
             status: INBOUND_DOCUMENT_STATUS.MATCHED,
-            matchedExpenseId: expense.id,
+            documentId: bill.id,
             rawPayloadJson: {
               downloadingInvoiceUrl: `https://big.example/${start + i}`,
             },

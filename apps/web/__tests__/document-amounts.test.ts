@@ -1,14 +1,17 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 import {
   amountOverflowOf,
+  checkAmounts,
   AMOUNT_TOO_LARGE_MESSAGE,
 } from "@/lib/entities/document-amounts";
-import {
-  createExpenseFormSchema,
-  updateExpenseSchema,
-} from "@/lib/entities/expense";
+import { lineSchema } from "@/lib/entities/document-line";
 import { calculateLineTotal } from "@/lib/invoicing/calculations";
-import { expenses, expenseItems } from "@opentab/db/schema";
+import {
+  documents,
+  documentLines,
+  documentLineTaxes,
+} from "@opentab/db/schema";
 
 const MAX = "9999999999.99";
 const line = (quantity: string, unitPrice: string, taxRate = "0") => ({
@@ -100,26 +103,27 @@ describe("amountOverflowOf: the stored amounts, not the operands", () => {
 });
 
 describe("the stored columns are the ones the check protects", () => {
-  it("every money column of an expense and its lines is (12,2)", () => {
+  it("every money column of a document and its lines holds the limit", () => {
     const cols = [
-      expenses.subtotal,
-      expenses.taxAmount,
-      expenses.total,
-      expenseItems.taxAmount,
-      expenseItems.lineTotal,
+      documents.taxExclusiveTotal,
+      documents.vatTotal,
+      documents.payableTotal,
+      documentLines.netAmount,
+      documentLineTaxes.amount,
     ] as unknown as Array<{ precision: number; scale: number }>;
-    for (const c of cols) expect([c.precision, c.scale]).toEqual([12, 2]);
+    for (const c of cols) {
+      expect(c.scale).toBe(2);
+      expect(c.precision - c.scale).toBeGreaterThanOrEqual(10);
+    }
   });
 
   it("no column holds an amount converted to the base currency", () => {
-    for (const table of [expenses])
+    for (const table of [documents])
       expect(Object.keys(table).filter((k) => /base|convert/i.test(k))).toEqual(
         [],
       );
   });
 });
-
-const expense = { categoryId: "c", expenseDate: "2026-03-10" };
 
 function issuesOf(
   schema: { safeParse: (v: unknown) => { success: boolean; error?: any } },
@@ -133,17 +137,14 @@ function issuesOf(
       );
 }
 
-describe.each([
-  [
-    "createExpenseFormSchema",
-    createExpenseFormSchema,
-    {
-      ...expense,
-      attemptId: "22222222-2222-4222-8222-222222222222",
-    },
-  ],
-  ["updateExpenseSchema", updateExpenseSchema, expense],
-])("%s", (_n, schema, base) => {
+describe("checkAmounts", () => {
+  const schema = z
+    .object({
+      items: z.array(lineSchema),
+      usesInclusiveTax: z.boolean().optional(),
+    })
+    .superRefine(checkAmounts);
+  const base = {};
   it("accepts a line that fits", () => {
     expect(issuesOf(schema, { ...base, items: [line("1", MAX)] })).toBeNull();
   });

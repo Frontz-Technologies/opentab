@@ -3,16 +3,13 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
+  documents,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import {
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder, hooks, calls } = vi.hoisted(() => ({
   dbHolder: {
@@ -62,14 +59,14 @@ vi.mock("@/lib/db", async () => {
     },
   };
 });
-vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/expenses/lock-expense")>();
+// The bill lock every writer takes, seen where it reaches the books.
+vi.mock("@/lib/books", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/books")>();
   return {
     ...real,
-    lockExpense: async (...args: Parameters<typeof real.lockExpense>) => {
-      calls.push("lock-expense");
-      return real.lockExpense(...args);
+    lockDocuments: async (...args: Parameters<typeof real.lockDocuments>) => {
+      calls.push("lock-bill");
+      return real.lockDocuments(...args);
     },
   };
 });
@@ -81,11 +78,11 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/documents/link")>();
   return {
     ...real,
-    linkDocumentToExpense: async (
-      ...args: Parameters<typeof real.linkDocumentToExpense>
+    linkDocumentToBill: async (
+      ...args: Parameters<typeof real.linkDocumentToBill>
     ) => {
       await hooks.beforeLink?.(args[0]);
-      return real.linkDocumentToExpense(...args);
+      return real.linkDocumentToBill(...args);
     },
   };
 });
@@ -107,10 +104,10 @@ describe("keep mine: the card closes after the link", () => {
   });
   afterAll(async () => teardown());
 
-  it("a link that fails because the expense went away leaves the card open", async () => {
+  it("a link that fails because the bill went away leaves the card open", async () => {
     const db = dbHolder.current;
     const orgId = await seedOrg(db, "flag-order");
-    const expense = await seedExpense(db, orgId);
+    const bill = await seedBill(db, orgId);
     const out = await ingestSourceRecord(
       orgId,
       sourceRecord({ amount: "150.00" }),
@@ -118,8 +115,9 @@ describe("keep mine: the card closes after the link", () => {
     if (out.kind !== "flagged") throw new Error("expected flagged");
     hooks.beforeLink = async (tx) => {
       await (tx as typeof db)
-        .delete(expenses)
-        .where(eq(expenses.id, expense.id));
+        .update(documents)
+        .set({ status: "void" })
+        .where(eq(documents.id, bill.id));
     };
     const result = await resolveFlag(orgId, out.flagIds[0], "keep");
     hooks.beforeLink = null;
@@ -137,10 +135,10 @@ describe("keep mine: the card closes after the link", () => {
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
   });
 
-  it("keep mine locks the expense before it closes the card", async () => {
+  it("keep mine locks the bill before it closes the card", async () => {
     const db = dbHolder.current;
     const orgId = await seedOrg(db, "flag-order-keep");
-    await seedExpense(db, orgId);
+    await seedBill(db, orgId);
     const out = await ingestSourceRecord(
       orgId,
       sourceRecord({ amount: "150.00" }),
@@ -148,9 +146,9 @@ describe("keep mine: the card closes after the link", () => {
     if (out.kind !== "flagged") throw new Error("expected flagged");
     calls.length = 0;
     await resolveFlag(orgId, out.flagIds[0], "keep");
-    expect(calls.indexOf("lock-expense")).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf("lock-bill")).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("close-flag")).toBeGreaterThan(
-      calls.indexOf("lock-expense"),
+      calls.indexOf("lock-bill"),
     );
   });
 });

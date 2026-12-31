@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
-import { seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 // PGlite has one connection, so two writers cannot wait on each other here.
-// Pins call order: the expense the key holds is locked before the records.
+// Pins call order: the bill the key holds is locked before the records.
 const { dbHolder, calls } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -72,14 +72,13 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
-vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/expenses/lock-expense")>();
+vi.mock("@/lib/documents/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/documents/link")>();
   return {
     ...real,
-    lockExpense: async (...args: Parameters<typeof real.lockExpense>) => {
+    lockBill: async (...args: Parameters<typeof real.lockBill>) => {
       calls.push(`lock:${args[2]}`);
-      return real.lockExpense(...args);
+      return real.lockBill(...args);
     },
   };
 });
@@ -87,7 +86,7 @@ vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
 import { db as probedDb } from "@/lib/db";
 import { identityOfRow } from "@/lib/documents";
 import { applyReconciled, type ReconciledDoc } from "@/lib/documents/apply";
-import { insertDraftExpense, prepareDraftExpense } from "@/lib/expenses";
+import { insertBill } from "@/lib/documents/bill-draft";
 
 describe("a write that links a waiting record: lock order", () => {
   let teardown: () => Promise<void>;
@@ -99,46 +98,20 @@ describe("a write that links a waiting record: lock order", () => {
   });
   afterAll(async () => teardown());
 
-  it("locks the expense the key holds before the records", async () => {
+  it("locks the bill the key holds before the records", async () => {
     const db = dbHolder.current;
     const orgId = await seedOrg(db, "apply-order");
-    const prepared = await prepareDraftExpense(dbHolder.current, orgId, {
-      contactId: "",
-      expenseDate: "2026-03-10",
-      currencyCode: "EUR",
-      usesInclusiveTax: false,
-      supplierInvoiceNumber: "TPY 0012",
-      contactName: "Supplier SA",
-      contactVatNumber: "123456789",
-      categoryId: "",
-      description: "",
-      notes: "",
-      items: [
-        {
-          sortOrder: 0,
-          name: "Item",
-          description: "",
-          quantity: "1",
-          unitPrice: "100.00",
-          taxRate: "24",
-        },
-      ],
-    });
+    const plan = await planFor(db, orgId, "124.00", "24.00");
     const key = `K-${randomUUID()}`;
-    const { expense } = await insertDraftExpense(db as never, orgId, prepared, {
-      importIdempotencyKey: key,
-    });
+    const { id: billId } = await db.transaction((tx) =>
+      insertBill(tx as never, plan.bill, key),
+    );
     const waiting = await storedRow(db, orgId);
     const own = await storedRow(db, orgId);
     const doc: ReconciledDoc = {
       entity: "expense",
       identity: identityOfRow(own),
-      insert: async (tx, k) =>
-        (
-          await insertDraftExpense(tx, orgId, prepared, {
-            importIdempotencyKey: k,
-          })
-        ).expense.id,
+      insert: async (tx, k) => (await insertBill(tx, plan.bill, k)).id,
     };
     calls.length = 0;
     const res = await applyReconciled(probedDb, orgId, doc, {
@@ -146,9 +119,9 @@ describe("a write that links a waiting record: lock order", () => {
       resolve: { kind: "link", target: { type: "source", id: waiting.id } },
     });
     expect(res.kind).toBe("created");
-    expect(calls.indexOf(`lock:${expense.id}`)).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf(`lock:${billId}`)).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("lock-rows")).toBeGreaterThan(
-      calls.indexOf(`lock:${expense.id}`),
+      calls.indexOf(`lock:${billId}`),
     );
   });
 });

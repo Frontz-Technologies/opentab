@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EXPENSE_SOURCE, INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
 import { deriveBadges } from "@/lib/documents/badges";
 
 describe("deriveBadges", () => {
@@ -7,7 +7,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "expense",
-        expenseSource: EXPENSE_SOURCE.MANUAL,
+        expenseOrigin: "manual",
         linkedSources: [],
       }),
     ).toEqual(["upload"]);
@@ -17,7 +17,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "expense",
-        expenseSource: "mydata",
+        expenseOrigin: "integration",
         linkedSources: ["mydata_received"],
       }),
     ).toEqual(["mydata"]);
@@ -27,7 +27,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "expense",
-        expenseSource: "mydata",
+        expenseOrigin: "integration",
         linkedSources: ["mydata_received"],
         hasManualAttachment: true,
       }),
@@ -38,7 +38,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "invoice",
-        invoiceOrigin: "opentab",
+        invoiceIssuer: "opentab",
         linkedSources: [],
       }),
     ).toEqual(["opentab"]);
@@ -48,7 +48,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "invoice",
-        invoiceOrigin: "external",
+        invoiceIssuer: "external",
         linkedSources: ["mydata_transmitted"],
       }),
     ).toEqual(["mydata"]);
@@ -58,7 +58,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "expense",
-        expenseSource: "mailbox",
+        expenseOrigin: "mailbox",
         linkedSources: [INBOUND_DOCUMENT_SOURCE.MAILBOX],
       }),
     ).toEqual(["email"]);
@@ -68,7 +68,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "expense",
-        expenseSource: "mydata",
+        expenseOrigin: "integration",
         linkedSources: ["mydata_received", INBOUND_DOCUMENT_SOURCE.MAILBOX],
       }),
     ).toEqual(["mydata", "email"]);

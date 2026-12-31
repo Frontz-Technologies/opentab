@@ -5,7 +5,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   documentFlags,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -562,7 +561,6 @@ describe("settlePurchase", () => {
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: null,
     });
     expect(flag.detailJson).toMatchObject({ reason: "draft_vat_differs" });
   });
@@ -658,7 +656,6 @@ describe("settlePurchase", () => {
           trusted: true,
           afterInsert: async (tx, expense) => {
             await raiseAmountMismatch(tx, org, {
-              expenseId: null,
               documentId: expense.id,
               inboundDocumentId: r.id,
               documentAmount: "124.00",
@@ -885,7 +882,6 @@ describe("settlePurchase", () => {
       .where(eq(documentFlags.orgId, other));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: null,
       status: DOCUMENT_FLAG_STATUS.OPEN,
     });
     expect(await counts(other)).toMatchObject({ expenses: 0, unmatched: 1 });

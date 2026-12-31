@@ -5,7 +5,6 @@ import {
   documentFlags,
   expenseCategories,
   documents,
-  expenses,
   inboundDocuments,
   payments,
   DOCUMENT_FLAG_KIND,
@@ -85,15 +84,13 @@ const settle = (orgId: string, row: InboundDocument) =>
 
 const flagsOf = (orgId: string) =>
   db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-const expensesOf = (orgId: string) =>
-  db.select().from(expenses).where(eq(expenses.orgId, orgId));
 const rowOf = async (id: string) =>
   (
     await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
   )[0];
 
 describe("N-1: a card on a bill names the document", () => {
-  it("raises an amount_mismatch against the bill, not against an expense", async () => {
+  it("raises an amount_mismatch against the bill", async () => {
     const org = await seedOrg(db, "bc-mismatch");
     const id = await bill(org, { payable: "100.01" });
     const row = await storedRecord(db, org);
@@ -103,11 +100,10 @@ describe("N-1: a card on a bill names the document", () => {
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       documentId: id,
-      expenseId: null,
     });
     expect(flag.detailJson).toMatchObject({ canonicalAmount: "100.01" });
     // The record is not booked a second time.
-    expect(await expensesOf(org)).toHaveLength(0);
+    expect(await purchasesOf(db, org)).toHaveLength(1);
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 
@@ -125,8 +121,7 @@ describe("N-1: a card on a bill names the document", () => {
     });
     expect((await settle(org, second)).kind).toBe("flagged");
     const [flag] = await flagsOf(org);
-    expect(flag).toMatchObject({ documentId: id, expenseId: null });
-    expect(await expensesOf(org)).toHaveLength(0);
+    expect(flag).toMatchObject({ documentId: id });
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 
@@ -140,12 +135,9 @@ describe("N-1: a card on a bill names the document", () => {
     const [flag] = await flagsOf(org);
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
     expect([first, second]).toContain(flag.documentId);
-    expect(flag.expenseId).toBeNull();
-    const candidates = (
-      flag.detailJson as { candidates: { id: string; document?: true }[] }
-    ).candidates;
+    const candidates = (flag.detailJson as { candidates: { id: string }[] })
+      .candidates;
     expect(candidates.map((c) => c.id).sort()).toEqual([first, second].sort());
-    expect(candidates.every((c) => c.document === true)).toBe(true);
   });
 
   it("raises the suggestion card against a bill when the number is missing", async () => {
@@ -163,7 +155,6 @@ describe("N-1: a card on a bill names the document", () => {
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
       documentId: draft.id,
       relatedDocumentId: id,
-      relatedExpenseId: null,
     });
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
@@ -186,7 +177,6 @@ describe("N-3: a bill compares payable plus withholding", () => {
     const row = await record(org, "124.00");
     expect((await settle(org, row)).kind).toBe("linked");
     expect((await rowOf(row.id)).documentId).toBe(id);
-    expect(await expensesOf(org)).toHaveLength(0);
   });
 
   it("does not link a record of 124 to a bill of 104 with nothing withheld", async () => {
@@ -403,7 +393,7 @@ describe("N-8: the signed total of a bill exists once", () => {
   });
 });
 
-describe("O-1: a record with a review reason names the bill, not an expense", () => {
+describe("O-1: a record with a review reason names the bill", () => {
   it("raises its card on the bill and books nothing", async () => {
     const org = await seedOrg(db, "bc-review");
     const id = await bill(org);
@@ -421,9 +411,7 @@ describe("O-1: a record with a review reason names the bill, not an expense", ()
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
       documentId: id,
-      expenseId: null,
     });
-    expect(await expensesOf(org)).toHaveLength(0);
     // The other organisation sees nothing of it.
     expect(await flagsOf(orgB)).toHaveLength(0);
   });

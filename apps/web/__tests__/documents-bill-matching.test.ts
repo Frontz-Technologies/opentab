@@ -4,14 +4,13 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentAttachments,
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { PeriodClosedError } from "@/lib/books";
 import { asApp, closePeriod, createDocument } from "./books/writer-fixtures";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 import {
   ARRIVING,
   BASE_BILL,
@@ -68,7 +67,7 @@ const rowOf = async (id: string) =>
   )[0];
 
 describe("purchase candidates on document", () => {
-  it("links the same business to a bill as to an expense", async () => {
+  it("links the same business to a bill", async () => {
     const org = await seedOrg(db, "bm-same");
     const id = await bill(org);
     expect(await reconcile(org)).toMatchObject({
@@ -235,9 +234,6 @@ describe("link, claim and apply on a bill", () => {
         findReplay(tx, org, "k-2", ARRIVING, undefined),
       ),
     ).toBe(id);
-    expect(
-      await db.select().from(expenses).where(eq(expenses.orgId, org)),
-    ).toHaveLength(0);
   });
 
   it("a fill in a closed period is refused, a plain link is not", async () => {

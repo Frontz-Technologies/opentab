@@ -14,7 +14,6 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
-  expenses,
   inboundDocuments,
   documents,
 } from "@opentab/db/schema";

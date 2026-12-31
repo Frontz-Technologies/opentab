@@ -206,7 +206,7 @@ describe("create expense from an unread file that may already be a bill", () => 
     expect(files).toHaveLength(1);
     // No total was read: the link must not lock the bill's amount.
     expect(linked.linkMethod).toBe("entered");
-    expect(await isAmountLocked(orgId, { expenseId: existing.id })).toBe(false);
+    expect(await isAmountLocked(orgId, existing.id)).toBe(false);
   });
 
   it("books nothing when no bill has that supplier and number", async () => {

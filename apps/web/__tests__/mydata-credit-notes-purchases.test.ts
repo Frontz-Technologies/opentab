@@ -17,7 +17,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   expenseCategories,
-  expenseItems,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";

@@ -2,12 +2,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
-import {
-  seedExpense,
-  seedInvoice,
-  seedOrg,
-} from "./helpers/documents-fixtures";
+import { documents, inboundDocuments } from "@opentab/db/schema";
+import { seedInvoice, seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -42,13 +39,13 @@ vi.mock("@/lib/fx", () => ({
 import {
   completeSourceRecord,
   identityFromFields,
-  identityOfExpense,
   READ_STATE,
   reconcileDocument,
   saveIncompleteReading,
   stageSourceFile,
   type DocumentIdentity,
 } from "@/lib/documents";
+import { identityOfBill } from "@/lib/documents/bill-candidates";
 import { sameTaxId } from "@/lib/documents/normalize-number";
 
 // "None stated" and "stated but unreadable" stay different states from the
@@ -155,15 +152,15 @@ describe("reconcileDocument keeps unreadable tax IDs apart from none", () => {
   });
 });
 
-describe("the identity of an expense keeps an unreadable tax ID", () => {
+describe("the identity of a bill keeps an unreadable tax ID", () => {
   it("is not the same party as none, in either organisation", async () => {
     for (const org of [orgA, orgB]) {
-      const e = await seedExpense(db(), org, { contactVatNumber: "n/a" });
+      const e = await seedBill(db(), org, { contactVatNumber: "n/a" });
       const [row] = await db()
         .select()
-        .from(expenses)
-        .where(eq(expenses.id, e.id));
-      const key = identityOfExpense(row, "GR").partyTaxId;
+        .from(documents)
+        .where(eq(documents.id, e.id));
+      const key = identityOfBill(row, "GR").partyTaxId;
       expect(key).toBe("n/a");
       expect(sameTaxId(key, "")).toBe(false);
     }

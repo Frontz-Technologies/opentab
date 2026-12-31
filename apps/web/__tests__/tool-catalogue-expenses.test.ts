@@ -2,9 +2,8 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import {
   organisations,
-  expenses,
+  documents,
   expenseCategories,
-  EXPENSE_SOURCE,
 } from "@opentab/db/schema";
 import {
   setupToolDb,
@@ -365,11 +364,11 @@ describe("get_expense_breakdown", () => {
   it("describes its caveats and sources, and changes no row", async () => {
     const [before] = await db
       .select({ n: sql<number>`count(*)::int` })
-      .from(expenses);
+      .from(documents);
     const out = await run(APRIL);
     const [after] = await db
       .select({ n: sql<number>`count(*)::int` })
-      .from(expenses);
+      .from(documents);
     expect(after.n).toBe(before.n);
     expect(out.meta.basis.dateField).toBe("expense_date");
     expect(out.meta.sourceCount).toBe(5);

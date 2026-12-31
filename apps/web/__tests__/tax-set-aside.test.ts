@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { toScenario } from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
-import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
+import { organisations } from "@opentab/db/schema";
 import { SALE } from "./helpers/sale-rows";
 import type { SaleStatus } from "./helpers/sale-rows";
 import {

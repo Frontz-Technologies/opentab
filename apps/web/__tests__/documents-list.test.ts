@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { contacts, expenses, inboundDocuments } from "@opentab/db/schema";
+import { contacts, inboundDocuments } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -39,13 +40,12 @@ describe("listDocuments paging", () => {
     // Few distinct dates on purpose: most rows tie on date, so only the
     // tie-break (type, then id) keeps the pages apart.
     const dates = ["2026-03-10", "2026-03-09", "2026-03-08"];
-    await ctx.db.insert(expenses).values(
-      Array.from({ length: 60 }, (_, n) => ({
-        orgId,
-        expenseNumber: `EXP-${n}`,
+    for (let n = 0; n < 60; n += 1) {
+      await seedBill(ctx.db, orgId, {
         expenseDate: dates[n % 3],
-      })),
-    );
+        supplierInvoiceNumber: `EXP-${n}`,
+      });
+    }
     await insertInvoices(
       ctx.db,
       Array.from({ length: 60 }, (_, n) => ({
@@ -78,10 +78,8 @@ describe("listDocuments paging", () => {
         fetchedAt: new Date("2020-01-01T10:00:00Z"),
       })),
     ]);
-    await ctx.db.insert(expenses).values({
-      orgId: otherOrgId,
-      expenseNumber: "EXP-OTHER",
-      expenseDate: "2026-03-10",
+    await seedBill(ctx.db, otherOrgId, {
+      supplierInvoiceNumber: "EXP-OTHER",
     });
   });
 

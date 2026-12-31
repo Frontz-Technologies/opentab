@@ -292,7 +292,7 @@ describe("process-source-record", () => {
     expect(await getStagedSource(orgA, id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
       ignoreReason: "not_invoice",
-      matchedExpenseId: null,
+      documentId: null,
     });
     expect((await getStagedSource(orgA, id))?.filePath).toBeTruthy();
   });
@@ -302,7 +302,7 @@ describe("process-source-record", () => {
     ai.extract.mockResolvedValue(reading({ totalAmount: "abc" }));
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
     expect((await stateOf(id)).read.state).toBe("incomplete");
-    expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeNull();
+    expect((await getStagedSource(orgA, id))?.documentId).toBeNull();
     expect(await run(orgA, id)).toEqual({ status: "skipped" });
   });
 
@@ -596,7 +596,7 @@ describe("process-source-record", () => {
         reading({ currency: "RSD", documentNumber: "RSD-8" }),
       );
       expect(await run(orgA, id)).toEqual({ status: "done" });
-      expect((await getStagedSource(orgA, id))?.matchedExpenseId).toBeNull();
+      expect((await getStagedSource(orgA, id))?.documentId).toBeNull();
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
     });
   });

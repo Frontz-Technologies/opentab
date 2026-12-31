@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  organisations,
-  contacts,
-  expenses,
-  expenseItems,
-} from "@opentab/db/schema";
+import { organisations, contacts } from "@opentab/db/schema";
 import {
   SALE,
   insertCreditNotes,

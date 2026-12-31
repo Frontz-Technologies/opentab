@@ -12,7 +12,7 @@ import {
   type TestDb,
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
-import { seedExpense, sourceRecord } from "./helpers/documents-fixtures";
+import { sourceRecord } from "./helpers/documents-fixtures";
 import { seedBill, type TypedPurchase } from "./helpers/purchase-view";
 
 // The documents module reads the global db, so it is replaced by the same
@@ -188,15 +188,6 @@ describe("search_documents", () => {
       expect(JSON.stringify(byNotes)).not.toContain(hidden);
     }
     expect((await run({ query: "okapi-phrase" })).documents).toEqual([]);
-  });
-
-  it("does not read the old expense rows", async () => {
-    await seedExpense(db, ORG_B, {
-      contactName: "Old Row Ltd",
-      expenseDate: "2026-03-20",
-      supplierInvoiceNumber: "OLD-1",
-    });
-    expect((await run({ query: "old row" }, ORG_B)).documents).toEqual([]);
   });
 
   describe("hostile text is data", () => {

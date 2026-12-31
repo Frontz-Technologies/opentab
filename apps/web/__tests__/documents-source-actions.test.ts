@@ -4,7 +4,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   documentFlags,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   DOCUMENT_FLAG_STATUS,
@@ -12,12 +11,11 @@ import {
 import { insertInvoices } from "./helpers/sale-rows";
 import {
   fillOf,
-  seedExpense,
   seedOrg,
   resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
 
-import { purchasesOf } from "./helpers/purchase-view";
+import { purchasesOf, seedBill, vatEntered } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -55,7 +53,7 @@ import {
   resolveFlag,
 } from "@/lib/documents";
 
-describe("documents: create expense and ignore from a source record", () => {
+describe("documents: create bill and ignore from a source record", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
@@ -102,16 +100,16 @@ describe("documents: create expense and ignore from a source record", () => {
         .from(inboundDocuments)
         .where(eq(inboundDocuments.id, id))
     )[0];
-  const expenseCount = async (forOrg = orgId) =>
+  const billCount = async (forOrg = orgId) =>
     (await purchasesOf(dbHolder.current, forOrg)).length;
 
-  it("drafts an expense from a received invoice and links the record", async () => {
+  it("drafts a bill from a received invoice and links the record", async () => {
     const doc = await seedRecord();
-    const before = await expenseCount();
+    const before = await billCount();
     const result = await createExpenseFromSourceRecord(orgId, doc.id);
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
-    expect(await expenseCount()).toBe(before + 1);
+    expect(await billCount()).toBe(before + 1);
     const row = await rowOf(doc.id);
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
     expect(row.documentId).toBe(result.expenseId);
@@ -122,9 +120,9 @@ describe("documents: create expense and ignore from a source record", () => {
     });
   });
 
-  it("creates one expense for a double click and for two tabs", async () => {
+  it("creates one bill for a double click and for two tabs", async () => {
     const doc = await seedRecord();
-    const before = await expenseCount();
+    const before = await billCount();
     const results = await Promise.all([
       createExpenseFromSourceRecord(orgId, doc.id),
       createExpenseFromSourceRecord(orgId, doc.id),
@@ -132,15 +130,15 @@ describe("documents: create expense and ignore from a source record", () => {
     ]);
     expect(results.filter((r) => r.kind === "created")).toHaveLength(1);
     expect(results.filter((r) => r.kind === "not_found")).toHaveLength(2);
-    expect(await expenseCount()).toBe(before + 1);
+    expect(await billCount()).toBe(before + 1);
     expect((await createExpenseFromSourceRecord(orgId, doc.id)).kind).toBe(
       "not_found",
     );
-    expect(await expenseCount()).toBe(before + 1);
+    expect(await billCount()).toBe(before + 1);
   });
 
   it("refuses a credit note, an issued record and an unsupported currency", async () => {
-    const before = await expenseCount();
+    const before = await billCount();
     const credit = await seedRecord({ kind: "credit_note" });
     const issued = await seedRecord({
       source: "mydata_transmitted",
@@ -159,19 +157,19 @@ describe("documents: create expense and ignore from a source record", () => {
       kind: "unsupported",
       reason: "currency",
     });
-    expect(await expenseCount()).toBe(before);
+    expect(await billCount()).toBe(before);
     expect((await rowOf(credit.id)).status).toBe(
       INBOUND_DOCUMENT_STATUS.UNMATCHED,
     );
   });
 
   it("refuses a record with an open flag", async () => {
-    const target = await seedExpense(dbHolder.current, orgId);
+    const target = await seedBill(dbHolder.current, orgId);
     const doc = await seedRecord();
     await dbHolder.current.insert(documentFlags).values({
       orgId,
       kind: "amount_mismatch",
-      expenseId: target.id,
+      documentId: target.id,
       inboundDocumentId: doc.id,
       detailJson: { reason: "values_differ" },
     });
@@ -249,7 +247,7 @@ describe("documents: create expense and ignore from a source record", () => {
     expect(await ignoreSourceRecord(orgId, bare.id)).toBe("ignored");
   });
 
-  it("does not ignore a record that already became an expense", async () => {
+  it("does not ignore a record that already became a bill", async () => {
     const doc = await seedRecord();
     await createExpenseFromSourceRecord(orgId, doc.id);
     expect(await ignoreSourceRecord(orgId, doc.id)).toBe("not_found");
@@ -261,14 +259,14 @@ describe("documents: create expense and ignore from a source record", () => {
       docOverrides: Partial<typeof inboundDocuments.$inferInsert> = {},
       kind = "possible_duplicate",
     ) {
-      const target = await seedExpense(dbHolder.current, orgId);
+      const target = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord(docOverrides);
       const [flag] = await dbHolder.current
         .insert(documentFlags)
         .values({
           orgId,
           kind,
-          expenseId: target.id,
+          documentId: target.id,
           inboundDocumentId: doc.id,
           detailJson: { reason: "number_missing" },
         })
@@ -276,12 +274,12 @@ describe("documents: create expense and ignore from a source record", () => {
       return { doc, flag };
     }
 
-    it("drafts its own expense and closes the flag, once", async () => {
+    it("drafts its own bill and closes the flag, once", async () => {
       const { doc, flag } = await seedDuplicateFlag();
-      const before = await expenseCount();
+      const before = await billCount();
       const first = await resolveFlag(orgId, flag.id, "not_duplicate");
       expect(first.kind).toBe("created");
-      expect(await expenseCount()).toBe(before + 1);
+      expect(await billCount()).toBe(before + 1);
       const [closed] = await dbHolder.current
         .select()
         .from(documentFlags)
@@ -291,14 +289,15 @@ describe("documents: create expense and ignore from a source record", () => {
         INBOUND_DOCUMENT_STATUS.MATCHED,
       );
       expect(await resolveFlag(orgId, flag.id, "not_duplicate")).toEqual({
-        kind: "not_found",
+        kind: "unsupported",
+        reason: "already_settled",
       });
-      expect(await expenseCount()).toBe(before + 1);
+      expect(await billCount()).toBe(before + 1);
     });
 
     it("keeps the flag open when the record cannot be drafted", async () => {
       const { flag } = await seedDuplicateFlag({ currency: "XYZ" });
-      const before = await expenseCount();
+      const before = await billCount();
       expect(await resolveFlag(orgId, flag.id, "not_duplicate")).toEqual({
         kind: "unsupported",
         reason: "currency",
@@ -308,7 +307,7 @@ describe("documents: create expense and ignore from a source record", () => {
         .from(documentFlags)
         .where(eq(documentFlags.id, flag.id));
       expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-      expect(await expenseCount()).toBe(before);
+      expect(await billCount()).toBe(before);
     });
 
     it("is unsupported on an amount mismatch and for another org", async () => {
@@ -325,7 +324,7 @@ describe("documents: create expense and ignore from a source record", () => {
 
   describe("two open flags on one source row", () => {
     async function seedTwoFlags(forOrg = orgId) {
-      const target = await seedExpense(dbHolder.current, forOrg);
+      const target = await seedBill(dbHolder.current, forOrg);
       const doc = await seedRecord({}, forOrg);
       const flags = await dbHolder.current
         .insert(documentFlags)
@@ -333,7 +332,7 @@ describe("documents: create expense and ignore from a source record", () => {
           ["number_conflict", "cancelled_in_source"].map((kind) => ({
             orgId: forOrg,
             kind,
-            expenseId: target.id,
+            documentId: target.id,
             inboundDocumentId: doc.id,
             detailJson: { reason: "values_differ" },
           })),
@@ -376,7 +375,7 @@ describe("documents: create expense and ignore from a source record", () => {
   });
 
   describe("describeExceptions", () => {
-    it("adds details and the reason a record cannot become an expense", async () => {
+    it("adds details and the reason a record cannot become a bill", async () => {
       const credit = await seedRecord({
         kind: "credit_note",
         documentNumber: "CN-9",
@@ -403,7 +402,7 @@ describe("documents: create expense and ignore from a source record", () => {
         {
           kind: "unprocessed_source_record",
           expenseId: null,
-          relatedExpenseId: null,
+          relatedDocumentId: null,
           invoiceId: null,
           creditNoteId: null,
           inboundDocumentId: theirs.id,
@@ -418,12 +417,12 @@ describe("documents: create expense and ignore from a source record", () => {
     });
 
     it("carries the flag kind and amounts of an open flag", async () => {
-      const target = await seedExpense(dbHolder.current, orgId);
+      const target = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord({ amount: "130.00" });
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: target.id,
+        documentId: target.id,
         inboundDocumentId: doc.id,
         detailJson: {
           reason: "values_differ",
@@ -453,14 +452,14 @@ describe("documents: create expense and ignore from a source record", () => {
       "gross_differs",
       "extra_charges",
     ])(
-      "says the stored review reason %s, with and without an expense",
+      "says the stored review reason %s, with and without a bill",
       async (reviewReason) => {
-        const target = await seedExpense(dbHolder.current, orgId);
-        const withExpense = await seedRecord({
+        const target = await seedBill(dbHolder.current, orgId);
+        const withBill = await seedRecord({
           source: "mydata_transmitted",
           reviewReason,
         });
-        const withoutExpense = await seedRecord({
+        const withoutBill = await seedRecord({
           source: "mydata_transmitted",
           reviewReason,
         });
@@ -468,14 +467,14 @@ describe("documents: create expense and ignore from a source record", () => {
           {
             orgId,
             kind: "source_review",
-            expenseId: target.id,
-            inboundDocumentId: withExpense.id,
+            documentId: target.id,
+            inboundDocumentId: withBill.id,
             detailJson: { reason: "values_differ", documentAmount: "124.00" },
           },
           {
             orgId,
             kind: "source_review",
-            inboundDocumentId: withoutExpense.id,
+            inboundDocumentId: withoutBill.id,
             detailJson: { reason: "values_differ", documentAmount: "124.00" },
           },
         ]);
@@ -484,18 +483,16 @@ describe("documents: create expense and ignore from a source record", () => {
           (await listExceptions(orgId)).filter(
             (r) =>
               r.kind === "open_flag" &&
-              [withExpense.id, withoutExpense.id].includes(
-                r.inboundDocumentId!,
-              ),
+              [withBill.id, withoutBill.id].includes(r.inboundDocumentId!),
           ),
         );
         const byDoc = new Map(rows.map((r) => [r.inboundDocumentId, r]));
-        expect(byDoc.get(withExpense.id)).toMatchObject({
+        expect(byDoc.get(withBill.id)).toMatchObject({
           expenseId: target.id,
           reviewReason,
           reason: reviewReason,
         });
-        expect(byDoc.get(withoutExpense.id)).toMatchObject({
+        expect(byDoc.get(withoutBill.id)).toMatchObject({
           expenseId: null,
           reviewReason,
           reason: reviewReason,
@@ -503,13 +500,13 @@ describe("documents: create expense and ignore from a source record", () => {
       },
     );
 
-    it("names the amounts reason for an ordinary flag with an expense", async () => {
-      const target = await seedExpense(dbHolder.current, orgId);
+    it("names the amounts reason for an ordinary flag with a bill", async () => {
+      const target = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord();
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: target.id,
+        documentId: target.id,
         inboundDocumentId: doc.id,
         detailJson: {
           reason: "values_differ",
@@ -530,7 +527,7 @@ describe("documents: create expense and ignore from a source record", () => {
       });
     });
 
-    it("never shows reverse-charge copy on an ordinary flag without an expense", async () => {
+    it("never shows reverse-charge copy on an ordinary flag without a bill", async () => {
       const docs = [await seedRecord(), await seedRecord(), await seedRecord()];
       await dbHolder.current.insert(documentFlags).values([
         {
@@ -620,10 +617,10 @@ describe("documents: create expense and ignore from a source record", () => {
     });
 
     it("offers Use source only where the server would accept it, and prints each currency", async () => {
-      const eur = await seedExpense(dbHolder.current, orgId);
+      const eur = await seedBill(dbHolder.current, orgId);
       const usdDoc = await seedRecord({ amount: "107.50", currency: "USD" });
       const eurDoc = await seedRecord({ amount: "130.00", currency: "EUR" });
-      const noExpenseDoc = await seedRecord({ amount: "130.00" });
+      const noBillDoc = await seedRecord({ amount: "130.00" });
       const detail = { documentAmount: "107.50", canonicalAmount: "124.00" };
       const [usdFlag, eurFlag] = await dbHolder.current
         .insert(documentFlags)
@@ -631,21 +628,21 @@ describe("documents: create expense and ignore from a source record", () => {
           {
             orgId,
             kind: "amount_mismatch",
-            expenseId: eur.id,
+            documentId: eur.id,
             inboundDocumentId: usdDoc.id,
             detailJson: { reason: "values_differ", ...detail },
           },
           {
             orgId,
             kind: "amount_mismatch",
-            expenseId: eur.id,
+            documentId: eur.id,
             inboundDocumentId: eurDoc.id,
             detailJson: { reason: "values_differ", ...detail },
           },
           {
             orgId,
             kind: "amount_mismatch",
-            inboundDocumentId: noExpenseDoc.id,
+            inboundDocumentId: noBillDoc.id,
             detailJson: { reason: "values_differ", ...detail },
           },
         ])
@@ -656,21 +653,19 @@ describe("documents: create expense and ignore from a source record", () => {
         (await listExceptions(orgId)).filter(
           (r) =>
             r.kind === "open_flag" &&
-            [usdDoc.id, eurDoc.id, noExpenseDoc.id].includes(
-              r.inboundDocumentId!,
-            ),
+            [usdDoc.id, eurDoc.id, noBillDoc.id].includes(r.inboundDocumentId!),
         ),
         afterLink,
       );
       const byDoc = (id: string) =>
         rows.find((r) => r.inboundDocumentId === id)!;
       expect(byDoc(usdDoc.id)).toMatchObject({
-        currency: eur.currencyCode,
+        currency: "EUR",
         documentCurrency: "USD",
         sourceChange: null,
       });
       expect(byDoc(eurDoc.id).sourceChange).not.toBeNull();
-      expect(byDoc(noExpenseDoc.id).sourceChange).toBeNull();
+      expect(byDoc(noBillDoc.id).sourceChange).toBeNull();
       // The server refuses what the card does not offer.
       expect(
         await resolveWithShownAmounts(
@@ -690,13 +685,13 @@ describe("documents: create expense and ignore from a source record", () => {
       ).toEqual({ kind: "resolved" });
     });
 
-    it("prints the expense's current VAT on a VAT line, not the one stored with the flag", async () => {
-      const e = await seedExpense(dbHolder.current, orgId);
+    it("prints the bill's current VAT on a VAT line, not the one stored with the flag", async () => {
+      const e = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord({ amount: "130.00", bookedVat: "30.00" });
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: e.id,
+        documentId: e.id,
         inboundDocumentId: doc.id,
         detailJson: {
           reason: "values_differ",
@@ -706,10 +701,11 @@ describe("documents: create expense and ignore from a source record", () => {
           canonicalVat: "24.00",
         },
       });
-      await dbHolder.current
-        .update(expenses)
-        .set({ taxAmount: "30.00" })
-        .where(eq(expenses.id, e.id));
+      await vatEntered(dbHolder.current, orgId, e.id, {
+        rate: "31.91",
+        vat: "30.00",
+        net: "94.00",
+      });
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
@@ -722,13 +718,13 @@ describe("documents: create expense and ignore from a source record", () => {
       });
     });
 
-    it("prints the expense's current total as Yours, not the one stored with the flag", async () => {
-      const e = await seedExpense(dbHolder.current, orgId);
+    it("prints the bill's current total as Yours, not the one stored with the flag", async () => {
+      const e = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord({ amount: "130.00", bookedVat: "30.00" });
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: e.id,
+        documentId: e.id,
         inboundDocumentId: doc.id,
         detailJson: {
           reason: "values_differ",
@@ -738,10 +734,11 @@ describe("documents: create expense and ignore from a source record", () => {
           canonicalVat: "24.00",
         },
       });
-      await dbHolder.current
-        .update(expenses)
-        .set({ total: "130.00", taxAmount: "30.00" })
-        .where(eq(expenses.id, e.id));
+      await vatEntered(dbHolder.current, orgId, e.id, {
+        rate: "30.00",
+        vat: "30.00",
+        net: "100.00",
+      });
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
@@ -782,14 +779,14 @@ describe("documents: create expense and ignore from a source record", () => {
 
     it("does not offer Use source when the record's VAT is not the VAT of its lines", async () => {
       const afterLink = fillOf("124.00", "24.00");
-      const e = await seedExpense(dbHolder.current, orgId);
+      const e = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord({ amount: "124.00", bookedVat: "30.00" });
       const [flag] = await dbHolder.current
         .insert(documentFlags)
         .values({
           orgId,
           kind: "amount_mismatch",
-          expenseId: e.id,
+          documentId: e.id,
           inboundDocumentId: doc.id,
           detailJson: {
             reason: "values_differ",
@@ -818,14 +815,14 @@ describe("documents: create expense and ignore from a source record", () => {
 
     it("offers Use source, and resolves it, when the lines' VAT is the record's", async () => {
       const afterLink = fillOf("130.00", "25.16");
-      const e = await seedExpense(dbHolder.current, orgId);
+      const e = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord({ amount: "130.00", bookedVat: "25.16" });
       const [flag] = await dbHolder.current
         .insert(documentFlags)
         .values({
           orgId,
           kind: "amount_mismatch",
-          expenseId: e.id,
+          documentId: e.id,
           inboundDocumentId: doc.id,
           detailJson: {
             reason: "values_differ",
@@ -857,8 +854,8 @@ describe("documents: create expense and ignore from a source record", () => {
       ).toEqual({ kind: "resolved" });
     });
 
-    it("offers Use source on a zero-total expense", async () => {
-      const e = await seedExpense(dbHolder.current, orgId, {
+    it("offers Use source on a zero-total bill", async () => {
+      const e = await seedBill(dbHolder.current, orgId, {
         total: "0.00",
         subtotal: "0.00",
         taxAmount: "0.00",
@@ -867,7 +864,7 @@ describe("documents: create expense and ignore from a source record", () => {
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: e.id,
+        documentId: e.id,
         inboundDocumentId: doc.id,
         detailJson: {
           reason: "values_differ",
@@ -888,17 +885,17 @@ describe("documents: create expense and ignore from a source record", () => {
       });
     });
 
-    it("offers Use source whatever rate the expense's lines have", async () => {
+    it("offers Use source whatever rate the bill's lines have", async () => {
       const afterLink = fillOf("130.00", "30.00");
       const docs: string[] = [];
-      for (const taxRate of ["0.00", "24.00"]) {
-        const e = await seedExpense(dbHolder.current, orgId, { taxRate });
+      for (const taxAmount of ["0.00", "24.00"]) {
+        const e = await seedBill(dbHolder.current, orgId, { taxAmount });
         const doc = await seedRecord({ amount: "130.00", bookedVat: "30.00" });
         docs.push(doc.id);
         await dbHolder.current.insert(documentFlags).values({
           orgId,
           kind: "amount_mismatch",
-          expenseId: e.id,
+          documentId: e.id,
           inboundDocumentId: doc.id,
           detailJson: {
             reason: "values_differ",
@@ -924,7 +921,7 @@ describe("documents: create expense and ignore from a source record", () => {
       const good = fillOf("130.00", "30.00");
       const docs: string[] = [];
       for (const label of ["BROKEN", "FINE"]) {
-        const e = await seedExpense(dbHolder.current, orgId);
+        const e = await seedBill(dbHolder.current, orgId);
         const doc = await seedRecord({
           amount: "130.00",
           documentNumber: label,
@@ -933,7 +930,7 @@ describe("documents: create expense and ignore from a source record", () => {
         await dbHolder.current.insert(documentFlags).values({
           orgId,
           kind: "amount_mismatch",
-          expenseId: e.id,
+          documentId: e.id,
           inboundDocumentId: doc.id,
           detailJson: {
             reason: "values_differ",
@@ -942,18 +939,18 @@ describe("documents: create expense and ignore from a source record", () => {
           },
         });
       }
-      const afterLink = Object.assign(vi.fn(), {
+      const afterLink = {
         prepare: (row: { id: string }) => {
           if (row.id === docs[0]) throw new Error("unexpected payload");
           return good.prepare();
         },
-      });
+      };
       const rows = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
           (r) => r.kind === "open_flag" && docs.includes(r.inboundDocumentId!),
         ),
-        afterLink as never,
+        afterLink,
       );
       const byDoc = (id: string) =>
         rows.find((r) => r.inboundDocumentId === id)!;
@@ -964,17 +961,17 @@ describe("documents: create expense and ignore from a source record", () => {
     it.each([
       ["a credit with the same VAT", "-24.00", "24.00", false],
       ["a credit with another VAT", "-20.67", "24.00", true],
-      ["a plain expense with another VAT", "0.00", "24.00", true],
+      ["a plain bill with another VAT", "0.00", "24.00", true],
       ["a flag with no stored VAT", null, null, false],
     ])(
       "decides the VAT difference once: %s",
       async (_name, canonicalVat, documentVat, vatDiffers) => {
-        const target = await seedExpense(dbHolder.current, orgId);
+        const target = await seedBill(dbHolder.current, orgId);
         const doc = await seedRecord({ amount: "124.00" });
         await dbHolder.current.insert(documentFlags).values({
           orgId,
           kind: "amount_mismatch",
-          expenseId: target.id,
+          documentId: target.id,
           inboundDocumentId: doc.id,
           detailJson: { reason: "values_differ", documentVat, canonicalVat },
         });
@@ -1008,18 +1005,22 @@ describe("documents: create expense and ignore from a source record", () => {
   });
 
   describe("amount lock", () => {
-    it("locks an expense with a live source link, not an ignored one", async () => {
-      const linked = await seedExpense(dbHolder.current, orgId);
-      const free = await seedExpense(dbHolder.current, orgId);
+    it("locks a bill with a live source link, not an ignored one", async () => {
+      const linked = await seedBill(dbHolder.current, orgId);
+      const free = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord({
-        matchedExpenseId: linked.id,
+        documentId: linked.id,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
       });
-      expect(await isAmountLocked(orgId, { expenseId: linked.id })).toBe(true);
-      expect(await isAmountLocked(orgId, { expenseId: free.id })).toBe(false);
-      expect(await isAmountLocked(otherOrgId, { expenseId: linked.id })).toBe(
+      expect(await isAmountLocked(orgId, linked.id, dbHolder.current)).toBe(
+        true,
+      );
+      expect(await isAmountLocked(orgId, free.id, dbHolder.current)).toBe(
         false,
       );
+      expect(
+        await isAmountLocked(otherOrgId, linked.id, dbHolder.current),
+      ).toBe(false);
       await dbHolder.current
         .update(inboundDocuments)
         .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
@@ -1029,7 +1030,9 @@ describe("documents: create expense and ignore from a source record", () => {
             eq(inboundDocuments.orgId, orgId),
           ),
         );
-      expect(await isAmountLocked(orgId, { expenseId: linked.id })).toBe(false);
+      expect(await isAmountLocked(orgId, linked.id, dbHolder.current)).toBe(
+        false,
+      );
     });
   });
 });

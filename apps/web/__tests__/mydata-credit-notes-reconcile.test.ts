@@ -7,21 +7,16 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { purchasesOf, seedBill } from "./helpers/purchase-view";
+import { purchasesOf, seedBill, vatEntered } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import type { PrepareFromRow } from "@/lib/documents";
-import {
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -318,10 +313,11 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     await sync();
     const [flag] = await flagRows();
     await asDuplicate(flag.id);
-    await db()
-      .update(expenses)
-      .set({ total: "-1000.00", subtotal: "-806.45", taxAmount: "-193.55" })
-      .where(eq(expenses.id, typed.id));
+    await vatEntered(db(), orgId, typed.id, {
+      rate: "24.00",
+      net: "806.45",
+      vat: "193.55",
+    });
     const [typedBefore] = await expenseRows();
 
     const { resolveFlag } = await import("@/lib/documents");

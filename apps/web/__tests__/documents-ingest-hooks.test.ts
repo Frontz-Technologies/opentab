@@ -1,20 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  documentFlags,
-  expenseItems,
-  expenses,
-  inboundDocuments,
-} from "@opentab/db/schema";
-import {
-  planFor,
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { planFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
-import { purchasesOf } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -44,7 +34,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { ingestSourceRecord, isLegitimatelyUnmatched } from "@/lib/documents";
-import { createDraftExpense } from "./helpers/draft-expense";
 
 describe("ingest hooks used by the myDATA sync", () => {
   let teardown: () => Promise<void>;
@@ -61,12 +50,7 @@ describe("ingest hooks used by the myDATA sync", () => {
   });
 
   const expenseCount = async () =>
-    (
-      await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(eq(expenses.orgId, orgId))
-    ).length;
+    (await purchasesOf(dbHolder.current, orgId)).length;
 
   it("ignoreReason stores the row as IGNORED with the reason and creates nothing", async () => {
     const before = await expenseCount();
@@ -97,7 +81,7 @@ describe("ingest hooks used by the myDATA sync", () => {
     expect(out.kind).toBe("unmatched");
     expect(await expenseCount()).toBe(before);
 
-    await seedExpense(dbHolder.current, orgId, {
+    await seedBill(dbHolder.current, orgId, {
       contactVatNumber: "555555555",
       supplierInvoiceNumber: "MAN 1",
       total: "50.00",
@@ -191,84 +175,5 @@ describe("ingest hooks used by the myDATA sync", () => {
     expect(await isLegitimatelyUnmatched(orgId, plain.inboundDocumentId)).toBe(
       true,
     );
-  });
-});
-
-describe("draft expense options", () => {
-  let teardown: () => Promise<void>;
-  let orgId: string;
-
-  beforeAll(async () => {
-    const ctx = await createTestDb();
-    dbHolder.current = ctx.db;
-    teardown = ctx.teardown;
-    orgId = await seedOrg(ctx.db, "draft-opts");
-  });
-  afterAll(async () => {
-    await teardown();
-  });
-
-  const input = (taxAmount?: string) => ({
-    expenseDate: "2026-03-10",
-    currencyCode: "EUR",
-    usesInclusiveTax: false,
-    supplierInvoiceNumber: "X 1",
-    contactName: "S",
-    contactVatNumber: "123",
-    categoryId: "",
-    description: "",
-    notes: "",
-    items: [
-      {
-        sortOrder: 0,
-        name: "a",
-        description: "",
-        quantity: "1",
-        unitPrice: "33.33",
-        taxRate: "24.00",
-        ...(taxAmount ? { taxAmount } : {}),
-      },
-    ],
-  });
-
-  it("uses the given item VAT instead of recomputing it", async () => {
-    const { expense } = await createDraftExpense(
-      dbHolder.current,
-      orgId,
-      input("8.01"),
-    );
-    expect(expense.taxAmount).toBe("8.01");
-    expect(expense.total).toBe("41.34");
-    const [item] = await dbHolder.current
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, expense.id));
-    expect(item.taxAmount).toBe("8.01");
-    expect(item.lineTotal).toBe("41.34");
-  });
-
-  it("without it, VAT is computed as before", async () => {
-    const { expense } = await createDraftExpense(
-      dbHolder.current,
-      orgId,
-      input(),
-    );
-    expect(expense.taxAmount).toBe("8.00");
-  });
-
-  it("an idempotency key makes a second insert return the first expense with no extra items", async () => {
-    const key = "k".repeat(64);
-    const a = await createDraftExpense(dbHolder.current, orgId, input(), {
-      importIdempotencyKey: key,
-    });
-    const b = await createDraftExpense(dbHolder.current, orgId, input(), {
-      importIdempotencyKey: key,
-    });
-    expect(b.expense.id).toBe(a.expense.id);
-    const items = await dbHolder.current
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, a.expense.id));
-    expect(items).toHaveLength(1);
   });
 });

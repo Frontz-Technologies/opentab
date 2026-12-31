@@ -1,147 +1,133 @@
 import { describe, it, expect } from "vitest";
+import type { Document, InboundDocument } from "@opentab/db/schema";
 import type { PreparedVatFill } from "@/lib/documents";
-import { prepareSourceOverwrite } from "@/lib/documents/source-overwrite";
+import { billSourceChange } from "@/lib/documents/bill-source";
 
 /**
- * Guards the myDATA overwrite: record lines replace the expense's in whole
- * cents, sign follows record kind, and booked VAT must match those lines.
+ * Guards "Use myDATA values": the record's lines may replace a bill's only when
+ * kind, currency, amount and booked VAT agree; amounts are signed as the bill.
  */
 const fillOf = (total: string, taxAmount: string): PreparedVatFill => ({
   total,
   taxAmount,
   content: { mode: "recorded", lines: [] },
-  replacement: {
-    items: [],
-    lines: [],
-    subtotal: (Number(total) - Number(taxAmount)).toFixed(2),
-    taxAmount,
-    total,
-  },
-  apply: async () => true,
 });
 
-const doc = (over: Record<string, unknown> = {}) => ({
-  source: "mydata_received",
-  kind: "invoice",
-  amount: "124.00",
-  currency: "EUR",
-  bookedVat: "24.00" as string | null,
-  matchedExpenseId: null as string | null,
-  reviewReason: null as string | null,
-  ...over,
-});
+const record = (over: Record<string, unknown> = {}) =>
+  ({
+    source: "mydata_received",
+    direction: "purchase",
+    kind: "invoice",
+    amount: "124.00",
+    currency: "EUR",
+    bookedVat: "24.00",
+    reviewReason: null,
+    ...over,
+  }) as unknown as InboundDocument;
 
-const expense = (over: Record<string, unknown> = {}) => ({
-  id: "e1",
-  total: "124.00",
-  currencyCode: "EUR",
-  ...over,
-});
+const bill = (over: Record<string, unknown> = {}) =>
+  ({
+    kind: "bill",
+    payableTotal: "124.00",
+    withholdingTotal: "0.00",
+    vatTotal: "24.00",
+    currencyCode: "EUR",
+    ...over,
+  }) as unknown as Document;
 
 function run(
   over: {
-    doc?: Record<string, unknown>;
-    expense?: Record<string, unknown> | null;
+    record?: Record<string, unknown>;
+    bill?: Record<string, unknown>;
     fill?: PreparedVatFill | null;
-    isPurchase?: boolean;
   } = {},
 ) {
-  return prepareSourceOverwrite({
-    doc: doc(over.doc),
-    isPurchase: over.isPurchase ?? false,
-    expense: over.expense === null ? null : expense(over.expense),
-    fill: over.fill === undefined ? fillOf("124.00", "24.00") : over.fill,
-  });
+  return billSourceChange(
+    record(over.record),
+    bill(over.bill),
+    over.fill === undefined ? fillOf("124.00", "24.00") : over.fill,
+  );
 }
 
-describe("prepareSourceOverwrite", () => {
-  it("offers equal totals with a different VAT, writing the record's lines", () => {
-    const result = run({ expense: { total: "124.00" } });
-    expect(result).toMatchObject({ total: "124.00", taxAmount: "24.00" });
-    expect(result?.replacement.total).toBe("124.00");
+describe("billSourceChange", () => {
+  it("offers equal totals with a different VAT", () => {
+    expect(run({ bill: { vatTotal: "14.27" } })?.change).toStrictEqual({
+      expenseTotal: "124.00",
+      expenseVat: "14.27",
+      recordTotal: "124.00",
+      recordVat: "24.00",
+    });
   });
 
   it("offers a record whose lines carry 30 VAT when the record books 30", () => {
     const result = run({
-      doc: { bookedVat: "30.00" },
+      record: { bookedVat: "30.00" },
       fill: fillOf("124.00", "30.00"),
     });
-    expect(result).toMatchObject({ total: "124.00", taxAmount: "30.00" });
+    expect(result?.change).toMatchObject({
+      recordTotal: "124.00",
+      recordVat: "30.00",
+    });
   });
 
   it("offers a reverse charge record (100 with no VAT) on a typed 124", () => {
     const result = run({
-      doc: { amount: "100.00", bookedVat: "0.00" },
+      record: { amount: "100.00", bookedVat: "0.00" },
       fill: fillOf("100.00", "0.00"),
     });
-    expect(result).toMatchObject({ total: "100.00", taxAmount: "0.00" });
-  });
-
-  it("offers a zero-total expense, and writes a credit note record negative", () => {
-    expect(run({ expense: { total: "0.00" } })).toMatchObject({
-      total: "124.00",
-    });
-    const credit = run({
-      doc: { kind: "credit_note" },
-      expense: { total: "0.00" },
-    });
-    expect(credit).toMatchObject({
-      total: "-124.00",
-      taxAmount: "-24.00",
-      credit: true,
+    expect(result?.change).toMatchObject({
+      recordTotal: "100.00",
+      recordVat: "0.00",
     });
   });
 
-  it("keeps a credit note negative on a negative expense", () => {
+  it("offers a zero-total bill, and shows a supplier credit negative", () => {
+    expect(
+      run({ bill: { payableTotal: "0.00", vatTotal: "0.00" } })?.change,
+    ).toMatchObject({ recordTotal: "124.00" });
     const credit = run({
-      doc: { kind: "credit_note", amount: "-124.00" },
-      expense: { total: "-100.00" },
+      record: { kind: "credit_note" },
+      bill: { kind: "supplier_credit", payableTotal: "100.00" },
     });
-    expect(credit).toMatchObject({ total: "-124.00", taxAmount: "-24.00" });
+    expect(credit?.change).toMatchObject({
+      expenseTotal: "-100.00",
+      recordTotal: "-124.00",
+      recordVat: "-24.00",
+    });
   });
 
   it("accepts the same currency in any case, and a record with none", () => {
     expect(
-      run({ doc: { currency: "usd" }, expense: { currencyCode: "USD" } }),
+      run({ record: { currency: "usd" }, bill: { currencyCode: "USD" } }),
     ).not.toBeNull();
-    expect(run({ doc: { currency: null } })).not.toBeNull();
-  });
-
-  it("accepts a record linked to this very expense", () => {
-    expect(run({ doc: { matchedExpenseId: "e1" } })).not.toBeNull();
+    expect(run({ record: { currency: null } })).not.toBeNull();
   });
 
   it.each([
-    ["a currency mismatch", { doc: { currency: "USD" } }],
+    ["a currency mismatch", { record: { currency: "USD" } }],
     [
       "lines that do not add to the record amount",
-      { doc: { amount: "119.00" } },
+      { record: { amount: "119.00" } },
     ],
-    ["a booked VAT the lines do not have", { doc: { bookedVat: "20.00" } }],
+    ["a booked VAT the lines do not have", { record: { bookedVat: "20.00" } }],
     [
       "a record with a review reason",
-      { doc: { reviewReason: "base_differs" } },
+      { record: { reviewReason: "base_differs" } },
     ],
-    ["an invoice on a credit expense", { expense: { total: "-50.00" } }],
-    [
-      "a credit note on a positive expense",
-      { doc: { kind: "credit_note" }, expense: { total: "50.00" } },
-    ],
+    ["an invoice on a supplier credit", { bill: { kind: "supplier_credit" } }],
+    ["a credit note on a bill", { record: { kind: "credit_note" } }],
     [
       "a sale (transmitted, not a purchase)",
-      { doc: { source: "mydata_transmitted" } },
+      { record: { source: "mydata_transmitted", direction: "sale" } },
     ],
-    ["a mail file", { doc: { source: "mailbox" } }],
-    ["no expense", { expense: null }],
-    ["a record linked to another expense", { doc: { matchedExpenseId: "e2" } }],
+    ["a mail file", { record: { source: "mailbox" } }],
+    ["a record with no amount", { record: { amount: null } }],
     ["no fill from the country", { fill: null }],
   ])("refuses %s", (_name, over) => {
     expect(run(over)).toBeNull();
   });
 
   it("offers a transmitted record that is a purchase", () => {
-    expect(
-      run({ doc: { source: "mydata_transmitted" }, isPurchase: true }),
-    ).not.toBeNull();
+    expect(run({ record: { source: "mydata_transmitted" } })).not.toBeNull();
   });
 });

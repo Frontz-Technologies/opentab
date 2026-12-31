@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
+  documents,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
@@ -357,15 +357,22 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       supplierInvoiceNumber: "",
       expenseDate: "2026-03-16",
     });
-    await dbHolder.current.insert(expenses).values(
+    const other = await seedBill(dbHolder.current, org, {
+      contactName: "Other",
+      contactVatNumber: null,
+      total: "5.00",
+      taxAmount: "0.00",
+    });
+    const [template] = await dbHolder.current
+      .select()
+      .from(documents)
+      .where(eq(documents.id, other.id));
+    await dbHolder.current.insert(documents).values(
       Array.from({ length: 510 }, (_, i) => ({
-        orgId: org,
-        expenseNumber: `EXP-MANY-${i}`,
-        expenseDate: "2026-03-10",
-        total: "5.00",
-        subtotal: "5.00",
-        taxAmount: "0.00",
-        contactName: `Other ${i}`,
+        ...template,
+        id: undefined,
+        number: `EXP-MANY-${i}`,
+        counterpartyName: `Other ${i}`,
       })),
     );
     const row = await seedTransmitted(org, "14.2");

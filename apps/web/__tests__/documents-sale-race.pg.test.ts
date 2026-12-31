@@ -377,7 +377,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
         waiting = db.transaction((other) =>
           lockRecordAndTarget(other, orgId, {
             rowId: row.id,
-            target: { documentId: draft.id },
+            documentId: draft.id,
           }),
         );
         waiting.catch(() => undefined);

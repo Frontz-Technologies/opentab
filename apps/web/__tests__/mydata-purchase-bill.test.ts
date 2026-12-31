@@ -13,7 +13,6 @@ import {
   documentFlags,
   documentLineTaxes,
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   payments,
@@ -155,7 +154,6 @@ describe("a received record becomes a bill", () => {
       payableTotal: "1040.00",
     });
     expect(await flagsOf()).toEqual([]);
-    expect(await db().select().from(expenses)).toHaveLength(0);
   });
 
   it("B8: a fee is a tax row, owed with the bill", async () => {
@@ -239,7 +237,7 @@ describe("a received record becomes a bill", () => {
     expect(bill.payableTotal).toBe("124.00");
     expect(bill.internalNotes).toContain("deductions 5.00");
     expect(await flagsOf()).toMatchObject([
-      { kind: "amount_mismatch", documentId: bill.id, expenseId: null },
+      { kind: "amount_mismatch", documentId: bill.id },
     ]);
   });
 
@@ -303,7 +301,7 @@ describe("a received record becomes a bill", () => {
     await sync();
     expect((await only()).status).toBe("booked");
     expect(await flagsOf()).toMatchObject([
-      { kind: "cancelled_in_source", documentId: bill.id, expenseId: null },
+      { kind: "cancelled_in_source", documentId: bill.id },
     ]);
   });
 
@@ -322,7 +320,7 @@ describe("a received record becomes a bill", () => {
     await sync();
     expect((await only()).status).toBe("booked");
     expect(await flagsOf()).toMatchObject([
-      { kind: "cancelled_in_source", documentId: bill.id, expenseId: null },
+      { kind: "cancelled_in_source", documentId: bill.id },
     ]);
   });
 });

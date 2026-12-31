@@ -44,9 +44,7 @@ describe("N-12: removing a document frees its source records", () => {
     const foreignBill = await createDocument(db, other, "bill");
     const mine = await link(org, bill);
     const theirs = await link(other, foreignBill);
-    await asApp(db, org, (tx) =>
-      markSourceRecordsDeleted(tx, org, { documentId: bill }),
-    );
+    await asApp(db, org, (tx) => markSourceRecordsDeleted(tx, org, bill));
     expect(await reread(mine)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.IGNORED,
       ignoreReason: "user_deleted",
@@ -61,9 +59,7 @@ describe("N-12: removing a document frees its source records", () => {
     const foreignBill = await createDocument(db, other, "bill");
     const mine = await link(org, bill);
     const theirs = await link(other, foreignBill);
-    await asApp(db, org, (tx) =>
-      releaseSourceRecords(tx, org, { documentId: bill }),
-    );
+    await asApp(db, org, (tx) => releaseSourceRecords(tx, org, bill));
     expect(await reread(mine)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
       documentId: null,

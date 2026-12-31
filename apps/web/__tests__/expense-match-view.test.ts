@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
 import { createTranslator } from "next-intl";
 import en from "../messages/en.json";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -45,7 +46,7 @@ describe("matchView difference lines", () => {
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
     orgId = await seedOrg(db(), `view-${randomUUID()}`);
-    expenseId = (await seedExpense(db(), orgId)).id;
+    expenseId = (await seedBill(db(), orgId)).id;
   });
   afterAll(async () => teardown());
 
@@ -111,7 +112,7 @@ describe("matchView difference lines", () => {
   });
 
   it("gives each candidate of a several review its own differences", async () => {
-    const second = (await seedExpense(db(), orgId)).id;
+    const second = (await seedBill(db(), orgId)).id;
     const view = await matchView(orgId, "u1", {
       kind: "review",
       reason: "several",
@@ -135,7 +136,7 @@ describe("matchView difference lines", () => {
   });
 
   it("puts the differences of a review with no per-candidate list on the first candidate only", async () => {
-    const second = (await seedExpense(db(), orgId)).id;
+    const second = (await seedBill(db(), orgId)).id;
     const view = await matchView(orgId, "u1", {
       kind: "review",
       reason: "series",

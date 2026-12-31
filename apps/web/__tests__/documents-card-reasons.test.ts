@@ -7,13 +7,13 @@ import { documentFlags, type InboundDocument } from "@opentab/db/schema";
 import {
   planFor,
   saleRow,
-  seedExpense,
   seedFlag,
   seedInvoice,
   seedOrg,
   storedRow,
 } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -88,7 +88,7 @@ describe("review cards say why and what differs", () => {
       prepare: async () =>
         planFor(dbHolder.current, org, "124.00", "24.00", { trusted: true }),
     });
-  /** Only the cards: a typed expense without a receipt is a row of its own. */
+  /** Only the cards: a typed bill without a receipt is a row of its own. */
   const views = async (org: string) =>
     (await describeExceptions(org, await listExceptions(org))).filter(
       (v) => v.kind === "open_flag",
@@ -101,7 +101,7 @@ describe("review cards say why and what differs", () => {
         .where(eq(documentFlags.inboundDocumentId, row.id))
     )[0];
   const aside = async (org: string, over = {}) => {
-    await seedExpense(db(), org, over);
+    await seedBill(db(), org, over);
   };
 
   const REASONS: [string, (org: string) => Promise<InboundDocument>][] = [
@@ -170,7 +170,7 @@ describe("review cards say why and what differs", () => {
     const seedFour = async (org: string, count: number) => {
       const ids: string[] = [];
       for (let i = 0; i < count; i += 1) {
-        const e = await seedExpense(db(), org, {
+        const e = await seedBill(db(), org, {
           total: String(130 + i) + ".00",
           expenseDate: "2026-03-1" + (i % 9),
         });

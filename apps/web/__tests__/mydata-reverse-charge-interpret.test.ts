@@ -18,16 +18,11 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  expenseItems,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   documents,
 } from "@opentab/db/schema";
-import {
-  seedExpense,
-  seedOrg,
-  resolveWithShownAmounts,
-} from "./helpers/documents-fixtures";
+import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,

@@ -13,14 +13,13 @@ import {
   activities,
   documentFlags,
   documents,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
   users,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
-import { purchasesOf } from "./helpers/purchase-view";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 import { refreshStoredRow } from "@/lib/documents";
 import { normalizeDocumentNumber } from "@/lib/books";
@@ -108,7 +107,7 @@ describe("documents page actions", () => {
   beforeEach(() => asRole("owner"));
 
   async function seedMismatch(forOrg = orgId) {
-    const expense = await seedExpense(dbHolder.current, forOrg);
+    const expense = await seedBill(dbHolder.current, forOrg);
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
@@ -128,7 +127,7 @@ describe("documents page actions", () => {
       .values({
         orgId: forOrg,
         kind: "amount_mismatch",
-        expenseId: expense.id,
+        documentId: expense.id,
         inboundDocumentId: doc.id,
         detailJson: { reason: "values_differ" },
       })
@@ -258,7 +257,7 @@ describe("documents page actions", () => {
     const { flag, doc } = await seedMismatch();
     await dbHolder.current
       .update(documentFlags)
-      .set({ kind: "source_review", expenseId: null })
+      .set({ kind: "source_review", documentId: null })
       .where(eq(documentFlags.id, flag.id));
     expect(await keepMine(flag.id)).toMatchObject({
       success: false,
@@ -307,7 +306,7 @@ describe("documents page actions", () => {
       .update(inboundDocuments)
       .set({
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: expense.id,
+        documentId: expense.id,
       })
       .where(eq(inboundDocuments.id, doc.id));
     await refreshStoredRow(orgId, doc.id, {
@@ -332,12 +331,13 @@ describe("documents page actions", () => {
     expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
-  it("settles a flag once; the second click is not_found", async () => {
+  it("settles a flag once; the second click says already settled", async () => {
     const { flag, expense } = await seedMismatch();
     expect(await applySourceValues(flag.id, shown)).toEqual({ success: true });
     expect(await applySourceValues(flag.id, shown)).toEqual({
       success: false,
-      error: "not_found",
+      error: "unsupported",
+      reason: "already_settled",
     });
     // One audit row, by the person who clicked.
     const trace = await dbHolder.current
@@ -345,7 +345,7 @@ describe("documents page actions", () => {
       .from(activities)
       .where(eq(activities.entityId, expense.id));
     expect(trace.map((a) => [a.type, a.userId])).toEqual([
-      ["expense.lines_replaced", "u1"],
+      ["document.updated", "u1"],
     ]);
   });
 
@@ -427,7 +427,7 @@ describe("documents page actions", () => {
           .where(eq(inboundDocuments.id, doc.id));
         expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
         expect(await markFlagDone(flag.id)).toMatchObject({
-          error: "not_found",
+          reason: "already_settled",
         });
       }
     });
@@ -478,7 +478,10 @@ describe("documents page actions", () => {
       .where(eq(inboundDocuments.id, a.doc.id));
     const result = await createExpenseFromRecord(a.doc.id);
     expect(result.success).toBe(true);
-    expect(await purchasesOf(dbHolder.current, orgId)).toMatchObject([
+    const synced = (await purchasesOf(dbHolder.current, orgId)).filter(
+      (b) => b.origin === "integration",
+    );
+    expect(synced).toMatchObject([
       { kind: "bill", origin: "integration", total: "130.00" },
     ]);
 
@@ -497,7 +500,7 @@ describe("documents page actions", () => {
   it("says the expense already exists when the invoice is one the user typed in", async () => {
     const org = await seedOrg(dbHolder.current, "pg-act-exists");
     asRole("owner", org);
-    const typed = await seedExpense(dbHolder.current, org);
+    const typed = await seedBill(dbHolder.current, org);
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({

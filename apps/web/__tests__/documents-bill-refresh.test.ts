@@ -5,13 +5,13 @@ import {
   activities,
   documentFlags,
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   payments,
   users,
 } from "@opentab/db/schema";
-import { seedOrg, statedContent } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { fillOfLines } from "./helpers/bill-engine-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { closePeriod } from "./books/writer-fixtures";
 
@@ -33,7 +33,6 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
 
 import { applyTransition, updateBill } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { prepareLineReplacement } from "@/lib/expenses";
 import {
   ingestSourceRecord,
   prepareBillOfRow,
@@ -80,28 +79,7 @@ const sync = (over: Partial<SourceRecordInput> = {}) =>
   });
 
 /** What a provider hands the engine to split a bill into net and VAT. */
-const fill: AfterLink = Object.assign(async () => {}, {
-  prepare: () => {
-    const replacement = prepareLineReplacement([
-      {
-        sortOrder: 0,
-        name: "Acme",
-        description: "",
-        quantity: "1",
-        unitPrice: "100.00",
-        taxRate: "24.00",
-        taxAmount: "24.00",
-      },
-    ]);
-    return {
-      total: replacement.total,
-      taxAmount: replacement.taxAmount,
-      content: statedContent("Acme", "100.00", "24.00", "24.00"),
-      replacement,
-      apply: async () => false,
-    };
-  },
-});
+const fill: AfterLink = fillOfLines("100.00", "24.00");
 
 /** Ingest as a caller that books records as bills. */
 const ingest = (
@@ -120,30 +98,6 @@ const rowsOf = (orgId: string) =>
   db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagsOf = (orgId: string) =>
   db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-
-/** What a provider's fill gives for a record of `net` + `vat`. */
-const fillOfLines = (net: string, vat: string): AfterLink => {
-  const replacement = prepareLineReplacement([
-    {
-      sortOrder: 0,
-      name: "Acme",
-      description: "",
-      quantity: "1",
-      unitPrice: net,
-      taxRate: "24.00",
-      taxAmount: vat,
-    },
-  ]);
-  return Object.assign(async () => {}, {
-    prepare: () => ({
-      total: replacement.total,
-      taxAmount: replacement.taxAmount,
-      content: statedContent("Acme", net, vat, "24.00"),
-      replacement,
-      apply: async () => false,
-    }),
-  });
-};
 
 const person = async (org: string) => {
   const [user] = await db

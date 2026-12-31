@@ -14,7 +14,6 @@ import {
   connectorSyncStates,
   documentFlags,
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";

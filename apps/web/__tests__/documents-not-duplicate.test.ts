@@ -117,7 +117,7 @@ describe("not a duplicate, create expense (engine)", () => {
       dbHolder.current,
       org,
       DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      { type: "expense", id: expenseId, document: true },
+      { type: "expense", id: expenseId },
       { id: r.id, amount: r.amount ?? "0", reason: "number_missing" },
     );
   }

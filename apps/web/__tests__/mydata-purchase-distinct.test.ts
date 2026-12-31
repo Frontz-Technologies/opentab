@@ -10,7 +10,7 @@ import {
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, expenses, inboundDocuments } from "@opentab/db/schema";
+import { documentFlags, inboundDocuments } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,

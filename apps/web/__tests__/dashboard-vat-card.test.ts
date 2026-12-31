@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { expenses, organisations, users } from "@opentab/db/schema";
+import { organisations, users } from "@opentab/db/schema";
 import { SALE, insertInvoices, insertSaleLines } from "./helpers/sale-rows";
 import {
   setupToolDb,

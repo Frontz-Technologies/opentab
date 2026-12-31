@@ -62,21 +62,16 @@ import { findSubmittedInvoice } from "@/lib/documents/match";
 import { openFlagId } from "@/lib/documents/open-flag";
 import { reconcileDocument } from "@/lib/documents/reconcile";
 import { raiseSourceReview } from "@/lib/documents/source-review";
-import {
-  priceDraft,
-  readDraftInputs,
-  type CreateDraftExpenseInput,
-} from "@/lib/expenses/draft-expenses";
-import { lockExpense } from "@/lib/expenses/lock-expense";
+import { lockBill } from "@/lib/documents/link";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import {
   seedCreditNote,
-  seedExpense,
   seedInvoice,
   seedOrg,
   storedRow,
 } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 // Every helper below takes the db a scope gave it and runs as opentab_app on
 // the data of two organisations.
@@ -115,10 +110,10 @@ async function asOwner<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 describe("document helpers take the db of the scope", () => {
-  it("reconciles against the expenses of its own organisation only", async () => {
+  it("reconciles against the bills of its own organisation only", async () => {
     const [mine, theirs, row] = await asOwner(async () => [
-      await seedExpense(raw, a),
-      await seedExpense(raw, b),
+      await seedBill(raw, a),
+      await seedBill(raw, b),
       await storedRow(raw, a),
     ]);
     const decision = await inA((tx) =>
@@ -197,7 +192,7 @@ describe("document helpers take the db of the scope", () => {
   });
 
   it("looks up a submitted invoice and a flag target only inside its own organisation", async () => {
-    const [invoiceA, invoiceB, expenseA, creditA, expenseB] = await asOwner(
+    const [invoiceA, invoiceB, billA, creditA, billB] = await asOwner(
       async () => {
         const invoiceA = await seedInvoice(raw, a, { total: "222.00" });
         const invoiceB = await seedInvoice(raw, b);
@@ -220,9 +215,9 @@ describe("document helpers take the db of the scope", () => {
         return [
           invoiceA,
           invoiceB,
-          await seedExpense(raw, a, { total: "111.00" }),
+          await seedBill(raw, a, { total: "111.00" }),
           await seedCreditNote(raw, a, { total: "333.00" }),
-          await seedExpense(raw, b, { total: "444.00" }),
+          await seedBill(raw, b, { total: "444.00" }),
         ] as const;
       },
     );
@@ -235,10 +230,9 @@ describe("document helpers take the db of the scope", () => {
 
     // createFlag reads the target's own total through `canonicalOf`.
     const targets = [
-      { type: "expense" as const, id: expenseA.id },
+      { type: "expense" as const, id: billA.id },
       { type: "invoice" as const, id: invoiceA.id },
       { type: "credit_note" as const, id: creditA.id },
-      { type: "expense" as const, id: expenseB.id },
     ];
     const seen: (string | null)[] = [];
     for (const target of targets) {
@@ -256,29 +250,31 @@ describe("document helpers take the db of the scope", () => {
         (flag.detailJson as { canonicalAmount: string | null }).canonicalAmount,
       );
     }
-    expect(seen).toEqual(["111.00", "222.00", "333.00", null]);
+    expect(seen).toEqual(["111.00", "222.00", "333.00"]);
     // The database refuses a document of another organisation as a target.
-    const foreignRow = await asOwner(() => storedRow(raw, a));
-    await expect(
-      inA((tx) =>
-        createFlag(
-          tx,
-          a,
-          DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-          { type: "invoice", id: invoiceB.id },
-          { id: foreignRow.id, amount: "1.00" },
+    for (const target of [
+      { type: "invoice" as const, id: invoiceB.id },
+      { type: "expense" as const, id: billB.id },
+    ]) {
+      const foreignRow = await asOwner(() => storedRow(raw, a));
+      await expect(
+        inA((tx) =>
+          createFlag(tx, a, DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE, target, {
+            id: foreignRow.id,
+            amount: "1.00",
+          }),
         ),
-      ),
-    ).rejects.toThrow();
+      ).rejects.toThrow();
+    }
   });
 
   it("locks and matches only inside its own organisation", async () => {
     const [mine, theirs] = await asOwner(async () => [
-      await seedExpense(raw, a),
-      await seedExpense(raw, b),
+      await seedBill(raw, a),
+      await seedBill(raw, b),
     ]);
-    expect((await inA((tx) => lockExpense(tx, a, mine.id)))?.id).toBe(mine.id);
-    expect(await inA((tx) => lockExpense(tx, a, theirs.id))).toBeNull();
+    expect((await inA((tx) => lockBill(tx, a, mine.id)))?.id).toBe(mine.id);
+    expect(await inA((tx) => lockBill(tx, a, theirs.id))).toBeNull();
 
     await asOwner(async () => {
       for (const [orgId, displayName, vatNumber] of [
@@ -302,37 +298,6 @@ describe("document helpers take the db of the scope", () => {
 });
 
 describe("no exchange rate call runs inside a scope", () => {
-  const input: CreateDraftExpenseInput = {
-    contactId: "",
-    expenseDate: "2026-03-10",
-    currencyCode: "USD",
-    usesInclusiveTax: false,
-    supplierInvoiceNumber: "",
-    contactName: "",
-    contactVatNumber: "",
-    categoryId: "",
-    description: "",
-    notes: "",
-    items: [
-      {
-        sortOrder: 0,
-        name: "Line",
-        description: "",
-        quantity: "1",
-        unitPrice: "10.00",
-        taxRate: "0.00",
-      },
-    ],
-  };
-
-  it("reads the draft in the scope and prices it after it closed", async () => {
-    const reads = await inA((tx) => readDraftInputs(tx, a, input));
-    expect(rateSeen).toEqual([]);
-    const prepared = await priceDraft(reads);
-    expect(prepared.exchangeRate).toBe("1.100000");
-    expect(rateSeen).toEqual([{ inScope: false }]);
-  });
-
   it("reads the base currency in the scope and asks for the rate after", async () => {
     const base = await inA((tx) => baseCurrency(tx, a));
     expect(rateSeen).toEqual([]);
@@ -360,11 +325,6 @@ describe("no exchange rate call runs inside a scope", () => {
         await expect(
           canDraftWithRealRate(tx, a, { currency, issueDate: "2026-03-10" }),
         ).rejects.toThrow(/tenant scope/);
-        const reads = await readDraftInputs(tx, a, {
-          ...input,
-          currencyCode: currency,
-        });
-        await expect(priceDraft(reads)).rejects.toThrow(/tenant scope/);
       }
     });
     expect(rateSeen).toEqual([]);

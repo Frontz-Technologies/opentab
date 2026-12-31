@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { documents, expenses, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboundDocuments } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
@@ -37,11 +37,9 @@ afterAll(async () => {
 
 const billsOf = (orgId: string) =>
   db.select().from(documents).where(eq(documents.orgId, orgId));
-const expensesOf = (orgId: string) =>
-  db.select().from(expenses).where(eq(expenses.orgId, orgId));
 
 describe("an arriving purchase", () => {
-  it("is booked as a bill, never as an expense", async () => {
+  it("is booked as a bill", async () => {
     const org = await seedOrg(db, "s3-default");
 
     const out = await ingestSourceRecord(
@@ -53,7 +51,6 @@ describe("an arriving purchase", () => {
     expect(await billsOf(org)).toMatchObject([
       { kind: "bill", origin: "mailbox", paidTotal: "0.00" },
     ]);
-    expect(await expensesOf(org)).toHaveLength(0);
   });
 
   it("an unread file is not booked by the button", async () => {
@@ -74,6 +71,5 @@ describe("an arriving purchase", () => {
 
     expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
     expect(await billsOf(org)).toHaveLength(0);
-    expect(await expensesOf(org)).toHaveLength(0);
   });
 });

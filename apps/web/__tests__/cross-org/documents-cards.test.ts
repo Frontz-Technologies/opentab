@@ -4,10 +4,10 @@ import {
   saleRow,
   storedRow,
   seedCreditNote,
-  seedExpense,
   seedFlag,
   seedOrg,
 } from "../helpers/documents-fixtures";
+import { seedBill } from "../helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -54,11 +54,19 @@ describe("cards: cross-org isolation", () => {
     await expect(
       saleRow(db, orgAId, { status: 2, documentId: foreign.id }),
     ).rejects.toThrow();
+    const own = await seedBill(db, orgAId, { supplierInvoiceNumber: "OWN-1" });
+    await expect(
+      seedFlag(db, orgAId, {
+        kind: "suggested_match",
+        documentId: own.id,
+        relatedDocumentId: foreign.id,
+      }),
+    ).rejects.toThrow();
   });
 
   it("CO-2b a candidate of org A's flag that belongs to org B prints nothing of B", async () => {
     const db = dbHolder.current;
-    const foreign = await seedExpense(db, orgBId, {
+    const foreign = await seedBill(db, orgBId, {
       supplierInvoiceNumber: "SECRET-7",
       contactName: "Org B Supplier",
       total: "888.00",
@@ -84,75 +92,5 @@ describe("cards: cross-org isolation", () => {
     expect(text).not.toContain("SECRET-7");
     expect(text).not.toContain("Org B Supplier");
     expect(text).not.toContain("888.00");
-  });
-
-  it("CO-2 a flag of org A that names an expense of org B has no target and no link", async () => {
-    const db = dbHolder.current;
-    const foreign = await seedExpense(db, orgBId);
-    const row = await saleRow(db, orgAId);
-    await seedFlag(db, orgAId, {
-      inboundDocumentId: row.id,
-      expenseId: foreign.id,
-    });
-    const views = await describeExceptions(
-      orgAId,
-      await listExceptions(orgAId),
-    );
-    const view = views.find((v) => v.inboundDocumentId === row.id)!;
-    expect(view.target).toEqual({
-      expenseId: null,
-      invoiceId: null,
-      creditNoteId: null,
-    });
-    expect(cardHref(view.target)).toBeNull();
-  });
-
-  it("CO-3 a source row of org A matched to an expense of org B gives its card no target", async () => {
-    const db = dbHolder.current;
-    const foreign = await seedExpense(db, orgBId);
-    const row = await saleRow(db, orgAId, {
-      status: 2,
-      matchedExpenseId: foreign.id,
-    });
-    await seedFlag(db, orgAId, {
-      kind: "cancelled_in_source",
-      inboundDocumentId: row.id,
-    });
-    const views = await describeExceptions(
-      orgAId,
-      await listExceptions(orgAId),
-    );
-    const view = views.find((v) => v.inboundDocumentId === row.id)!;
-    expect(cardHref(view.target)).toBeNull();
-  });
-
-  it("CO-3 a suggested_match card of org A whose older expense belongs to org B shows nothing of B", async () => {
-    const db = dbHolder.current;
-    const foreign = await seedExpense(db, orgBId, {
-      supplierInvoiceNumber: "SECRET-5",
-      contactName: "Org B Supplier",
-      total: "555.00",
-    });
-    const own = await seedExpense(db, orgAId, {
-      supplierInvoiceNumber: "OWN-1",
-    });
-    const row = await storedRow(db, orgAId);
-    await seedFlag(db, orgAId, {
-      kind: "suggested_match",
-      expenseId: own.id,
-      relatedExpenseId: foreign.id,
-      inboundDocumentId: row.id,
-      detailJson: { documentAmount: "124.00", reason: "suggested" },
-    });
-    const views = await describeExceptions(
-      orgAId,
-      await listExceptions(orgAId),
-    );
-    const view = views.find((v) => v.flagKind === "suggested_match");
-    expect(view).toMatchObject({ related: null });
-    const text = JSON.stringify(views);
-    expect(text).not.toContain("SECRET-5");
-    expect(text).not.toContain("Org B Supplier");
-    expect(text).not.toContain("555.00");
   });
 });

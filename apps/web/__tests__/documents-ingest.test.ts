@@ -321,7 +321,7 @@ describe("ingestSourceRecord", () => {
     expect(unrelated.kind).toBe("unmatched");
     const row = await rowFor(sameAsInvoice.inboundDocumentId);
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(row.matchedExpenseId).toBeNull();
+    expect(row.documentId).toBeNull();
     expect(row.documentId).toBeNull();
     expect(await billsOf(orgCn)).toHaveLength(before);
     expect(

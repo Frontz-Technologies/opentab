@@ -9,9 +9,9 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
-
+import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
+
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -176,7 +176,7 @@ describe("stored rows against the books", () => {
   });
 
   it("links on tax id, normalised number and total (zero padding ignored)", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "TPY12",
       contactVatNumber: "EL123456789",
     });
@@ -192,7 +192,7 @@ describe("stored rows against the books", () => {
   });
 
   it("reads the stored normalised column, not the raw payload", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "ZZ77",
       contactVatNumber: "555555555",
     });
@@ -219,7 +219,7 @@ describe("stored rows against the books", () => {
   });
 
   it("reviews, and never links, when the total differs", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "MM5",
       contactVatNumber: "222222222",
     });
@@ -237,7 +237,7 @@ describe("stored rows against the books", () => {
   });
 
   it("suggests the expense within 7 days when a number is missing", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "333333333",
       expenseDate: "2026-03-10",
@@ -254,7 +254,7 @@ describe("stored rows against the books", () => {
   });
 
   it("does not review a near duplicate in a different currency", async () => {
-    await seedExpense(dbHolder.current, orgId, {
+    await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "313131313",
       expenseDate: "2026-03-10",
@@ -270,7 +270,7 @@ describe("stored rows against the books", () => {
   });
 
   it("decides new 8 days apart", async () => {
-    await seedExpense(dbHolder.current, orgId, {
+    await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: null,
       contactVatNumber: "444444444",
       expenseDate: "2026-03-10",
@@ -284,7 +284,7 @@ describe("stored rows against the books", () => {
   });
 
   it("does not treat a foreign-prefixed tax ID as the bare domestic number", async () => {
-    await seedExpense(dbHolder.current, orgId, {
+    await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "FX1",
       contactVatNumber: "DE987654321",
     });
@@ -304,7 +304,7 @@ describe("stored rows against the books", () => {
   });
 
   it("matches a bare, EL and GR prefixed number for a Greek org", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "PR1",
       contactVatNumber: "gr 135 792 468",
     });
@@ -330,7 +330,7 @@ describe("stored rows against the books", () => {
       .update(organisations)
       .set({ countryCode: null })
       .where(eq(organisations.id, orgNoCountry));
-    await seedExpense(dbHolder.current, orgNoCountry, {
+    await seedBill(dbHolder.current, orgNoCountry, {
       supplierInvoiceNumber: "NC1",
       contactVatNumber: "EL246813579",
     });
@@ -350,7 +350,7 @@ describe("stored rows against the books", () => {
   });
 
   it("never matches another org's expense", async () => {
-    await seedExpense(dbHolder.current, otherOrgId, {
+    await seedBill(dbHolder.current, otherOrgId, {
       supplierInvoiceNumber: "OO1",
       contactVatNumber: "666666666",
     });
@@ -407,7 +407,7 @@ describe("stored rows against the books", () => {
     });
 
     it("links a same-number document dated 20 days apart", async () => {
-      const expense = await seedExpense(dbHolder.current, orgId, {
+      const expense = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000001",
         expenseDate: "2026-02-18",
@@ -422,7 +422,7 @@ describe("stored rows against the books", () => {
     });
 
     it("does not link a same-number, same-total document 11 months apart", async () => {
-      await seedExpense(dbHolder.current, orgId, {
+      await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000002",
         expenseDate: "2025-04-10",
@@ -433,7 +433,7 @@ describe("stored rows against the books", () => {
     });
 
     it("raises no mismatch for a different total 11 months apart", async () => {
-      await seedExpense(dbHolder.current, orgId, {
+      await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000003",
         expenseDate: "2025-04-10",
@@ -444,7 +444,7 @@ describe("stored rows against the books", () => {
     });
 
     it("still raises a mismatch for a different total inside the window", async () => {
-      const expense = await seedExpense(dbHolder.current, orgId, {
+      const expense = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000004",
         expenseDate: "2026-02-18",
@@ -458,12 +458,12 @@ describe("stored rows against the books", () => {
     });
 
     it("flags instead of picking one when two expenses of that number agree", async () => {
-      const older = await seedExpense(dbHolder.current, orgId, {
+      const older = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000005",
         expenseDate: "2026-01-20",
       });
-      const newer = await seedExpense(dbHolder.current, orgId, {
+      const newer = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000005",
         expenseDate: "2026-03-08",
@@ -481,7 +481,7 @@ describe("stored rows against the books", () => {
     });
 
     it("prefers the farther candidate whose booked VAT agrees over the closer 0% one", async () => {
-      const closer = await seedExpense(dbHolder.current, orgId, {
+      const closer = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000007",
         expenseDate: "2026-03-08",
@@ -489,7 +489,7 @@ describe("stored rows against the books", () => {
         taxAmount: "0.00",
         taxRate: "0.00",
       });
-      const farther = await seedExpense(dbHolder.current, orgId, {
+      const farther = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000007",
         expenseDate: "2026-02-18",
@@ -519,7 +519,7 @@ describe("stored rows against the books", () => {
     });
 
     it("does not bridge to a nearer 0-VAT candidate when the fill would write a different total", async () => {
-      const nearer = await seedExpense(dbHolder.current, orgId, {
+      const nearer = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000008",
         expenseDate: "2026-03-08",
@@ -527,7 +527,7 @@ describe("stored rows against the books", () => {
         taxAmount: "0.00",
         taxRate: "0.00",
       });
-      const farther = await seedExpense(dbHolder.current, orgId, {
+      const farther = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000008",
         expenseDate: "2026-03-20",
@@ -573,7 +573,7 @@ describe("stored rows against the books", () => {
     });
 
     it("bridges a same-total 0-VAT candidate the fill can write", async () => {
-      const fillable = await seedExpense(dbHolder.current, orgId, {
+      const fillable = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000009",
         expenseDate: "2026-03-12",
@@ -581,7 +581,7 @@ describe("stored rows against the books", () => {
         taxAmount: "0.00",
         taxRate: "0.00",
       });
-      const farther = await seedExpense(dbHolder.current, orgId, {
+      const farther = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000009",
         expenseDate: "2026-03-08",
@@ -623,7 +623,7 @@ describe("stored rows against the books", () => {
     });
 
     it("skips a nearer candidate when the fill would write the wrong VAT", async () => {
-      await seedExpense(dbHolder.current, orgId, {
+      await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000011",
         expenseDate: "2026-03-11",
@@ -631,7 +631,7 @@ describe("stored rows against the books", () => {
         taxAmount: "0.00",
         taxRate: "0.00",
       });
-      const farther = await seedExpense(dbHolder.current, orgId, {
+      const farther = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000011",
         expenseDate: "2026-03-20",
@@ -674,7 +674,7 @@ describe("stored rows against the books", () => {
     });
 
     it("flags, and never links, a record without a date", async () => {
-      const expense = await seedExpense(dbHolder.current, orgId, {
+      const expense = await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000006",
         expenseDate: "2026-03-10",

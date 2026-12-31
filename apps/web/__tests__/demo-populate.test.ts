@@ -7,7 +7,6 @@ import {
   organisations,
   contacts,
   products,
-  expenses,
   expenseCategories,
   contactIdentifiers,
   documents,
@@ -82,7 +81,6 @@ describe("populateOrgDemo count invariant", () => {
     expect(credits.length).toBe(1);
     expect(purchases.every((d) => d.status === "booked")).toBe(true);
     expect(purchases.every((d) => d.categoryId)).toBe(true);
-    expect(await db.select().from(expenses)).toEqual([]);
 
     const today = new Date().toISOString().slice(0, 10);
     const paid = bills.filter((d) => Number(d.paidTotal) > 0);

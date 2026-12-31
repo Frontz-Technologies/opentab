@@ -72,7 +72,6 @@ import {
   storeAndAttachFile,
 } from "@/lib/documents";
 import { resolveFlag } from "@/lib/documents/flags";
-import { deleteUnusedFiles } from "@/lib/expenses/expense-files";
 import {
   listBatchInvoices,
   listBulkBatches,
@@ -328,14 +327,6 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     expect((await seed(() => stageSourceFile(b.orgId, input))).kind).toBe(
       "staged",
     );
-  });
-
-  it("deletes no stored file a document still holds, but one nobody holds", async () => {
-    const held = await fileOf(a.orgId);
-    await deleteUnusedFiles(a.orgId, [held.storageKey]);
-    expect(storage.deleted).toEqual([]);
-    await deleteUnusedFiles(a.orgId, [`${a.orgId}/sales/nobody.pdf`]);
-    expect(storage.deleted).toEqual([`${a.orgId}/sales/nobody.pdf`]);
   });
 
   it("settles a flag on a sale once", async () => {

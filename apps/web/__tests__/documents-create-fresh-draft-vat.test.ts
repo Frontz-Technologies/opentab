@@ -104,7 +104,6 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       status: DOCUMENT_FLAG_STATUS.OPEN,
-      expenseId: null,
       documentId: null,
       inboundDocumentId: doc.id,
     });
@@ -244,7 +243,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .returning();
     const raise = (tx: unknown) =>
       raiseAmountMismatch(tx as never, org, {
-        expenseId: null,
+        documentId: null,
         inboundDocumentId: doc.id,
         documentAmount: "124.00",
         canonicalAmount: null,

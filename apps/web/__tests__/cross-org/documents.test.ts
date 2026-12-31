@@ -90,7 +90,7 @@ describe("documents — cross-org isolation", () => {
     expect(await listExceptions(orgBId)).not.toEqual([]);
   });
 
-  it("ingest in org A never links to org B's matching expense", async () => {
+  it("ingest in org A never links to org B's matching bill", async () => {
     const billB = await seedBill(dbHolder.current, orgBId, {
       supplierInvoiceNumber: "TPY12",
       contactVatNumber: "123456789",
@@ -171,9 +171,7 @@ describe("documents — cross-org isolation", () => {
     if (created.kind !== "created") throw new Error("expected created");
 
     await dbHolder.current.transaction((tx) =>
-      markSourceRecordsDeleted(tx as never, orgAId, {
-        documentId: created.expenseId,
-      }),
+      markSourceRecordsDeleted(tx as never, orgAId, created.expenseId),
     );
 
     const [doc] = await dbHolder.current

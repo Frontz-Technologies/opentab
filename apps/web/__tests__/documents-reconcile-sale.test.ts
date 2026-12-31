@@ -13,11 +13,11 @@ import { and, eq } from "drizzle-orm";
 import {
   saleRow,
   seedCreditNote,
-  seedExpense,
   seedInvoice,
   seedOrg,
   storedRow,
 } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -85,7 +85,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
     const row = await saleRow(db(), orgId, { counterpartyTaxId: null });
     expect(await decideRow(row)).toEqual({
       kind: "link",
-      target: { type: "invoice", id: i.id, document: true },
+      target: { type: "invoice", id: i.id },
       via: "number_amount",
     });
   });
@@ -183,7 +183,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
     const last = await seedInvoice(db(), orgId);
     expect(await decideRow(await saleRow(db(), orgId))).toMatchObject({
       kind: "link",
-      target: { type: "invoice", id: last.id, document: true },
+      target: { type: "invoice", id: last.id },
     });
   });
 
@@ -223,7 +223,7 @@ describe("reconcileDocument, sales: siblings and pending", () => {
     });
     expect(await decideRow(first)).toEqual({
       kind: "link",
-      target: { type: "invoice", id: i.id, document: true },
+      target: { type: "invoice", id: i.id },
       via: "uid",
     });
     const second = await saleRow(db(), orgId, {
@@ -233,16 +233,16 @@ describe("reconcileDocument, sales: siblings and pending", () => {
     });
     expect(await decideRow(second)).toEqual({
       kind: "link",
-      target: { type: "credit_note", id: c.id, document: true },
+      target: { type: "credit_note", id: c.id },
       via: "uid",
     });
   });
 
-  it("SL-8 never takes a purchase row linked to an expense as a sale sibling", async () => {
-    const e = await seedExpense(db(), orgId);
+  it("SL-8 never takes a purchase row linked to a bill as a sale sibling", async () => {
+    const e = await seedBill(db(), orgId);
     await storedRow(db(), orgId, {
       sourceUid: "UID-P",
-      matchedExpenseId: e.id,
+      documentId: e.id,
     });
     const row = await saleRow(db(), orgId, {
       sourceUid: "UID-P",
@@ -316,7 +316,7 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
     await saleRow(db(), orgId, { documentId: i.id });
     expect(await reconcileDocument(dbHolder.current, orgId, typed())).toEqual({
       kind: "link",
-      target: { type: "invoice", id: i.id, document: true },
+      target: { type: "invoice", id: i.id },
       via: "number_amount",
     });
     expect(
@@ -327,7 +327,7 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
       ),
     ).toEqual({
       kind: "link",
-      target: { type: "credit_note", id: c.id, document: true },
+      target: { type: "credit_note", id: c.id },
       via: "number_amount",
     });
     expect(
@@ -349,7 +349,7 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
       ),
     ).toMatchObject({
       kind: "link",
-      target: { type: "invoice", id: i.id, document: true },
+      target: { type: "invoice", id: i.id },
     });
   });
 
@@ -365,7 +365,7 @@ describe("reconcileDocument, sales: a typed arrival (order B)", () => {
       ),
     ).toMatchObject({
       kind: "link",
-      target: { type: "invoice", id: i.id, document: true },
+      target: { type: "invoice", id: i.id },
     });
   });
 });
@@ -384,7 +384,7 @@ describe("reconcileDocument, sales: a number with no digits", () => {
     });
     expect(await decideRow(await saleRow(db(), orgId, letters))).toMatchObject({
       kind: "link",
-      target: { type: "invoice", id: old.id, document: true },
+      target: { type: "invoice", id: old.id },
     });
     await db().delete(documents).where(eq(documents.id, old.id));
     const other = await seedInvoice(db(), orgId, {
@@ -440,7 +440,7 @@ describe("reconcileDocument, sales: a number with no digits", () => {
     });
     expect(await decideRow(row)).toMatchObject({
       kind: "link",
-      target: { type: "invoice", id: i.id, document: true },
+      target: { type: "invoice", id: i.id },
     });
   });
 });

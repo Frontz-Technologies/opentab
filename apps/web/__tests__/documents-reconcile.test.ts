@@ -3,11 +3,13 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
+  documents,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -28,7 +30,7 @@ import {
   identityOfRow,
   reconcileDocument,
 } from "@/lib/documents";
-import { loadExpenses } from "@/lib/documents/reconcile";
+import { loadBills } from "@/lib/documents/bill-candidates";
 
 // reconcileDocument reads candidates from the database and hands them to the
 // pure `decide` (see documents-reconcile-decide.test.ts for every tier).
@@ -96,7 +98,7 @@ describe("reconcileDocument", () => {
 
   it("links one expense of the same supplier, number and amount", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-link");
-    const expense = await seedExpense(dbHolder.current, org);
+    const expense = await seedBill(dbHolder.current, org);
     expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
       kind: "link",
       target: { type: "expense", id: expense.id },
@@ -105,7 +107,7 @@ describe("reconcileDocument", () => {
   });
 
   it("never looks at another organisation's expense or record", async () => {
-    await seedExpense(dbHolder.current, otherOrgId, {
+    await seedBill(dbHolder.current, otherOrgId, {
       supplierInvoiceNumber: "ISO1",
     });
     await stored(otherOrgId, { documentNumberNormalized: "ISO1" });
@@ -120,7 +122,7 @@ describe("reconcileDocument", () => {
 
   it("a sale is not decided here yet", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-sale");
-    await seedExpense(dbHolder.current, org);
+    await seedBill(dbHolder.current, org);
     expect(
       await reconcileDocument(
         dbHolder.current,
@@ -132,12 +134,12 @@ describe("reconcileDocument", () => {
 
   it("a booked record with the same UID links to its expense, and reviews when the amount differs", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-uid");
-    const expense = await seedExpense(dbHolder.current, org, {
+    const expense = await seedBill(dbHolder.current, org, {
       supplierInvoiceNumber: "OTHER",
     });
     await stored(org, {
       sourceUid: "UID-1",
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
     });
     expect(
@@ -169,16 +171,19 @@ describe("reconcileDocument", () => {
     const at = new Date("2026-03-01T10:00:00Z");
     const made: { rowId: string; expenseId: string }[] = [];
     for (const total of ["100.00", "300.00"]) {
-      const e = await seedExpense(dbHolder.current, org, {
+      const e = await seedBill(dbHolder.current, org, {
         supplierInvoiceNumber: `X-${total}`,
         total,
-        createdAt: at,
       });
+      await dbHolder.current
+        .update(documents)
+        .set({ createdAt: at })
+        .where(eq(documents.id, e.id));
       const row = await stored(org, {
         sourceUid: "UID-T",
         createdAt: at,
         amount: total,
-        matchedExpenseId: e.id,
+        documentId: e.id,
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
       });
       made.push({ rowId: row.id, expenseId: e.id });
@@ -248,7 +253,7 @@ describe("reconcileDocument", () => {
 
   it("a record that needs a person never links to an expense", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-person-arrives");
-    const expense = await seedExpense(dbHolder.current, org);
+    const expense = await seedBill(dbHolder.current, org);
     const row = await stored(org, { reviewReason: "extra_charges" });
     expect(
       await reconcileDocument(dbHolder.current, org, identityOfRow(row)),
@@ -261,8 +266,8 @@ describe("reconcileDocument", () => {
 
   it("a credit note is compared with negative expenses only, unsigned", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-credit");
-    await seedExpense(dbHolder.current, org);
-    const credit = await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org);
+    const credit = await seedBill(dbHolder.current, org, {
       total: "-124.00",
       taxAmount: "-24.00",
     });
@@ -289,19 +294,19 @@ describe("reconcileDocument", () => {
 
   it("a document without a tax ID loads only expenses within a week", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-load-notax");
-    const near = await seedExpense(dbHolder.current, org, {
+    const near = await seedBill(dbHolder.current, org, {
       expenseDate: "2026-03-08",
     });
-    await seedExpense(dbHolder.current, org, { expenseDate: "2026-02-01" });
-    const nearNoTaxId = await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, { expenseDate: "2026-02-01" });
+    const nearNoTaxId = await seedBill(dbHolder.current, org, {
       contactVatNumber: null,
       expenseDate: "2026-03-12",
     });
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactVatNumber: null,
       expenseDate: "2026-02-02",
     });
-    const rows = await loadExpenses(
+    const rows = await loadBills(
       dbHolder.current,
       org,
       arriving({ partyTaxId: "" }),
@@ -314,27 +319,27 @@ describe("reconcileDocument", () => {
 
   it("a document with a tax ID loads the same supplier within 90 days plus anything within a week", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-load-taxid");
-    const same = await seedExpense(dbHolder.current, org, {
+    const same = await seedBill(dbHolder.current, org, {
       expenseDate: "2026-02-01",
     });
-    await seedExpense(dbHolder.current, org, { expenseDate: "2025-11-01" });
-    const nearOther = await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, { expenseDate: "2025-11-01" });
+    const nearOther = await seedBill(dbHolder.current, org, {
       contactVatNumber: "987654321",
       expenseDate: "2026-03-12",
     });
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactVatNumber: "987654321",
       expenseDate: "2026-02-01",
     });
-    const nearNoTaxId = await seedExpense(dbHolder.current, org, {
+    const nearNoTaxId = await seedBill(dbHolder.current, org, {
       contactVatNumber: null,
       expenseDate: "2026-03-11",
     });
-    await seedExpense(dbHolder.current, org, {
+    await seedBill(dbHolder.current, org, {
       contactVatNumber: null,
       expenseDate: "2026-02-02",
     });
-    const rows = await loadExpenses(dbHolder.current, org, arriving(), "GR");
+    const rows = await loadBills(dbHolder.current, org, arriving(), "GR");
     expect(rows.map((e) => e.id).sort()).toEqual(
       [same.id, nearOther.id, nearNoTaxId.id].sort(),
     );

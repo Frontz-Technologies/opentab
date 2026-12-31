@@ -13,8 +13,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  expenseItems,
-  expenses,
   inboundDocuments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";

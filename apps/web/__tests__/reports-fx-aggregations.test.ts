@@ -3,8 +3,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  expenses,
-  expenseItems,
   expenseCategories,
   documents,
 } from "@opentab/db/schema";
@@ -71,9 +69,7 @@ describe("reports/queries — exchange_rate conversion", () => {
 
   beforeEach(async () => {
     // Wipe per-period data so each test sees a clean slate.
-    await db.delete(expenseItems);
     await db.delete(documents);
-    await db.delete(expenses);
   });
 
   it("getRevenue: sums invoices in base currency using exchange_rate", async () => {

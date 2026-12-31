@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { normalizeExtractedData } from "../lib/expenses/ai-extraction";
 import { buildAutofilledLineItems } from "../lib/expenses/autofill-line-items";
-import { createDraftExpenseInputSchema } from "../lib/expenses/draft-expenses";
+import { lineErrorsOf } from "../lib/entities/document-line";
 
 // AI-extracted unitPrice/taxRate/quantity strings with commas, currency symbols
 // or extra decimals must normalize to satisfy the schema.
@@ -91,9 +91,9 @@ describe("ai extraction money normalization", () => {
     expect(out.lineItems[0].quantity).toBe("3");
   });
 
-  // A line the document gave no rate for stays empty in the form; the draft
+  // A line the document gave no rate for stays empty in the form; the line
   // check refuses it until the user fills it in, and never guesses 0%.
-  it("produces autofilled lines that satisfy createDraftExpenseInputSchema, but a missing rate", () => {
+  it("produces autofilled lines that pass the line check, but a missing rate", () => {
     const out = normalizeExtractedData({
       lineItems: [
         item({ unitPrice: 0.9975, taxRate: "23,456" }),
@@ -101,27 +101,10 @@ describe("ai extraction money normalization", () => {
         item({ unitPrice: "$ 12.50", quantity: "2,5", taxRate: null }),
       ],
     });
-    const draft = {
-      categoryId: "",
-      contactId: "",
-      contactName: "",
-      contactVatNumber: "",
-      currencyCode: "EUR",
-      description: "",
-      expenseDate: "2026-05-02",
-      notes: "",
-      paymentDate: "",
-      supplierInvoiceNumber: "",
+    const lines = buildAutofilledLineItems({
+      lineItems: out.lineItems,
       usesInclusiveTax: false,
-      items: buildAutofilledLineItems({
-        lineItems: out.lineItems,
-        usesInclusiveTax: false,
-      }),
-    };
-    const result = createDraftExpenseInputSchema.safeParse(draft);
-    expect(result.success).toBe(false);
-    expect(result.error?.issues.map((i) => i.path.join("."))).toEqual([
-      "items.2.taxRate",
-    ]);
+    });
+    expect(lineErrorsOf(lines)).toEqual([[], [], ["taxRate"]]);
   });
 });
