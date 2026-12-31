@@ -46,20 +46,21 @@ const action = en.documents.action;
 
 const VOIDS = { staysId: "p10", goesId: "p15", text: TEXT };
 
-const show = (voids?: typeof VOIDS) =>
-  render(
-    <NextIntlClientProvider locale="en" messages={en}>
-      <ExceptionActions
-        kind="open_flag"
-        flagId="f1"
-        buttons={["same_document"]}
-        expenseId="b1"
-        inboundDocumentId={null}
-        draftBlockedBy={null}
-        voids={voids}
-      />
-    </NextIntlClientProvider>,
-  );
+const card = (voids?: typeof VOIDS | null) => (
+  <NextIntlClientProvider locale="en" messages={en}>
+    <ExceptionActions
+      kind="open_flag"
+      flagId="f1"
+      buttons={["same_document"]}
+      expenseId="b1"
+      inboundDocumentId={null}
+      draftBlockedBy={null}
+      voids={voids}
+    />
+  </NextIntlClientProvider>
+);
+
+const show = (voids?: typeof VOIDS) => render(card(voids));
 
 const click = (element: HTMLElement) =>
   act(async () => {
@@ -110,5 +111,27 @@ describe("Same document on a card", () => {
     expect(h.error).toHaveBeenCalledWith(
       "The payments changed. Check the card again.",
     );
+  });
+
+  const later = { staysId: "p1", goesId: "p2", text: "Other payments." };
+  it.each([
+    ["other payments", later],
+    ["no payments", null],
+  ])("keeps what it showed when a refresh brings %s", async (_, voids) => {
+    const view = show(VOIDS);
+    await click(screen.getByRole("button", { name: action.sameDocument }));
+
+    view.rerender(card(voids));
+
+    expect(screen.getByRole("dialog").textContent).toContain(TEXT);
+    const buttons = screen.getAllByRole("button", {
+      name: action.sameDocument,
+    });
+    await click(buttons[buttons.length - 1]);
+
+    expect(h.same).toHaveBeenCalledWith("f1", {
+      staysId: "p10",
+      goesId: "p15",
+    });
   });
 });

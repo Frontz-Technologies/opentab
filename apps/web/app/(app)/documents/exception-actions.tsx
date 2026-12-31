@@ -69,19 +69,23 @@ const DONE_TEXT: Partial<Record<ConfirmKind, string>> = {
   sameDocument: "result.sameDocument",
 };
 
+/** What the dialog showed when it was opened. */
+type Snapshot = {
+  source?: ExceptionActionsProps["useSource"];
+  voids?: ExceptionActionsProps["voids"];
+};
+
 /** What the dialog's body names. */
-const shownInDialog = (
-  kind: ConfirmKind,
-  { voids }: ExceptionActionsProps,
-  change: SourceChange | undefined,
-) => (kind === "sameDocument" ? { text: voids?.text ?? "" } : change);
+const shownInDialog = (kind: ConfirmKind, { source, voids }: Snapshot) =>
+  kind === "sameDocument" ? { text: voids?.text ?? "" } : source?.shown;
 
 /** The write a confirmed decision makes, or null when the row cannot make it. */
 function confirmedCall(
   kind: ConfirmKind,
-  { flagId, inboundDocumentId, voids }: ExceptionActionsProps,
-  change: SourceChange | undefined,
+  { flagId, inboundDocumentId }: ExceptionActionsProps,
+  { source, voids }: Snapshot,
 ): (() => Promise<Outcome>) | null {
+  const change = source?.change;
   if (kind === "ignore") {
     return inboundDocumentId ? () => ignoreRecord(inboundDocumentId) : null;
   }
@@ -148,13 +152,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   const undoing = useUndo(props.undo, () => setConfirmOpen(false));
   const pending = running || undoing.pending;
   // Snapshot at click: a refresh while open must not swap in unseen values. The
-  // action's refresh drops useSource from the closing dialog.
-  const [snapshot, setSnapshot] = useState<
-    { change: SourceChange; shown: SourceChange } | undefined
-  >();
+  // action's refresh drops useSource and voids from the closing dialog.
+  const [snapshot, setSnapshot] = useState<Snapshot>({});
   const askConfirm = (kind: ConfirmKind) => {
     setConfirmKind(kind);
-    setSnapshot(props.useSource ?? undefined);
+    setSnapshot({ source: props.useSource, voids: props.voids });
     setConfirmOpen(true);
   };
 
@@ -290,7 +292,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   function confirmAction() {
     if (confirm === "undo") return undoing.run();
-    const call = confirmedCall(confirm, props, snapshot?.change);
+    const call = confirmedCall(confirm, props, snapshot);
     const done = DONE_TEXT[confirm] ?? "result.done";
     if (call) run(call, t(done));
   }
@@ -328,7 +330,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         kind={confirm}
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        shown={shownInDialog(confirm, props, snapshot?.shown)}
+        shown={shownInDialog(confirm, snapshot)}
         pending={pending}
         onConfirm={confirmAction}
       />
