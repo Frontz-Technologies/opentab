@@ -81,7 +81,8 @@ const { runMydataSync } = await import(`${base}/sync`);
 const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
 const good = (n: number) => invoice(mark(n));
 /** The parser reads it; the record it becomes is refused. */
-const unstorable = (n: number) => invoice(mark(n), { aa: "1".repeat(150) });
+const unstorable = (n: number) =>
+  invoice(mark(n), { lines: [{ net: "99999999999.00", vat: "0.00" }] });
 const rejected = (n: number) => ({
   list: "invoices" as const,
   index: 0,
