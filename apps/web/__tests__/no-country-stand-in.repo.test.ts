@@ -11,13 +11,20 @@ const SEARCHED = ["apps/web", "packages"];
 const LEFT_OUT =
   /(^|\/)(node_modules|\.next|dist|coverage|__tests__|demo|country-gr)\/|(^|\/)(seed|test-utils)\.ts$|\.test\.tsx?$/;
 
-const VALUE = `["'](?:EUR|GR)["']`;
+const VALUE = `["'\`](?:EUR|GR)["'\`]`;
 /** Any name that ends in currency or country, with or without "Code". */
-const NAME = "\\w*(?:[Cc]urrency|[Cc]ountry)(?:Code)?";
+const NAME = "\\w*(?:[Cc]urrency|[Cc]ountry|CURRENCY|COUNTRY)(?:Code|_CODE)?";
+/** A stand-in on purpose, and why. */
+const EXCEPTIONS: Record<string, string> = {
+  "apps/web/lib/country/providers/gr/integrations/mydata/counterpart.ts":
+    "the country of a client without one, as myDATA takes it, not the company's",
+};
 /** Matched against the whole file: a stand-in may sit on the next line. */
 const STAND_INS = [
   `(?:\\?\\?|\\|\\|)\\s*${VALUE}`,
-  `\\.default\\(\\s*${VALUE}`,
+  `\\.(?:default|catch)\\(\\s*${VALUE}`,
+  // The other side of a choice.
+  `(?<!\\?)\\?(?![?.:])[^?:;,{}()]*:\\s*${VALUE}`,
   `\\buseState(?:<[^>]*>)?\\(\\s*${VALUE}`,
   // An assignment, a parameter default or a JSX attribute, never a comparison.
   // The lookbehind leaves out a type name, as in `x: SupportedCurrencyCode = `.
@@ -59,6 +66,11 @@ describe("no stand-in for a company's country or currency", () => {
     '<Total baseCurrency={"EUR"} />',
     'useState("EUR")',
     'useState<CurrencyCode>("EUR")',
+    'const DEFAULT_CURRENCY = "EUR";',
+    'const DEFAULT_COUNTRY_CODE = "GR";',
+    'const base = org ? org.currency : "EUR";',
+    'currency: z.string().catch("EUR"),',
+    "const base = org?.currency ?? `EUR`;",
   ])("catches %s", (source) => {
     expect(standIns(source)).not.toEqual([]);
   });
@@ -74,11 +86,21 @@ describe("no stand-in for a company's country or currency", () => {
   it("finds none in the app and the packages", () => {
     const files = SEARCHED.flatMap(sources);
     expect(files.length).toBeGreaterThan(500);
-    const found = files.flatMap((file) =>
-      standIns(readFileSync(path.join(ROOT, file), "utf8")).map(
-        (at) => `${file}:${at}`,
-      ),
-    );
+    const found = files
+      .filter((file) => !(file in EXCEPTIONS))
+      .flatMap((file) =>
+        standIns(readFileSync(path.join(ROOT, file), "utf8")).map(
+          (at) => `${file}:${at}`,
+        ),
+      );
     expect(found).toEqual([]);
+  });
+
+  it("leaves out only files that still need it", () => {
+    for (const file of Object.keys(EXCEPTIONS)) {
+      expect(standIns(readFileSync(path.join(ROOT, file), "utf8"))).not.toEqual(
+        [],
+      );
+    }
   });
 });
