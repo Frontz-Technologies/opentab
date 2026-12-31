@@ -7,17 +7,20 @@ import {
   useDocumentSubmit,
   type DocumentSaveResult,
 } from "@/components/documents/use-document-submit";
+import { useRefusal } from "@/components/forms/use-refusal";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
+import { inboxRefusalKey } from "../inbox-answer";
 import {
   createBillAction,
   createInboxBillAction,
   createSupplierCreditAction,
-  linkInboxFileAction,
+  linkInboxFile,
   updateBillAction,
   type BillSaveResult,
   type BookedBill,
 } from "../bill-actions";
 import { addReceiptToDocument } from "../bill-receipt-actions";
-import type { MatchView } from "../match-view";
+import type { BillMatch } from "./expense-match-panel";
 import {
   identityOfFields,
   isChosenForm,
@@ -54,10 +57,11 @@ export function useBillSave(options: Options) {
   const t = useTranslations("expenses");
   const tCommon = useTranslations("common");
   const tErrors = useTranslations("saleErrors");
+  const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
   // The panel of an expense the typed one matches, with the form it was found
   // for: an edit of what identifies the document hides it.
-  const [found, setFound] = useState<{ view: MatchView; form: string } | null>(
+  const [found, setFound] = useState<{ view: BillMatch; form: string } | null>(
     null,
   );
   // The form for which the user said "use it as a new expense".
@@ -146,12 +150,13 @@ export function useBillSave(options: Options) {
     setAddError(null);
     startAdding(async () => {
       try {
-        const result = await linkInboxFileAction({
-          inboxItemId: inboxId,
-          billId,
-        });
-        if (result.ok) router.push(`/expenses/${result.id}`);
-        else setAddError(tErrors(result.key as "generic"));
+        const result = await linkInboxFile({ inboxItemId: inboxId, billId });
+        if (!result.ok) setAddError(refusal(result.error).text);
+        else if (result.data.kind === "saved") {
+          router.push(`/expenses/${result.data.id}`);
+        } else {
+          setAddError(tErrors(inboxRefusalKey(result.data.kind) as "generic"));
+        }
       } catch {
         setAddError(t("match.unreachableAdd"));
       }

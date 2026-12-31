@@ -55,13 +55,12 @@ vi.mock("sonner", () => ({
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
   createBillAction: vi.fn(),
   createInboxBillAction: h.create,
-  linkInboxFileAction: h.link,
-  nameRecordSupplierAction: h.nameSupplier,
-  payBillOnDate: h.payOnDate,
-  voidBillPayment: h.voidPayment,
+  linkInboxFile: h.link,
+  nameRecordSupplier: h.nameSupplier,
+  updateBill: h.payOnDate,
   updateBillAction: vi.fn(),
   createSupplierCreditAction: vi.fn(),
-  checkBillMatch: vi.fn(async () => null),
+  checkBillMatch: vi.fn(async () => ({ ok: true, data: { match: null } })),
 }));
 vi.mock("@/app/(app)/documents/actions", () => ({}));
 vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
@@ -75,7 +74,7 @@ vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   getSaleRate: vi.fn(),
-  voidPayment: vi.fn(),
+  voidPayment: h.voidPayment,
 }));
 vi.mock("@/app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 vi.mock("@/lib/inbox", async (original) => ({
@@ -154,7 +153,7 @@ describe("how an expense was paid", () => {
     render(wrap(<SalePayments sale={sale} canWrite={canEdit} kind="bill" />));
 
   it("shows a file's words as plain text, and Undo to who may write", async () => {
-    h.voidPayment.mockResolvedValue({ ok: true, id: "b1" });
+    h.voidPayment.mockResolvedValue({ ok: true, data: {} });
     show(paid("file"), true);
     const source = screen.getByTestId("payment-source");
     expect(source.textContent).toContain(en.expenses.proof.file);
@@ -164,10 +163,7 @@ describe("how an expense was paid", () => {
     await click(screen.getByTestId("payment-undo"));
 
     expect(confirm).toHaveBeenCalledWith(en.expenses.proof.undoConfirm);
-    expect(h.voidPayment).toHaveBeenCalledWith({
-      id: "p1",
-      documentId: "b1",
-    });
+    expect(h.voidPayment).toHaveBeenCalledWith({ id: "p1" });
   });
 
   it("gives a reader the source and no Undo", () => {
@@ -195,7 +191,7 @@ describe("how an expense was paid", () => {
 
 describe("Paid on the date of the document?", () => {
   it("pays on that date with one click", async () => {
-    h.payOnDate.mockResolvedValue({ ok: true, id: "b1" });
+    h.payOnDate.mockResolvedValue({ ok: true, data: {} });
     render(
       wrap(
         <PaidQuestion
@@ -368,7 +364,7 @@ describe("the bill form of an inbox file", () => {
         currency: "EUR",
       },
     });
-    h.link.mockResolvedValue({ ok: true, id: "b9" });
+    h.link.mockResolvedValue({ ok: true, data: { kind: "saved", id: "b9" } });
     await open(draft());
 
     await click(screen.getByRole("button", { name: "No VAT" }));
@@ -443,7 +439,7 @@ describe("the inbox cards", () => {
   });
 
   it("undoes a doubted payment after a question", async () => {
-    h.voidPayment.mockResolvedValue({ ok: true, id: "b1" });
+    h.voidPayment.mockResolvedValue({ ok: true, data: {} });
     render(wrap(await list([doubted], true)));
 
     await click(screen.getByTestId("card-undo-payment"));
@@ -452,7 +448,7 @@ describe("the inbox cards", () => {
       screen.getAllByRole("button", { name: en.documents.action.undo }).at(-1)!,
     );
 
-    expect(h.voidPayment).toHaveBeenCalledWith({ id: "p1", documentId: "b1" });
+    expect(h.voidPayment).toHaveBeenCalledWith({ id: "p1" });
     expect(
       screen.queryByRole("button", { name: en.documents.action.markDone }),
     ).toBeTruthy();
@@ -461,9 +457,14 @@ describe("the inbox cards", () => {
   it("says why an Undo was refused, with the closed month", async () => {
     h.voidPayment.mockResolvedValue({
       ok: false,
-      key: "periodClosed",
-      start: "1 Dec",
-      end: "31 Dec",
+      error: {
+        code: "invalid_state",
+        issues: [
+          { path: "reason", message: "period_closed" },
+          { path: "periodStart", message: "2026-12-01" },
+          { path: "periodEnd", message: "2026-12-31" },
+        ],
+      },
     });
     render(wrap(await list([doubted], true)));
 
@@ -473,7 +474,7 @@ describe("the inbox cards", () => {
     );
 
     expect(h.toastError).toHaveBeenCalledWith(
-      expect.stringContaining("31 Dec"),
+      expect.stringContaining("31/12/2026"),
     );
   });
 
@@ -501,9 +502,14 @@ describe("the inbox cards", () => {
     const words = en.documents.supplier;
     h.nameSupplier.mockResolvedValue({
       ok: false,
-      key: "periodClosed",
-      start: "1 Dec",
-      end: "31 Dec",
+      error: {
+        code: "invalid_state",
+        issues: [
+          { path: "reason", message: "period_closed" },
+          { path: "periodStart", message: "2026-12-01" },
+          { path: "periodEnd", message: "2026-12-31" },
+        ],
+      },
     });
     render(wrap(await list([nameless], true)));
     await click(screen.getByTestId("name-supplier"));
@@ -527,15 +533,14 @@ describe("the inbox cards", () => {
       inboxItemId: "i1",
       name: "Acme",
     });
-    expect(screen.getByRole("alert").textContent).toContain("31 Dec");
+    expect(screen.getByRole("alert").textContent).toContain("31/12/2026");
   });
 
   it("drops the named expense when the supplier typed changes", async () => {
     const words = en.documents.supplier;
     h.nameSupplier.mockResolvedValue({
-      ok: false,
-      key: "inboxBooked",
-      documentId: "b9",
+      ok: true,
+      data: { kind: "booked", id: "b9" },
     });
     render(wrap(await list([nameless], true)));
     await click(screen.getByTestId("name-supplier"));
@@ -554,9 +559,8 @@ describe("the inbox cards", () => {
   it("offers a separate expense when one has the purchase already", async () => {
     const words = en.documents.supplier;
     h.nameSupplier.mockResolvedValue({
-      ok: false,
-      key: "inboxBooked",
-      documentId: "b9",
+      ok: true,
+      data: { kind: "booked", id: "b9" },
     });
     render(wrap(await list([nameless], true)));
     await click(screen.getByTestId("name-supplier"));

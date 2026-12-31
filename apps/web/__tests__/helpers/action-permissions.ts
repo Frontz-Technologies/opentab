@@ -144,30 +144,22 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/bill-actions.ts#payBillOnDate": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#updateBill": {
+    capability: "update_bill",
   },
   "app/(app)/expenses/bill-actions.ts#createInboxBillAction": {
     permission: "books.write",
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/bill-actions.ts#linkInboxFileAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#linkInboxFile": {
+    capability: "link_inbox_file",
   },
-  "app/(app)/expenses/bill-actions.ts#nameRecordSupplierAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#nameRecordSupplier": {
+    capability: "name_record_supplier",
   },
   "app/(app)/expenses/bill-actions.ts#checkBillMatch": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "check_bill_match",
   },
   "app/(app)/expenses/bill-actions.ts#createSupplierCreditAction": {
     permission: "books.write",
@@ -185,19 +177,13 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "record_payment_bill",
   },
-  "app/(app)/expenses/bill-actions.ts#voidBillPayment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#voidBill": {
+    capability: "void_bill",
   },
-  "app/(app)/expenses/bill-actions.ts#deleteExpenseDocument": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#voidSupplierCredit": {
+    capability: "void_supplier_credit",
   },
   "app/(app)/expenses/bill-receipt-actions.ts#uploadReceipt": {
     permission: "books.write",

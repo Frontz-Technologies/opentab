@@ -202,6 +202,7 @@ function createCap(k: Kit, issued = false) {
       }),
     input: createDocumentSchema(kind),
     output: detail.extend({ replayed: z.boolean() }),
+    revalidate: (_input, output) => refreshOf(kind, output.id),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
         currency: input.currencyCode,
@@ -231,10 +232,18 @@ function createCap(k: Kit, issued = false) {
           fileId,
           issue: issued,
         });
-        return {
-          ...(await viewOf(ctx.db, orgId, made.id, kind)),
-          replayed: !made.created,
-        };
+        const view = await viewOf(ctx.db, orgId, made.id, kind);
+        // An amount the receipt did not give is never booked as 0.00.
+        const unread =
+          made.created &&
+          kind === "bill" &&
+          fileId &&
+          amountsMode !== "recorded" &&
+          Number(view.taxInclusiveTotal) === 0;
+        if (unread) {
+          throw reasonError("invalid_input", "The total is zero", "zero_total");
+        }
+        return { ...view, replayed: !made.created };
       } catch (e) {
         throw translate(e, kind);
       }
@@ -256,6 +265,7 @@ function updateCap(k: Kit) {
         : ""
     }${PURCHASE_KINDS.includes(kind) ? PURCHASE_TEXTS : ""}`,
     input: updateDocumentSchema(kind),
+    revalidate: (input) => refreshOf(kind, input.id),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
         currency: input.currencyCode,

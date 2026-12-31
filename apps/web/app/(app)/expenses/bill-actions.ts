@@ -3,7 +3,7 @@
 import { saleRefusal } from "../invoices/sale-refusal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { contextForWeb, execute } from "@/lib/capabilities";
+import { contextForWeb, execute, runAction } from "@/lib/capabilities";
 import {
   billCheckSchema,
   billFormSchema,
@@ -18,8 +18,7 @@ import {
   toBillInput,
 } from "@/lib/invoicing/client";
 import { authorizeSession } from "@/lib/permissions";
-import { findBillMatch } from "./bill-match";
-import type { MatchView } from "./match-view";
+import type { BillMatch } from "./new/expense-match-panel";
 
 export interface BookedBill {
   own?: boolean;
@@ -54,7 +53,7 @@ export type BillSaveResult =
       /** The expense that has an inbox file's purchase; `own`: the file's item. */
       booked?: BookedBill;
       /** The user has this expense already; nothing was saved. */
-      match?: MatchView;
+      match?: BillMatch;
     };
 
 const editSchema = z.strictObject({
@@ -111,26 +110,23 @@ function booksNothing(form: BillFormValues): boolean {
  * panel, and nothing is saved. Null when there is none.
  */
 async function alreadyHad(
-  session: Parameters<typeof findBillMatch>[0],
   form: BillFormValues,
   kind: "bill" | "supplier_credit",
 ): Promise<BillSaveResult | null> {
-  const check = billCheckSchema.parse({ ...form, kind, receiptFields: [] });
-  const match = await findBillMatch(session, check);
+  const { attemptId, contactId, supplierName, supplierTaxId, number } = form;
+  const { issueDate, currencyCode, pricesIncludeTax } = form;
+  const check = billCheckSchema.parse({
+    ...{ kind, attemptId, contactId, supplierName, supplierTaxId, number },
+    ...{ issueDate, currencyCode, pricesIncludeTax },
+    lines: form.lines.map(({ quantity, unitPrice, taxRate }) => ({
+      quantity,
+      unitPrice,
+      taxRate,
+    })),
+  });
+  const found = await runAction("check_bill_match", check);
+  const match = found.ok ? found.data.match : null;
   return match ? { ok: false, key: "alreadyRecorded", match } : null;
-}
-
-/**
- * Before a receipt just read fills the form: the panel for an expense the user
- * has already, or null. Also null when the check fails: the save checks again.
- */
-export async function checkBillMatch(
-  raw: unknown,
-): Promise<MatchView | null | { code: "forbidden" }> {
-  const session = await authorizeSession("books.write");
-  if (!session) return { code: "forbidden" };
-  const parsed = billCheckSchema.safeParse(raw);
-  return parsed.success ? findBillMatch(session, parsed.data) : null;
 }
 
 /**
@@ -148,7 +144,7 @@ export async function createBillAction(
   if ("refusal" in form) return form.refusal;
   if (booksNothing(form.values)) return { ok: false, key: "zeroTotal" };
   if (options?.separate !== true) {
-    const had = await alreadyHad(session, form.values, "bill");
+    const had = await alreadyHad(form.values, "bill");
     if (had) return had;
   }
   const input = toBillInput(form.values, session.org.defaultCurrency);
@@ -177,7 +173,7 @@ export async function createSupplierCreditAction(
   const bill = z.uuid().nullable().safeParse(billId);
   if (!bill.success) return refused("generic");
   if (options?.separate !== true) {
-    const had = await alreadyHad(session, form.values, "supplier_credit");
+    const had = await alreadyHad(form.values, "supplier_credit");
     if (had) return had;
   }
   // A credit takes no payment, and its amounts are computed.
@@ -229,93 +225,6 @@ export async function updateBillAction(
     return { ok: false, ...(await saleRefusal(saved.error, purchaseErrorKey)) };
   refresh(id);
   return { ok: true, id };
-}
-
-const paymentSchema = z.strictObject({
-  id: z.uuid(),
-  attemptKey: z.string().regex(/^[A-Za-z0-9._:-]{1,255}$/),
-  paidOn: z.iso.date(),
-  amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
-  exchangeRate: z
-    .string()
-    .regex(/^\d{1,6}(\.\d{1,8})?$/)
-    .optional(),
-});
-
-/** One call for a button of the expense page, then the list and the page are read again. */
-async function act(
-  name: Parameters<typeof execute>[0],
-  input: unknown,
-  documentId: string,
-  attemptKey?: string,
-): Promise<BillSaveResult> {
-  const ctx = await contextForWeb();
-  const result = await execute(
-    name,
-    input,
-    attemptKey ? { ...ctx, idempotencyKey: attemptKey } : ctx,
-  );
-  if (!result.ok)
-    return {
-      ok: false,
-      ...(await saleRefusal(result.error, purchaseErrorKey)),
-    };
-  refresh(documentId);
-  revalidatePath("/dashboard");
-  revalidatePath("/reports");
-  return { ok: true, id: documentId };
-}
-
-/** The first checked input of a button, for a role that may change expenses. */
-async function checked<T>(
-  schema: z.ZodType<T>,
-  raw: unknown,
-  run: (input: T) => Promise<BillSaveResult>,
-): Promise<BillSaveResult> {
-  if (!(await authorizeSession("books.write"))) return refused("noPermission");
-  const parsed = schema.safeParse(raw);
-  return parsed.success ? run(parsed.data) : refused("generic");
-}
-
-/** One payment per `attemptKey`: the dialog sends the same key for the same attempt. */
-export async function recordBillPayment(raw: unknown) {
-  return checked(paymentSchema, raw, ({ attemptKey, ...input }) =>
-    act("record_payment_bill", input, input.id, attemptKey),
-  );
-}
-
-export async function voidBillPayment(raw: unknown) {
-  const schema = z.strictObject({ id: z.uuid(), documentId: z.uuid() });
-  return checked(schema, raw, ({ id, documentId }) =>
-    act("void_payment", { id }, documentId),
-  );
-}
-
-/**
- * "Delete" of the expense page: the document is voided and stays readable.
- * `withPayment`: its one whole payment is voided with it.
- */
-export async function deleteExpenseDocument(raw: unknown) {
-  const schema = z.strictObject({
-    id: z.uuid(),
-    kind: z.enum(["bill", "supplier_credit"]),
-    withPayment: z.boolean(),
-  });
-  return checked(schema, raw, ({ id, kind, withPayment }) =>
-    kind === "bill"
-      ? act("void_bill", { id, withPayment }, id)
-      : act("void_supplier_credit", { id }, id),
-  );
-}
-
-/** "Paid on <date>?" answered yes: one payment of what is open, typed by the person. */
-export async function payBillOnDate(raw: unknown) {
-  const schema = z.strictObject({
-    id: z.uuid(),
-    version: z.string().regex(/^\d{1,16}$/),
-    paidOn: z.iso.date(),
-  });
-  return checked(schema, raw, (input) => act("update_bill", input, input.id));
 }
 
 /**
@@ -409,34 +318,28 @@ function inboxAnswer(out: {
   };
 }
 
-/** "Add my file to it": the inbox file goes to the bill that has the purchase. */
-export async function linkInboxFileAction(
-  raw: unknown,
-): Promise<BillSaveResult> {
-  const schema = z.strictObject({
-    inboxItemId: z.uuid(),
-    billId: z.uuid(),
-  });
-  return checked(schema, raw, async (input) => {
-    const out = await execute("link_inbox_file", input, await contextForWeb());
-    if (!out.ok)
-      return { ok: false, ...(await saleRefusal(out.error, purchaseErrorKey)) };
-    return inboxAnswer(out.data);
-  });
+export async function linkInboxFile(input: unknown) {
+  return runAction("link_inbox_file", input);
 }
-
-/** "Name the supplier" on a record that names nobody to owe. */
-export async function nameRecordSupplierAction(
-  raw: unknown,
-): Promise<BillSaveResult> {
-  if (!(await authorizeSession("books.write"))) return refused("noPermission");
-  const out = await execute("name_record_supplier", raw, await contextForWeb());
-  if (!out.ok) {
-    const unreadable = out.error.issues?.some(
-      (i) => i.message === "unreadable_tax_id",
-    );
-    if (unreadable) return { ok: false, key: "unreadableTaxId" };
-    return { ok: false, ...(await saleRefusal(out.error, purchaseErrorKey)) };
-  }
-  return inboxAnswer(out.data);
+export async function voidBill(input: unknown) {
+  return runAction("void_bill", input);
+}
+export async function voidSupplierCredit(input: unknown) {
+  return runAction("void_supplier_credit", input);
+}
+export async function updateBill(input: unknown) {
+  return runAction("update_bill", input);
+}
+/** The dialog sends the same key for the same attempt: one payment per key. */
+export async function recordBillPayment(
+  input: unknown,
+  idempotencyKey: string,
+) {
+  return runAction("record_payment_bill", input, { idempotencyKey });
+}
+export async function nameRecordSupplier(input: unknown) {
+  return runAction("name_record_supplier", input);
+}
+export async function checkBillMatch(input: unknown) {
+  return runAction("check_bill_match", input);
 }

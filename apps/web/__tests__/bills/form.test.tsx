@@ -149,7 +149,7 @@ beforeEach(() => {
   localStorage.setItem("receiptAutofillPreference", "always");
   h.create.mockResolvedValue({ ok: true, id: "new-id" });
   h.update.mockResolvedValue({ ok: true, id: "e1" });
-  h.check.mockResolvedValue(null);
+  h.check.mockResolvedValue({ ok: true, data: { match: null } });
   h.add.mockResolvedValue({ ok: true });
 });
 afterEach(() => {
@@ -195,8 +195,18 @@ describe("a new expense", () => {
   it("shows the expense the user has already and saves as new on request (B21)", async () => {
     const match = {
       kind: "same",
-      intro: "You already have this.",
-      items: [{ id: "e1", type: "expense", title: "A1", lines: [] }],
+      intro: "introSame",
+      items: [
+        {
+          id: "e1",
+          type: "expense",
+          number: "A1",
+          day: "2026-12-14",
+          amount: "124.00",
+          currency: "EUR",
+          differences: [],
+        },
+      ],
       more: 0,
     };
     h.create.mockResolvedValueOnce({
@@ -449,8 +459,18 @@ describe("a supplier credit", () => {
   it("shows the one the user has already and saves it as another on request", async () => {
     const match = {
       kind: "same",
-      intro: "You already have this.",
-      items: [{ id: "c1", type: "expense", title: "C1", lines: [] }],
+      intro: "introSame",
+      items: [
+        {
+          id: "c1",
+          type: "expense",
+          number: "C1",
+          day: "2026-12-14",
+          amount: "124.00",
+          currency: "EUR",
+          differences: [],
+        },
+      ],
       more: 0,
     };
     h.credit.mockResolvedValueOnce({

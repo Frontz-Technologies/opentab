@@ -33,7 +33,7 @@ vi.mock("@/app/(app)/expenses/bill-actions", () => ({
   createBillAction: h.create,
   updateBillAction: h.update,
   createSupplierCreditAction: vi.fn(),
-  checkBillMatch: vi.fn(async () => null),
+  checkBillMatch: vi.fn(async () => ({ ok: true, data: { match: null } })),
 }));
 vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
   uploadReceipt: vi.fn(),
