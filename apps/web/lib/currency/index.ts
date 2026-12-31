@@ -15,3 +15,4 @@ export {
   formatRate,
 } from "./format";
 export type { FormatMoneyOptions } from "./format";
+export { SUGGESTED_CURRENCY, suggestedCurrency } from "./suggested-currency";
