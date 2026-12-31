@@ -49,6 +49,11 @@ async function rowOfRecord(db: Db, orgId: string, id: string) {
   return row;
 }
 
+/** A plan and the version of the record it was made from. */
+export type RecordPlan = (DraftPlan | { refused: string }) & {
+  plannedAt: Date;
+};
+
 /**
  * What the record's bill will hold, but for its supplier. It may ask for a
  * rate over the network, so it runs before the write, outside any
@@ -58,7 +63,7 @@ export async function planRecordWithoutSupplier(
   orgId: string,
   inboundDocumentId: string,
   prepare: PrepareFromRow,
-): Promise<DraftPlan | { refused: string } | null> {
+): Promise<RecordPlan | null> {
   if (!isUuid(inboundDocumentId)) return null;
   const found = await inOrg({ orgId }, async (db) => {
     const row = await rowOfRecord(db, orgId, inboundDocumentId);
@@ -68,13 +73,16 @@ export async function planRecordWithoutSupplier(
   });
   if (!found) return null;
   // A network call: after the scope closed.
-  if (!(await hasRealRate(found.base, found.record))) {
-    return { refused: "currency" };
-  }
   const { row } = found;
-  return row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
-    ? prepareBillOfRow(row)
-    : prepare(row);
+  const plannedAt = row.updatedAt;
+  if (!(await hasRealRate(found.base, found.record))) {
+    return { refused: "currency", plannedAt };
+  }
+  const plan =
+    row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+      ? prepareBillOfRow(row)
+      : await prepare(row);
+  return { ...plan, plannedAt };
 }
 
 /**
@@ -90,7 +98,7 @@ export async function bookRecordForSupplier(
   inboundDocumentId: string,
   input: {
     /** Null: the record does not wait for a supplier. */
-    plan: DraftPlan | null;
+    plan: (DraftPlan & { plannedAt: Date }) | null;
     supplier: () => Promise<NamedSupplier>;
     isNew?: boolean;
   },
@@ -102,6 +110,10 @@ export async function bookRecordForSupplier(
   if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
   const { plan } = input;
   if (!plan || !waitsForSupplier(row)) return { kind: "not_found" };
+  // Read before the turn was taken: a sync may have changed the record since.
+  if (row.updatedAt.getTime() !== plan.plannedAt.getTime()) {
+    return { kind: "changed" };
+  }
   // "Possibly a duplicate" is answered by naming who is owed.
   const [card] = await tx
     .select({ id: documentFlags.id })

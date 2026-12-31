@@ -49,6 +49,8 @@ export type BillSaveResult =
       field?: string;
       documentId?: string;
       code?: string;
+      /** Why a record cannot be booked, with the key "refused". */
+      reason?: string;
       /** The expense that has an inbox file's purchase; `own`: the file's item. */
       booked?: BookedBill;
       /** The user has this expense already; nothing was saved. */
@@ -358,7 +360,8 @@ export async function createInboxBillAction(
   return inboxAnswer(made.data);
 }
 
-const INBOX_REFUSAL: Record<string, "inboxFileGone" | "inboxCreditNote"> = {
+const INBOX_REFUSAL: Record<string, string> = {
+  changed: "changedElsewhere",
   file_gone: "inboxFileGone",
   credit_note: "inboxCreditNote",
 };
@@ -369,11 +372,15 @@ function inboxAnswer(out: {
   id?: string;
   own?: boolean;
   supplier?: string;
+  reason?: string;
   bill?: Omit<BookedBill, "own">;
 }): BillSaveResult {
   if (out.kind === "saved" && out.id) {
     refresh(out.id);
     return { ok: true, id: out.id, supplier: out.supplier };
+  }
+  if (out.kind === "refused") {
+    return { ok: false, key: "refused", reason: out.reason };
   }
   if (out.kind === "booked") {
     return {

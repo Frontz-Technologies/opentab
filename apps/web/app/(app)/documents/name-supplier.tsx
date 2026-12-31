@@ -37,6 +37,7 @@ const BLANK = { contactId: "", name: "", taxId: "", country: "" };
 function useNaming(itemId: string, close: () => void) {
   const t = useTranslations("documents.supplier");
   const te = useTranslations("saleErrors");
+  const tWhy = useTranslations("documents.notDraftable");
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +92,8 @@ function useNaming(itemId: string, close: () => void) {
             .join(" · "),
           typed: JSON.stringify(values),
         });
+      } else if (result.key === "refused") {
+        setError(tWhy(result.reason as "currency"));
       } else {
         setError(
           te(result.key as "generic", {

@@ -48,6 +48,8 @@ export type InboxBillResult =
   | { kind: "not_found" }
   /** A credit note: it is recorded in the supplier credit form. */
   | { kind: "credit_note" }
+  /** The record changed while its bill was being planned. */
+  | { kind: "changed" }
   /** The stored file is gone: it has to be uploaded again. */
   | { kind: "file_gone" };
 

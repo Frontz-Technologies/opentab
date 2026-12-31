@@ -317,4 +317,48 @@ describe("name_record_supplier", () => {
     expect(await contactsOf()).toHaveLength(1);
     expect(out).toMatchObject({ ok: true, data: { supplier: "Acme" } });
   });
+
+  it("says why a record cannot be booked: no rate for its currency", async () => {
+    const row = await parked(24);
+    await db()
+      .update(inboundDocuments)
+      .set({ currency: "XXX" })
+      .where(eq(inboundDocuments.id, row.id));
+
+    expect(
+      await name({ inboundDocumentId: row.id, name: "Acme" }),
+    ).toMatchObject({
+      ok: true,
+      data: { kind: "refused", reason: "currency" },
+    });
+    expect(await contactsOf()).toHaveLength(0);
+  });
+
+  it("books nothing when the record changed after it was planned", async () => {
+    const row = await parked(25);
+    const { bookRecordForSupplier, planRecordWithoutSupplier } =
+      await import("@/lib/documents");
+    const { prepareReceivedFromRow } = await import("@/lib/country");
+    const planned = await planRecordWithoutSupplier(
+      orgId,
+      row.id,
+      prepareReceivedFromRow,
+    );
+    await db()
+      .update(inboundDocuments)
+      .set({ updatedAt: new Date(row.updatedAt.getTime() + 1000) })
+      .where(eq(inboundDocuments.id, row.id));
+
+    const out = await db().transaction((tx) =>
+      bookRecordForSupplier(tx, orgId, row.id, {
+        plan: planned as never,
+        supplier: async () => {
+          throw new Error("no contact is asked for");
+        },
+      }),
+    );
+
+    expect(out).toEqual({ kind: "changed" });
+    expect(await billsOf()).toHaveLength(0);
+  });
 });

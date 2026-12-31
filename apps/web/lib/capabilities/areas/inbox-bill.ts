@@ -32,7 +32,17 @@ import { lookUpRate } from "./documents/rate";
 
 const answer = z.object({
   /** booked: a bill has this purchase already, and nothing was written. */
-  kind: z.enum(["saved", "booked", "not_found", "file_gone", "credit_note"]),
+  kind: z.enum([
+    "saved",
+    "booked",
+    "not_found",
+    "file_gone",
+    "credit_note",
+    "changed",
+    /** The record cannot be booked; `reason` says why. */
+    "refused",
+  ]),
+  reason: z.string().optional(),
   id: z.uuid().optional(),
   /** The contact now owed, where a supplier was named. */
   supplier: z.string().optional(),
@@ -313,11 +323,7 @@ export const nameRecordSupplier = defineCapability({
     ),
   handler: async (ctx, input, plan) => {
     if (plan && "refused" in plan) {
-      throw reasonError(
-        "conflict",
-        "The record cannot be booked",
-        plan.refused,
-      );
+      return { kind: "refused" as const, reason: plan.refused };
     }
     let owed: string | undefined;
     try {
