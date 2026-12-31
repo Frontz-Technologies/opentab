@@ -1963,6 +1963,7 @@
       "alreadyAttached": "Este archivo ya está adjunto a este gasto.",
       "usedElsewhere": "Este archivo ya está adjunto a otro gasto o documento.",
       "demoStorage": "La versión de demostración no tiene espacio para más archivos.",
+      "fileGone": "El archivo ya no está guardado. Vuelve a subirlo.",
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo.",
       "sourceFileLocked": "Es el original recibido de este gasto. No se puede quitar.",
       "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar.",

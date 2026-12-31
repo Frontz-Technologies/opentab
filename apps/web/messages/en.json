@@ -1963,6 +1963,7 @@
       "alreadyAttached": "This file is already attached to this expense.",
       "usedElsewhere": "This file is already attached to another expense or document.",
       "demoStorage": "The demo has no room for more files.",
+      "fileGone": "The file is no longer stored. Upload it again.",
       "failed": "Could not change the file. Try again.",
       "sourceFileLocked": "This is the received original of the expense. It cannot be removed.",
       "periodClosed": "The period of this expense is closed. Its files cannot be removed.",

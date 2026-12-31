@@ -1,4 +1,3 @@
-import { createHash } from "crypto";
 import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import {
   documentAttachments,
@@ -10,8 +9,10 @@ import {
 import type { Db } from "@opentab/db";
 import {
   assertFileFree,
+  assertNoHolder,
   attachFile,
   detachFile,
+  FileGoneError,
   FileInUseError,
   InvalidContentError,
   lockDocument,
@@ -19,18 +20,25 @@ import {
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
+import {
+  claimFile,
+  confirmFile,
+  factsOf,
+  putClaimedFile,
+  uploadFile,
+  type FileFacts,
+  type FileScope,
+  type NewUpload,
+} from "@/lib/files";
 import { linkWaitingCredit, waitingItemOfFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
-import { putObject, StorageLimitError } from "@/lib/storage";
+import { StorageLimitError } from "@/lib/storage";
 import { checkReceiptFile } from "./file-checks";
 
 const log = createLogger("document-files");
 
 /** Most files one expense can hold. */
 export const MAX_DOCUMENT_FILES = 10;
-
-/** One transaction of the organisation; storage is never called inside it. */
-export type FileScope = <T>(fn: (db: Db) => Promise<T>) => Promise<T>;
 
 type RefusalCode =
   | "notFound"
@@ -44,6 +52,8 @@ type RefusalCode =
   /** The file waits in the inbox as a credit note: the credit form takes it. */
   | "creditNote"
   | "demoStorage"
+  /** The file has no stored bytes: it has to be uploaded again. */
+  | "fileGone"
   | "failed";
 
 export type AddDocumentFileResult =
@@ -135,143 +145,137 @@ async function waitsInInbox(
   return !!row;
 }
 
-type NewFile = typeof files.$inferInsert;
-
-/** The one `file` row of these bytes; an earlier one keeps its key and name. */
-async function fileRow(db: Db, row: NewFile): Promise<string> {
-  await db
-    .insert(files)
-    .values(row)
-    .onConflictDoNothing({ target: [files.orgId, files.sha256] });
-  const [file] = await db
-    .select({ id: files.id })
-    .from(files)
-    .where(and(eq(files.orgId, row.orgId), eq(files.sha256, row.sha256)));
-  return file.id;
-}
-
-/** Attaches the stored bytes, under the expense's lock. */
-async function attachUpload(
-  db: Db,
-  documentId: string,
-  row: NewFile,
-): Promise<AddDocumentFileResult> {
-  const { orgId, sha256 } = row;
-  await lockDocument(db, orgId, documentId);
-  const fileId = await fileRow(db, row);
-  const held = await listDocumentFiles(db, orgId, documentId);
-  if (held.some((f) => f.fileId === fileId)) return refused("alreadyAttached");
-  if (held.length >= MAX_DOCUMENT_FILES) return refused("tooMany");
-  await assertFileFree(db, { orgId, documentId, fileId });
-  // A supplier credit takes its waiting credit note, and the item with it.
-  if (await linkWaitingCredit(db, orgId, documentId, sha256)) {
-    return { kind: "added", fileId };
-  }
-  if (await waitsInInbox(db, orgId, documentId, sha256)) {
-    return refused("usedElsewhere");
-  }
-  await attachFile(db, { orgId, documentId, fileId, provenance: "manual" });
-  return { kind: "added", fileId };
-}
-
 function refusalOf(err: unknown): ReturnType<typeof refused> {
   if (err instanceof FileInUseError) {
     return refused("usedElsewhere", err.documentId);
   }
+  if (err instanceof FileGoneError) return refused("fileGone");
   throw err;
 }
 
-/** Checks the bytes and puts them in storage; the `file` row is the caller's to write. */
-async function putUpload(
-  orgId: string,
-  file: { bytes: Buffer; name: string },
-): Promise<{ row: NewFile } | ReturnType<typeof refused>> {
-  const check = checkReceiptFile(file.bytes);
-  if (!check.ok) return refused(check.code);
-  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
-  // Named by content, so the same upload twice writes the same object.
-  const storageKey = `${orgId}/files/${sha256}.${check.ext}`;
-  try {
-    await putObject(storageKey, file.bytes);
-  } catch (err) {
-    if (err instanceof StorageLimitError) return refused("demoStorage");
-    log.error("expense file store failed", {
-      orgId,
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
-    return refused("failed");
-  }
-  return {
-    row: {
-      orgId,
-      storageKey,
-      sha256,
-      mimeType: check.mime,
-      size: file.bytes.length,
-      // Only the base name: the client path is not stored.
-      originalName: (file.name.split(/[\\/]/).pop() || "file").slice(0, 255),
-    },
-  };
+/** A failed upload as a refusal: the screens show a code, the log keeps the cause. */
+function uploadRefusal(orgId: string, err: unknown) {
+  if (err instanceof StorageLimitError) return refused("demoStorage");
+  if (err instanceof FileGoneError) return refused("fileGone");
+  log.error("expense file store failed", {
+    orgId,
+    errorMessage: err instanceof Error ? err.message : String(err),
+  });
+  return refused("failed");
 }
 
-/** No document has this id: `assertFileFree` then refuses a holder of any id. */
-const NO_DOCUMENT = "00000000-0000-0000-0000-000000000000";
+/** The bytes as an upload, or why they are no receipt. */
+function checkedUpload(file: {
+  bytes: Buffer;
+  name: string;
+}): { upload: NewUpload } | ReturnType<typeof refused> {
+  const check = checkReceiptFile(file.bytes);
+  if (!check.ok) return refused(check.code);
+  const { bytes, name } = file;
+  return { upload: { bytes, name, mime: check.mime, ext: check.ext } };
+}
+
+export type ClaimReceiptResult =
+  | { kind: "claimed"; fileId: string; storageKey: string }
+  | ReturnType<typeof refused>;
+
+/**
+ * The `file` row of a receipt whose expense does not exist yet, with every
+ * refusal given before a byte moves. A file of another expense is refused with
+ * the id of that expense.
+ */
+export async function claimReceipt(
+  db: Db,
+  orgId: string,
+  facts: FileFacts,
+  /** `forCredit`: the upload of the supplier credit form. */
+  { forCredit = false } = {},
+): Promise<ClaimReceiptResult> {
+  const file = await claimFile(db, orgId, facts);
+  try {
+    await assertNoHolder(db, orgId, file.id);
+  } catch (err) {
+    return refusalOf(err);
+  }
+  // Waiting in the inbox: only the form of that item takes it, or, for a
+  // credit note, the supplier credit form.
+  const waiting = await waitingItemOfFile(db, orgId, facts.sha256);
+  if (waiting && !(waiting.creditNote && forCredit)) {
+    const code = waiting.creditNote ? "creditNote" : "waitsInInbox";
+    return refused(code, undefined, waiting.id);
+  }
+  return { kind: "claimed", fileId: file.id, storageKey: file.storageKey };
+}
 
 export type StoreReceiptResult =
-  { kind: "stored"; fileId: string; row: NewFile } | ReturnType<typeof refused>;
+  | { kind: "stored"; fileId: string; mimeType: string }
+  | ReturnType<typeof refused>;
 
 /**
  * Stores a receipt before its expense exists: the bill takes it in the
- * transaction that makes it. A file of another expense is refused at once,
- * with the id of that expense.
+ * transaction that makes it.
  */
 export async function storeReceiptFile(
   scope: FileScope,
   orgId: string,
   file: { bytes: Buffer; name: string },
-  /** `forCredit`: the upload of the supplier credit form. */
-  { forCredit = false } = {},
+  options: { forCredit?: boolean } = {},
 ): Promise<StoreReceiptResult> {
-  const stored = await putUpload(orgId, file);
-  if (!("row" in stored)) return stored;
-  const { row } = stored;
-  return scope(async (db) => {
-    const fileId = await fileRow(db, row);
-    await assertFileFree(db, { orgId, documentId: NO_DOCUMENT, fileId });
-    // Waiting in the inbox: only the form of that item takes it, or, for a
-    // credit note, the supplier credit form.
-    const waiting = await waitingItemOfFile(db, orgId, row.sha256);
-    if (waiting && !(waiting.creditNote && forCredit)) {
-      const code = waiting.creditNote ? "creditNote" : "waitsInInbox";
-      return refused(code, undefined, waiting.id);
-    }
-    return { kind: "stored" as const, fileId, row };
-  }).catch((err) => refusalOf(err));
+  const checked = checkedUpload(file);
+  if (!("upload" in checked)) return checked;
+  const { upload } = checked;
+  try {
+    const claimed = await scope((db) =>
+      claimReceipt(db, orgId, factsOf(upload), options),
+    );
+    if (claimed.kind !== "claimed") return claimed;
+    const { fileId, storageKey } = claimed;
+    await putClaimedFile(storageKey, upload.bytes);
+    await scope((db) => confirmFile(db, orgId, { fileId, storageKey }));
+    return { kind: "stored", fileId, mimeType: upload.mime };
+  } catch (err) {
+    return uploadRefusal(orgId, err);
+  }
 }
 
-/** "Add my file to it": a stored receipt goes to an expense the user already has. */
+/**
+ * Puts a stored file on an expense, under the expense's lock: the type was read
+ * at the upload, and one receipt stays one record. Every refusal is given
+ * before the first write.
+ */
 export async function attachReceiptFile(
-  scope: FileScope,
+  db: Db,
   orgId: string,
   documentId: string,
   fileId: string,
 ): Promise<AddDocumentFileResult> {
-  return scope(async (db) => {
-    if (!(await isPurchase(db, orgId, documentId))) return refused("notFound");
-    const [row] = await db
-      .select()
-      .from(files)
-      .where(and(eq(files.orgId, orgId), eq(files.id, fileId)));
-    if (!row) return refused("notFound");
-    return attachUpload(db, documentId, row);
-  }).catch((err) => refusalOf(err));
+  if (!(await isPurchase(db, orgId, documentId))) return refused("notFound");
+  await lockDocument(db, orgId, documentId);
+  const [file] = await db
+    .select({ sha256: files.sha256 })
+    .from(files)
+    .where(and(eq(files.orgId, orgId), eq(files.id, fileId)));
+  if (!file) return refused("notFound");
+  const held = await listDocumentFiles(db, orgId, documentId);
+  if (held.some((f) => f.fileId === fileId)) return refused("alreadyAttached");
+  if (held.length >= MAX_DOCUMENT_FILES) return refused("tooMany");
+  try {
+    await assertFileFree(db, { orgId, documentId, fileId });
+    // A supplier credit takes its waiting credit note, and the item with it.
+    if (await linkWaitingCredit(db, orgId, documentId, file.sha256)) {
+      return { kind: "added", fileId };
+    }
+    if (await waitsInInbox(db, orgId, documentId, file.sha256)) {
+      return refused("usedElsewhere");
+    }
+    await attachFile(db, { orgId, documentId, fileId, provenance: "manual" });
+  } catch (err) {
+    return refusalOf(err);
+  }
+  return { kind: "added", fileId };
 }
 
-/**
- * Adds a file to an expense: the type is read from the bytes, the size is
- * capped, and one receipt stays one record. A `file` row that ends up on no
- * document stays: nothing removes unused files yet.
- */
+/** Uploads a file and puts it on an expense. */
 export async function addDocumentFile(
   scope: FileScope,
   orgId: string,
@@ -281,32 +285,32 @@ export async function addDocumentFile(
   if (!(await scope((db) => isPurchase(db, orgId, documentId)))) {
     return refused("notFound");
   }
-  const stored = await putUpload(orgId, file);
-  if (!("row" in stored)) return stored;
-  const { row } = stored;
-  return scope((db) =>
-    attachUpload(db, documentId, row).catch((err) => refusalOf(err)),
-  );
+  const checked = checkedUpload(file);
+  if (!("upload" in checked)) return checked;
+  let fileId: string;
+  try {
+    fileId = (await uploadFile(scope, orgId, checked.upload)).id;
+  } catch (err) {
+    return uploadRefusal(orgId, err);
+  }
+  return scope((db) => attachReceiptFile(db, orgId, documentId, fileId));
 }
 
 export type RemoveDocumentFileResult =
   "removed" | "notFound" | "sourceFileLocked" | "periodClosed";
 
-/** Takes a file off an expense. The stored object stays: nothing removes unused files yet. */
+/** Takes a file off an expense. The stored object stays. */
 export async function removeDocumentFile(
-  scope: FileScope,
+  db: Db,
   orgId: string,
   documentId: string,
   fileId: string,
 ): Promise<RemoveDocumentFileResult> {
+  if (!(await isPurchase(db, orgId, documentId))) return "notFound";
+  const held = await listDocumentFiles(db, orgId, documentId);
+  if (!held.some((f) => f.fileId === fileId)) return "notFound";
   try {
-    return await scope(async (db) => {
-      if (!(await isPurchase(db, orgId, documentId))) return "notFound";
-      const held = await listDocumentFiles(db, orgId, documentId);
-      if (!held.some((f) => f.fileId === fileId)) return "notFound";
-      await detachFile(db, { orgId, documentId, fileId });
-      return "removed";
-    });
+    await detachFile(db, { orgId, documentId, fileId });
   } catch (err) {
     if (err instanceof PeriodClosedError) return "periodClosed";
     if (
@@ -317,4 +321,5 @@ export async function removeDocumentFile(
     }
     throw err;
   }
+  return "removed";
 }

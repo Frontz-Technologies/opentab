@@ -138,7 +138,12 @@ export {
   updateDocumentHeader,
 } from "./update";
 export type { HeaderChanges } from "./update";
-export { assertFileFree, attachFile, detachFile } from "./attachments";
+export {
+  assertFileFree,
+  assertNoHolder,
+  attachFile,
+  detachFile,
+} from "./attachments";
 export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";

@@ -24,6 +24,19 @@ export async function assertFileFree(
     .from(files)
     .where(and(eq(files.orgId, orgId), eq(files.id, fileId)))
     .for("update");
+  await assertNoHolder(db, orgId, fileId, documentId);
+}
+
+/**
+ * Refuses a file that a standing document other than `except` holds. Asks
+ * nothing about the file itself: for bytes that are still to be stored.
+ */
+export async function assertNoHolder(
+  db: Db,
+  orgId: string,
+  fileId: string,
+  except?: string,
+): Promise<void> {
   const [other] = await db
     .select({ id: documents.id })
     .from(documentAttachments)
@@ -38,7 +51,7 @@ export async function assertFileFree(
       and(
         eq(documentAttachments.orgId, orgId),
         eq(documentAttachments.fileId, fileId),
-        ne(documents.id, documentId),
+        except ? ne(documents.id, except) : undefined,
         ne(documents.status, "void"),
         isNull(documents.deletedAt),
       ),
