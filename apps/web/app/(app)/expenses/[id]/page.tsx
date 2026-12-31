@@ -64,7 +64,7 @@ export default async function ExpenseDetailPage({
   const tenant = { orgId, userId: session.user.id };
   const { files, locked, mismatch } = await inOrg(tenant, async (db) => ({
     files: await listDocumentFiles(db, orgId, id),
-    locked: await isAmountLocked(orgId, { expenseId: id }, db),
+    locked: await isAmountLocked(orgId, id, db),
     mismatch: await hasOpenAmountMismatch(orgId, id, db),
   }));
   const canEdit = can(session.role, "books.write") && bill.status !== "void";

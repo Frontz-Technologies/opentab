@@ -11,7 +11,7 @@ import type { Tx } from "./link";
 const USER_DELETED_REASON = "user_deleted";
 
 /**
- * Call inside the delete transaction, before the canonical row is removed. The
+ * Call inside the delete transaction, before the document is removed. The
  * FK would null the link, leaving the source MATCHED with no target. IGNORED
  * makes later ingests return `ignored` instead of drafting again. Only linked
  * rows are marked; an open flag alone stays UNMATCHED.
@@ -19,14 +19,9 @@ const USER_DELETED_REASON = "user_deleted";
 export async function markSourceRecordsDeleted(
   tx: Tx,
   orgId: string,
-  target: { expenseId?: string; documentId?: string },
+  documentId: string,
 ): Promise<void> {
-  const link = isUuid(target.documentId)
-    ? eq(inboundDocuments.documentId, target.documentId)
-    : isUuid(target.expenseId)
-      ? eq(inboundDocuments.matchedExpenseId, target.expenseId)
-      : null;
-  if (!link) return;
+  if (!isUuid(documentId)) return;
 
   await tx
     .update(inboundDocuments)
@@ -36,33 +31,38 @@ export async function markSourceRecordsDeleted(
       ignoreReason: USER_DELETED_REASON,
       updatedAt: new Date(),
     })
-    .where(and(eq(inboundDocuments.orgId, orgId), link));
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.documentId, documentId),
+      ),
+    );
 }
 
 /**
- * Call inside the delete transaction of an expense a save made, before the
- * row is removed. Linked records return to UNMATCHED so a later save or sync can link them. Unlike
- * markSourceRecordsDeleted, a person did not delete anything.
+ * Call inside the delete transaction of a document a save made, before the row
+ * is removed. Linked records return to UNMATCHED so a later save or sync can
+ * link them. Unlike markSourceRecordsDeleted, a person did not delete anything.
  */
 export async function releaseSourceRecords(
   tx: Tx,
   orgId: string,
-  target: string | { documentId: string },
+  documentId: string,
 ): Promise<void> {
-  const link =
-    typeof target === "string"
-      ? eq(inboundDocuments.matchedExpenseId, target)
-      : eq(inboundDocuments.documentId, target.documentId);
   await tx
     .update(inboundDocuments)
     .set({
       status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      matchedExpenseId: null,
       documentId: null,
       linkMethod: null,
       updatedAt: new Date(),
     })
-    .where(and(eq(inboundDocuments.orgId, orgId), link));
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.documentId, documentId),
+      ),
+    );
 }
 
 /** A voided bill has nothing left to ask: its open cards are closed. */
@@ -96,9 +96,9 @@ export async function updateRecordsAfterAct(
 ): Promise<void> {
   const { documentId } = act;
   if (act.purchase && act.action === "void") {
-    await markSourceRecordsDeleted(tx, orgId, { documentId });
+    await markSourceRecordsDeleted(tx, orgId, documentId);
     await dismissCardsOf(tx, orgId, documentId);
   } else if (!act.purchase && act.action === "delete") {
-    await releaseSourceRecords(tx, orgId, { documentId });
+    await releaseSourceRecords(tx, orgId, documentId);
   }
 }

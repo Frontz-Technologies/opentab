@@ -3,8 +3,6 @@ import { and, count, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import {
   documentAttachments,
-  expenseAttachments,
-  expenses,
   files,
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
@@ -56,13 +54,6 @@ async function holdsFile(orgId: string, sha: string): Promise<boolean> {
     )
     .limit(1);
   if (inbound) return true;
-  const [onExpense] = await db
-    .select({ id: expenseAttachments.id })
-    .from(expenseAttachments)
-    .innerJoin(expenses, eq(expenses.id, expenseAttachments.expenseId))
-    .where(and(eq(expenses.orgId, orgId), eq(expenseAttachments.fileHash, sha)))
-    .limit(1);
-  if (onExpense) return true;
   // An upload is stored before its bill is: only a held file counts.
   const [onDocument] = await db
     .select({ id: files.id })

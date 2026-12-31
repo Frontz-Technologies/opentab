@@ -54,7 +54,6 @@ const stillOpen = (orgId: string, rowId: string) =>
     eq(inboundDocuments.orgId, orgId),
     eq(inboundDocuments.id, rowId),
     isNull(inboundDocuments.documentId),
-    isNull(inboundDocuments.matchedExpenseId),
     or(
       eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
       and(
@@ -95,11 +94,11 @@ async function matchingBill(
   });
   // Without a number a match is only a suggestion; a person still sees it first.
   if (decision.kind === "new") {
-    return decision.suggestion?.document ? decision.suggestion.expenseId : null;
+    return decision.suggestion?.expenseId ?? null;
   }
   const targets =
     decision.kind === "link" ? [decision.target] : decision.candidates;
-  const found = targets.find((t) => t.type === "expense" && "document" in t);
+  const found = targets.find((t) => t.type === "expense");
   return found?.type === "expense" ? found.id : null;
 }
 

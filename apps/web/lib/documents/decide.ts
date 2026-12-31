@@ -264,11 +264,11 @@ function numberMissing(ctx: Ctx, pool: Candidate[]): Decision | null {
 function suggestionFor(
   ctx: Ctx,
   pool: Candidate[],
-): { expenseId: string; document?: true } | null {
+): { expenseId: string } | null {
   const { id } = ctx;
   if (id.issueDate === null) return null;
   const name = normalizeSupplierName(id.partyName);
-  let winner: { expenseId: string; document?: true } | null = null;
+  let winner: { expenseId: string } | null = null;
   let best = Number.POSITIVE_INFINITY;
   for (const c of pool) {
     if (c.target.type !== "expense" || c.identity.issueDate === null) continue;
@@ -285,7 +285,6 @@ function suggestionFor(
       best = apart;
       winner = {
         expenseId: c.target.id,
-        ...("document" in c.target && { document: true as const }),
       };
     }
   }

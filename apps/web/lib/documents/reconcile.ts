@@ -2,11 +2,9 @@ import {
   and,
   asc,
   eq,
-  gte,
   inArray,
   isNotNull,
   isNull,
-  lt,
   ne,
   notExists,
   or,
@@ -14,7 +12,6 @@ import {
 } from "drizzle-orm";
 import {
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_STATUS,
@@ -29,8 +26,7 @@ import { bookedVatAgrees } from "./booked-vat";
 import { identityOfBill, loadBills } from "./bill-candidates";
 import { openFlagOn } from "./claim";
 import { decide, DUPLICATE_DAYS, WINDOW_DAYS } from "./decide";
-import { identityOfExpense, identityOfRow } from "./identity";
-import { canFillMissingVat } from "./missing-vat";
+import { identityOfRow } from "./identity";
 import { normalizeDocumentNumber } from "@/lib/books";
 import { hasTaxId } from "./normalize-number";
 import type { Candidate, Decision, DocumentIdentity } from "./reconcile-types";
@@ -47,49 +43,7 @@ export interface ReconcileOptions {
   fillProposal?: { total: string; taxAmount: string };
 }
 
-type ExpenseRow = typeof expenses.$inferSelect;
 type InboundDocumentRow = typeof inboundDocuments.$inferSelect;
-
-/**
- * Expenses the arriving document may be: same tax ID within the window, or any
- * expense dated within a week (widest window for tax-ID-free rules).
- */
-export async function loadExpenses(
-  db: Db,
-  orgId: string,
-  id: DocumentIdentity,
-  countryCode: string | null,
-): Promise<ExpenseRow[]> {
-  const range = windowOf(id.issueDate, WINDOW_DAYS);
-  const week = windowOf(id.issueDate, DUPLICATE_DAYS);
-  // Without a date only the supplier's tax ID can narrow the search.
-  if (!range && !hasTaxId(id.partyTaxId)) return [];
-  const taxId = documentTaxIdKeySql(
-    expenses.contactVatNumber,
-    null,
-    countryCode,
-  );
-  const between = (w: NonNullable<typeof range>) =>
-    sql`${expenses.expenseDate} between ${w.from} and ${w.to}`;
-  const sameSupplier = hasTaxId(id.partyTaxId)
-    ? sql`${taxId} = ${id.partyTaxId}`
-    : undefined;
-  return db
-    .select()
-    .from(expenses)
-    .where(
-      and(
-        eq(expenses.orgId, orgId),
-        id.docType === "credit_note"
-          ? lt(expenses.total, "0")
-          : gte(expenses.total, "0"),
-        range && week
-          ? or(sameSupplier && and(sameSupplier, between(range)), between(week))
-          : sameSupplier,
-      ),
-    )
-    .orderBy(asc(expenses.createdAt));
-}
 
 /** Stored records that nobody has booked yet: not ignored, no target. */
 async function loadWaiting(
@@ -108,7 +62,6 @@ async function loadWaiting(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.direction, INBOUND_DOCUMENT_DIRECTION.PURCHASE),
         eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        isNull(inboundDocuments.matchedExpenseId),
         isNull(inboundDocuments.documentId),
         // A flagged record waits for its card; claimRow refuses it as well.
         notExists(openFlagOn(db, orgId)),
@@ -151,13 +104,6 @@ async function loadBooked(
       : id.docType === "credit_note"
         ? "credit_note"
         : "invoice";
-  const linked =
-    type === "expense"
-      ? or(
-          isNotNull(inboundDocuments.matchedExpenseId),
-          isNotNull(inboundDocuments.documentId),
-        )
-      : isNotNull(inboundDocuments.documentId);
   const rows = await db
     .select()
     .from(inboundDocuments)
@@ -165,7 +111,7 @@ async function loadBooked(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.direction, id.direction),
-        linked,
+        isNotNull(inboundDocuments.documentId),
         id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
         or(...same),
       ),
@@ -173,16 +119,11 @@ async function loadBooked(
     .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
   const onDoc = await documentTargets(db, orgId, type, rows);
   return rows.flatMap((r) => {
-    const expenseId = type === "expense" ? r.matchedExpenseId : null;
-    const fromDocument =
-      !expenseId && !!r.documentId && onDoc.has(r.documentId);
-    const targetId = expenseId ?? (fromDocument ? r.documentId : null);
-    return targetId
+    const targetId = r.documentId;
+    return targetId && onDoc.has(targetId)
       ? [
           {
-            target: fromDocument
-              ? { type, id: targetId, document: true as const }
-              : { type, id: targetId },
+            target: { type, id: targetId },
             identity: {
               ...identityOfRow(r),
               cancelled: onDoc.get(targetId) ?? false,
@@ -229,31 +170,19 @@ const kindOf = (docType: DocumentIdentity["docType"]) =>
   docType === "credit_note" ? SOURCE_RECORD_KIND.CREDIT_NOTE : null;
 
 /**
- * Expenses that carry the arriving number but not its VAT, and may still
+ * Bills that carry the arriving number but not its VAT, and may still
  * receive it: the fill the provider is about to write makes them agree.
  */
 async function loadFillable(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
-  rows: ExpenseRow[],
   bills: Document[],
   proposal: ReconcileOptions["fillProposal"],
 ): Promise<Set<string>> {
   const out = new Set<string>();
   if (!proposal || !bookedVatAgrees({ bookedVat: id.bookedVat }, proposal)) {
     return out;
-  }
-  for (const e of rows) {
-    if (
-      id.number !== "" &&
-      normalizeDocumentNumber(e.supplierInvoiceNumber ?? "") === id.number &&
-      Number(e.total).toFixed(2) ===
-        signedAmount(kindOf(id.docType), proposal.total) &&
-      (await canFillMissingVat(db, orgId, e))
-    ) {
-      out.add(e.id);
-    }
   }
   for (const b of bills) {
     if (
@@ -271,7 +200,7 @@ async function loadFillable(
 /**
  * Decides what an arriving document is: link, review, or new. Read-only: takes
  * no lock and never submits; the caller writes. Sales match invoices or credit
- * notes, never expenses. Every query is scoped to orgId.
+ * notes, never bills. Every query is scoped to orgId.
  */
 export async function reconcileDocument(
   db: Db,
@@ -300,19 +229,14 @@ export async function reconcileDocument(
     ]);
     return decide(identity, { booked, pool: [...sales, ...pending] });
   }
-  const [rows, bills, waiting, booked] = await Promise.all([
-    loadExpenses(db, orgId, identity, countryCode),
+  const [bills, waiting, booked] = await Promise.all([
     loadBills(db, orgId, identity, countryCode),
     loadWaiting(db, orgId, identity, countryCode),
     loadBooked(db, orgId, identity),
   ]);
   const pool: Candidate[] = [
-    ...rows.map((e) => ({
-      target: { type: "expense" as const, id: e.id },
-      identity: identityOfExpense(e, countryCode),
-    })),
     ...bills.map((b) => ({
-      target: { type: "expense" as const, id: b.id, document: true as const },
+      target: { type: "expense" as const, id: b.id },
       identity: identityOfBill(b, countryCode),
     })),
     ...waiting,
@@ -322,7 +246,6 @@ export async function reconcileDocument(
     db,
     orgId,
     identity,
-    rows,
     bills,
     options.fillProposal,
   );

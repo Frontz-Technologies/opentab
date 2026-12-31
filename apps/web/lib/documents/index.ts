@@ -1,5 +1,5 @@
 /**
- * Ingests source records into inbound_document, links them to expenses and
+ * Ingests source records into inbound_document, links them to bills and
  * invoices, and raises flags. Read and link only: nothing here issues an
  * invoice or submits anything to a tax system, and there is no network access.
  * Ingests of
@@ -21,12 +21,8 @@ export {
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
 export { refreshStoredRow } from "./refresh-stored-row";
-export {
-  linkDocumentToExpense,
-  linkRowToSaleDocument,
-  lockRecordAndTarget,
-} from "./link";
-export { draftKeyFor } from "./draft-expense";
+export { linkRowToSaleDocument, lockRecordAndTarget } from "./link";
+export { draftKeyFor, statedTotals } from "./draft-expense";
 export { prepareBillOfRow } from "./settle-purchase";
 export {
   saveBillForInboxItem,
@@ -39,14 +35,9 @@ export { isBill } from "./bill-candidates";
 export { linkedTargetHasFile, storeAndAttachFile } from "./attach-file";
 export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
-export { lockExpenseWithMissingVat } from "./missing-vat";
 export type { AfterLink, PreparedVatFill } from "./missing-vat";
 export { diffIdentities } from "./differences";
-export {
-  identityFromFields,
-  identityOfExpense,
-  identityOfRow,
-} from "./identity";
+export { identityFromFields, identityOfRow } from "./identity";
 export { reconcileDocument } from "./reconcile";
 export { applyReconciled } from "./apply";
 export { applyChecked, isExisting } from "./apply-checked";
@@ -73,7 +64,7 @@ export { billsOfSupplier } from "./same-bill";
 export { withinDays } from "./date-window";
 export { WINDOW_DAYS } from "./decide";
 export { listExceptions, listInbox } from "./exceptions";
-export { countExpenseIssues, expenseIssueCondition } from "./expense-issues";
+export { countExpenseIssues } from "./expense-issues";
 export type { ExpenseIssueFilter, ExpenseIssueKind } from "./expense-issues";
 export { documentIssueConditions } from "./document-issues";
 export { getScorecard } from "./scorecard";
@@ -171,4 +162,4 @@ export type {
   SourceRecordInput,
   SourceReviewReason,
 } from "./types";
-export type { SourceChange } from "./source-overwrite";
+export type { SourceChange } from "./bill-source";

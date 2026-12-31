@@ -349,7 +349,6 @@ async function resumeLocked(
   if (
     !row ||
     row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
-    row.matchedExpenseId ||
     row.documentId
   ) {
     return null;

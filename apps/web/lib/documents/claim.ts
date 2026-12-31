@@ -9,7 +9,6 @@ import {
 import {
   documentFlags,
   type Document,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_SOURCE,
@@ -17,20 +16,13 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { lockExpense } from "@/lib/expenses";
-import { isBill } from "./bill-candidates";
 import { billHeldBy, insertBill, type BillPlan } from "./bill-draft";
 import { fillBillVat } from "./bill-fill";
 import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";
 import { closeFlag } from "./close-flag";
 import { isDraftFor, plannedTotals, type DraftPlan } from "./draft-expense";
-import {
-  linkDocumentToBill,
-  linkDocumentToExpense,
-  lockBill,
-  type Tx,
-} from "./link";
+import { linkDocumentToBill, lockBill, type Tx } from "./link";
 import type { AfterLink } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
 import type { WriteFailure } from "./reconcile-types";
@@ -80,7 +72,7 @@ export async function inOneTransaction<T>(
 }
 
 /**
- * The step before linking a stored row to an expense: takes the row while it
+ * The step before linking a stored row to a bill: takes the row while it
  * is still unmatched (and unflagged, unless this closes the flag) and closes
  * the flag. False means another caller won or the flag settled elsewhere; the
  * caller must change nothing more.
@@ -119,40 +111,8 @@ export async function claimRow(
 
 export type LinkAndFillResult = "linked" | "lost" | "amount_differs";
 
-/** Recheck the matched expense under lock before filling or attaching. */
+/** Recheck the matched bill under lock, then link it and fill its VAT. */
 async function fillAndLink(
-  tx: Tx,
-  orgId: string,
-  row: InboundDocument,
-  expenseId: string,
-  method: string,
-  basis: { amount: string | null; currency: string | null },
-  afterLink?: AfterLink,
-): Promise<LinkAndFillResult> {
-  const expense = await lockExpense(tx, orgId, expenseId);
-  if (!expense) return "lost";
-  if (
-    basis.amount !== null
-      ? !isDraftFor(expense, basis)
-      : basis.currency && expense.currencyCode !== basis.currency.toUpperCase()
-  ) {
-    return "amount_differs";
-  }
-  if (!(await linkDocumentToExpense(tx, orgId, row, expenseId, method))) {
-    return "lost";
-  }
-  if (!afterLink)
-    return bookedVatAgrees(row, expense) ? "linked" : "amount_differs";
-  await afterLink(tx, row, expenseId);
-  const [after] = await tx
-    .select({ taxAmount: expenses.taxAmount })
-    .from(expenses)
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-  return after && bookedVatAgrees(row, after) ? "linked" : "amount_differs";
-}
-
-/** The bill's twin of `fillAndLink`, on a bill the caller locked and a row it claimed. */
-async function fillAndLinkBill(
   tx: Tx,
   orgId: string,
   row: InboundDocument,
@@ -172,7 +132,7 @@ async function fillAndLinkBill(
   if (!(await linkDocumentToBill(tx, orgId, row, bill.id, method))) {
     return "lost";
   }
-  const fill = afterLink?.prepare?.(row);
+  const fill = afterLink?.prepare(row);
   if (fill) await fillBillVat(tx, orgId, bill.id, row, fill);
   const after = await lockBill(tx, orgId, bill.id);
   return after && bookedVatAgrees(row, { taxAmount: after.vatTotal })
@@ -181,9 +141,8 @@ async function fillAndLinkBill(
 }
 
 /**
- * Claims the row and fills and links the expense, in the caller's `tx`; the
- * caller rolls back unless the result is "linked". An id that is a bill in
- * `document` goes the same way through `claimAndFillBill`.
+ * Claims the row and fills and links the bill, in the caller's `tx`; the
+ * caller rolls back unless the result is "linked".
  */
 export async function claimAndFill(
   tx: Tx,
@@ -196,31 +155,17 @@ export async function claimAndFill(
     amount?: string | null;
   } = {},
 ): Promise<LinkAndFillResult> {
-  // A stored credit note is unsigned; the expense it links to is negative.
+  // A stored credit note is unsigned; the bill it links to shows negative.
   const {
     afterLink,
     amount = signedAmount(row.kind, row.amount),
     ...claim
   } = options;
-  if (await isBill(tx, orgId, expenseId)) {
-    // The bill first, then the record: the order of every other writer.
-    const bill = await lockBill(tx, orgId, expenseId);
-    if (!bill || !(await claimRow(tx, orgId, row.id, claim))) return "lost";
-    const basis = { amount, currency: row.currency };
-    return fillAndLinkBill(tx, orgId, row, bill, method, basis, afterLink);
-  }
-  // The expense first, then the record: the order of every other writer.
-  if (!(await lockExpense(tx, orgId, expenseId))) return "lost";
-  if (!(await claimRow(tx, orgId, row.id, claim))) return "lost";
-  return fillAndLink(
-    tx,
-    orgId,
-    row,
-    expenseId,
-    method,
-    { amount, currency: row.currency },
-    afterLink,
-  );
+  // The bill first, then the record: the order of every other writer.
+  const bill = await lockBill(tx, orgId, expenseId);
+  if (!bill || !(await claimRow(tx, orgId, row.id, claim))) return "lost";
+  const basis = { amount, currency: row.currency };
+  return fillAndLink(tx, orgId, row, bill, method, basis, afterLink);
 }
 
 /** The write of `insertKeyedDraft`, after the claim. */
@@ -245,7 +190,7 @@ async function insertKeyedBill(
       amount: plannedTotals(plan).total,
       currency: plan.bill.document.currencyCode,
     };
-    const linked = await fillAndLinkBill(
+    const linked = await fillAndLink(
       tx,
       orgId,
       row,
@@ -290,10 +235,8 @@ export async function insertKeyedDraft(
     afterLink?: AfterLink;
     /** Called when the key already held a bill that this record joined. */
     onReuse?: () => void;
-    /** The older bill or expense a card about the new one will name: locked before the claim. */
+    /** The older bill a card about the new one will name: locked before the claim. */
     suggestionOf?: string;
-    /** The older record is a bill in `document`, not an expense. */
-    suggestionOfBill?: boolean;
   } = {},
 ): Promise<string | WriteFailure> {
   if (
@@ -302,16 +245,12 @@ export async function insertKeyedDraft(
   ) {
     throw new Error("A transmitted sale cannot become a bill");
   }
-  const { afterLink, onReuse, suggestionOf, suggestionOfBill, ...claim } =
-    options;
+  const { afterLink, onReuse, suggestionOf, ...claim } = options;
   // Every document this write will touch is locked before the record is
   // claimed. The draft itself is new, or already held by the key: that one first.
   const held = (await billHeldBy(tx, orgId, key))?.id;
   if (held) await lockBill(tx, orgId, held);
-  else if (suggestionOf) {
-    const lock = suggestionOfBill ? lockBill : lockExpense;
-    await lock(tx, orgId, suggestionOf);
-  }
+  else if (suggestionOf) await lockBill(tx, orgId, suggestionOf);
   if (!(await claimRow(tx, orgId, row.id, claim))) return { failed: "lost" };
   return insertKeyedBill(tx, orgId, row, plan, key, method, {
     afterLink,

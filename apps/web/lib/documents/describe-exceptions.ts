@@ -1,11 +1,9 @@
 import { movingQuotes } from "./payment-doubt";
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   type Document,
-  type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -21,7 +19,7 @@ import { canBecomeExpense } from "./expense-source";
 import type { ExceptionGroup } from "./group-exceptions";
 import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
-import type { SourceChange } from "./source-overwrite";
+import type { SourceChange } from "./bill-source";
 import { isTransmittedPurchase } from "./purchase";
 import { describeDocuments, loadDocumentRows } from "./describe-documents";
 import { readStateOf, type ReadState } from "./read-state";
@@ -149,24 +147,13 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
         )
     : [];
   // A source row's own links are loaded too, so a card shows them only when they are in this org.
-  const expenseIds = unique([
-    ...rows.map((r) => r.expenseId),
-    ...rows.map((r) => r.relatedExpenseId),
-    ...docRows.map((d) => d.matchedExpenseId),
-    ...candidateIds("expense"),
-  ]);
-  const expenseRows = expenseIds.length
-    ? await db
-        .select()
-        .from(expenses)
-        .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)))
-    : [];
-  // Ids of `document` rows share the slots with expense ids; ids never collide.
   const documentRows = await loadDocumentRows(
     db,
     orgId,
     unique([
-      ...expenseIds,
+      ...ids((r) => r.expenseId),
+      ...ids((r) => r.relatedDocumentId),
+      ...candidateIds("expense"),
       ...ids((r) => r.invoiceId),
       ...ids((r) => r.creditNoteId),
       ...candidateIds("invoice"),
@@ -174,7 +161,7 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
       ...docRows.map((d) => d.documentId),
     ]),
   );
-  return [expenseRows, docRows, documentRows] as const;
+  return [docRows, documentRows] as const;
 }
 
 /**
@@ -186,20 +173,9 @@ export async function describeExceptions(
   rows: ExceptionRow[],
   afterLink?: AfterLink,
 ): Promise<ExceptionView[]> {
-  const [expenseRows, docRows, documentRows] = await loadByIds(orgId, rows);
+  const [docRows, documentRows] = await loadByIds(orgId, rows);
 
-  const byExpense = new Map<string, Described>(
-    expenseRows.map((e) => [
-      e.id,
-      {
-        number: e.supplierInvoiceNumber || e.expenseNumber,
-        counterparty: e.contactName,
-        amount: e.total,
-        currency: e.currencyCode,
-        day: e.expenseDate,
-      },
-    ]),
-  );
+  const byExpense = new Map<string, Described>();
   const byInvoice = new Map<string, Described>();
   const byCreditNote = new Map<string, Described>();
   describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
@@ -237,7 +213,6 @@ export async function describeExceptions(
     ]),
   );
 
-  const expenseById = new Map(expenseRows.map((e) => [e.id, e]));
   const docById = new Map(docRows.map((d) => [d.id, d]));
   const kindOf = new Map(documentRows.map((d) => [d.id, d.kind]));
   const matchedOf = (id: string | null) => {
@@ -249,13 +224,7 @@ export async function describeExceptions(
       .filter((d) => d.direction === "purchase")
       .map((d) => [d.id, d]),
   );
-  const sourceChange = sourceChecker(
-    expenseById,
-    billById,
-    docById,
-    suppliers,
-    afterLink,
-  );
+  const sourceChange = sourceChecker(billById, docById, afterLink);
 
   const views = rows.map((row) =>
     withDetails(
@@ -266,8 +235,7 @@ export async function describeExceptions(
         sourceChange,
         currentExpense: (id) => {
           const bill = id ? billById.get(id) : undefined;
-          if (bill) return billAmounts(bill);
-          return id ? expenseById.get(id) : undefined;
+          return bill && billAmounts(bill);
         },
         directionOf: (id) =>
           id && docById.get(id)?.direction === "sale" ? "sale" : "purchase",
@@ -346,7 +314,7 @@ function relatedLabel(
   row: ExceptionRow,
   byExpense: Map<string, Described>,
 ): RelatedLabel | null {
-  return byExpense.get(row.relatedExpenseId ?? "") ?? null;
+  return byExpense.get(row.relatedDocumentId ?? "") ?? null;
 }
 
 function candidatesCutOf(row: ExceptionRow): number {
@@ -427,8 +395,8 @@ async function withMovingQuotes(
   views: ExceptionView[],
 ): Promise<ExceptionView[]> {
   const pairs = views.flatMap((v) =>
-    v.flagKind === "suggested_match" && v.expenseId && v.relatedExpenseId
-      ? [{ newerId: v.expenseId, olderId: v.relatedExpenseId }]
+    v.flagKind === "suggested_match" && v.expenseId && v.relatedDocumentId
+      ? [{ newerId: v.expenseId, olderId: v.relatedDocumentId }]
       : [],
   );
   const quotes = await movingQuotes(db, orgId, pairs);

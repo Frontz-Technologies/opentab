@@ -1,40 +1,12 @@
-import { eq, isNull, notExists, or, sql } from "drizzle-orm";
+import { or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import { documents, expenseAttachments, expenses } from "@opentab/db/schema";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { bookedPurchases, documentIssueConditions } from "./document-issues";
-import { missingVatCondition } from "./missing-vat-condition";
 
 export type ExpenseIssueKind = "receipt" | "category" | "vat";
 export type ExpenseIssueFilter = ExpenseIssueKind | "any";
-
-/**
- * One SQL condition per fix, mirroring the rules in exceptions.ts. Built as
- * subqueries so a list never needs an array of ids.
- */
-function issueConditions(orgId: string): Record<ExpenseIssueKind, SQL> {
-  const hasAttachment = sharedDb
-    .select({ one: sql`1` })
-    .from(expenseAttachments)
-    .where(eq(expenseAttachments.expenseId, expenses.id));
-  return {
-    receipt: notExists(hasAttachment),
-    category: isNull(expenses.categoryId),
-    vat: missingVatCondition(orgId),
-  };
-}
-
-/** The condition for one filter. Combine it with the org scope yourself. */
-export function expenseIssueCondition(
-  orgId: string,
-  filter: ExpenseIssueFilter,
-): SQL {
-  const c = issueConditions(orgId);
-  return filter === "any"
-    ? (or(c.receipt, c.category, c.vat) as SQL)
-    : c[filter];
-}
 
 const counts = (cond: Record<ExpenseIssueKind, SQL>) => ({
   receipt: sql<number>`count(*) filter (where ${cond.receipt})`.mapWith(Number),

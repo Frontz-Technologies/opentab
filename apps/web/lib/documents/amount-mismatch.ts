@@ -18,9 +18,8 @@ export async function raiseAmountMismatch(
   tx: Tx,
   orgId: string,
   target: {
-    expenseId: string | null;
-    /** The bill in `document` the card is about, instead of an expense. */
-    documentId?: string | null;
+    /** The bill the card is about; null on the record alone. */
+    documentId: string | null;
     inboundDocumentId: string;
     documentAmount: string;
     canonicalAmount: string | null;
@@ -50,8 +49,7 @@ export async function raiseAmountMismatch(
         .values({
           orgId,
           kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-          expenseId: target.expenseId,
-          documentId: target.documentId ?? null,
+          documentId: target.documentId,
           inboundDocumentId: target.inboundDocumentId,
           detailJson: {
             documentAmount: target.documentAmount,

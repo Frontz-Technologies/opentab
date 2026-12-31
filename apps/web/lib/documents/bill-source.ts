@@ -10,8 +10,6 @@ import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
 import { InvalidContentError, Money, PeriodClosedError } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import type { OverwriteContext } from "./apply-source";
-import type { SourceChange } from "./source-overwrite";
 import { writeBillContent } from "./bill-fill";
 import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";
@@ -21,6 +19,21 @@ import { linkDocumentToBill, lockBill, type Tx } from "./link";
 import type { AfterLink, PreparedVatFill } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
 import { SOURCE_RECORD_KIND } from "./types";
+
+/** What the confirm dialog shows: the expense now, and the record's amounts as they will be written. */
+export interface SourceChange {
+  expenseTotal: string;
+  expenseVat: string;
+  recordTotal: string;
+  recordVat: string;
+}
+
+/** Who chose it, and what they were shown (see `sourceChangeSchema`). */
+export interface OverwriteContext {
+  userId: string;
+  /** The dialog's amounts: the write happens only if they still hold. */
+  expected: SourceChange;
+}
 
 const signedVat = (bill: Pick<Document, "kind" | "vatTotal">) =>
   bill.kind === "supplier_credit" ? `-${bill.vatTotal}` : bill.vatTotal;
@@ -44,8 +57,8 @@ function fits(
     (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) ===
       (bill.kind === "supplier_credit") &&
     (!row.currency || row.currency.toUpperCase() === bill.currencyCode) &&
-    same(fill.replacement.total, row.amount) &&
-    bookedVatAgrees(row, { taxAmount: fill.replacement.taxAmount })
+    same(fill.total, row.amount) &&
+    bookedVatAgrees(row, { taxAmount: fill.taxAmount })
   );
 }
 
@@ -66,8 +79,8 @@ export function billSourceChange(
     change: {
       expenseTotal: signedBillTotal(bill),
       expenseVat: signedVat(bill),
-      recordTotal: signed(fill.replacement.total),
-      recordVat: signed(fill.replacement.taxAmount),
+      recordTotal: signed(fill.total),
+      recordVat: signed(fill.taxAmount),
     },
   };
 }
@@ -113,7 +126,7 @@ async function overwrite(
   ) {
     return { kind: "changed" };
   }
-  const next = billSourceChange(row, bill, afterLink?.prepare?.(row));
+  const next = billSourceChange(row, bill, afterLink?.prepare(row));
   if (!next) return { kind: "unsupported" };
   const { fill } = next;
   const { recordTotal, recordVat } = next.change;

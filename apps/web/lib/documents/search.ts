@@ -70,12 +70,12 @@ function textMatch(pattern: string) {
     ),
   );
   return {
-    documentExpense: or(
+    expense: or(
       inDocument,
       like(documents.notes),
       like(documents.internalNotes),
     ),
-    documentInvoice: inDocument,
+    invoice: inDocument,
     source: or(
       like(inboundDocuments.counterpartyName),
       like(inboundDocuments.documentNumber),
@@ -143,34 +143,19 @@ export async function searchDocuments(
     type: DocumentKey["type"],
     dateColumn: AnyPgColumn,
     idColumn: AnyPgColumn,
-    side?: "documentExpense" | "documentInvoice",
   ): SQL | undefined =>
     and(
-      side
-        ? documentConditions(orgId, type as "expense" | "invoice", {})
-        : undefined,
+      type === "source" ? undefined : documentConditions(orgId, type, {}),
       wanted && !wanted.has(type) ? sql`false` : undefined,
       options.from ? gte(dateColumn, options.from) : undefined,
       options.to ? lte(dateColumn, options.to) : undefined,
-      text?.[side ?? "source"],
+      text?.[type],
       cursor ? afterCursor(cursor, type, dateColumn, idColumn) : undefined,
     );
   const filters: BranchFilters = {
-    // The old expense rows are not searched: a purchase is a document.
-    expense: sql`false`,
     source: branch("source", inboundDocuments.issueDate, inboundDocuments.id),
-    documentExpense: branch(
-      "expense",
-      documents.issueDate,
-      documents.id,
-      "documentExpense",
-    ),
-    documentInvoice: branch(
-      "invoice",
-      documents.issueDate,
-      documents.id,
-      "documentInvoice",
-    ),
+    expense: branch("expense", documents.issueDate, documents.id),
+    invoice: branch("invoice", documents.issueDate, documents.id),
   };
 
   const keys = await pageKeys(orgId, limit + 1, 0, filters, db);

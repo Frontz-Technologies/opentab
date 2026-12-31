@@ -48,16 +48,12 @@ import { raiseSuggestion } from "./suggest";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
-type ExpenseTarget = { type: "expense"; id: string; document?: true };
+type ExpenseTarget = { type: "expense"; id: string };
 
 const firstExpense = (targets: Target[]): ExpenseTarget | null => {
   const found = targets.find((t) => t.type === "expense");
   if (found?.type !== "expense") return null;
-  return {
-    type: "expense",
-    id: found.id,
-    ...("document" in found && { document: true as const }),
-  };
+  return { type: "expense", id: found.id };
 };
 
 /**
@@ -98,7 +94,7 @@ export interface WriteRequest {
   key: string;
   identity?: DocumentIdentity;
   /** The older expense a new draft may be: its card is raised in the booking's transaction. */
-  suggestion?: { expenseId: string; document?: true };
+  suggestion?: { expenseId: string };
 }
 
 /**
@@ -132,7 +128,6 @@ export async function writeRow(
                 { rowId: row.id, amount: row.amount ?? "0" },
                 expense.id,
                 suggestion.expenseId,
-                suggestion.document,
               );
             },
           }
@@ -140,7 +135,6 @@ export async function writeRow(
       return insertKeyedDraft(tx, orgId, row, withCard, key, req.method, {
         ...hooks,
         suggestionOf: suggestion?.expenseId,
-        suggestionOfBill: suggestion?.document === true,
         onReuse: () => {
           reused = true;
         },
@@ -163,7 +157,7 @@ export async function writeRow(
     : result;
 }
 
-/** The expense or bill a decision points at, if any; a review record only names it. */
+/** The bill a decision points at, if any; a review record only names it. */
 const candidateTarget = (decision: Decision): ExpenseTarget | null =>
   firstExpense(
     decision.kind === "link"
@@ -317,7 +311,7 @@ async function flagRefusal(
   // A fresh draft that would book other VAT than the record states.
   const raised = await db.transaction((tx) =>
     raiseAmountMismatch(tx, orgId, {
-      expenseId: null,
+      documentId: null,
       inboundDocumentId: row.id,
       documentAmount: row.amount ?? "0",
       canonicalAmount: plan ? plannedTotals(plan).total : null,

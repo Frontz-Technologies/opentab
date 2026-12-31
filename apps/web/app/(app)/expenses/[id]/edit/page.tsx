@@ -37,7 +37,7 @@ export default async function EditExpensePage({
   const { org } = session;
   const tenant = { orgId: org.id, userId: session.user.id };
   const { locked, mismatch } = await inOrg(tenant, async (db) => ({
-    locked: await isAmountLocked(org.id, { expenseId: id }, db),
+    locked: await isAmountLocked(org.id, id, db),
     mismatch: await hasOpenAmountMismatch(org.id, id, db),
   }));
   const lists = await loadFormLists(org, session.user.id);

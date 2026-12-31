@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Db } from "@opentab/db";
-import { Money } from "@/lib/books";
+import { Money, type ContentInput } from "@/lib/books";
 import type { BillPlan } from "./bill-draft";
 import {
   isSupportedCurrency,
@@ -99,17 +99,14 @@ export type DraftPlan = {
   ): Promise<void>;
 };
 
-/** The total and VAT a plan is about to write, signed; a bill states them itself. */
-export function plannedTotals(plan: DraftPlan) {
-  const { content, kind } = plan.bill.document;
-  if (!content || content.mode !== "recorded") {
-    throw new Error("A planned bill states its amounts");
-  }
-  const sign = kind === "supplier_credit" ? -1 : 1;
+/** What stated lines add up to on the paper, and the VAT among it, both unsigned. */
+export function statedTotals({
+  lines,
+}: Extract<ContentInput, { mode: "recorded" }>) {
   let net = new Money(0);
   let tax = new Money(0);
   let charges = new Money(0);
-  for (const line of content.lines) {
+  for (const line of lines) {
     net = net.plus(line.netAmount);
     // A bill is compared by what its paper states: withheld tax is part of it.
     for (const t of line.taxes) {
@@ -118,8 +115,23 @@ export function plannedTotals(plan: DraftPlan) {
     }
   }
   return {
-    total: net.plus(tax).plus(charges).times(sign).toFixed(2),
-    taxAmount: tax.times(sign).toFixed(2),
+    total: net.plus(tax).plus(charges).toFixed(2),
+    taxAmount: tax.toFixed(2),
+  };
+}
+
+/** The total and VAT a plan is about to write, signed; a bill states them itself. */
+export function plannedTotals(plan: DraftPlan) {
+  const { content, kind } = plan.bill.document;
+  if (!content || content.mode !== "recorded") {
+    throw new Error("A planned bill states its amounts");
+  }
+  const stated = statedTotals(content);
+  const sign = kind === "supplier_credit" ? -1 : 1;
+  const signed = (amount: string) => new Money(amount).times(sign).toFixed(2);
+  return {
+    total: signed(stated.total),
+    taxAmount: signed(stated.taxAmount),
   };
 }
 

@@ -17,49 +17,27 @@ import { isUuid } from "./ids";
 type Reader = Pick<typeof db, "select">;
 
 /**
- * True when amounts come from a source and must not be edited in the app.
- * Expenses lock via a non-ignored source row unless the link method is
- * `entered`. A target may also be a `document`: a sale locks when issued
- * elsewhere, a purchase when a tax authority's record is linked to it by
- * `document_id`: what was declared is a fact, while a mailed or uploaded file
+ * True when amounts come from a source and must not be edited in the app: a
+ * sale locks when issued elsewhere, a purchase when a tax authority's record is
+ * linked to it. What was declared is a fact, while a mailed or uploaded file
  * was only read and a person may correct what was read.
  * Every query is scoped to orgId.
  */
 export async function isAmountLocked(
   orgId: string,
-  target: { expenseId: string } | { invoiceId: string },
+  documentId: string,
   reader: Reader = db,
 ): Promise<boolean> {
-  const id = "invoiceId" in target ? target.invoiceId : target.expenseId;
-  if (!isUuid(id)) return false;
+  if (!isUuid(documentId)) return false;
   const [doc] = await reader
     .select({ issuer: documents.issuer, kind: documents.kind })
     .from(documents)
-    .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
-  if (doc) {
-    if (!PURCHASE_KINDS.includes(doc.kind as Kind)) {
-      return doc.issuer === "external";
-    }
-    return (await lockingSource(orgId, id, reader)) !== null;
+    .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
+  if (!doc) return false;
+  if (!PURCHASE_KINDS.includes(doc.kind as Kind)) {
+    return doc.issuer === "external";
   }
-  if ("invoiceId" in target) return false;
-  const [link] = await reader
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.matchedExpenseId, id),
-        ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        // A draft whose amount was typed by hand is not locked (NULL still locks).
-        or(
-          isNull(inboundDocuments.linkMethod),
-          ne(inboundDocuments.linkMethod, INBOUND_DOCUMENT_LINK_METHOD.ENTERED),
-        ),
-      ),
-    )
-    .limit(1);
-  return Boolean(link);
+  return (await lockingSource(orgId, documentId, reader)) !== null;
 }
 
 /** The sources whose records a tax authority holds. */
@@ -114,10 +92,7 @@ export async function hasOpenAmountMismatch(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        or(
-          eq(documentFlags.expenseId, expenseId),
-          eq(documentFlags.documentId, expenseId),
-        ),
+        eq(documentFlags.documentId, expenseId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),

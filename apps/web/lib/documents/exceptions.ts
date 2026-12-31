@@ -31,7 +31,7 @@ function row(
   return {
     kind,
     expenseId: null,
-    relatedExpenseId: null,
+    relatedDocumentId: null,
     invoiceId: null,
     creditNoteId: null,
     inboundDocumentId: null,
@@ -161,8 +161,6 @@ async function sourceExceptions(
   const flags = await db
     .select({
       id: documentFlags.id,
-      expenseId: documentFlags.expenseId,
-      relatedExpenseId: documentFlags.relatedExpenseId,
       inboundDocumentId: documentFlags.inboundDocumentId,
       kind: documentFlags.kind,
       detail: documentFlags.detailJson,
@@ -193,8 +191,6 @@ async function sourceExceptions(
     ...flags.map((f) =>
       row("open_flag", {
         flagId: f.id,
-        expenseId: f.expenseId,
-        relatedExpenseId: f.relatedExpenseId,
         ...onDocument.get(f.id),
         inboundDocumentId: f.inboundDocumentId,
         flagKind: f.kind,

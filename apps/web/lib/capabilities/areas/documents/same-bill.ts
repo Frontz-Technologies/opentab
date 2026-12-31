@@ -4,13 +4,13 @@ import type { Db } from "@opentab/db";
 import {
   computeDocument,
   counterpartyPreview,
+  normalizeDocumentNumber,
   totalsFromRows,
   type LineInput,
 } from "@/lib/books";
 import {
   contactNameKey,
   identityFromFields,
-  normalizeDocumentNumber,
   reconcileDocument,
   type Decision,
 } from "@/lib/documents";
@@ -55,15 +55,9 @@ function bookedIds(decision: Decision): string[] {
       : decision.kind === "review"
         ? decision.candidates
         : decision.suggestion
-          ? [
-              {
-                type: "expense" as const,
-                id: decision.suggestion.expenseId,
-                document: decision.suggestion.document,
-              },
-            ]
+          ? [{ type: "expense" as const, id: decision.suggestion.expenseId }]
           : [];
-  return targets.flatMap((t) => ("document" in t && t.document ? [t.id] : []));
+  return targets.flatMap((t) => (t.type === "expense" ? [t.id] : []));
 }
 
 /**

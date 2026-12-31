@@ -1,6 +1,5 @@
 import {
   INBOUND_DOCUMENT_SOURCE,
-  type Expense,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { normalizeDocumentNumber } from "@/lib/books";
@@ -60,40 +59,6 @@ export function identityOfRow(row: InboundDocument): DocumentIdentity {
       row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX ? null : row.externalRef,
     reviewReason: row.reviewReason,
     rowId: row.id,
-  };
-}
-
-/** Identity of an existing expense; a negative total is a credit note, compared unsigned. */
-export function identityOfExpense(
-  e: Pick<
-    Expense,
-    | "contactName"
-    | "contactVatNumber"
-    | "supplierInvoiceNumber"
-    | "expenseDate"
-    | "currencyCode"
-    | "total"
-    | "taxAmount"
-  >,
-  orgCountryCode: string | null | undefined,
-): DocumentIdentity {
-  const number = normalizeDocumentNumber(e.supplierInvoiceNumber ?? "");
-  return {
-    direction: "purchase",
-    docType: Number(e.total) < 0 ? "credit_note" : "invoice",
-    partyTaxId: documentTaxIdKey(
-      e.contactVatNumber ?? "",
-      null,
-      orgCountryCode,
-    ),
-    partyName: e.contactName ?? "",
-    number,
-    numberText: e.supplierInvoiceNumber ?? "",
-    bareNumber: number,
-    issueDate: e.expenseDate,
-    currency: e.currencyCode.toUpperCase(),
-    amount: money(e.total),
-    bookedVat: money(e.taxAmount),
   };
 }
 

@@ -88,7 +88,6 @@ async function askAbout(
   if (asked && !again) return null;
   await tx.delete(documentFlags).where(cardsOf(orgId, row.id));
   const { id } = await raiseAmountMismatch(tx, orgId, {
-    expenseId: null,
     documentId: bill.id,
     inboundDocumentId: row.id,
     documentAmount: amount,
@@ -135,7 +134,7 @@ export async function followOnBill(
           eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
         ),
       );
-    const fill = vatChanged ? afterLink?.prepare?.(row) : null;
+    const fill = vatChanged ? afterLink?.prepare(row) : null;
     if (fill) {
       await tryFillBillVat(tx, orgId, bill.id, row, fill);
     }

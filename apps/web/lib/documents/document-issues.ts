@@ -27,6 +27,7 @@ import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS } from "@/lib/books";
 import type { ExceptionPeriod } from "./exceptions";
 import type { ExpenseIssueKind } from "./expense-issues";
+import { SOURCE_RECORD_ORIGINS } from "./expense-source";
 
 const qb = new QueryBuilder();
 
@@ -139,7 +140,7 @@ export function missingVat(
   ) as SQL;
 }
 
-/** One condition per fix on `document`, mirroring `issueConditions` of expenses. */
+/** One condition per fix on `document`, mirroring the rules in exceptions.ts. */
 export function documentIssueConditions(
   orgId: string,
 ): Record<ExpenseIssueKind, SQL> {
@@ -158,8 +159,8 @@ export type DocumentIssues = {
   externalPdf: IssueRow[];
 };
 
-/** Received = it arrived by an integration or the mailbox, as `isSourceRecordExpense`. */
-export const arrivedSql = sql<boolean>`${documents.origin} in ('integration', 'mailbox')`;
+/** Received = it arrived by an integration or the mailbox. */
+export const arrivedSql = sql<boolean>`${inArray(documents.origin, SOURCE_RECORD_ORIGINS)}`;
 
 /** Newest first, then id: the order of every to-do group. */
 const newestFirstSql = [

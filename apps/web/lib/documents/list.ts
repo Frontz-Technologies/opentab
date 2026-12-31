@@ -1,24 +1,20 @@
-import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import {
   contacts,
   documentAttachments,
   documents,
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
-  EXPENSE_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { deriveBadges } from "./badges";
 import { signedBillTotal } from "./bill-total";
-import { isSourceRecordExpense } from "./expense-source";
+import { isSourceRecordOrigin } from "./expense-source";
 import {
   documentConditions,
-  expenseConditions,
   sourceConditions,
   type DocumentFilters,
 } from "./list-filters";
@@ -39,27 +35,17 @@ export const documentContact = and(
   eq(contacts.id, documents.contactId),
 );
 
-/** Maps an expense or document id to the sources of its non-ignored links. */
+/** Maps a document id to the sources of its non-ignored links. */
 async function linkedSources(
   orgId: string,
-  expenseIds: string[],
-  db: Db,
   documentIds: string[],
+  db: Db,
 ): Promise<Map<string, Set<string>>> {
-  const links = [
-    ...(expenseIds.length
-      ? [inArray(inboundDocuments.matchedExpenseId, expenseIds)]
-      : []),
-    ...(documentIds.length
-      ? [inArray(inboundDocuments.documentId, documentIds)]
-      : []),
-  ];
   const sourcesFor = new Map<string, Set<string>>();
-  if (links.length === 0) return sourcesFor;
+  if (documentIds.length === 0) return sourcesFor;
 
   const rows = await db
     .select({
-      expenseId: inboundDocuments.matchedExpenseId,
       documentId: inboundDocuments.documentId,
       source: inboundDocuments.source,
     })
@@ -68,11 +54,11 @@ async function linkedSources(
       and(
         eq(inboundDocuments.orgId, orgId),
         ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        or(...links),
+        inArray(inboundDocuments.documentId, documentIds),
       ),
     );
   for (const row of rows) {
-    const id = row.expenseId ?? row.documentId;
+    const id = row.documentId;
     if (!id) continue;
     sourcesFor.set(id, (sourcesFor.get(id) ?? new Set()).add(row.source));
   }
@@ -88,10 +74,7 @@ export type DocumentKey = { type: DocumentRow["type"]; id: string };
 
 /** Extra conditions for one branch of the UNION, ANDed with its org scope. */
 export type BranchFilters = Partial<
-  Record<
-    DocumentKey["type"] | "documentExpense" | "documentInvoice",
-    SQL | undefined
-  >
+  Record<DocumentKey["type"], SQL | undefined>
 >;
 
 /** The list filters as extra conditions for each branch of the UNION. */
@@ -100,9 +83,8 @@ export function branchFilters(
   filters: DocumentFilters,
 ): BranchFilters {
   return {
-    documentExpense: documentConditions(orgId, "expense", filters),
-    documentInvoice: documentConditions(orgId, "invoice", filters),
-    expense: expenseConditions(orgId, filters),
+    expense: documentConditions(orgId, "expense", filters),
+    invoice: documentConditions(orgId, "invoice", filters),
     source: sourceConditions(orgId, filters),
   };
 }
@@ -128,14 +110,7 @@ export function documentKeys(
       .from(documents)
       .where(where ? and(eq(documents.orgId, orgId), where) : sql`false`);
   return unionAll(
-    db
-      .select({
-        type: sql<DocumentKey["type"]>`'expense'::text`.as("type"),
-        id: sql<string>`${expenses.id}`.as("id"),
-        sort_date: sql<string | null>`${expenses.expenseDate}`.as("sort_date"),
-      })
-      .from(expenses)
-      .where(and(eq(expenses.orgId, orgId), filters.expense)),
+    fromDocument("expense", filters.expense),
     db
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
@@ -150,8 +125,7 @@ export function documentKeys(
           filters.source,
         ),
       ),
-    fromDocument("expense", filters.documentExpense),
-    fromDocument("invoice", filters.documentInvoice),
+    fromDocument("invoice", filters.invoice),
   );
 }
 
@@ -191,40 +165,25 @@ export async function countDocuments(
 
 /** Ids of documents that have a file the user added, not one from a source row. */
 async function withManualAttachment(
-  expenseIds: string[],
-  db: Db,
   documentIds: string[],
+  db: Db,
 ): Promise<Set<string>> {
-  const [fromExpenses, fromDocuments] = await Promise.all([
-    expenseIds.length
-      ? db
-          .selectDistinct({ id: expenseAttachments.expenseId })
-          .from(expenseAttachments)
-          .where(
-            and(
-              inArray(expenseAttachments.expenseId, expenseIds),
-              isNull(expenseAttachments.inboundDocumentId),
-            ),
-          )
-      : [],
-    documentIds.length
-      ? db
-          .selectDistinct({ id: documentAttachments.documentId })
-          .from(documentAttachments)
-          .where(
-            and(
-              inArray(documentAttachments.documentId, documentIds),
-              eq(documentAttachments.provenance, "manual"),
-            ),
-          )
-      : [],
-  ]);
-  return new Set([...fromExpenses, ...fromDocuments].map((r) => r.id));
+  if (documentIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ id: documentAttachments.documentId })
+    .from(documentAttachments)
+    .where(
+      and(
+        inArray(documentAttachments.documentId, documentIds),
+        eq(documentAttachments.provenance, "manual"),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
 }
 
 /**
- * One deduplicated, newest-first page of the org's documents. An expense or
- * document appears once; `foundIn` lists opentab unless created from a source
+ * One deduplicated, newest-first page of the org's documents. A document
+ * appears once; `foundIn` lists opentab unless created from a source
  * record, plus each non-ignored linked source. The order is total, so
  * consecutive pages never repeat or skip a row.
  */
@@ -271,13 +230,10 @@ function documentRow(
   uploaded: Set<string>,
 ): DocumentRow {
   const type = d.kind === "invoice" ? "invoice" : "expense";
-  // The list shows a purchase with an expense source.
-  const expenseSource =
-    d.origin === "integration" ? EXPENSE_SOURCE.MYDATA : d.origin;
   const fromApp =
     type === "invoice"
       ? d.issuer !== "external"
-      : !isSourceRecordExpense(expenseSource);
+      : !isSourceRecordOrigin(d.origin);
   return {
     type,
     id: d.id,
@@ -292,8 +248,8 @@ function documentRow(
     foundIn: [...(fromApp ? [OPENTAB] : []), ...linked],
     badges: deriveBadges({
       type,
-      expenseSource: type === "expense" ? expenseSource : undefined,
-      invoiceOrigin: type === "invoice" ? d.issuer : undefined,
+      expenseOrigin: type === "expense" ? d.origin : undefined,
+      invoiceIssuer: type === "invoice" ? d.issuer : undefined,
       linkedSources: linked,
       hasManualAttachment: uploaded.has(d.id),
     }),
@@ -308,21 +264,10 @@ export async function documentsForKeys(
 ): Promise<DocumentRow[]> {
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
-  const expenseIds = idsOf("expense");
-  const invoiceIds = idsOf("invoice");
   const sourceIds = idsOf("source");
-  // An invoice key is always a document; an expense key is either.
-  const documentIds = [...expenseIds, ...invoiceIds];
+  const documentIds = [...idsOf("expense"), ...idsOf("invoice")];
 
-  const [expenseRows, sourceRows, documentRows] = await Promise.all([
-    expenseIds.length
-      ? db
-          .select()
-          .from(expenses)
-          .where(
-            and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)),
-          )
-      : [],
+  const [sourceRows, documentRows] = await Promise.all([
     sourceIds.length
       ? db
           .select()
@@ -338,34 +283,11 @@ export async function documentsForKeys(
   ]);
 
   const [sourcesFor, uploaded] = await Promise.all([
-    linkedSources(orgId, expenseIds, db, documentIds),
-    withManualAttachment(expenseIds, db, documentIds),
+    linkedSources(orgId, documentIds, db),
+    withManualAttachment(documentIds, db),
   ]);
-  const foundIn = (id: string, fromApp: boolean) => [
-    ...(fromApp ? [OPENTAB] : []),
-    ...(sourcesFor.get(id) ?? []),
-  ];
 
   const byKey = new Map<string, DocumentRow>();
-  for (const e of expenseRows) {
-    byKey.set(`expense:${e.id}`, {
-      type: "expense",
-      id: e.id,
-      date: e.expenseDate,
-      number: e.supplierInvoiceNumber || e.expenseNumber,
-      counterparty: e.contactName,
-      amount: e.total,
-      currency: e.currencyCode,
-      fileName: null,
-      foundIn: foundIn(e.id, !isSourceRecordExpense(e.source)),
-      badges: deriveBadges({
-        type: "expense",
-        expenseSource: e.source,
-        linkedSources: sourcesFor.get(e.id) ?? [],
-        hasManualAttachment: uploaded.has(e.id),
-      }),
-    });
-  }
   for (const d of documentRows) {
     const row = documentRow(
       d.doc,
