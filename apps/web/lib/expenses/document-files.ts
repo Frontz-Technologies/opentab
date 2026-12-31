@@ -175,7 +175,7 @@ function checkedUpload(file: {
   return { upload: { bytes, name, mime: check.mime, ext: check.ext } };
 }
 
-export type ClaimReceiptResult =
+type ClaimReceiptResult =
   | { kind: "claimed"; fileId: string; storageKey: string }
   | ReturnType<typeof refused>;
 
@@ -184,7 +184,7 @@ export type ClaimReceiptResult =
  * refusal given before a byte moves. A file of another expense is refused with
  * the id of that expense.
  */
-export async function claimReceipt(
+async function claimReceipt(
   db: Db,
   orgId: string,
   facts: FileFacts,
