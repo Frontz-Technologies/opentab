@@ -360,6 +360,16 @@ function candidatesCutOf(row: ExceptionRow): number {
   );
 }
 
+/**
+ * A possible duplicate that names nobody is named on its card too: the card may
+ * describe the older expense, so the record is asked.
+ */
+const namelessDuplicate = (row: ExceptionRow, doc: Described | undefined) =>
+  row.flagKind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE &&
+  doc?.draftBlockedBy === "supplier_required"
+    ? { draftBlockedBy: doc.draftBlockedBy }
+    : {};
+
 function withDetails(
   row: ExceptionRow,
   byId: {
@@ -413,12 +423,7 @@ function withDetails(
       canUseSource: sourceChange !== null,
     }),
     ...own,
-    // A possible duplicate that names nobody is named on its card too: the
-    // card may describe the older expense, so the record is asked.
-    ...(row.flagKind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE &&
-      doc?.draftBlockedBy === "supplier_required" && {
-        draftBlockedBy: doc.draftBlockedBy,
-      }),
+    ...namelessDuplicate(row, doc),
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,

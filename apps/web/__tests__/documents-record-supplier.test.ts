@@ -413,4 +413,32 @@ describe("name_record_supplier", () => {
       { counterpartyTaxId: "123456789", counterpartyCountry: "US" },
     ]);
   });
+
+  it("books a mail file that named nobody", async () => {
+    const [row] = await db()
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        direction: "purchase",
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mailbox",
+        externalRef: `mail-nameless-${slug}`,
+        fileName: "scan.pdf",
+        mimeType: "application/pdf",
+        fileSize: 10,
+        filePath: `${orgId}/sources/scan.pdf`,
+        contentSha256: "c".repeat(64),
+        amount: "80.00",
+        currency: "EUR",
+        issueDate: FIXTURE_DAY,
+        buildFailure: "supplier_required",
+      })
+      .returning();
+
+    const out = await name({ inboundDocumentId: row.id, name: "Acme" });
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "saved" } });
+    expect(await billsOf()).toMatchObject([{ payableTotal: "80.00" }]);
+  });
 });

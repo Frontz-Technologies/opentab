@@ -82,15 +82,36 @@ const nameableRecord = (props: ExceptionActionsProps) =>
     ? props.inboundDocumentId
     : null;
 
+/**
+ * "Undo" of a doubted payment: voiding it closes its question in the same step.
+ * A refusal is the books' own, with its dates.
+ */
+function useUndo(undo: ExceptionActionsProps["undo"], close: () => void) {
+  const t = useTranslations("documents");
+  const sale = useSaleRun();
+  const run = () => {
+    if (!undo) return;
+    sale.run(
+      () =>
+        voidBillPayment({ id: undo.paymentId, documentId: undo.documentId }),
+      () => {
+        toast.success(t("result.done"));
+        close();
+      },
+      close,
+    );
+  };
+  return { run, pending: sale.pending };
+}
+
 /** The buttons for one to-do row. Only client component of the page. */
 export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [running, startTransition] = useTransition();
-  // Its refusals are the books' own, with their dates.
-  const sale = useSaleRun();
-  const pending = running || sale.pending;
+  const undoing = useUndo(props.undo, () => setConfirmOpen(false));
+  const pending = running || undoing.pending;
   // One confirm dialog serves the ways of leaving the list without a decision
   // and the one that replaces the user's lines.
   const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
@@ -231,23 +252,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   }
 
-  /** Voiding the payment closes its question in the same step. */
-  function undoPayment() {
-    if (!undo) return;
-    const close = () => setConfirmOpen(false);
-    sale.run(
-      () =>
-        voidBillPayment({ id: undo.paymentId, documentId: undo.documentId }),
-      () => {
-        toast.success(t("result.done"));
-        close();
-      },
-      close,
-    );
-  }
-
   function confirmAction() {
-    if (confirm === "undo") return undoPayment();
+    if (confirm === "undo") return undoing.run();
     const call = confirmedCall(confirm, props, snapshot?.change);
     const done = confirm === "ignore" ? "result.ignored" : "result.done";
     if (call) run(call, t(done));

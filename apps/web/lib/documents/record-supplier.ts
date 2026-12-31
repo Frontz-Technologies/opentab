@@ -80,7 +80,7 @@ export async function planRecordWithoutSupplier(
   }
   const plan =
     row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
-      ? prepareBillOfRow(row)
+      ? await prepareBillOfRow(row)
       : await prepare(row);
   return { ...plan, plannedAt };
 }
