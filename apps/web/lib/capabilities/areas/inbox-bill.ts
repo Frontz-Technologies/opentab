@@ -36,16 +36,10 @@ const answer = z.object({
   kind: z.enum([
     "saved",
     "booked",
-    "not_found",
-    "file_gone",
-    "credit_note",
     "changed",
     /** Another import holds the organisation's turn: try again. */
     "busy",
-    /** The record cannot be booked; `reason` says why. */
-    "refused",
   ]),
-  reason: z.string().optional(),
   id: z.uuid().optional(),
   /** The contact now owed, where a supplier was named. */
   supplier: z.string().optional(),
@@ -76,9 +70,10 @@ const base = {
 
 async function created(
   ctx: HandlerContext,
-  out: InboxBillResult,
+  result: InboxBillResult,
   supplier?: string,
 ) {
+  const out = answered(result);
   if (out.kind === "booked") {
     const [bill] = await ctx.db
       .select({
@@ -102,6 +97,21 @@ async function created(
     });
   }
   return supplier && out.kind === "saved" ? { ...out, supplier } : out;
+}
+
+type Answer = InboxBillResult & {
+  kind: "saved" | "booked" | "changed" | "busy";
+};
+
+/** The answers that are no error; what the inbox says no to is thrown. */
+function answered(out: InboxBillResult): Answer {
+  if (out.kind === "not_found") {
+    throw new CapabilityError("not_found", "Not found");
+  }
+  if (out.kind === "file_gone" || out.kind === "credit_note") {
+    throw reasonError("invalid_state", "This cannot be booked", out.kind);
+  }
+  return out as Answer;
 }
 
 /** A turn that did not come is an answer, not an error. */
@@ -223,10 +233,16 @@ export const linkInboxFile = defineCapability({
   description:
     "Puts the file of an inbox item on a bill that has the purchase already. Nothing is booked or paid.",
   input: z.object({ inboxItemId: z.uuid(), billId: z.uuid() }),
-  handler: (ctx, { inboxItemId, billId }) =>
-    linkInboxItemToBill(ctx.db, ctx.principal.orgId, inboxItemId, billId).catch(
-      busy,
-    ),
+  handler: async (ctx, { inboxItemId, billId }) => {
+    try {
+      const { orgId } = ctx.principal;
+      return answered(
+        await linkInboxItemToBill(ctx.db, orgId, inboxItemId, billId),
+      );
+    } catch (e) {
+      return busy(e);
+    }
+  },
 });
 
 const supplierInput = z
@@ -371,7 +387,11 @@ export const nameRecordSupplier = defineCapability({
     planRecordWithoutSupplier(orgId, input.inboxItemId, prepareReceivedFromRow),
   handler: async (ctx, input, plan) => {
     if (plan && "refused" in plan) {
-      return { kind: "refused" as const, reason: plan.refused };
+      throw reasonError(
+        "invalid_state",
+        "The record cannot be booked",
+        plan.refused,
+      );
     }
     let owed: string | undefined;
     try {

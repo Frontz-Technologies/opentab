@@ -1751,6 +1751,7 @@
       "build_vat_without_rate": "Una línea lleva IVA a un tipo que OpenTab no conoce, así que este registro no se guardó. Introdúcelo a mano."
     },
     "result": {
+      "busy": "Hay otra importación en curso. Inténtalo de nuevo.",
       "done": "Hecho.",
       "created": "Gasto creado.",
       "alreadyExists": "Esta factura ya tiene un gasto. El archivo quedó vinculado a él.",

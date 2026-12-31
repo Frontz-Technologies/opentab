@@ -93,7 +93,7 @@ function useNaming(itemId: string, close: () => void) {
             .join(" · "),
           typed: JSON.stringify(values),
         });
-      } else if (result.key === "refused") {
+      } else if (result.reason && tWhy.has(result.reason as "currency")) {
         setError(tWhy(result.reason as "currency"));
       } else {
         setError(

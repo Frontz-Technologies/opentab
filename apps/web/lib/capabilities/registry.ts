@@ -10,6 +10,12 @@ import {
   linkInboxFile,
   nameRecordSupplier,
 } from "./areas/inbox-bill";
+import {
+  confirmNoVat,
+  createBillFromInboxRecord,
+  ignoreInboxItem,
+  resolveInboxFlag,
+} from "./areas/inbox";
 import { exchangeRateEntity, getSaleRate } from "./areas/sale-form";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
@@ -42,6 +48,10 @@ const capabilities = [
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
+  resolveInboxFlag,
+  confirmNoVat,
+  createBillFromInboxRecord,
+  ignoreInboxItem,
   getSaleRate,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,

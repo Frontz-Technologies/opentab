@@ -1,4 +1,5 @@
 import { and, eq, exists, notExists } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import {
   inboxItems,
   INBOX_ITEM_LINK_METHOD,
@@ -7,16 +8,10 @@ import {
   DOCUMENT_FLAG_KIND,
   type InboxItem,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
 import { billHeldBy } from "./bill-draft";
 import { openFlagOn } from "./claim";
-import {
-  canDraftWithRealRate,
-  draftKeyFor,
-  plannedTotals,
-  type DraftPlan,
-} from "./draft-expense";
+import { draftKeyFor, plannedTotals, type DraftPlan } from "./draft-expense";
 import { canBecomeExpense } from "./expense-source";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { savedTotal } from "./incomplete";
@@ -24,7 +19,7 @@ import { identityOfRow } from "./identity";
 import { isUuid } from "./ids";
 import { createFlag, type FlagCandidate } from "./create-flag";
 import { methodOfVia } from "./link-method";
-import { withOrgLock } from "./lock";
+import { takeOrgTurn } from "./lock";
 import { findSubmittedInvoice } from "./match";
 import {
   prepareSlot,
@@ -37,7 +32,8 @@ import { readStateOf } from "./read-state";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, Difference, ReviewReason } from "./reconcile-types";
 import { effectiveSourceDate } from "./source-date";
-import { prepareBillOfRow, reviewFlagOf, writeRow } from "./settle-purchase";
+import { planRecord, type RecordPlan } from "./record-plan";
+import { reviewFlagOf, writeRow } from "./settle-purchase";
 import { isCredit } from "./document-kind";
 
 export { openFlagOn };
@@ -85,11 +81,13 @@ export interface CreateFromSourceOptions {
   /** The expense on that flag; "Not a duplicate" never links back to it. */
   rejectedExpenseId?: string | null;
   afterLink?: AfterLink;
-  /** Plans a received credit note (negative lines); without it one is refused. */
-  prepare?: PrepareFromRow;
+  /** Made by `planBillFromRecord` before the write; a new bill needs it. */
+  plan?: RecordPlan | null;
 }
 
 export type CreateFromSourceResult =
+  /** The record changed since its plan was made: nothing was written. */
+  | { kind: "changed" }
   | { kind: "created"; expenseId: string }
   // The same document already was an expense: the record is linked to it.
   | { kind: "exists"; expenseId: string }
@@ -111,19 +109,34 @@ const USER_IGNORED_REASON = "user_ignored";
  * With `closeFlagId` ("Not a duplicate") the choice goes through
  * `chooseForNotDuplicate`: never a link back to `rejectedExpenseId`.
  *
- * Runs in the organisation's turn (`withOrgLock`) and reads the row again
- * inside it. The draft, the claim and the link are one transaction, and the
- * claim only succeeds while the row is still unmatched (an unread file: still
- * without an amount), so a double click or a parallel reader save books nothing twice.
+ * Runs in the caller's transaction and the organisation's turn, and reads the
+ * row inside it. The claim only succeeds while the row is still unmatched (an
+ * unread file: still without an amount), so a double click or a parallel reader
+ * save books nothing twice.
  */
-export async function createExpenseFromSourceRecord(
+export async function createBillFromRecord(
+  tx: Db,
   orgId: string,
   inboxItemId: string,
   options: CreateFromSourceOptions = {},
 ): Promise<CreateFromSourceResult> {
   if (!isUuid(inboxItemId)) return { kind: "not_found" };
-  return withOrgLock(orgId, () => createLocked(orgId, inboxItemId, options));
+  await takeOrgTurn(tx, orgId);
+  return createLocked(tx, orgId, inboxItemId, options);
 }
+
+/** The plan of an unmatched record that can be drafted, or null. */
+export const planBillFromRecord = (
+  orgId: string,
+  inboxItemId: string,
+  prepare: PrepareFromRow,
+) =>
+  planRecord(
+    orgId,
+    inboxItemId,
+    prepare,
+    (row) => row.status === INBOX_ITEM_STATUS.UNMATCHED && !refusalFor(row),
+  );
 
 /** No amount or no date: nobody could read the file. */
 const isUnread = (row: InboxItem) => !row.amount || !row.issueDate;
@@ -134,10 +147,7 @@ const unsupported = (reason: NotDraftableReason): CreateFromSourceResult => ({
 });
 
 /** Why this row cannot become an expense at all, or null. */
-function refusalFor(
-  row: InboxItem,
-  options: CreateFromSourceOptions,
-): CreateFromSourceResult | null {
+function refusalFor(row: InboxItem): CreateFromSourceResult | null {
   if (row.reviewReason !== null) return unsupported("source_review");
   if (!canBecomeExpense(row.source) && !isTransmittedPurchase(row)) {
     return unsupported("issued");
@@ -145,7 +155,7 @@ function refusalFor(
   if (isCredit(row.kind)) {
     if (!isReceivedCreditNoteRow(row)) return unsupported("issued");
     // A mailed credit note has no lines to negate.
-    if (!options.prepare || row.source === INBOX_ITEM_SOURCE.MAILBOX) {
+    if (row.source === INBOX_ITEM_SOURCE.MAILBOX) {
       return unsupported("credit_note");
     }
   }
@@ -158,7 +168,11 @@ function refusalFor(
     : null;
 }
 
-async function hasOpenFlag(orgId: string, rowId: string): Promise<boolean> {
+async function hasOpenFlag(
+  db: Db,
+  orgId: string,
+  rowId: string,
+): Promise<boolean> {
   const [flagged] = await db
     .select({ id: inboxItems.id })
     .from(inboxItems)
@@ -173,6 +187,7 @@ async function hasOpenFlag(orgId: string, rowId: string): Promise<boolean> {
 }
 
 interface Draft {
+  db: Db;
   orgId: string;
   row: InboxItem;
   options: CreateFromSourceOptions;
@@ -191,6 +206,7 @@ type Via = Extract<Decision, { kind: "link" }>["via"];
 type Review = Extract<Decision, { kind: "review" }>;
 
 async function createLocked(
+  db: Db,
   orgId: string,
   inboxItemId: string,
   options: CreateFromSourceOptions,
@@ -206,9 +222,9 @@ async function createLocked(
       ),
     );
   if (!row) return { kind: "not_found" };
-  const refused = refusalFor(row, options);
+  const refused = refusalFor(row);
   if (refused) return refused;
-  if (!options.closeFlagId && (await hasOpenFlag(orgId, row.id))) {
+  if (!options.closeFlagId && (await hasOpenFlag(db, orgId, row.id))) {
     return unsupported("flagged");
   }
   if (
@@ -226,6 +242,7 @@ async function createLocked(
   const saved = unread ? savedTotal(row.rawPayloadJson) : null;
   const { fill, slot } = prepareSlot(options.afterLink, row);
   const d: Draft = {
+    db,
     orgId,
     row,
     options,
@@ -287,7 +304,7 @@ async function hold(
     candidates?: FlagCandidate[];
   },
 ): Promise<Step> {
-  await createFlag(db, d.orgId, kind, target, {
+  await createFlag(d.db, d.orgId, kind, target, {
     id: d.row.id,
     amount: d.shown,
     bookedVat: d.row.bookedVat,
@@ -305,28 +322,21 @@ async function hold(
  * holds: its fields are typed in the bill form, and no bill is ever 0.00.
  */
 async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
-  const { orgId, row, options, unread } = d;
+  const { row, unread } = d;
   if (unread) return unsupported("incomplete");
-  const record = {
-    ...row,
-    issueDate: row.issueDate ?? effectiveSourceDate(row),
-  };
-  if (!(await canDraftWithRealRate(db, orgId, record))) {
-    return unsupported("currency");
+  const { plan } = d.options;
+  // Read before the turn was taken: a sync may have changed the record since.
+  if (!plan || plan.plannedAt.getTime() !== row.updatedAt.getTime()) {
+    return { kind: "changed" };
   }
-  // A tax record is built from its own lines; a mailed file has none.
-  if (options.prepare && row.source !== INBOX_ITEM_SOURCE.MAILBOX) {
-    const plan = await options.prepare(row);
-    return "refused" in plan ? unsupported(plan.refused) : plan;
-  }
-  return prepareBillOfRow(row);
+  return "refused" in plan ? unsupported(plan.refused) : plan;
 }
 
 async function writeChoice(
   d: Draft,
   choice: Choice,
 ): Promise<CreateFromSourceResult> {
-  const { orgId, row, options, unread } = d;
+  const { db, orgId, row, options, unread } = d;
   const draft = choice.kind === "new" || choice.target.type === "source";
   let plan: DraftPlan | null = null;
   if (draft) {
@@ -343,7 +353,7 @@ async function writeChoice(
       : unread
         ? entered
         : INBOX_ITEM_LINK_METHOD.NEW;
-  const written = writeRow(orgId, row, {
+  const written = writeRow(db, orgId, row, {
     choice,
     method,
     plan,
@@ -356,7 +366,8 @@ async function writeChoice(
   });
   const result = await written.catch(refusedBooking);
   if (typeof result === "string") {
-    if (result === "supplier_required") await waitForSupplier(orgId, row.id);
+    if (result === "supplier_required")
+      await waitForSupplier(db, orgId, row.id);
     return unsupported(result);
   }
   if (result.kind === "changed") return { kind: "not_found" };
@@ -370,7 +381,11 @@ async function writeChoice(
 }
 
 /** Stored, so the inbox row offers "Name the supplier". */
-async function waitForSupplier(orgId: string, rowId: string): Promise<void> {
+async function waitForSupplier(
+  db: Db,
+  orgId: string,
+  rowId: string,
+): Promise<void> {
   await db
     .update(inboxItems)
     .set({ buildFailure: "supplier_required", updatedAt: new Date() })
@@ -404,7 +419,7 @@ async function refuse(
   decision: Review,
   plan: DraftPlan | null,
 ): Promise<CreateFromSourceResult> {
-  const { orgId, row } = d;
+  const { db, orgId, row } = d;
   const closeFlagId = d.options.closeFlagId;
   const flag = reviewFlagOf(decision);
   if (flag) {
@@ -449,6 +464,7 @@ async function refuse(
  * One conditional update, so a second call or a stale tab changes nothing.
  */
 export async function ignoreSourceRecord(
+  db: Db,
   orgId: string,
   inboxItemId: string,
 ): Promise<"ignored" | "not_found"> {

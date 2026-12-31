@@ -3,7 +3,11 @@
 import { saleRefusal } from "../invoices/sale-refusal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { contextForWeb, execute } from "@/lib/capabilities";
+import {
+  contextForWeb,
+  execute,
+  type CapabilityErrorDto,
+} from "@/lib/capabilities";
 import {
   billCheckSchema,
   billFormSchema,
@@ -49,7 +53,7 @@ export type BillSaveResult =
       field?: string;
       documentId?: string;
       code?: string;
-      /** Why a record cannot be booked, with the key "refused". */
+      /** Why a record cannot be booked. */
       reason?: string;
       /** The expense that has an inbox file's purchase; `own`: the file's item. */
       booked?: BookedBill;
@@ -367,8 +371,7 @@ export async function createInboxBillAction(
     },
     await contextForWeb(),
   );
-  if (!made.ok)
-    return { ok: false, ...(await saleRefusal(made.error, purchaseErrorKey)) };
+  if (!made.ok) return inboxRefused(made.error);
   return inboxAnswer(made.data);
 }
 
@@ -379,21 +382,30 @@ const INBOX_REFUSAL: Record<string, string> = {
   credit_note: "inboxCreditNote",
 };
 
+/** A refused write on an inbox item, with its reason word for the screen. */
+async function inboxRefused(error: CapabilityErrorDto) {
+  if (error.code === "not_found") return refused("inboxGone");
+  const reason = error.issues?.find((i) => i.path === "reason")?.message;
+  const key = reason && INBOX_REFUSAL[reason];
+  if (key) return refused(key);
+  return {
+    ok: false as const,
+    ...(await saleRefusal(error, purchaseErrorKey)),
+    reason,
+  };
+}
+
 /** What a write on an inbox item answered, as the form and the cards read it. */
 function inboxAnswer(out: {
   kind: string;
   id?: string;
   own?: boolean;
   supplier?: string;
-  reason?: string;
   bill?: Omit<BookedBill, "own">;
 }): BillSaveResult {
   if (out.kind === "saved" && out.id) {
     refresh(out.id);
     return { ok: true, id: out.id, supplier: out.supplier };
-  }
-  if (out.kind === "refused") {
-    return { ok: false, key: "refused", reason: out.reason };
   }
   if (out.kind === "booked") {
     return {
@@ -403,10 +415,7 @@ function inboxAnswer(out: {
       booked: { ...out.bill, own: out.own },
     };
   }
-  return {
-    ok: false,
-    key: INBOX_REFUSAL[out.kind] ?? "inboxGone",
-  };
+  return refused(INBOX_REFUSAL[out.kind]!);
 }
 
 /** "Add my file to it": the inbox file goes to the bill that has the purchase. */
@@ -419,8 +428,7 @@ export async function linkInboxFileAction(
   });
   return checked(schema, raw, async (input) => {
     const out = await execute("link_inbox_file", input, await contextForWeb());
-    if (!out.ok)
-      return { ok: false, ...(await saleRefusal(out.error, purchaseErrorKey)) };
+    if (!out.ok) return inboxRefused(out.error);
     return inboxAnswer(out.data);
   });
 }
@@ -436,7 +444,7 @@ export async function nameRecordSupplierAction(
       (i) => i.message === "unreadable_tax_id",
     );
     if (unreadable) return { ok: false, key: "unreadableTaxId" };
-    return { ok: false, ...(await saleRefusal(out.error, purchaseErrorKey)) };
+    return inboxRefused(out.error);
   }
   return inboxAnswer(out.data);
 }
