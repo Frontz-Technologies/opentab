@@ -95,7 +95,8 @@ test("prices before VAT leave the switch off and add the VAT", async () => {
     }),
   );
   await expect(switchBox()).not.toBeChecked();
-  await expect(formTotal()).toContainText(/€\s?45[.,]01/);
+  // VAT is worked out once per rate on the lines' sum: 36.29 + 8.71.
+  await expect(formTotal()).toContainText(/€\s?45[.,]00/);
 });
 
 test("a total without lines is not taxed again", async () => {

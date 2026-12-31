@@ -21,10 +21,41 @@ async function orgOf(db: Db, owner: E2eOwner): Promise<string> {
   return member.orgId;
 }
 
+type Line = { net: string; vat: string; rate: string };
+
+function lineOf({ net, vat, rate }: Line, withheldRate?: string) {
+  const vatRow = {
+    taxType: "vat" as const,
+    categoryCode: Number(rate) === 0 ? "Z" : "S",
+    rate,
+    baseAmount: net,
+    amount: vat,
+  };
+  const withheld = withheldRate
+    ? [
+        {
+          taxType: "withholding" as const,
+          categoryCode: null,
+          rate: withheldRate,
+          baseAmount: net,
+          amount: new Money(net).times(withheldRate).div(100).toFixed(2),
+        },
+      ]
+    : [];
+  return {
+    name: "Item",
+    quantity: "1",
+    unitPrice: net,
+    netAmount: net,
+    taxes: [vatRow, ...withheld],
+  };
+}
+
 function documentOf(orgId: string, bill: E2eBill): NewDocument {
   const net = new Money(bill.net).abs().toFixed(2);
   const vat = new Money(bill.vat ?? "0").abs();
   const rate = bill.rate ?? (vat.isZero() ? "0.00" : "24.00");
+  const first = { net, vat: vat.toFixed(2), rate };
   return {
     orgId,
     kind: bill.net.startsWith("-") ? "supplier_credit" : "bill",
@@ -38,21 +69,8 @@ function documentOf(orgId: string, bill: E2eBill): NewDocument {
     content: {
       mode: "recorded",
       lines: [
-        {
-          name: "Item",
-          quantity: "1",
-          unitPrice: net,
-          netAmount: net,
-          taxes: [
-            {
-              taxType: "vat",
-              categoryCode: Number(rate) === 0 ? "Z" : "S",
-              rate,
-              baseAmount: net,
-              amount: vat.toFixed(2),
-            },
-          ],
-        },
+        lineOf(first, bill.withheldRate),
+        ...(bill.moreLines ?? []).map((line) => lineOf(line)),
       ],
     },
   };

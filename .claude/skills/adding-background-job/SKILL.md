@@ -31,7 +31,7 @@ description: Guides adding or changing a BullMQ background job in OpenTab - queu
 
 - Unit test the processor directly with its dependencies mocked, including an invalid payload: `apps/web/__tests__/jobs/processors/delete-expense-files.test.ts`.
 - Enqueue wiring mocks `bullmq` and `ioredis`: `apps/web/__tests__/jobs/queues.test.ts`.
-- Add an e2e spec only for a user-visible effect, and assert the visible result with a timeout of about 10s: `e2e/13-job-queue.spec.ts`. The worker must be running.
+- Add an e2e spec only for a user-visible effect, and assert the visible result with a timeout on that assertion, as `e2e/35-accountant-package.spec.ts` does for the built ZIP. The worker must be running.
 
 ## Seeing it run
 
