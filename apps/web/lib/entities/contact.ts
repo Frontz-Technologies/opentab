@@ -93,12 +93,19 @@ export const updateContactSchema = z
 export type ContactCreateInput = z.infer<typeof createContactSchema>;
 export type ContactUpdateInput = z.infer<typeof updateContactSchema>;
 
+/** A text of at most `max` characters; the refusal carries a code the screen words. */
+const bounded = (max: number) => z.string().max(max, "text_too_long");
+
 /** The quick create of a supplier from an expense: every field is bounded. */
 export const quickCreateSupplierSchema = z.object({
-  supplierName: z.string().max(255),
-  supplierVat: z.string().max(50),
-  address: z.string().max(255).optional(),
-  city: z.string().max(100).optional(),
-  postalCode: z.string().max(20).optional(),
-  taxOffice: z.string().max(255).optional(),
+  supplierName: z
+    .string()
+    .trim()
+    .min(1, "contact_name_required")
+    .max(255, "text_too_long"),
+  supplierVat: bounded(50),
+  address: bounded(255).optional(),
+  city: bounded(100).optional(),
+  postalCode: bounded(20).optional(),
+  taxOffice: bounded(255).optional(),
 });

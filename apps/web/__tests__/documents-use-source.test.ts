@@ -46,6 +46,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -71,9 +79,9 @@ import {
   countExpenseIssues,
   describeExceptions,
   listExceptions,
-  resolveFlag,
 } from "@/lib/inbox";
 import type { SourceChange } from "@/lib/inbox";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 describe("Use myDATA values: the action", () => {
   let teardown: () => Promise<void>;
@@ -344,9 +352,9 @@ describe("Use myDATA values: the action", () => {
     const run = (context?: { userId?: string; expected?: SourceChange }) =>
       resolveFlag(orgId, s.flag.id, "use_source", fill, context);
 
-    expect(await run()).toEqual({ kind: "invalid" });
-    expect(await run({ userId: "u1" })).toEqual({ kind: "invalid" });
-    expect(await run({ expected: confirm() })).toEqual({ kind: "invalid" });
+    expect(await run()).toEqual({ kind: "unsupported" });
+    expect(await run({ userId: "u1" })).toEqual({ kind: "unsupported" });
+    expect(await run({ expected: confirm() })).toEqual({ kind: "unsupported" });
     await expectUntouched(s, { total: "124.00", taxAmount: "24.00" });
   });
 

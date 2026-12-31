@@ -18,7 +18,7 @@ const { saveSupplierMock, toastError } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
-  saveSupplierContact: saveSupplierMock,
+  keepExpenseSupplier: saveSupplierMock,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -27,6 +27,15 @@ vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
 
 import { SaveSupplierBanner } from "@/app/(app)/expenses/[id]/save-supplier-banner";
 import { ContactQuickCreateDialog } from "@/components/expenses/contact-quick-create-dialog";
+
+const refused = {
+  ok: false,
+  error: {
+    code: "invalid_input",
+    message: "English text",
+    issues: [{ path: "vatNumber", message: "tax_id_unreadable" }],
+  },
+};
 
 const LOCALES = [
   ["en", en],
@@ -50,7 +59,7 @@ describe.each(LOCALES)(
     );
 
     it("the save-supplier banner toasts the reason", async () => {
-      saveSupplierMock.mockResolvedValue({ ok: false, key: "taxId" });
+      saveSupplierMock.mockResolvedValue(refused);
       render(
         wrap(
           <SaveSupplierBanner
@@ -63,16 +72,14 @@ describe.each(LOCALES)(
       fireEvent.click(screen.getByText(messages.expenses.saveAsSupplier));
       await waitFor(() =>
         expect(toastError).toHaveBeenCalledWith(
-          messages.contacts.taxIdUnreadable,
+          messages.saleErrors.unreadableTaxId,
         ),
       );
-      expect(messages.contacts.taxIdUnreadable).toBeTruthy();
+      expect(messages.saleErrors.unreadableTaxId).toBeTruthy();
     });
 
     it("the quick-create dialog shows the reason", async () => {
-      const create = vi
-        .fn()
-        .mockResolvedValue({ success: false, error: "unreadable_tax_id" });
+      const create = vi.fn().mockResolvedValue(refused);
       render(
         wrap(
           <ContactQuickCreateDialog
@@ -88,15 +95,23 @@ describe.each(LOCALES)(
         screen.getByPlaceholderText(messages.contacts.contactName),
       );
       expect(
-        await screen.findByText(messages.contacts.taxIdUnreadable),
+        await screen.findByText(messages.saleErrors.unreadableTaxId),
       ).toBeTruthy();
       expect(create).toHaveBeenCalledTimes(1);
     });
 
-    it("the quick-create dialog says an entry is too long", async () => {
-      const create = vi
-        .fn()
-        .mockResolvedValue({ success: false, error: "input_too_long" });
+    it.each([
+      ["text_too_long", "entryTooLong"],
+      ["contact_name_required", "contactNameRequired"],
+    ] as const)("the quick-create dialog words %s", async (message, key) => {
+      const create = vi.fn().mockResolvedValue({
+        ok: false,
+        error: {
+          code: "invalid_input",
+          message: "English text",
+          issues: [{ path: "supplierVat", message }],
+        },
+      });
       render(
         wrap(
           <ContactQuickCreateDialog
@@ -111,10 +126,26 @@ describe.each(LOCALES)(
       fireEvent.submit(
         screen.getByPlaceholderText(messages.contacts.contactName),
       );
+      expect(await screen.findByText(messages.saleErrors[key])).toBeTruthy();
+    });
+
+    it("the quick-create dialog bounds what can be typed", () => {
+      render(
+        wrap(
+          <ContactQuickCreateDialog
+            open
+            onOpenChange={vi.fn()}
+            prefill={{ supplierName: "Vendor", supplierVat: "" }}
+            createSupplierContact={vi.fn()}
+            onSaved={vi.fn()}
+          />,
+        ),
+      );
       expect(
-        await screen.findByText(messages.contacts.inputTooLong),
-      ).toBeTruthy();
-      expect(screen.queryByText("input_too_long")).toBeNull();
+        screen
+          .getByPlaceholderText(messages.contacts.vatNumber)
+          .getAttribute("maxlength"),
+      ).toBe("50");
     });
   },
 );

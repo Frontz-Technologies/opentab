@@ -6,20 +6,14 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Paperclip, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRefusal } from "@/components/forms/use-refusal";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import {
-  addExpenseFile,
-  removeExpenseFile,
-  type ExpenseFileError,
-} from "@/app/(app)/expenses/edit-actions";
-
-/** The one place that turns an action error code into translated text. */
-function useFileErrorText() {
-  const t = useTranslations("expenses");
-  const tCommon = useTranslations("common");
-  return (code: ExpenseFileError) =>
-    code === "forbidden" ? tCommon("noPermission") : t(`fileError.${code}`);
-}
+  addDocumentFile,
+  removeDocumentFile,
+} from "@/app/(app)/expenses/bill-actions";
+import { uploadFile } from "@/app/(app)/expenses/upload-actions";
 
 /** Picks a file and attaches it to the expense. Used on the detail page and the to-do rows. */
 export function AddFileButton({
@@ -30,7 +24,8 @@ export function AddFileButton({
   variant?: "default" | "outline";
 }) {
   const t = useTranslations("expenses");
-  const errorText = useFileErrorText();
+  const tErrors = useTranslations("saleErrors");
+  const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const input = useRef<HTMLInputElement>(null);
@@ -38,19 +33,22 @@ export function AddFileButton({
   function upload(file: File) {
     // Refuse here too: sending a file the server will not take wastes the upload.
     if (file.size > MAX_RECEIPT_BYTES) {
-      toast.error(errorText("tooLarge"));
+      toast.error(tErrors("fileTooLarge"));
       return;
     }
     const formData = new FormData();
     formData.set("file", file);
     startTransition(async () => {
       try {
-        const result = await addExpenseFile(documentId, formData);
-        if (result.success) toast.success(t("fileAdded"));
+        const stored = await uploadFile(formData);
+        const result = stored.ok
+          ? await addDocumentFile({ documentId, fileId: stored.data.fileId })
+          : stored;
+        if (result.ok) toast.success(t("fileAdded"));
         else {
-          const otherId = result.documentId;
+          const { text, documentId: otherId } = refusal(result.error);
           toast.error(
-            errorText(result.error),
+            text,
             otherId
               ? {
                   action: {
@@ -62,7 +60,7 @@ export function AddFileButton({
           );
         }
       } catch {
-        toast.error(errorText("failed"));
+        toast.error(tErrors("uploadFailed"));
       }
       router.refresh();
     });
@@ -107,7 +105,8 @@ export function RemoveFileButton({
   isLast: boolean;
 }) {
   const t = useTranslations("expenses");
-  const errorText = useFileErrorText();
+  const tErrors = useTranslations("saleErrors");
+  const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -118,10 +117,10 @@ export function RemoveFileButton({
     if (!confirm(message)) return;
     startTransition(async () => {
       try {
-        const result = await removeExpenseFile(documentId, fileId);
-        if (!result.success) toast.error(errorText(result.error));
+        const result = await removeDocumentFile({ documentId, fileId });
+        if (!result.ok) toast.error(refusal(result.error).text);
       } catch {
-        toast.error(errorText("failed"));
+        toast.error(tErrors("generic"));
       }
       router.refresh();
     });

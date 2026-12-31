@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
-import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { formatMoney } from "@/lib/currency";
+import { useRefusal } from "@/components/forms/use-refusal";
+import type { saleErrorKey } from "@/lib/invoicing/client";
 import type { DocumentOutcome } from "./use-document-submit";
 
 /** The box of a notice; it takes the focus, because the save buttons are far below it. */
@@ -29,6 +28,7 @@ export function DocumentOutcomeNotice({
   path,
   texts,
   currencyCode,
+  keyOf,
 }: {
   outcome: Exclude<DocumentOutcome, null>;
   /** Where a named document opens: `<path>/<id>`. */
@@ -36,42 +36,30 @@ export function DocumentOutcomeNotice({
   /** The words that depend on the kind of document. */
   texts: { lost: string; kept: string; open: string; refusedLink: string };
   currencyCode?: string;
+  /** The words of a refused capability: an expense passes `purchaseErrorKey`. */
+  keyOf?: typeof saleErrorKey;
 }) {
-  const t = useTranslations("saleForm");
-  const te = useTranslations("saleErrors");
-  const numberFormat = useNumberFormat();
+  const refusalOf = useRefusal(keyOf);
 
   if (outcome === "lost") return <Notice>{texts.lost}</Notice>;
 
-  if (outcome.ok) {
+  if ("kept" in outcome) {
     return (
       <Notice>
         {texts.kept}
-        <Link href={`${path}/${outcome.id}`} className="ml-1 underline">
+        <Link href={`${path}/${outcome.kept}`} className="ml-1 underline">
           {texts.open}
         </Link>
       </Notice>
     );
   }
 
-  const text = te(outcome.key, {
-    amount:
-      currencyCode && outcome.amount !== undefined
-        ? formatMoney(Number(outcome.amount), currencyCode, { numberFormat })
-        : (outcome.amount ?? ""),
-    start: outcome.start ?? "",
-    end: outcome.end ?? "",
-  });
-  const message = outcome.field
-    ? t("onField", { field: t(`field.${outcome.field}`), message: text })
-    : text;
+  const { text, documentId } = refusalOf(outcome.refused, currencyCode);
   return (
     <Notice>
-      {outcome.line !== undefined
-        ? t("onLine", { line: outcome.line, message })
-        : message}
-      {outcome.documentId && (
-        <Link href={`${path}/${outcome.documentId}`} className="ml-1 underline">
+      {text}
+      {documentId && (
+        <Link href={`${path}/${documentId}`} className="ml-1 underline">
           {texts.refusedLink}
         </Link>
       )}

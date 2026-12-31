@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import type {
   ParsedInvoice,
   RequestedDocPage,
@@ -147,3 +149,21 @@ export const token = (n: number) => ({
   nextPartitionKey: `pk${n}`,
   nextRowKey: `rk${n}`,
 });
+
+/**
+ * Makes the database refuse the row of one MARK: a record that fails before
+ * anything is stored, for a reason its content does not explain. Returns the
+ * way back.
+ */
+export async function refuseStoring(db: Db, mark: string) {
+  await db.execute(
+    sql.raw(`create or replace function refuse_row() returns trigger
+      language plpgsql as $$ begin raise 'refused'; end $$`),
+  );
+  await db.execute(
+    sql.raw(`create trigger refuse_row before insert on inbox_item
+      for each row when (new.external_ref = '${mark}')
+      execute function refuse_row()`),
+  );
+  return () => db.execute(sql`drop trigger refuse_row on inbox_item`);
+}
