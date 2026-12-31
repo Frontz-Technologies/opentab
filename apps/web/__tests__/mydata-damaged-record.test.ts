@@ -257,7 +257,11 @@ describe.each([
     m.received.mockResolvedValueOnce(
       page([], {
         cancelledInvoices: [
-          { invoiceMark: mark(2), cancellationMark: mark(90) },
+          {
+            invoiceMark: mark(2),
+            cancellationMark: mark(90),
+            cancellationDate: FIXTURE_DAY,
+          },
         ],
       }),
     );
