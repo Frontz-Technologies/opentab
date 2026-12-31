@@ -17,7 +17,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
-import { expenses } from "./expenses";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
 
@@ -266,9 +265,6 @@ export const inboundDocuments = pgTable(
     status: integer("status")
       .notNull()
       .default(INBOUND_DOCUMENT_STATUS.UNMATCHED),
-    matchedExpenseId: uuid("matched_expense_id").references(() => expenses.id, {
-      onDelete: "set null",
-    }),
     documentId: uuid("document_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -281,7 +277,6 @@ export const inboundDocuments = pgTable(
     }).onDelete("set null"),
     index("inbound_document_document_idx").on(table.orgId, table.documentId),
     index("inbound_document_org_status_idx").on(table.orgId, table.status),
-    index("inbound_document_matched_expense_idx").on(table.matchedExpenseId),
     index("inbound_document_external_ref_idx").on(table.externalRef),
     uniqueIndex("inbound_document_org_source_ref_idx").on(
       table.orgId,
