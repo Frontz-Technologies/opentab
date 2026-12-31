@@ -261,8 +261,48 @@ export async function seedDocuments(email: string): Promise<void> {
       reason: "values_differ",
     });
 
+    // What a sync stores with a record; a bill is built from its lines.
+    const synced = (
+      amount: string,
+      issuer: { name: string; vatNumber: string },
+      invoiceType = "1.1",
+    ) => ({
+      invoiceHeader: {
+        series: "",
+        aa: "1",
+        issueDate: "2031-05-10",
+        invoiceType,
+        currency: "EUR",
+      },
+      issuer,
+      invoiceDetails: [
+        {
+          lineNumber: "1",
+          netValue: amount,
+          vatCategory: "7",
+          vatAmount: "0.00",
+          incomeClassification: [],
+          expensesClassification: [],
+        },
+      ],
+      invoiceSummary: {
+        totalNetValue: amount,
+        totalVatAmount: "0.00",
+        totalWithheldAmount: "0.00",
+        totalFeesAmount: "0.00",
+        totalStampDutyAmount: "0.00",
+        totalOtherTaxesAmount: "0.00",
+        totalDeductionsAmount: "0.00",
+        totalGrossValue: amount,
+      },
+    });
+
     const duplicateDoc = await source(SEEDED.duplicateSource, {
       amount: "55.00",
+      payload: synced("55.00", {
+        name: `Supplier ${SEEDED.duplicateSource}`,
+        vatNumber: "094014201",
+      }),
     });
     await flag("possible_duplicate", duplicate, duplicateDoc, {
       documentAmount: "55.00",
@@ -275,15 +315,22 @@ export async function seedDocuments(email: string): Promise<void> {
     });
     await flag("cancelled_in_source", cancelled, cancelledDoc, {});
 
-    await source(SEEDED.receivedRecord, { amount: "77.00" });
+    await source(SEEDED.receivedRecord, {
+      amount: "77.00",
+      payload: synced("77.00", {
+        name: `Supplier ${SEEDED.receivedRecord}`,
+        vatNumber: "094019245",
+      }),
+    });
     await source(SEEDED.purchaseRecord, {
       amount: "66.00",
       source: "mydata_transmitted",
       counterparty: SEEDED.purchaseSupplier,
-      payload: {
-        invoiceHeader: { invoiceType: "14.2" },
-        issuer: { name: SEEDED.purchaseSupplier, vatNumber: "123456789" },
-      },
+      payload: synced(
+        "66.00",
+        { name: SEEDED.purchaseSupplier, vatNumber: "123456789" },
+        "14.2",
+      ),
     });
     const rcDoc = await source(SEEDED.reverseCharge, {
       amount: "124.00",
