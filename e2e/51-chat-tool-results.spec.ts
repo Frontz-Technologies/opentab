@@ -241,7 +241,6 @@ describeWithOrg("AI chat tool results: clients, unpaid and expenses", () => {
     ["list_expense_exceptions", "Expenses to check"],
   ]) {
     test(`${tool} shows a card that fits a phone screen`, async ({ page }) => {
-      test.fixme(tool === "list_expense_exceptions", "temporary");
       await expectPhoneCard(page, tool, title);
     });
   }
