@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
 import {
+  documentLineTaxes,
   organisations,
   contacts,
   expenseCategories,
@@ -448,6 +449,26 @@ describe("commitImport: re-import, category and exchange rate", () => {
       expect(again).toMatchObject({ created: 1, failed: 0 });
     },
   );
+
+  it.each([
+    ["10.00", "1.94", "24.00"],
+    ["124.00", "24.00", "24.00"],
+    ["113.00", "13.00", "13.00"],
+    ["124.00", "10.00", "8.77"],
+  ])("a total of %s with VAT %s is booked at %s", async (total, vat, rate) => {
+    const supplierInvoiceNumber = `R ${total} ${vat}`;
+    await commit("expenses", [
+      expenseRow({ supplierInvoiceNumber, total, taxAmount: vat }),
+    ]);
+    const bill = await billByNumber(supplierInvoiceNumber);
+    const taxes = await dbHolder.current
+      .select()
+      .from(documentLineTaxes)
+      .where(eq(documentLineTaxes.documentId, bill.id));
+    expect(taxes.map((t) => [Number(t.rate), t.amount])).toEqual([
+      [Number(rate), vat],
+    ]);
+  });
 
   it("skips a row whose number is written with other spaces", async () => {
     const synced = {

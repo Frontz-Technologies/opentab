@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { documents } from "@opentab/db/schema";
+import { documents, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   createBill,
@@ -8,6 +8,7 @@ import {
   ReplayedDocumentError,
   type NewDocument,
 } from "@/lib/books";
+import { getCountryProvider } from "@/lib/country";
 import {
   billsOfSupplier,
   sameNumber,
@@ -33,10 +34,34 @@ export class BillRefused extends Error {
 }
 
 /**
+ * The rate of a row that states only amounts: the country's rate whose VAT on
+ * the net is within a cent of the stated one (a small receipt rounds to 24.07),
+ * the nearest of two; else the average.
+ */
+function rateOf(
+  net: InstanceType<typeof Money>,
+  vat: InstanceType<typeof Money>,
+  countryRates: readonly number[],
+): string {
+  if (vat.isZero()) return "0.00";
+  const off = (rate: number) => net.times(rate).div(100).minus(vat).abs();
+  const [near] = countryRates
+    .filter((rate) => rate > 0 && off(rate).lte("0.01"))
+    .sort((a, b) => off(a).cmp(off(b)));
+  return near === undefined
+    ? vat.times(100).div(net).toFixed(2)
+    : near.toFixed(2);
+}
+
+/**
  * The file's amounts as one stated line. The total is what counts: up to two
  * cents off net plus VAT go to the net, more is refused.
  */
-function billContent(row: BillRow, name: string): NewDocument["content"] {
+function billContent(
+  row: BillRow,
+  name: string,
+  countryRates: readonly number[],
+): NewDocument["content"] {
   const total = new Money(String(row.total));
   const vat = new Money(cellText(row.taxAmount) || "0");
   const stated = new Money(cellText(row.subtotal) || total.minus(vat));
@@ -49,7 +74,7 @@ function billContent(row: BillRow, name: string): NewDocument["content"] {
   }
   const net = total.minus(vat);
   if (net.isZero() && !vat.isZero()) throw new BillRefused("errorRowRefused");
-  const rate = vat.isZero() ? "0.00" : vat.times(100).div(net).toFixed(2);
+  const rate = rateOf(net, vat, countryRates);
   const netAmount = net.toFixed(2);
   return {
     mode: "recorded",
@@ -71,6 +96,15 @@ function billContent(row: BillRow, name: string): NewDocument["content"] {
       },
     ],
   };
+}
+
+async function countryRates(tx: Db, orgId: string): Promise<number[]> {
+  const [org] = await tx
+    .select({ country: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  const { vatRates } = getCountryProvider(org?.country ?? null);
+  return vatRates.map((v) => Number(v.rate));
 }
 
 async function documentOf(
@@ -95,7 +129,11 @@ async function documentOf(
     exchangeRate: String(row.__exchangeRate),
     categoryId: (row.__categoryId as string | null) ?? null,
     notes: cellText(row.notes) || null,
-    content: billContent(row, supplier ?? number ?? String(row.expenseDate)),
+    content: billContent(
+      row,
+      supplier ?? number ?? String(row.expenseDate),
+      await countryRates(tx, orgId),
+    ),
   };
 }
 
