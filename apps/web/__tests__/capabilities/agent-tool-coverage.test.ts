@@ -140,8 +140,8 @@ const DOCUMENTS_LATER: string[] = [
 ];
 
 /**
- * Document kinds and payments without a surface: nobody reaches them until #817 builds
- * their screens. A kind with any surface leaves this rule and needs a reason.
+ * Document kinds and payments without a surface: no channel reaches them. A kind
+ * with any surface leaves this rule and needs a reason.
  */
 const isClosedDocument = (c: (typeof registry.capabilities)[number]) =>
   c.surfaces.length === 0 &&
