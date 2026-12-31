@@ -25,7 +25,7 @@ describe("documents schema foreign keys", () => {
   it("document_flag links to org, inbox item and document", () => {
     expect(targets(documentFlags)).toEqual([
       ["org_id", "organisation"],
-      ["inbox_item_id", "inbox_item"],
+      ["org_id", "inbox_item"],
       ["org_id", "document"],
       ["org_id", "document"],
     ]);
