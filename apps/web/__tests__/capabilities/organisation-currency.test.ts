@@ -1,3 +1,6 @@
+import { writeBill } from "@/lib/import/bills/write";
+import { createBill } from "@/lib/books";
+import { asApp } from "../books/writer-fixtures";
 import {
   afterAll,
   beforeAll,
@@ -14,17 +17,11 @@ vi.mock("@/lib/db", async () =>
 
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
-import {
-  contacts,
-  documents,
-  expenses,
-  organisations,
-} from "@opentab/db/schema";
+import { contacts, documents, organisations } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 import { seedSaleDocument } from "../helpers/sale-document-fixtures";
-import { insertDraftExpense, prepareDraftExpense } from "@/lib/expenses";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const execute = createExecutor(registry);
@@ -46,7 +43,6 @@ afterAll(() => teardown());
 
 beforeEach(async () => {
   await db.delete(documents);
-  await db.delete(expenses);
   for (const id of [ORG, OTHER]) {
     await db
       .update(organisations)
@@ -65,15 +61,25 @@ const save = (currency: string, extra = {}) =>
 const row = async (id: string) =>
   (await db.select().from(organisations).where(eq(organisations.id, id)))[0];
 
-const addExpense = () =>
-  db.insert(expenses).values({
-    orgId: ORG,
-    expenseNumber: "E-1",
-    expenseDate: "2026-03-10",
-    total: "10.00",
-    subtotal: "10.00",
-    taxAmount: "0.00",
-  });
+/** A bill whose rate was looked up while the company used `base`. */
+const billPricedIn = (base: string) =>
+  asApp(db as never, ORG, (tx) =>
+    createBill(tx, {
+      document: {
+        rateBase: base,
+        orgId: ORG,
+        kind: "bill",
+        origin: "manual",
+        counterpartyName: "Acme",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        content: {
+          mode: "computed",
+          lines: [{ name: "Rent", quantity: "1", unitPrice: "10", taxes: [] }],
+        },
+      },
+    }),
+  );
 
 describe("default currency lock", () => {
   it.each([
@@ -92,7 +98,7 @@ describe("default currency lock", () => {
           deletedAt: new Date(),
         }),
     ],
-    ["one expense", async () => addExpense()],
+    ["one bill", async () => billPricedIn("EUR")],
   ])("refuses a currency change with %s", async (_name, seed) => {
     await seed();
     const r = await save("USD", { phone: "66" });
@@ -142,36 +148,13 @@ describe("default currency lock", () => {
     expect((await row(ORG)).defaultCurrency).toBe("USD");
   });
 
-  it("does not insert an expense priced in the currency the company had before", async () => {
-    const input = {
-      expenseDate: "2026-03-10",
-      currencyCode: "EUR",
-      usesInclusiveTax: false,
-      supplierInvoiceNumber: "",
-      contactName: "",
-      contactVatNumber: "",
-      description: "",
-      notes: "",
-      items: [
-        {
-          name: "Item",
-          description: "",
-          quantity: "1",
-          unitPrice: "10.00",
-          taxRate: "0",
-          sortOrder: 0,
-        },
-      ],
-    };
-    const prepared = await prepareDraftExpense(db, ORG, input);
+  it("does not save a bill priced in the currency the company had before", async () => {
     await db
       .update(organisations)
       .set({ defaultCurrency: "USD" })
       .where(eq(organisations.id, ORG));
-    await expect(insertDraftExpense(db, ORG, prepared)).rejects.toThrow(
-      "currency changed",
-    );
-    expect(await db.select().from(expenses)).toHaveLength(0);
+    await expect(billPricedIn("EUR")).rejects.toThrow("currency changed");
+    expect(await db.select().from(documents)).toHaveLength(0);
   });
 
   it.each(["draft", "sent", "deleted"])(
@@ -207,7 +190,6 @@ describe("default currency lock", () => {
         status: state === "sent" ? "sent" : "draft",
         deletedAt: state === "deleted" ? expect.any(Date) : null,
       });
-      expect(await db.select().from(expenses)).toHaveLength(0);
       expect(await save("USD")).toMatchObject({
         ok: false,
         error: { issues: [{ message: "company_currency_locked" }] },
@@ -215,4 +197,24 @@ describe("default currency lock", () => {
       expect((await row(ORG)).defaultCurrency).toBe("EUR");
     },
   );
+});
+
+it("does not import a bill priced in the currency the company had before", async () => {
+  await expect(
+    asApp(db as never, ORG, (tx) =>
+      writeBill(
+        tx,
+        ORG,
+        {
+          expenseDate: "2026-03-10",
+          supplierName: "Acme",
+          total: "10.00",
+          currencyCode: "USD",
+          __exchangeRate: "0.9",
+          __rateBase: "GBP",
+        },
+        "row-1",
+      ),
+    ),
+  ).rejects.toThrow("currency changed");
 });

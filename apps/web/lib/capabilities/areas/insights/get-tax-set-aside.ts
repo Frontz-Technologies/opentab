@@ -64,7 +64,6 @@ const ESTIMATE_CAVEATS: CaveatCode[] = [
   "tax_set_aside_not_tracked",
   "tax_minimum_income_not_modelled",
   "tax_contributions_double_counted",
-  "supplier_credit_notes_partial",
 ];
 
 /** The three freelancer-only caveats; one partnership caveat replaces them. */
@@ -200,11 +199,7 @@ export const getTaxSetAside = defineCapability({
       (entityType !== "freelancer" && !!settings.formedByConversionOrMerger);
     const caveats: CaveatCode[] = scenarios
       ? estimateCaveats(advanceReduced, startYearSet, fallback, entityType)
-      : [
-          "tax_income_basis",
-          "tax_expenses_all",
-          "supplier_credit_notes_partial",
-        ];
+      : ["tax_income_basis", "tax_expenses_all"];
     caveats.push(...(await syncCaveats(ctx)));
     const reviewedOn = provider.taxRules?.reviewedOn ?? null;
     return {

@@ -46,16 +46,10 @@ export async function seedOrg(
     sql`insert into expense_category (org_id, group_code, code, name) values (${orgId}, 'rent', ${`rent-${label}`}, ${`Rent ${label}`})`,
   );
   await db.execute(
-    sql`insert into expense (org_id, expense_number, expense_date) values (${orgId}, ${`E-${label}`}, ${day})`,
-  );
-  await db.execute(
     sql`insert into inbound_document (org_id, country_code, kind, direction) values (${orgId}, 'GR', 'invoice', 'purchase')`,
   );
   await db.execute(
     sql`insert into document_flag (org_id, kind) values (${orgId}, 'test')`,
-  );
-  await db.execute(
-    sql`insert into invoice_number_sequence (org_id, type) values (${orgId}, 'invoice')`,
   );
   const documentRes = await db.execute(
     sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, ${day}, 'EUR', 1, '380', ${`D-${label}`}) returning id`,
@@ -74,7 +68,7 @@ export async function seedOrg(
     sql`insert into document_link (org_id, from_document_id, to_document_id, type) values (${orgId}, ${creditRes.rows[0].id as string}, ${documentId}, 'credits')`,
   );
   const paymentRes = await db.execute(
-    sql`insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate) values (${orgId}, 'in', ${day}, 10, 'EUR', 1) returning id`,
+    sql`insert into payment (org_id, direction, paid_on, amount, currency_code, exchange_rate, origin) values (${orgId}, 'in', ${day}, 10, 'EUR', 1, 'manual') returning id`,
   );
   await db.execute(
     sql`insert into payment_allocation (org_id, payment_id, document_id, amount) values (${orgId}, ${paymentRes.rows[0].id as string}, ${documentId}, 1)`,

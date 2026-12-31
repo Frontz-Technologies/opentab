@@ -64,7 +64,8 @@ export function readImportAmount(
   if (!SHAPE.test(cleaned)) return null;
   if (isAmbiguousQuantity(text, format, strict)) return null;
   const decimalSign = SEPARATORS[format].decimal;
-  const dotDecimal = readMoneyText(cleaned, format, decimals).replace(
+  const reading = decimals === 2 ? "amount" : "number";
+  const dotDecimal = readMoneyText(cleaned, format, reading).replace(
     decimalSign,
     ".",
   );

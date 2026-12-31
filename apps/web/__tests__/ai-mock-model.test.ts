@@ -131,11 +131,11 @@ describe("mock chat model scripts", () => {
     expect(deltas.map((chunk) => chunk.delta)).toEqual(MOCK_SLOW_DELTAS);
   });
 
-  it("emits a createDraftExpense tool call for the expense script", () => {
+  it("emits a bookExpense tool call for the expense script", () => {
     const call = buildMockScript("expense").find(
       (chunk) => chunk.type === "tool-call",
     );
-    expect(call).toMatchObject({ toolName: "createDraftExpense" });
+    expect(call).toMatchObject({ toolName: "bookExpense" });
     expect(() => JSON.parse(call!.input as string)).not.toThrow();
   });
 

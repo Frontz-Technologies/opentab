@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { toScenario } from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
-import { expenses, organisations, EXPENSE_SOURCE } from "@opentab/db/schema";
+import { organisations } from "@opentab/db/schema";
 import { SALE } from "./helpers/sale-rows";
 import type { SaleStatus } from "./helpers/sale-rows";
 import {
@@ -48,6 +48,7 @@ import {
   annualise,
   dayOfYear,
 } from "@/lib/capabilities/areas/insights/tax-set-aside-maths";
+import { seedBill } from "./helpers/purchase-view";
 
 const ORG_C = "33333333-3333-4333-8333-333333333333";
 const NOW = "2026-03-14T12:00:00Z";
@@ -119,15 +120,10 @@ describe("get_tax_set_aside", () => {
     total: string,
     tax: string,
   ) => {
-    n += 1;
-    return db.insert(expenses).values({
-      orgId,
-      expenseNumber: `TX-${n}`,
+    return seedBill(db, orgId, {
       expenseDate: date,
-      subtotal: (Number(total) - Number(tax)).toFixed(2),
-      taxAmount: tax,
       total,
-      source: EXPENSE_SOURCE.MANUAL,
+      taxAmount: tax,
     });
   };
 
@@ -347,7 +343,6 @@ describe("get_tax_set_aside", () => {
         "tax_set_aside_not_tracked",
         "tax_minimum_income_not_modelled",
         "tax_contributions_double_counted",
-        "supplier_credit_notes_partial",
         "no_connectors",
       ]),
     );
@@ -668,8 +663,8 @@ describe("get_tax_set_aside", () => {
           "sync_error",
         ]),
       );
-      // The longest list: 15 estimate caveats (with the start-year one) and two sync ones.
-      expect(codes).toHaveLength(17);
+      // The longest list: 14 estimate caveats (with the start-year one) and two sync ones.
+      expect(codes).toHaveLength(16);
       expect(codes).toContain("tax_start_year_not_set");
       expect(codes.length).toBeLessThanOrEqual(20);
     });

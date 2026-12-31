@@ -3,8 +3,6 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseItems,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -12,11 +10,11 @@ import {
 } from "@opentab/db/schema";
 import {
   fillOf,
-  seedExpense,
   seedOrg,
   sourceRecord,
   resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
+import { purchaseLines, purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -63,7 +61,7 @@ describe("document flags", () => {
   });
 
   async function mismatch(org: string, ref: string, currency = "EUR") {
-    const expense = await seedExpense(dbHolder.current, org, {
+    const expense = await seedBill(dbHolder.current, org, {
       supplierInvoiceNumber: `N${ref}`,
       contactVatNumber: "123456789",
     });
@@ -80,13 +78,8 @@ describe("document flags", () => {
     return { expense, outcome, flagId: outcome.flagIds[0] };
   }
 
-  const expenseTotal = async (org: string, id: string) =>
-    (
-      await dbHolder.current
-        .select({ total: expenses.total })
-        .from(expenses)
-        .where(and(eq(expenses.id, id), eq(expenses.orgId, org)))
-    )[0].total;
+  const billTotal = async (org: string, id: string) =>
+    (await purchasesOf(dbHolder.current, org)).find((b) => b.id === id)!.total;
 
   it("a later source with a different total raises amount_mismatch and leaves the amounts", async () => {
     const { expense, flagId } = await mismatch(orgId, "F1");
@@ -97,8 +90,8 @@ describe("document flags", () => {
       .where(eq(documentFlags.id, flagId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect(flag.expenseId).toBe(expense.id);
-    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+    expect(flag.documentId).toBe(expense.id);
+    expect(await billTotal(orgId, expense.id)).toBe("124.00");
   });
 
   it("use_source applies the source total, links the row and resolves", async () => {
@@ -112,22 +105,15 @@ describe("document flags", () => {
     );
 
     expect(result).toEqual({ kind: "resolved" });
-    expect(await expenseTotal(orgId, expense.id)).toBe("150.00");
-    const items = await dbHolder.current
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, expense.id));
-    expect(items[0].lineTotal).toBe("150.00");
-    const [scaled] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(and(eq(expenses.id, expense.id), eq(expenses.orgId, orgId)));
-    expect(Number(scaled.subtotal) + Number(scaled.taxAmount)).toBeCloseTo(150);
+    expect(await billTotal(orgId, expense.id)).toBe("150.00");
+    expect(await purchaseLines(dbHolder.current, expense.id)).toMatchObject([
+      { netAmount: "150.00", taxAmount: "0.00" },
+    ]);
     const [doc] = await dbHolder.current
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
-    expect(doc.matchedExpenseId).toBe(expense.id);
+    expect(doc.documentId).toBe(expense.id);
     expect(doc.linkMethod).toBe("manual");
     const [flag] = await dbHolder.current
       .select()
@@ -136,7 +122,7 @@ describe("document flags", () => {
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
   });
 
-  it("keep resolves leaving the amounts; a mismatch card with an expense has no mark as done", async () => {
+  it("keep resolves leaving the amounts; a mismatch card with a bill has no mark as done", async () => {
     const kept = await mismatch(orgId, "F3");
     const dismissed = await mismatch(orgId, "F4");
 
@@ -147,8 +133,8 @@ describe("document flags", () => {
       kind: "unsupported",
     });
 
-    expect(await expenseTotal(orgId, kept.expense.id)).toBe("124.00");
-    expect(await expenseTotal(orgId, dismissed.expense.id)).toBe("124.00");
+    expect(await billTotal(orgId, kept.expense.id)).toBe("124.00");
+    expect(await billTotal(orgId, dismissed.expense.id)).toBe("124.00");
   });
 
   it("resolving another org's flag changes nothing", async () => {
@@ -157,7 +143,7 @@ describe("document flags", () => {
     const result = await resolveFlag(otherOrgId, flagId, "use_source");
 
     expect(result).toEqual({ kind: "not_found" });
-    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+    expect(await billTotal(orgId, expense.id)).toBe("124.00");
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -166,8 +152,8 @@ describe("document flags", () => {
   });
 
   it("confirmNoVat stores one resolved vat_zero_confirmed flag, even when called twice", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
-      taxRate: "0.00",
+    const expense = await seedBill(dbHolder.current, orgId, {
+      taxAmount: "0.00",
     });
 
     expect(await confirmNoVat(orgId, expense.id)).toEqual({
@@ -182,7 +168,7 @@ describe("document flags", () => {
       .from(documentFlags)
       .where(
         and(
-          eq(documentFlags.expenseId, expense.id),
+          eq(documentFlags.documentId, expense.id),
           eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
         ),
       );
@@ -190,8 +176,8 @@ describe("document flags", () => {
     expect(flags[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
   });
 
-  it("confirmNoVat refuses another org's expense", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId);
+  it("confirmNoVat refuses another org's bill", async () => {
+    const expense = await seedBill(dbHolder.current, orgId);
 
     expect(await confirmNoVat(otherOrgId, expense.id)).toEqual({
       kind: "not_found",
@@ -199,8 +185,8 @@ describe("document flags", () => {
   });
 
   it("confirmNoVat adds one flag when called in parallel", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
-      taxRate: "0.00",
+    const expense = await seedBill(dbHolder.current, orgId, {
+      taxAmount: "0.00",
     });
 
     const results = await Promise.all(
@@ -211,12 +197,12 @@ describe("document flags", () => {
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.expenseId, expense.id));
+      .where(eq(documentFlags.documentId, expense.id));
     expect(flags).toHaveLength(1);
   });
 
-  it("confirmNoVat refuses an expense that has VAT and adds no flag", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId);
+  it("confirmNoVat refuses a bill that has VAT and adds no flag", async () => {
+    const expense = await seedBill(dbHolder.current, orgId);
 
     expect(await confirmNoVat(orgId, expense.id)).toEqual({
       kind: "unsupported",
@@ -224,7 +210,7 @@ describe("document flags", () => {
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.expenseId, expense.id));
+      .where(eq(documentFlags.documentId, expense.id));
     expect(flags).toHaveLength(0);
   });
 
@@ -236,10 +222,10 @@ describe("document flags", () => {
     ).toEqual({
       kind: "unsupported",
     });
-    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+    expect(await billTotal(orgId, expense.id)).toBe("124.00");
   });
 
-  it("keep links the source row to the expense, method entered", async () => {
+  it("keep links the source row to the bill, method entered", async () => {
     const { outcome, flagId } = await mismatch(orgId, "F7");
 
     await resolveFlag(orgId, flagId, "keep");
@@ -284,14 +270,16 @@ describe("document flags", () => {
     await resolveFlag(orgId, twice.flagId, "keep");
 
     expect(await resolveFlag(orgId, dismissed.flagId, "use_source")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
     expect(await resolveFlag(orgId, twice.flagId, "use_source")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
 
-    expect(await expenseTotal(orgId, dismissed.expense.id)).toBe("124.00");
-    expect(await expenseTotal(orgId, twice.expense.id)).toBe("124.00");
+    expect(await billTotal(orgId, dismissed.expense.id)).toBe("124.00");
+    expect(await billTotal(orgId, twice.expense.id)).toBe("124.00");
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -299,64 +287,8 @@ describe("document flags", () => {
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
   });
 
-  it("use_source leaves items summing exactly to the new total and VAT", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
-      supplierInvoiceNumber: "NR1",
-      contactVatNumber: "123456789",
-      total: "99.99",
-      subtotal: "80.64",
-      taxAmount: "19.35",
-    });
-    await dbHolder.current
-      .delete(expenseItems)
-      .where(eq(expenseItems.expenseId, expense.id));
-    await dbHolder.current.insert(expenseItems).values(
-      [1, 2, 3].map((n) => ({
-        expenseId: expense.id,
-        sortOrder: n,
-        name: `Line ${n}`,
-        unitPrice: "26.88",
-        taxRate: "24.00",
-        taxAmount: "6.45",
-        lineTotal: "33.33",
-      })),
-    );
-    const outcome = await ingestSourceRecord(
-      orgId,
-      sourceRecord({
-        externalRef: "ROUND-1",
-        documentNumber: "NR1",
-        amount: "100.00",
-      }),
-    );
-    if (outcome.kind !== "flagged") throw new Error("expected flagged");
-
-    await resolveWithShownAmounts(
-      dbHolder.current,
-      orgId,
-      outcome.flagIds[0],
-      fillOf("100.00", "19.35"),
-    );
-
-    const items = await dbHolder.current
-      .select()
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, expense.id));
-    const cents = (v: string) => Math.round(Number(v) * 100);
-    const [saved] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(and(eq(expenses.id, expense.id), eq(expenses.orgId, orgId)));
-    expect(saved.total).toBe("100.00");
-    expect(items.reduce((sum, i) => sum + cents(i.lineTotal), 0)).toBe(10000);
-    expect(items.reduce((sum, i) => sum + cents(i.taxAmount), 0)).toBe(
-      cents(saved.taxAmount),
-    );
-    expect(cents(saved.subtotal) + cents(saved.taxAmount)).toBe(10000);
-  });
-
   it("use_source is unsupported on a possible_duplicate flag and changes nothing", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       supplierInvoiceNumber: "D-1",
       contactVatNumber: "314159265",
     });
@@ -388,7 +320,7 @@ describe("document flags", () => {
       .from(documentFlags)
       .where(eq(documentFlags.id, flag.id));
     expect(after.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect(await expenseTotal(orgId, expense.id)).toBe("124.00");
+    expect(await billTotal(orgId, expense.id)).toBe("124.00");
   });
 
   it("createFlag returns the existing flag for the same source row and kind, open or dismissed", async () => {

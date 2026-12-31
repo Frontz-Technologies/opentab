@@ -7,10 +7,11 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, expenses, inboundDocuments } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -87,8 +88,7 @@ const NO_VAT: InvoiceSpec["lines"] = [{ net: "100.00", vat: "0.00", cat: "7" }];
 const bought = (n: number, spec: InvoiceSpec = {}) =>
   invoice(mark(n), { type: "14.2", lines: NO_VAT, ...spec });
 
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
@@ -123,8 +123,8 @@ describe("AC-1 (#739): two purchases from one supplier with different numbers an
       date: `${year}-03-12`,
       ...extra,
     });
-  const mailboxBill = (overrides: Parameters<typeof seedExpense>[2] = {}) =>
-    seedExpense(db(), orgId, {
+  const mailboxBill = (overrides: Parameters<typeof seedBill>[2] = {}) =>
+    seedBill(db(), orgId, {
       contactName: "Supplier SA",
       contactVatNumber: "123456789",
       supplierInvoiceNumber: "INV-9",
@@ -133,7 +133,6 @@ describe("AC-1 (#739): two purchases from one supplier with different numbers an
       taxAmount: "0.00",
       taxRate: "0.00",
       expenseDate: `${year}-03-12`,
-      source: "mailbox",
       ...overrides,
     });
 
@@ -144,7 +143,7 @@ describe("AC-1 (#739): two purchases from one supplier with different numbers an
     const found = await expenseRows();
     expect(found.map((e) => e.total).sort()).toEqual(["100.00", "50.00"]);
     expect(await flagRows()).toHaveLength(0);
-    const ids = (await sourceRows()).map((s) => s.matchedExpenseId);
+    const ids = (await sourceRows()).map((s) => s.documentId);
     expect(ids.every((id) => id !== null)).toBe(true);
     expect(new Set(ids).size).toBe(2);
   });
@@ -169,7 +168,7 @@ describe("AC-1 (#739): two purchases from one supplier with different numbers an
     expect(found.find((e) => e.id === mail.id)?.total).toBe("55.00");
     expect(await flagRows()).toHaveLength(0);
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).not.toBe(mail.id);
+    expect(row.documentId).not.toBe(mail.id);
   });
 
   it("a mailbox expense with no number is booked beside, with a suggestion card", async () => {

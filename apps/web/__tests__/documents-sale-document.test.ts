@@ -169,7 +169,7 @@ describe("sales on document: the same business gives the same answers", () => {
     const found = await inOrg(a, (tx) =>
       loadSaleCandidates(tx, a, identityOfRow(row), "GR"),
     );
-    expect(found.every((c) => "document" in c.target)).toBe(true);
+    expect(found.every((c) => c.target.type === "invoice")).toBe(true);
     // Another organisation's document is never a candidate.
     expect(
       await inOrg(a, (tx) =>
@@ -310,9 +310,9 @@ describe("sales on document: the same business gives the same answers", () => {
       integration: "mydata",
     });
     await inOrg(a, async (tx) => {
-      expect(await isAmountLocked(a, { invoiceId: ext }, tx)).toBe(true);
-      expect(await isAmountLocked(a, { invoiceId: own }, tx)).toBe(false);
-      expect(await isAmountLocked(a, { invoiceId: foreign }, tx)).toBe(false);
+      expect(await isAmountLocked(a, ext, tx)).toBe(true);
+      expect(await isAmountLocked(a, own, tx)).toBe(false);
+      expect(await isAmountLocked(a, foreign, tx)).toBe(false);
     });
   });
 
@@ -332,9 +332,9 @@ describe("sales on document: the same business gives the same answers", () => {
       linkMethod: "mark",
     });
     await inOrg(a, async (tx) => {
-      expect(await isAmountLocked(a, { expenseId: bill }, tx)).toBe(true);
-      expect(await isAmountLocked(a, { expenseId: credit }, tx)).toBe(false);
-      expect(await isAmountLocked(a, { expenseId: foreign }, tx)).toBe(false);
+      expect(await isAmountLocked(a, bill, tx)).toBe(true);
+      expect(await isAmountLocked(a, credit, tx)).toBe(false);
+      expect(await isAmountLocked(a, foreign, tx)).toBe(false);
       expect(await hasOpenAmountMismatch(a, bill, tx)).toBe(false);
       const targets = [bill, credit, foreign].map((id) => ({
         type: "expense" as const,
@@ -359,7 +359,7 @@ describe("sales on document: the same business gives the same answers", () => {
       .set({ linkMethod: "entered" })
       .where(eq(inboundDocuments.id, row.id));
     await inOrg(a, async (tx) => {
-      expect(await isAmountLocked(a, { expenseId: bill }, tx)).toBe(false);
+      expect(await isAmountLocked(a, bill, tx)).toBe(false);
     });
   });
 });
@@ -394,8 +394,8 @@ describe("sales on document: the code itself scopes by organisation", () => {
         method: "mark",
       }),
     ).toBe("lost");
-    expect(await isAmountLocked(a, { invoiceId: foreign }, db)).toBe(false);
-    expect(await isAmountLocked(a, { expenseId: foreignBill }, db)).toBe(false);
+    expect(await isAmountLocked(a, foreign, db)).toBe(false);
+    expect(await isAmountLocked(a, foreignBill, db)).toBe(false);
     expect(
       await labelTargets(a, [{ type: "expense", id: foreignBill }], db),
     ).toEqual([]);

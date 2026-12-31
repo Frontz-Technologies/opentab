@@ -7,9 +7,6 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  expenseAttachments,
-  expenseItems,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
@@ -17,7 +14,6 @@ import {
 } from "@opentab/db/schema";
 import {
   planFor,
-  seedExpense,
   seedOrg,
   sourceRecord,
   storedRow,
@@ -26,6 +22,12 @@ import {
 import { invoice } from "./helpers/mydata-sync-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
+import {
+  purchaseFiles,
+  purchaseLines,
+  purchasesOf,
+  seedBill,
+} from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -120,8 +122,7 @@ describe("settling a stored purchase row, production paths", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.orgId, orgId));
-  const expensesOf = (orgId: string) =>
-    db().select().from(expenses).where(eq(expenses.orgId, orgId));
+  const expensesOf = (orgId: string) => purchasesOf(db(), orgId);
   const flagsOf = (orgId: string) =>
     db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
   const rowOf = async (orgId: string, ref: string) =>
@@ -194,16 +195,14 @@ describe("settling a stored purchase row, production paths", () => {
     expect(await expensesOf(orgId)).toHaveLength(1);
     expect(expense.total).toBe("180.50");
     expect(expense.taxAmount).toBe("30.50");
-    expect(expense.source).toBe("mydata");
+    expect(expense.integration).toBe("mydata");
     expect(expense.importIdempotencyKey).toBe(
       `src:mydata_received:${sha32("UID-P2")}`,
     );
-    expect(
-      await db()
-        .select()
-        .from(expenseItems)
-        .where(eq(expenseItems.expenseId, expense.id)),
-    ).toHaveLength(2);
+    expect(await purchaseLines(db(), expense.id)).toMatchObject([
+      { netAmount: "100.00", taxRate: "24.00", taxAmount: "24.00" },
+      { netAmount: "50.00", taxRate: "13.00", taxAmount: "6.50" },
+    ]);
     expect(await flagsOf(orgId)).toHaveLength(0);
     expect(c.counts.created).toBe(1);
   });
@@ -286,7 +285,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(expense.importIdempotencyKey).toBe(
       `src:mydata_received:${sha32("UID-P5B")}`,
     );
-    expect((await rowOf(orgId, good)).matchedExpenseId).toBe(expense.id);
+    expect((await rowOf(orgId, good)).documentId).toBe(expense.id);
   });
 
   it("P-6 refresh settles an unlinked row again, once", async () => {
@@ -322,7 +321,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(await expensesOf(orgId)).toHaveLength(1);
   });
 
-  it("P-6 refresh links an unlinked row to the booked UID sibling, and leaves a linked row's figures", async () => {
+  it("P-6 refresh links an unlinked row to the booked UID sibling, and stores a linked row's new figures", async () => {
     const orgId = await newOrg();
     const c = ctx(orgId);
     const first = { ...invoice(mark()), uid: "UID-P6B" };
@@ -338,7 +337,7 @@ describe("settling a stored purchase row, production paths", () => {
       .update(inboundDocuments)
       .set({
         status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-        matchedExpenseId: null,
+        documentId: null,
         linkMethod: null,
       })
       .where(eq(inboundDocuments.id, stored.id));
@@ -357,7 +356,6 @@ describe("settling a stored purchase row, production paths", () => {
     const linkedRef = (await rowsOf(orgId)).find(
       (r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED,
     ) as InboundDocument;
-    const before = linkedRef.amount;
     await refreshStoredRow(
       orgId,
       linkedRef.id,
@@ -367,7 +365,7 @@ describe("settling a stored purchase row, production paths", () => {
       },
       { prepare },
     );
-    expect((await rowOf(orgId, linkedRef.externalRef!)).amount).toBe(before);
+    expect((await rowOf(orgId, linkedRef.externalRef!)).amount).toBe("999.00");
     expect(await expensesOf(orgId)).toHaveLength(1);
   });
 
@@ -389,13 +387,8 @@ describe("settling a stored purchase row, production paths", () => {
     expect(a.out.kind).toBe("linked");
     expect(await expensesOf(first)).toHaveLength(1);
     const mailRow = (await rowsOf(first)).find((r) => r.id === a.id);
-    expect(mailRow?.matchedExpenseId).toBe(credit.id);
-    expect(
-      await db()
-        .select()
-        .from(expenseAttachments)
-        .where(eq(expenseAttachments.expenseId, credit.id)),
-    ).toHaveLength(1);
+    expect(mailRow?.documentId).toBe(credit.id);
+    expect(await purchaseFiles(db(), credit.id)).toHaveLength(1);
 
     // (b) the mail first (it waits), then the tax office
     const second = await newOrg();
@@ -411,7 +404,7 @@ describe("settling a stored purchase row, production paths", () => {
     await dispatchInvoice(ctx(second), invoice("400000000000002", creditSpec));
     expect(await expensesOf(second)).toHaveLength(1);
     const rows = await rowsOf(second);
-    expect(rows.every((r) => r.matchedExpenseId !== null)).toBe(true);
+    expect(rows.every((r) => r.documentId !== null)).toBe(true);
     expect(rows.find((r) => r.id === b.id)?.linkMethod).toBe(
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     );
@@ -486,7 +479,7 @@ describe("settling a stored purchase row, production paths", () => {
       { manualOnly: true },
     );
     expect(lone.kind).toBe("unmatched");
-    const typed = await seedExpense(db(), orgId, {
+    const typed = await seedBill(db(), orgId, {
       supplierInvoiceNumber: "MAN 2",
       contactVatNumber: "555555555",
       total: "-50.00",
@@ -537,7 +530,7 @@ describe("settling a stored purchase row, production paths", () => {
         eq(documentFlags.id, (review as { flagIds: string[] }).flagIds[0]),
       );
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.SOURCE_REVIEW);
-    expect(flag.expenseId).toBeNull();
+    expect(flag.documentId).toBeNull();
     expect(buildInvoice).toHaveBeenCalledTimes(1);
     expect(await expensesOf(orgId)).toHaveLength(0);
   });
@@ -562,7 +555,7 @@ describe("settling a stored purchase row, production paths", () => {
 
   it("P-13 a record with a review reason is flagged beside its matching expense, never linked", async () => {
     const orgId = await newOrg();
-    const typed = await seedExpense(db(), orgId, {
+    const typed = await seedBill(db(), orgId, {
       supplierInvoiceNumber: "TPY 0012",
     });
     const record = sourceRecord({ reviewReason: "base_differs" });
@@ -570,9 +563,9 @@ describe("settling a stored purchase row, production paths", () => {
     expect(out.kind).toBe("flagged");
     const [flag] = await flagsOf(orgId);
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.SOURCE_REVIEW);
-    expect(flag.expenseId).toBe(typed.id);
+    expect(flag.documentId).toBe(typed.id);
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-    expect((await rowsOf(orgId))[0].matchedExpenseId).toBeNull();
+    expect((await rowsOf(orgId))[0].documentId).toBeNull();
     expect((await ingestSourceRecord(orgId, record)).kind).toBe("duplicate");
   });
 
@@ -609,7 +602,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(next?.kind).toBe("flagged");
     const flags = await flagsOf(orgId);
     expect(flags).toHaveLength(1);
-    expect(flags[0].expenseId).toBe(expense.id);
+    expect(flags[0].documentId).toBe(expense.id);
     expect(await expensesOf(orgId)).toHaveLength(1);
   });
 });

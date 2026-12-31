@@ -128,9 +128,9 @@ async function insertPayment(
   const [payment] = await sql`
     insert into payment
       (org_id, direction, paid_on, amount, currency_code, exchange_rate,
-       contact_id)
+       contact_id, origin)
     values (${orgId}, 'in', ${paid.date}, ${paid.amount}, 'EUR', '1',
-      ${contactId})
+      ${contactId}, 'manual')
     returning id`;
   await sql`
     insert into payment_allocation

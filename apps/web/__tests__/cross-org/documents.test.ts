@@ -4,16 +4,16 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   countryIntegrationSubmissions,
   documentFlags,
-  expenses,
+  documents as documentRows,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import {
-  seedExpense,
   seedInvoice,
   seedOrg,
   sourceRecord,
 } from "../helpers/documents-fixtures";
+import { seedBill } from "../helpers/purchase-view";
 
 // Cross-org isolation for lib/documents: every function takes an orgId and
 // must never read, link or change another org's rows.
@@ -69,24 +69,29 @@ describe("documents — cross-org isolation", () => {
   });
 
   it("org A cannot list org B's exceptions or documents", async () => {
-    const expense = await seedExpense(dbHolder.current, orgBId);
-    await ingestSourceRecord(
+    await seedBill(dbHolder.current, orgBId, {
+      supplierInvoiceNumber: "LIST1",
+    });
+    const outcome = await ingestSourceRecord(
       orgBId,
-      sourceRecord({ source: "mydata_transmitted", externalRef: "XB-1" }),
+      sourceRecord({
+        externalRef: "XB-1",
+        documentNumber: "LIST1",
+        amount: "2.00",
+      }),
     );
+    expect(outcome.kind).toBe("flagged");
 
     const exceptions = await listExceptions(orgAId);
     const documents = await listDocuments(orgAId);
 
     expect(exceptions).toEqual([]);
     expect(documents).toEqual([]);
-    expect(
-      (await listExceptions(orgBId)).some((r) => r.expenseId === expense.id),
-    ).toBe(true);
+    expect(await listExceptions(orgBId)).not.toEqual([]);
   });
 
-  it("ingest in org A never links to org B's matching expense", async () => {
-    const expenseB = await seedExpense(dbHolder.current, orgBId, {
+  it("ingest in org A never links to org B's matching bill", async () => {
+    const billB = await seedBill(dbHolder.current, orgBId, {
       supplierInvoiceNumber: "TPY12",
       contactVatNumber: "123456789",
     });
@@ -102,7 +107,7 @@ describe("documents — cross-org isolation", () => {
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
     expect(doc.orgId).toBe(orgAId);
-    expect(doc.matchedExpenseId).not.toBe(expenseB.id);
+    expect(doc.documentId).not.toBe(billB.id);
   });
 
   it("the same (source, externalRef) is independent per org", async () => {
@@ -134,7 +139,7 @@ describe("documents — cross-org isolation", () => {
   });
 
   it("org A cannot resolve org B's flag", async () => {
-    await seedExpense(dbHolder.current, orgBId, {
+    await seedBill(dbHolder.current, orgBId, {
       supplierInvoiceNumber: "NN9",
       contactVatNumber: "123456789",
     });
@@ -166,9 +171,7 @@ describe("documents — cross-org isolation", () => {
     if (created.kind !== "created") throw new Error("expected created");
 
     await dbHolder.current.transaction((tx) =>
-      markSourceRecordsDeleted(tx as never, orgAId, {
-        expenseId: created.expenseId,
-      }),
+      markSourceRecordsDeleted(tx as never, orgAId, created.expenseId),
     );
 
     const [doc] = await dbHolder.current
@@ -185,8 +188,8 @@ describe("documents — cross-org isolation", () => {
       (
         await dbHolder.current
           .select()
-          .from(expenses)
-          .where(eq(expenses.id, created.expenseId))
+          .from(documentRows)
+          .where(eq(documentRows.id, created.expenseId))
       ).length,
     ).toBe(1);
   });

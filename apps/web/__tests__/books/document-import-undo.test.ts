@@ -149,7 +149,7 @@ describe("undoing an imported sale", () => {
     expect((await rowOf(inv.id)).status).toBe("issued");
   });
 
-  it("keeps the import key of a voided imported bill", async () => {
+  it("frees the import key of a voided imported bill", async () => {
     const importIdempotencyKey = newKey();
     const made = await createOnce(
       base({ kind: "bill", status: "booked", importIdempotencyKey }),
@@ -157,7 +157,7 @@ describe("undoing an imported sale", () => {
     await act(made.id, "void");
     expect(await rowOf(made.id)).toMatchObject({
       status: "void",
-      importIdempotencyKey,
+      importIdempotencyKey: null,
     });
   });
 

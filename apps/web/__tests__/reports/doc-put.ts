@@ -23,7 +23,7 @@ export type Put = {
   withholding?: number;
   paid?: number;
   deleted?: boolean;
-  /** No VAT row on the line (a line the old tables would call rate 0). */
+  /** No VAT row on the line. */
   noVatRow?: boolean;
 };
 

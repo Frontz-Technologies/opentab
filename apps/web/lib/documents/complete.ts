@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   inboundDocuments,
   INBOUND_DOCUMENT_DIRECTION,
@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import type { ReadRecord } from "./classify-extraction";
 import { settleStoredRow } from "./ingest";
 import { withOrgLock } from "./lock";
+import { orgCurrencyOf } from "./org-currency";
 import { documentTaxIdKey } from "./tax-id-key";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE } from "./read-state";
@@ -17,6 +18,9 @@ import { markSourceSettled, setReadStateSql } from "./staged";
 import { sourceRecordSchema, type IngestOutcome } from "./types";
 
 export type CompleteOutcome = IngestOutcome | { kind: "not_found" };
+
+/** The currency a file is taken to be in when none was read on it. */
+export const fileCurrencyOf = (orgId: string) => orgCurrencyOf(db, orgId);
 
 /**
  * Stores model-read content on an unread row, then links, flags or drafts.
@@ -28,6 +32,10 @@ export async function completeSourceRecord(
   orgId: string,
   inboundDocumentId: string,
   read: ReadRecord,
+  /** `paidProofOf` the reading; a later retry books it from the row. */
+  paidProof: string | null = null,
+  /** The file asks for money and shows no proof: a copy of a paid bill that does is asked about. */
+  demands = false,
 ): Promise<CompleteOutcome> {
   return withOrgLock(orgId, async () => {
     const [row] = await db
@@ -53,6 +61,7 @@ export async function completeSourceRecord(
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
+    const done = setReadStateSql(READ_STATE.DONE);
     const [updated] = await db
       .update(inboundDocuments)
       .set({
@@ -65,7 +74,12 @@ export async function completeSourceRecord(
           ? documentTaxIdKey(record.counterpartyTaxId, null, org?.countryCode)
           : null,
         ...numberColumnsOf(record.documentNumber),
-        rawPayloadJson: setReadStateSql(READ_STATE.DONE),
+        // In one write with the amount: a crash between two would lose it.
+        rawPayloadJson: paidProof
+          ? sql`jsonb_set(${done}, '{read,paidProof}', to_jsonb(${paidProof}::text))`
+          : demands
+            ? sql`jsonb_set(${done}, '{read,paymentDemand}', 'true')`
+            : done,
         updatedAt: new Date(),
       })
       .where(

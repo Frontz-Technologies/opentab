@@ -41,9 +41,11 @@ vi.mock("@/lib/db", () => ({
 
 /** Document kinds: #817 moves them and deletes this list. */
 const PENDING_DOCUMENT_KIND = [
+  "app/(app)/expenses/bill-actions.ts",
+  "app/(app)/expenses/bill-supplier-actions.ts",
   "app/(app)/invoices/sale-actions.ts",
   "app/(app)/invoices/sale-form-actions.ts",
-  "app/(app)/expenses/actions.ts",
+  "app/(app)/expenses/bill-receipt-actions.ts",
   "app/(app)/expenses/edit-actions.ts",
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts",
   "app/(app)/documents/actions.ts",
@@ -51,7 +53,6 @@ const PENDING_DOCUMENT_KIND = [
   "app/(app)/settings/integrations/mydata/sync-actions.ts",
   // A write route reaches the database like an action does.
   ...WRITE_ROUTES.map((r) => r.file),
-  "app/(app)/settings/integrations/mailbox/import-actions.ts",
 ];
 
 /** Files that are not capabilities yet and are not document kinds. Empty. */

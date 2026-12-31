@@ -18,8 +18,9 @@ test("a typed expense next to an unnumbered one saves with a card, and Same docu
   await gotoReady("/expenses/new");
   await typeExpense(page, TYPED.number);
   await page.getByTestId("expense-save").click();
-  await page.waitForURL("**/expenses");
-  await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
+  // A save opens the saved expense; no panel stood in the way.
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await gotoReady("/expenses");
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
     2,
   );

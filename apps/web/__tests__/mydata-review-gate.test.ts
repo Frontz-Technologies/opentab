@@ -11,11 +11,10 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -25,6 +24,7 @@ import {
 // Unreconciled purchases are never linked or booked: they get their own flag and
 // the reason stays on the row. The only network function is mocked.
 
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 const { dbHolder, m } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -113,8 +113,7 @@ const reconciled = (n: number, spec: InvoiceSpec = {}) =>
     "category2_95",
   );
 
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
@@ -157,7 +156,7 @@ beforeEach(async () => {
 });
 
 const seedMine = (total: string) =>
-  seedExpense(db(), orgId, {
+  seedBill(db(), orgId, {
     contactName: "Supplier SA",
     contactVatNumber: "123456789",
     supplierInvoiceNumber: "A 0001",
@@ -203,7 +202,7 @@ describe("AC-6: a record that does not reconcile is flagged by its own kind", ()
     const rows = await sourceRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]!.reviewReason).toBe(reason);
-    expect(rows[0]!.matchedExpenseId).toBeNull();
+    expect(rows[0]!.documentId).toBeNull();
     expect(rows[0]!.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
     expect(await expenseRows()).toHaveLength(0);
     const flags = await flagRows();
@@ -212,7 +211,7 @@ describe("AC-6: a record that does not reconcile is flagged by its own kind", ()
       kind: "source_review",
       inboundDocumentId: rows[0]!.id,
       status: "open",
-      expenseId: null,
+      documentId: null,
     });
   });
 
@@ -244,8 +243,8 @@ describe("AC-6: the user's own expense is a candidate on the flag, never linked"
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0]!.kind).toBe("source_review");
-    expect(flags[0]!.expenseId).toBe(mine.id);
-    expect((await sourceRows())[0]!.matchedExpenseId).toBeNull();
+    expect(flags[0]!.documentId).toBe(mine.id);
+    expect((await sourceRows())[0]!.documentId).toBeNull();
   });
 });
 

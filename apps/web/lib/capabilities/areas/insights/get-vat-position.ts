@@ -108,10 +108,7 @@ export async function readVatPosition(
     which,
   );
   const complete = today > range.end;
-  const caveats: CaveatCode[] = [
-    "carry_forward_not_modelled",
-    "supplier_credit_notes_partial",
-  ];
+  const caveats: CaveatCode[] = ["carry_forward_not_modelled"];
   if (range.assumed) caveats.push("vat_period_assumed");
   if (!complete) caveats.push("period_open");
 

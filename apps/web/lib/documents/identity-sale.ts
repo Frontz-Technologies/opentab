@@ -1,5 +1,5 @@
 import { money } from "./identity";
-import { normalizeDocumentNumber } from "./normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 import type { DocType, DocumentIdentity } from "./reconcile-types";
 import { documentTaxIdKey } from "./tax-id-key";
 

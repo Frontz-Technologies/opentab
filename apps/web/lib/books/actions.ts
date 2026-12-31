@@ -131,10 +131,12 @@ export async function applyTransition(
   if (to === "void") {
     set.voidedAt = now;
     set.voidReason = input.voidReason ?? null;
+    // The same file can be imported again, unless the void says it is a copy.
     if (
       doc.issuer === "external" &&
       doc.origin === "import" &&
-      DIRECTION[doc.kind as Kind] === "sale"
+      (DIRECTION[doc.kind as Kind] === "sale" ||
+        input.voidReason !== "duplicate")
     ) {
       set.importIdempotencyKey = null;
     }

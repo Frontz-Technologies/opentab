@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import {
   confirmNoVat,
   createExpenseFromSourceRecord,
@@ -10,7 +11,9 @@ import {
   type NotDraftableReason,
   type SourceChange,
 } from "@/lib/documents";
+import type { ConfirmedPayments } from "@/lib/books";
 import {
+  confirmedPaymentsSchema,
   flagIdSchema,
   markNoVatSchema,
   sourceChangeSchema,
@@ -23,7 +26,13 @@ type ActionResult =
   | { success: true; expenseId?: string; existing?: true }
   | {
       success: false;
-      error: "invalid" | "forbidden" | "not_found" | "unsupported" | "changed";
+      error:
+        | "invalid"
+        | "forbidden"
+        | "not_found"
+        | "unsupported"
+        | "changed"
+        | "payments_changed";
       reason?: NotDraftableReason;
     };
 
@@ -37,6 +46,7 @@ async function settleFlag(
   action: FlagAction,
   expected?: SourceChange,
   signedIn?: Principal,
+  confirmed?: ConfirmedPayments,
 ): Promise<ActionResult> {
   const auth = signedIn ?? (await authorize("books.write"));
   if (!auth) return { success: false, error: "forbidden" };
@@ -48,7 +58,7 @@ async function settleFlag(
     parsed.data.flagId,
     action,
     fillMissingVat,
-    { userId: auth.userId, expected },
+    { userId: auth.userId, expected, confirmed },
     prepareReceivedFromRow,
   );
   refresh();
@@ -63,7 +73,8 @@ async function settleFlag(
     case "unsupported":
       return { success: false, error: "unsupported", reason: result.reason };
     case "changed":
-      return { success: false, error: "changed" };
+    case "payments_changed":
+      return { success: false, error: result.kind };
     case "invalid":
       return { success: false, error: "invalid" };
     default:
@@ -102,8 +113,19 @@ export async function notDuplicate(flagId: string): Promise<ActionResult> {
 }
 
 /** "Same document": the record joins the older expense and the new draft is removed. */
-export async function sameDocument(flagId: string): Promise<ActionResult> {
-  const result = await settleFlag({ flagId }, "same_document");
+export async function sameDocument(
+  flagId: string,
+  confirmed?: ConfirmedPayments,
+): Promise<ActionResult> {
+  const shown = confirmedPaymentsSchema.safeParse(confirmed);
+  if (!shown.success) return { success: false, error: "invalid" };
+  const result = await settleFlag(
+    { flagId },
+    "same_document",
+    undefined,
+    undefined,
+    shown.data,
+  );
   // An expense was deleted, so the totals move.
   revalidatePath("/reports");
   revalidatePath("/dashboard");
@@ -160,7 +182,7 @@ export async function createExpenseFromRecord(
   const result = await createExpenseFromSourceRecord(
     input.orgId,
     input.inboundDocumentId,
-    { afterLink: fillMissingVat },
+    { afterLink: fillMissingVat, prepare: prepareReceivedFromRow },
   );
   refresh();
   if (result.kind === "created") {

@@ -1,19 +1,22 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   documentFlags,
   documents,
-  expenseAttachments,
   expenseCategories,
-  expenses,
   inboundDocuments,
   files,
   documentAttachments,
 } from "@opentab/db/schema";
+import {
+  seedBill,
+  vatEntered,
+  type TypedPurchase,
+} from "./helpers/purchase-view";
 import { insertInvoices } from "./helpers/sale-rows";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -54,28 +57,42 @@ describe("listExceptions", () => {
     await teardown();
   });
 
-  /** A complete expense: category, receipt and VAT all present. */
-  async function completeExpense(
-    overrides: Partial<typeof expenses.$inferInsert> & {
-      taxRate?: string;
-    } = {},
-  ) {
+  async function attach(billId: string) {
     n += 1;
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const [file] = await dbHolder.current
+      .insert(files)
+      .values({
+        orgId,
+        storageKey: `${orgId}/bills/${n}.pdf`,
+        originalName: "r.pdf",
+        mimeType: "application/pdf",
+        size: 1,
+        sha256: String(n).padStart(64, "e"),
+      })
+      .returning();
+    await dbHolder.current.insert(documentAttachments).values({
+      orgId,
+      documentId: billId,
+      fileId: file.id,
+      provenance: "manual",
+    });
+  }
+
+  const bill = (overrides: TypedPurchase = {}) =>
+    seedBill(dbHolder.current, orgId, {
       categoryId,
-      supplierInvoiceNumber: `C${n}`,
+      supplierInvoiceNumber: `C${(n += 1)}`,
       ...overrides,
     });
-    await dbHolder.current.insert(expenseAttachments).values({
-      expenseId: expense.id,
-      filePath: `${orgId}/expenses/${expense.id}.pdf`,
-      fileName: "r.pdf",
-      mimeType: "application/pdf",
-      fileSize: 1,
-      fileHash: `h${n}`,
-    });
-    return expense;
+
+  /** A complete bill: category, receipt and VAT all present. */
+  async function completeExpense(overrides: TypedPurchase = {}) {
+    const made = await bill(overrides);
+    await attach(made.id);
+    return made;
   }
+
+  const noVat = { taxAmount: "0.00", taxRate: "0.00" };
 
   const kindsFor = async (
     match: {
@@ -102,19 +119,12 @@ describe("listExceptions", () => {
   });
 
   it("expense_missing_receipt appears and disappears when a receipt is added", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, { categoryId });
+    const expense = await bill();
     expect(await kindsFor({ expenseId: expense.id })).toEqual([
       "expense_missing_receipt",
     ]);
 
-    await dbHolder.current.insert(expenseAttachments).values({
-      expenseId: expense.id,
-      filePath: "x",
-      fileName: "r.pdf",
-      mimeType: "application/pdf",
-      fileSize: 1,
-      fileHash: "hx",
-    });
+    await attach(expense.id);
 
     expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
   });
@@ -126,22 +136,23 @@ describe("listExceptions", () => {
     ]);
 
     await dbHolder.current
-      .update(expenses)
+      .update(documents)
       .set({ categoryId })
-      .where(and(eq(expenses.id, expense.id), eq(expenses.orgId, orgId)));
+      .where(and(eq(documents.id, expense.id), eq(documents.orgId, orgId)));
 
     expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
   });
 
   it("expense_missing_vat lists a domestic zero-VAT expense and drops it once VAT is set", async () => {
-    const expense = await completeExpense({ taxRate: "0.00" });
+    const expense = await completeExpense(noVat);
     expect(await kindsFor({ expenseId: expense.id })).toEqual([
       "expense_missing_vat",
     ]);
 
-    await dbHolder.current.execute(
-      sql`UPDATE expense_item SET tax_rate = '24.00' WHERE expense_id = ${expense.id}`,
-    );
+    await vatEntered(dbHolder.current, orgId, expense.id, {
+      rate: "24.00",
+      vat: "24.00",
+    });
 
     expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
   });
@@ -152,8 +163,9 @@ describe("listExceptions", () => {
       .values({ orgId, displayName: "Foreign", countryCode: "DE" })
       .returning();
     const expense = await completeExpense({
-      taxRate: "0.00",
+      ...noVat,
       contactId: foreign.id,
+      counterpartyCountry: "DE",
     });
 
     expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
@@ -169,10 +181,11 @@ describe("listExceptions", () => {
       .values({ orgId, displayName: "Unknown" })
       .returning();
     const a = await completeExpense({
-      taxRate: "0.00",
+      ...noVat,
       contactId: domestic.id,
+      counterpartyCountry: "GR",
     });
-    const b = await completeExpense({ taxRate: "0.00", contactId: unknown.id });
+    const b = await completeExpense({ ...noVat, contactId: unknown.id });
 
     expect(await kindsFor({ expenseId: a.id })).toEqual([
       "expense_missing_vat",
@@ -183,7 +196,7 @@ describe("listExceptions", () => {
   });
 
   it("mark no VAT removes the row permanently", async () => {
-    const expense = await completeExpense({ taxRate: "0.00" });
+    const expense = await completeExpense(noVat);
     expect(await kindsFor({ expenseId: expense.id })).toEqual([
       "expense_missing_vat",
     ]);
@@ -195,22 +208,12 @@ describe("listExceptions", () => {
   });
 
   it("received_missing_pdf lists a mydata expense without a file, not expense_missing_receipt", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
-      categoryId,
-      source: "mydata",
-    });
+    const expense = await bill({ fromTaxOffice: true });
     expect(await kindsFor({ expenseId: expense.id })).toEqual([
       "received_missing_pdf",
     ]);
 
-    await dbHolder.current.insert(expenseAttachments).values({
-      expenseId: expense.id,
-      filePath: "y",
-      fileName: "r.pdf",
-      mimeType: "application/pdf",
-      fileSize: 1,
-      fileHash: "hy",
-    });
+    await attach(expense.id);
 
     expect(await kindsFor({ expenseId: expense.id })).toEqual([]);
   });
@@ -318,10 +321,7 @@ describe("listExceptions", () => {
   });
 
   it("filters by period", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
-      categoryId,
-      expenseDate: "2025-01-15",
-    });
+    const expense = await bill({ expenseDate: "2025-01-15" });
 
     expect(
       await kindsFor(
@@ -338,7 +338,7 @@ describe("listExceptions", () => {
     const expense = await completeExpense();
     const [flag] = await dbHolder.current
       .insert(documentFlags)
-      .values({ orgId, kind: "possible_duplicate", expenseId: expense.id })
+      .values({ orgId, kind: "possible_duplicate", documentId: expense.id })
       .returning();
     expect(await kindsFor({ expenseId: expense.id })).toEqual(["open_flag"]);
 
@@ -366,12 +366,11 @@ describe("listExceptions", () => {
     ];
     const made = [];
     for (const expenseDate of dates) {
-      made.push(
-        await seedExpense(dbHolder.current, orderOrg, {
-          expenseDate,
-          categoryId,
-        }),
-      );
+      const { id } = await seedBill(dbHolder.current, orderOrg, {
+        expenseDate,
+        supplierInvoiceNumber: `O${made.length}`,
+      });
+      made.push({ id, expenseDate });
     }
     const expected = [...made]
       .sort(
@@ -383,6 +382,7 @@ describe("listExceptions", () => {
 
     const rows = await listExceptions(orderOrg);
 
-    expect(rows.map((r) => r.expenseId)).toEqual(expected);
+    const receipts = rows.filter((r) => r.kind === "expense_missing_receipt");
+    expect(receipts.map((r) => r.expenseId)).toEqual(expected);
   });
 });

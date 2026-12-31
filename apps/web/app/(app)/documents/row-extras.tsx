@@ -35,7 +35,7 @@ export function RowExtras({
   const t = useTranslations("documents");
   if (!expenseId) return null;
   if (FILE_KINDS.includes(kind)) {
-    return <AddFileButton expenseId={expenseId} variant="default" />;
+    return <AddFileButton documentId={expenseId} variant="default" />;
   }
   if (kind === "expense_missing_category") {
     return <CategoryPicker expenseId={expenseId} categories={categories} />;

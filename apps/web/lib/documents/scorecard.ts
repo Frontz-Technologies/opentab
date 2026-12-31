@@ -1,10 +1,9 @@
-import { and, between, eq, sql } from "drizzle-orm";
-import { documents, expenses } from "@opentab/db/schema";
+import { sql } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { arrivedSql, bookedPurchases } from "./document-issues";
 import { listExceptions } from "./exceptions";
-import { SOURCE_RECORD_EXPENSE_SOURCES } from "./expense-source";
 
 /** How many months the scorecard covers, ending with the month of `today`. */
 const SCORECARD_MONTHS = 6;
@@ -88,25 +87,8 @@ export async function getScorecard(
   const from = window[0].from;
   const to = window[window.length - 1].to;
 
-  const arrivedSources = sql.join(
-    SOURCE_RECORD_EXPENSE_SOURCES.map((s) => sql`${s}`),
-    sql`, `,
-  );
-  const monthKey = sql<string>`to_char(${expenses.expenseDate}::date, 'YYYY-MM')`;
-  const purchases = bookedPurchases(orgId, { from, to });
   const docMonth = sql<string>`to_char(${documents.issueDate}::date, 'YYYY-MM')`;
-  const [counts, fromDocument, exceptions] = await Promise.all([
-    db
-      .select({
-        month: monthKey,
-        total: sql<number>`count(*)::int`,
-        arrived: sql<number>`(count(*) filter (where ${expenses.source} in (${arrivedSources})))::int`,
-      })
-      .from(expenses)
-      .where(
-        and(eq(expenses.orgId, orgId), between(expenses.expenseDate, from, to)),
-      )
-      .groupBy(monthKey),
+  const [counts, exceptions] = await Promise.all([
     db
       .select({
         month: docMonth,
@@ -114,19 +96,13 @@ export async function getScorecard(
         arrived: sql<number>`(count(*) filter (where ${arrivedSql}))::int`,
       })
       .from(documents)
-      .where(purchases)
+      .where(bookedPurchases(orgId, { from, to }))
       .groupBy(docMonth),
     listExceptions(orgId, { period: { from, to } }, db),
   ]);
 
   const byMonth = new Map<string, { total: number; arrived: number }>();
-  for (const c of [...counts, ...fromDocument]) {
-    const seen = byMonth.get(c.month);
-    byMonth.set(c.month, {
-      total: (seen?.total ?? 0) + c.total,
-      arrived: (seen?.arrived ?? 0) + c.arrived,
-    });
-  }
+  for (const c of counts) byMonth.set(c.month, c);
   const open = new Map<string, number>();
   const missingPdf = new Map<string, number>();
   let openFlagsWithoutMonth = 0;

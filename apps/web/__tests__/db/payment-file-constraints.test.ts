@@ -44,6 +44,7 @@ const paymentRow = (over: Row = {}): Row => ({
   amount: 10,
   currency_code: "EUR",
   exchange_rate: 1,
+  origin: "manual",
   ...over,
 });
 

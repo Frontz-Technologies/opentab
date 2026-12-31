@@ -145,7 +145,7 @@ export const RECEIPT_PNG = Buffer.from(
 export async function mockReceiptExtraction(
   page: Page,
   data: Record<string, unknown>,
-  options: { delayMs?: number } = {},
+  options: { delayMs?: number; creditNote?: boolean } = {},
 ): Promise<void> {
   const handler = async (route: Route) => {
     const request = route.request();
@@ -173,11 +173,13 @@ export async function mockReceiptExtraction(
       headers,
       body: body.replace(
         '"extractedData":null',
-        `"extractedData":${JSON.stringify(data)}`,
+        `"extractedData":${JSON.stringify(data)}` +
+          (options.creditNote ? `,"creditNote":true` : ""),
       ),
     });
   };
-  await page.route("**/expenses/new", handler);
+  // The supplier credit form is the same page with a query.
+  await page.route((url) => url.pathname === "/expenses/new", handler);
 }
 
 // The chat needs the assistant switched on and a key stored for the org. The

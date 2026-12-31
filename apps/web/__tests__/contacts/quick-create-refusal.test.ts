@@ -10,6 +10,9 @@ import { setSharedDb } from "../helpers/shared-db-mock";
 
 const { sessionMock } = vi.hoisted(() => ({ sessionMock: vi.fn() }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
@@ -20,7 +23,7 @@ vi.mock("@/lib/permissions", async (importOriginal) => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { createSupplierContact } from "@/app/(app)/expenses/actions";
+import { createSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

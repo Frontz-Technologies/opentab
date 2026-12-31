@@ -10,7 +10,7 @@ import { SEPARATORS, readMoneyText } from "../lib/validation/money";
 function Wrap(props: {
   format: "us" | "eu" | "fr";
   initial?: string;
-  decimalScale?: 2 | 4;
+  decimalScale?: 2 | 4 | 6;
   allowNegative?: boolean;
   onChange?: (v: string) => void;
 }) {
@@ -24,6 +24,8 @@ function Wrap(props: {
           props.onChange?.(next);
         }}
         decimalScale={props.decimalScale ?? 2}
+        // Four decimals is the quantity field of the line items.
+        readAs={props.decimalScale === 4 ? "number" : "amount"}
         allowNegative={props.allowNegative}
         aria-label="amount"
       />
@@ -91,7 +93,7 @@ describe("MoneyInput", () => {
 
 type Format = "us" | "eu" | "fr";
 
-function paste(format: Format, text: string, decimalScale: 2 | 4 = 2) {
+function paste(format: Format, text: string, decimalScale: 2 | 4 | 6 = 2) {
   const onChange = vi.fn();
   const view = render(
     <Wrap format={format} decimalScale={decimalScale} onChange={onChange} />,
@@ -292,7 +294,7 @@ describe("MoneyInput typed key by key gives what a paste gives", () => {
   async function typeThroughBlur(
     format: Format,
     text: string,
-    decimalScale: 2 | 4 = 2,
+    decimalScale: 2 | 4 | 6 = 2,
   ) {
     const onChange = vi.fn();
     const user = userEvent.setup();
@@ -408,7 +410,10 @@ describe("MoneyInput: what is shown is what is saved, key by key", () => {
       const own = format === "us" ? "." : ",";
       for (const ch of text) {
         await user.keyboard(ch);
-        const read = readMoneyText(input.value, format, 2).replace(own, ".");
+        const read = readMoneyText(input.value, format, "amount").replace(
+          own,
+          ".",
+        );
         expect(read.replace(/^0+(?=\d)/, "")).toBe(
           onChange.mock.calls.at(-1)?.[0],
         );
@@ -468,5 +473,19 @@ describe("MoneyInput shows no digit past the decimal limit", () => {
     });
     expect(input.value).toBe("12,53");
     expect([input.selectionStart, input.selectionEnd]).toEqual([4, 4]);
+  });
+});
+
+describe("a unit price with six decimals reads thousands like any amount", () => {
+  it.each<[Format, string, string]>([
+    ["eu", "1.234", "1234"],
+    ["us", "1,234", "1234"],
+    ["eu", "1.234,5678", "1234.5678"],
+    ["eu", "0,1234", "0.1234"],
+    ["eu", "1234.5678", "1234.5678"],
+    ["us", "1234.5678", "1234.5678"],
+    ["eu", "0.125", "0.125"],
+  ])("%s: pasting %j saves %j", (format, text, saved) => {
+    expect(paste(format, text, 6)).toBe(saved);
   });
 });

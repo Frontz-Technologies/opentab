@@ -5,6 +5,7 @@ import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import { useTranslations } from "next-intl";
 import { AiConfirmation } from "@/components/ai/ai-confirmation";
+import { ProposalCard } from "@/components/ai/proposal-card";
 import { ToolResultCard } from "@/components/ai/tool-results";
 import { callKey, failureCode } from "@/components/ai/tool-call-key";
 
@@ -19,6 +20,13 @@ function formatToolName(toolName: string) {
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[-_]/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+/** The stored proposal a finished call points to, if it made one. */
+function proposalOf(part: AiToolResultProps["part"]): string | null {
+  if (part.state !== "output-available") return null;
+  const id = (part.output as { proposalId?: unknown } | null)?.proposalId;
+  return typeof id === "string" ? id : null;
 }
 
 /**
@@ -99,8 +107,14 @@ export function AiToolResult({ part, disabled, onRespond }: AiToolResultProps) {
     return null;
   if (failure === "invalid_input") return null;
 
+  const proposalId = proposalOf(part);
+  // ISO dates: the chat does not know the organisation's date order.
+  if (proposalId) {
+    return <ProposalCard proposalId={proposalId} dateFormat="YYYY-MM-DD" />;
+  }
+
   const isWriteTool =
-    toolName === "createDraftExpense" || toolName === "createDraftInvoice";
+    toolName === "bookExpense" || toolName === "createDraftInvoice";
   const outcome = describeOutcome(part, isWriteTool, failure);
   const { body, stateKey } = outcome;
   // A read shows its name only when it worked and the name is known; a

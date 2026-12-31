@@ -11,14 +11,49 @@ import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 import { AiConfirmation } from "../components/ai/ai-confirmation";
 import type { LoadContact } from "../components/ai/use-card-contact";
+import type { LoadDraft } from "../components/ai/use-draft-preview";
 
 vi.mock("@/app/(app)/contacts/actions", () => ({ getContactForCard: vi.fn() }));
+vi.mock("@/app/(app)/invoices/draft-card-actions", () => ({
+  previewDraftForCard: vi.fn(async () => ({ ok: false })),
+}));
 
-const expenseInput = {
-  expenseDate: "2026-04-13",
-  contactName: "Acme Co",
-  items: [{ name: "Office supplies", quantity: 2, unitPrice: 10, taxRate: 24 }],
+/** What the server says the draft will be saved with. */
+const preview = (over = {}) =>
+  vi.fn(async () => ({
+    ok: true as const,
+    data: {
+      dueDate: "2026-05-13",
+      currency: "USD",
+      baseCurrency: "EUR",
+      exchangeRate: "0.912345",
+      netTotal: "1000.00",
+      vatTotal: "240.00",
+      total: "1240.00",
+      ...over,
+    },
+  })) as unknown as LoadDraft;
+
+const invoiceInput = {
+  contactId: "c-1",
+  contactName: "Name From The Model",
+  issueDate: "2026-04-13",
+  items: [],
 };
+const stored = (over = {}) =>
+  vi.fn(async () => ({
+    ok: true as const,
+    data: {
+      name: "Stored Ltd",
+      city: "Athens",
+      taxIdEnd: "2333",
+      ...over,
+    },
+  })) as unknown as LoadContact;
+const approve = () =>
+  screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+const reject = () =>
+  screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement;
 
 function renderCard(
   props: Partial<React.ComponentProps<typeof AiConfirmation>> = {},
@@ -27,8 +62,10 @@ function renderCard(
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <AiConfirmation
-        toolName="createDraftExpense"
-        input={expenseInput}
+        toolName="createDraftInvoice"
+        input={invoiceInput}
+        loadContact={stored()}
+        loadDraft={preview()}
         onRespond={onRespond}
         {...props}
       />
@@ -41,27 +78,20 @@ describe("AiConfirmation", () => {
   it("shows the details built from the tool input", () => {
     renderCard();
 
-    expect(screen.getByText("Create draft expense")).toBeTruthy();
-    expect(screen.getByText("Expense date: 2026-04-13")).toBeTruthy();
-    expect(document.body.textContent).toContain(
-      "Office supplies: 2 × €10,00, VAT 24%",
-    );
-    const line = screen.getByText(/^Supplier:/);
-    expect(line.textContent).toBe(
-      "Supplier: Acme Co (not linked to a contact)",
-    );
-    expect(line.querySelector("bdi")?.textContent).toBe("Acme Co");
+    expect(screen.getByText("Create draft invoice")).toBeTruthy();
+    expect(screen.getByText("Issue date: 2026-04-13")).toBeTruthy();
   });
 
   it("is a group named by its title", () => {
     renderCard();
     expect(
-      screen.getByRole("group", { name: "Create draft expense" }),
+      screen.getByRole("group", { name: "Create draft invoice" }),
     ).toBeTruthy();
   });
 
-  it("calls onRespond(true) on Approve", () => {
+  it("calls onRespond(true) on Approve", async () => {
     const onRespond = renderCard();
+    await waitFor(() => expect(approve().disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(onRespond).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -86,27 +116,6 @@ describe("AiConfirmation", () => {
   });
 });
 
-const invoiceInput = {
-  contactId: "c-1",
-  contactName: "Name From The Model",
-  issueDate: "2026-04-13",
-  items: [],
-};
-const stored = (over = {}) =>
-  vi.fn(async () => ({
-    ok: true as const,
-    data: {
-      name: "Stored Ltd",
-      city: "Athens",
-      taxIdEnd: "2333",
-      ...over,
-    },
-  })) as unknown as LoadContact;
-const approve = () =>
-  screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
-const reject = () =>
-  screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement;
-
 describe("AiConfirmation: the contact behind the card", () => {
   const invoice = (loadContact: LoadContact) =>
     renderCard({
@@ -116,7 +125,9 @@ describe("AiConfirmation: the contact behind the card", () => {
     });
 
   const lines = () =>
-    Array.from(document.querySelectorAll("li")).map((li) => li.textContent);
+    Array.from(
+      document.querySelectorAll('[role="group"] > ul:not(:last-of-type) > li'),
+    ).map((li) => li.textContent);
 
   it("shows the stored name, then city and tax number end on a second line", async () => {
     const load = stored();
@@ -280,42 +291,6 @@ describe("AiConfirmation: the contact behind the card", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("shows a linked supplier by its stored name", async () => {
-    renderCard({
-      input: { ...expenseInput, contactId: "c-2" },
-      loadContact: stored({ name: "Stored Supplier" }),
-    });
-    expect(await screen.findByText("Stored Supplier")).toBeTruthy();
-    expect(screen.queryByText("Supplier: Acme Co")).toBeNull();
-  });
-
-  it("shows a tax number given without a contact, with or without a name", () => {
-    renderCard({
-      input: { ...expenseInput, contactVatNumber: "EL123456789" },
-    });
-    expect(document.body.textContent).toContain(
-      "Supplier tax number: EL123456789",
-    );
-    expect(document.body.textContent).toContain("Acme Co");
-    cleanup();
-    renderCard({
-      input: {
-        expenseDate: "2026-04-13",
-        contactVatNumber: "EL123456789",
-        items: [],
-      },
-    });
-    expect(document.body.textContent).toContain("EL123456789");
-    expect(document.body.textContent).not.toContain("No supplier linked");
-  });
-
-  it("does not ask for a supplier that is only a name", () => {
-    const load = stored();
-    renderCard({ loadContact: load });
-    expect(load).not.toHaveBeenCalled();
-    expect(approve().disabled).toBe(false);
-  });
-
   it("stays off when the whole card is disabled", async () => {
     invoice(stored());
     await screen.findByText("Stored Ltd");
@@ -328,5 +303,34 @@ describe("AiConfirmation: the contact behind the card", () => {
     });
     await screen.findByText("Stored Ltd");
     expect(approve().disabled).toBe(true);
+  });
+});
+
+describe("AiConfirmation: what the draft will be saved with", () => {
+  const shown = () => document.body.textContent ?? "";
+
+  it("shows the due date, the rate and the totals before Approve", async () => {
+    cleanup();
+    renderCard();
+
+    await waitFor(() => expect(approve().disabled).toBe(false));
+    expect(shown()).toContain("Due date: 2026-05-13");
+    expect(shown()).toContain("Exchange rate: 1 USD = 0,912345 EUR");
+    expect(shown()).toMatch(/Net.*1\.000,00/);
+    expect(shown()).toMatch(/VAT.*240,00/);
+    expect(shown()).toMatch(/Total.*1\.240,00/);
+  });
+
+  it("keeps Approve off while the figures are not there", async () => {
+    cleanup();
+    renderCard({
+      loadDraft: vi.fn(async () => ({ ok: false as const })),
+    });
+
+    await waitFor(() =>
+      expect(shown()).toContain("The totals could not be worked out"),
+    );
+    expect(approve().disabled).toBe(true);
+    expect(reject().disabled).toBe(false);
   });
 });

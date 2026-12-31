@@ -9,11 +9,11 @@ import {
   type InboundDocument,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { createDocumentOnce, recordPayment } from "@/lib/books";
+import { createDocumentOnce, recordAutomaticPayment } from "@/lib/books";
 import { linkRowToSaleDocument } from "@/lib/documents";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { clientContactFor } from "./contacts";
-import { invoicesOfMarks, linkCredit } from "./credit-links";
+import { linkCredit, parentsOfMarks } from "./credit-links";
 import {
   assertEuroOrganisation,
   buildErrorOf,
@@ -21,7 +21,6 @@ import {
   isPaidOnSpot,
   plusDays,
 } from "./sale-build-helpers";
-import { toCents, ZERO } from "./money-cents";
 import { BuildError } from "./received-builder";
 import { saleDocumentInput } from "./sale-document-input";
 import { checkLineTotals } from "./vat-groups";
@@ -78,17 +77,11 @@ export async function buildSaleDocument(
   try {
     return await db.transaction(async (tx) => {
       const made = await createDocumentOnce(tx, input);
-      if (made.created && paid && toCents(made.totals.payableTotal) > ZERO) {
-        await recordPayment(tx, {
+      if (made.created && paid) {
+        await recordAutomaticPayment(tx, {
           orgId,
-          direction: "in",
-          paidOn: issueDate,
-          amount: made.totals.payableTotal,
-          currencyCode: "EUR",
-          contactId: contact.id,
-          allocations: [
-            { documentId: made.id, amount: made.totals.payableTotal },
-          ],
+          documentId: made.id,
+          paid: { origin: "record" },
         });
       }
       if (kind === "credit_note" && made.created) {
@@ -100,7 +93,7 @@ export async function buildSaleDocument(
             id: made.id,
             payableTotal: made.totals.payableTotal,
           },
-          await invoicesOfMarks(tx, orgId, row.source, marks),
+          await parentsOfMarks(tx, orgId, "credit_note", row.source, marks),
           new Set(marks).size,
         );
       }

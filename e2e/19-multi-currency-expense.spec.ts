@@ -17,16 +17,16 @@ import {
 //   2. Seed a supplier contact so the form's required supplier field is
 //      satisfiable. This mirrors e2e/06-expenses.spec.ts.
 //   3. Open /expenses/new, switch the currency Combobox to USD, fill in
-//      a line item, and assert the inline rate hint surfaces.
-//   4. Save. The form pushes to /expenses on success.
-//   5. Click into the new expense's detail page and assert the original
+//      a line item, and assert the rate field fills.
+//   4. Save. The form opens the new expense.
+//   5. Find it in the list and on its page, and assert the original
 //      USD amount AND the EUR equivalent line both render via
 //      <MoneyWithBase>.
 //
 // FX rate sourcing
 // ----------------
-// The form's /api/fx/preview endpoint and the createExpense Server
-// Action both call getFxRate(date, USD, EUR). When the cache row is
+// The form's rate field and the create action both ask for the rate of
+// the date, USD to EUR. When the cache row is
 // absent, the active provider (Frankfurter) is consulted live and the
 // result is written back to fx_rate_cache. The expense's expense_date
 // defaults to today, which Frankfurter publishes (it serves the latest
@@ -35,8 +35,7 @@ import {
 // holiday gaps in ECB data.
 //
 // If the test infrastructure has restricted outbound HTTPS the rate
-// hint will not appear and the save will surface the
-// "rate-unavailable" toast — the test asserts the rate hint to fail
+// field stays empty — the test asserts the filled field to fail
 // loudly in that environment rather than producing a false green.
 test.describe.configure({ mode: "serial" });
 
@@ -76,7 +75,7 @@ test.describe("Multi-currency expense happy path", () => {
     //    matches the org default.
     const currencyTrigger = page
       .locator('button[aria-haspopup="listbox"]')
-      .filter({ hasText: /^EUR\s*—|Select currency/ })
+      .filter({ hasText: /^(EUR\s*—|Select currency)/ })
       .first();
     await expect(currencyTrigger).toBeVisible();
     await currencyTrigger.click();
@@ -106,27 +105,24 @@ test.describe("Multi-currency expense happy path", () => {
       price: "100",
     });
 
-    // 5. The expense_date default is today; the form's debounced
-    //    /api/fx/preview fetch fires 300 ms after the form mounts and
-    //    again whenever currency or date changes. Wait for the rate
-    //    hint paragraph — translated as
-    //    "1 USD ≈ {rate} EUR (rate of {date}, ECB)".
-    await expect(page.getByText(/1\s+USD\s+≈/)).toBeVisible({
+    // 5. The expense date defaults to today; the form fills the rate of that
+    //    date and says where it comes from.
+    await expect(page.locator("#sale-rate")).toHaveValue(/^\d/, {
       timeout: 15_000,
     });
 
-    // 6. Submit. The form's handleSubmit awaits createExpense and on
-    //    success calls router.push("/expenses").
-    await page.getByRole("button", { name: /^Save$/i }).click();
-    await page.waitForURL("**/expenses", { timeout: 15_000 });
+    // 6. Submit: a saved expense opens.
+    await page.getByTestId("expense-save").click();
+    await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/, { timeout: 15_000 });
 
     // 7. The expense list cell renders MoneyWithBase, which prints
     //    "USD 100.00" with a smaller "≈ EUR …" line beneath. Confirm
     //    both pieces are present in the row before drilling into the
     //    detail page.
+    await goReady(page, "/expenses");
     const listRow = page
-      .getByRole("row")
-      .filter({ hasText: "FX Test Supplier (USD)" })
+      .getByTestId("expense-row")
+      .filter({ hasText: "FX Test Supplier (USD)", visible: true })
       .first();
     await expect(listRow).toContainText(/\$\s?100[.,]00/);
     await expect(listRow).toContainText(/≈\s*€/);

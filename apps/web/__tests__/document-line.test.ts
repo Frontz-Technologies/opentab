@@ -6,12 +6,12 @@ import {
   lineErrorsOf,
   NAME_INVALID_MESSAGE,
 } from "@/lib/entities/document-line";
-import { createExpenseSchema } from "@/lib/entities/expense";
+import { createDocumentSchema } from "@/lib/entities/document";
 import {
   NUMBER_INVALID_MESSAGE,
   NUMBER_OUT_OF_RANGE_MESSAGE,
 } from "@/lib/entities/number-input";
-import { expenseItems } from "@opentab/db/schema";
+import { documentLines } from "@opentab/db/schema";
 
 type PgNumeric = { precision: number; scale: number };
 
@@ -38,10 +38,18 @@ const BAD: Array<[string, unknown]> = [
   ['"-5"', "-5"],
 ];
 
-const expense = {
-  categoryId: "c",
-  expenseDate: "2026-03-10",
+const bill = {
+  issueDate: "2026-03-10",
+  currencyCode: "EUR",
 };
+const billLine = (unitPrice: unknown, rate = "24") => ({
+  name: "Paper",
+  quantity: "2",
+  unitPrice,
+  taxes: [{ taxType: "vat", categoryCode: "S", rate }],
+});
+const billTakes = (line: unknown) =>
+  createDocumentSchema("bill").safeParse({ ...bill, lines: [line] }).success;
 
 describe.each([
   ["lineSchema", lineSchema],
@@ -91,15 +99,10 @@ describe.each([
 });
 
 describe("the documents use the same line check", () => {
-  it("createExpenseSchema refuses an empty price, accepts a 0 price", () => {
-    const make = (unitPrice: unknown) =>
-      createExpenseSchema.safeParse({
-        ...expense,
-        items: [{ ...line, unitPrice }],
-      });
-    expect(make("").success).toBe(false);
-    expect(make(null).success).toBe(false);
-    expect(make("0").success).toBe(true);
+  it("create_bill refuses an empty price, accepts a 0 price", () => {
+    expect(billTakes(billLine(""))).toBe(false);
+    expect(billTakes(billLine(null))).toBe(false);
+    expect(billTakes(billLine("0"))).toBe(true);
   });
 });
 
@@ -184,20 +187,17 @@ describe("the limits of the columns", () => {
       [],
       ["taxRate"],
     ]);
-    const bad = [{ ...line, taxRate: 1000 }];
-    expect(
-      createExpenseSchema.safeParse({ ...expense, items: bad }).success,
-    ).toBe(false);
+    expect(billTakes(billLine("10.00", "1000"))).toBe(false);
   });
 
   it("the limits fit the database columns", () => {
-    for (const table of [expenseItems]) {
+    for (const table of [documentLines]) {
       for (const [field, top] of LIMITS) {
         if (field === "taxRate") continue;
         const col = (table as never as Record<string, PgNumeric>)[field];
-        const intDigits = col.precision - col.scale;
-        expect(top.split(".")[0].length).toBe(intDigits);
-        expect(top.split(".")[1].length).toBe(col.scale);
+        const [whole, decimals] = top.split(".");
+        expect(whole.length).toBeLessThanOrEqual(col.precision - col.scale);
+        expect(decimals.length).toBeLessThanOrEqual(col.scale);
       }
     }
   });

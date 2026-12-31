@@ -15,10 +15,10 @@ import {
 } from "../sale-actions";
 import type { SaleDetail } from "../sale-load";
 import { SALE_SCREENS, type IssuedSaleKind } from "../sale-screen";
-import { useSaleRun } from "../sale-run";
+import { useSaleRun } from "@/app/(app)/documents/sale-run";
 import { CancelDialog } from "./cancel-dialog";
 import { saleButtons } from "./sale-buttons";
-import { PaymentDialog } from "./payment-dialog";
+import { PaymentDialog } from "@/app/(app)/documents/payment-dialog";
 
 /** The toast and confirm keys of the send button and the delete toast, per kind. */
 function barTexts(kind: IssuedSaleKind) {

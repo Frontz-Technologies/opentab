@@ -111,6 +111,11 @@ export const sourceRecordSchema = z.object({
   kind: z.enum(kinds),
   counterpartyTaxId: text(50).nullish(),
   counterpartyName: text(255).nullish(),
+  /** ISO 3166-1 alpha-2, as the source states it. */
+  counterpartyCountry: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullish(),
   /**
    * What the document cost: unsigned (a credit note's sign comes from its kind).
    * Comparable only when `reviewReason` is null; otherwise the source total.
@@ -204,6 +209,8 @@ export type FlagDetail = {
   cancelled?: boolean;
   differences?: Difference[];
   reason?: string;
+  /** `payment_doubted`: the words of the file that paid the bill. */
+  quote?: string;
   /** `several`: how many documents fit; `candidates` keeps only the first. */
   candidateCount?: number;
   candidates?: {
@@ -216,8 +223,10 @@ export type FlagDetail = {
 export type ExceptionRow = {
   kind: ExceptionKind;
   expenseId: string | null;
+  /** The document a fix row is about (the same id as `expenseId`). */
+  documentId?: string;
   /** `suggested_match` only: the older expense the draft may be. */
-  relatedExpenseId: string | null;
+  relatedDocumentId: string | null;
   invoiceId: string | null;
   creditNoteId: string | null;
   inboundDocumentId: string | null;

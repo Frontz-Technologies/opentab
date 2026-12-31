@@ -2,8 +2,6 @@ import { createHash } from "crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentAttachments,
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_PDF_STATE,
   INBOUND_DOCUMENT_STATUS,
@@ -31,64 +29,35 @@ interface FileFacts {
 }
 
 /**
- * Adds the `original` attachment to the expense or document the row
- * is linked to, unless the target already has any file. The caller holds the
- * target's lock.
+ * Adds the `original` attachment to the document the row is linked to, unless
+ * it already has any file. The caller holds the document's lock.
  */
 async function attachToTarget(
   tx: Tx,
   orgId: string,
-  doc: {
-    id: string;
-    expenseId: string | null;
-    documentId: string | null;
-  },
+  documentId: string,
   file: FileFacts,
-): Promise<"attached" | "skipped_user_file" | "gone"> {
-  if (doc.documentId) {
-    const [any] = await tx
-      .select({ id: documentAttachments.id })
-      .from(documentAttachments)
-      .where(
-        and(
-          eq(documentAttachments.orgId, orgId),
-          eq(documentAttachments.documentId, doc.documentId),
-        ),
-      )
-      .limit(1);
-    if (any) return "skipped_user_file";
-    const fileId = await storedFileId(tx, orgId, {
-      filePath: file.filePath,
-      fileName: file.fileName,
-      mimeType: file.mimeType,
-      fileSize: file.fileSize,
-      contentSha256: file.fileHash,
-    });
-    await attachFile(tx, {
-      orgId,
-      documentId: doc.documentId,
-      fileId,
-      provenance: "original",
-    });
-    return "attached";
-  }
-  if (doc.expenseId) {
-    const [any] = await tx
-      .select({ id: expenseAttachments.id })
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, doc.expenseId))
-      .limit(1);
-    if (any) return "skipped_user_file";
-    await tx.insert(expenseAttachments).values({
-      expenseId: doc.expenseId,
-      ...file,
-      aiStatus: "completed",
-      inboundDocumentId: doc.id,
-      provenance: "original",
-    });
-    return "attached";
-  }
-  return "gone";
+): Promise<"attached" | "skipped_user_file"> {
+  const [any] = await tx
+    .select({ id: documentAttachments.id })
+    .from(documentAttachments)
+    .where(
+      and(
+        eq(documentAttachments.orgId, orgId),
+        eq(documentAttachments.documentId, documentId),
+      ),
+    )
+    .limit(1);
+  if (any) return "skipped_user_file";
+  const fileId = await storedFileId(tx, orgId, {
+    filePath: file.filePath,
+    fileName: file.fileName,
+    mimeType: file.mimeType,
+    fileSize: file.fileSize,
+    contentSha256: file.fileHash,
+  });
+  await attachFile(tx, { orgId, documentId, fileId, provenance: "original" });
+  return "attached";
 }
 
 /**
@@ -118,13 +87,10 @@ export async function storeAndAttachFile(
   };
 
   return db.transaction(async (tx) => {
-    // Read without a lock to learn the target; the lock order is the target
+    // Read without a lock to learn the document; the lock order is the document
     // first, then the record, and the link is checked again under both.
     const [peek] = await tx
-      .select({
-        expenseId: inboundDocuments.matchedExpenseId,
-        documentId: inboundDocuments.documentId,
-      })
+      .select({ documentId: inboundDocuments.documentId })
       .from(inboundDocuments)
       .where(
         and(
@@ -133,35 +99,22 @@ export async function storeAndAttachFile(
           inArray(inboundDocuments.status, LINKED),
         ),
       );
-    const documentId = peek?.documentId ?? null;
-    const locked = documentId
-      ? await lockRecordAndTarget(tx, orgId, {
-          rowId: docId,
-          target: { documentId },
-        })
-      : peek?.expenseId
-        ? await lockRecordAndTarget(tx, orgId, {
-            rowId: docId,
-            target: { expenseId: peek.expenseId },
-          })
-        : null;
-    if (!locked) return "gone";
-    const doc = {
-      id: locked.row.id,
-      filePath: locked.row.filePath,
-      expenseId: locked.row.matchedExpenseId,
-      documentId: locked.row.documentId,
-    };
+    const documentId = peek?.documentId;
+    if (!documentId) return "gone";
+    const locked = await lockRecordAndTarget(tx, orgId, {
+      rowId: docId,
+      documentId,
+    });
     if (
+      !locked ||
       !(LINKED as number[]).includes(locked.row.status) ||
-      doc.expenseId !== peek.expenseId ||
-      doc.documentId !== documentId
+      locked.row.documentId !== documentId
     ) {
       return "gone";
     }
-    if (doc.filePath) return "already_has_file";
+    if (locked.row.filePath) return "already_has_file";
 
-    const result = await attachToTarget(tx, orgId, doc, file);
+    const result = await attachToTarget(tx, orgId, documentId, file);
     if (result !== "attached") return result;
     await tx
       .update(inboundDocuments)
@@ -188,47 +141,28 @@ export async function storeAndAttachFile(
   });
 }
 
-/** True when the expense or document a source row is linked to already holds any file. */
+/** True when the document a source row is linked to already holds any file. */
 export async function linkedTargetHasFile(
   orgId: string,
   docId: string,
 ): Promise<boolean> {
   if (!isUuid(docId)) return false;
   const [doc] = await db
-    .select({
-      documentId: inboundDocuments.documentId,
-      expenseId: inboundDocuments.matchedExpenseId,
-    })
+    .select({ documentId: inboundDocuments.documentId })
     .from(inboundDocuments)
     .where(
       and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
     );
-  if (doc?.documentId) {
-    const [row] = await db
-      .select({ id: documentAttachments.id })
-      .from(documentAttachments)
-      .where(
-        and(
-          eq(documentAttachments.orgId, orgId),
-          eq(documentAttachments.documentId, doc.documentId),
-        ),
-      )
-      .limit(1);
-    return Boolean(row);
-  }
-  if (doc?.expenseId) {
-    const [row] = await db
-      .select({ id: expenseAttachments.id })
-      .from(expenseAttachments)
-      .innerJoin(expenses, eq(expenses.id, expenseAttachments.expenseId))
-      .where(
-        and(
-          eq(expenseAttachments.expenseId, doc.expenseId),
-          eq(expenses.orgId, orgId),
-        ),
-      )
-      .limit(1);
-    return Boolean(row);
-  }
-  return false;
+  if (!doc?.documentId) return false;
+  const [row] = await db
+    .select({ id: documentAttachments.id })
+    .from(documentAttachments)
+    .where(
+      and(
+        eq(documentAttachments.orgId, orgId),
+        eq(documentAttachments.documentId, doc.documentId),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }

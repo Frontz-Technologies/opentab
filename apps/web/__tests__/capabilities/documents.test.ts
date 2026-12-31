@@ -572,21 +572,28 @@ describe("registry", () => {
     (KINDS as readonly string[]).includes(c.entity),
   );
 
-  it("offers sales, quotes and payments to the web only", () => {
-    // The kinds' own capabilities, the three answers about a send (invoice, credit note) and the quote conversion.
-    expect(docs.length).toBe(caps.length + 4);
+  it("offers sales, quotes, purchases and payments to the web only", () => {
+    // The kinds' own capabilities, the three answers about a send (invoice, credit note), the quote conversion and the three writes of an inbox item.
+    expect(docs.length).toBe(caps.length + 7);
     const capsOf = (entity: string) =>
       registry.capabilities.filter((c) => c.entity === entity);
-    const offered = ["invoice", "credit_note", "quote"];
+    const offered = [
+      "invoice",
+      "credit_note",
+      "quote",
+      "bill",
+      "supplier_credit",
+    ];
+    // The assistant also proposes a bill; nothing else here is offered to it.
+    const surfacesOf = (name: string) =>
+      name === "create_bill" ? ["web", "agent"] : ["web"];
     for (const entity of [...offered, "payment"]) {
       for (const c of capsOf(entity)) {
-        expect(c.surfaces, c.name).toEqual(["web"]);
+        expect(c.surfaces, c.name).toEqual(surfacesOf(c.name));
       }
     }
     for (const kind of KINDS.filter((k) => !offered.includes(k))) {
-      for (const c of capsOf(kind)) {
-        expect(c.surfaces, c.name).toEqual([]);
-      }
+      for (const c of capsOf(kind)) expect(c.surfaces, c.name).toEqual([]);
     }
     expect(registry.entities.map((e) => e.name)).toEqual(
       expect.arrayContaining([...KINDS]),

@@ -9,14 +9,23 @@ import {
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
-import { expenses, inboundDocuments } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import {
+  documents,
+  inboundDocuments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import { seedOrg } from "./helpers/documents-fixtures";
 
 /**
  * A linked tax office record stating VAT 0 (reverse charge) is not missing VAT,
  * and "no VAT" cannot be confirmed on it. A record stating 24, or no VAT, hides
  * nothing: a later edit to 0% still shows as missing VAT.
  */
+import { seedBill } from "./helpers/purchase-view";
+import {
+  bookedPurchases,
+  documentIssueConditions,
+} from "@/lib/documents/document-issues";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -34,7 +43,6 @@ vi.mock("@/lib/db", () => ({
 import {
   confirmNoVat,
   countExpenseIssues,
-  expenseIssueCondition,
   listExceptions,
 } from "@/lib/documents";
 
@@ -54,14 +62,13 @@ describe("a record that states the VAT", () => {
     orgId = await seedOrg(dbHolder.current, `vat-stated-${counter}`);
   });
 
-  /** A typed 100 with no VAT on a 0% line, linked to a record that books `bookedVat`. */
+  /** A bill of 100 with no VAT, linked to a record that books `bookedVat`. */
   async function zeroRateExpense(
     bookedVat: string | null,
     source = "mydata_received",
   ) {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       total: "100.00",
-      subtotal: "100.00",
       taxAmount: "0.00",
       taxRate: "0.00",
     });
@@ -75,7 +82,8 @@ describe("a record that states the VAT", () => {
       amount: "100.00",
       currency: "EUR",
       issueDate: "2026-03-10",
-      matchedExpenseId: expense.id,
+      documentId: expense.id,
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
       bookedVat,
     });
     return expense;
@@ -110,14 +118,12 @@ describe("a record that states the VAT", () => {
   const tabVat = async () =>
     (
       await dbHolder.current
-        .select({ id: expenses.id })
-        .from(expenses)
-        .where(
-          and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, "vat")),
-        )
+        .select({ id: documents.id })
+        .from(documents)
+        .where(and(bookedPurchases(orgId), documentIssueConditions(orgId).vat))
     ).map((r) => r.id);
 
-  it("the Expenses Missing VAT tab and count skip an expense whose record states VAT 0", async () => {
+  it("the missing-VAT filter and count skip a bill whose record states VAT 0", async () => {
     const e = await zeroRateExpense("0.00");
     expect(await tabVat()).not.toContain(e.id);
     expect((await countExpenseIssues(orgId)).vat).toBe(0);

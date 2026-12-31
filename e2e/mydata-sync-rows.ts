@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { seedBills } from "./bills";
 
 // Seeds for the myDATA sync status spec. Nothing here can reach AADE: the key
 // is not decryptable, and nothing enqueues a job.
@@ -138,7 +139,7 @@ export async function seedMydataStatus(
 }
 
 /**
- * Adds what a sync of a received credit note leaves: a negative expense linked
+ * Adds what a sync of a received credit note leaves: a supplier credit linked
  * to its source record. Nothing here submits anything.
  */
 export async function seedSyncedCreditNotes(
@@ -146,7 +147,6 @@ export async function seedSyncedCreditNotes(
 ): Promise<{ expenseId: string }> {
   // Fresh numbers per call: a project or a retry seeds the same organisation again.
   const tag = randomUUID().slice(0, 8).toUpperCase();
-  const expenseNumber = `E2E-CN-EXP-${tag}`;
   const postgres = loadPostgres();
   const sql = postgres(databaseUrl(), { max: 1, onnotice: () => {} });
   try {
@@ -157,28 +157,25 @@ export async function seedSyncedCreditNotes(
     if (!membership) throw new Error("[e2e] user has no organisation");
     const orgId = membership.org_id as string;
     const today = new Date().toISOString().slice(0, 10);
-    const [expense] = await sql`
-      insert into expense
-        (org_id, expense_number, supplier_invoice_number, expense_date,
-         subtotal, tax_amount, total, contact_name, source)
-      values (${orgId}, ${expenseNumber}, ${`E2E-CN-${tag}`}, ${today}, '-806.45',
-        '-193.55', '-1000.00', 'E2E credit supplier', 'mydata')
-      returning id`;
-    await sql`
-      insert into expense_item
-        (expense_id, name, quantity, unit_price, tax_rate, tax_amount,
-         line_total)
-      values (${expense.id}, 'E2E credit supplier', '1', '-806.45', '24.00',
-        '-193.55', '-1000.00')`;
+    const [creditId] = seedBills({ orgId }, [
+      {
+        supplier: "E2E credit supplier",
+        number: `E2E-CN-${tag}`,
+        date: today,
+        net: "-806.45",
+        vat: "-193.55",
+        origin: "integration",
+      },
+    ]);
     await sql`
       insert into inbound_document
         (org_id, country_code, kind, source, direction, external_ref,
          document_number, counterparty_name, amount, currency, issue_date,
-         status, matched_expense_id)
+         status, document_id)
       values (${orgId}, 'GR', 'credit_note', 'mydata_received', 'purchase',
         ${`E2E-CN-MARK-${tag}`}, ${`E2E-CN-${tag}`}, 'E2E credit supplier', '1000.00', 'EUR',
-        ${today}, 2, ${expense.id})`;
-    return { expenseId: expense.id as string };
+        ${today}, 2, ${creditId})`;
+    return { expenseId: creditId };
   } finally {
     await sql.end();
   }

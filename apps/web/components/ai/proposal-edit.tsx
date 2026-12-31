@@ -86,10 +86,11 @@ export function ProposalEdit({
     if (text === shown(k)) return { value: was };
     if (!isNumber(k)) return { value: text };
     if (!NUMBER_TEXT.test(text.trim())) return null;
-    const plain = readMoneyText(text, nf, RATE_FIELD.test(k) ? 4 : 2).replace(
-      SEPARATORS[nf].decimal,
-      ".",
-    );
+    const plain = readMoneyText(
+      text,
+      nf,
+      RATE_FIELD.test(k) ? "number" : "amount",
+    ).replace(SEPARATORS[nf].decimal, ".");
     const n = Number(plain);
     if (!Number.isFinite(n)) return null;
     return { value: typeof was === "number" ? n : plain };

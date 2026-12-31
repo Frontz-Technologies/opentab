@@ -12,18 +12,23 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   activities,
   documentFlags,
-  expenseItems,
-  expenses,
+  documents,
   inboundDocuments,
   users,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { fillOf, seedExpense, seedOrg } from "./helpers/documents-fixtures";
-import { expenseIssueCondition } from "@/lib/documents";
+import { fillOf, seedOrg } from "./helpers/documents-fixtures";
+import {
+  purchaseLines,
+  purchasesOf,
+  seedBill,
+  vatEntered,
+  type TypedPurchase,
+} from "./helpers/purchase-view";
 
 /**
- * "Use myDATA values" swaps the expense's lines for the record's in one
+ * "Use myDATA values" swaps the bill's lines for the record's in one
  * transaction, only for what the dialog showed. A stale confirm or any failed
  * step rolls back and leaves the flag open.
  */
@@ -33,9 +38,14 @@ const { dbHolder, hooks } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-  hooks: { badVatAfterWrite: false, failAudit: false },
+  hooks: { failAudit: false },
 }));
 
+// PGlite has one connection: no advisory lock (the race tests use the real one).
+vi.mock("@/lib/documents/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
+}));
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -44,26 +54,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/expenses", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/lib/expenses")>();
-  const { expenses: expensesTable } = await import("@opentab/db/schema");
-  const { eq: eqOp } = await import("drizzle-orm");
-  return {
-    ...real,
-    writePreparedLineReplacement: async (
-      ...args: Parameters<typeof real.writePreparedLineReplacement>
-    ) => {
-      const written = await real.writePreparedLineReplacement(...args);
-      if (written && hooks.badVatAfterWrite) {
-        await args[0]
-          .update(expensesTable)
-          .set({ taxAmount: "99.00" })
-          .where(eqOp(expensesTable.id, args[2]));
-      }
-      return written;
-    },
-  };
-});
 vi.mock("@/lib/activities/record", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/activities/record")>();
   return {
@@ -78,6 +68,7 @@ vi.mock("@/lib/activities/record", async (importOriginal) => {
 });
 
 import {
+  countExpenseIssues,
   describeExceptions,
   listExceptions,
   resolveFlag,
@@ -102,18 +93,17 @@ describe("Use myDATA values: the action", () => {
   beforeEach(async () => {
     counter += 1;
     orgId = await seedOrg(db(), `use-source-${counter}`);
-    hooks.badVatAfterWrite = false;
     hooks.failAudit = false;
   });
 
-  /** An expense, a tax office record and the open flag between them. */
+  /** A bill, a tax office record and the open flag between them. */
   async function seed(
     over: {
-      expense?: Partial<typeof expenses.$inferInsert> & { taxRate?: string };
+      bill?: TypedPurchase;
       doc?: Partial<typeof inboundDocuments.$inferInsert>;
     } = {},
   ) {
-    const expense = await seedExpense(db(), orgId, over.expense);
+    const bill = await seedBill(db(), orgId, over.bill);
     const [doc] = await db()
       .insert(inboundDocuments)
       .values({
@@ -134,12 +124,12 @@ describe("Use myDATA values: the action", () => {
       .values({
         orgId,
         kind: "amount_mismatch",
-        expenseId: expense.id,
+        documentId: bill.id,
         inboundDocumentId: doc.id,
         detailJson: { reason: "values_differ" },
       })
       .returning();
-    return { expense, doc, flag };
+    return { bill, doc, flag };
   }
 
   const confirm = (over: Partial<SourceChange> = {}): SourceChange => ({
@@ -160,10 +150,9 @@ describe("Use myDATA values: the action", () => {
       expected,
     });
 
-  const expenseOf = async (id: string) =>
-    (await db().select().from(expenses).where(eq(expenses.id, id)))[0];
-  const itemsOf = (id: string) =>
-    db().select().from(expenseItems).where(eq(expenseItems.expenseId, id));
+  const billOf = async (id: string) =>
+    (await purchasesOf(db(), orgId)).find((b) => b.id === id)!;
+  const linesOf = (id: string) => purchaseLines(db(), id);
   const flagOf = async (id: string) =>
     (
       await db().select().from(documentFlags).where(eq(documentFlags.id, id))
@@ -178,20 +167,20 @@ describe("Use myDATA values: the action", () => {
   const trace = () =>
     db().select().from(activities).where(eq(activities.orgId, orgId));
 
-  /** Nothing of the action stayed: expense, link, flag and audit are as seeded. */
+  /** Nothing of the action stayed: bill, link, flag and audit are as seeded. */
   async function expectUntouched(
     seeded: Awaited<ReturnType<typeof seed>>,
     before: { total: string; taxAmount: string },
   ) {
-    const after = await expenseOf(seeded.expense.id);
+    const after = await billOf(seeded.bill.id);
     expect([after.total, after.taxAmount]).toEqual([
       before.total,
       before.taxAmount,
     ]);
-    expect((await itemsOf(seeded.expense.id)).map((i) => i.name)).toEqual([
+    expect((await linesOf(seeded.bill.id)).map((l) => l.name)).toEqual([
       "Item",
     ]);
-    expect((await docOf(seeded.doc.id)).matchedExpenseId).toBeNull();
+    expect((await docOf(seeded.doc.id)).documentId).toBeNull();
     expect((await flagOf(seeded.flag.id)).status).toBe(
       DOCUMENT_FLAG_STATUS.OPEN,
     );
@@ -200,53 +189,50 @@ describe("Use myDATA values: the action", () => {
 
   it("replaces a typed 13% with the record's 24%, links the record and writes one audit row", async () => {
     const s = await seed({
-      expense: { total: "124.00", subtotal: "109.73", taxAmount: "14.27" },
+      bill: {
+        total: "124.00",
+        subtotal: "109.73",
+        taxAmount: "14.27",
+        taxRate: "13.00",
+      },
     });
 
     expect(await use(s.flag.id, confirm({ expenseVat: "14.27" }))).toEqual({
       kind: "resolved",
     });
 
-    const e = await expenseOf(s.expense.id);
-    expect([e.total, e.subtotal, e.taxAmount]).toEqual([
+    const bill = await billOf(s.bill.id);
+    expect([bill.total, bill.subtotal, bill.taxAmount]).toEqual([
       "124.00",
       "100.00",
       "24.00",
     ]);
-    expect(await itemsOf(s.expense.id)).toHaveLength(1);
+    expect(await linesOf(s.bill.id)).toHaveLength(1);
     const doc = await docOf(s.doc.id);
-    expect([doc.matchedExpenseId, doc.linkMethod]).toEqual([
-      s.expense.id,
-      "manual",
-    ]);
+    expect([doc.documentId, doc.linkMethod]).toEqual([s.bill.id, "manual"]);
     expect((await flagOf(s.flag.id)).status).toBe(
       DOCUMENT_FLAG_STATUS.RESOLVED,
     );
     const rows = await trace();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
-      entityType: "expense",
-      entityId: s.expense.id,
-      type: "expense.lines_replaced",
+      entityType: "document",
+      entityId: s.bill.id,
+      type: "document.updated",
       userId: "u1",
     });
     expect(rows[0].payload).toMatchObject({
+      action: "use_source",
       inboundDocumentId: s.doc.id,
-      oldSubtotal: "109.73",
       oldVat: "14.27",
       oldTotal: "124.00",
-      newSubtotal: "100.00",
       newVat: "24.00",
       newTotal: "124.00",
     });
-    expect((rows[0].payload as { oldLines: unknown[] }).oldLines).toHaveLength(
-      1,
-    );
   });
 
-  it("a reverse-charge expense replaced by the record (100, VAT 0) is not in the Missing VAT tab", async () => {
+  it("a reverse-charge bill replaced by the record (100, VAT 0) is not in the Missing VAT tab", async () => {
     const s = await seed({
-      expense: { total: "124.00", subtotal: "100.00", taxAmount: "24.00" },
       doc: { amount: "100.00", bookedVat: "0.00" },
     });
     expect(
@@ -256,20 +242,14 @@ describe("Use myDATA values: the action", () => {
         fillOf("100.00", "0.00"),
       ),
     ).toEqual({ kind: "resolved" });
-    const e = await expenseOf(s.expense.id);
-    expect([e.total, e.taxAmount]).toEqual(["100.00", "0.00"]);
-    const tab = await db()
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(
-        and(eq(expenses.orgId, orgId), expenseIssueCondition(orgId, "vat")),
-      );
-    expect(tab.map((r) => r.id)).not.toContain(s.expense.id);
+    const bill = await billOf(s.bill.id);
+    expect([bill.total, bill.taxAmount]).toEqual(["100.00", "0.00"]);
+    expect((await countExpenseIssues(orgId)).vat).toBe(0);
   });
 
-  it("writes a credit note negative, for a token with negative amounts", async () => {
+  it("writes a supplier credit negative, for a token with negative amounts", async () => {
     const s = await seed({
-      expense: { total: "-124.00", subtotal: "-100.00", taxAmount: "-24.00" },
+      bill: { total: "-124.00", taxAmount: "24.00" },
       doc: { kind: "credit_note" },
     });
     const token = confirm({
@@ -279,35 +259,24 @@ describe("Use myDATA values: the action", () => {
       recordVat: "-24.00",
     });
     expect(await use(s.flag.id, token)).toEqual({ kind: "resolved" });
-    const e = await expenseOf(s.expense.id);
-    expect([e.total, e.subtotal, e.taxAmount]).toEqual([
+    const bill = await billOf(s.bill.id);
+    expect([bill.total, bill.subtotal, bill.taxAmount]).toEqual([
       "-124.00",
       "-100.00",
       "-24.00",
     ]);
-    expect((await itemsOf(s.expense.id))[0].lineTotal).toBe("-124.00");
   });
 
-  it("refuses a confirm that was not shown for the expense as it is now", async () => {
-    const edits = [
-      ["an amount edit", { total: "130.00" }],
-      [
-        "a sign flip",
-        { total: "-124.00", subtotal: "-100.00", taxAmount: "-24.00" },
-      ],
-    ] as const;
-    for (const [, edit] of edits) {
-      const s = await seed();
-      await db()
-        .update(expenses)
-        .set(edit)
-        .where(eq(expenses.id, s.expense.id));
-      expect(await use(s.flag.id, confirm())).toEqual({ kind: "changed" });
-      expect((await flagOf(s.flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-      expect((await itemsOf(s.expense.id)).map((i) => i.name)).toEqual([
-        "Item",
-      ]);
-    }
+  it("refuses a confirm that was not shown for the bill as it is now", async () => {
+    const s = await seed();
+    await vatEntered(db(), orgId, s.bill.id, {
+      rate: "30.00",
+      vat: "30.00",
+      net: "100.00",
+    });
+    expect(await use(s.flag.id, confirm())).toEqual({ kind: "changed" });
+    expect((await flagOf(s.flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
+    expect((await billOf(s.bill.id)).total).toBe("130.00");
     expect(await trace()).toHaveLength(0);
   });
 
@@ -322,9 +291,9 @@ describe("Use myDATA values: the action", () => {
   it("a currency-only edit passes the confirm and is unsupported", async () => {
     const s = await seed();
     await db()
-      .update(expenses)
+      .update(documents)
       .set({ currencyCode: "USD" })
-      .where(eq(expenses.id, s.expense.id));
+      .where(eq(documents.id, s.bill.id));
     expect(await use(s.flag.id, confirm())).toEqual({ kind: "unsupported" });
     expect((await flagOf(s.flag.id)).status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
     expect(await trace()).toHaveLength(0);
@@ -333,7 +302,10 @@ describe("Use myDATA values: the action", () => {
   it("a second click finds the flag closed, writes nothing, and leaves one audit row", async () => {
     const s = await seed();
     expect(await use(s.flag.id, confirm())).toEqual({ kind: "resolved" });
-    expect(await use(s.flag.id, confirm())).toEqual({ kind: "not_found" });
+    expect(await use(s.flag.id, confirm())).toEqual({
+      kind: "unsupported",
+      reason: "already_settled",
+    });
     expect(await trace()).toHaveLength(1);
   });
 
@@ -342,13 +314,6 @@ describe("Use myDATA values: the action", () => {
       doc: { status: INBOUND_DOCUMENT_STATUS.IGNORED },
     });
     expect(await use(s.flag.id, confirm())).toEqual({ kind: "not_found" });
-    await expectUntouched(s, { total: "124.00", taxAmount: "24.00" });
-  });
-
-  it("rolls back when the booked VAT does not agree after the write", async () => {
-    const s = await seed({ doc: { bookedVat: "24.00" } });
-    hooks.badVatAfterWrite = true;
-    expect(await use(s.flag.id, confirm())).toEqual({ kind: "unsupported" });
     await expectUntouched(s, { total: "124.00", taxAmount: "24.00" });
   });
 
@@ -395,7 +360,7 @@ describe("Use myDATA values: the action", () => {
     const cases: [
       string,
       {
-        expense?: Partial<typeof expenses.$inferInsert>;
+        bill?: TypedPurchase;
         doc?: Partial<typeof inboundDocuments.$inferInsert>;
         fill?: [string, string];
         shown: boolean;
@@ -403,31 +368,20 @@ describe("Use myDATA values: the action", () => {
     ][] = [
       [
         "a VAT-only difference",
-        { expense: { taxAmount: "13.00" }, shown: true },
+        { bill: { taxAmount: "13.00", taxRate: "11.71" }, shown: true },
       ],
       [
         "30 VAT against 24",
         { doc: { bookedVat: "30.00" }, fill: ["124.00", "30.00"], shown: true },
       ],
       [
-        "a zero-total expense",
-        {
-          expense: { total: "0.00", subtotal: "0.00", taxAmount: "0.00" },
-          shown: true,
-        },
+        "a zero-total bill",
+        { bill: { total: "0.00", taxAmount: "0.00" }, shown: true },
       ],
       [
-        "a credit note on a zero-total expense",
+        "a USD record on a USD bill",
         {
-          expense: { total: "0.00", subtotal: "0.00", taxAmount: "0.00" },
-          doc: { kind: "credit_note" },
-          shown: true,
-        },
-      ],
-      [
-        "a USD record on a USD expense",
-        {
-          expense: { currencyCode: "USD" },
+          bill: { currencyCode: "USD" },
           doc: { currency: "USD" },
           shown: true,
         },
@@ -442,11 +396,12 @@ describe("Use myDATA values: the action", () => {
         { doc: { bookedVat: "20.00" }, shown: false },
       ],
       [
-        "a sign flip",
-        {
-          expense: { total: "-50.00", subtotal: "-40.32", taxAmount: "-9.68" },
-          shown: false,
-        },
+        "an invoice record on a supplier credit",
+        { bill: { total: "-50.00", taxAmount: "9.68" }, shown: false },
+      ],
+      [
+        "a credit note record on a bill",
+        { doc: { kind: "credit_note" }, shown: false },
       ],
       [
         "a sale",
@@ -459,7 +414,8 @@ describe("Use myDATA values: the action", () => {
     ];
 
     it.each(cases)("%s", async (_name, spec) => {
-      const s = await seed({ expense: spec.expense, doc: spec.doc });
+      const s = await seed({ bill: spec.bill, doc: spec.doc });
+      const before = await billOf(s.bill.id);
       const fill = fillOf(...(spec.fill ?? (["124.00", "24.00"] as const)));
       const [row] = await describeExceptions(
         orgId,
@@ -473,20 +429,23 @@ describe("Use myDATA values: the action", () => {
         expected:
           row.sourceChange ??
           confirm({
-            expenseTotal: s.expense.total,
-            expenseVat: s.expense.taxAmount,
+            expenseTotal: before.total,
+            expenseVat: before.taxAmount,
           }),
       });
       expect(Boolean(row.sourceChange)).toBe(spec.shown);
       expect(result.kind).toBe(spec.shown ? "resolved" : "unsupported");
     });
 
-    it("a record linked to another expense", async () => {
-      const other = await seedExpense(db(), orgId);
+    it("a record linked to another bill", async () => {
+      const other = await seedBill(db(), orgId);
       const s = await seed({ doc: {} });
       await db()
         .update(inboundDocuments)
-        .set({ matchedExpenseId: other.id })
+        .set({
+          documentId: other.id,
+          status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        })
         .where(and(eq(inboundDocuments.id, s.doc.id)));
       const fill = fillOf("124.00", "24.00");
       const [row] = await describeExceptions(
@@ -497,9 +456,23 @@ describe("Use myDATA values: the action", () => {
         fill,
       );
       expect(row.sourceChange).toBeNull();
+      const read = async () => ({
+        bills: await db()
+          .select()
+          .from(documents)
+          .where(eq(documents.orgId, orgId))
+          .orderBy(documents.id),
+        flag: await db()
+          .select()
+          .from(documentFlags)
+          .where(eq(documentFlags.id, s.flag.id)),
+      });
+      const before = await read();
       expect(await use(s.flag.id, confirm(), fill)).toEqual({
         kind: "unsupported",
       });
+      expect(await read()).toEqual(before);
+      expect((await docOf(s.doc.id)).documentId).toBe(other.id);
     });
   });
 });

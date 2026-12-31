@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { documents, expenses, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboundDocuments } from "@opentab/db/schema";
 import { PURCHASE_KINDS } from "@/lib/books";
 import { signedBillTotal } from "./bill-total";
 import { db } from "@/lib/db";
@@ -18,8 +18,8 @@ export interface TargetLabel {
 
 /**
  * Labels of the expenses and waiting records among `targets`, in order; scoped
- * to `orgId`. An expense target may be a bill or supplier credit in `document`;
- * a supplier credit shows a negative amount.
+ * to `orgId`. An expense target is a bill or supplier credit; a supplier credit
+ * shows a negative amount.
  * Foreign, gone and other targets give no entry.
  */
 export async function labelTargets(
@@ -45,12 +45,6 @@ export async function labelTargets(
           ),
         )
     : [];
-  const expenseRows = expenseIds.length
-    ? await reader
-        .select()
-        .from(expenses)
-        .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, expenseIds)))
-    : [];
   const sourceRows = sourceIds.length
     ? await reader
         .select()
@@ -64,17 +58,6 @@ export async function labelTargets(
     : [];
 
   const labels = new Map<string, TargetLabel>();
-  for (const e of expenseRows) {
-    labels.set(`expense:${e.id}`, {
-      type: "expense",
-      id: e.id,
-      number: e.supplierInvoiceNumber || e.expenseNumber,
-      day: e.expenseDate,
-      amount: e.total,
-      currency: e.currencyCode,
-      party: e.contactName,
-    });
-  }
   for (const d of documentRows) {
     labels.set(`expense:${d.id}`, {
       type: "expense",

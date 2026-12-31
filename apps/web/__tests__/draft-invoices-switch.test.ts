@@ -21,6 +21,7 @@ vi.mock("@/lib/fx", async (original) => ({
 }));
 
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
+import { previewDraftInvoice } from "@/lib/invoicing/draft-resolve";
 import { getFxRateWithFallback } from "@/lib/fx";
 
 let db: TestDatabase;
@@ -133,5 +134,34 @@ describe("createDraftInvoice", () => {
         .set({ defaultCurrency: "EUR" })
         .where(eq(organisations.id, orgId));
     }
+  });
+});
+
+describe("previewDraftInvoice", () => {
+  it("says what the save would store: due date from the terms, rate and totals", async () => {
+    const [c] = await db
+      .insert(contacts)
+      .values({ orgId, displayName: "Terms", defaultPaymentTerms: 30 })
+      .returning();
+    const asked = { ...input, contactId: c.id, currencyCode: "USD" };
+    const before = await count();
+
+    const shown = await previewDraftInvoice(db as never, orgId, asked);
+    expect(await count()).toBe(before);
+    const { invoice } = await createDraftInvoice(orgId, asked);
+    const [saved] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, invoice.id));
+
+    expect(shown).toMatchObject({
+      currency: "USD",
+      baseCurrency: "EUR",
+      netTotal: "100.00",
+      vatTotal: "24.00",
+      total: "124.00",
+    });
+    expect(shown.dueDate).toBe(saved.dueDate);
+    expect(Number(shown.exchangeRate)).toBe(Number(saved.exchangeRate));
   });
 });

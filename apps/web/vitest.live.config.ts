@@ -7,7 +7,10 @@ export default defineConfig({
     globals: true,
     env: { BETTER_AUTH_SECRET: "test-secret-for-capability-input-hash" },
     environment: "node",
-    include: ["__tests__/assistant-eval/*.live.ts"],
+    include: [
+      "__tests__/assistant-eval/*.live.ts",
+      "__tests__/receipt-eval/*.live.ts",
+    ],
     pool: "forks",
     maxWorkers: 1,
   },

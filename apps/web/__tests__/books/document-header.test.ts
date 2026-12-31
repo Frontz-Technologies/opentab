@@ -19,7 +19,6 @@ import {
   DocumentNotFoundError,
   InvalidTransitionError,
   PeriodClosedError,
-  updateDocumentHeader,
   type HeaderChanges,
 } from "@/lib/books";
 import {
@@ -28,6 +27,7 @@ import {
   createContact,
   createDocument as fixture,
   createOrg,
+  editDocument,
 } from "./writer-fixtures";
 
 let db: TestDatabase;
@@ -72,9 +72,7 @@ const draft = async (pricesIncludeTax = false) =>
     )
   ).id;
 const edit = (orgId: string, documentId: string, changes: HeaderChanges) =>
-  asApp(db, orgId, (tx) =>
-    updateDocumentHeader(tx, { orgId, documentId, changes }),
-  );
+  asApp(db, orgId, (tx) => editDocument(tx, { orgId, documentId, changes }));
 const rowOf = async (id: string) =>
   (await db.select().from(documents).where(eq(documents.id, id)))[0];
 

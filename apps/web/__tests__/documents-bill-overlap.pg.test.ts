@@ -106,7 +106,7 @@ const fill = (org: string, id: string) =>
     {
       idempotencyKey: `k-${randomUUID()}`,
       resolve: { kind: "link", target: { type: "expense", id } },
-      fill: { paymentDate: "2026-03-12" },
+      fill: {},
     },
   );
 const paymentsOf = (org: string) =>
@@ -214,14 +214,15 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
     expect(await paidOf(id)).toBe("100.00");
   });
 
-  it("two fills at once pay the bill once (10 rounds)", async () => {
+  it("two fills at once link both and pay nothing (10 rounds)", async () => {
     for (let i = 0; i < 10; i += 1) {
       const org = await newOrg();
       const id = await newBill(org);
       const results = await Promise.all([fill(org, id), fill(org, id)]);
       expect(results.every((r) => r.kind === "linked")).toBe(true);
-      expect(await paymentsOf(org)).toHaveLength(1);
-      expect(await paidOf(id)).toBe("100.00");
+      // A fill carries no proof of payment.
+      expect(await paymentsOf(org)).toEqual([]);
+      expect(await paidOf(id)).toBe("0.00");
     }
   });
 

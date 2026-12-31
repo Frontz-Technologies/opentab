@@ -1,15 +1,8 @@
-import {
-  and,
-  eq,
-  inArray,
-  notExists,
-  TransactionRollbackError,
-} from "drizzle-orm";
+import type { ConfirmedPayments } from "@/lib/books";
+import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
   contacts,
   documentFlags,
-  expenseItems,
-  expenses,
   inboundDocuments,
   organisations,
   DOCUMENT_FLAG_KIND,
@@ -18,13 +11,9 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import {
-  overwriteWithSourceLines,
-  type OverwriteContext,
-} from "./apply-source";
 import { isUuid } from "./ids";
 import { closeFlag } from "./close-flag";
-import { openFlagId } from "./open-flag";
+import { confirmNoVatWith } from "./confirm-no-vat";
 import {
   createExpenseFromSourceRecord,
   openFlagOn,
@@ -33,11 +22,14 @@ import {
 } from "./draft-source-record";
 import { allowsAction, cardFactsOf } from "./card-actions";
 import { cardTarget } from "./card-target";
-import { linkDocumentToExpense, type Tx } from "./link";
-import { resolveSuggested } from "./suggest";
-import type { Difference, FlagReason } from "./reconcile-types";
+import { liveBillIds } from "./bill-candidates";
+import { tryFillBillVat } from "./bill-fill";
+import { mergeSuggestedBills } from "./bill-merge";
+import { overwriteBillWithSource, type OverwriteContext } from "./bill-source";
+import { linkDocumentToBill } from "./link";
+import { withOrgLock } from "./lock";
+import { dismissSuggestion } from "./suggest";
 import type { AfterLink } from "./missing-vat";
-import { missingVatCondition } from "./missing-vat-condition";
 
 export const FLAG_ACTIONS = [
   "use_source",
@@ -60,6 +52,8 @@ export type ResolveFlagResult =
   | { kind: "not_found" }
   /** "Use myDATA values": the amounts differ from the dialog's. */
   | { kind: "changed" }
+  /** "Same document": the payments are not the ones the person confirmed. */
+  | { kind: "payments_changed" }
   /** "Use myDATA values" without a user or the dialog's amounts. */
   | { kind: "invalid" }
   | { kind: "unsupported"; reason?: NotDraftableReason };
@@ -126,7 +120,7 @@ async function resolveNotDuplicate(
 }
 
 /**
- * Links the record to the card's expense, once, with the amounts left as they
+ * Links the record to the card's bill, once, with the amounts left as they
  * are (method `entered`, so no amount lock). One transaction: a second click or
  * a gone expense is `not_found`; a record linked elsewhere meanwhile closes the
  * card without linking. The link locks the expense inside the org, so a file
@@ -150,8 +144,8 @@ async function linkRecordToExpense(
   if (!doc) return { kind: "not_found" };
   const done = await db
     .transaction(async (tx) => {
-      // Lock order: the expense, then the record; the card closes last.
-      const linked = await linkDocumentToExpense(
+      // Lock order: the bill, then the record; the card closes last.
+      const linked = await linkDocumentToBill(
         tx,
         orgId,
         doc,
@@ -175,7 +169,8 @@ async function linkRecordToExpense(
       }
       // Settled elsewhere meanwhile: the link is undone with the rest.
       if (!(await closeFlag(tx, orgId, flag.id, status))) tx.rollback();
-      await afterLink?.(tx, doc, flag.expenseId);
+      const fill = afterLink?.prepare(doc);
+      if (fill) await tryFillBillVat(tx, orgId, flag.expenseId, doc, fill);
       return true;
     })
     .catch((err: unknown) => {
@@ -199,7 +194,7 @@ async function loadCard(
     ? await db
         .select({
           direction: inboundDocuments.direction,
-          matchedExpenseId: inboundDocuments.matchedExpenseId,
+          documentId: inboundDocuments.documentId,
         })
         .from(inboundDocuments)
         .where(
@@ -209,37 +204,31 @@ async function loadCard(
           ),
         )
     : [];
-  const ids = [flag.expenseId, row?.matchedExpenseId].filter(
-    (id): id is string => !!id,
+  // A bill takes the expense's place on a card.
+  const bills = await liveBillIds(
+    db,
+    orgId,
+    [flag.documentId, row?.documentId].filter((id): id is string => !!id),
   );
-  const present = new Set(
-    ids.length
-      ? (
-          await db
-            .select({ id: expenses.id })
-            .from(expenses)
-            .where(and(eq(expenses.orgId, orgId), inArray(expenses.id, ids)))
-        ).map((r) => r.id)
-      : [],
-  );
+  const billOf = (id: string | null | undefined) =>
+    id && bills.has(id) ? id : null;
+  const own = billOf(flag.documentId);
+  const matched = billOf(row?.documentId);
   const slot = (expenseId: string | null) => ({
     expenseId,
     invoiceId: null,
     creditNoteId: null,
   });
-  // Only an expense decides what a card allows: a document link needs none.
+  // Only an expense decides what a card allows: a sale link needs none.
   return {
     direction:
       row?.direction === "sale" ? ("sale" as const) : ("purchase" as const),
-    target: cardTarget(
-      slot(flag.expenseId),
-      slot(row?.matchedExpenseId ?? null),
-      {
-        expense: (id) => present.has(id),
-        invoice: () => false,
-        creditNote: () => false,
-      },
-    ),
+    own,
+    target: cardTarget(slot(own), slot(matched), {
+      expense: (id) => bills.has(id),
+      invoice: () => false,
+      creditNote: () => false,
+    }),
   };
 }
 
@@ -277,7 +266,7 @@ function cardAllows(
         {
           kind: flag.kind,
           reason: typeof reason === "string" ? reason : null,
-          expenseId: flag.expenseId,
+          expenseId: card.own,
         },
         { direction: card.direction, target: card.target, canUseSource: true },
       ),
@@ -322,9 +311,54 @@ async function linkingAction(
   return action === "duplicate" ? { kind: "unsupported" } : null;
 }
 
+/** The two answers to a suggested match; "same document" on two bills merges them. */
+function decideSuggestion(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+  action: "same_document" | "different",
+  afterLink?: AfterLink,
+  userId?: string,
+  confirmed?: ConfirmedPayments,
+): Promise<ResolveFlagResult> {
+  if (action === "different") return dismissSuggestion(orgId, flag.id);
+  const { documentId, relatedDocumentId } = flag;
+  if (!documentId || !relatedDocumentId) {
+    return Promise.resolve({ kind: "not_found" });
+  }
+  const pair = { id: flag.id, documentId, relatedDocumentId };
+  return mergeSuggestedBills(db, orgId, pair, afterLink, userId, confirmed);
+}
+
+/** "Use the source values" on the card's bill. */
+async function takeSource(
+  orgId: string,
+  flag: typeof documentFlags.$inferSelect,
+  targetId: string | null,
+  status: string,
+  afterLink?: AfterLink,
+  context?: Partial<OverwriteContext>,
+): Promise<ResolveFlagResult> {
+  const { userId, expected } = context ?? {};
+  if (!userId || !expected) return { kind: "invalid" };
+  const by = { userId, expected };
+  const rowId = flag.inboundDocumentId;
+  if (flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH || !targetId || !rowId) {
+    return { kind: "unsupported" };
+  }
+  const card = { id: flag.id, documentId: targetId, inboundDocumentId: rowId };
+  return overwriteBillWithSource(db, orgId, card, status, afterLink, by);
+}
+
+/** Who pressed the button and what the card had shown them. */
+type CardContext = Partial<OverwriteContext> & {
+  /** "Same document": the typed payments the person confirmed. */
+  confirmed?: ConfirmedPayments;
+};
+
 /**
- * Settles one open flag with the action of a card button. An action the card
- * does not allow is `unsupported` and changes nothing.
+ * Settles one open flag with the action of a card button, in the organisation's
+ * turn (`withOrgLock`): an answer never meets a sync, a mail or a form halfway.
+ * An action the card does not allow is `unsupported` and changes nothing.
  */
 export async function resolveFlag(
   orgId: string,
@@ -332,40 +366,53 @@ export async function resolveFlag(
   action: FlagAction,
   afterLink?: AfterLink,
   /** For `use_source`: who chose it, and the amounts the dialog showed. */
-  context?: Partial<OverwriteContext>,
+  context?: CardContext,
   prepare?: PrepareFromRow,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
   if (!isUuid(flagId)) return { kind: "not_found" };
+  return withOrgLock(orgId, () =>
+    resolveLocked(orgId, flagId, action, afterLink, context, prepare),
+  );
+}
 
+async function resolveLocked(
+  orgId: string,
+  flagId: string,
+  action: FlagAction,
+  afterLink?: AfterLink,
+  context?: CardContext,
+  prepare?: PrepareFromRow,
+): Promise<ResolveFlagResult> {
   const [flag] = await db
     .select()
     .from(documentFlags)
     .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
-  if (!flag || flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
-    return { kind: "not_found" };
+  if (!flag) return { kind: "not_found" };
+  // A second click on a card: the first one did it.
+  if (flag.status !== DOCUMENT_FLAG_STATUS.OPEN) {
+    return { kind: "unsupported", reason: "already_settled" };
   }
   // The page shows buttons for the target it checked; judge the same one.
   const card = await loadCard(orgId, flag);
-  if (flag.expenseId && !card.target.expenseId) flag.expenseId = null;
+  if (card.own && !card.target.expenseId) card.own = null;
 
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
   if (action === "same_document" || action === "different") {
-    return resolveSuggested(orgId, flag, action, afterLink);
+    const { userId, confirmed } = context ?? {};
+    return decideSuggestion(orgId, flag, action, afterLink, userId, confirmed);
   }
-  if (action === "not_duplicate")
-    return resolveNotDuplicate(orgId, flag, afterLink, prepare);
+  if (action === "not_duplicate") {
+    const rejected = { ...flag, expenseId: card.own };
+    return resolveNotDuplicate(orgId, rejected, afterLink, prepare);
+  }
 
   const status = statusOf(action);
 
   if (action === "use_source") {
-    const { userId, expected } = context ?? {};
-    if (!userId || !expected) return { kind: "invalid" };
-    return overwriteWithSourceLines(orgId, flag, status, afterLink, {
-      userId,
-      expected,
-    });
+    const id = card.target.expenseId;
+    return takeSource(orgId, flag, id, status, afterLink, context);
   }
 
   const linked = await linkingAction(
@@ -387,134 +434,6 @@ export async function resolveFlag(
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }
 
-export type ConfirmNoVatResult =
-  { kind: "confirmed" } | { kind: "not_found" } | { kind: "unsupported" };
-
-/**
- * The one place that raises `amount_mismatch`, in the caller's transaction; a
- * source row never gets a second one. `closeFlagId` is closed only when the
- * returned flag is open.
- */
-export async function raiseAmountMismatch(
-  tx: Tx,
-  orgId: string,
-  target: {
-    expenseId: string | null;
-    /** The bill in `document` the card is about, instead of an expense. */
-    documentId?: string | null;
-    inboundDocumentId: string;
-    documentAmount: string;
-    canonicalAmount: string | null;
-    documentVat?: string | null;
-    canonicalVat?: string | null;
-    differences?: Difference[];
-    reason: FlagReason;
-    closeFlagId?: string;
-  },
-): Promise<{ id: string; created: boolean }> {
-  const [existing] = await tx
-    .select({ id: documentFlags.id, status: documentFlags.status })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, target.inboundDocumentId),
-        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
-      ),
-    )
-    .limit(1)
-    .for("update");
-  const [inserted] = existing
-    ? []
-    : await tx
-        .insert(documentFlags)
-        .values({
-          orgId,
-          kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-          expenseId: target.expenseId,
-          documentId: target.documentId ?? null,
-          inboundDocumentId: target.inboundDocumentId,
-          detailJson: {
-            documentAmount: target.documentAmount,
-            canonicalAmount: target.canonicalAmount,
-            documentVat: target.documentVat ?? null,
-            canonicalVat: target.canonicalVat ?? null,
-            ...(target.differences && { differences: target.differences }),
-            reason: target.reason,
-          },
-        })
-        .onConflictDoNothing()
-        .returning({ id: documentFlags.id });
-  const id =
-    inserted?.id ??
-    existing?.id ??
-    (await openFlagId(
-      tx,
-      orgId,
-      target.inboundDocumentId,
-      DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-    ));
-  // The caller's rollback undid the close of the settled flag: keep exactly one
-  // open card per row.
-  const open = inserted || existing?.status === DOCUMENT_FLAG_STATUS.OPEN;
-  if (target.closeFlagId && id !== target.closeFlagId && open) {
-    await closeFlag(
-      tx,
-      orgId,
-      target.closeFlagId,
-      DOCUMENT_FLAG_STATUS.RESOLVED,
-    );
-  }
-  return { id, created: Boolean(inserted) };
-}
-
-/**
- * Records that a zero-VAT expense is correct. Idempotent under parallel calls:
- * the expense row is locked while the flag is checked and added.
- */
-export async function confirmNoVat(
-  orgId: string,
-  expenseId: string,
-): Promise<ConfirmNoVatResult> {
-  if (!isUuid(expenseId)) return { kind: "not_found" };
-  return db.transaction(async (tx) => {
-    const [expense] = await tx
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)))
-      .for("update");
-    if (!expense) return { kind: "not_found" };
-
-    const [missing] = await tx
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(
-        and(
-          eq(expenses.id, expenseId),
-          eq(expenses.orgId, orgId),
-          missingVatCondition(orgId, { includeConfirmed: true }),
-        ),
-      );
-    if (!missing) return { kind: "unsupported" };
-
-    const [existing] = await tx
-      .select({ id: documentFlags.id })
-      .from(documentFlags)
-      .where(
-        and(
-          eq(documentFlags.orgId, orgId),
-          eq(documentFlags.expenseId, expenseId),
-          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-        ),
-      );
-    if (!existing) {
-      await tx.insert(documentFlags).values({
-        orgId,
-        kind: DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED,
-        expenseId,
-        status: DOCUMENT_FLAG_STATUS.RESOLVED,
-      });
-    }
-    return { kind: "confirmed" };
-  });
-}
+/** Records that a zero-VAT bill is correct. */
+export const confirmNoVat = (orgId: string, expenseId: string) =>
+  confirmNoVatWith(db, orgId, expenseId);

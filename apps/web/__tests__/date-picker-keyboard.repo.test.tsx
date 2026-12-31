@@ -219,18 +219,8 @@ describe("DatePicker keyboard", () => {
 
   it.each([
     ["app/(app)/invoices/new/sale-details.tsx", "dueDate", true],
-    ["app/(app)/expenses/new/expense-form.tsx", "paymentDate", true],
-    ["app/(app)/expenses/new/expense-form.tsx", "expenseDate", true],
-    [
-      "app/(app)/expenses/[id]/edit/expense-edit-sections.tsx",
-      "paymentDate",
-      true,
-    ],
-    [
-      "app/(app)/expenses/[id]/edit/expense-edit-sections.tsx",
-      "expenseDate",
-      false,
-    ],
+    ["app/(app)/expenses/new/details-card.tsx", "paymentDate", true],
+    ["app/(app)/expenses/new/details-card.tsx", "expenseDate", true],
     ["app/(app)/documents/documents-filters.tsx", "from", true],
     ["app/(app)/documents/documents-filters.tsx", "to", true],
   ] as const)("U-1: %s %s clearable=%s", (file, field, clearable) => {

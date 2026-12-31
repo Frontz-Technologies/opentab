@@ -2,15 +2,11 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { INBOUND_DOCUMENT_LINK_METHOD } from "@opentab/db/schema";
 import { db as probedDb } from "@/lib/db";
-import {
-  planFor,
-  seedExpense,
-  seedOrg,
-  storedRow,
-} from "./helpers/documents-fixtures";
+import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 // PGlite has one connection, so writers cannot contend here. The test asserts
-// call order instead: every expense lock precedes the claim.
+// call order instead: every bill lock precedes the claim.
 const { dbHolder, calls } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -56,14 +52,13 @@ vi.mock("@/lib/db", async () => {
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
-vi.mock("@/lib/expenses/lock-expense", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/expenses/lock-expense")>();
+vi.mock("@/lib/documents/link", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/documents/link")>();
   return {
     ...real,
-    lockExpense: async (...args: Parameters<typeof real.lockExpense>) => {
+    lockBill: async (...args: Parameters<typeof real.lockBill>) => {
       calls.push(`lock:${args[2]}`);
-      return real.lockExpense(...args);
+      return real.lockBill(...args);
     },
   };
 });
@@ -76,7 +71,7 @@ import {
 
 const METHOD = INBOUND_DOCUMENT_LINK_METHOD.UID;
 
-/** TX-5f-4: the expense is locked before the record is claimed. */
+/** TX-5f-4: the bill is locked before the record is claimed. */
 describe("claim step lock order", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
@@ -89,21 +84,21 @@ describe("claim step lock order", () => {
   });
   afterAll(async () => teardown());
 
-  it("claimAndFill locks the expense, then claims the record", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId);
+  it("claimAndFill locks the bill, then claims the record", async () => {
+    const bill = await seedBill(dbHolder.current, orgId);
     const row = await storedRow(dbHolder.current, orgId);
     calls.length = 0;
     await inOneTransaction(probedDb, (tx) =>
-      claimAndFill(tx, orgId, row, expense.id, METHOD),
+      claimAndFill(tx, orgId, row, bill.id, METHOD),
     );
-    expect(calls.indexOf(`lock:${expense.id}`)).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf(`lock:${bill.id}`)).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("claim-row")).toBeGreaterThan(
-      calls.indexOf(`lock:${expense.id}`),
+      calls.indexOf(`lock:${bill.id}`),
     );
   });
 
-  it("insertKeyedDraft locks the older expense of a card before the claim", async () => {
-    const older = await seedExpense(dbHolder.current, orgId);
+  it("insertKeyedDraft locks the older bill of a card before the claim", async () => {
+    const older = await seedBill(dbHolder.current, orgId);
     const row = await storedRow(dbHolder.current, orgId);
     const plan = await planFor(dbHolder.current, orgId, "124.00", "24.00", {
       trusted: true,
@@ -129,7 +124,7 @@ describe("claim step lock order", () => {
     );
   });
 
-  it("insertKeyedDraft locks the expense a key already holds before the claim", async () => {
+  it("insertKeyedDraft locks the bill a key already holds before the claim", async () => {
     const first = await storedRow(dbHolder.current, orgId);
     const second = await storedRow(dbHolder.current, orgId);
     const plan = await planFor(dbHolder.current, orgId, "124.00", "24.00", {

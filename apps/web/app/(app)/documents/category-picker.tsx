@@ -13,19 +13,22 @@ export interface CategoryOption {
   name: string;
 }
 
-/** Picks a category for an expense on its To do row, so the row can go away. */
+/** Picks a category for an expense: on its To do row and on its page. */
 export function CategoryPicker({
   expenseId,
   categories,
+  current = "",
 }: {
   expenseId: string;
   categories: CategoryOption[];
+  /** The category the expense has now; saving it again is not offered. */
+  current?: string;
 }) {
   const t = useTranslations("documents");
   const tExpenses = useTranslations("expenses");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState(current);
 
   function save() {
     startTransition(async () => {
@@ -52,7 +55,11 @@ export function CategoryPicker({
           emptyText={tExpenses("noCategoryFound")}
         />
       </div>
-      <Button size="sm" disabled={pending || !categoryId} onClick={save}>
+      <Button
+        size="sm"
+        disabled={pending || !categoryId || categoryId === current}
+        onClick={save}
+      >
         {t("action.saveCategory")}
       </Button>
     </div>

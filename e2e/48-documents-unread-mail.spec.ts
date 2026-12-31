@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { fillLineItem } from "./helpers";
 import { seedUnreadMail, UNREAD_FILES, UNREAD_PERIOD } from "./seed";
 
 // Mail files nobody could read, on the Inbox page. The rows come from
@@ -52,7 +53,7 @@ test("a file waiting for AI points to the AI settings and can still become an ex
   await expect(row.getByRole("button", { name: "Ignore" })).toBeVisible();
 });
 
-test("Create expense on an unread file opens the form, and the amount can be typed", async ({
+test("Create expense on an unread file opens the form beside the file", async ({
   page,
   gotoReady,
 }) => {
@@ -60,25 +61,33 @@ test("Create expense on an unread file opens the form, and the amount can be typ
   const row = card(page, UNREAD_FILES.failed);
   await expect(row.getByText("Could not read this file.")).toBeVisible();
   await row.getByRole("button", { name: "Create expense" }).click();
-  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}\/edit$/);
+  await page.waitForURL(/\/expenses\/new\?inbox=[0-9a-f-]{36}$/);
 
-  // The amount is not locked to a source: there is no "cannot be changed" note.
+  await expect(page.getByTestId("inbox-file")).toContainText(
+    UNREAD_FILES.failed,
+  );
+  // No total was read: there is no line, never one of 0.00.
+  await expect(page.getByLabel("Unit price", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await fillLineItem(page, { name: "Scanned item", qty: "1", price: "42" });
+
+  // A file's bill needs someone to owe.
+  await page.getByTestId("expense-save").click();
   await expect(
-    page.getByRole("note").filter({ hasText: "cannot be changed here" }),
-  ).toHaveCount(0);
-  await page.getByLabel("Unit price", { exact: true }).first().fill("42");
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Name the supplier, or set the date it was paid." }),
+  ).toBeVisible();
 
-  const category = page
-    .locator('button[aria-haspopup="listbox"]')
-    .filter({ hasText: /select.*categor/i })
-    .first();
-  if ((await category.count()) > 0) {
-    await category.click();
-    await page.getByRole("option").first().click();
-  }
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByPlaceholder("Select or type a supplier")
+    .fill("Scanned Supplier");
+  await page.keyboard.press("Tab");
+  await page.getByTestId("expense-save").click();
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Scanned Supplier").first()).toBeVisible();
   await expect(page.getByText(/42[.,]00/).first()).toBeVisible();
+  await expect(page.getByText(UNREAD_FILES.failed).first()).toBeVisible();
 
   // The file left the Inbox: the expense holds it now.
   await gotoReady(todo);

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { organisations, contacts, expenses } from "@opentab/db/schema";
+import { organisations, contacts } from "@opentab/db/schema";
 import {
   SALE,
   insertCreditNotes,
@@ -26,6 +26,7 @@ import {
   EXPECTED,
   type SeedDb,
 } from "./helpers/reports-net-basis-seed";
+import { seedBill } from "./helpers/purchase-view";
 
 const cents = (n: number) => Math.round(n * 100);
 
@@ -195,19 +196,13 @@ describe("VAT status resolution (AC-9)", () => {
     await add(ORGS.yesZeroVat, SALE.SENT, "0.00");
     await add(ORGS.noWithVat, SALE.SENT, "24.00", "124.00");
     // A reverse-charge registered exporter with only 0% invoices, setting yes:
-    await db.insert(expenses).values({
-      orgId: ORGS.yesZeroVat,
-      expenseNumber: "E1",
+    await seedBill(db, ORGS.yesZeroVat, {
       expenseDate: "2026-04-11",
-      subtotal: "80.00",
       taxAmount: "20.00",
       total: "100.00",
     });
-    await db.insert(expenses).values({
-      orgId: ORGS.noWithVat,
-      expenseNumber: "E2",
+    await seedBill(db, ORGS.noWithVat, {
       expenseDate: "2026-04-11",
-      subtotal: "80.00",
       taxAmount: "20.00",
       total: "100.00",
     });
@@ -360,22 +355,16 @@ describe("net amount reconciles with total - tax_amount (AC-3, AC-7)", () => {
     expect(cents(byPeriod.reduce((s, r) => s + r.total, 0))).toBe(36946);
   });
 
-  it("imported expense with subtotal = total and a real tax amount nets correctly", async () => {
-    await db.insert(expenses).values({
-      orgId: ORG,
-      expenseNumber: "IMP-1",
+  it("a purchase with a real tax amount counts net, one without counts in full", async () => {
+    await seedBill(db, ORG, {
       expenseDate: "2026-04-11",
-      subtotal: "124.00", // the importer writes total here
-      taxAmount: "24.00",
       total: "124.00",
+      taxAmount: "24.00",
     });
-    await db.insert(expenses).values({
-      orgId: ORG,
-      expenseNumber: "IMP-2",
+    await seedBill(db, ORG, {
       expenseDate: "2026-04-12",
-      subtotal: "50.00",
-      taxAmount: "0.00",
       total: "50.00",
+      taxAmount: "0.00",
     });
     const exp = await getExpenseTotal(ORG, APRIL_START, APRIL_END, db);
     expect(exp.total).toBe(150);

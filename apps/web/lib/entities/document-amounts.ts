@@ -70,11 +70,14 @@ export function amountOverflowOf(
   items: unknown[],
   usesInclusiveTax: boolean,
   figures: SavedFigures = invoiceFigures,
+  /** What reads a line: the caller's own when its prices are finer. */
+  line: z.ZodType = lineSchema,
 ): AmountOverflow | null {
   const valid: Array<z.output<typeof lineSchema> & { row: number }> = [];
   items.forEach((item, row) => {
-    const read = lineSchema.safeParse(item);
-    if (read.success) valid.push({ ...read.data, row });
+    const read = line.safeParse(item);
+    if (read.success)
+      valid.push({ ...(read.data as z.output<typeof lineSchema>), row });
   });
   const saved = figures(valid, usesInclusiveTax);
   const over = overflowOfSaved(saved.lines, () => saved.totals);
@@ -127,7 +130,7 @@ export function lineFormErrors(
   figures?: SavedFigures,
 ): LineFormErrors | null {
   const fields = lineErrorsOf(items, schema) ?? items.map(() => []);
-  const over = amountOverflowOf(items, usesInclusiveTax, figures);
+  const over = amountOverflowOf(items, usesInclusiveTax, figures, schema);
   for (const row of over?.lines ?? []) fields[row].push("amount");
   const total = over?.total ?? false;
   if (!total && fields.every((r) => r.length === 0)) return null;

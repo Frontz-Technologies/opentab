@@ -3,17 +3,14 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
+  documents,
   inboundDocuments,
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
-import {
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder, files } = vi.hoisted(() => ({
   dbHolder: {
@@ -133,7 +130,7 @@ describe("ingest of a myDATA record read again", () => {
     expect(flags.filter((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toEqual(
       [],
     );
-    expect(stored.matchedExpenseId).not.toBeNull();
+    expect(stored.documentId).not.toBeNull();
   });
 
   it("refreshes the identity columns and the purchase counterparty of a stored row", async () => {
@@ -187,8 +184,8 @@ describe("ingest of a myDATA record read again", () => {
     });
   });
 
-  it("refreshes only the source columns of a linked row and leaves its expense alone", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+  it("refreshes the figures of a linked row and leaves its expense alone", async () => {
+    const expense = await seedBill(dbHolder.current, orgId, {
       total: "124.00",
       subtotal: "100.00",
       taxAmount: "24.00",
@@ -207,7 +204,7 @@ describe("ingest of a myDATA record read again", () => {
       }),
     );
     const rowAfterFirst = await row(first.inboundDocumentId);
-    expect(rowAfterFirst.matchedExpenseId).toBe(expense.id);
+    expect(rowAfterFirst.documentId).toBe(expense.id);
 
     await ingestSourceRecord(
       orgId,
@@ -226,15 +223,17 @@ describe("ingest of a myDATA record read again", () => {
     const rowAfterSecond = await row(first.inboundDocumentId);
     expect(rowAfterSecond.bookedVat).toBe("24.00");
     expect(rowAfterSecond.sourceGrossAmount).toBe("124.00");
-    expect(rowAfterSecond.amount).toBe("124.00");
-    expect(rowAfterSecond.matchedExpenseId).toBe(expense.id);
+    // The row stores what the source states now; the expense keeps its own.
+    expect(rowAfterSecond.amount).toBe("999.00");
+    expect(rowAfterSecond.documentId).toBe(expense.id);
 
-    const [storedExpense] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(and(eq(expenses.id, expense.id), eq(expenses.orgId, orgId)));
-    expect(storedExpense!.total).toBe("124.00");
-    expect(storedExpense!.taxAmount).toBe("24.00");
+    const storedExpense = (await purchasesOf(dbHolder.current, orgId)).find(
+      (b) => b.id === expense.id,
+    );
+    expect(storedExpense).toMatchObject({
+      total: "124.00",
+      taxAmount: "24.00",
+    });
   });
 
   it("does not touch a mailbox record read again", async () => {
@@ -302,7 +301,7 @@ describe("ingest of a myDATA record read again", () => {
     );
 
     const afterFirst = await row(first.inboundDocumentId);
-    expect(afterFirst.matchedExpenseId).toBeNull();
+    expect(afterFirst.documentId).toBeNull();
     expect(afterFirst.reviewReason).toBeNull();
 
     const second = await ingestSourceRecord(
@@ -474,7 +473,7 @@ describe("ingest of a myDATA record read again", () => {
   });
 
   it("gives one open amount_mismatch card at the new figure when a re-read changes the amount", async () => {
-    await seedExpense(dbHolder.current, orgId, {
+    await seedBill(dbHolder.current, orgId, {
       total: "124.00",
       subtotal: "100.00",
       taxAmount: "24.00",
@@ -592,7 +591,7 @@ describe("ingest of a myDATA record read again", () => {
   });
 
   const seedLinked = async (ref: string) => {
-    const expense = await seedExpense(dbHolder.current, orgId, {
+    const expense = await seedBill(dbHolder.current, orgId, {
       total: "124.00",
       subtotal: "100.00",
       taxAmount: "24.00",
@@ -610,7 +609,7 @@ describe("ingest of a myDATA record read again", () => {
       }),
     );
     const stored = await row(first.inboundDocumentId);
-    expect(stored.matchedExpenseId).toBe(expense.id);
+    expect(stored.documentId).toBe(expense.id);
     expect(stored.reviewReason).toBeNull();
     return { expense, id: first.inboundDocumentId };
   };
@@ -635,8 +634,8 @@ describe("ingest of a myDATA record read again", () => {
       (
         await dbHolder.current
           .select()
-          .from(expenses)
-          .where(eq(expenses.id, expense.id))
+          .from(documents)
+          .where(eq(documents.id, expense.id))
       )[0]!;
     const flagsOf = () =>
       dbHolder.current
@@ -656,7 +655,7 @@ describe("ingest of a myDATA record read again", () => {
     expect(outcome).toBeNull();
     const after = await row(id);
     expect(after.reviewReason).toBe("supplier_vat_charged");
-    expect(after.matchedExpenseId).toBe(expense.id);
+    expect(after.documentId).toBe(expense.id);
     expect(after.status).toBe(rowBefore.status);
     expect(after.amount).toBe(rowBefore.amount);
     expect(await expenseOf()).toEqual(expenseBefore);
@@ -710,7 +709,7 @@ describe("ingest of a myDATA record read again", () => {
       .update(organisations)
       .set({ countryCode: null })
       .where(eq(organisations.id, noCountryOrg));
-    const linkedExpense = await seedExpense(dbHolder.current, noCountryOrg, {
+    const linkedExpense = await seedBill(dbHolder.current, noCountryOrg, {
       total: "124.00",
       subtotal: "100.00",
       taxAmount: "24.00",
@@ -734,7 +733,7 @@ describe("ingest of a myDATA record read again", () => {
       });
       const before = await row(first.inboundDocumentId);
       expect(before.counterpartyTaxId).toBe("EL123456789");
-      expect(before.matchedExpenseId === linkedExpense.id).toBe(linked);
+      expect(before.documentId === linkedExpense.id).toBe(linked);
 
       await refreshStoredRow(noCountryOrg, first.inboundDocumentId, record, {
         manualOnly: true,

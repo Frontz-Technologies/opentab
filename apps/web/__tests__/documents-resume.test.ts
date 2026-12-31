@@ -2,20 +2,14 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import {
-  planFor,
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { planFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { db as appDb } from "@/lib/db";
 
+import { purchaseFiles, purchasesOf, seedBill } from "./helpers/purchase-view";
 const { dbHolder, lock } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -62,11 +56,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  ingestSourceRecord,
-  linkDocumentToExpense,
-  resumeSourceRecord,
-} from "@/lib/documents";
+import { ingestSourceRecord, resumeSourceRecord } from "@/lib/documents";
+import { linkDocumentToBill } from "@/lib/documents/link";
 
 describe("resumeSourceRecord", () => {
   let teardown: () => Promise<void>;
@@ -94,9 +85,7 @@ describe("resumeSourceRecord", () => {
     expect(out.kind).toBe("unmatched");
     return out.inboundDocumentId;
   };
-  const expenseCount = async () =>
-    (await db().select().from(expenses).where(eq(expenses.orgId, orgId)))
-      .length;
+  const expenseCount = async () => (await purchasesOf(db(), orgId)).length;
 
   it("two resumes of one row at once draft one expense", async () => {
     const id = await unmatchedRow("RESUME-ONCE");
@@ -134,10 +123,10 @@ describe("resumeSourceRecord", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, id));
-    const expense = await seedExpense(db(), orgId);
+    const expense = await seedBill(db(), orgId);
 
     const linked = await appDb.transaction((tx) =>
-      linkDocumentToExpense(
+      linkDocumentToBill(
         tx,
         orgId,
         {
@@ -158,13 +147,8 @@ describe("resumeSourceRecord", () => {
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, id));
     expect(after!.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
-    expect(after!.matchedExpenseId).toBeNull();
-    expect(
-      await db()
-        .select()
-        .from(expenseAttachments)
-        .where(and(eq(expenseAttachments.expenseId, expense.id))),
-    ).toHaveLength(0);
+    expect(after!.documentId).toBeNull();
+    expect(await purchaseFiles(db(), expense.id)).toHaveLength(0);
   });
   it("a repeat link to the same expense counts as linked, another expense does not", async () => {
     const id = await unmatchedRow("RESUME-REPEAT");
@@ -172,11 +156,11 @@ describe("resumeSourceRecord", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, id));
-    const first = await seedExpense(db(), orgId);
-    const other = await seedExpense(db(), orgId);
+    const first = await seedBill(db(), orgId);
+    const other = await seedBill(db(), orgId);
     const link = (expenseId: string) =>
       appDb.transaction((tx) =>
-        linkDocumentToExpense(
+        linkDocumentToBill(
           tx,
           orgId,
           row!,
@@ -191,6 +175,6 @@ describe("resumeSourceRecord", () => {
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, id));
-    expect(after!.matchedExpenseId).toBe(first.id);
+    expect(after!.documentId).toBe(first.id);
   });
 });

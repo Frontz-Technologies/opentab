@@ -6,6 +6,13 @@ describe("parseBackupManifest source files", () => {
   const hash = "b".repeat(64);
   const source = { path: `${org}/sources/${hash}.pdf`, size: 5, sha256: hash };
 
+  it("accepts the key of an uploaded receipt", () => {
+    const upload = { ...source, path: `${org}/files/${hash}.pdf` };
+    expect(parseBackupManifest({ version: 1, files: [upload] }).files).toEqual([
+      upload,
+    ]);
+  });
+
   it("accepts a source key with and without an extension", () => {
     const bare = { ...source, path: `${org}/sources/${hash}` };
     expect(

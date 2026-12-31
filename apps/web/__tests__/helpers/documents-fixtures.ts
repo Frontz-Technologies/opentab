@@ -1,20 +1,15 @@
+import type { PreparedVatFill } from "@/lib/documents";
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   documentFlags,
   documents,
-  expenses,
-  expenseItems,
   inboundDocuments,
   organisations,
   users,
   type InboundDocument,
 } from "@opentab/db/schema";
-import {
-  negatePreparedExpense,
-  prepareDraftExpense,
-  prepareLineReplacement,
-} from "@/lib/expenses";
+import { billFromRecord } from "@/lib/documents/bill-from-record";
 import { seedSaleDocument } from "./sale-document-fixtures";
 import type { createTestDb } from "@opentab/db/test-utils";
 import type {
@@ -37,25 +32,46 @@ export async function seedOrg(db: TestDb, slug: string, countryCode = "GR") {
 
 let counter = 0;
 
+/** One stated line, as a provider's fill gives a bill. */
+export function statedContent(
+  name: string,
+  net: string,
+  vat: string,
+  rate: string,
+): PreparedVatFill["content"] {
+  return {
+    mode: "recorded",
+    lines: [
+      {
+        name,
+        quantity: "1",
+        unitPrice: net,
+        netAmount: net,
+        taxes: [
+          {
+            taxType: "vat",
+            categoryCode: Number(rate) > 0 ? "S" : "Z",
+            rate,
+            baseAmount: net,
+            amount: vat,
+          },
+        ],
+      },
+    ],
+  };
+}
+
 /** The country's fill, as it prepares a record whose lines have this total and VAT. */
 export function fillOf(total: string, taxAmount: string) {
   const net = (Number(total) - Number(taxAmount)).toFixed(2);
+  // A bill refuses VAT at 0%, so the rate is the one the amounts make.
+  const rate = ((Number(taxAmount) / Number(net)) * 100).toFixed(2);
   const fill = {
     total,
     taxAmount,
-    replacement: prepareLineReplacement([
-      {
-        sortOrder: 0,
-        name: "Item",
-        quantity: "1",
-        unitPrice: net,
-        taxRate: "0",
-        taxAmount,
-      },
-    ]),
-    apply: vi.fn(),
+    content: statedContent("Item", net, taxAmount, rate),
   };
-  return Object.assign(vi.fn(), { prepare: () => fill });
+  return { prepare: vi.fn(() => fill) };
 }
 
 /** A valid received record; override only what a test cares about. */
@@ -76,39 +92,6 @@ export function sourceRecord(
     documentNumber: "TPY 0012",
     ...overrides,
   };
-}
-
-/** An expense with one item, as a user would have entered it. */
-export async function seedExpense(
-  db: TestDb,
-  orgId: string,
-  overrides: Partial<typeof expenses.$inferInsert> & { taxRate?: string } = {},
-) {
-  const { taxRate = "24.00", ...rest } = overrides;
-  counter += 1;
-  const [expense] = await db
-    .insert(expenses)
-    .values({
-      orgId,
-      expenseNumber: `EXP-T${counter}`,
-      expenseDate: "2026-03-10",
-      total: "124.00",
-      subtotal: "100.00",
-      taxAmount: "24.00",
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "TPY12",
-      ...rest,
-    })
-    .returning();
-  await db.insert(expenseItems).values({
-    expenseId: expense.id,
-    name: "Item",
-    unitPrice: "100.00",
-    taxRate,
-    taxAmount: "24.00",
-    lineTotal: "124.00",
-  });
-  return expense;
 }
 
 /**
@@ -135,16 +118,17 @@ export async function resolveWithShownAmounts(
   const rows = (await listExceptions(orgId)).filter((r) => r.flagId === flagId);
   const [row] = await describeExceptions(orgId, rows, afterLink);
   let expected: SourceChange | null = row?.sourceChange ?? null;
-  if (!expected && row?.expenseId) {
-    const [expense] = await db
-      .select({ total: expenses.total, taxAmount: expenses.taxAmount })
-      .from(expenses)
-      .where(eq(expenses.id, row.expenseId));
+  const billId = row?.documentId ?? row?.expenseId;
+  if (!expected && billId) {
+    const [bill] = await db
+      .select({ total: documents.payableTotal, vat: documents.vatTotal })
+      .from(documents)
+      .where(eq(documents.id, billId));
     expected = {
-      expenseTotal: expense.total,
-      expenseVat: expense.taxAmount,
-      recordTotal: expense.total,
-      recordVat: expense.taxAmount,
+      expenseTotal: bill.total,
+      expenseVat: bill.vat,
+      recordTotal: bill.total,
+      recordVat: bill.vat,
     };
   }
   return resolveFlag(orgId, flagId, "use_source", afterLink, {
@@ -187,11 +171,11 @@ export async function storedRow(
 }
 
 /**
- * A plan with one line that books `total` and `vat` (negative for a credit
- * note). Needs `vi.mock("@/lib/fx")` in the test file.
+ * A bill plan with one line that books `total` and `vat` (negative for a
+ * supplier credit), from the supplier of `storedRow`.
  */
 export async function planFor(
-  db: TestDb,
+  _db: TestDb,
   orgId: string,
   total: string,
   vat: string,
@@ -201,33 +185,51 @@ export async function planFor(
     number?: string;
   } = {},
 ): Promise<DraftPlan> {
-  const abs = (v: string) => Math.abs(Number(v));
-  const net = abs(total) - abs(vat);
-  const positive = await prepareDraftExpense(db, orgId, {
-    contactId: "",
-    expenseDate: "2026-03-10",
-    currencyCode: "EUR",
-    usesInclusiveTax: false,
-    supplierInvoiceNumber: opts.number ?? "TPY 0012",
-    contactName: "Supplier SA",
-    contactVatNumber: "123456789",
-    categoryId: "",
-    description: "",
-    notes: "",
-    items: [
-      {
-        sortOrder: 0,
-        name: "Item",
-        description: "",
-        quantity: "1",
-        unitPrice: net.toFixed(2),
-        taxRate: net === 0 ? "0.00" : ((abs(vat) / net) * 100).toFixed(2),
-        taxAmount: abs(vat).toFixed(2),
+  const amount = Math.abs(Number(total)).toFixed(2);
+  const tax = Math.abs(Number(vat)).toFixed(2);
+  const net = (Number(amount) - Number(tax)).toFixed(2);
+  const rate =
+    Number(tax) === 0 ? "0.00" : ((Number(tax) / Number(net)) * 100).toFixed(2);
+  const document = billFromRecord(
+    orgId,
+    {
+      source: "mydata_received",
+      kind: Number(total) < 0 ? "credit_note" : "invoice",
+      amount,
+      documentNumber: (opts.number ?? "TPY 0012") || null,
+      counterpartyName: "Supplier SA",
+      counterpartyTaxId: "123456789",
+      counterpartyCountry: null,
+    },
+    {
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      exchangeRate: null,
+      contactId: null,
+      content: {
+        mode: "recorded",
+        lines: [
+          {
+            name: "Item",
+            quantity: "1",
+            unitPrice: net,
+            netAmount: net,
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: Number(tax) === 0 ? "Z" : "S",
+                rate,
+                baseAmount: net,
+                amount: tax,
+              },
+            ],
+          },
+        ],
       },
-    ],
-  });
+    },
+  );
   return {
-    prepared: Number(total) < 0 ? negatePreparedExpense(positive) : positive,
+    bill: { document },
     trusted: opts.trusted,
     afterInsert: opts.afterInsert,
   };

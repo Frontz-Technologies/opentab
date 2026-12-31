@@ -76,7 +76,7 @@ function toDotText(raw: string): string | null {
  * unreadable text and more than `max` decimals are null. A quantity written
  * "1,234" is null too: it can mean 1.234 or 1234. Zero is a value.
  */
-export function readDecimal(v: unknown, max: 2 | 4): string | null {
+export function readDecimal(v: unknown, max: 2 | 4 | 6): string | null {
   let text: string;
   if (typeof v === "number") {
     if (!Number.isFinite(v)) return null;
@@ -87,7 +87,7 @@ export function readDecimal(v: unknown, max: 2 | 4): string | null {
     text = dotted;
     // "1,234" in a quantity is 1.234 or 1234. A price has too many decimals
     // for it to be one, so only the quantity needs this check.
-    if (max === 4 && /^[1-9]\d{0,2},\d{3}$/.test(v.replace(/[€$£¥\s]/g, "")))
+    if (max !== 2 && /^[1-9]\d{0,2},\d{3}$/.test(v.replace(/[€$£¥\s]/g, "")))
       return null;
   } else return null;
 
@@ -106,7 +106,7 @@ export function readDecimal(v: unknown, max: 2 | 4): string | null {
  * refusal code as `numberInput`; its JSON schema (input side) is number or
  * string. A number above `top` is refused with `number_out_of_range`.
  */
-export function decimalInput(max: 2 | 4, top?: number): z.ZodType<string> {
+export function decimalInput(max: 2 | 4 | 6, top?: number): z.ZodType<string> {
   return z
     .union(
       [z.number(), z.string().max(32, { error: NUMBER_INVALID_MESSAGE })],

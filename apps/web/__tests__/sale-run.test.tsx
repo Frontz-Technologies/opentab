@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: h.refresh }),
 }));
 
-import { useSaleRun } from "@/app/(app)/invoices/sale-run";
+import { useSaleRun } from "@/app/(app)/documents/sale-run";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <NextIntlClientProvider locale="en" messages={en}>
@@ -71,5 +71,20 @@ describe("useSaleRun", () => {
     );
     expect(h.refresh).toHaveBeenCalled();
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["periodClosed", 1],
+    ["textInvalid", 0],
+  ])("closes the dialog after %s: %d times", async (key, times) => {
+    h.act.mockResolvedValue({ ok: false, key });
+    const changed = vi.fn();
+    const { result } = renderHook(() => useSaleRun(), { wrapper });
+
+    await act(async () => {
+      result.current.run(h.act, undefined, changed);
+    });
+
+    expect(changed).toHaveBeenCalledTimes(times);
   });
 });

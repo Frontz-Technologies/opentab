@@ -17,6 +17,11 @@ export const sourceChangeSchema = z.object({
   recordVat: signedAmount,
 });
 
+/** The payments a "Same document" confirmation named; absent when it asked nothing. */
+export const confirmedPaymentsSchema = z
+  .object({ staysId: z.uuid(), goesId: z.uuid() })
+  .optional();
+
 /** Input of "Mark as no VAT". */
 export const markNoVatSchema = z.object({ expenseId: z.string().uuid() });
 

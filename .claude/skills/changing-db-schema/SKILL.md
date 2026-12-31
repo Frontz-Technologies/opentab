@@ -12,9 +12,8 @@ Schema lives in Drizzle (`packages/db/src/schema/`). Three other places must sta
 - New table: create `packages/db/src/schema/<table>.ts` (kebab-case file, see neighbours for style).
 - Export it (and its inferred types) from `packages/db/src/schema/index.ts`. Apps import via `@opentab/db/schema`.
 - Column, index or FK change: edit the existing table file.
-- Org-owned data (anything one organisation must not see of another's): add an `orgId` column with an FK to organisations, as the existing org tables do. Line/item tables inherit scope through their parent FK and carry no `orgId` of their own.
+- Org-owned data (anything one organisation must not see of another's): add an `orgId` column with an FK to organisations, as the existing org tables do. Line and attachment tables carry their own `orgId` too.
 - Every org-owned table also gets the row-level security policy: add `orgIsolation(table.orgId)` (from `./tenancy`) to its extra-config array and an index that starts with `org_id`. `apps/web/__tests__/db/rls-coverage.test.ts` fails without them. Add one row for the table to `seedOrg` in `apps/web/__tests__/helpers/tenant-fixture.ts`, or `rls-isolation.test.ts` fails. A table that is not org data goes in `GLOBAL_TABLES` in the coverage test, with a reason.
-- A line or attachment table without its own `org_id` gets `parentIsolation(parent, parent.id, table.parentId)` (from `./tenancy`): its rows are visible only while the parent document is. The coverage test fails for any table that points at organisation data and has no policy; add the table to `rls-line-policies.test.ts`.
 
 ## 2. Tests get it from the migration
 
@@ -50,7 +49,7 @@ Full rules: [docs/CONVENTIONS.md](../../../docs/CONVENTIONS.md) section "Cross-o
 
 ## 5. Demo data and seeds
 
-- `clearOrgData()` in `apps/web/lib/demo/populate.ts` deletes business records in reverse FK order for the demo org. A new table that references (or is referenced by) tables listed there needs a delete added in the right position, otherwise clearing fails on an FK violation or leaves orphans. Child tables without `orgId` are deleted via `WHERE parent_id IN (SELECT id FROM parent WHERE org_id = ...)`.
+- `clearOrgData()` in `apps/web/lib/demo/populate.ts` deletes business records in reverse FK order for the demo org. A new table that references (or is referenced by) tables listed there needs a delete added in the right position, otherwise clearing fails on an FK violation or leaves orphans.
 - If the demo org should show the new data, extend `populateOrgDemo` in the same file. Seed/populate code must throw on unexpected empty dependencies, not silently return.
 - `packages/db/src/seed.ts` holds development seed data; update it only if dev data needs the new table.
 

@@ -5,13 +5,12 @@ import {
   contacts,
   documentAttachments,
   documents,
-  expenseAttachments,
-  expenses,
   files,
   organisations,
   users,
 } from "@opentab/db/schema";
 import type { createTestDb } from "@opentab/db/test-utils";
+import { seedBill, type TypedPurchase } from "./purchase-view";
 import { seedSaleDocument } from "./sale-document-fixtures";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -62,9 +61,9 @@ export async function seedInvoice(
   return { id };
 }
 
-export async function attachToInvoice(
+export async function attachToDocument(
   db: TestDb,
-  invoiceId: string,
+  documentId: string,
   filePath: string,
   fileName = "scan.pdf",
   mimeType = "application/pdf",
@@ -72,7 +71,7 @@ export async function attachToInvoice(
   const [{ orgId }] = await db
     .select({ orgId: documents.orgId })
     .from(documents)
-    .where(eq(documents.id, invoiceId));
+    .where(eq(documents.id, documentId));
   const [file] = await db
     .insert(files)
     .values({
@@ -86,7 +85,7 @@ export async function attachToInvoice(
     .returning();
   await db.insert(documentAttachments).values({
     orgId,
-    documentId: invoiceId,
+    documentId,
     fileId: file.id,
     provenance: "original",
   });
@@ -106,38 +105,16 @@ export async function seedCreditNote(
   });
 }
 
+/** A booked bill of the month the package tests look at. */
 export async function seedReceived(
   db: TestDb,
   orgId: string,
-  fields: Partial<typeof expenses.$inferInsert> = {},
+  fields: TypedPurchase = {},
 ) {
-  const [expense] = await db
-    .insert(expenses)
-    .values({
-      orgId,
-      expenseNumber: `EXP-${next()}`,
-      expenseDate: "2026-03-15",
-      contactName: "Supplier",
-      supplierInvoiceNumber: `S-${next()}`,
-      ...fields,
-    })
-    .returning();
-  return expense;
-}
-
-export async function attachToExpense(
-  db: TestDb,
-  expenseId: string,
-  filePath: string,
-  fileName = "receipt.pdf",
-  mimeType = "application/pdf",
-) {
-  await db.insert(expenseAttachments).values({
-    expenseId,
-    filePath,
-    fileName,
-    mimeType,
-    fileSize: 10,
-    fileHash: `hash-${next()}`,
+  return seedBill(db, orgId, {
+    expenseDate: "2026-03-15",
+    contactName: "Supplier",
+    supplierInvoiceNumber: `S-${next()}`,
+    ...fields,
   });
 }

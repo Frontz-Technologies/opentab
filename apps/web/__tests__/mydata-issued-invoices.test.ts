@@ -19,7 +19,7 @@ import {
   type InboundDocument,
   documentLineTaxes,
   documents,
-  invoiceSequences,
+  documentSeries,
   organisations,
 } from "@opentab/db/schema";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
@@ -236,9 +236,10 @@ describe("external invoice amounts", () => {
 
 describe("external invoice is read only", () => {
   it("keeps the number AADE reports and never takes one from the app's sequence", async () => {
-    await db().insert(invoiceSequences).values({
+    await db().insert(documentSeries).values({
       orgId,
-      type: "invoice",
+      kind: "invoice",
+      isDefault: true,
       prefix: "INV-",
       nextNumber: 7,
       digitCount: 4,
@@ -250,8 +251,8 @@ describe("external invoice is read only", () => {
     expect(inv.issuer).toBe("external");
     const [seq] = await db()
       .select()
-      .from(invoiceSequences)
-      .where(eq(invoiceSequences.orgId, orgId));
+      .from(documentSeries)
+      .where(eq(documentSeries.orgId, orgId));
     expect(seq.nextNumber).toBe(7);
   });
 

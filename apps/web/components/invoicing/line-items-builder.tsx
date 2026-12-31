@@ -48,6 +48,8 @@ interface LineItemsBuilderProps {
   usesInclusiveTax: boolean;
   /** ISO currency code for formatting taxAmount / lineTotal cells. */
   currencyCode?: string;
+  /** Decimals a unit price takes: 6 on a supplier's bill. */
+  priceDecimals?: 2 | 6;
   /** Line-item IDs currently in receipt-extraction preview state. */
   previewIds?: Set<string>;
   /** Fires the first time a previewed row's cell is edited. */
@@ -129,6 +131,7 @@ export function LineItemsBuilder({
   defaultTaxRate,
   usesInclusiveTax,
   currencyCode = "EUR",
+  priceDecimals = 2,
   previewIds,
   onItemEdit,
   showDescription = true,
@@ -374,6 +377,7 @@ export function LineItemsBuilder({
                     value={item.quantity}
                     onChange={(v) => updateItem(index, "quantity", v)}
                     decimalScale={4}
+                    readAs="number"
                     aria-label={t("quantity")}
                     {...mark("quantity")}
                   />
@@ -387,13 +391,15 @@ export function LineItemsBuilder({
                   <MoneyInput
                     value={item.unitPrice}
                     onChange={(v) => updateItem(index, "unitPrice", v)}
-                    decimalScale={2}
+                    decimalScale={priceDecimals}
                     aria-label={t("unitPrice")}
                     {...mark("unitPrice")}
                   />
                   <FieldError
                     message={
-                      wrong("unitPrice") ? tLine("unitPrice") : undefined
+                      wrong("unitPrice")
+                        ? tLine("unitPrice", { decimals: priceDecimals })
+                        : undefined
                     }
                     id={errId("unitPrice")}
                   />

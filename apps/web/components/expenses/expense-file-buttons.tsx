@@ -23,10 +23,10 @@ function useFileErrorText() {
 
 /** Picks a file and attaches it to the expense. Used on the detail page and the to-do rows. */
 export function AddFileButton({
-  expenseId,
+  documentId,
   variant = "outline",
 }: {
-  expenseId: string;
+  documentId: string;
   variant?: "default" | "outline";
 }) {
   const t = useTranslations("expenses");
@@ -45,10 +45,10 @@ export function AddFileButton({
     formData.set("file", file);
     startTransition(async () => {
       try {
-        const result = await addExpenseFile(expenseId, formData);
+        const result = await addExpenseFile(documentId, formData);
         if (result.success) toast.success(t("fileAdded"));
         else {
-          const otherId = result.expenseId;
+          const otherId = result.documentId;
           toast.error(
             errorText(result.error),
             otherId
@@ -97,12 +97,12 @@ export function AddFileButton({
 
 /** Removes one file after a confirmation. */
 export function RemoveFileButton({
-  expenseId,
-  attachmentId,
+  documentId,
+  fileId,
   isLast,
 }: {
-  expenseId: string;
-  attachmentId: string;
+  documentId: string;
+  fileId: string;
   /** The last file: the expense will show up in To do again. */
   isLast: boolean;
 }) {
@@ -118,7 +118,7 @@ export function RemoveFileButton({
     if (!confirm(message)) return;
     startTransition(async () => {
       try {
-        const result = await removeExpenseFile(expenseId, attachmentId);
+        const result = await removeExpenseFile(documentId, fileId);
         if (!result.success) toast.error(errorText(result.error));
       } catch {
         toast.error(errorText("failed"));

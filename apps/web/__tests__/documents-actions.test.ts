@@ -12,15 +12,17 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   activities,
   documentFlags,
-  expenses,
+  documents,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_STATUS,
   users,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
+import { invoice } from "./helpers/mydata-sync-fixtures";
 import { refreshStoredRow } from "@/lib/documents";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -105,7 +107,7 @@ describe("documents page actions", () => {
   beforeEach(() => asRole("owner"));
 
   async function seedMismatch(forOrg = orgId) {
-    const expense = await seedExpense(dbHolder.current, forOrg);
+    const expense = await seedBill(dbHolder.current, forOrg);
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
@@ -125,13 +127,80 @@ describe("documents page actions", () => {
       .values({
         orgId: forOrg,
         kind: "amount_mismatch",
-        expenseId: expense.id,
+        documentId: expense.id,
         inboundDocumentId: doc.id,
         detailJson: { reason: "values_differ" },
       })
       .returning();
     return { expense, doc, flag };
   }
+
+  it("B44: the button books 124.00 of a record whose deductions make it 119.00", async () => {
+    const org = await seedOrg(dbHolder.current, "pg-act-b44");
+    asRole("owner", org);
+    const [doc] = await dbHolder.current
+      .insert(inboundDocuments)
+      .values({
+        direction: "purchase",
+        orgId: org,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        externalRef: "400000000000044",
+        amount: "119.00",
+        bookedVat: "24.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        counterpartyName: "Supplier SA",
+        rawPayloadJson: invoice("400000000000044", {
+          date: "2026-03-10",
+          gross: "119.00",
+          summary: { totalDeductionsAmount: "5.00" },
+        }),
+      })
+      .returning();
+    const result = await createExpenseFromRecord(doc.id);
+    expect(result).toMatchObject({ success: true });
+    const [bill] = await dbHolder.current
+      .select()
+      .from(documents)
+      .where(eq(documents.id, (result as { expenseId: string }).expenseId));
+    expect(bill.payableTotal).toBe("124.00");
+    const flags = await dbHolder.current
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.documentId, bill.id));
+    expect(flags.map((f) => f.kind)).toEqual(["amount_mismatch"]);
+  });
+
+  it("says why when more is withheld than the record is worth", async () => {
+    const org = await seedOrg(dbHolder.current, "pg-act-kept");
+    asRole("owner", org);
+    const [doc] = await dbHolder.current
+      .insert(inboundDocuments)
+      .values({
+        direction: "purchase",
+        orgId: org,
+        countryCode: "GR",
+        kind: "invoice",
+        source: "mydata_received",
+        externalRef: "400000000000045",
+        amount: "124.00",
+        currency: "EUR",
+        issueDate: "2026-03-10",
+        counterpartyName: "Supplier SA",
+        rawPayloadJson: invoice("400000000000045", {
+          date: "2026-03-10",
+          summary: { totalWithheldAmount: "124.01" },
+        }),
+      })
+      .returning();
+    expect(await createExpenseFromRecord(doc.id)).toEqual({
+      success: false,
+      error: "unsupported",
+      reason: "build_kept_back",
+    });
+  });
 
   it("throws without a session", async () => {
     getSessionMock.mockResolvedValue(null);
@@ -188,7 +257,7 @@ describe("documents page actions", () => {
     const { flag, doc } = await seedMismatch();
     await dbHolder.current
       .update(documentFlags)
-      .set({ kind: "source_review", expenseId: null })
+      .set({ kind: "source_review", documentId: null })
       .where(eq(documentFlags.id, flag.id));
     expect(await keepMine(flag.id)).toMatchObject({
       success: false,
@@ -237,7 +306,7 @@ describe("documents page actions", () => {
       .update(inboundDocuments)
       .set({
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: expense.id,
+        documentId: expense.id,
       })
       .where(eq(inboundDocuments.id, doc.id));
     await refreshStoredRow(orgId, doc.id, {
@@ -262,12 +331,13 @@ describe("documents page actions", () => {
     expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
   });
 
-  it("settles a flag once; the second click is not_found", async () => {
+  it("settles a flag once; the second click says already settled", async () => {
     const { flag, expense } = await seedMismatch();
     expect(await applySourceValues(flag.id, shown)).toEqual({ success: true });
     expect(await applySourceValues(flag.id, shown)).toEqual({
       success: false,
-      error: "not_found",
+      error: "unsupported",
+      reason: "already_settled",
     });
     // One audit row, by the person who clicked.
     const trace = await dbHolder.current
@@ -275,7 +345,7 @@ describe("documents page actions", () => {
       .from(activities)
       .where(eq(activities.entityId, expense.id));
     expect(trace.map((a) => [a.type, a.userId])).toEqual([
-      ["expense.lines_replaced", "u1"],
+      ["document.updated", "u1"],
     ]);
   });
 
@@ -357,7 +427,7 @@ describe("documents page actions", () => {
           .where(eq(inboundDocuments.id, doc.id));
         expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
         expect(await markFlagDone(flag.id)).toMatchObject({
-          error: "not_found",
+          reason: "already_settled",
         });
       }
     });
@@ -395,13 +465,25 @@ describe("documents page actions", () => {
     await dbHolder.current
       .delete(documentFlags)
       .where(eq(documentFlags.id, a.flag.id));
+    // An unpaid bill has to name who is owed.
+    await dbHolder.current
+      .update(inboundDocuments)
+      .set({
+        counterpartyName: "Supplier SA",
+        rawPayloadJson: invoice("400000000000130", {
+          date: "2026-03-10",
+          lines: [{ net: "100.00", vat: "30.00", cat: "1" }],
+        }),
+      })
+      .where(eq(inboundDocuments.id, a.doc.id));
     const result = await createExpenseFromRecord(a.doc.id);
     expect(result.success).toBe(true);
-    const [created] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.source, "mydata"));
-    expect(created).toBeDefined();
+    const synced = (await purchasesOf(dbHolder.current, orgId)).filter(
+      (b) => b.origin === "integration",
+    );
+    expect(synced).toMatchObject([
+      { kind: "bill", origin: "integration", total: "130.00" },
+    ]);
 
     const b = await seedMismatch();
     await dbHolder.current
@@ -418,7 +500,7 @@ describe("documents page actions", () => {
   it("says the expense already exists when the invoice is one the user typed in", async () => {
     const org = await seedOrg(dbHolder.current, "pg-act-exists");
     asRole("owner", org);
-    const typed = await seedExpense(dbHolder.current, org);
+    const typed = await seedBill(dbHolder.current, org);
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
@@ -451,7 +533,8 @@ describe("documents page actions", () => {
       .where(eq(documentFlags.id, flag.id));
     await dbHolder.current
       .update(inboundDocuments)
-      .set({ kind: "credit_note" })
+      // A mailed credit note: nothing states its lines.
+      .set({ kind: "credit_note", source: "mailbox" })
       .where(eq(inboundDocuments.id, doc.id));
     expect(await createExpenseFromRecord(doc.id)).toEqual({
       success: false,

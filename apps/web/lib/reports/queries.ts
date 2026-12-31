@@ -1,11 +1,9 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { rowsOf, netBaseAmount, grossBaseAmount } from "./sql";
 import type { DbInstance } from "./sql";
 import * as doc from "./document-queries";
 import { docNet } from "./document-sql";
-import { mergeBuckets, mergeCategories } from "./document-merge";
-import { inputVat } from "./input-vat";
+import { withShares } from "./category-shares";
 import { resolveReclaimsVat } from "./vat-status";
 import type {
   RevenueByCientRow,
@@ -73,10 +71,6 @@ export async function getRevenueByPeriod(
 
 // Expenses are shown without VAT only when the business reclaims it (see
 // resolveReclaimsVat). Otherwise VAT paid is a cost and the full amount stays.
-function expenseAmount(reclaimsVat: boolean, alias: "" | "e" = "") {
-  return reclaimsVat ? netBaseAmount(alias) : grossBaseAmount(alias);
-}
-
 export async function getExpenseTotal(
   orgId: string,
   start: Date,
@@ -84,20 +78,10 @@ export async function getExpenseTotal(
   dbInstance: DbInstance = db,
 ): Promise<{ total: number; count: number }> {
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
-  const amount = expenseAmount(reclaims);
-  const result = await dbInstance.execute(sql`
-    SELECT COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
-    FROM expense
-    WHERE org_id = ${orgId}
-      AND expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
-  `);
-  const row = rowsOf(result)[0] ?? { total: 0, count: 0 };
-  const old = { total: Number(row.total), count: Number(row.count) };
-  return doc.addTotal(
+  return doc.docTotal(
     "purchase",
     { orgId, start, end, db: dbInstance },
     doc.expenseAmount(reclaims),
-    old,
   );
 }
 
@@ -107,41 +91,13 @@ export async function getExpensesByCategory(
   end: Date,
   dbInstance: DbInstance = db,
 ): Promise<ExpenseByCategoryRow[]> {
-  const startDate = start.toISOString().slice(0, 10);
-  const endDate = end.toISOString().slice(0, 10);
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
-  const amount = expenseAmount(reclaims, "e");
-  const docRows = await doc.docExpensesByCategory(
-    { orgId, start, end, db: dbInstance },
-    reclaims,
+  return withShares(
+    await doc.docExpensesByCategory(
+      { orgId, start, end, db: dbInstance },
+      reclaims,
+    ),
   );
-  const result = await dbInstance.execute(sql`
-    SELECT e.category_id, COALESCE(ec.name, 'Uncategorized') AS category,
-      COALESCE(SUM(${amount}), 0) AS total, COUNT(*)::int AS count
-    FROM expense e
-    LEFT JOIN expense_category ec
-      ON ec.id = e.category_id AND ec.org_id = e.org_id
-    WHERE e.org_id = ${orgId}
-      AND e.expense_date BETWEEN ${startDate} AND ${endDate}
-    GROUP BY e.category_id, ec.name
-    ORDER BY SUM(${amount}) DESC
-  `);
-  const rows = rowsOf(result);
-  const totalExpenses = rows.reduce((sum, r) => sum + Number(r.total), 0);
-  const old = rows.map(
-    (r) =>
-      ({
-        categoryId: (r.category_id as string) ?? "",
-        category: r.category as string,
-        total: Number(r.total),
-        count: Number(r.count),
-        percentage:
-          totalExpenses > 0
-            ? Math.round((Number(r.total) / totalExpenses) * 1000) / 10
-            : 0,
-      }) satisfies ExpenseByCategoryRow,
-  );
-  return mergeCategories(old, docRows);
 }
 
 // `today` (YYYY-MM-DD) replaces the database date for "overdue", so a caller
@@ -224,28 +180,12 @@ export async function getExpensesByPeriod(
   dbInstance: DbInstance = db,
 ): Promise<TimeBucketRow[]> {
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
-  const amount = expenseAmount(reclaims);
-  const docRows = await doc.docPeriod(
+  return doc.docPeriod(
     "purchase",
     { orgId, start, end, db: dbInstance },
     bucket,
     doc.expenseAmount(reclaims),
   );
-  const result = await dbInstance.execute(sql`
-    SELECT date_trunc(${bucket}, expense_date::timestamp) AS bucket,
-      COALESCE(SUM(${amount}), 0) AS total
-    FROM expense
-    WHERE org_id = ${orgId}
-      AND expense_date BETWEEN ${start.toISOString().slice(0, 10)} AND ${end.toISOString().slice(0, 10)}
-    GROUP BY bucket
-    ORDER BY bucket
-  `);
-  const rows = rowsOf(result);
-  const old = rows.map((r) => ({
-    bucket: String(r.bucket).slice(0, 10),
-    total: Number(r.total),
-  }));
-  return mergeBuckets(old, docRows);
 }
 
 export async function getCashFlowData(
@@ -262,9 +202,12 @@ export async function getCashFlowData(
   return { revenue, expenses };
 }
 
-export const getInputVat = (
+// VAT per rate: what bills state, minus supplier credits.
+export async function getInputVat(
   orgId: string,
   start: Date,
   end: Date,
   dbInstance: DbInstance = db,
-) => inputVat(orgId, start, end, dbInstance);
+): Promise<VatLineRow[]> {
+  return doc.docVat("purchase", { orgId, start, end, db: dbInstance });
+}

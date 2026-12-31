@@ -112,7 +112,7 @@ describe("the buttons of a quote", () => {
     bar(quote({ status: "accepted", allowedActions: ["convert"] }));
     fireEvent.click(screen.getByText("Convert to Invoice"));
     await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(en.saleErrors.alreadySavedGone, {
+      expect(toast.error).toHaveBeenCalledWith(en.quotes.convertedDeleted, {
         action: {
           label: en.saleActions.restore,
           onClick: expect.any(Function),
@@ -120,6 +120,7 @@ describe("the buttons of a quote", () => {
       }),
     );
     expect(h.push).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(h.refresh).toHaveBeenCalled());
   });
 
   it("shows the invoice link of a converted quote", () => {

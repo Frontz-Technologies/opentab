@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentLinks,
   documents,
-  invoiceSequences,
   organisations,
   payments,
 } from "@opentab/db/schema";
@@ -35,7 +34,7 @@ async function newOrg(slug: string) {
 }
 
 describe("populateOrgDemo on the document tables", () => {
-  it("writes 48 invoices, 3 linked credit notes and 3 quotes, no old number series", async () => {
+  it("writes 48 invoices, 3 linked credit notes and 3 quotes", async () => {
     const orgId = await newOrg("demo-docs");
     const result = await populateOrgDemo(db, orgId, 0xdeadbeef);
     expect(result).toMatchObject({ invoiceCount: 48, creditNoteCount: 3 });
@@ -66,21 +65,11 @@ describe("populateOrgDemo on the document tables", () => {
       .select()
       .from(documentLinks)
       .where(eq(documentLinks.orgId, orgId));
-    expect(links).toHaveLength(3);
+    // Three credit notes, and the supplier credit of the purchases.
+    expect(links).toHaveLength(4);
     expect(
       (await db.select().from(payments).where(eq(payments.orgId, orgId)))
         .length,
     ).toBeGreaterThan(0);
-    expect(
-      await db
-        .select()
-        .from(invoiceSequences)
-        .where(
-          and(
-            eq(invoiceSequences.orgId, orgId),
-            inArray(invoiceSequences.type, ["invoice", "credit_note"]),
-          ),
-        ),
-    ).toHaveLength(0);
   });
 });

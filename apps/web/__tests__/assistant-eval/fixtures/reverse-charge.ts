@@ -5,8 +5,6 @@ import {
   documentLineTaxes,
   documents,
   expenseCategories,
-  expenseItems,
-  expenses,
   organisations,
 } from "@opentab/db/schema";
 import {
@@ -14,6 +12,7 @@ import {
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
 import type { SaleStatus } from "../../helpers/sale-rows";
+import { seedBill } from "../../helpers/purchase-view";
 
 export const ORG_REVERSE = "66666666-6666-4666-8666-666666666666";
 
@@ -126,26 +125,16 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
           })
           .returning()
       : [];
-    const [e] = await db
-      .insert(expenses)
-      .values({
-        orgId: ORG_REVERSE,
-        contactId: s?.id ?? null,
-        categoryId: category ? categoryIds[category] : null,
-        expenseNumber: `RCE-${++seq}`,
-        expenseDate,
-        subtotal: money(net),
-        taxAmount: money(vat),
-        total: money(net + vat),
-      })
-      .returning();
-    await db.insert(expenseItems).values({
-      expenseId: e.id,
-      name: "Item",
-      unitPrice: money(net),
-      taxRate: money(rate),
+    await seedBill(db, ORG_REVERSE, {
+      contactId: s?.id ?? null,
+      contactName: supplier?.name,
+      categoryId: category ? categoryIds[category] : null,
+      supplierInvoiceNumber: null,
+      expenseDate,
+      subtotal: money(net),
       taxAmount: money(vat),
-      lineTotal: money(net + vat),
+      total: money(net + vat),
+      taxRate: money(rate),
     });
   };
 

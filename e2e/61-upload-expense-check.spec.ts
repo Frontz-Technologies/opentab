@@ -74,12 +74,12 @@ test("Use it as a new expense fills the form with the receipt's number, and Save
     page.getByText("Supplier invoice #").locator("..").locator("input"),
   ).toHaveValue(TYPED.number);
 
-  // The read is over: the mock would also catch the Save, which is multipart too.
-  await page.unroute("**/expenses/new");
+  // The read is over.
+  await page.unrouteAll({ behavior: "wait" });
   await pickFirstCategory(page);
   await page.getByTestId("expense-save").click();
-  await page.waitForURL("**/expenses");
-  await expect(page.getByTestId("expense-match-panel")).toHaveCount(0);
+  await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  await gotoReady("/expenses");
   await expect(page.locator('[data-testid="expense-row"]:visible')).toHaveCount(
     2,
   );

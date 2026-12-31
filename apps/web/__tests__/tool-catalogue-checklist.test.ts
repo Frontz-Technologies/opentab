@@ -10,7 +10,7 @@ import {
 } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
-import { seedExpense } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 import { seedReceived } from "./helpers/accountant-package-fixture";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 
@@ -148,9 +148,9 @@ describe("get_accountant_checklist", () => {
     expect(before.meta.caveats.map((c: Out) => c.code)).not.toContain(
       "missing_vat_is_a_guess",
     );
-    await seedExpense(db, ORG_A, {
+    await seedBill(db, ORG_A, {
       expenseDate: "2026-02-10",
-      taxRate: "0.00",
+      total: "100.00",
       taxAmount: "0.00",
     });
     const out = await run(ctxFor(db, ORG_A), { month: "2026-02" });

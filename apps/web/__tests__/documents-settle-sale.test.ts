@@ -11,7 +11,6 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
@@ -24,6 +23,7 @@ import {
   seedOrg,
 } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
+import { purchasesOf } from "./helpers/purchase-view";
 
 const { dbHolder, afterDecide } = vi.hoisted(() => ({
   afterDecide: {
@@ -96,7 +96,7 @@ const rowOf = async (id: string) =>
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, id))
   )[0];
-const count = async (table: typeof expenses | typeof documents) =>
+const count = async (table: typeof documents) =>
   (await db().select().from(table)).length;
 
 beforeAll(async () => {
@@ -260,7 +260,7 @@ describe("settleSale: invoices", () => {
     afterDecide.decision = () => ({
       kind: "link",
       via: "number_amount",
-      target: { type: "invoice", id: inv.id, document: true },
+      target: { type: "invoice", id: inv.id },
     });
     const row = await saleRow(db(), orgId, { counterpartyTaxId: "n/a" });
     expect(await settle(row)).toMatchObject({ kind: "flagged" });
@@ -417,9 +417,9 @@ describe("settleSale: invoices", () => {
     ).toBe(1);
   });
 
-  it("SS-16 a sale never becomes an expense, and a purchase is refused", async () => {
+  it("SS-16 a sale never becomes a purchase, and a purchase is refused", async () => {
     await settle(await saleRow(db(), orgId));
-    expect(await count(expenses)).toBe(0);
+    expect(await purchasesOf(db(), orgId)).toHaveLength(0);
     const purchase = await saleRow(db(), orgId, { direction: "purchase" });
     await expect(settle(purchase)).rejects.toThrow(/Only a sale/);
   });
@@ -432,7 +432,8 @@ describe("settleSale: invoices", () => {
     const first = await resolveFlag(orgId, flag.id, "dismiss");
     expect(first.kind).not.toBe("not_found");
     expect(await resolveFlag(orgId, flag.id, "dismiss")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
     expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
   });
@@ -560,7 +561,6 @@ describe("settleSale: credit notes", () => {
     const [flag] = await flags();
     expect(flag).toMatchObject({
       kind: "number_conflict",
-      expenseId: null,
       documentId: cn.id,
     });
     expect(flag.detailJson).toMatchObject({
@@ -590,7 +590,6 @@ describe("settleSale: credit notes", () => {
     expect(await flags()).toMatchObject([
       {
         kind: "possible_duplicate",
-        expenseId: null,
         documentId: cn.id,
       },
     ]);
@@ -637,7 +636,6 @@ describe("settleSale: credit notes", () => {
     const row = await credit({ bookedVat: "9.68" });
     expect(await settle(row)).toMatchObject({ kind: "flagged" });
     const [flag] = await flags();
-    expect(flag).toMatchObject({ expenseId: null });
     expect(flag.detailJson).toMatchObject({ reason: "several" });
   });
 
@@ -696,9 +694,9 @@ describe("settleSale: credit notes", () => {
     expect(await settle(row)).toMatchObject({ kind: "created_credit_note" });
   });
 
-  it("SS-16 a credit note never becomes an expense or an invoice", async () => {
+  it("SS-16 a credit note never becomes a purchase or an invoice", async () => {
     await settle(await credit({ bookedVat: "9.68" }));
-    expect(await count(expenses)).toBe(0);
+    expect(await purchasesOf(db(), orgId)).toHaveLength(0);
     expect(buildInvoice).not.toHaveBeenCalled();
   });
 });

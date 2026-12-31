@@ -11,9 +11,10 @@ import { inspect } from "node:util";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
+  contacts,
+  documentAttachments,
   documents,
-  expenseAttachments,
-  expenses,
+  files,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
   organisations,
@@ -42,7 +43,9 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => {
 });
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "race/file"),
+  storeSourceFile: vi.fn(
+    async (orgId: string, sha: string) => `${orgId}/sources/${sha}`,
+  ),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
@@ -56,7 +59,6 @@ vi.mock("@/lib/fx", () => ({
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import {
-  applyChecked,
   ingestSourceRecord,
   resolveFlag,
   resumeSourceRecord,
@@ -64,13 +66,16 @@ import {
 } from "@/lib/documents";
 import { NestedOrgLockError, withOrgLock } from "@/lib/documents/lock";
 import { createFlag } from "@/lib/documents/create-flag";
-import { lockExpense, prepareDraftExpense } from "@/lib/expenses";
-import { typedDoc } from "@/app/(app)/expenses/typed-expense";
+import { lockDocuments } from "@/lib/books";
+import {
+  editedByPerson,
+  purchasesOf,
+  voidedByPerson,
+} from "./helpers/purchase-view";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
 const { buildSaleDocument } = await import(`${mydata}/sale-document-builder`);
-const { deleteExpense } = await import("@/app/(app)/expenses/actions");
 
 const createdOrgs: string[] = [];
 
@@ -102,8 +107,10 @@ const record = (overrides: Record<string, unknown> = {}) => {
   };
 };
 
-const expensesOf = (orgId: string) =>
-  db.select().from(expenses).where(eq(expenses.orgId, orgId));
+/** Every bill the organisation has, the void ones too. */
+const billsOf = (orgId: string) => purchasesOf(db as never, orgId);
+const liveOf = async (orgId: string) =>
+  (await billsOf(orgId)).filter((b) => b.status !== "void");
 
 /** A failure prints each rejection in full: the error, its cause and SQLSTATE. */
 function expectAllFulfilled(settled: PromiseSettledResult<unknown>[]) {
@@ -122,8 +129,12 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     await db
       .delete(inboundDocuments)
       .where(inArray(inboundDocuments.orgId, createdOrgs));
-    await db.delete(expenses).where(inArray(expenses.orgId, createdOrgs));
+    await db
+      .delete(documentAttachments)
+      .where(inArray(documentAttachments.orgId, createdOrgs));
+    await db.delete(files).where(inArray(files.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
+    await db.delete(contacts).where(inArray(contacts.orgId, createdOrgs));
     await db
       .delete(organisations)
       .where(inArray(organisations.id, createdOrgs));
@@ -137,7 +148,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         ingestSourceRecord(orgId, record({ source: "mailbox" })),
       ]);
 
-      expect(await expensesOf(orgId)).toHaveLength(1);
+      expect(await liveOf(orgId)).toHaveLength(1);
       expect(outcomes.map((o) => o.kind).sort()).toEqual(["created", "linked"]);
     }
   }, 120_000);
@@ -156,7 +167,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         ),
       ]);
 
-      expect(await expensesOf(orgId)).toHaveLength(2);
+      expect(await liveOf(orgId)).toHaveLength(2);
       expect(outcomes.map((o) => o.kind)).toEqual(["created", "created"]);
       const flags = await db
         .select()
@@ -291,7 +302,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
 
       expect(Date.now() - started).toBeLessThan(10_000);
       expect(clicked.kind).toBe("created");
-      expect(await expensesOf(orgId)).toHaveLength(2);
+      expect(await liveOf(orgId)).toHaveLength(2);
       const rows = await db
         .select()
         .from(inboundDocuments)
@@ -321,7 +332,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     return { orgId, uid, flagId };
   }
 
-  it("RACE-20: Keep mine clicked twice at once: one resolved, one not_found, the record linked once (20 rounds)", async () => {
+  it("RACE-20: Keep mine clicked twice at once: one resolved, one already settled, the record linked once (20 rounds)", async () => {
     for (let i = 0; i < 20; i += 1) {
       const { orgId, flagId } = await mismatchCard();
       const started = Date.now();
@@ -332,13 +343,17 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
 
       expect(Date.now() - started).toBeLessThan(10_000);
       expect(results.map((r) => r.kind).sort()).toEqual([
-        "not_found",
         "resolved",
+        "unsupported",
       ]);
+      expect(results).toContainEqual({
+        kind: "unsupported",
+        reason: "already_settled",
+      });
       const rows = await rowsOf(orgId);
       const entered = rows.filter((r) => r.linkMethod === "entered");
       expect(entered).toHaveLength(1);
-      expect(await expensesOf(orgId)).toHaveLength(1);
+      expect(await liveOf(orgId)).toHaveLength(1);
     }
   }, 120_000);
 
@@ -353,7 +368,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
 
       expect(Date.now() - started).toBeLessThan(10_000);
       expect(clicked.kind).toBe("resolved");
-      expect(await expensesOf(orgId)).toHaveLength(1);
+      expect(await liveOf(orgId)).toHaveLength(1);
       const entered = (await rowsOf(orgId)).filter(
         (r) => r.linkMethod === "entered",
       );
@@ -371,7 +386,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     }
   }, 120_000);
 
-  it("RACE-8: Not a duplicate clicked twice: one created, one not_found, one new expense (10 rounds)", async () => {
+  it("RACE-8: Not a duplicate clicked twice: one created, one already settled, one new expense (10 rounds)", async () => {
     for (let i = 0; i < 10; i += 1) {
       const { orgId, flagId } = await flaggedSibling();
       const results = await Promise.all([
@@ -381,9 +396,13 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
 
       expect(results.map((r) => r.kind).sort()).toEqual([
         "created",
-        "not_found",
+        "unsupported",
       ]);
-      expect(await expensesOf(orgId)).toHaveLength(2);
+      expect(results).toContainEqual({
+        kind: "unsupported",
+        reason: "already_settled",
+      });
+      expect(await liveOf(orgId)).toHaveLength(2);
     }
   }, 120_000);
 
@@ -402,14 +421,14 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       ]);
 
       expect(outcomes.map((o) => o.kind).sort()).toEqual(["created", "linked"]);
-      const made = await expensesOf(orgId);
+      const made = await liveOf(orgId);
       expect(made).toHaveLength(1);
       const rows = await rowsOf(orgId);
       expect(rows.map((r) => r.status)).toEqual([
         INBOUND_DOCUMENT_STATUS.MATCHED,
         INBOUND_DOCUMENT_STATUS.MATCHED,
       ]);
-      expect(rows.every((r) => r.matchedExpenseId === made[0].id)).toBe(true);
+      expect(rows.every((r) => r.documentId === made[0].id)).toBe(true);
     }
   }, 120_000);
 
@@ -514,10 +533,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             await resumeSourceRecord(orgId, row.id);
           }
         }
-        const made = await expensesOf(orgId);
+        const made = await liveOf(orgId);
         expect(made).toHaveLength(1);
         const rows = await rowsOf(orgId);
-        expect(rows.every((r) => r.matchedExpenseId === made[0].id)).toBe(true);
+        expect(rows.every((r) => r.documentId === made[0].id)).toBe(true);
       }
     }, 120_000);
 
@@ -536,7 +555,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             await resumeSourceRecord(orgId, row.id);
           }
         }
-        expect(await expensesOf(orgId)).toHaveLength(1);
+        expect(await liveOf(orgId)).toHaveLength(1);
         const rows = await rowsOf(orgId);
         const waiting = rows.filter(
           (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
@@ -569,10 +588,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         );
         expect(Date.now() - t0).toBeLessThan(10_000);
         expectAllFulfilled(settled);
-        const made = await expensesOf(orgId);
+        const made = await liveOf(orgId);
         expect(made).toHaveLength(1);
         expect(
-          (await rowsOf(orgId)).every((r) => r.matchedExpenseId === made[0].id),
+          (await rowsOf(orgId)).every((r) => r.documentId === made[0].id),
         ).toBe(true);
       }
     }, 120_000);
@@ -672,16 +691,24 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     return flag;
   }
 
-  /** What a save or a delete of an expense does first: take its lock. */
-  const underLock = (
-    orgId: string,
-    expenseId: string,
-    work: (tx: Parameters<typeof lockExpense>[0]) => Promise<void>,
-  ) =>
+  /** A person's edit of the amounts, under the bill's lock as a save takes it. */
+  const savedByPerson = (orgId: string, billId: string) =>
     db.transaction(async (tx) => {
-      if (!(await lockExpense(tx, orgId, expenseId))) return "gone";
-      await work(tx);
+      await lockDocuments(tx as never, orgId, [billId]);
+      const [bill] = await tx
+        .select({ status: documents.status })
+        .from(documents)
+        .where(eq(documents.id, billId));
+      if (bill.status === "void") return "gone";
+      await editedByPerson(tx as never, orgId, billId);
       return "done";
+    });
+
+  /** A person voids the bill; a merge may have voided it first. */
+  const voided = (orgId: string, billId: string) =>
+    voidedByPerson(db as never, orgId, billId).catch(async (err: unknown) => {
+      const bill = (await billsOf(orgId)).find((b) => b.id === billId);
+      if (bill?.status !== "void") throw err;
     });
 
   describe("suggestion cards", () => {
@@ -690,15 +717,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const flag = await suggestion(orgId);
         const [saved, resolved] = await Promise.all([
-          underLock(orgId, flag.expenseId!, async (tx) => {
-            await tx
-              .update(expenses)
-              .set({ updatedAt: new Date(Date.now() + 60_000) })
-              .where(eq(expenses.id, flag.expenseId!));
-          }),
+          savedByPerson(orgId, flag.documentId!),
           resolveFlag(orgId, flag.id, "same_document"),
         ]);
-        const left = await expensesOf(orgId);
+        const left = await liveOf(orgId);
         if (resolved.kind === "resolved") {
           expect(saved).toBe("gone");
           expect(left).toHaveLength(1);
@@ -717,20 +739,34 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       for (let i = 0; i < 20; i += 1) {
         const orgId = await newOrg();
         const flag = await suggestion(orgId);
-        const victim = i % 2 === 0 ? flag.expenseId! : flag.relatedExpenseId!;
+        const victim = i % 2 === 0 ? flag.documentId! : flag.relatedDocumentId!;
         const [, resolved] = await Promise.all([
-          underLock(orgId, victim, async (tx) => {
-            await tx.delete(expenses).where(eq(expenses.id, victim));
-          }),
+          voided(orgId, victim),
           resolveFlag(orgId, flag.id, "same_document"),
         ]);
-        expect(["resolved", "not_found"]).toContain(resolved.kind);
-        const ids = (await expensesOf(orgId)).map((e) => e.id);
+        // The void came first: the card is gone with it, or the merge refuses.
+        if (resolved.kind !== "resolved") {
+          expect(resolved.kind).toBe("unsupported");
+          expect(["already_settled", "merge_refused"]).toContain(
+            (resolved as { reason?: string }).reason,
+          );
+        }
+        // Either way the void leaves nothing to ask about the pair.
+        expect(
+          (await flagsOf(orgId)).filter((f) => f.status === "open"),
+        ).toEqual([]);
+        const ids = (await liveOf(orgId)).map((e) => e.id);
         for (const row of await db
           .select()
           .from(inboundDocuments)
           .where(eq(inboundDocuments.orgId, orgId))) {
-          if (row.matchedExpenseId) expect(ids).toContain(row.matchedExpenseId);
+          // A voided bill keeps its records, ignored: no sync books it again.
+          if (
+            row.documentId &&
+            row.status !== INBOUND_DOCUMENT_STATUS.IGNORED
+          ) {
+            expect(ids).toContain(row.documentId);
+          }
         }
       }
     }, 120_000);
@@ -742,11 +778,9 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           orgId,
           record({ documentNumber: "A-77", issueDate: "2026-03-07" }),
         );
-        const [older] = await expensesOf(orgId);
+        const [older] = await liveOf(orgId);
         const [, outcome] = await Promise.all([
-          underLock(orgId, older.id, async (tx) => {
-            await tx.delete(expenses).where(eq(expenses.id, older.id));
-          }),
+          voided(orgId, older.id),
           ingestSourceRecord(
             orgId,
             record({
@@ -762,8 +796,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .from(documentFlags)
           .where(eq(documentFlags.orgId, orgId));
         expect(flags.length).toBeLessThanOrEqual(1);
-        const ids = (await expensesOf(orgId)).map((e) => e.id);
-        for (const f of flags) expect(ids).toContain(f.relatedExpenseId);
+        const ids = (await billsOf(orgId)).map((e) => e.id);
+        for (const f of flags) expect(ids).toContain(f.relatedDocumentId);
       }
     }, 120_000);
 
@@ -795,63 +829,31 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         expect(results.map((r) => r.kind)).toEqual(
           results.map(() => "resolved"),
         );
-        expect(await expensesOf(orgId)).toHaveLength(1);
-        expect(first.relatedExpenseId).toBeTruthy();
+        expect(await liveOf(orgId)).toHaveLength(1);
+        expect(first.relatedDocumentId).toBeTruthy();
       }
     }, 120_000);
 
-    /** An older expense (A-77) and a typed one with no number: the typed expense and its card. */
+    /** Two bills and a card with no record behind it. */
     async function typedSuggestion(orgId: string) {
-      await ingestSourceRecord(
-        orgId,
-        record({ documentNumber: "A-77", issueDate: "2026-03-07" }),
-      );
-      const prepared = await prepareDraftExpense(db, orgId, {
-        categoryId: "",
-        expenseDate: "2026-03-10",
-        currencyCode: "EUR",
-        usesInclusiveTax: false,
-        supplierInvoiceNumber: "",
-        contactName: "Supplier SA",
-        contactVatNumber: "123456789",
-        paymentDate: "",
-        description: "",
-        notes: "",
-        items: [
-          {
-            sortOrder: 0,
-            name: "Item",
-            description: "",
-            quantity: "1",
-            unitPrice: "100.00",
-            taxRate: "24.00",
-          },
-        ],
-      });
-      const saved = await applyChecked(
-        db,
-        orgId,
-        typedDoc(orgId, prepared, "GR"),
-        {
-          idempotencyKey: `form:${randomUUID()}`,
-          separate: false,
-        },
-      );
-      expect(saved.kind).toBe("saved");
+      for (const documentNumber of ["A-77", "A-78"]) {
+        await ingestSourceRecord(orgId, record({ documentNumber }));
+      }
+      const [older, newer] = await liveOf(orgId);
       const [flag] = await db
-        .select()
-        .from(documentFlags)
-        .where(
-          and(
-            eq(documentFlags.orgId, orgId),
-            eq(documentFlags.kind, "suggested_match"),
-          ),
-        );
-      expect(flag.inboundDocumentId).toBeNull();
+        .insert(documentFlags)
+        .values({
+          orgId,
+          kind: "suggested_match",
+          documentId: newer.id,
+          relatedDocumentId: older.id,
+          detailJson: { reason: "suggested" },
+        })
+        .returning();
       return flag;
     }
 
-    it("RACE-36: two Same document on one typed card: one resolved, one not_found, one expense left (20 rounds)", async () => {
+    it("RACE-36: two Same document on one typed card: one resolved, one already settled, one expense left (20 rounds)", async () => {
       for (let i = 0; i < 20; i += 1) {
         const orgId = await newOrg();
         const flag = await typedSuggestion(orgId);
@@ -860,10 +862,14 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           resolveFlag(orgId, flag.id, "same_document"),
         ]);
         expect(results.map((r) => r.kind).sort()).toEqual([
-          "not_found",
           "resolved",
+          "unsupported",
         ]);
-        expect(await expensesOf(orgId)).toHaveLength(1);
+        expect(results).toContainEqual({
+          kind: "unsupported",
+          reason: "already_settled",
+        });
+        expect(await liveOf(orgId)).toHaveLength(1);
       }
     }, 120_000);
 
@@ -872,15 +878,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const flag = await typedSuggestion(orgId);
         const [saved, resolved] = await Promise.all([
-          underLock(orgId, flag.expenseId!, async (tx) => {
-            await tx
-              .update(expenses)
-              .set({ updatedAt: new Date(Date.now() + 60_000) })
-              .where(eq(expenses.id, flag.expenseId!));
-          }),
+          savedByPerson(orgId, flag.documentId!),
           resolveFlag(orgId, flag.id, "same_document"),
         ]);
-        const left = await expensesOf(orgId);
+        const left = await liveOf(orgId);
         if (resolved.kind === "resolved") {
           expect(saved).toBe("gone");
           expect(left).toHaveLength(1);
@@ -904,7 +905,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           amount: "90.00",
           reason: "no_date" as const,
         };
-        const target = { type: "expense" as const, id: flag.relatedExpenseId! };
+        const target = {
+          type: "expense" as const,
+          id: flag.relatedDocumentId!,
+        };
         const ids = await Promise.all([
           createFlag(db, orgId, "possible_duplicate", target, doc),
           createFlag(db, orgId, "possible_duplicate", target, doc),
@@ -942,9 +946,9 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         "application/pdf",
       );
     const existingTargets = async (orgId: string) => {
-      const ids = new Set((await expensesOf(orgId)).map((e) => e.id));
+      const ids = new Set((await liveOf(orgId)).map((e) => e.id));
       for (const row of await rowsOf(orgId)) {
-        if (row.matchedExpenseId) expect(ids).toContain(row.matchedExpenseId);
+        if (row.documentId) expect(ids).toContain(row.documentId);
       }
     };
     /**
@@ -960,10 +964,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       await db
         .insert(users)
         .values({ id: userId, email: `${userId}@example.test`, name: "U" });
-      const [e] = await db
-        .select()
-        .from(expenses)
-        .where(eq(expenses.id, expenseId));
+      const e = (await billsOf(orgId)).find((b) => b.id === expenseId)!;
       return () =>
         resolveFlag(orgId, flagId, "use_source", fillOf(e.total, e.taxAmount), {
           userId,
@@ -983,7 +984,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         .values({
           orgId,
           kind: "amount_mismatch",
-          expenseId: suggested.expenseId,
+          documentId: suggested.documentId,
           inboundDocumentId: suggested.inboundDocumentId,
           detailJson: { reason: "values_differ" },
         })
@@ -998,7 +999,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const overwrite = await prepareOverwrite(
           orgId,
           card.id,
-          suggested.expenseId!,
+          suggested.documentId!,
         );
         const settled = await Promise.allSettled([
           overwrite(),
@@ -1015,7 +1016,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       const overwrite = await prepareOverwrite(
         orgId,
         card.id,
-        suggested.expenseId!,
+        suggested.documentId!,
       );
 
       const merged = await resolveFlag(orgId, suggested.id, "same_document");
@@ -1023,8 +1024,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       expect(merged.kind).toBe("resolved");
       // The open card moved to the older expense with the record.
       expect(await overwrite()).toEqual({ kind: "resolved" });
-      const left = await expensesOf(orgId);
-      expect(left.map((e) => e.id)).toEqual([suggested.relatedExpenseId]);
+      const left = await liveOf(orgId);
+      expect(left.map((e) => e.id)).toEqual([suggested.relatedDocumentId]);
     }, 30_000);
 
     it("RACE-27: a file attached next to Same document: no deadlock, the file ends on one expense (20 rounds)", async () => {
@@ -1036,31 +1037,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           resolveFlag(orgId, suggested.id, "same_document"),
         ]);
         expectAllFulfilled(settled);
-        const files = await db
+        const held = await db
           .select()
-          .from(expenseAttachments)
-          .where(
-            eq(
-              expenseAttachments.inboundDocumentId,
-              suggested.inboundDocumentId!,
-            ),
-          );
-        expect(files.length).toBeLessThanOrEqual(1);
-        await existingTargets(orgId);
-      }
-    }, 120_000);
-
-    it("RACE-28: a file attached next to the delete of its expense: no deadlock, no half link (20 rounds)", async () => {
-      for (let i = 0; i < 20; i += 1) {
-        const orgId = await newOrg();
-        asUser(orgId);
-        const booked = await ingestSourceRecord(orgId, record());
-        if (booked.kind !== "created") throw new Error("not booked");
-        const settled = await Promise.allSettled([
-          attach(orgId, booked.inboundDocumentId),
-          deleteExpense(booked.expenseId),
-        ]);
-        expectAllFulfilled(settled);
+          .from(documentAttachments)
+          .where(eq(documentAttachments.orgId, orgId));
+        expect(held).toHaveLength(1);
         await existingTargets(orgId);
       }
     }, 120_000);
@@ -1081,25 +1062,6 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
               issueDate: "2026-03-10",
             }),
           ),
-        ]);
-        expectAllFulfilled(settled);
-        await existingTargets(orgId);
-      }
-    }, 120_000);
-
-    it("RACE-30: Use myDATA values next to the delete of the expense: no deadlock (20 rounds)", async () => {
-      for (let i = 0; i < 20; i += 1) {
-        const orgId = await newOrg();
-        asUser(orgId);
-        const { card } = await mismatchOnDraft(orgId);
-        const overwrite = await prepareOverwrite(
-          orgId,
-          card.id,
-          card.expenseId!,
-        );
-        const settled = await Promise.allSettled([
-          overwrite(),
-          deleteExpense(card.expenseId!),
         ]);
         expectAllFulfilled(settled);
         await existingTargets(orgId);
@@ -1129,7 +1091,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .values({
             orgId,
             kind: "amount_mismatch",
-            expenseId: suggested.expenseId,
+            documentId: suggested.documentId,
             inboundDocumentId: waiting.id,
             detailJson: { reason: "values_differ" },
           })
@@ -1151,7 +1113,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           resolveFlag(orgId, flagId, "duplicate", fillOf("124.00", "24.00")),
         ]);
         expectAllFulfilled(settled);
-        expect([1, 2]).toContain((await expensesOf(orgId)).length);
+        expect([1, 2]).toContain((await liveOf(orgId)).length);
         await existingTargets(orgId);
       }
     }, 120_000);
@@ -1166,7 +1128,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const overwrite = await prepareOverwrite(
           orgId,
           flagId,
-          flag.expenseId!,
+          flag.documentId!,
         );
         const settled = await Promise.allSettled([
           overwrite(),

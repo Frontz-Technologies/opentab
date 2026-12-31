@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  seedExpense,
-  seedInvoice,
-  seedOrg,
-  storedRow,
-} from "./helpers/documents-fixtures";
+import { seedInvoice, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -41,17 +37,16 @@ describe("lockRecordAndTarget", () => {
   const run = <T>(work: (tx: Tx) => Promise<T>) =>
     dbHolder.current.transaction((tx) => work(tx as unknown as Tx));
 
-  it("returns the record and the expense of the org", async () => {
-    const expense = await seedExpense(dbHolder.current, orgId);
+  it("returns the record for a bill of the org", async () => {
+    const bill = await seedBill(dbHolder.current, orgId);
     const row = await storedRow(dbHolder.current, orgId);
     const got = await run((tx) =>
       lockRecordAndTarget(tx, orgId, {
         rowId: row.id,
-        target: { expenseId: expense.id },
+        documentId: bill.id,
       }),
     );
     expect(got?.row.id).toBe(row.id);
-    expect(got?.expense.id).toBe(expense.id);
   });
 
   it("returns the record for an invoice of the org", async () => {
@@ -60,23 +55,23 @@ describe("lockRecordAndTarget", () => {
     const got = await run((tx) =>
       lockRecordAndTarget(tx, orgId, {
         rowId: row.id,
-        target: { documentId: invoice.id },
+        documentId: invoice.id,
       }),
     );
     expect(got?.row.id).toBe(row.id);
   });
 
-  it("is null for another organisation's expense, invoice or record", async () => {
+  it("is null for another organisation's bill, invoice or record", async () => {
     const mine = await storedRow(dbHolder.current, orgId);
     const theirRow = await storedRow(dbHolder.current, otherOrgId);
-    const theirExpense = await seedExpense(dbHolder.current, otherOrgId);
+    const theirBill = await seedBill(dbHolder.current, otherOrgId);
     const theirInvoice = await seedInvoice(dbHolder.current, otherOrgId);
-    const myExpense = await seedExpense(dbHolder.current, orgId);
+    const myBill = await seedBill(dbHolder.current, orgId);
     expect(
       await run((tx) =>
         lockRecordAndTarget(tx, orgId, {
           rowId: mine.id,
-          target: { expenseId: theirExpense.id },
+          documentId: theirBill.id,
         }),
       ),
     ).toBeNull();
@@ -84,7 +79,7 @@ describe("lockRecordAndTarget", () => {
       await run((tx) =>
         lockRecordAndTarget(tx, orgId, {
           rowId: mine.id,
-          target: { documentId: theirInvoice.id },
+          documentId: theirInvoice.id,
         }),
       ),
     ).toBeNull();
@@ -92,7 +87,7 @@ describe("lockRecordAndTarget", () => {
       await run((tx) =>
         lockRecordAndTarget(tx, orgId, {
           rowId: theirRow.id,
-          target: { expenseId: myExpense.id },
+          documentId: myBill.id,
         }),
       ),
     ).toBeNull();

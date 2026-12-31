@@ -5,8 +5,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   documentFlags,
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -14,14 +12,11 @@ import {
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
-import {
-  planFor,
-  seedExpense,
-  seedOrg,
-  storedRow,
-} from "./helpers/documents-fixtures";
+import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
+import { purchaseFiles, purchasesOf, seedBill } from "./helpers/purchase-view";
+import { getFxRateWithFallback } from "@/lib/fx";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -104,9 +99,7 @@ describe("settlePurchase", () => {
       .from(documentFlags)
       .where(eq(documentFlags.orgId, org));
     return {
-      expenses: (
-        await db().select().from(expenses).where(eq(expenses.orgId, org))
-      ).length,
+      expenses: (await purchasesOf(db(), org)).length,
       matched: rows.filter((r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED)
         .length,
       unmatched: rows.filter(
@@ -137,7 +130,7 @@ describe("settlePurchase", () => {
 
   /** A negative expense of a supplier credit note, number CN-1. */
   const creditExpense = (org: string, total = "-50.00") =>
-    seedExpense(db(), org, {
+    seedBill(db(), org, {
       supplierInvoiceNumber: "CN-1",
       total,
       subtotal: total,
@@ -164,17 +157,14 @@ describe("settlePurchase", () => {
     const prepare = preparing(org);
     const out = await settle(org, r1, { prepare });
     expect(out).toMatchObject({ kind: "created", inboundDocumentId: r1.id });
-    const [e] = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
+    const [e] = await purchasesOf(db(), org);
     expect(e.importIdempotencyKey).toBe(draftKeyFor(r1));
     expect(e.importIdempotencyKey).toMatch(
       /^src:mydata_received:[0-9a-f]{32}$/,
     );
     const row = await reread(r1.id);
     expect(row.linkMethod).toBe(INBOUND_DOCUMENT_LINK_METHOD.NEW);
-    expect(row.matchedExpenseId).toBe(e.id);
+    expect(row.documentId).toBe(e.id);
     expect(await counts(org)).toMatchObject({ expenses: 1, flags: [] });
     expect(prepare).toHaveBeenCalledTimes(1);
   });
@@ -214,7 +204,7 @@ describe("settlePurchase", () => {
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: e1,
+      documentId: e1,
     });
     expect(flag.detailJson).toMatchObject({
       differences: [
@@ -233,17 +223,17 @@ describe("settlePurchase", () => {
     const org = await newOrg();
     const u = uid();
     const e1 = await book(org, await storedRow(db(), org, { sourceUid: u }));
-    const e2 = await seedExpense(db(), org, {
+    const e2 = await seedBill(db(), org, {
       total: "186.00",
       taxAmount: "36.00",
-      importIdempotencyKey: "own-key-1",
+      importKey: "own-key-1",
     });
     await storedRow(db(), org, {
       sourceUid: u,
       amount: "186.00",
       bookedVat: "36.00",
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
-      matchedExpenseId: e2.id,
+      documentId: e2.id,
     });
     const r3 = await storedRow(db(), org, {
       sourceUid: u,
@@ -267,8 +257,8 @@ describe("settlePurchase", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.inboundDocumentId, r4.id));
-    expect(flag.expenseId).toBe(e2.id);
-    expect(flag.expenseId).not.toBe(e1);
+    expect(flag.documentId).toBe(e2.id);
+    expect(flag.documentId).not.toBe(e1);
     expect(flag.detailJson).toMatchObject({
       differences: [{ field: "amount", ours: "186.00", theirs: "200.00" }],
     });
@@ -343,7 +333,7 @@ describe("settlePurchase", () => {
 
   it("S-8 a purchase without a number is booked, with a suggestion card naming a nearby expense", async () => {
     const org = await newOrg();
-    const e1 = await seedExpense(db(), org, {
+    const e1 = await seedBill(db(), org, {
       supplierInvoiceNumber: "X-9",
       total: "124.00",
     });
@@ -360,12 +350,12 @@ describe("settlePurchase", () => {
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
-      relatedExpenseId: e1.id,
+      relatedDocumentId: e1.id,
     });
     expect((await counts(org)).expenses).toBe(2);
 
     const other = await newOrg();
-    await seedExpense(db(), other, {
+    await seedBill(db(), other, {
       supplierInvoiceNumber: "X-9",
       total: "124.00",
     });
@@ -379,7 +369,7 @@ describe("settlePurchase", () => {
     expect((await counts(other)).flags).toEqual(["suggested_match"]);
 
     const third = await newOrg();
-    await seedExpense(db(), third, {
+    await seedBill(db(), third, {
       supplierInvoiceNumber: "X-9",
       total: "-50.00",
       subtotal: "-50.00",
@@ -431,7 +421,7 @@ describe("settlePurchase", () => {
 
   it("S-11 a credit note never links to a positive expense of the same number", async () => {
     const org = await newOrg();
-    await seedExpense(db(), org, {
+    await seedBill(db(), org, {
       supplierInvoiceNumber: "CN-1",
       total: "50.00",
       subtotal: "50.00",
@@ -441,10 +431,7 @@ describe("settlePurchase", () => {
     expect(
       await settle(org, c, { prepare: preparing(org, "-50.00", "0.00") }),
     ).toMatchObject({ kind: "created" });
-    const rows = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
+    const rows = await purchasesOf(db(), org);
     expect(rows.map((e) => e.total).sort()).toEqual(["-50.00", "50.00"]);
   });
 
@@ -468,10 +455,7 @@ describe("settlePurchase", () => {
       prepare: preparing(org, "-50.00", "0.00"),
     });
     expect(out.kind).toBe("created");
-    const [e] = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
+    const [e] = await purchasesOf(db(), org);
     expect(e.total).toBe("-50.00");
     const mail = await reread(m.id);
     expect(mail.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
@@ -496,12 +480,7 @@ describe("settlePurchase", () => {
     });
     expect((await reread(m.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
     expect((await counts(org)).expenses).toBe(1);
-    expect(
-      await db()
-        .select()
-        .from(expenseAttachments)
-        .where(eq(expenseAttachments.expenseId, e)),
-    ).toHaveLength(1);
+    expect(await purchaseFiles(db(), e)).toHaveLength(1);
   });
 
   it("S-15 manualOnly drafts nothing, but still links an equal expense", async () => {
@@ -515,7 +494,7 @@ describe("settlePurchase", () => {
     expect(prepare).not.toHaveBeenCalled();
 
     const other = await newOrg();
-    const e = await seedExpense(db(), other);
+    const e = await seedBill(db(), other);
     const b = await storedRow(db(), other, { sourceUid: uid() });
     expect(await settle(other, b, { manualOnly: true })).toMatchObject({
       kind: "linked",
@@ -546,7 +525,7 @@ describe("settlePurchase", () => {
     expect((await counts(o2)).expenses).toBe(0);
 
     const o3 = await newOrg();
-    const e = await seedExpense(db(), o3);
+    const e = await seedBill(db(), o3);
     const c = await storedRow(db(), o3, { sourceUid: uid() });
     expect(await settle(o3, c, ignore)).toMatchObject({
       kind: "linked",
@@ -554,7 +533,7 @@ describe("settlePurchase", () => {
     });
 
     const o4 = await newOrg();
-    await seedExpense(db(), o4, {
+    await seedBill(db(), o4, {
       supplierInvoiceNumber: "X-9",
       total: "200.00",
     });
@@ -582,14 +561,13 @@ describe("settlePurchase", () => {
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: null,
     });
     expect(flag.detailJson).toMatchObject({ reason: "draft_vat_differs" });
   });
 
   it("S-17 a record for review gets a source_review card naming the matching expense", async () => {
     const org = await newOrg();
-    const e1 = await seedExpense(db(), org);
+    const e1 = await seedBill(db(), org);
     const r = await storedRow(db(), org, {
       amount: null,
       reviewReason: "supplier_vat_charged",
@@ -602,9 +580,9 @@ describe("settlePurchase", () => {
       .where(eq(documentFlags.orgId, org));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
-      expenseId: e1.id,
+      documentId: e1.id,
     });
-    expect((await reread(r.id)).matchedExpenseId).toBeNull();
+    expect((await reread(r.id)).documentId).toBeNull();
 
     const o2 = await newOrg();
     const r2 = await storedRow(db(), o2, {
@@ -616,7 +594,7 @@ describe("settlePurchase", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, o2));
-    expect(f2.expenseId).toBeNull();
+    expect(f2.documentId).toBeNull();
 
     const o3 = await newOrg();
     const r3 = await storedRow(db(), o3, {
@@ -632,7 +610,7 @@ describe("settlePurchase", () => {
     ).toBe("ignored");
 
     const o4 = await newOrg();
-    await seedExpense(db(), o4);
+    await seedBill(db(), o4);
     const sale = await storedRow(db(), o4, {
       direction: "sale",
       source: "mydata_transmitted",
@@ -644,7 +622,7 @@ describe("settlePurchase", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, o4));
-    expect(f4.expenseId).toBeNull();
+    expect(f4.documentId).toBeNull();
   });
 
   it("S-18 a currency without a rate is not drafted, but still links", async () => {
@@ -653,10 +631,14 @@ describe("settlePurchase", () => {
     expect((await settle(org, r)).kind).toBe("unmatched");
     expect((await counts(org)).expenses).toBe(0);
 
+    // No rate can be fetched for the arriving record either; it needs none to link.
+    vi.mocked(getFxRateWithFallback).mockRejectedValueOnce(
+      new Error("no rate"),
+    );
     const other = await newOrg();
-    const e = await seedExpense(db(), other, { currencyCode: "XYZ" });
+    const e = await seedBill(db(), other, { currencyCode: "USD" });
     const r2 = await storedRow(db(), other, {
-      currency: "XYZ",
+      currency: "USD",
       sourceUid: uid(),
     });
     expect(await settle(other, r2)).toMatchObject({
@@ -674,7 +656,7 @@ describe("settlePurchase", () => {
           trusted: true,
           afterInsert: async (tx, expense) => {
             await raiseAmountMismatch(tx, org, {
-              expenseId: expense.id,
+              documentId: expense.id,
               inboundDocumentId: r.id,
               documentAmount: "124.00",
               canonicalAmount: expense.total,
@@ -688,7 +670,7 @@ describe("settlePurchase", () => {
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, org));
-    expect(flag.expenseId).toBe((out as { expenseId: string }).expenseId);
+    expect(flag.documentId).toBe((out as { expenseId: string }).expenseId);
 
     const o2 = await newOrg();
     const r2 = await storedRow(db(), o2, { sourceUid: uid() });
@@ -748,7 +730,7 @@ describe("settlePurchase", () => {
       expect((await reread(first.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.MATCHED,
       );
-      expect((await reread(second.id)).matchedExpenseId).toBe(e1);
+      expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);
     });
 
@@ -761,7 +743,7 @@ describe("settlePurchase", () => {
         .where(eq(documentFlags.orgId, org));
       expect(flag).toMatchObject({
         kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-        expenseId: e1,
+        documentId: e1,
       });
       expect((await reread(second.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.UNMATCHED,
@@ -775,7 +757,7 @@ describe("settlePurchase", () => {
       expect((await reread(first.id)).status).toBe(
         INBOUND_DOCUMENT_STATUS.MATCHED,
       );
-      expect((await reread(second.id)).matchedExpenseId).toBe(e1);
+      expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);
     });
 
@@ -788,7 +770,7 @@ describe("settlePurchase", () => {
         .where(eq(documentFlags.orgId, org));
       expect(flag).toMatchObject({
         kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-        expenseId: e1,
+        documentId: e1,
       });
       expect(flag.detailJson).toMatchObject({
         differences: [{ field: "amount", ours: "50.00", theirs: "60.00" }],
@@ -819,7 +801,7 @@ describe("settlePurchase", () => {
 
   it("S-22 a link or a review never calls prepare or makes a contact", async () => {
     const org = await newOrg();
-    await seedExpense(db(), org);
+    await seedBill(db(), org);
     const prepare = preparing(org);
     const a = await storedRow(db(), org, { sourceUid: uid() });
     await settle(org, a, { prepare });
@@ -858,7 +840,7 @@ describe("settlePurchase", () => {
   it("S-24 another organisation's expense is never a candidate", async () => {
     const org = await newOrg();
     const other = await newOrg();
-    await seedExpense(db(), other);
+    await seedBill(db(), other);
     const r = await storedRow(db(), org, { sourceUid: uid() });
     expect((await settle(org, r)).kind).toBe("created");
     expect(await counts(other)).toMatchObject({ expenses: 1, flags: [] });
@@ -878,7 +860,7 @@ describe("settlePurchase", () => {
       db().transaction(async (tx) =>
         insertKeyedDraft(tx as never, org, sale, plan, "k", "new"),
       ),
-    ).rejects.toThrow("A transmitted sale cannot become an expense");
+    ).rejects.toThrow("A transmitted sale cannot become a bill");
     expect((await counts(org)).expenses).toBe(0);
   });
 
@@ -900,7 +882,6 @@ describe("settlePurchase", () => {
       .where(eq(documentFlags.orgId, other));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      expenseId: null,
       status: DOCUMENT_FLAG_STATUS.OPEN,
     });
     expect(await counts(other)).toMatchObject({ expenses: 0, unmatched: 1 });

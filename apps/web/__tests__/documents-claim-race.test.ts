@@ -3,11 +3,11 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
-import { seedExpense, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder, hooks } = vi.hoisted(() => ({
   dbHolder: {
@@ -48,7 +48,7 @@ vi.mock("@/lib/documents/draft-expense", async (importOriginal) => {
 
 import { createExpenseFromSourceRecord } from "@/lib/documents";
 
-describe("drafting an expense from a source record: claim step", () => {
+describe("drafting a bill from a source record: claim step", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
 
@@ -60,8 +60,8 @@ describe("drafting an expense from a source record: claim step", () => {
   });
   afterAll(async () => teardown());
 
-  it("leaves no expense behind when a flag appears after the early check", async () => {
-    const target = await seedExpense(dbHolder.current, orgId);
+  it("leaves no bill behind when a flag appears after the early check", async () => {
+    const target = await seedBill(dbHolder.current, orgId);
     const [doc] = await dbHolder.current
       .insert(inboundDocuments)
       .values({
@@ -77,35 +77,27 @@ describe("drafting an expense from a source record: claim step", () => {
         documentNumber: "RACE-1",
       })
       .returning();
-    const before = (
-      await dbHolder.current
-        .select()
-        .from(expenses)
-        .where(eq(expenses.orgId, orgId))
-    ).length;
+    const before = (await purchasesOf(dbHolder.current, orgId)).length;
 
     hooks.beforeDraft = async () => {
       hooks.beforeDraft = null;
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "number_conflict",
-        expenseId: target.id,
+        documentId: target.id,
         inboundDocumentId: doc.id,
       });
     };
     const result = await createExpenseFromSourceRecord(orgId, doc.id);
 
     expect(result.kind).toBe("not_found");
-    const after = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, orgId));
+    const after = await purchasesOf(dbHolder.current, orgId);
     expect(after).toHaveLength(before);
     const [row] = await dbHolder.current
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, doc.id));
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(row.matchedExpenseId).toBeNull();
+    expect(row.documentId).toBeNull();
   });
 });

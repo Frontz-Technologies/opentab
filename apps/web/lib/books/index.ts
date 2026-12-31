@@ -28,6 +28,11 @@ export {
   totalsFromRows,
 } from "./totals";
 export { quoteFigures } from "./quote-figures";
+export { normalizeDocumentNumber } from "./document-number";
+export {
+  formatInvoiceNumber,
+  renderInvoiceNumberPattern,
+} from "./number-format";
 export type { QuoteFigures, QuoteFigureInput } from "./quote-figures";
 export type {
   ComputedLine,
@@ -80,7 +85,11 @@ export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
 export { convertQuote } from "./convert-quote";
 export { assertVersion, nextUpdatedAt, versionOf } from "./version";
-export { canonicalCounterparty, counterpartyPreview } from "./counterparty";
+export {
+  canonicalCounterparty,
+  counterpartyPreview,
+  withContactCountry,
+} from "./counterparty";
 export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
@@ -129,11 +138,16 @@ export {
   updateDocumentHeader,
 } from "./update";
 export type { HeaderChanges } from "./update";
-export { attachFile, detachFile } from "./attachments";
-export { creditedAmount } from "./credits";
+export { assertFileFree, attachFile, detachFile } from "./attachments";
+export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";
 export { createBill } from "./create-bill";
+export { mergeBills, typedPaymentAMergeVoids } from "./merge-bills";
+export type { ConfirmedPayments } from "./merge-bills";
+export { recordAutomaticPayment } from "./automatic-payment";
+export type { AutoProof, PaymentChange } from "./automatic-payment";
+export { FileInUseError } from "./errors";
 export { lockBillPayments, payInFull, updateBill } from "./paid-on";
 export { voidBill } from "./void-bill";
 export { searchDocuments, searchQuery } from "./search";

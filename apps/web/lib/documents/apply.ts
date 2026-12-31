@@ -1,33 +1,21 @@
-import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import {
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import {
-  Money,
-  openBalanceSql,
-  recordPayment,
-  updateDocumentHeader,
-  type HeaderChanges,
-} from "@/lib/books";
-import { lockExpense, nextVersion } from "@/lib/expenses";
+import { updateDocumentHeader, type HeaderChanges } from "@/lib/books";
 import { assertExpenseCategoryInOrg } from "@/lib/security";
-import {
-  billReplay,
-  identityOfBill,
-  isBill,
-  liveBillIds,
-} from "./bill-candidates";
+import { billReplay, identityOfBill, liveBillIds } from "./bill-candidates";
+import { billHeldBy } from "./bill-draft";
 import { bookedVatAgrees } from "./booked-vat";
-import { claimRow, expenseHeldBy, inOneTransaction, openFlagOn } from "./claim";
+import { claimRow, inOneTransaction, openFlagOn } from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
-import { identityOfExpense, identityOfRow } from "./identity";
-import { linkDocumentToExpense, lockBill, type Tx } from "./link";
+import { identityOfRow } from "./identity";
+import { linkDocumentToBill, lockBill, type Tx } from "./link";
 import { withOrgLock } from "./lock";
 import { reconcileDocument, type ReconcileOptions } from "./reconcile";
 import type {
@@ -56,7 +44,7 @@ export interface ApplyOptions {
   /** The person's choice, applied without deciding again (after checking `expect`). */
   resolve?: { kind: "new" } | { kind: "link"; target: Target };
   idempotencyKey: string;
-  fill?: { categoryId?: string; description?: string; paymentDate?: string };
+  fill?: { categoryId?: string; description?: string };
   reconcile?: ReconcileOptions;
 }
 
@@ -78,18 +66,9 @@ async function writeInTx(
   return outcome;
 }
 
-/** The open balance of a document: payable less payments and issued credits, never below zero. */
-async function openOf(tx: Tx, orgId: string, id: string): Promise<string> {
-  const [row] = await tx
-    .select({ open: sql<string>`${openBalanceSql("document")}` })
-    .from(documents)
-    .where(and(eq(documents.orgId, orgId), eq(documents.id, id)));
-  return row?.open ?? "0.00";
-}
-
 /**
- * The bill's twin of `fillExpense`: only empty fields are set, through the
- * books' header writer and `recordPayment`, which refuse a closed period.
+ * Only empty fields are set, through the books' header writer, which refuses a
+ * closed period. A bill is never paid here: a payment needs a person or a proof.
  */
 async function fillBill(
   tx: Tx,
@@ -106,52 +85,7 @@ async function fillBill(
   if (Object.keys(changes).length > 0) {
     await updateDocumentHeader(tx, { orgId, documentId: billId, changes });
   }
-  // Pays what is open (after payments and credits), never the whole total;
-  // a payment the books refuse fails the fill, rolled back and thrown.
-  const open =
-    fill?.paymentDate &&
-    bill.kind === "bill" &&
-    (await openOf(tx, orgId, billId));
-  if (fill?.paymentDate && open && new Money(open).gt(0)) {
-    await recordPayment(tx, {
-      orgId,
-      direction: "out",
-      paidOn: fill.paymentDate,
-      amount: open,
-      currencyCode: bill.currencyCode,
-      exchangeRate: bill.exchangeRate,
-      allocations: [{ documentId: billId, amount: open }],
-    });
-  }
   return billId;
-}
-
-async function fillExpense(
-  tx: Tx,
-  orgId: string,
-  expenseId: string,
-  fill: ApplyOptions["fill"],
-): Promise<string | null> {
-  if (await isBill(tx, orgId, expenseId)) {
-    return fillBill(tx, orgId, expenseId, fill);
-  }
-  const expense = await lockExpense(tx, orgId, expenseId);
-  if (!expense) return null;
-  const set: Partial<typeof expenses.$inferInsert> = {};
-  if (fill?.categoryId && !expense.categoryId) set.categoryId = fill.categoryId;
-  if (fill?.description && !expense.description) {
-    set.description = fill.description;
-  }
-  if (fill?.paymentDate && !expense.paymentDate) {
-    set.paymentDate = fill.paymentDate;
-  }
-  if (Object.keys(set).length > 0) {
-    await tx
-      .update(expenses)
-      .set({ ...set, updatedAt: nextVersion(expense.updatedAt) })
-      .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-  }
-  return expenseId;
 }
 
 /**
@@ -165,27 +99,16 @@ async function differencesAgainst(
   identity: DocumentIdentity,
 ): Promise<Difference[] | null> {
   if (!expenseId) return null;
-  if (await isBill(db, orgId, expenseId)) {
-    const [bill] = await db
-      .select({ bill: documents, countryCode: organisations.countryCode })
-      .from(documents)
-      .innerJoin(organisations, eq(organisations.id, documents.orgId))
-      .where(and(eq(documents.id, expenseId), eq(documents.orgId, orgId)));
-    return bill
-      ? valueDifferences(
-          diffIdentities(identityOfBill(bill.bill, bill.countryCode), identity),
-        )
-      : null;
-  }
-  const [row] = await db
-    .select({ expense: expenses, countryCode: organisations.countryCode })
-    .from(expenses)
-    .innerJoin(organisations, eq(organisations.id, expenses.orgId))
-    .where(and(eq(expenses.id, expenseId), eq(expenses.orgId, orgId)));
-  if (!row) return null;
-  return valueDifferences(
-    diffIdentities(identityOfExpense(row.expense, row.countryCode), identity),
-  );
+  const [bill] = await db
+    .select({ bill: documents, countryCode: organisations.countryCode })
+    .from(documents)
+    .innerJoin(organisations, eq(organisations.id, documents.orgId))
+    .where(and(eq(documents.id, expenseId), eq(documents.orgId, orgId)));
+  return bill
+    ? valueDifferences(
+        diffIdentities(identityOfBill(bill.bill, bill.countryCode), identity),
+      )
+    : null;
 }
 
 async function targetExists(
@@ -194,14 +117,7 @@ async function targetExists(
   target: Target,
 ): Promise<boolean> {
   if (target.type === "expense") {
-    if (await isBill(db, orgId, target.id)) {
-      return (await liveBillIds(db, orgId, [target.id])).has(target.id);
-    }
-    const [e] = await db
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(and(eq(expenses.id, target.id), eq(expenses.orgId, orgId)));
-    return !!e;
+    return (await liveBillIds(db, orgId, [target.id])).has(target.id);
   }
   if (target.type === "source") {
     const [r] = await db
@@ -233,8 +149,8 @@ async function insertAndLinkWaiting(
   key: string,
   waitingId: string,
 ): Promise<string | WriteFailure | null> {
-  const held = await expenseHeldBy(tx, orgId, key);
-  if (held) await lockExpense(tx, orgId, held);
+  const bill = await billHeldBy(tx, orgId, key);
+  if (bill) await lockBill(tx, orgId, bill.id);
   const ids = [doc.identity.rowId, waitingId].filter(
     (id): id is string => !!id,
   );
@@ -260,23 +176,15 @@ async function insertAndLinkWaiting(
   if (typeof id !== "string") return id;
   // A waiting record with other values or VAT stays waiting; its own turn links
   // it or raises a card. Compared with what was booked: a file nobody read has no amount to check.
-  const [booked] = await tx
-    .select({ expense: expenses, countryCode: organisations.countryCode })
-    .from(expenses)
-    .innerJoin(organisations, eq(organisations.id, expenses.orgId))
-    .where(and(eq(expenses.id, id), eq(expenses.orgId, orgId)));
+  const booked = await bookedOf(tx, orgId, id);
   const same =
     !!booked &&
-    valueDifferences(
-      diffIdentities(
-        identityOfExpense(booked.expense, booked.countryCode),
-        identityOfRow(waiting),
-      ),
-    ).length === 0;
-  if (!same || !bookedVatAgrees(waiting, booked.expense)) return id;
+    valueDifferences(diffIdentities(booked.identity, identityOfRow(waiting)))
+      .length === 0;
+  if (!same || !bookedVatAgrees(waiting, booked)) return id;
   const linked =
     (await claimRow(tx, orgId, waitingId)) &&
-    (await linkDocumentToExpense(
+    (await linkDocumentToBill(
       tx,
       orgId,
       waiting,
@@ -284,6 +192,21 @@ async function insertAndLinkWaiting(
       INBOUND_DOCUMENT_LINK_METHOD.NEW,
     ));
   return linked ? id : null;
+}
+
+/** The identity and VAT of the bill just written. */
+async function bookedOf(tx: Tx, orgId: string, id: string) {
+  const [bill] = await tx
+    .select({ row: documents, countryCode: organisations.countryCode })
+    .from(documents)
+    .innerJoin(organisations, eq(organisations.id, documents.orgId))
+    .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
+  return bill
+    ? {
+        identity: identityOfBill(bill.row, bill.countryCode),
+        taxAmount: bill.row.vatTotal,
+      }
+    : null;
 }
 
 /**
@@ -301,24 +224,7 @@ export async function findReplay(
   if (resolve?.kind === "link" && resolve.target.type === "expense") {
     return null;
   }
-  const [found] = await db
-    .select({ id: expenses.id })
-    .from(expenses)
-    .where(
-      and(eq(expenses.orgId, orgId), eq(expenses.importIdempotencyKey, key)),
-    );
-  if (!found) return billReplay(db, orgId, key, identity);
-  if (!identity.rowId) return found.id;
-  const [row] = await db
-    .select({ matchedExpenseId: inboundDocuments.matchedExpenseId })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.id, identity.rowId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
-  return row?.matchedExpenseId === found.id ? found.id : null;
+  return billReplay(db, orgId, key, identity);
 }
 
 async function targetOffered(
@@ -423,7 +329,7 @@ async function applyLocked(
     await writeInTx(db, (tx) =>
       doc.link
         ? doc.link(tx, target.id)
-        : fillExpense(tx, orgId, target.id, options.fill),
+        : fillBill(tx, orgId, target.id, options.fill),
     ),
     "linked",
     [target],

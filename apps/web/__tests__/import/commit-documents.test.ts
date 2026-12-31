@@ -330,6 +330,7 @@ describe("commitImport: invoice currency and whole documents", () => {
       expenseDate: "2026-04-25",
       total: "10.00",
       supplierInvoiceNumber: "",
+      supplierName: "Supplier SA",
       ...extra,
     });
     const result = await commit("expenses", [

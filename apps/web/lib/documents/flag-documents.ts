@@ -4,16 +4,15 @@ import type { Db } from "@opentab/db";
 
 type Slots = {
   expenseId?: string;
-  relatedExpenseId?: string;
+  relatedDocumentId?: string;
   invoiceId?: string;
   creditNoteId?: string;
 };
 
 /**
- * Card slots for flags that name a `document`: its id goes in the slot of its
- * kind (a purchase kind as the expense, a related document as the related
- * expense). Flags without a document id are left out. Scoped to
- * `orgId`.
+ * Card slots for flags that name a document: its id goes in the slot of its
+ * kind (a purchase kind as the expense). Flags without a document id are left
+ * out. Scoped to `orgId`.
  */
 export async function flagDocumentSlots(
   db: Db,
@@ -49,7 +48,7 @@ export async function flagDocumentSlots(
     );
   for (const r of rows) {
     const s: Slots = {};
-    if (r.relatedDocumentId) s.relatedExpenseId = r.relatedDocumentId;
+    if (r.relatedDocumentId) s.relatedDocumentId = r.relatedDocumentId;
     if (r.documentId && r.kind) {
       if (r.kind === "invoice") s.invoiceId = r.documentId;
       else if (r.kind === "credit_note") s.creditNoteId = r.documentId;

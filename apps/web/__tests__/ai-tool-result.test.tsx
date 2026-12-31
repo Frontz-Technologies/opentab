@@ -10,9 +10,17 @@ import { AiToolResult } from "@/components/ai/ai-tool-result";
 import { AI_CONTACT_GONE_TEXT, AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
 
+const getProposalCard = vi.hoisted(() => vi.fn());
+vi.mock("@/app/(app)/proposals/actions", () => ({
+  approveProposal: vi.fn(),
+  editProposalFields: vi.fn(),
+  getProposalCard,
+  rejectProposalCard: vi.fn(),
+}));
+
 function show(errorText: string) {
   const part = {
-    type: "tool-createDraftExpense",
+    type: "tool-createDraftInvoice",
     toolCallId: "c1",
     state: "output-error",
     input: {},
@@ -39,6 +47,25 @@ describe("AiToolResult", () => {
   // The catalogue is a large cold import: load it before the 5 s test clock.
   beforeAll(() => import("@/lib/capabilities"), 60_000);
 
+  it("shows the stored proposal of an expense, not the model's words", async () => {
+    getProposalCard.mockResolvedValue({
+      ok: false,
+      error: { code: "not_found" },
+    });
+    renderPart({
+      type: "tool-bookExpense",
+      toolCallId: "c1",
+      state: "output-available",
+      input: {},
+      output: { proposalId: "p-1", status: "waiting_for_approval" },
+    });
+    expect(
+      await screen.findByText("This proposal was not found."),
+    ).toBeTruthy();
+    expect(getProposalCard).toHaveBeenCalledWith("p-1");
+    expect(screen.queryByText("Created")).toBeNull();
+  });
+
   it("does not call a lost result failed", () => {
     show(UNKNOWN_OUTCOME_TEXT);
     expect(screen.getByText("Not confirmed")).toBeTruthy();
@@ -60,7 +87,7 @@ describe("AiToolResult", () => {
     expect(screen.getByText("Not created")).toBeTruthy();
     expect(screen.queryByText("Failed")).toBeNull();
     expect(screen.queryByText("This action failed.")).toBeNull();
-    expect(screen.getByText("Create draft expense")).toBeTruthy();
+    expect(screen.getByText("Create draft invoice")).toBeTruthy();
   });
 
   it("says it in Greek and Spanish too", () => {
@@ -123,16 +150,16 @@ describe("AiToolResult", () => {
   });
 
   it.each([
-    ["en", en, "Create draft expense"],
-    ["el", el, "Δημιουργία προσχεδίου δαπάνης"],
-    ["es", es, "Crear borrador de gasto"],
+    ["en", en, "Book expense"],
+    ["el", el, "Καταχώριση εξόδου"],
+    ["es", es, "Registrar gasto"],
   ])("shows a write tool name in %s", (locale, messages, name) => {
     const { container } = render(
       <NextIntlClientProvider locale={locale} messages={messages}>
         <AiToolResult
           part={
             {
-              type: "tool-createDraftExpense",
+              type: "tool-bookExpense",
               toolCallId: "c3",
               state: "output-available",
               input: {},
@@ -151,7 +178,7 @@ describe("AiToolResult", () => {
     const { registry } = await import("@/lib/capabilities");
     const { callKey } = await import("@/components/ai/tool-call-key");
     const keys = [
-      "createDraftExpense",
+      "bookExpense",
       "createDraftInvoice",
       "describe",
       // Saved threads of the version before the shared tools.

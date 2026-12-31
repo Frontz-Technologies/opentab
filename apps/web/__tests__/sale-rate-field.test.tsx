@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { useCallback, useState } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
 const h = vi.hoisted(() => ({ rate: vi.fn() }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: h.rate }));
 
-import { SaleRateField } from "@/app/(app)/invoices/new/sale-rate-field";
+import { SaleRateField } from "@/app/(app)/documents/sale-rate-field";
 
 afterEach(() => {
   cleanup();
@@ -169,4 +176,44 @@ describe("the exchange rate field of the sale form", () => {
     });
     expect(screen.getByRole("alert").textContent).toBe(en.saleErrors.generic);
   });
+});
+
+// The harness holds the state as the sale, quote and bill forms do.
+function Held() {
+  const [value, setValue] = useState("");
+  const [touched, setTouched] = useState(false);
+  const fill = useCallback((rate: string) => setValue(rate), []);
+  return (
+    <SaleRateField
+      currency="USD"
+      base="EUR"
+      date="2026-12-01"
+      value={value}
+      touched={touched}
+      onFill={fill}
+      onType={(rate) => {
+        setTouched(true);
+        setValue(rate);
+      }}
+    />
+  );
+}
+
+it("keeps a rate typed before the looked-up one arrives", async () => {
+  let answer!: (a: unknown) => void;
+  h.rate.mockImplementationOnce(
+    () => new Promise((resolve) => (answer = resolve)),
+  );
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <Held />
+    </NextIntlClientProvider>,
+  );
+  const field = screen.getByLabelText(
+    "Exchange rate (1 USD in EUR)",
+  ) as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "0.95" } });
+  await act(async () => answer({ ok: true, rate: "0.94366" }));
+
+  expect(field.value).toBe("0.95");
 });

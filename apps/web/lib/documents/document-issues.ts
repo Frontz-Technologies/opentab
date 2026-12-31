@@ -27,6 +27,7 @@ import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS } from "@/lib/books";
 import type { ExceptionPeriod } from "./exceptions";
 import type { ExpenseIssueKind } from "./expense-issues";
+import { SOURCE_RECORD_ORIGINS } from "./expense-source";
 
 const qb = new QueryBuilder();
 
@@ -77,20 +78,23 @@ function withoutFile(orgId: string): SQL {
 }
 
 /** The missing-VAT rule of `missingVatCondition`, on lines, line taxes, flags and records of `document`. */
-function missingVat(orgId: string): SQL {
+export function missingVat(
+  orgId: string,
+  /** Also match a document already confirmed, so a second confirm stays idempotent. */
+  options: { includeConfirmed?: boolean } = {},
+): SQL {
+  const confirmed = qb
+    .select({ one: sql`1` })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.documentId, documents.id),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+      ),
+    );
   return and(
-    notExists(
-      qb
-        .select({ one: sql`1` })
-        .from(documentFlags)
-        .where(
-          and(
-            eq(documentFlags.orgId, orgId),
-            eq(documentFlags.documentId, documents.id),
-            eq(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-          ),
-        ),
-    ),
+    options.includeConfirmed ? sql`true` : notExists(confirmed),
     exists(
       qb
         .select({ one: sql`1` })
@@ -136,7 +140,7 @@ function missingVat(orgId: string): SQL {
   ) as SQL;
 }
 
-/** One condition per fix on `document`, mirroring `issueConditions` of expenses. */
+/** One condition per fix on `document`, mirroring the rules in exceptions.ts. */
 export function documentIssueConditions(
   orgId: string,
 ): Record<ExpenseIssueKind, SQL> {
@@ -155,8 +159,8 @@ export type DocumentIssues = {
   externalPdf: IssueRow[];
 };
 
-/** Received = it arrived by an integration or the mailbox, as `isSourceRecordExpense`. */
-export const arrivedSql = sql<boolean>`${documents.origin} in ('integration', 'mailbox')`;
+/** Received = it arrived by an integration or the mailbox. */
+export const arrivedSql = sql<boolean>`${inArray(documents.origin, SOURCE_RECORD_ORIGINS)}`;
 
 /** Newest first, then id: the order of every to-do group. */
 const newestFirstSql = [

@@ -4,6 +4,12 @@ import { accountArea } from "./areas/account";
 import { dashboardArea } from "./areas/dashboard";
 import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
+import { keepExpenseSupplier } from "./areas/keep-supplier";
+import {
+  createBillFromInbox,
+  linkInboxFile,
+  nameRecordSupplier,
+} from "./areas/inbox-bill";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
@@ -19,6 +25,7 @@ import { taxCredentialsArea } from "./areas/tax-credentials";
 import { userPreferencesArea } from "./areas/user-preferences";
 import { insightCapabilities, insightEntity } from "./areas/insights";
 import { documentArea } from "./areas/documents/factory";
+import { previewDraft } from "./areas/documents/draft-preview";
 import { DOCUMENT_SURFACES } from "./areas/documents/surfaces";
 import { submissionCapabilities } from "./areas/documents/submissions";
 import { convertCapabilities } from "./areas/documents/convert";
@@ -31,6 +38,10 @@ import type {
 const capabilities = [
   ...insightCapabilities,
   ...contactArea.capabilities,
+  keepExpenseSupplier,
+  createBillFromInbox,
+  linkInboxFile,
+  nameRecordSupplier,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
@@ -48,6 +59,7 @@ const capabilities = [
   ...dashboardArea.capabilities,
   ...taxCredentialsArea.capabilities,
   ...recordNameArea.capabilities,
+  previewDraft,
 ] as const;
 
 export const registry = defineRegistry(

@@ -91,7 +91,7 @@ describe("a source row linked to a credit note", () => {
     expect(flags[0]).toMatchObject({
       kind: "cancelled_in_source",
       inboundDocumentId: doc.id,
-      expenseId: null,
+      documentId: cn,
     });
     // The credit note is left as it is: nothing is sent to the tax authority.
     const [after] = await db

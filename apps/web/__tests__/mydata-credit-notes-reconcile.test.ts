@@ -7,20 +7,16 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf, seedBill, vatEntered } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import type { PrepareFromRow } from "@/lib/documents";
-import {
-  seedExpense,
-  seedOrg,
-  sourceRecord,
-} from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -97,8 +93,7 @@ const THOUSAND: InvoiceSpec["lines"] = [{ net: "806.45", vat: "193.55" }];
 const credit = (n: number, spec: InvoiceSpec = {}) =>
   invoice(mark(n), { lines: THOUSAND, type: "5.1", ...spec });
 
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
 const flagRows = () =>
@@ -118,8 +113,8 @@ const sync = () => runMydataSync(orgId, { trigger: "schedule" });
 const next = (...docs: ReturnType<typeof invoice>[]) =>
   m.received.mockResolvedValueOnce(page(docs));
 /** The negative expense of credit(2): number "A 0002" from the default issuer. */
-const typedCredit = (overrides: Parameters<typeof seedExpense>[2] = {}) =>
-  seedExpense(db(), orgId, {
+const typedCredit = (overrides: Parameters<typeof seedBill>[2] = {}) =>
+  seedBill(db(), orgId, {
     contactName: "Supplier SA",
     contactVatNumber: "123456789",
     supplierInvoiceNumber: "A 0002",
@@ -157,7 +152,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(await expenseRows()).toHaveLength(1);
     expect(await flagRows()).toHaveLength(0);
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).toBe(typed.id);
+    expect(row.documentId).toBe(typed.id);
   });
 
   it("the credit note came first: a second record of it links to the same expense", async () => {
@@ -202,14 +197,14 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [flag] = await flagRows();
     expect(flag).toMatchObject({
       kind: "amount_mismatch",
-      expenseId: typed.id,
+      documentId: typed.id,
     });
     expect(flag.detailJson).toHaveProperty("differences", [
       { field: "amount", ours: "900.00", theirs: "1000.00" },
       { field: "vat", ours: "0.00", theirs: "193.55" },
     ]);
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).toBeNull();
+    expect(row.documentId).toBeNull();
   });
 
   it('"Not a duplicate" on that flag books the credit note as its own negative expense', async () => {
@@ -242,7 +237,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [closed] = await flagRows();
     expect(closed.status).toBe("resolved");
     const [row] = await sourceRows();
-    expect(row.matchedExpenseId).not.toBeNull();
+    expect(row.documentId).not.toBeNull();
   });
 
   it('a same-UID credit note with another amount: "Not a duplicate" books its own expense and closes the card', async () => {
@@ -289,7 +284,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       draftKeyFor(secondRow, { own: true }),
     );
     expect(secondRow.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(secondRow.matchedExpenseId).toBe(own.id);
+    expect(secondRow.documentId).toBe(own.id);
     const [firstAfter] = all.filter((e) => e.id === first.id);
     expect(firstAfter).toEqual(first);
   });
@@ -305,7 +300,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(await flagRows()).toHaveLength(0);
     const sources = await sourceRows();
     expect(sources).toHaveLength(2);
-    for (const row of sources) expect(row.matchedExpenseId).toBe(rows[0].id);
+    for (const row of sources) expect(row.documentId).toBe(rows[0].id);
   });
 
   it('"Not a duplicate" never links back to the expense the person rejected, even once its values agree', async () => {
@@ -318,10 +313,11 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     await sync();
     const [flag] = await flagRows();
     await asDuplicate(flag.id);
-    await db()
-      .update(expenses)
-      .set({ total: "-1000.00", subtotal: "-806.45", taxAmount: "-193.55" })
-      .where(eq(expenses.id, typed.id));
+    await vatEntered(db(), orgId, typed.id, {
+      rate: "24.00",
+      net: "806.45",
+      vat: "193.55",
+    });
     const [typedBefore] = await expenseRows();
 
     const { resolveFlag } = await import("@/lib/documents");
@@ -343,7 +339,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(all.find((e) => e.id === typed.id)).toEqual(typedBefore);
     const [row] = await sourceRows();
     expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(row.matchedExpenseId).toBe(result.expenseId);
+    expect(row.documentId).toBe(result.expenseId);
     expect((await flagRows())[0].status).toBe("resolved");
   });
 
@@ -412,7 +408,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       expect(await expenseRows()).toHaveLength(before);
       expect((await flagRows())[0].status).toBe("open");
       const [row] = await sourceRows();
-      expect(row.matchedExpenseId).toBeNull();
+      expect(row.documentId).toBeNull();
     });
 
     it("a flag closed meanwhile books nothing", async () => {
@@ -460,7 +456,10 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         "resolved",
         "resolved",
       ]);
-      expect(await resolve(f2.id)).toEqual({ kind: "not_found" });
+      expect(await resolve(f2.id)).toEqual({
+        kind: "unsupported",
+        reason: "already_settled",
+      });
     });
 
     it("a later record of the own-key amount links to that expense and raises no flag", async () => {
@@ -490,7 +489,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         (r) => r.externalRef === mark(4),
       )!;
       const own = (await sourceRows()).find((r) => r.externalRef === mark(3))!;
-      expect(third.matchedExpenseId).toBe(own.matchedExpenseId);
+      expect(third.documentId).toBe(own.documentId);
     });
 
     it("a payload that cannot be read is unsupported with its reason, not thrown", async () => {

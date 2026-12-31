@@ -1,4 +1,5 @@
 import {
+  char,
   pgTable,
   uuid,
   varchar,
@@ -16,7 +17,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
-import { expenses } from "./expenses";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
 
@@ -50,6 +50,8 @@ export const INBOUND_BUILD_FAILURE_CODES = [
   "org_currency_not_eur",
   "number_conflict",
   "totals_mismatch",
+  "vat_without_rate",
+  "supplier_required",
 ] as const;
 export type InboundBuildFailure = (typeof INBOUND_BUILD_FAILURE_CODES)[number];
 
@@ -67,6 +69,22 @@ export const INBOUND_DOCUMENT_SOURCE = {
   MYDATA_TRANSMITTED: "mydata_transmitted",
   MAILBOX: "mailbox",
 } as const;
+
+export type InboundDocumentSource =
+  (typeof INBOUND_DOCUMENT_SOURCE)[keyof typeof INBOUND_DOCUMENT_SOURCE];
+
+/**
+ * The integration that sends the records of each source; null for a mailed
+ * file. Typed by source: a new one does not compile without its entry.
+ */
+export const INBOUND_SOURCE_INTEGRATION: Record<
+  InboundDocumentSource,
+  string | null
+> = {
+  [INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED]: "mydata",
+  [INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED]: "mydata",
+  [INBOUND_DOCUMENT_SOURCE.MAILBOX]: null,
+};
 
 /** Which side of the business a source record is on. */
 export const INBOUND_DOCUMENT_DIRECTION = {
@@ -176,6 +194,8 @@ export const inboundDocuments = pgTable(
     kind: varchar("kind", { length: 50 }).notNull(),
     counterpartyTaxId: varchar("counterparty_tax_id", { length: 50 }),
     counterpartyName: varchar("counterparty_name", { length: 255 }),
+    // ISO 3166-1 alpha-2 as the source states it; null when it does not.
+    counterpartyCountry: char("counterparty_country", { length: 2 }),
     amount: numeric("amount", { precision: 12, scale: 2 }),
     // Total as printed on the source record: display and audit, never matching.
     // Null means not stated (mailbox rows keep their printed total in `amount`).
@@ -212,7 +232,7 @@ export const inboundDocuments = pgTable(
       .$type<InboundDocumentDirection>()
       .notNull(),
     // As printed on the document, and the same value normalised for matching
-    // (see normalizeDocumentNumber in lib/documents).
+    // (see normalizeDocumentNumber in lib/books).
     documentNumber: varchar("document_number", { length: 100 }),
     documentNumberNormalized: varchar("document_number_normalized", {
       length: 100,
@@ -245,9 +265,6 @@ export const inboundDocuments = pgTable(
     status: integer("status")
       .notNull()
       .default(INBOUND_DOCUMENT_STATUS.UNMATCHED),
-    matchedExpenseId: uuid("matched_expense_id").references(() => expenses.id, {
-      onDelete: "set null",
-    }),
     documentId: uuid("document_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -260,7 +277,6 @@ export const inboundDocuments = pgTable(
     }).onDelete("set null"),
     index("inbound_document_document_idx").on(table.orgId, table.documentId),
     index("inbound_document_org_status_idx").on(table.orgId, table.status),
-    index("inbound_document_matched_expense_idx").on(table.matchedExpenseId),
     index("inbound_document_external_ref_idx").on(table.externalRef),
     uniqueIndex("inbound_document_org_source_ref_idx").on(
       table.orgId,

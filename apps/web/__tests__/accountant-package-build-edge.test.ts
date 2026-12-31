@@ -16,8 +16,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages } from "@opentab/db/schema";
 import { readZip } from "./helpers/read-zip";
 import {
-  attachToExpense,
-  attachToInvoice,
+  attachToDocument,
   seedCreditNote,
   seedInvoice,
   seedOrgWithUser,
@@ -156,7 +155,7 @@ describe("accountant package build, edge cases", () => {
       });
       const key = `${org.orgId}/expenses/big-${i}.pdf`;
       await writeUpload(uploads, key, `doc ${i}`);
-      await attachToExpense(db, exp.id, key);
+      await attachToDocument(db, exp.id, key);
     }
     await seedInvoice(db, org, { number: "INV-BIG" });
     await seedCreditNote(db, org, { number: "CN-BIG" });
@@ -196,9 +195,9 @@ describe("accountant package build, edge cases", () => {
     await writeUpload(uploads, `${org.orgId}/expenses/one.pdf`, "one");
     await writeUpload(uploads, `${org.orgId}/expenses/two.pdf`, "two");
     await writeUpload(uploads, `${org.orgId}/expenses/three.pdf`, "three");
-    await attachToExpense(db, first.id, `${org.orgId}/expenses/one.pdf`);
-    await attachToExpense(db, second.id, `${org.orgId}/expenses/two.pdf`);
-    await attachToExpense(db, second.id, `${org.orgId}/expenses/three.pdf`);
+    await attachToDocument(db, first.id, `${org.orgId}/expenses/one.pdf`);
+    await attachToDocument(db, second.id, `${org.orgId}/expenses/two.pdf`);
+    await attachToDocument(db, second.id, `${org.orgId}/expenses/three.pdf`);
 
     const pkg = await build(org);
     await buildPackage(org.orgId, pkg.id);
@@ -242,7 +241,7 @@ describe("accountant package build, edge cases", () => {
     for (const n of ["a", "b"]) {
       const key = `${org.orgId}/sources/multi-${n}.pdf`;
       await writeUpload(uploads, key, `file ${n}`);
-      await attachToInvoice(db, inv.id, key);
+      await attachToDocument(db, inv.id, key);
     }
     const pkg = await build(org);
     await buildPackage(org.orgId, pkg.id);
@@ -283,7 +282,7 @@ describe("accountant package build, edge cases", () => {
     });
     const key = `${org.orgId}/expenses/slow.pdf`;
     await writeUpload(uploads, key, "slow");
-    await attachToExpense(db, exp.id, key);
+    await attachToDocument(db, exp.id, key);
     const pkg = await build(org);
     // Give the row up while the job is reading its first file.
     storageHolder.onRead = async () => {
@@ -315,7 +314,7 @@ describe("accountant package build, edge cases", () => {
     });
     const key = `${org.orgId}/expenses/twice.pdf`;
     await writeUpload(uploads, key, "twice");
-    await attachToExpense(db, exp.id, key);
+    await attachToDocument(db, exp.id, key);
     const pkg = await build(org);
 
     // Two runs of the same row at once, as after a redelivered stalled job.
@@ -352,7 +351,7 @@ describe("accountant package build, edge cases", () => {
     });
     const key = `${org.orgId}/expenses/broken.pdf`;
     await writeUpload(uploads, key, "irrelevant");
-    await attachToExpense(db, exp.id, key);
+    await attachToDocument(db, exp.id, key);
     storageHolder.brokenKeys.add(key);
 
     const pkg = await build(org);
@@ -377,7 +376,7 @@ describe("accountant package build, edge cases", () => {
       });
       const key = `${org.orgId}/expenses/${slug}.pdf`;
       await writeUpload(uploads, key, "irrelevant");
-      await attachToExpense(db, exp.id, key);
+      await attachToDocument(db, exp.id, key);
       storageHolder.brokenKeys.add(key);
       return { org, pkg: await build(org) };
     }

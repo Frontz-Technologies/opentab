@@ -9,6 +9,16 @@ interface LineSpec {
   cat?: string;
 }
 
+/**
+ * 10 March of this year, or today before it: nothing pays a record by itself
+ * for a date in the future.
+ */
+export const FIXTURE_DAY = (() => {
+  const today = new Date().toISOString().slice(0, 10);
+  const march = `${today.slice(0, 4)}-03-10`;
+  return today < march ? today : march;
+})();
+
 export interface InvoiceSpec {
   type?: string;
   date?: string;
@@ -32,6 +42,8 @@ export interface InvoiceSpec {
   counterpartCountry?: string;
   /** AADE payment method codes, one detail each. */
   paymentTypes?: string[];
+  /** What each method states; by default they share the gross. */
+  paymentAmounts?: string[];
   /** Extra summary fields, for example fees or withholding. */
   summary?: Partial<ParsedInvoice["invoiceSummary"]>;
 }
@@ -70,16 +82,23 @@ export function invoice(mark: string, spec: InvoiceSpec = {}): ParsedInvoice {
         }),
     ...(spec.paymentTypes
       ? {
-          paymentMethods: spec.paymentTypes.map((type) => ({
-            type,
-            amount: gross,
-          })),
+          paymentMethods: spec.paymentTypes.map((type, i, all) => {
+            const owed = cents(spec.gross ?? gross);
+            const share = Math.floor(owed / all.length);
+            const rest = owed - share * (all.length - 1);
+            return {
+              type,
+              amount:
+                spec.paymentAmounts?.[i] ??
+                money(i === all.length - 1 ? rest : share),
+            };
+          }),
         }
       : {}),
     invoiceHeader: {
       series: spec.series ?? "A",
       aa: spec.aa ?? mark.slice(-4),
-      issueDate: spec.date ?? `${new Date().getUTCFullYear()}-03-10`,
+      issueDate: spec.date ?? FIXTURE_DAY,
       invoiceType: spec.type ?? "1.1",
       currency: spec.currency ?? "EUR",
       correlatedInvoices: spec.correlated ?? [],

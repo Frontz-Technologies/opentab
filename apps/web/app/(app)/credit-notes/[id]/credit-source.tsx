@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { MoneyDisplay } from "@/components/ui/money-display";
-import { CARD } from "../../invoices/[id]/sale-detail-parts";
+import { CARD } from "@/app/(app)/documents/sale-detail-parts";
 import type { SaleDetail } from "../../invoices/sale-load";
 
 /** The reason word to its text key; a word not here is shown as stored. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkAmount } from "../lib/country/providers/gr/integrations/mydata/inbound/credit-links";
+import { linkAmount } from "@/lib/books";
 
 describe("linkAmount", () => {
   it.each([

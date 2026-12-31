@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
-import { seedExpense, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { seedOrg, storedRow } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -32,7 +33,7 @@ describe("labelTargets", () => {
 
   it("labels an expense and a waiting record, in the order asked", async () => {
     const org = await seedOrg(db(), `label-${randomUUID()}`);
-    const expense = await seedExpense(db(), org, { contactName: "Acme" });
+    const expense = await seedBill(db(), org, { contactName: "Acme" });
     const record = await storedRow(db(), org);
     const labels = await labelTargets(org, [
       { type: "source", id: record.id },
@@ -54,7 +55,7 @@ describe("labelTargets", () => {
   it("gives nothing for the ids of another organisation, a missing id or another type", async () => {
     const mine = await seedOrg(db(), `label-a-${randomUUID()}`);
     const theirs = await seedOrg(db(), `label-b-${randomUUID()}`);
-    const foreignExpense = await seedExpense(db(), theirs);
+    const foreignExpense = await seedBill(db(), theirs);
     const foreignRecord = await storedRow(db(), theirs);
     expect(
       await labelTargets(mine, [

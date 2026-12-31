@@ -10,7 +10,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
-import { expenses } from "./expenses";
 import { inboundDocuments } from "./country-integrations";
 import { documents } from "./documents";
 import { orgIsolation } from "./tenancy";
@@ -23,8 +22,12 @@ export const DOCUMENT_FLAG_KIND = {
   VAT_ZERO_CONFIRMED: "vat_zero_confirmed",
   // A source record that does not reconcile: a person decides (the reason is on the row).
   SOURCE_REVIEW: "source_review",
-  // A new draft looks like an expense the user already has (expenseId = the draft, relatedExpenseId = the older one).
+  // A new draft looks like a bill the user already has (documentId = the draft, relatedDocumentId = the older one).
   SUGGESTED_MATCH: "suggested_match",
+  // A bill paid by a file's proof got a later copy that speaks against it (documentId = the bill).
+  PAYMENT_DOUBTED: "payment_doubted",
+  // A bill like one a person cancelled came in again (documentId = the new bill).
+  LIKE_CANCELLED: "like_cancelled",
 } as const;
 
 export const DOCUMENT_FLAG_STATUS = {
@@ -41,18 +44,12 @@ export const documentFlags = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
     kind: varchar("kind", { length: 50 }).notNull(),
-    expenseId: uuid("expense_id").references(() => expenses.id, {
-      onDelete: "cascade",
-    }),
-    /** `suggested_match` only: the older expense the draft may be. */
-    relatedExpenseId: uuid("related_expense_id").references(() => expenses.id, {
-      onDelete: "cascade",
-    }),
     inboundDocumentId: uuid("inbound_document_id").references(
       () => inboundDocuments.id,
       { onDelete: "cascade" },
     ),
     documentId: uuid("document_id"),
+    /** `suggested_match` only: the older bill the draft may be. */
     relatedDocumentId: uuid("related_document_id"),
     detailJson: jsonb("detail_json"),
     status: varchar("status", { length: 20 })

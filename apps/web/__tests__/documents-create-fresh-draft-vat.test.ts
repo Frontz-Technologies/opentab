@@ -5,13 +5,12 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  expenseItems,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
+import { purchaseLines, purchasesOf } from "./helpers/purchase-view";
 
 /**
  * With no keyed draft to adopt, a fresh draft starts at 0.00 VAT (the record's
@@ -46,7 +45,7 @@ import {
   createExpenseFromSourceRecord,
   raiseAmountMismatch,
 } from "@/lib/documents";
-import { normalizeDocumentNumber } from "@/lib/documents/normalize-number";
+import { normalizeDocumentNumber } from "@/lib/books";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);
@@ -105,7 +104,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       status: DOCUMENT_FLAG_STATUS.OPEN,
-      expenseId: null,
+      documentId: null,
       inboundDocumentId: doc.id,
     });
     // The record shows both VATs, so the user can decide.
@@ -121,13 +120,10 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, doc.id));
     expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
-    expect(after.matchedExpenseId).toBeNull();
+    expect(after.documentId).toBeNull();
 
-    // No expense was created.
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
+    // No bill was created.
+    const rows = await purchasesOf(dbHolder.current, org);
     expect(rows).toHaveLength(0);
   });
 
@@ -149,24 +145,16 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
 
     expect(result).toEqual({ kind: "created", expenseId: expect.any(String) });
 
-    const [expense] = await dbHolder.current
-      .select()
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
-    expect(expense.total).toBe("124.00");
-    expect(expense.taxAmount).toBe("24.00");
-
-    const items = await dbHolder.current
-      .select({ taxAmount: expenseItems.taxAmount })
-      .from(expenseItems)
-      .where(eq(expenseItems.expenseId, expense.id));
-    expect(items.map((i) => i.taxAmount)).toEqual(["24.00"]);
+    const [bill] = await purchasesOf(dbHolder.current, org);
+    expect(bill).toMatchObject({ total: "124.00", taxAmount: "24.00" });
+    const lines = await purchaseLines(dbHolder.current, bill.id);
+    expect(lines.map((l) => l.taxAmount)).toEqual(["24.00"]);
 
     const [after] = await dbHolder.current
       .select()
       .from(inboundDocuments)
       .where(eq(inboundDocuments.id, doc.id));
-    expect(after.matchedExpenseId).toBe(expense.id);
+    expect(after.documentId).toBe(bill.id);
 
     const flags = await dbHolder.current
       .select({ id: documentFlags.id })
@@ -203,10 +191,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     expect(flags.find((f) => f.id === named.id)?.status).toBe(
       DOCUMENT_FLAG_STATUS.RESOLVED,
     );
-    const rows = await dbHolder.current
-      .select({ id: expenses.id })
-      .from(expenses)
-      .where(eq(expenses.orgId, org));
+    const rows = await purchasesOf(dbHolder.current, org);
     expect(rows).toHaveLength(0);
   });
 
@@ -258,7 +243,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .returning();
     const raise = (tx: unknown) =>
       raiseAmountMismatch(tx as never, org, {
-        expenseId: null,
+        documentId: null,
         inboundDocumentId: doc.id,
         documentAmount: "124.00",
         canonicalAmount: null,

@@ -3,8 +3,6 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
-  expenses,
-  expenseItems,
   expenseCategories,
   documents,
 } from "@opentab/db/schema";
@@ -25,6 +23,7 @@ import {
   getInputVat,
   getExpensesByPeriod,
 } from "@/lib/reports/queries";
+import { seedBill } from "./helpers/purchase-view";
 
 // Monetary columns must be multiplied by the row's snapshotted exchange_rate so
 // totals are in base currency; EUR rows (rate=1) stay identity.
@@ -70,9 +69,7 @@ describe("reports/queries — exchange_rate conversion", () => {
 
   beforeEach(async () => {
     // Wipe per-period data so each test sees a clean slate.
-    await db.delete(expenseItems);
     await db.delete(documents);
-    await db.delete(expenses);
   });
 
   it("getRevenue: sums invoices in base currency using exchange_rate", async () => {
@@ -217,26 +214,22 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getExpenseTotal: converts foreign-currency expenses to base", async () => {
-    await db.insert(expenses).values([
-      {
-        orgId: ORG_ID,
-        categoryId: CATEGORY_ID,
-        expenseNumber: "EXP-001",
-        expenseDate: "2026-04-10",
-        currencyCode: "EUR",
-        exchangeRate: "1.000000",
-        total: "100.00",
-      },
-      {
-        orgId: ORG_ID,
-        categoryId: CATEGORY_ID,
-        expenseNumber: "EXP-002",
-        expenseDate: "2026-04-11",
-        currencyCode: "USD",
-        exchangeRate: "0.920000",
-        total: "100.00", // 100 * 0.92 = 92 EUR
-      },
-    ]);
+    await seedBill(db, ORG_ID, {
+      taxAmount: "0.00",
+      categoryId: CATEGORY_ID,
+      expenseDate: "2026-04-10",
+      currencyCode: "EUR",
+      exchangeRate: "1.000000",
+      total: "100.00",
+    });
+    await seedBill(db, ORG_ID, {
+      taxAmount: "0.00",
+      categoryId: CATEGORY_ID,
+      expenseDate: "2026-04-11",
+      currencyCode: "USD",
+      exchangeRate: "0.920000",
+      total: "100.00", // 100 * 0.92 = 92 EUR
+    });
 
     const result = await getExpenseTotal(
       ORG_ID,
@@ -249,17 +242,14 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getExpensesByCategory: per-category totals reflect conversion", async () => {
-    await db.insert(expenses).values([
-      {
-        orgId: ORG_ID,
-        categoryId: CATEGORY_ID,
-        expenseNumber: "EXP-100",
-        expenseDate: "2026-04-10",
-        currencyCode: "USD",
-        exchangeRate: "0.500000",
-        total: "200.00", // 200 * 0.5 = 100 EUR
-      },
-    ]);
+    await seedBill(db, ORG_ID, {
+      taxAmount: "0.00",
+      categoryId: CATEGORY_ID,
+      expenseDate: "2026-04-10",
+      currencyCode: "USD",
+      exchangeRate: "0.500000",
+      total: "200.00", // 200 * 0.5 = 100 EUR
+    });
 
     const rows = await getExpensesByCategory(
       ORG_ID,
@@ -376,29 +366,13 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getInputVat: VAT lines convert taxable_base and vat_amount", async () => {
-    const [exp] = await db
-      .insert(expenses)
-      .values({
-        orgId: ORG_ID,
-        categoryId: CATEGORY_ID,
-        expenseNumber: "EXP-200",
-        expenseDate: "2026-04-10",
-        currencyCode: "USD",
-        exchangeRate: "0.500000",
-        subtotal: "100.00",
-        taxAmount: "24.00",
-        total: "124.00",
-      })
-      .returning();
-
-    await db.insert(expenseItems).values({
-      expenseId: exp!.id,
-      name: "Service",
-      quantity: "1",
-      unitPrice: "100.00",
-      taxRate: "24.00",
+    await seedBill(db, ORG_ID, {
+      categoryId: CATEGORY_ID,
+      expenseDate: "2026-04-10",
+      currencyCode: "USD",
+      exchangeRate: "0.500000",
       taxAmount: "24.00",
-      lineTotal: "124.00",
+      total: "124.00",
     });
 
     const rows = await getInputVat(
@@ -413,26 +387,22 @@ describe("reports/queries — exchange_rate conversion", () => {
   });
 
   it("getExpensesByPeriod: bucket totals reflect conversion", async () => {
-    await db.insert(expenses).values([
-      {
-        orgId: ORG_ID,
-        categoryId: CATEGORY_ID,
-        expenseNumber: "EXP-300",
-        expenseDate: "2026-04-10",
-        currencyCode: "EUR",
-        exchangeRate: "1.000000",
-        total: "100.00",
-      },
-      {
-        orgId: ORG_ID,
-        categoryId: CATEGORY_ID,
-        expenseNumber: "EXP-301",
-        expenseDate: "2026-04-11",
-        currencyCode: "USD",
-        exchangeRate: "0.500000",
-        total: "200.00", // 200 * 0.5 = 100 EUR
-      },
-    ]);
+    await seedBill(db, ORG_ID, {
+      taxAmount: "0.00",
+      categoryId: CATEGORY_ID,
+      expenseDate: "2026-04-10",
+      currencyCode: "EUR",
+      exchangeRate: "1.000000",
+      total: "100.00",
+    });
+    await seedBill(db, ORG_ID, {
+      taxAmount: "0.00",
+      categoryId: CATEGORY_ID,
+      expenseDate: "2026-04-11",
+      currencyCode: "USD",
+      exchangeRate: "0.500000",
+      total: "200.00", // 200 * 0.5 = 100 EUR
+    });
 
     const rows = await getExpensesByPeriod(
       ORG_ID,

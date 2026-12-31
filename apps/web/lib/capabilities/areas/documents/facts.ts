@@ -3,8 +3,10 @@ import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
   contacts,
+  documentAttachments,
   documentLinks,
   documents,
+  files,
   organisations,
   paymentAllocations,
   payments,
@@ -20,6 +22,7 @@ import {
 import { enabledIntegrations, sendDestinations } from "@/lib/country";
 import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
+import { sameBills, type NewBill } from "./same-bill";
 import { waiting } from "./send-queue";
 import { viewOf } from "./view";
 
@@ -46,6 +49,7 @@ export const ALWAYS_SHOWN = [
   "payableTotal",
   "openBalance",
   "paidOn",
+  "file",
   "lineCount",
   "notices",
   "sentBefore",
@@ -248,6 +252,28 @@ async function destinationOf(db: Db, orgId: string, kind: string) {
   return sendDestinations({ integrations }, kind).join(",") || "none";
 }
 
+/** The names of the files attached to the document. */
+async function fileNames(db: Db, orgId: string, id: string) {
+  const rows = await db
+    .select({ name: files.originalName })
+    .from(documentAttachments)
+    .innerJoin(
+      files,
+      and(
+        eq(files.orgId, documentAttachments.orgId),
+        eq(files.id, documentAttachments.fileId),
+      ),
+    )
+    .where(
+      and(
+        eq(documentAttachments.orgId, orgId),
+        eq(documentAttachments.documentId, id),
+      ),
+    )
+    .orderBy(asc(files.originalName));
+  return rows.map((r) => r.name).join(", ") || null;
+}
+
 type Options = {
   /** A write that names the version it read: any later save by someone else is a change. */
   version?: boolean;
@@ -341,6 +367,9 @@ async function documentFacts(
     names,
     before,
   );
+  if (PURCHASE_KINDS.includes(kind)) {
+    f.file = await fileNames(db, orgId, id);
+  }
   if (credited.length > 0) f._credits = credited.join(",");
   if (opts.version)
     f._version = before ? (before._version ?? null) : view.version;
@@ -354,21 +383,43 @@ async function documentFacts(
 
 type Ids = { id?: string; credits?: { documentId: string }[] };
 
+/** What the search before a create found, kept with the facts it returned: not a fact, so never in a diff. */
+const foundBefore = new WeakMap<Facts, string | null>();
+
 /** `facts` of every write on a document: the id comes from the input, or from the output of a create. */
 const kindFacts =
   (kind: Kind, opts?: Options) =>
-  (ctx: HandlerContext, input: object, output?: object, before?: Facts) =>
+  async (
+    ctx: HandlerContext,
+    input: object,
+    output?: object,
+    before?: Facts,
+  ): Promise<Facts> => {
     // A create that found its attemptId used makes nothing: it shows only that.
-    (output as { replayed?: boolean } | undefined)?.replayed
-      ? Promise.resolve<Facts>({ replayed: true })
-      : documentFacts(
-          ctx,
-          kind,
-          (output as Ids | undefined)?.id ?? (input as Ids).id,
-          (input as Ids).credits?.map((c) => c.documentId),
-          opts,
-          before,
-        );
+    if ((output as { replayed?: boolean } | undefined)?.replayed) {
+      return { replayed: true };
+    }
+    const id = (output as Ids | undefined)?.id ?? (input as Ids).id;
+    const facts = await documentFacts(
+      ctx,
+      kind,
+      id,
+      (input as Ids).credits?.map((c) => c.documentId),
+      opts,
+      before,
+    );
+    if (kind !== "bill" || (input as Ids).id) return facts;
+    // Searched before the write, shown with what the write made.
+    if (!id) {
+      foundBefore.set(
+        facts,
+        await sameBills(ctx.db, ctx.principal.orgId, input as NewBill),
+      );
+      return facts;
+    }
+    const same = before && foundBefore.get(before);
+    return same ? { ...facts, possibleDuplicate: same } : facts;
+  };
 
 /** One payment: its figures and the name of the payer, under a prefix. */
 async function paymentBlock(

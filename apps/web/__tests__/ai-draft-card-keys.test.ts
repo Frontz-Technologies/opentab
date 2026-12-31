@@ -5,6 +5,8 @@ import {
   SHOWN_LINE_KEYS,
 } from "@/components/ai/draft-input-list";
 
+// An expense is not here: its card is the diff of the stored proposal, which
+// `capabilities/proposal-facts.test.ts` holds to every input field.
 // Everything a draft tool accepts is on the approval card, so the draft that
 // is saved cannot differ from what the user saw. A field added to a tool
 // without a place on the card fails here.
@@ -12,9 +14,6 @@ import {
 vi.mock("@/lib/reports/queries", () => ({}));
 vi.mock("@/lib/invoicing/draft-invoices", () => ({
   createDraftInvoice: vi.fn(),
-}));
-vi.mock("@/lib/expenses/draft-expenses", () => ({
-  createDraftExpense: vi.fn(),
 }));
 
 const ctx = buildToolContext({
@@ -33,7 +32,7 @@ type Schema = {
   >;
 };
 
-async function schemaOf(name: "createDraftInvoice" | "createDraftExpense") {
+async function schemaOf(name: "createDraftInvoice") {
   const { createTools } = await import("@/lib/ai/tools");
   const tools = createTools(ctx, { role: "owner" }) as unknown as Record<
     string,
@@ -42,7 +41,7 @@ async function schemaOf(name: "createDraftInvoice" | "createDraftExpense") {
   return (await tools[name].inputSchema.jsonSchema) as Schema;
 }
 
-describe.each(["createDraftInvoice", "createDraftExpense"] as const)(
+describe.each(["createDraftInvoice"] as const)(
   "%s: the card shows what the tool accepts",
   (name) => {
     it("shows every top-level field, and no field the tool does not take", async () => {

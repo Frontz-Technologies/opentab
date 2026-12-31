@@ -4,6 +4,7 @@
  * void with its payment, credits, the contact's country. Every figure is
  * worked out by hand: net 50.00 at 24% is VAT 12.00, payable 62.00.
  */
+import { randomUUID } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -53,6 +54,7 @@ vi.mock("@/lib/fx", () => ({
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { and, asc, eq } from "drizzle-orm";
 import {
+  activities,
   contacts,
   documentLinks,
   documents,
@@ -60,12 +62,20 @@ import {
   fiscalPeriods,
   inboundDocuments,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   organisations,
   payments,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { KINDS, recordPayment } from "@/lib/books";
+import {
+  createBill,
+  KINDS,
+  recordPayment,
+  type NewDocument,
+} from "@/lib/books";
+import { billFormSchema, type BillFormValues } from "@/lib/entities";
+import { billFormAmounts, toBillChanges } from "@/lib/invoicing";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   documentArea,
@@ -426,6 +436,47 @@ describe("update_bill", () => {
     expect(await activePayments(made.id)).toHaveLength(2);
   });
 
+  it("an automatic payment follows the total, and the history of the save says from what to what", async () => {
+    const made = await asOwner(() =>
+      createBill(db, {
+        document: {
+          orgId: ORG,
+          kind: "bill",
+          origin: "integration",
+          integration: "mydata",
+          counterpartyName: "Supplier",
+          issueDate: "2026-03-12",
+          currencyCode: "EUR",
+          content: {
+            mode: "computed",
+            lines: [
+              { name: "Rent", quantity: "1", unitPrice: "62", taxes: [] },
+            ],
+          },
+        },
+        paid: { origin: "record" },
+      }),
+    );
+    const saved = await ok("update_bill", {
+      id: made.id,
+      lines: [vatLine("60")],
+    });
+    expect(saved.openBalance).toBe("0.00");
+    expect((await activePayments(made.id)).map((p) => p.amount)).toEqual([
+      "74.40",
+    ]);
+    const history = await asOwner(async () =>
+      db
+        .select({ payload: activities.payload })
+        .from(activities)
+        .where(eq(activities.entityId, made.id)),
+    );
+    expect(history.map((a) => a.payload?.paymentAmount)).toContainEqual({
+      from: "62.00",
+      to: "74.40",
+    });
+  });
+
   it("T-16 a total of 49.60 without paidOn is refused with minimum 62.00; paidOn null voids the payment; two payments of 31.00 are several_payments", async () => {
     const made = await ok("create_bill", bill({ paidOn: "2026-03-12" }));
     const e = await refusal("update_bill", {
@@ -580,8 +631,124 @@ describe("update_bill", () => {
     });
     const cleared = await ok("update_bill", { id: paid.id, contactId: null });
     expect(cleared.notices).toContain("supplier_missing");
-    const unpay = await refusal("update_bill", { id: paid.id, paidOn: null });
-    expect(why(unpay)).toBe("supplier_required");
+    // Taking the payment back stays possible: the bill then asks for a supplier.
+    const unpaid = await ok("update_bill", { id: paid.id, paidOn: null });
+    expect(unpaid.openBalance).toBe("62.00");
+    expect(unpaid.notices).toContain("supplier_missing");
+    const noted = await ok("update_bill", { id: paid.id, notes: "n" });
+    expect(noted.notes).toBe("n");
+  });
+
+  it("an undone payment leaves a bill without a supplier that can still be edited", async () => {
+    const made = await ok(
+      "create_bill",
+      bill({ counterpartyName: undefined, paidOn: "2026-03-12" }),
+    );
+    const [payment] = await activePayments(made.id);
+    await ok("void_payment", { id: payment.id });
+    const saved = await ok("update_bill", { id: made.id, notes: "n" });
+    expect(saved.openBalance).toBe("62.00");
+  });
+
+  /** The form as it opens on a stored bill. */
+  const formOf = (view: Out): BillFormValues => ({
+    contactId: view.contactId,
+    supplierName: view.counterpartyName ?? "",
+    supplierTaxId: view.counterpartyTaxId ?? "",
+    number: view.number ?? "",
+    issueDate: view.issueDate,
+    currencyCode: view.currencyCode,
+    pricesIncludeTax: view.pricesIncludeTax,
+    categoryId: view.categoryId,
+    notes: view.notes ?? "",
+    internalNotes: view.internalNotes ?? "",
+    paidOn: view.paidOn,
+    attemptId: randomUUID(),
+    ...billFormAmounts(view.lines, view.amountsMode),
+  });
+  const save = async (
+    id: string,
+    change: (form: BillFormValues) => BillFormValues,
+  ) => {
+    const opened = formOf(await get(id));
+    const form = billFormSchema.parse(change(opened));
+    const changes = toBillChanges(form, opened, "EUR");
+    return ok("update_bill", { id, ...changes });
+  };
+  const booked = (content: NewDocument["content"]) =>
+    asOwner(() =>
+      createBill(db, {
+        document: {
+          orgId: ORG,
+          kind: "bill",
+          origin: "integration",
+          integration: "mydata",
+          counterpartyName: "Supplier",
+          issueDate: "2026-03-12",
+          currencyCode: "EUR",
+          content,
+        },
+        paid: { origin: "record" },
+      }),
+    );
+
+  it("B65: the amounts of a recorded bill are corrected as typed, and the payment follows", async () => {
+    const made = await booked({
+      mode: "recorded",
+      lines: [
+        {
+          name: "Goods",
+          quantity: "1",
+          unitPrice: "100",
+          netAmount: "100.00",
+          taxes: [
+            {
+              taxType: "vat",
+              categoryCode: "S",
+              rate: "24",
+              baseAmount: "100.00",
+              amount: "24.00",
+            },
+          ],
+        },
+      ],
+    });
+    const saved = await save(made.id, (f) => ({
+      ...f,
+      lines: [{ ...f.lines[0], netAmount: "92.00", vatAmount: "22.00" }],
+      totalAsPrinted: "114.00",
+    }));
+    expect(saved.amountsMode).toBe("recorded");
+    expect(saved.totals.payableTotal).toBe("114.00");
+    expect(saved.openBalance).toBe("0.00");
+    expect((await activePayments(made.id)).map((p) => p.amount)).toEqual([
+      "114.00",
+    ]);
+  });
+
+  it("an edit of a line keeps the withheld tax and the fee of the bill", async () => {
+    const made = await booked({
+      mode: "computed",
+      lines: [
+        {
+          name: "Work",
+          quantity: "1",
+          unitPrice: "1000",
+          taxes: [
+            { taxType: "vat", categoryCode: "S", rate: "24" },
+            { taxType: "withholding", categoryCode: "A", rate: "20" },
+          ],
+        },
+      ],
+      documentTaxes: [{ taxType: "fee", categoryCode: "A", amount: "5.00" }],
+    });
+    const saved = await save(made.id, (f) => ({
+      ...f,
+      lines: [{ ...f.lines[0], unitPrice: "1100" }],
+    }));
+    // 1100.00 + 264.00 VAT - 220.00 withheld at 20% + 5.00 fee.
+    expect(saved.totals.payableTotal).toBe("1149.00");
+    expect(saved.openBalance).toBe("0.00");
   });
 
   it("a bill moved to another supplier shows the party fields of a bill made for that supplier", async () => {
@@ -667,6 +834,27 @@ describe("update_bill", () => {
       lines: [vatLine("60")],
     });
     expect(free.totals.payableTotal).toBe("74.40");
+  });
+
+  it("B65 the total of a bill read from a mailed file can be corrected", async () => {
+    const made = await ok("create_bill", bill());
+    await asOwner(() =>
+      db.insert(inboundDocuments).values({
+        orgId: ORG,
+        countryCode: "GR",
+        kind: "invoice",
+        direction: "purchase",
+        source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
+        documentId: made.id,
+        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      }),
+    );
+    const out = await ok("update_bill", {
+      id: made.id,
+      lines: [vatLine("60")],
+    });
+    expect(out.totals.payableTotal).toBe("74.40");
   });
 
   it("a currency change on a locked bill is amount_locked too", async () => {
@@ -831,7 +1019,7 @@ describe("supplier_credit", () => {
     ...over,
   });
 
-  it("T-19 a credit of 24.80 on the bill leaves 37.20 open; 62.05 keeps its amount; 62.06 is stored without one with a notice", async () => {
+  it("T-19 a credit of 24.80 on the bill leaves 37.20 open; 62.00 is taken, 62.01 refused", async () => {
     const b = await ok("create_bill", bill());
     const small = await ok(
       "create_supplier_credit",
@@ -840,29 +1028,32 @@ describe("supplier_credit", () => {
     expect(small.totals.payableTotal).toBe("24.80");
     expect((await get(b.id)).openBalance).toBe("37.20");
     const b2 = await ok("create_bill", bill());
-    const near = await ok(
+    const whole = await ok(
       "create_supplier_credit",
-      credit("62.05", [{ documentId: b2.id, amount: "62.05" }]),
+      credit("62.00", [{ documentId: b2.id, amount: "62.00" }]),
     );
-    expect(near.links[0].amount).toBe("62.05");
+    expect(whole.links[0].amount).toBe("62.00");
+    // A typed credit has no tolerance.
     const b3 = await ok("create_bill", bill());
-    const over = await ok(
+    const before = await countDocs();
+    const over = await refusal(
       "create_supplier_credit",
-      credit("62.06", [{ documentId: b3.id }]),
+      credit("62.01", [{ documentId: b3.id }]),
     );
-    expect(over.notices).toContain("credit_amount_unknown");
+    expect(why(over)).toBe("over_credit");
+    expect(await countDocs()).toBe(before);
     expect((await get(b3.id)).openBalance).toBe("62.00");
   });
 
-  it("a credit over the bill keeps no amount; one to another organisation's bill or a void bill is refused and saves nothing", async () => {
+  it("a typed credit over the bill, or to another organisation's bill or a void bill, is refused and saves nothing", async () => {
     const b = await ok("create_bill", bill());
     const before = await countDocs();
-    // A credit issued elsewhere is never refused for its size: past the cap it keeps no amount.
-    const over = await ok(
+    const over = await refusal(
       "create_supplier_credit",
       credit("70", [{ documentId: b.id, amount: "70.00" }]),
     );
-    expect(over.notices).toContain("credit_amount_unknown");
+    expect(why(over)).toBe("over_credit");
+    expect(over.issues).toContainEqual({ path: "remaining", message: "62.00" });
     expect((await get(b.id)).openBalance).toBe("62.00");
     const voided = await ok("create_bill", bill());
     await ok("void_bill", { id: voided.id });
@@ -877,7 +1068,7 @@ describe("supplier_credit", () => {
       credit("10", [{ documentId: foreignBill.id, amount: "10.00" }]),
     );
     expect(f.message).not.toMatch(/violates|constraint|sql/i);
-    expect(await countDocs()).toBe(before + 2);
+    expect(await countDocs()).toBe(before + 1);
   });
 
   it("update replaces the links; a save of the notes alone keeps them; the reason is one of the allowed words", async () => {

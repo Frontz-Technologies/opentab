@@ -4,8 +4,6 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseAttachments,
-  expenses,
   inboundDocuments,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
@@ -13,11 +11,11 @@ import {
 } from "@opentab/db/schema";
 import {
   fillOf,
-  seedExpense,
   seedOrg,
   sourceRecord,
   resolveWithShownAmounts,
 } from "./helpers/documents-fixtures";
+import { purchaseFiles, purchasesOf, seedBill } from "./helpers/purchase-view";
 
 const { dbHolder, files } = vi.hoisted(() => ({
   dbHolder: {
@@ -63,7 +61,7 @@ import {
 } from "@/lib/documents";
 
 // A flag on a mail file: only the tax office may overwrite amounts, and
-// "duplicate" or "keep mine" attach the mail's file to the existing expense.
+// "duplicate" or "keep mine" attach the mail's file to the existing bill.
 
 let n = 0;
 const read = (over: Partial<ReadRecord> = {}): ReadRecord => ({
@@ -111,16 +109,13 @@ describe("flags on a mail file", () => {
     return { docId: staged.inboundDocumentId, flagId: outcome.flagIds[0], sha };
   }
 
-  async function attachments(expenseId: string) {
-    return db()
-      .select()
-      .from(expenseAttachments)
-      .where(eq(expenseAttachments.expenseId, expenseId));
-  }
+  const attachments = (documentId: string) => purchaseFiles(db(), documentId);
+  const totalOf = async (orgId: string, id: string) =>
+    (await purchasesOf(db(), orgId)).find((b) => b.id === id)?.total;
 
   it("never overwrites amounts from a mail file", async () => {
     const orgId = await seedOrg(db(), "fm-use-source");
-    const expense = await seedExpense(db(), orgId);
+    const bill = await seedBill(db(), orgId);
     const { flagId } = await mailFlag(orgId, {
       amount: "104.00",
       documentNumber: "TPY12",
@@ -134,16 +129,12 @@ describe("flags on a mail file", () => {
     expect(await resolveWithShownAmounts(db(), orgId, flagId)).toEqual({
       kind: "unsupported",
     });
-    const [after] = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, expense.id));
-    expect(after.total).toBe("124.00");
+    expect(await totalOf(orgId, bill.id)).toBe("124.00");
   });
 
   it("still applies the total of a tax office record", async () => {
     const orgId = await seedOrg(db(), "fm-use-tax");
-    const expense = await seedExpense(db(), orgId);
+    const bill = await seedBill(db(), orgId);
     const out = await ingestSourceRecord(
       orgId,
       sourceRecord({ amount: "104.00" }),
@@ -157,11 +148,7 @@ describe("flags on a mail file", () => {
         fillOf("104.00", "20.14"),
       ),
     ).toEqual({ kind: "resolved" });
-    const [after] = await db()
-      .select()
-      .from(expenses)
-      .where(eq(expenses.id, expense.id));
-    expect(after.total).toBe("104.00");
+    expect(await totalOf(orgId, bill.id)).toBe("104.00");
   });
 
   it.each([
@@ -171,10 +158,10 @@ describe("flags on a mail file", () => {
     ],
     ["keep", { amount: "104.00", documentNumber: "TPY12" }],
   ] as const)(
-    "%s links the mail file to the expense and attaches it once",
+    "%s links the mail file to the bill and attaches it once",
     async (action, over) => {
       const orgId = await seedOrg(db(), `fm-${action}`);
-      const expense = await seedExpense(db(), orgId);
+      const bill = await seedBill(db(), orgId);
       const { docId, flagId, sha } = await mailFlag(orgId, over);
 
       const first = await resolveFlag(orgId, flagId, action);
@@ -185,65 +172,30 @@ describe("flags on a mail file", () => {
         .where(eq(inboundDocuments.id, docId));
       expect(row).toMatchObject({
         status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        matchedExpenseId: expense.id,
+        documentId: bill.id,
       });
       const [flag] = await db()
         .select()
         .from(documentFlags)
         .where(eq(documentFlags.id, flagId));
       expect(flag.status).not.toBe(DOCUMENT_FLAG_STATUS.OPEN);
-      const files1 = await attachments(expense.id);
+      const files1 = await attachments(bill.id);
       expect(files1).toHaveLength(1);
-      expect(files1[0].fileHash).toBe(sha);
-      const [kept] = await db()
-        .select()
-        .from(expenses)
-        .where(eq(expenses.id, expense.id));
-      expect(kept.total).toBe("124.00");
+      expect(files1[0].sha256).toBe(sha);
+      expect(await totalOf(orgId, bill.id)).toBe("124.00");
 
       // a second click, or a second tab
       expect(await resolveFlag(orgId, flagId, action)).toEqual({
-        kind: "not_found",
+        kind: "unsupported",
+        reason: "already_settled",
       });
-      expect(await attachments(expense.id)).toHaveLength(1);
+      expect(await attachments(bill.id)).toHaveLength(1);
     },
   );
 
-  it("never attaches the file to another organisation's expense", async () => {
-    const orgId = await seedOrg(db(), "fm-own");
-    const otherOrg = await seedOrg(db(), "fm-other");
-    await seedExpense(db(), orgId);
-    const foreign = await seedExpense(db(), otherOrg);
-    const { docId, flagId } = await mailFlag(orgId, {
-      amount: "124.00",
-      documentNumber: "TPY12",
-      counterpartyTaxId: null,
-    });
-    await db()
-      .update(documentFlags)
-      .set({ expenseId: foreign.id })
-      .where(eq(documentFlags.id, flagId));
-
-    // A foreign expense counts as none: the card can still be closed.
-    expect(await resolveFlag(orgId, flagId, "dismiss")).toEqual({
-      kind: "dismissed",
-    });
-    expect(await attachments(foreign.id)).toHaveLength(0);
-    const [row] = await db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, docId));
-    expect(row.matchedExpenseId).toBeNull();
-    const [flag] = await db()
-      .select()
-      .from(documentFlags)
-      .where(eq(documentFlags.id, flagId));
-    expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
-  });
-
   it("links a tax office record's duplicate flag like a mail file", async () => {
     const orgId = await seedOrg(db(), "fm-tax-dup");
-    await seedExpense(db(), orgId);
+    await seedBill(db(), orgId);
     const out = await ingestSourceRecord(
       orgId,
       sourceRecord({ counterpartyTaxId: undefined }),

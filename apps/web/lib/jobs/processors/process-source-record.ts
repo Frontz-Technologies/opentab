@@ -6,6 +6,9 @@ import {
   READ_STATE,
   classifyExtraction,
   completeSourceRecord,
+  fileCurrencyOf,
+  paidProofOf,
+  saysStillOwed,
   getStagedSource,
   isLegitimatelyUnmatched,
   ignoreStagedSource,
@@ -192,7 +195,15 @@ async function readAndSettle(
   }
   let outcome;
   try {
-    outcome = await completeSourceRecord(orgId, id, verdict.record);
+    const currency = await fileCurrencyOf(orgId);
+    const proof = paidProofOf(data, verdict, new Date(), currency);
+    outcome = await completeSourceRecord(
+      orgId,
+      id,
+      verdict.record,
+      proof,
+      !proof && saysStillOwed(data),
+    );
   } catch (err) {
     // A reading the schema rejects never gets better: it becomes a to-do.
     if (err instanceof ZodError) {

@@ -7,13 +7,13 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { purchasesOf } from "./helpers/purchase-view";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
   documents,
-  expenses,
   inboundDocuments,
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
@@ -113,8 +113,7 @@ async function park(
 
 const sourceRows = () =>
   db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
-const expenseRows = () =>
-  db().select().from(expenses).where(eq(expenses.orgId, orgId));
+const expenseRows = () => purchasesOf(db(), orgId);
 const creditRows = () =>
   db()
     .select()
@@ -173,7 +172,7 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
       created: 0,
       createdCredit: 1,
     });
-    expect((await sourceRows())[0].matchedExpenseId).toBe(rows[0].id);
+    expect((await sourceRows())[0].documentId).toBe(rows[0].id);
     await sync();
     expect(await expenseRows()).toHaveLength(1);
     expect(m.received.mock.calls.map((c) => c[1])).toEqual([

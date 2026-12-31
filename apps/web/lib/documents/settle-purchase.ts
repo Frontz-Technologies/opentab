@@ -2,23 +2,28 @@ import {
   DOCUMENT_FLAG_KIND,
   INBOUND_DOCUMENT_DIRECTION,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   inboundDocuments,
   type InboundDocument,
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { InvalidContentError, PeriodClosedError } from "@/lib/books";
+import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { applyReconciled, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
 import { createFlag } from "./create-flag";
 import {
+  baseCurrency,
   canDraftWithRealRate,
   draftKeyFor,
-  prepareExpenseFromRecord,
+  plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
-import { raiseAmountMismatch } from "./flags";
+import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
+import { savedPaidProof } from "./incomplete";
 import {
   ignoreStillUnmatched,
   hasIgnoredSibling,
@@ -43,16 +48,12 @@ import { raiseSuggestion } from "./suggest";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
-type ExpenseTarget = { type: "expense"; id: string; document?: true };
+type ExpenseTarget = { type: "expense"; id: string };
 
 const firstExpense = (targets: Target[]): ExpenseTarget | null => {
   const found = targets.find((t) => t.type === "expense");
   if (found?.type !== "expense") return null;
-  return {
-    type: "expense",
-    id: found.id,
-    ...("document" in found && { document: true as const }),
-  };
+  return { type: "expense", id: found.id };
 };
 
 /**
@@ -93,7 +94,7 @@ export interface WriteRequest {
   key: string;
   identity?: DocumentIdentity;
   /** The older expense a new draft may be: its card is raised in the booking's transaction. */
-  suggestion?: { expenseId: string; document?: true };
+  suggestion?: { expenseId: string };
 }
 
 /**
@@ -127,7 +128,6 @@ export async function writeRow(
                 { rowId: row.id, amount: row.amount ?? "0" },
                 expense.id,
                 suggestion.expenseId,
-                suggestion.document,
               );
             },
           }
@@ -135,7 +135,6 @@ export async function writeRow(
       return insertKeyedDraft(tx, orgId, row, withCard, key, req.method, {
         ...hooks,
         suggestionOf: suggestion?.expenseId,
-        suggestionOfBill: suggestion?.document === true,
         onReuse: () => {
           reused = true;
         },
@@ -158,7 +157,7 @@ export async function writeRow(
     : result;
 }
 
-/** The expense or bill a decision points at, if any; a review record only names it. */
+/** The bill a decision points at, if any; a review record only names it. */
 const candidateTarget = (decision: Decision): ExpenseTarget | null =>
   firstExpense(
     decision.kind === "link"
@@ -235,7 +234,7 @@ async function flagDecision(
 type Choice = WriteRequest["choice"];
 
 /** What to write: a link, or a new expense for `new` and for a waiting record. */
-export function choiceOf(decision: Decision): Choice {
+function choiceOf(decision: Decision): Choice {
   return decision.kind === "link"
     ? { kind: "link", target: decision.target }
     : { kind: "new" };
@@ -268,19 +267,28 @@ async function notDrafted(
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function planOf(
-  orgId: string,
+/** The provider's plan when it has one for the record, else one line as stated. */
+const planOf = (
   row: InboundDocument,
   options: IngestOptions,
-): Promise<DraftPlan | null> {
-  if (options.prepare) return options.prepare(row);
-  return {
-    prepared: await prepareExpenseFromRecord(db, orgId, {
-      ...row,
-      issueDate: row.issueDate ?? today(),
-      amount: row.amount ?? "0",
-    }),
-  };
+): Promise<DraftPlan | null> =>
+  options.prepare ? options.prepare(row) : prepareBillOfRow(row);
+
+/** The bill plan of a stored row as its own fields state it. */
+export async function prepareBillOfRow(
+  row: InboundDocument,
+): Promise<{ bill: BillPlan }> {
+  const record = { ...row, issueDate: row.issueDate ?? today() };
+  const base = await baseCurrency(db, row.orgId);
+  const plan = await prepareBillFromRecord(db, row.orgId, record, base);
+  return { bill: { ...plan, paid: fileProofOf(row) } };
+}
+
+/** What pays a mailed file's new bill by itself: the proof approved when it was read. */
+function fileProofOf(row: InboundDocument): BillPlan["paid"] {
+  if (row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) return null;
+  const proof = savedPaidProof(row.rawPayloadJson);
+  return proof ? { origin: "file", proof } : null;
 }
 
 /** A card for a write the books refused: against the expense it names, or on the row alone. */
@@ -303,12 +311,12 @@ async function flagRefusal(
   // A fresh draft that would book other VAT than the record states.
   const raised = await db.transaction((tx) =>
     raiseAmountMismatch(tx, orgId, {
-      expenseId: null,
+      documentId: null,
       inboundDocumentId: row.id,
       documentAmount: row.amount ?? "0",
-      canonicalAmount: plan?.prepared.totals.total ?? null,
+      canonicalAmount: plan ? plannedTotals(plan).total : null,
       documentVat: row.bookedVat,
-      canonicalVat: plan?.prepared.totals.taxAmount ?? null,
+      canonicalVat: plan ? plannedTotals(plan).taxAmount : null,
       reason: "draft_vat_differs",
     }),
   );
@@ -353,6 +361,11 @@ async function settleLocked(
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
     return { kind: "ignored", inboundDocumentId: row.id };
   }
+  // A person voided the bill of this document: a new copy stays refused.
+  if ((await billHeldBy(db, orgId, draftKeyFor(row)))?.gone) {
+    await ignoreStillUnmatched(db, orgId, row.id, "user_deleted");
+    return { kind: "ignored", inboundDocumentId: row.id };
+  }
   const { fill, slot } = prepareSlot(options.afterLink, row);
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
@@ -367,10 +380,10 @@ async function settleLocked(
     const stay = await notDrafted(orgId, row, options);
     if (stay) return stay;
   }
-  const plan = draft ? await planOf(orgId, row, options) : null;
+  const plan = draft ? await planOf(row, options) : null;
   if (draft && !plan) return settleSourceReview(orgId, row, options);
 
-  const result = await writeRow(orgId, row, {
+  const written = writeRow(orgId, row, {
     choice,
     method:
       decision.kind === "link"
@@ -382,9 +395,39 @@ async function settleLocked(
     key: draftKeyFor(row),
     suggestion: decision.kind === "new" ? decision.suggestion : undefined,
   });
+  const result = await written.catch((e: unknown) => keptInInbox(e, row));
+  if (!result) return { kind: "unmatched", inboundDocumentId: row.id };
   const done = outcomeOf(row, result);
   if (!("reason" in done)) return done;
   return flagRefusal(orgId, row, done, plan);
+}
+
+/**
+ * A bill the books refuse stays in the inbox, and the row says why: dated in a
+ * closed period, or unpaid and naming nobody to owe.
+ */
+async function keptInInbox(
+  error: unknown,
+  row: InboundDocument,
+): Promise<null> {
+  const buildFailure =
+    error instanceof PeriodClosedError
+      ? "period_closed"
+      : error instanceof InvalidContentError &&
+          error.code === "supplier_required"
+        ? "supplier_required"
+        : null;
+  if (!buildFailure) throw error;
+  await db
+    .update(inboundDocuments)
+    .set({ buildFailure, updatedAt: new Date() })
+    .where(
+      and(
+        eq(inboundDocuments.id, row.id),
+        eq(inboundDocuments.orgId, row.orgId),
+      ),
+    );
+  return null;
 }
 
 /**

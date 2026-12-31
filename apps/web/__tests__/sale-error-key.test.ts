@@ -3,7 +3,7 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 
-import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
+import { PURCHASE_KEYS, saleErrorKey } from "@/lib/invoicing/sale-error-key";
 
 const REASONS: [string, string][] = [
   ["changed_elsewhere", "changedElsewhere"],
@@ -14,6 +14,8 @@ const REASONS: [string, string][] = [
   ["exceeds_open_balance", "exceedsOpen"],
   ["over_credit", "overCredit"],
   ["credit_empty", "creditEmpty"],
+  ["total_below_committed", "totalBelowCommitted"],
+  ["currency_locked", "currencyLocked"],
   ["void_document", "creditTargetVoid"],
   ["external_target", "issuedElsewhere"],
   ["external_document", "issuedElsewhere"],
@@ -51,6 +53,14 @@ const REASONS: [string, string][] = [
   ["too_many_decimals", "tooManyDecimals"],
   ["invalid_amount", "invalidAmount"],
   ["invalid_value", "invalidValue"],
+  ["line_too_large", "lineTooLarge"],
+  ["total_too_large", "totalTooLarge"],
+  ["supplier_required", "supplierRequired"],
+  ["several_payments", "severalPayments"],
+  ["amount_locked", "amountLocked"],
+  ["source_file_locked", "sourceFileLocked"],
+  ["recorded_amounts", "recordedAmounts"],
+  ["file_in_use", "fileInUse"],
 ];
 
 describe("saleErrorKey", () => {
@@ -141,6 +151,15 @@ describe("saleErrorKey", () => {
     ).toEqual({ key: "voidCreditFirst" });
   });
 
+  it("maps invalid_state with nextAction void_supplier_credit to voidSupplierCreditFirst", () => {
+    expect(
+      saleErrorKey({
+        code: "invalid_state",
+        nextActions: ["void_supplier_credit"],
+      }),
+    ).toEqual({ key: "voidSupplierCreditFirst" });
+  });
+
   it("prefers a known reason over nextActions", () => {
     expect(
       saleErrorKey({
@@ -186,12 +205,32 @@ describe("saleErrorKey", () => {
 describe("the texts of the sale errors", () => {
   const used = new Set([
     ...REASONS.map(([, key]) => key),
+    ...Object.values(PURCHASE_KEYS),
     "demo",
+    "statedTotal",
+    "zeroTotal",
+    // the forms of an inbox file and "name the supplier" (bill-actions)
+    "inboxBooked",
+    "inboxBusy",
+    "inboxCreditNote",
+    "inboxFileGone",
+    "inboxGone",
+    "inboxZeroTotal",
+    "unreadableTaxId",
     "noPermission",
     "voidPaymentFirst",
     "voidCreditFirst",
+    "voidSupplierCreditFirst",
     "notFound",
     "generic",
+    // returned by the actions that book a bill from the inbox
+    "inboxGone",
+    "inboxFileGone",
+    "inboxBooked",
+    "unreadableTaxId",
+    "inboxZeroTotal",
+    "inboxCreditNote",
+    "inboxBusy",
     // said by useSaleRun, which has reloaded the page by then
     "changedElsewhereShown",
   ]);
@@ -280,5 +319,27 @@ describe("saleErrorKey line and schema issues", () => {
         issues: [{ path: "reason", message: "reference" }],
       }),
     ).toEqual({ key: "referenceGone" });
+  });
+});
+
+describe("refusals of an edit of a paid or credited document", () => {
+  const refusal = (reason: string, issues: object[] = []) =>
+    saleErrorKey({
+      code: "invalid_state",
+      issues: [{ path: "reason", message: reason }, ...issues] as never,
+    });
+
+  it("names what the total cannot go below", () => {
+    expect(
+      refusal("total_below_committed", [
+        { path: "minimum", message: "124.00" },
+      ]),
+    ).toEqual({ key: "totalBelowCommitted", amount: "124.00" });
+    expect(en.saleErrors.totalBelowCommitted).toContain("{amount}");
+  });
+
+  it("says the currency stays", () => {
+    expect(refusal("currency_locked")).toEqual({ key: "currencyLocked" });
+    expect(en.saleErrors.currencyLocked).toBeTruthy();
   });
 });

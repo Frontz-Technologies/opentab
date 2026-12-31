@@ -1,3 +1,4 @@
+import { serialReentrantLock } from "./helpers/org-lock-stub";
 import {
   afterAll,
   afterEach,
@@ -61,10 +62,8 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-import { serialReentrantLock } from "./helpers/org-lock-stub";
-
-vi.mock("@/lib/documents/lock", () => ({
-  withOrgLock: serialReentrantLock(),
+vi.mock("@/lib/documents/lock", async () => ({
+  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
 import {
@@ -73,7 +72,6 @@ import {
   storeAndAttachFile,
 } from "@/lib/documents";
 import { resolveFlag } from "@/lib/documents/flags";
-import { deleteUnusedFiles } from "@/lib/expenses/expense-files";
 import {
   listBatchInvoices,
   listBulkBatches,
@@ -296,13 +294,23 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
   it("stages no mailbox file whose bytes a document of the organisation holds", async () => {
     const held = Buffer.from("%PDF-1.4 held by a sale");
     await seed(async () => {
-      await db.insert(files).values({
+      const sale = await seedSaleDocument(db, a.orgId, { number: `H ${who}` });
+      const [file] = await db
+        .insert(files)
+        .values({
+          orgId: a.orgId,
+          storageKey: `${a.orgId}/sales/held.pdf`,
+          sha256: createHash("sha256").update(held).digest("hex"),
+          mimeType: "application/pdf",
+          size: held.length,
+          originalName: "held.pdf",
+        })
+        .returning();
+      await db.insert(documentAttachments).values({
         orgId: a.orgId,
-        storageKey: `${a.orgId}/sales/held.pdf`,
-        sha256: createHash("sha256").update(held).digest("hex"),
-        mimeType: "application/pdf",
-        size: held.length,
-        originalName: "held.pdf",
+        documentId: sale,
+        fileId: file.id,
+        provenance: "original",
       });
     });
     const input = {
@@ -321,14 +329,6 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     );
   });
 
-  it("deletes no stored file a document still holds, but one nobody holds", async () => {
-    const held = await fileOf(a.orgId);
-    await deleteUnusedFiles(a.orgId, [held.storageKey]);
-    expect(storage.deleted).toEqual([]);
-    await deleteUnusedFiles(a.orgId, [`${a.orgId}/sales/nobody.pdf`]);
-    expect(storage.deleted).toEqual([`${a.orgId}/sales/nobody.pdf`]);
-  });
-
   it("settles a flag on a sale once", async () => {
     const sale = await seed(() =>
       seedSaleDocument(db, a.orgId, { number: `CD ${n++} ${who}` }),
@@ -344,7 +344,8 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       kind: "dismissed",
     });
     expect(await resolveFlag(a.orgId, flag.id, "dismiss")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
   });
 
