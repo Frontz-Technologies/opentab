@@ -3,7 +3,6 @@
   "app/(app)/contacts/[id]/page.tsx",
   "app/(app)/contacts/new/page.tsx",
   "app/(app)/contacts/page.tsx",
-  "app/(app)/documents/page.tsx",
   "app/(app)/documents/user-number-format.ts",
   "app/(app)/expenses/active-categories.ts",
   "app/(app)/expenses/categories/page.tsx",

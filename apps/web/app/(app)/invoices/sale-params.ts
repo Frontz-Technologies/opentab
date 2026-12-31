@@ -26,7 +26,7 @@ export type SaleChip =
 const text = (v: string | string[] | undefined) =>
   typeof v === "string" ? v : undefined;
 
-/** The chip a URL stands for; A credit note keeps only its own statuses. A quote keeps its own. */
+/** The chip a URL stands for. A credit note keeps only its own statuses. A quote keeps its own. */
 export function saleChip(params: Params, kind: SaleKind = "invoice"): SaleChip {
   if (kind === "quote") {
     const status = text(params.status);

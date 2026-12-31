@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "../helpers/all-documents";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -44,7 +45,6 @@ vi.mock("@/lib/fx", () => ({
 
 import {
   ingestSourceRecord,
-  listDocuments,
   listExceptions,
   markSourceRecordsDeleted,
   resolveFlag,
@@ -83,7 +83,7 @@ describe("documents — cross-org isolation", () => {
     expect(outcome.kind).toBe("flagged");
 
     const exceptions = await listExceptions(orgAId);
-    const documents = await listDocuments(orgAId);
+    const documents = await allDocuments(orgAId);
 
     expect(exceptions).toEqual([]);
     expect(documents).toEqual([]);

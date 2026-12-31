@@ -71,7 +71,7 @@ const base = {
   permission: "books.write",
   surfaces: ["web"],
   output: answer,
-  revalidate: () => ["/inbox", "/documents", "/expenses", "/dashboard"],
+  revalidate: () => ["/inbox", "/expenses", "/dashboard"],
 } as const;
 
 async function created(

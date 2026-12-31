@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
@@ -25,9 +26,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { countDocuments, listDocuments } from "@/lib/inbox";
-
-describe("listDocuments filters, count and badges", () => {
+describe("document list rows and badges", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let otherOrgId: string;
@@ -132,69 +131,19 @@ describe("listDocuments filters, count and badges", () => {
   });
   afterAll(async () => teardown());
 
-  const total = () => countDocuments(orgId);
-
-  it("counts what the unfiltered list returns", async () => {
-    const rows = await listDocuments(orgId);
+  it("lists each document once, without ignored source rows", async () => {
     // 2 expenses + 2 invoices + 2 unlinked source rows (T1, R1)
-    expect(rows).toHaveLength(6);
-    expect(await total()).toBe(6);
+    expect(await allDocuments(orgId)).toHaveLength(6);
   });
 
-  it("filters by direction and keeps the count in step", async () => {
-    const issued = await listDocuments(orgId, { direction: "issued" });
-    expect(issued.map((r) => r.type).sort()).toEqual([
-      "invoice",
-      "invoice",
-      "source",
-    ]);
-    expect(await countDocuments(orgId, { direction: "issued" })).toBe(3);
-
-    const received = await listDocuments(orgId, { direction: "received" });
-    expect(received.map((r) => r.type).sort()).toEqual([
-      "expense",
-      "expense",
-      "source",
-    ]);
-    expect(await countDocuments(orgId, { direction: "received" })).toBe(3);
-  });
-
-  it("filters by date range, inclusive, with the same count", async () => {
-    const period = { from: "2026-03-01", to: "2026-03-05" };
-    const rows = await listDocuments(orgId, { period });
-    expect(
-      rows.every(
-        (r) => (r.date ?? "") >= "2026-03-01" && (r.date ?? "") <= "2026-03-05",
-      ),
-    ).toBe(true);
-    expect(rows).toHaveLength(3);
-    expect(await countDocuments(orgId, { period })).toBe(3);
-    expect(await countDocuments(orgId, { direction: "issued", period })).toBe(
-      2,
-    );
-  });
-
-  it("pages a filtered list without gaps", async () => {
-    const filters = { direction: "received" as const };
-    const first = await listDocuments(orgId, { ...filters, limit: 2 });
-    const second = await listDocuments(orgId, {
-      ...filters,
-      limit: 2,
-      offset: 2,
-    });
-    const keys = [...first, ...second].map((r) => `${r.type}:${r.id}`);
-    expect(new Set(keys).size).toBe(3);
-  });
-
-  it("never counts or lists another org's rows", async () => {
-    expect(await countDocuments(otherOrgId)).toBe(1);
-    const rows = await listDocuments(otherOrgId);
+  it("never lists another org's rows", async () => {
+    const rows = await allDocuments(otherOrgId);
     expect(rows).toHaveLength(1);
     expect(rows[0].id).not.toBe(uploadedExpenseId);
   });
 
   it("derives the badges per document", async () => {
-    const rows = await listDocuments(orgId);
+    const rows = await allDocuments(orgId);
     const byId = new Map(rows.map((r) => [r.id, r]));
     expect(byId.get(linkedExpenseId)?.badges).toEqual(["mydata"]);
     expect(byId.get(uploadedExpenseId)?.badges).toEqual(["upload"]);

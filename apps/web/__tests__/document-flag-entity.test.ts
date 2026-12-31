@@ -24,7 +24,7 @@ describe("id schemas", () => {
 });
 
 describe("inboxFilterSchema", () => {
-  it("keeps valid values, drops invalid ones and ignores old tab params", () => {
+  it("keeps valid values, drops invalid ones and ignores unknown params", () => {
     expect(inboxFilterSchema.parse({})).toEqual({
       page: 1,
       from: undefined,
@@ -38,6 +38,30 @@ describe("inboxFilterSchema", () => {
     });
     expect(parsed).toEqual({ from: "2026-01-31", to: undefined, page: 3 });
     expect(inboxFilterSchema.parse({ page: "-2" }).page).toBe(1);
+  });
+
+  it("accepts only real dates from 1900 to 2100", () => {
+    const from = (v: string) => inboxFilterSchema.parse({ from: v }).from;
+    expect(from("1900-01-01")).toBe("1900-01-01");
+    expect(from("2100-12-31")).toBe("2100-12-31");
+    for (const bad of [
+      "0000-01-01",
+      "1899-12-31",
+      "2101-01-01",
+      "9999-12-31",
+      "2026-02-30",
+    ]) {
+      expect(from(bad)).toBeUndefined();
+    }
+    expect(inboxFilterSchema.parse({ to: "0000-01-01" }).to).toBeUndefined();
+  });
+
+  it("falls back to page 1 for anything but a positive whole number", () => {
+    const page = (v: unknown) => inboxFilterSchema.parse({ page: v }).page;
+    expect(page("3")).toBe(3);
+    for (const bad of ["0", "-2", "abc", "1.5", undefined]) {
+      expect(page(bad)).toBe(1);
+    }
   });
 
   it("swaps a reversed date range so it still matches", () => {

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -45,11 +46,8 @@ vi.mock("@/lib/fx", () => ({
 import {
   createExpenseFromSourceRecord,
   describeExceptions,
-  describeGroups,
-  groupExceptions,
   ignoreSourceRecord,
   isAmountLocked,
-  listDocuments,
   listExceptions,
   resolveFlag,
 } from "@/lib/inbox";
@@ -216,9 +214,7 @@ describe("documents: create bill and ignore from a source record", () => {
         await seedFile(dbHolder.current, orgId, { originalName: "scan.pdf" })
       ).id,
     });
-    const listed = (await listDocuments(orgId, { limit: 200 })).find(
-      (r) => r.id === bare.id,
-    );
+    const listed = (await allDocuments(orgId)).find((r) => r.id === bare.id);
     expect(listed).toMatchObject({
       date: null,
       amount: null,
@@ -966,25 +962,6 @@ describe("documents: create bill and ignore from a source record", () => {
         expect(flagRow?.flagDetail?.vatDiffers).toBe(vatDiffers);
       },
     );
-
-    it("describes only the rows that are shown, with the real total kept", async () => {
-      const docs = [
-        await seedRecord({ documentNumber: "SHOWN-1" }),
-        await seedRecord({ documentNumber: "SHOWN-2" }),
-        await seedRecord({ documentNumber: "CUT-3" }),
-      ];
-      const index = (id: string | null) => docs.findIndex((d) => d.id === id);
-      const rows = (await listExceptions(orgId))
-        .filter((r) => index(r.inboxItemId) >= 0)
-        .sort((a, b) => index(a.inboxItemId) - index(b.inboxItemId));
-      const groups = groupExceptions(rows, 2);
-      expect(groups).toHaveLength(1);
-      const [group] = await describeGroups(orgId, groups);
-      expect(group.key).toBe("unprocessed_source_record");
-      expect(group.total).toBe(3);
-      expect(group.rows).toHaveLength(2);
-      expect(group.rows.every((r) => r.number?.startsWith("SHOWN"))).toBe(true);
-    });
   });
 
   describe("amount lock", () => {

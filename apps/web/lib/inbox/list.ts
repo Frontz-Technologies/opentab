@@ -13,19 +13,12 @@ import { db as sharedDb } from "@/lib/db";
 import { deriveBadges } from "./badges";
 import { signedBillTotal } from "./bill-total";
 import { isSourceRecordOrigin } from "./expense-source";
-import {
-  documentConditions,
-  sourceConditions,
-  type DocumentFilters,
-} from "./list-filters";
 import { effectiveSourceDate, sourceDateSql } from "./source-date";
 import { signedAmount } from "./signed-amount";
 import type { DocumentRow } from "./types";
 import { selectItemsWithFile } from "./item-file";
 
 const OPENTAB = "opentab";
-const MAX_PAGE_SIZE = 200;
-const DEFAULT_PAGE_SIZE = 50;
 
 /**
  * The contact of a document row: the same organisation, the same id. List and
@@ -66,11 +59,6 @@ async function linkedSources(
   return sourcesFor;
 }
 
-const wholeNumber = (value: number | undefined, fallback: number) =>
-  value !== undefined && Number.isSafeInteger(value) && value >= 0
-    ? value
-    : fallback;
-
 export type DocumentKey = { type: DocumentRow["type"]; id: string };
 
 /** Extra conditions for one branch of the UNION, ANDed with its org scope. */
@@ -78,27 +66,8 @@ export type BranchFilters = Partial<
   Record<DocumentKey["type"], SQL | undefined>
 >;
 
-/** The list filters as extra conditions for each branch of the UNION. */
-export function branchFilters(
-  orgId: string,
-  filters: DocumentFilters,
-): BranchFilters {
-  return {
-    expense: documentConditions(orgId, "expense", filters),
-    invoice: documentConditions(orgId, "invoice", filters),
-    source: sourceConditions(orgId, filters),
-  };
-}
-
-/**
- * Keys of every document passing the filters: one UNION of the tables, so
- * a page and the total count read the same rows. Each branch checks orgId.
- */
-export function documentKeys(
-  orgId: string,
-  filters: BranchFilters,
-  db: Db = sharedDb,
-) {
+/** Keys of every document passing the filters: one UNION of the tables. Each branch checks orgId. */
+export function documentKeys(orgId: string, filters: BranchFilters, db: Db) {
   const fromDocument = (type: "expense" | "invoice", where: SQL | undefined) =>
     db
       .select({
@@ -148,22 +117,6 @@ export async function pageKeys(
   return rows.map(({ type, id }) => ({ type, id }));
 }
 
-/** How many documents pass the filters, counted over the same UNION as the list. */
-export async function countDocuments(
-  orgId: string,
-  filters: DocumentFilters = {},
-  db: Db = sharedDb,
-): Promise<number> {
-  const [row] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(
-      documentKeys(orgId, branchFilters(orgId, filters), db).as(
-        "document_keys",
-      ),
-    );
-  return row?.total ?? 0;
-}
-
 /** Ids of documents that have a file the user added, not one from a source row. */
 async function withManualAttachment(
   documentIds: string[],
@@ -180,38 +133,6 @@ async function withManualAttachment(
       ),
     );
   return new Set(rows.map((r) => r.id));
-}
-
-/**
- * One deduplicated, newest-first page of the org's documents. A document
- * appears once; `foundIn` lists opentab unless created from a source
- * record, plus each non-ignored linked source. The order is total, so
- * consecutive pages never repeat or skip a row.
- */
-export async function listDocuments(
-  orgId: string,
-  options: { limit?: number; offset?: number } & DocumentFilters = {},
-  db: Db = sharedDb,
-): Promise<DocumentRow[]> {
-  const limit = Math.min(
-    wholeNumber(options.limit, DEFAULT_PAGE_SIZE),
-    MAX_PAGE_SIZE,
-  );
-  const offset = wholeNumber(options.offset, 0);
-  const keys =
-    limit === 0
-      ? []
-      : await pageKeys(
-          orgId,
-          limit,
-          offset,
-          branchFilters(orgId, {
-            direction: options.direction,
-            period: options.period,
-          }),
-          db,
-        );
-  return documentsForKeys(orgId, keys, db);
 }
 
 async function loadDocuments(db: Db, orgId: string, ids: string[]) {

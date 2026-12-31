@@ -7,6 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { purchasesOf, purchaseLines, seedBill } from "./helpers/purchase-view";
 import { and, asc, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -77,7 +78,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
-const { listDocuments, searchDocuments } = await import("@/lib/inbox");
+const { searchDocuments } = await import("@/lib/inbox");
 
 const production = {
   aadeUserId: "user1",

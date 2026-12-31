@@ -19,7 +19,6 @@ import type { Difference } from "./reconcile-types";
 import { failedBuildReason } from "./failed-build-reason";
 import type { NotDraftableReason } from "./draft-source-record";
 import { canBecomeExpense } from "./expense-source";
-import type { ExceptionGroup } from "./group-exceptions";
 import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
 import type { SourceChange } from "./bill-source";
@@ -456,28 +455,6 @@ function buttonsOf(
       card,
     ),
   );
-}
-
-/**
- * Describes the rows of grouped exceptions in one pass, so only the shown rows
- * cost a query.
- */
-export async function describeGroups(
-  orgId: string,
-  groups: ExceptionGroup<ExceptionRow>[],
-  afterLink?: AfterLink,
-): Promise<ExceptionGroup<ExceptionView>[]> {
-  const described = await describeExceptions(
-    orgId,
-    groups.flatMap((g) => g.rows),
-    afterLink,
-  );
-  let start = 0;
-  return groups.map((group) => {
-    const rows = described.slice(start, start + group.rows.length);
-    start += group.rows.length;
-    return { ...group, rows };
-  });
 }
 
 /** The payment a doubted card can take back. */

@@ -145,7 +145,7 @@ export async function searchDocuments(
     idColumn: AnyPgColumn,
   ): SQL | undefined =>
     and(
-      type === "source" ? undefined : documentConditions(orgId, type, {}),
+      type === "source" ? undefined : documentConditions(orgId, type),
       wanted && !wanted.has(type) ? sql`false` : undefined,
       options.from ? gte(dateColumn, options.from) : undefined,
       options.to ? lte(dateColumn, options.to) : undefined,

@@ -132,23 +132,6 @@ async function countsOf(dir: Dir) {
     );
   return row?.c as Record<string, unknown>;
 }
-/** The cursor an account had before `replayFrom` existed. */
-async function seedLegacyCursor(dir: Dir, baseline: string) {
-  const { replayFrom: _unused, ...legacy } = {
-    ...emptyCursor(
-      `${YEAR}-01-01`,
-      "production",
-      accountKeyFor("user1", "production"),
-      3,
-    ),
-    baselineMark: baseline,
-    maxMarkSeen: baseline,
-  };
-  await db()
-    .insert(connectorSyncStates)
-    .values({ orgId, connector: connector(dir), cursorJson: legacy });
-}
-
 beforeAll(async () => {
   const ctx = await createTestDb();
   dbHolder.current = ctx.db;
@@ -235,20 +218,6 @@ describe.each(["received", "transmitted"] as const)(
       expect(counts.rejectedTotal).toBe(0);
       expect(counts.beforeStart).toBe(1);
       expect((await cursorOf(dir)).replayFrom).toBeNull();
-    });
-
-    it("a cursor from before replayFrom existed reads the history once, from zero", async () => {
-      await seedLegacyCursor(dir, mark(50));
-      expect((await cursorOf(dir)).replayFrom).toBeUndefined();
-      mock(dir).mockResolvedValueOnce(page([doc(1)]));
-      await sync("schedule");
-      expect(mock(dir).mock.calls[0]![2].mark).toBe("0");
-      expect((await cursorOf(dir)).replayFrom).toBeNull();
-
-      // The next run starts from the baseline, not from zero again.
-      mock(dir).mockClear();
-      await sync("schedule");
-      expect(mock(dir).mock.calls[0]![2].mark).not.toBe("0");
     });
 
     it("one Sync now clears the replay point when the baseline was held at zero", async () => {

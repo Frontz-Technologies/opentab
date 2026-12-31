@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboxItems } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -18,12 +19,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import {
-  describeExceptions,
-  listDocuments,
-  listExceptions,
-  listInbox,
-} from "@/lib/inbox";
+import { describeExceptions, listExceptions, listInbox } from "@/lib/inbox";
 
 const CARD_KINDS = [
   "amount_mismatch",
@@ -133,7 +129,7 @@ describe("source amounts keep a credit note's sign on every card", () => {
     expect(inboxAmount(credit.id)).toBe("-7.25");
     expect(inboxAmount(invoice.id)).toBe("7.25");
 
-    const docs = await listDocuments(orgId, { limit: 100 });
+    const docs = await allDocuments(orgId);
     const docAmount = (id: string) => docs.find((r) => r.id === id)?.amount;
     expect(docAmount(credit.id)).toBe("-7.25");
     expect(docAmount(invoice.id)).toBe("7.25");
