@@ -58,6 +58,12 @@ describe("what a form shows", () => {
     });
   });
 
+  it("previews with two decimals while no currency is chosen", () => {
+    expect(quoteFigures([line("10.005", "0")], false, "").totals.total).toBe(
+      "10.01",
+    );
+  });
+
   it("keeps two decimals for a currency it does not know", () => {
     expect(quoteFigures([line("10", "24")], false, "XBT").totals.total).toBe(
       "12.40",

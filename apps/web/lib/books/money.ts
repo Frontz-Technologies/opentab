@@ -11,10 +11,9 @@ const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 export const isKnownCurrency = (currency: string): boolean =>
   CURRENCIES.has(currency.toUpperCase());
 
-/** ISO minor units of a currency, capped at 2 (EN 16931 BR-DEC); "" is a preview that has no currency yet: two. */
+/** ISO minor units of a currency, capped at 2 (EN 16931 BR-DEC). */
 export function minorUnits(currency: string): number {
   const code = currency.toUpperCase();
-  if (code === "") return 2;
   if (!isKnownCurrency(code)) {
     throw new RangeError(`Unknown currency: ${currency}`);
   }

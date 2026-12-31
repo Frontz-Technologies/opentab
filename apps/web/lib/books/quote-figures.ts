@@ -11,6 +11,9 @@ export type QuoteFigures = {
   totals: { subtotal: string; taxAmount: string; total: string };
 };
 
+/** A preview with no currency yet, or one we do not know, rounds as this one: only its two decimals are taken. */
+const TWO_DECIMALS = "EUR";
+
 const PLAIN = /^(\d+(\.\d*)?|\.\d+)$/;
 /** A number being typed ("", "abc") counts as 0 so a preview never throws. */
 const plain = (s: string) => (PLAIN.test(s) ? s : "0");
@@ -26,8 +29,8 @@ export function quoteFigures(
   currency: string,
 ): QuoteFigures {
   const { lines, totals } = computeDocument({
-    // A code read from a receipt may be none we know: no currency then.
-    currency: isKnownCurrency(currency) ? currency : "",
+    // A code read from a receipt may be none we know.
+    currency: isKnownCurrency(currency) ? currency : TWO_DECIMALS,
     pricesIncludeTax,
     lines: items.map((item, i) => {
       const rate = plain(item.taxRate);

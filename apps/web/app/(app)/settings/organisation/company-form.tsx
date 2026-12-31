@@ -427,7 +427,6 @@ export function CompanyForm({
                   type="text"
                   name="region"
                   className={inputClass}
-                  placeholder="Attica"
                   defaultValue={initialData.region}
                 />
               </Field>

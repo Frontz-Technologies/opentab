@@ -75,7 +75,6 @@ export function ContactAddressSection({
               type="text"
               name="region"
               className={inputClass}
-              placeholder="Attica"
               defaultValue={contact?.region ?? ""}
             />
           </Field>
