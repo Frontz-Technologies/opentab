@@ -375,6 +375,8 @@ describe("MCP OAuth server (plugins on)", () => {
           email: "noorg@example.test",
           password: "correct-horse-battery",
           name: "No Org",
+          country: "GR",
+          currency: "EUR",
         },
         asResponse: true,
       });

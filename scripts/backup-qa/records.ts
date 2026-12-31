@@ -31,6 +31,8 @@ async function seed(uploads: string) {
       name: "Backup QA",
       email: "backup-qa@example.test",
       password: "DisposableBackupQA!374",
+      country: "GR",
+      currency: "EUR",
     },
   });
   const [member] = await db

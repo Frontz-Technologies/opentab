@@ -173,6 +173,8 @@ test.describe("Changing the password", () => {
       name: "Password Change User",
       email: `pw-change-${Date.now()}@opentab.dev`,
       password: "OldPassword123!",
+      country: "GR",
+      currency: "EUR",
     };
     const newPassword = "NewPassword456!";
     const a = await browser.newContext();

@@ -44,7 +44,13 @@ describe("password change and sign-out", { timeout: 60_000 }, () => {
   async function setup(email: string) {
     const { auth } = await import("../lib/auth-server");
     await auth.api.signUpEmail({
-      body: { name: "Test User", email, password: OLD_PASSWORD },
+      body: {
+        name: "Test User",
+        email,
+        password: OLD_PASSWORD,
+        country: "GR",
+        currency: "EUR",
+      },
     });
     const signIn = async () => {
       const res = await auth.api.signInEmail({

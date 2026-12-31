@@ -42,6 +42,8 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
           email: "tenant-signup@example.com",
           name: "New Person",
           password: "example-password",
+          country: "GR",
+          currency: "USD",
         },
       });
     } finally {
@@ -50,6 +52,10 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
 
     const orgs = await testDb.db.select().from(organisations);
     expect(orgs.map((o) => o.name)).toEqual(["New Person's Company"]);
+    expect(orgs[0]).toMatchObject({
+      countryCode: "GR",
+      defaultCurrency: "USD",
+    });
     const members = await testDb.db
       .select()
       .from(orgMemberships)
@@ -65,6 +71,8 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
       email: "fail-signup@example.com",
       name: "Fail Person",
       password: "example-password",
+      country: "DK",
+      currency: "EUR",
     };
     await testDb.db.execute(
       sql`revoke insert on org_membership from opentab_app`,
@@ -90,5 +98,45 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
     } finally {
       await resetRole(testDb.db);
     }
+  });
+
+  const signUp = async (email: string, company: Record<string, string>) => {
+    const { auth } = await import("@/lib/auth-server");
+    await asRole(testDb.db, "opentab_app");
+    try {
+      return await auth.api.signUpEmail({
+        body: {
+          email,
+          name: email,
+          password: "example-password",
+          ...company,
+        },
+      });
+    } finally {
+      await resetRole(testDb.db);
+    }
+  };
+
+  it("keeps the chosen currency whatever the country suggests", async () => {
+    await signUp("dk@example.com", { country: "DK", currency: "EUR" });
+    const [org] = await testDb.db
+      .select()
+      .from(organisations)
+      .where(eq(organisations.name, "dk@example.com's Company"));
+    expect(org).toMatchObject({ countryCode: "DK", defaultCurrency: "EUR" });
+  });
+
+  it.each([
+    ["without a country", { currency: "EUR" }],
+    ["without a currency", { country: "GR" }],
+    ["with an unknown country", { country: "XX", currency: "EUR" }],
+  ])("refuses a sign-up %s and leaves no user", async (label, company) => {
+    const email = `${label.replaceAll(" ", "-")}@example.com`;
+    await expect(signUp(email, company)).rejects.toMatchObject({
+      body: { code: "COMPANY_REQUIRED" },
+    });
+    expect(
+      await testDb.db.select().from(users).where(eq(users.email, email)),
+    ).toHaveLength(0);
   });
 });

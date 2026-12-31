@@ -18,10 +18,9 @@ export const organisations = pgTable(
     slug: varchar("slug", { length: 100 }).notNull().unique(),
     taxId: varchar("tax_id", { length: 50 }),
     taxAuthority: varchar("tax_authority", { length: 255 }),
-    countryCode: varchar("country_code", { length: 2 }),
-    defaultCurrency: varchar("default_currency", { length: 3 })
-      .notNull()
-      .default("EUR"),
+    countryCode: varchar("country_code", { length: 2 }).notNull(),
+    // No default: the person chooses the currency of the books.
+    defaultCurrency: varchar("default_currency", { length: 3 }).notNull(),
     fiscalYearStart: integer("fiscal_year_start").notNull().default(1),
     addressLine1: varchar("address_line1", { length: 255 }),
     addressLine2: varchar("address_line2", { length: 255 }),

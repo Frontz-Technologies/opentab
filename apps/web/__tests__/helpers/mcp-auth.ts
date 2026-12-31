@@ -98,7 +98,13 @@ export async function signUp(
   role: "owner" | "admin" | "accountant" | "member" = "owner",
 ): Promise<{ cookie: string; userId: string }> {
   const res = await h.auth.api.signUpEmail({
-    body: { email, password: "correct-horse-battery", name: "Test User" },
+    body: {
+      email,
+      password: "correct-horse-battery",
+      name: "Test User",
+      country: "GR",
+      currency: "EUR",
+    },
     asResponse: true,
   });
   const cookie = res.headers
