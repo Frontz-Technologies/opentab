@@ -345,6 +345,14 @@ const namelessDuplicate = (row: ExceptionRow, doc: Described | undefined) =>
     ? { draftBlockedBy: doc.draftBlockedBy }
     : {};
 
+/** What a card takes from its source row, whatever else it names. */
+const sourceFacts = (doc: Described | undefined) => ({
+  documentCurrency: doc?.currency ?? null,
+  readState: doc?.readState ?? null,
+  recordSource: doc?.recordSource ?? null,
+  recordRef: doc?.recordRef ?? null,
+});
+
 function withDetails(
   row: ExceptionRow,
   byId: {
@@ -381,13 +389,10 @@ function withDetails(
     counterparty: null,
     amount: null,
     currency: null,
-    documentCurrency: doc?.currency ?? null,
+    ...sourceFacts(doc),
     fileName: null,
     recordKind: null,
     draftBlockedBy: null,
-    readState: doc?.readState ?? null,
-    recordSource: doc?.recordSource ?? null,
-    recordRef: doc?.recordRef ?? null,
     reviewReason,
     target,
     undo: null,
