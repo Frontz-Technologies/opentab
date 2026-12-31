@@ -165,6 +165,7 @@ export function saleDocumentInput(args: {
     dueDate: args.dueDate,
     currencyCode: "EUR",
     exchangeRate: "1",
+    rateBase: "EUR",
     sentAt: new Date(`${issued}T00:00:00Z`),
     issuedAt: new Date(`${issued}T00:00:00Z`),
     internalNotes: [`myDATA MARK ${invoice.mark}`, extras]

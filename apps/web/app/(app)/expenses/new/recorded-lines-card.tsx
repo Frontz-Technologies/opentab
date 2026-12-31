@@ -75,6 +75,7 @@ function Line({
 }: Omit<Props, "total"> & { item: LineItem }) {
   const only = fields.items.length === 1;
   const t = useTranslations("expenses");
+  const tLine = useTranslations("lineItems");
   const stated = fields.amounts[item.id];
 
   const field = (name: keyof LineItem, label: string, numeric = true) => (
@@ -121,6 +122,11 @@ function Line({
       {field("taxRate", t("taxRate"))}
       {amount("netAmount", t("netAmount"))}
       {amount("vatAmount", t("taxAmount"))}
+      {errors.has(`${item.id}.amount`) && (
+        <p role="alert" className="col-span-2 text-xs text-error lg:col-span-6">
+          {tLine("amount")}
+        </p>
+      )}
       {!only && (
         <div className="col-span-2 flex justify-end lg:col-span-6">
           <Button
@@ -164,6 +170,7 @@ export function RecordedLinesCard(props: Props) {
   const { fields, patch, errors, total } = props;
   const t = useTranslations("expenses");
   const tLines = useTranslations("invoices");
+  const tLine = useTranslations("lineItems");
   return (
     <div className={`${CARD} space-y-4`}>
       <h2 className="font-headline text-lg font-semibold text-on-surface">
@@ -192,6 +199,11 @@ export function RecordedLinesCard(props: Props) {
           <MoneyDisplay amount={total} currencyCode={fields.currencyCode} />
         </p>
       </div>
+      {errors.has("total") && (
+        <p role="alert" className="text-xs text-error">
+          {tLine("total")}
+        </p>
+      )}
       <div className="sm:max-w-xs">
         <Field
           id="total-as-printed"

@@ -104,7 +104,7 @@ export const getExpenseBreakdown = defineCapability({
         merged.categories.reduce((s, c) => s + cents(c.total), 0) -
         cents(merged.uncategorised.total)) /
       100;
-    const caveats: CaveatCode[] = ["supplier_credit_notes_partial"];
+    const caveats: CaveatCode[] = [];
     if (p.end >= todayInZone(ctx.now(), ctx.org.timeZone)) {
       caveats.push("period_open");
     }

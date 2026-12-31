@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteBills, seedBills, type E2eBill } from "./bills";
@@ -577,11 +577,22 @@ export async function seedUnreadMail(email: string): Promise<void> {
       ["reading", "pending"],
       ["waitingAi", "no_ai"],
     ] as const) {
+      // The mail's file, stored as a fetch stores it.
+      const bytes = Buffer.from(`%PDF-1.4\n% ${orgId} ${key}\n%%EOF\n`);
+      const sha = createHash("sha256").update(bytes).digest("hex");
+      const storageKey = `${orgId}/sources/${sha}.pdf`;
+      const stored = path.join(uploadsDir(), storageKey);
+      await mkdir(path.dirname(stored), { recursive: true });
+      await writeFile(stored, bytes);
+      // The one that could not be read gave up its date, but no total.
+      const issueDate = state === "failed" ? "2031-06-12" : null;
       await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
-          direction, external_ref, file_name, mime_type, status, fetched_at, raw_payload_json)
+          direction, external_ref, file_name, mime_type, file_path, file_size,
+          content_sha256, issue_date, status, fetched_at, raw_payload_json)
         VALUES (${orgId}, 'GR', 'invoice', 'mailbox', 'purchase',
           ${`SEED-MAIL-${tag}-${key}`}, ${UNREAD_FILES[key]}, 'application/pdf',
+          ${storageKey}, ${bytes.length}, ${sha}, ${issueDate},
           1, now(), ${sql.json({ read: { state }, mail: { date: "2031-06-12" } })})`;
     }
   } finally {

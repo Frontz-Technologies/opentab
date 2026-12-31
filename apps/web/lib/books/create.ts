@@ -61,6 +61,7 @@ const OTHER_KEYS = [
   "issueDate",
   "currencyCode",
   "exchangeRate",
+  "rateBase",
   "pricesIncludeTax",
   "content",
 ];
@@ -77,6 +78,8 @@ export type NewDocument = Header & {
   currencyCode: string;
   /** Omitted: 1 in the organisation's own currency; a foreign currency needs it. */
   exchangeRate?: string | null;
+  /** The organisation currency a looked-up exchangeRate was taken against. */
+  rateBase?: string;
   pricesIncludeTax?: boolean;
   content: ContentInput;
 };
@@ -140,6 +143,7 @@ export async function createDocumentWith(
     orgId,
     input.currencyCode,
     input.exchangeRate,
+    input.rateBase,
   );
   // An issued document keeps its counterparty as it was at issue.
   const frozen =

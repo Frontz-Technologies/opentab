@@ -41,7 +41,8 @@
       "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar.",
       "startYearInFuture": "El año no puede ser posterior a este año.",
       "taxIdUnreadable": "Use solo dígitos y letras latinas en el identificador fiscal.",
-      "taxIdTooLong": "El identificador fiscal es demasiado largo: con el prefijo del país debe caber en 50 caracteres."
+      "taxIdTooLong": "El identificador fiscal es demasiado largo: con el prefijo del país debe caber en 50 caracteres.",
+      "currencyLocked": "La moneda ya no se puede cambiar: la empresa ya tiene documentos o gastos y sus importes están en esta moneda."
     }
   },
   "nav": {
@@ -307,8 +308,6 @@
         },
         "caveat": {
           "month_open": "El mes no ha terminado todavía, así que la lista aún puede cambiar.",
-          "supplier_credit_notes_not_modelled": "Las notas de crédito de proveedores no se registran, así que no se restan.",
-          "supplier_credit_notes_partial": "Las notas de crédito de proveedores solo se restan si se sincronizaron desde la agencia tributaria. Las que no se enviaron allí no se registran.",
           "missing_vat_is_a_guess": "Los gastos marcados por IVA que falta son una suposición. Algunos pueden estar exentos o a tipo cero.",
           "no_connectors": "No hay ninguna conexión, así que las cifras cubren solo lo escrito o importado aquí.",
           "never_synced": "Una conexión aún no se ha sincronizado, así que pueden faltar documentos.",
@@ -1053,7 +1052,7 @@
   },
   "settingsPeriods": {
     "title": "Periodos contables",
-    "description": "Cierra un periodo cuando sus libros sean definitivos. Las facturas y las notas de crédito con fecha en un periodo cerrado no se pueden publicar ni cancelar, y los pagos con fecha en él no se pueden registrar ni cancelar, hasta que lo reabras. Los gastos aún no están incluidos.",
+    "description": "Cierra un periodo cuando sus libros sean definitivos. Las facturas y las notas de crédito con fecha en un periodo cerrado no se pueden publicar ni cancelar, los gastos y las notas de crédito de proveedores con fecha en él no se pueden añadir, cambiar ni eliminar, y los pagos con fecha en él no se pueden registrar ni cancelar, hasta que lo reabras.",
     "closeSection": "Cerrar un periodo",
     "startsOn": "Desde",
     "endsOn": "Hasta",
@@ -1065,10 +1064,10 @@
     "closeIntro": "Del {start} al {end}, ambos incluidos, nadie de tu organización podrá:",
     "lockedDocuments": "publicar o cancelar facturas y notas de crédito con fecha en este periodo",
     "lockedPayments": "registrar o cancelar un pago con fecha en este periodo",
-    "stillPossible": "Los borradores se pueden seguir guardando y eliminando, pero no publicar con fecha en este periodo. Las facturas sincronizadas con fecha en él no se guardan. Las facturas de este periodo aún se pueden cobrar o rectificar con una fecha posterior. Los gastos aún no están incluidos.",
+    "stillPossible": "Los borradores se pueden seguir guardando y eliminando, pero no publicar con fecha en este periodo. Las facturas y los gastos sincronizados con fecha en él no se guardan. Las facturas y los gastos de este periodo aún se pueden pagar o rectificar con una fecha posterior.",
     "confirmClose": "Cerrar periodo",
     "reopenTitle": "¿Reabrir este periodo?",
-    "reopenIntro": "Las facturas y las notas de crédito con fecha del {start} al {end} se podrán volver a publicar y cancelar, y los pagos de esas fechas, registrar y cancelar.",
+    "reopenIntro": "Las facturas y las notas de crédito con fecha del {start} al {end} se podrán volver a publicar y cancelar; los gastos de esos días, añadir, cambiar y eliminar, y los pagos, registrar y cancelar.",
     "confirmReopen": "Reabrir periodo",
     "closedToast": "Periodo cerrado.",
     "reopenedToast": "Periodo reabierto.",
@@ -1082,7 +1081,8 @@
     "statusReopenedBy": "Reabierto por {name} el {date}",
     "statusReopenedOn": "Reabierto el {date}",
     "statusClosedBy": "Cerrado por {name} el {date}",
-    "statusClosedOn": "Cerrado el {date}"
+    "statusClosedOn": "Cerrado el {date}",
+    "lockedExpenses": "añadir, cambiar o eliminar gastos y notas de crédito de proveedores con fecha en este periodo"
   },
   "settingsGeneral": {
     "title": "General",
@@ -1443,7 +1443,7 @@
   "lineItems": {
     "name": "Introduzca un nombre para esta línea.",
     "quantity": "Introduzca una cantidad: un número de hasta 99.999.999 con hasta 4 decimales.",
-    "unitPrice": "Introduzca un precio: un número de hasta 9.999.999.999 con hasta 2 decimales.",
+    "unitPrice": "Introduzca un precio: un número de hasta 9.999.999.999 con hasta {decimals} decimales.",
     "taxRate": "Introduzca un tipo de IVA de 0 a 100, con hasta 2 decimales (0 si no hay).",
     "amount": "Esta línea es demasiado grande para guardarla: sus importes pueden llegar como máximo a 9.999.999.999,99.",
     "total": "Las líneas suman demasiado para guardarlas: el total puede llegar como máximo a 9.999.999.999,99.",
@@ -1709,7 +1709,16 @@
       },
       "suggested": "Posiblemente el mismo que {number} ({day}, {amount}).",
       "likeCancelled": "Antes se canceló un gasto como este. Compruebe que no sea la misma compra.",
-      "paymentDoubted": "Un registro posterior dice que quizá no se hizo el pago con el que se marcó este gasto."
+      "paymentDoubted": "Un registro posterior dice que quizá no se hizo el pago con el que se marcó este gasto.",
+      "meansCash": "efectivo",
+      "meansCheque": "cheque",
+      "meansTransfer": "transferencia",
+      "meansCard": "tarjeta",
+      "meansDebit": "domiciliación",
+      "meansNone": "sin método indicado",
+      "mergedPayments": "«Mismo documento» conserva el pago de {keptAmount} del {keptDay} ({keptMethod}) y anula el pago de {amount} del {day} ({method}).",
+      "suggestedFrom": "Posiblemente el mismo que el gasto de {supplier} del {day} ({amount}).",
+      "suggestedUnnumbered": "Posiblemente el mismo que un gasto anterior sin número, del {day} ({amount})."
     },
     "action": {
       "useSource": "Usar valores de myDATA",
@@ -1734,7 +1743,9 @@
       "different": "Diferente",
       "undo": "Deshacer pago",
       "undoTitle": "¿Deshacer este pago?",
-      "undoBody": "El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga."
+      "undoBody": "El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga.",
+      "sameDocumentTitle": "¿Anular un pago que registró?",
+      "sameDocumentBody": "{text}"
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",
@@ -1788,7 +1799,7 @@
       "newContact": "Un proveedor nuevo",
       "name": "Nombre",
       "taxId": "NIF",
-      "country": "Código de país (dos letras)",
+      "country": "País",
       "required": "Elija un contacto o escriba un nombre.",
       "saved": "Gasto guardado.",
       "booked": "Ya existe un gasto con esta compra.",
@@ -2716,7 +2727,9 @@
     "unreadableTaxId": "No se puede leer este NIF. Revíselo o déjelo vacío.",
     "inboxZeroTotal": "Introduzca un total mayor que 0.",
     "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
-    "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento."
+    "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento.",
+    "lineTooLarge": "La línea {line} es demasiado grande para guardar: sus importes pueden ser como máximo 9.999.999.999,99.",
+    "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

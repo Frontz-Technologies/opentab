@@ -1,5 +1,5 @@
 {
-  "id": "bb0c7e66-1832-4195-b1e0-26f9ea50565d",
+  "id": "f29442fa-c018-4bbd-982e-60c1f72accad",
   "prevId": "6d74a410-90b9-4575-849b-1fc83879d54f",
   "version": "7",
   "dialect": "postgresql",
@@ -2849,24 +2849,15 @@
           "method": "btree",
           "with": {}
         },
-        "document_link_org_idx": {
-          "name": "document_link_org_idx",
+        "document_link_org_to_idx": {
+          "name": "document_link_org_to_idx",
           "columns": [
             {
               "expression": "org_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "document_link_to_idx": {
-          "name": "document_link_to_idx",
-          "columns": [
+            },
             {
               "expression": "to_document_id",
               "isExpression": false,
@@ -5118,12 +5109,6 @@
         "counterparty_name": {
           "name": "counterparty_name",
           "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counterparty_country": {
-          "name": "counterparty_country",
-          "type": "char(2)",
           "primaryKey": false,
           "notNull": false
         },
@@ -7545,24 +7530,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "proof": {
-          "name": "proof",
-          "type": "varchar(200)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "auto_document_id": {
-          "name": "auto_document_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "voided_at": {
           "name": "voided_at",
           "type": "timestamp with time zone",
@@ -7619,27 +7586,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "payment_auto_document_idx": {
-          "name": "payment_auto_document_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "auto_document_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -7659,15 +7605,6 @@
           "columnsFrom": ["org_id", "contact_id"],
           "columnsTo": ["org_id", "id"],
           "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "payment_auto_document_fk": {
-          "name": "payment_auto_document_fk",
-          "tableFrom": "payment",
-          "tableTo": "document",
-          "columnsFrom": ["org_id", "auto_document_id"],
-          "columnsTo": ["org_id", "id"],
-          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -7713,18 +7650,6 @@
         "payment_reference_not_blank": {
           "name": "payment_reference_not_blank",
           "value": "\"payment\".\"reference\" IS NULL OR btrim(\"payment\".\"reference\") <> ''"
-        },
-        "payment_origin_valid": {
-          "name": "payment_origin_valid",
-          "value": "\"payment\".\"origin\" in ('manual','record','file')"
-        },
-        "payment_auto_document": {
-          "name": "payment_auto_document",
-          "value": "(\"payment\".\"origin\" = 'manual') = (\"payment\".\"auto_document_id\" IS NULL)"
-        },
-        "payment_proof": {
-          "name": "payment_proof",
-          "value": "(\"payment\".\"origin\" = 'file') = (\"payment\".\"proof\" IS NOT NULL) AND (\"payment\".\"proof\" IS NULL OR btrim(\"payment\".\"proof\") <> '')"
         }
       },
       "isRLSEnabled": false

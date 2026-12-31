@@ -41,7 +41,8 @@
       "noCompanyFields": "Enter at least one company detail to change.",
       "startYearInFuture": "The year cannot be later than this year.",
       "taxIdUnreadable": "Use only digits and Latin letters in the tax ID.",
-      "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters."
+      "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters.",
+      "currencyLocked": "The currency cannot be changed any more: the company already has documents or expenses, and their amounts are in this currency."
     }
   },
   "nav": {
@@ -307,8 +308,6 @@
         },
         "caveat": {
           "month_open": "The month has not ended yet, so the checklist can still change.",
-          "supplier_credit_notes_not_modelled": "Credit notes from suppliers are not recorded, so they are not subtracted.",
-          "supplier_credit_notes_partial": "Supplier credit notes are subtracted only when they were synced from the tax office. One that was not sent there is not recorded.",
           "missing_vat_is_a_guess": "Expenses flagged for missing VAT are a guess. Some may be exempt or zero-rated.",
           "no_connectors": "No connector is set up, so these figures cover only what was typed or imported here.",
           "never_synced": "A connector has not synced yet, so some documents may be missing.",
@@ -1053,7 +1052,7 @@
   },
   "settingsPeriods": {
     "title": "Accounting periods",
-    "description": "Close a period once its books are final. Invoices and credit notes dated in a closed period cannot be published or cancelled, and payments dated in it cannot be recorded or cancelled, until you reopen it. Expenses are not covered yet.",
+    "description": "Close a period once its books are final. Invoices and credit notes dated in a closed period cannot be published or cancelled, expenses and supplier credit notes dated in it cannot be added, changed or deleted, and payments dated in it cannot be recorded or cancelled, until you reopen it.",
     "closeSection": "Close a period",
     "startsOn": "From",
     "endsOn": "To",
@@ -1065,10 +1064,10 @@
     "closeIntro": "From {start} to {end}, both days included, nobody in your organisation can:",
     "lockedDocuments": "publish or cancel invoices and credit notes dated in this period",
     "lockedPayments": "record or cancel a payment dated in this period",
-    "stillPossible": "Drafts can still be saved and deleted, but not published with a date in this period. Synced invoices dated in it are not saved. Invoices of this period can still be paid or credited with a later date. Expenses are not covered yet.",
+    "stillPossible": "Drafts can still be saved and deleted, but not published with a date in this period. Synced invoices and expenses dated in it are not saved. Invoices and expenses of this period can still be paid or credited with a later date.",
     "confirmClose": "Close period",
     "reopenTitle": "Reopen this period?",
-    "reopenIntro": "Invoices and credit notes dated from {start} to {end} can be published and cancelled again, and payments dated then recorded and cancelled.",
+    "reopenIntro": "Invoices and credit notes dated from {start} to {end} can be published and cancelled again, expenses of those days added, changed and deleted, and payments dated then recorded and cancelled.",
     "confirmReopen": "Reopen period",
     "closedToast": "Period closed.",
     "reopenedToast": "Period reopened.",
@@ -1082,7 +1081,8 @@
     "statusReopenedBy": "Reopened by {name} on {date}",
     "statusReopenedOn": "Reopened on {date}",
     "statusClosedBy": "Closed by {name} on {date}",
-    "statusClosedOn": "Closed on {date}"
+    "statusClosedOn": "Closed on {date}",
+    "lockedExpenses": "add, change or delete expenses and supplier credit notes dated in this period"
   },
   "settingsGeneral": {
     "title": "General",
@@ -1443,7 +1443,7 @@
   "lineItems": {
     "name": "Enter a name for this line.",
     "quantity": "Enter a quantity: a number up to 99,999,999 with up to 4 decimals.",
-    "unitPrice": "Enter a price: a number up to 9,999,999,999 with up to 2 decimals.",
+    "unitPrice": "Enter a price: a number up to 9,999,999,999 with up to {decimals} decimals.",
     "taxRate": "Enter a VAT rate from 0 to 100, with up to 2 decimals (0 for none).",
     "amount": "This line is too large to save: its amounts can be at most 9,999,999,999.99.",
     "total": "The lines add up to too much to save: the total can be at most 9,999,999,999.99.",
@@ -1709,7 +1709,16 @@
       },
       "suggested": "Possibly the same as {number} ({day}, {amount}).",
       "likeCancelled": "An expense like this was cancelled earlier. Check that this one is not the same purchase.",
-      "paymentDoubted": "A later record says the payment this expense was marked with may not have happened."
+      "paymentDoubted": "A later record says the payment this expense was marked with may not have happened.",
+      "meansCash": "cash",
+      "meansCheque": "cheque",
+      "meansTransfer": "bank transfer",
+      "meansCard": "card",
+      "meansDebit": "direct debit",
+      "meansNone": "method not stated",
+      "mergedPayments": "Same document keeps the payment of {keptAmount} on {keptDay} ({keptMethod}) and voids the payment of {amount} on {day} ({method}).",
+      "suggestedFrom": "Possibly the same as the expense from {supplier} on {day} ({amount}).",
+      "suggestedUnnumbered": "Possibly the same as an earlier expense with no number, of {day} ({amount})."
     },
     "action": {
       "useSource": "Use myDATA values",
@@ -1734,7 +1743,9 @@
       "different": "Different",
       "undo": "Undo payment",
       "undoTitle": "Undo this payment?",
-      "undoBody": "The expense is unpaid again, and no later email or sync pays it."
+      "undoBody": "The expense is unpaid again, and no later email or sync pays it.",
+      "sameDocumentTitle": "Void a payment you typed?",
+      "sameDocumentBody": "{text}"
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",
@@ -1788,7 +1799,7 @@
       "newContact": "A new supplier",
       "name": "Name",
       "taxId": "Tax ID",
-      "country": "Country code (two letters)",
+      "country": "Country",
       "required": "Choose a contact or type a name.",
       "saved": "Expense saved.",
       "booked": "An expense with this purchase exists already.",
@@ -2716,7 +2727,9 @@
     "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
     "inboxZeroTotal": "Enter a total above 0.",
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
-    "inboxBusy": "Another import is running. Try again in a moment."
+    "inboxBusy": "Another import is running. Try again in a moment.",
+    "lineTooLarge": "Line {line} is too large to save: its amounts can be at most 9,999,999,999.99.",
+    "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

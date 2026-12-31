@@ -10,6 +10,16 @@ export class PeriodClosedError extends Error {
   }
 }
 
+/** A rate was taken against an organisation currency that is no longer the current one. */
+export class BaseCurrencyChangedError extends Error {
+  constructor() {
+    super(
+      "The organisation currency changed while the record was being prepared",
+    );
+    this.name = "BaseCurrencyChangedError";
+  }
+}
+
 /** No such document in this organisation (another organisation's id looks the same). */
 export class DocumentNotFoundError extends Error {
   constructor() {
@@ -121,7 +131,8 @@ export type ContentErrorCode =
   | "exemption_reason_required"
   | "quantity_not_positive"
   | "file_in_use"
-  | "cannot_merge";
+  | "cannot_merge"
+  | "unconfirmed_payment";
 
 /** The content cannot be stored; `minimum` is the lowest payable total that fits (total_below_committed), `line` the number of the line at fault (exemption_reason_required, quantity_not_positive). */
 export class InvalidContentError extends Error {

@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, or } from "drizzle-orm";
 import {
   documentAttachments,
   documentLinks,
+  documents,
   paymentAllocations,
   payments,
   type Document,
@@ -61,6 +62,48 @@ function paymentToKeep(keep: Side, drop: Side): "keep" | "drop" | null {
   if (!d) return null;
   // An automatic payment is never written on a bill that ever had one.
   return !automatic(d) || keep.history.length === 0 ? "drop" : null;
+}
+
+/** The payment a person typed that the merge voids, beside the one that stays. */
+function typedPaymentLost(
+  keep: Side,
+  drop: Side,
+  stays: "keep" | "drop" | null,
+): { stays: Payment; goes: Payment } | null {
+  if (!keep.live || !drop.live || stays === null) return null;
+  const [kept, goes] =
+    stays === "keep" ? [keep.live, drop.live] : [drop.live, keep.live];
+  return goes.origin === "manual" ? { stays: kept, goes } : null;
+}
+
+/**
+ * What a "Same document" card says before the merge: the two payments when one
+ * a person typed would be voided, else null. Also null when the merge refuses.
+ */
+export async function typedPaymentAMergeVoids(
+  db: Db,
+  orgId: string,
+  keepId: string,
+  dropId: string,
+): Promise<{ stays: Payment; goes: Payment } | null> {
+  const side = async (id: string): Promise<Side | null> => {
+    const [doc] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.orgId, orgId), eq(documents.id, id)));
+    if (!doc) return null;
+    const held = await activePayments(db, orgId, id);
+    return { doc, live: await wholePayment(db, doc, held), history: [] };
+  };
+  try {
+    const keep = await side(keepId);
+    const drop = await side(dropId);
+    if (!keep || !drop) return null;
+    return typedPaymentLost(keep, drop, paymentToKeep(keep, drop));
+  } catch (e) {
+    if (e instanceof InvalidContentError) return null;
+    throw e;
+  }
 }
 
 /** Every payment ever allocated to the document, void ones too. */
@@ -344,12 +387,18 @@ async function payAgain(db: Db, keep: Document, payment: Payment) {
  * and everything on it goes to `keepId`, or nothing moves. A payment that would
  * not fit, part payments, another currency or a closed period are refused.
  * `between` runs once the pair is checked and before the newer is voided, for
- * what lives outside the books (records, cards). Runs in the caller's
+ * what lives outside the books (records, cards). A payment a person typed is
+ * voided only when `voidsPaymentId` names it. Runs in the caller's
  * transaction.
  */
 export async function mergeBills(
   db: Db,
-  input: { orgId: string; keepId: string; dropId: string },
+  input: {
+    orgId: string;
+    keepId: string;
+    dropId: string;
+    voidsPaymentId?: string;
+  },
   between?: () => Promise<void>,
 ): Promise<void> {
   const { orgId, keepId, dropId } = input;
@@ -364,6 +413,13 @@ export async function mergeBills(
   await assertPeriodOpen(db, orgId, [keep.doc.issueDate, drop.doc.issueDate]);
   const stays = paymentToKeep(keep, drop);
   const moving = stays === "drop" ? drop.live : null;
+  const lost = typedPaymentLost(keep, drop, stays);
+  if (lost && lost.goes.id !== input.voidsPaymentId) {
+    throw new InvalidContentError(
+      "unconfirmed_payment",
+      "The merge voids a payment a person typed",
+    );
+  }
   await assertFits(db, keep, drop, moving);
 
   if (drop.live) await voidPayment(db, { orgId, paymentId: drop.live.id });

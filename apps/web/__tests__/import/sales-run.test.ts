@@ -555,6 +555,19 @@ describe("importSales on PGlite", () => {
     expect(res.skippedDup).toBe(0);
   });
 
+  it("refuses a document whose rate base is not the organisation currency", async () => {
+    const org = await newOrg();
+    const res = await runImport(org, [
+      {
+        invoiceNumber: "R11B-1",
+        contactName: "R11B Ltd",
+        __rateBase: "GBP",
+      },
+    ]);
+    expect(res.created).toBe(0);
+    expect(res.failed).toBe(1);
+  });
+
   it("reports existingDraftRows for the rows without a number on the second run", async () => {
     const org = await newOrg();
     const data: Record<string, string>[] = [

@@ -7,6 +7,8 @@ import { reasonError } from "../../core/errors";
 
 export type LookedUp = {
   rate?: string;
+  /** The organisation currency the rate was looked up against. */
+  base?: string;
   seen?: { currencyCode: string; issueDate: string };
 };
 
@@ -72,7 +74,7 @@ export async function lookUpRate(
     base as SupportedCurrencyCode,
   );
   if (found.kind === "Hit" || found.kind === "StaleFallbackUsed") {
-    return { rate: found.value.rate.toFixed(8), seen: stored };
+    return { rate: found.value.rate.toFixed(8), base, seen: stored };
   }
   throw reasonError(
     "invalid_input",

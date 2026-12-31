@@ -58,14 +58,14 @@ export async function prepareBillFromRecord(
         record.counterpartyCountry,
       )
     : null;
-  return {
-    document: billFromRecord(orgId, record, {
-      issueDate: record.issueDate,
-      currencyCode: currency,
-      exchangeRate: rate,
-      contactId: supplier?.contactId ?? null,
-    }),
-  };
+  const document = billFromRecord(orgId, record, {
+    issueDate: record.issueDate,
+    currencyCode: currency,
+    exchangeRate: rate,
+    contactId: supplier?.contactId ?? null,
+  });
+  // A looked-up rate holds only for the currency it was taken against.
+  return { document: { ...document, ...(rate && { rateBase: base }) } };
 }
 
 const stateOf = async (db: Db, orgId: string, where: SQL) => {

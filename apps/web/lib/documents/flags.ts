@@ -315,6 +315,7 @@ function decideSuggestion(
   action: "same_document" | "different",
   afterLink?: AfterLink,
   userId?: string,
+  voidsPaymentId?: string,
 ): Promise<ResolveFlagResult> {
   if (action === "different") return dismissSuggestion(orgId, flag.id);
   const { documentId, relatedDocumentId } = flag;
@@ -322,7 +323,14 @@ function decideSuggestion(
     return Promise.resolve({ kind: "not_found" });
   }
   const pair = { id: flag.id, documentId, relatedDocumentId };
-  return mergeSuggestedBills(db, orgId, pair, afterLink, userId);
+  return mergeSuggestedBills(
+    db,
+    orgId,
+    pair,
+    afterLink,
+    userId,
+    voidsPaymentId,
+  );
 }
 
 /** "Use the source values" on the card's bill. */
@@ -345,6 +353,12 @@ async function takeSource(
   return overwriteBillWithSource(db, orgId, card, status, afterLink, by);
 }
 
+/** Who pressed the button and what the card had shown them. */
+type CardContext = Partial<OverwriteContext> & {
+  /** "Same document": the typed payment the person confirmed it voids. */
+  voidsPaymentId?: string;
+};
+
 /**
  * Settles one open flag with the action of a card button, in the organisation's
  * turn (`withOrgLock`): an answer never meets a sync, a mail or a form halfway.
@@ -356,7 +370,7 @@ export async function resolveFlag(
   action: FlagAction,
   afterLink?: AfterLink,
   /** For `use_source`: who chose it, and the amounts the dialog showed. */
-  context?: Partial<OverwriteContext>,
+  context?: CardContext,
   prepare?: PrepareFromRow,
 ): Promise<ResolveFlagResult> {
   if (!FLAG_ACTIONS.includes(action)) return { kind: "unsupported" };
@@ -371,7 +385,7 @@ async function resolveLocked(
   flagId: string,
   action: FlagAction,
   afterLink?: AfterLink,
-  context?: Partial<OverwriteContext>,
+  context?: CardContext,
   prepare?: PrepareFromRow,
 ): Promise<ResolveFlagResult> {
   const [flag] = await db
@@ -390,7 +404,15 @@ async function resolveLocked(
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
   if (action === "same_document" || action === "different") {
-    return decideSuggestion(orgId, flag, action, afterLink, context?.userId);
+    const { userId, voidsPaymentId } = context ?? {};
+    return decideSuggestion(
+      orgId,
+      flag,
+      action,
+      afterLink,
+      userId,
+      voidsPaymentId,
+    );
   }
   if (action === "not_duplicate") {
     const rejected = { ...flag, expenseId: card.own };

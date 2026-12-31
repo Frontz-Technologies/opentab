@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -47,11 +47,24 @@ export function PaymentDialog(p: Props) {
     if (!unsure) setAttempt(crypto.randomUUID());
   };
 
+  // A rate the person typed always wins over a looked-up one.
+  const typedRate = useRef(false);
+  const typeRate = (v: string) => {
+    typedRate.current = v !== "";
+    setRate(v);
+    setProblem(null);
+  };
+  const changeDate = (v: string) => {
+    // The old day's rate must not be saved while the new one is looked up.
+    if (!typedRate.current) setRate("");
+    setDate(v);
+  };
+
   useEffect(() => {
-    if (!foreign) return;
+    if (!foreign || typedRate.current) return;
     let current = true;
     saleRate({ currency: p.currencyCode, date }).then((r) => {
-      if (!current) return;
+      if (!current || typedRate.current) return;
       if (r.ok) {
         setRate(r.rate);
         setProblem(null);
@@ -135,7 +148,7 @@ export function PaymentDialog(p: Props) {
             id="pay-date"
             type="date"
             value={date}
-            onChange={(e) => edit(setDate)(e.target.value)}
+            onChange={(e) => edit(changeDate)(e.target.value)}
           />
           {foreign && (
             <>
@@ -144,7 +157,7 @@ export function PaymentDialog(p: Props) {
                 id="pay-rate"
                 inputMode="decimal"
                 value={rate}
-                onChange={(e) => edit(setRate)(e.target.value)}
+                onChange={(e) => edit(typeRate)(e.target.value)}
               />
             </>
           )}

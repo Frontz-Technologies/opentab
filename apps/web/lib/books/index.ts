@@ -67,6 +67,7 @@ export type { UnitCode } from "./units";
 
 // writers (A3a)
 export {
+  BaseCurrencyChangedError,
   DocumentNotFoundError,
   InvalidTransitionError,
   PeriodClosedError,
@@ -142,7 +143,7 @@ export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";
 export { createBill } from "./create-bill";
-export { mergeBills } from "./merge-bills";
+export { mergeBills, typedPaymentAMergeVoids } from "./merge-bills";
 export { recordAutomaticPayment } from "./automatic-payment";
 export type { AutoProof, PaymentChange } from "./automatic-payment";
 export { FileInUseError } from "./errors";
@@ -157,3 +158,4 @@ export { DEFAULT_PREFIX, nextNumber } from "./numbering";
 export type { SeriesFormat } from "./numbering";
 export { readSeries, saveSeries } from "./series-settings";
 export type { SeriesFields } from "./series-settings";
+export { orgHasRecords } from "./records";

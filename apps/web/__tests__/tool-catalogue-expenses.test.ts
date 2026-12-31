@@ -373,8 +373,6 @@ describe("get_expense_breakdown", () => {
     expect(out.meta.basis.dateField).toBe("expense_date");
     expect(out.meta.sourceCount).toBe(5);
     expect(out.meta.sources[0]).toMatchObject({ type: "expenses" });
-    expect(out.meta.caveats.map((c: any) => c.code)).toEqual([
-      "supplier_credit_notes_partial",
-    ]);
+    expect(out.meta.caveats).toEqual([]);
   });
 });

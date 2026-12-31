@@ -396,6 +396,8 @@ export async function updateBill(
     changes?: HeaderChanges;
     content?: ContentInput;
     seenRate?: { currencyCode: string; issueDate: string };
+    /** The organisation currency a looked-up exchangeRate was taken against. */
+    rateBase?: string;
     version?: string;
     paidOn?: string | null;
     check?: Parameters<typeof updateDocumentWith>[1]["check"];

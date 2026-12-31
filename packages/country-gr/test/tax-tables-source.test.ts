@@ -56,7 +56,7 @@ describe("tax tables source", () => {
     }
   });
 
-  it("has exactly the seven expected tables", () => {
+  it("has exactly the eight expected tables", () => {
     expect(TAX_TABLES.map((t) => t.id)).toEqual([
       "gr.vat",
       "gr.vat-exemptions",
@@ -64,6 +64,7 @@ describe("tax tables source", () => {
       "gr.social_security",
       "gr.corporate",
       "gr.advance",
+      "gr.advance_minimum",
       "gr.new_business_advance",
     ]);
   });

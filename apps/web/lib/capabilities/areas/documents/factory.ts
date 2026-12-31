@@ -218,6 +218,7 @@ function createCap(k: Kit, issued = false) {
           kind,
           origin: "manual" as const,
           exchangeRate: input.exchangeRate ?? rate?.rate,
+          rateBase: rate?.base,
           content: contentOf(amountsMode ?? "computed", lines),
         };
         const made = await makeDocument(ctx, {
@@ -271,6 +272,7 @@ function updateCap(k: Kit) {
             ...(rate?.rate && { exchangeRate: rate.rate }),
           } as HeaderChanges,
           seenRate: rate?.seen,
+          rateBase: rate?.base,
           version,
           content:
             lines &&

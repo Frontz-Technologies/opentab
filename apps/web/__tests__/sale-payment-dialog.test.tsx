@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
@@ -159,5 +165,55 @@ describe("a foreign currency", () => {
     );
     save();
     expect(h.pay).not.toHaveBeenCalled();
+  });
+});
+
+describe("a rate the person typed", () => {
+  type Answer = { ok: boolean; rate?: string; key?: string };
+  /** The next lookup waits until the test answers it. */
+  const held = () => {
+    let answer!: (a: Answer) => void;
+    h.rate.mockImplementationOnce(
+      () => new Promise<Answer>((resolve) => (answer = resolve)),
+    );
+    return (a: Answer) => act(async () => answer(a));
+  };
+  const type = (label: string, value: string) =>
+    fireEvent.change(input(label), { target: { value } });
+
+  it.each([
+    ["finds 0.94366", { ok: true, rate: "0.94366" }],
+    ["finds none", { ok: false, key: "rateRequired" }],
+  ])("stays when the lookup answers later and %s", async (_, answer) => {
+    h.pay.mockResolvedValue({ ok: true });
+    const answered = held();
+    dialog("USD");
+    type("Exchange rate", "0.95");
+    await answered(answer);
+
+    expect(input("Exchange rate").value).toBe("0.95");
+    save();
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalled());
+    expect(h.pay.mock.calls[0][0].exchangeRate).toBe("0.95");
+  });
+
+  it("stays when the date changes afterwards", () => {
+    h.rate.mockResolvedValue({ ok: true, rate: "0.94366" });
+    dialog("USD");
+    type("Exchange rate", "0.95");
+    type("Payment date", "2026-12-20");
+
+    expect(input("Exchange rate").value).toBe("0.95");
+    expect(h.rate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not keep the old day's rate while the new one is looked up", async () => {
+    const first = held();
+    dialog("USD");
+    await first({ ok: true, rate: "0.94366" });
+    held();
+    type("Payment date", "2026-12-20");
+
+    expect(input("Exchange rate").value).toBe("");
   });
 });

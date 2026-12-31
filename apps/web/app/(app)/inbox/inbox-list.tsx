@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { FormatMoneyOptions } from "@/lib/currency";
 import { formatAmount, sourceChangeProp } from "../documents/format-amount";
-import { cardLines, type CardFormat } from "../documents/todo-list";
+import { cardLines, voidsProp, type CardFormat } from "../documents/todo-list";
 import { formatDay } from "../documents/format-day";
 import { cardHref } from "../documents/card-href";
 import { Inbox } from "lucide-react";
@@ -145,6 +145,7 @@ export async function InboxList({
                 draftBlockedBy={row.draftBlockedBy}
                 readState={row.readState}
                 undo={row.undo}
+                voids={voidsProp(t, row, fmt)}
                 suppliers={suppliers}
               />
             ) : null}

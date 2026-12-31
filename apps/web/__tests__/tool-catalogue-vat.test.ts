@@ -387,9 +387,9 @@ describe("get_vat_position", () => {
     }
   });
 
-  it("states that supplier credit notes are subtracted only when synced", async () => {
+  it("adds no caveat on supplier credit notes: typed ones are subtracted too", async () => {
     const out = await run({ which: "previous" });
-    expect(out.meta.caveats.map((c: any) => c.code)).toContain(
+    expect(out.meta.caveats.map((c: any) => c.code)).not.toContain(
       "supplier_credit_notes_partial",
     );
   });

@@ -181,6 +181,7 @@ export const createBillFromInbox = defineCapability({
             kind,
             origin: "mailbox",
             exchangeRate: header.exchangeRate ?? rate?.rate,
+            rateBase: rate?.base,
             content,
           } as never,
           paidOn: paidOn ?? undefined,

@@ -7,7 +7,7 @@ import type { ExecutionContext } from "../../core/context";
 import { todayInZone } from "@/lib/reports";
 
 const MAX_SOURCES = 25;
-// The longest list is a freelancer estimate: 14 caveats, the start-year one and two sync ones.
+// The longest list is a freelancer estimate: 13 caveats, the start-year one and two sync ones.
 const MAX_CAVEATS = 20;
 
 /**
@@ -15,8 +15,6 @@ const MAX_CAVEATS = 20;
  * data. The text is fixed English per code; a UI translates by code.
  */
 export const CAVEAT_TEXT = {
-  supplier_credit_notes_partial:
-    "Supplier credit notes are subtracted only when they were synced from the tax office; one that was not transmitted there is not recorded.",
   period_open:
     "The period has not ended yet, so these figures can still change: more documents dated inside it may still be added.",
   missing_vat_is_a_guess:
