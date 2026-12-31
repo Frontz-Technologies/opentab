@@ -70,7 +70,6 @@ const DOCUMENTS_LATER: string[] = [
   "accept_quote",
   "cancel_copy_invoice",
   "convert_quote",
-  "create_bill",
   "create_credit_note",
   "create_invoice",
   "create_issued_credit_note",

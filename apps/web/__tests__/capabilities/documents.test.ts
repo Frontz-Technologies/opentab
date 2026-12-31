@@ -584,17 +584,16 @@ describe("registry", () => {
       "bill",
       "supplier_credit",
     ];
+    // The assistant also proposes a bill; nothing else here is offered to it.
+    const surfacesOf = (name: string) =>
+      name === "create_bill" ? ["web", "agent"] : ["web"];
     for (const entity of [...offered, "payment"]) {
       for (const c of capsOf(entity)) {
-        expect(c.surfaces, c.name).toEqual(["web"]);
+        expect(c.surfaces, c.name).toEqual(surfacesOf(c.name));
       }
     }
     for (const kind of KINDS.filter((k) => !offered.includes(k))) {
-      for (const c of capsOf(kind)) {
-        // The assistant proposes a bill; nothing else of a purchase is offered.
-        const offered = c.name === "create_bill" ? ["agent"] : [];
-        expect(c.surfaces, c.name).toEqual(offered);
-      }
+      for (const c of capsOf(kind)) expect(c.surfaces, c.name).toEqual([]);
     }
     expect(registry.entities.map((e) => e.name)).toEqual(
       expect.arrayContaining([...KINDS]),
