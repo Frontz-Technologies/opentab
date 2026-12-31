@@ -2647,6 +2647,8 @@
     "statedTotal": "The total on the document does not match these amounts.",
     "demo": "The demo account can't do this.",
     "exemptionReason": "A line without VAT needs its exemption reason before the document is issued.",
+    "exemptionUnknown": "This VAT exemption reason is not in the list. Choose one from the list, or write your own reason as text.",
+    "exemptionNotAllowed": "A line with VAT takes no exemption reason.",
     "quantityNotPositive": "Every line needs a quantity above 0.",
     "referenceGone": "The client or a product on this document no longer exists.",
     "textInvalid": "A text is too long or empty.",

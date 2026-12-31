@@ -9,6 +9,7 @@ import {
 import type { Db } from "@opentab/db";
 import { writeContent, type ContentInput, type TaxContent } from "./content";
 import { counterpartyChanges } from "./counterparty";
+import { assertExemptionCodes } from "./exemption";
 import {
   InvalidContentError,
   InvalidLinkError,
@@ -24,7 +25,7 @@ import {
 } from "./input";
 import { clearCreditLinks, storeCreditLinks, type LinkInput } from "./links";
 import { Money } from "./money";
-import { isRecordStatus, type Kind } from "./kinds";
+import { DIRECTION, isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import {
   assertHasLines,
@@ -193,6 +194,9 @@ export async function updateDocumentWith(
   const next = { ...doc, ...changes };
   const kind = doc.kind as Kind;
   assertNumberEditable(kind, changes.number);
+  if (content && DIRECTION[kind] === "sale" && doc.issuer === "opentab") {
+    assertExemptionCodes(content);
+  }
   // Drafts are free; booked records stay in open periods.
   if (isRecordStatus(doc.status)) {
     await assertPeriodOpen(db, orgId, [doc.issueDate, changes.issueDate]);

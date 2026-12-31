@@ -409,6 +409,39 @@ describe("send_quote", () => {
     expect([sent.code, sent.message]).toEqual([issued.code, issued.message]);
   });
 
+  it.each(["create_quote", "create_invoice"] as const)(
+    "%s refuses a code outside the list with its reason and line",
+    async (name) => {
+      const err = await refusal(name, {
+        issueDate: "2026-03-10",
+        ...(name === "create_quote" && { validUntil: "2026-04-10" }),
+        currencyCode: "EUR",
+        contactId: contact,
+        lines: [
+          {
+            name: "Work",
+            quantity: "1",
+            unitPrice: "100",
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "E",
+                rate: "0",
+                exemptionReasonCode: "VATEX-EU-ZZ",
+              },
+            ],
+          },
+        ],
+      });
+      expect(err.issues).toEqual(
+        expect.arrayContaining([
+          { path: "reason", message: "exemption_reason_unknown" },
+          { path: "line", message: "1" },
+        ]),
+      );
+    },
+  );
+
   it("marks the quote sent and queues no delivery", async () => {
     const q = await quote();
     const sent = await ok("send_quote", { id: q.id });

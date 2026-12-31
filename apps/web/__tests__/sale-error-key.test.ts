@@ -28,6 +28,8 @@ const REASONS: [string, string][] = [
   ["too_many_lines", "tooManyLines"],
   ["period_closed", "periodClosed"],
   ["exemption_reason_required", "exemptionReason"],
+  ["exemption_reason_unknown", "exemptionUnknown"],
+  ["exemption_reason_not_allowed", "exemptionNotAllowed"],
   ["quantity_not_positive", "quantityNotPositive"],
   ["quote_rate_outdated", "quoteRateOutdated"],
   ["already_restored_invoice", "alreadyRestored"],

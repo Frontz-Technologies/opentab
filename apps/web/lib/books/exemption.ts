@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { documentLines, documentLineTaxes } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { lacksExemptionReason } from "@/lib/entities";
+import { exemptionCodeFault, lacksExemptionReason } from "@/lib/entities";
 import type { ContentInput } from "./content";
 import { InvalidContentError } from "./errors";
 
@@ -14,15 +14,37 @@ const refuse = (line: number) =>
   );
 
 type Reason = Parameters<typeof lacksExemptionReason>[0];
+type Lines = { line: number; taxes: Reason[] }[];
 
-function assertReasons(lines: { line: number; taxes: Reason[] }[]): void {
+const numbered = (content: ContentInput): Lines =>
+  content.lines.map((l, i) => ({ line: i + 1, taxes: l.taxes }));
+
+function assertCodes(lines: Lines): void {
+  for (const { line, taxes } of lines) {
+    const code = taxes.map(exemptionCodeFault).find(Boolean);
+    if (!code) continue;
+    const message =
+      code === "exemption_reason_unknown"
+        ? `Line ${line} has a VAT exemption code that is not in the list`
+        : `Line ${line} has VAT, so it takes no exemption code`;
+    throw new InvalidContentError(code, message, undefined, line);
+  }
+}
+
+function assertReasons(lines: Lines): void {
+  assertCodes(lines);
   const missing = lines.find((l) => l.taxes.some(lacksExemptionReason));
   if (missing) throw refuse(missing.line);
 }
 
+/** A code is checked as soon as it is written, also in a draft of a sale OpenTab issues. */
+export function assertExemptionCodes(content: ContentInput): void {
+  assertCodes(numbered(content));
+}
+
 /** A line may wait for its reason in a draft; a sale that OpenTab issues, or a quote it sends, names it (BR-E-10, BR-O-10, BR-AE-10, BR-IC-10, BR-G-10). */
 export function assertExemptionReasons(content: ContentInput): void {
-  assertReasons(content.lines.map((l, i) => ({ line: i + 1, taxes: l.taxes })));
+  assertReasons(numbered(content));
 }
 
 /** The same rule on the lines a draft holds, in the transaction that issues or sends it. */

@@ -722,7 +722,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
         taxType: "vat",
         categoryCode: "E",
         rate: "0",
-        exemptionReasonCode: "VATEX-EU-132",
+        exemptionReasonCode: "VATEX-EU-132-1C",
         exemptionReasonText: "Exempt under article 132",
       },
     ],
@@ -740,7 +740,7 @@ describe("K-2, K-7 what get returns can be sent back unchanged", () => {
         }[];
       };
       expect(got.lines[0].description).toBeNull();
-      expect(got.lines[1].taxes[0].exemptionReasonCode).toBe("VATEX-EU-132");
+      expect(got.lines[1].taxes[0].exemptionReasonCode).toBe("VATEX-EU-132-1C");
       const back = await ok(`update_${kind}`, {
         id: made.id,
         lines: got.lines,

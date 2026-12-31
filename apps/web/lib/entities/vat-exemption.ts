@@ -105,3 +105,20 @@ export function lacksExemptionReason(tax: {
     !tax.exemptionReasonText?.trim()
   );
 }
+
+export type ExemptionCodeFault =
+  "exemption_reason_unknown" | "exemption_reason_not_allowed";
+
+/** A code belongs to a line without VAT and comes from the list above. */
+export function exemptionCodeFault(tax: {
+  taxType: string;
+  categoryCode?: string | null;
+  exemptionReasonCode?: string | null;
+}): ExemptionCodeFault | undefined {
+  const code = tax.exemptionReasonCode;
+  if (!code?.trim()) return undefined;
+  if (tax.taxType !== "vat" || !NEEDS_REASON.includes(tax.categoryCode ?? ""))
+    return "exemption_reason_not_allowed";
+  if (!vatExemptionByCode(code)) return "exemption_reason_unknown";
+  return undefined;
+}

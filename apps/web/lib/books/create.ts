@@ -21,7 +21,7 @@ import {
   assertSupplier,
   resolveRate,
 } from "./input";
-import { assertExemptionReasons } from "./exemption";
+import { assertExemptionCodes, assertExemptionReasons } from "./exemption";
 import { assertHasLines } from "./state";
 import { DIRECTION, TYPE_CODE, isRecordStatus, type Kind } from "./kinds";
 import { allocateNumber } from "./numbering";
@@ -128,8 +128,9 @@ export async function createDocumentWith(
   }
   // A booked or issued document has something on it (an expense import without lines brings one recorded line).
   if (isRecordStatus(status)) assertHasLines(content.lines.length);
-  if (isRecordStatus(status) && direction === "sale" && issuer === "opentab") {
-    assertExemptionReasons(content);
+  if (direction === "sale" && issuer === "opentab") {
+    if (isRecordStatus(status)) assertExemptionReasons(content);
+    else assertExemptionCodes(content);
   }
   if (isRecordStatus(status)) {
     await assertPeriodOpen(db, orgId, [input.issueDate]);
