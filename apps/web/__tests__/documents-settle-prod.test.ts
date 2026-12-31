@@ -89,6 +89,9 @@ const { toSourceRecord } = await import(`${base}/mapper`);
 const received = await import(`${base}/received-builder`);
 const prepareReceived = vi.mocked(received.prepareReceived);
 
+// Fixed clock: the fixtures here are dated 2026, and the default start date is this year.
+vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
+
 const sha32 = (input: string) =>
   createHash("sha256").update(input).digest("hex").slice(0, 32);
 
