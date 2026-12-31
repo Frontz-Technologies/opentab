@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   confirmMarkPaid,
   enabledIntegrations,
-  isMydataLoginReadable,
+  mydataLoginState,
   isSyncRunning,
   listBatchInvoices,
   listBulkBatches,
@@ -60,13 +60,13 @@ async function requireConnected(ctx: HandlerContext) {
 /** For the controls that need the login itself: it is stored and can be used. */
 async function requireLogin(ctx: HandlerContext) {
   await requireConnected(ctx);
-  if (!(await isMydataLoginReadable(ctx.db, ctx.principal.orgId))) {
-    throw reasonError(
-      "invalid_state",
-      "The stored myDATA login cannot be read. It must be entered again.",
-      "login_unreadable",
-    );
-  }
+  const login = await mydataLoginState(ctx.db, ctx.principal.orgId);
+  if (login === "readable") return;
+  throw reasonError(
+    "invalid_state",
+    "The stored myDATA login cannot be read.",
+    `login_${login}`,
+  );
 }
 
 const notConnected = () =>

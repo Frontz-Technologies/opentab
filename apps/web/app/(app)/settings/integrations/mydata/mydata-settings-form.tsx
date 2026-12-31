@@ -43,6 +43,8 @@ interface CredentialStatus {
   environment: string;
   isActive: boolean;
   lastValidatedAt: Date | string | null;
+  /** Anything but "readable": the stored login does not work. */
+  login?: "readable" | "unreadable" | "undecryptable";
 }
 
 interface MyDataSettingsFormProps {
@@ -143,7 +145,8 @@ export function MyDataSettingsForm({
   // emerald if last test (or a save) succeeded.
   const badgeState: "connected" | "failing" | "notConnected" = !enabled
     ? "notConnected"
-    : testResult && !testResult.success
+    : (testResult && !testResult.success) ||
+        (credentials?.login ?? "readable") !== "readable"
       ? "failing"
       : "connected";
 

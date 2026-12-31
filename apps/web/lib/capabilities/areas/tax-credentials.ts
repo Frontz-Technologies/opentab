@@ -11,7 +11,7 @@ import {
   encryptConfig,
   encryptMydataKey,
   getCountryProvider,
-  isMydataLoginReadable,
+  mydataLoginState,
   isValidStartDate,
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
@@ -424,8 +424,8 @@ const getMyDataStatus = defineCapability({
       aadeUserId: z.string(),
       environment: z.string(),
       isActive: z.boolean(),
-      /** False: the stored login must be entered again. */
-      readable: z.boolean(),
+      /** Whether the stored login can be used, and if not, why. */
+      login: z.enum(["readable", "unreadable", "undecryptable"]),
       lastValidatedAt: z.string().nullable(),
     })
     .nullable(),
@@ -449,7 +449,7 @@ const getMyDataStatus = defineCapability({
       aadeUserId: cfg.aadeUserId,
       environment: cfg.environment,
       isActive: cred.isActive,
-      readable: await isMydataLoginReadable(ctx.db, orgId),
+      login: await mydataLoginState(ctx.db, orgId),
       lastValidatedAt: cred.lastValidatedAt?.toISOString() ?? null,
     };
   },

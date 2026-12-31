@@ -1142,7 +1142,7 @@
     "noCredentialsDescription": "Esta integración funciona automáticamente. No se requieren credenciales.",
     "connectedAppsName": "Aplicaciones conectadas",
     "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros",
-    "loginAgain": "Vuelva a introducir el acceso"
+    "loginProblem": "El acceso no se puede leer"
   },
   "settingsConnectedApps": {
     "title": "Aplicaciones conectadas",
@@ -2218,7 +2218,8 @@
         "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
         "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
         "actionUnavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos.",
-        "actionLoginUnreadable": "El acceso guardado no se puede leer. Vuelva a introducirlo."
+        "actionLoginUnreadable": "El acceso guardado no se puede leer. Vuelva a introducirlo.",
+        "actionLoginUndecryptable": "El acceso guardado no se puede abrir en este servidor. Compruebe primero la clave de cifrado del servidor."
       },
       "markPaid": {
         "title": "Marcar facturas importadas como pagadas",
@@ -2254,7 +2255,9 @@
           "next": "Siguiente"
         }
       },
-      "unreadableLogin": "El acceso guardado no se puede leer. Vuelva a introducirlo abajo."
+      "unreadableLogin": "El acceso guardado no se puede leer. Vuelva a introducirlo abajo.",
+      "undecryptableLogin": "El acceso guardado no se puede abrir en este servidor. Quien administra el servidor debe comprobar primero su clave de cifrado. Vuelva a introducir el acceso solo si no se puede recuperar la clave.",
+      "unreadableLoginMember": "El acceso guardado de myDATA no se puede usar. Pida a un propietario o administrador que lo revise."
     },
     "common": {
       "decryptNotice": "opentab descifra sus credenciales solo cuando contacta con la autoridad fiscal en su nombre. Las instalaciones autoalojadas mantienen todo en el proceso.",

@@ -14,21 +14,17 @@ import { isDirectSubmissionEnabled } from "@/lib/config";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
 
-/** The sync status, or that the stored login does not work: never both. */
+/** The sync status, or why the stored login does not work: never both. */
 function SyncSection({
-  readable,
-  unreadable,
+  problem,
   ...card
-}: ComponentProps<typeof SyncStatusCard> & {
-  readable: boolean;
-  unreadable: string;
-}) {
-  return readable === false ? (
+}: ComponentProps<typeof SyncStatusCard> & { problem: string | null }) {
+  return problem ? (
     <p
       role="alert"
       className="rounded-2xl bg-error/10 p-4 text-sm text-error mb-6"
     >
-      {unreadable}
+      {problem}
     </p>
   ) : (
     <div className="mb-6">
@@ -88,8 +84,15 @@ export default async function MyDataIntegrationPage() {
         )}
         {credentials && (
           <SyncSection
-            readable={credentials.readable}
-            unreadable={t("unreadableLogin")}
+            problem={
+              credentials.login === "readable"
+                ? null
+                : t(
+                    !canManage
+                      ? "unreadableLoginMember"
+                      : `${credentials.login}Login`,
+                  )
+            }
             status={status}
             environment={credentials.environment}
             canManage={canManage}

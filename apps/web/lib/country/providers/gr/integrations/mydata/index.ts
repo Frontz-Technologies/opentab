@@ -52,7 +52,7 @@ import { MYDATA_SYNC_EVERY_MS } from "./inbound/sync-interval";
 export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
 export { clearAuthError } from "./inbound/sync-state";
-export { isMydataLoginReadable } from "./inbound/credentials";
+export { mydataLoginState, type MydataLoginState } from "./inbound/credentials";
 export { isValidStartDate } from "./inbound/cursor";
 export { encrypt } from "./encryption";
 export { rescanHistory } from "./inbound/start-date";

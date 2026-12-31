@@ -196,17 +196,41 @@ describe("who may use the controls", () => {
     },
   );
 
-  it("the login status says whether it can be read", async () => {
-    const status = () => run("get_mydata_credentials_status");
-    expect(await status()).toMatchObject({ data: { readable: true } });
-    await db.update(countryIntegrationCredentials).set({
+  const storeKey = (subscriptionKey: string) =>
+    db.update(countryIntegrationCredentials).set({
       configJson: {
         aadeUserId: "user1",
-        subscriptionKey: "not-encrypted",
+        subscriptionKey,
         environment: "sandbox",
       },
     });
-    expect(await status()).toMatchObject({ data: { readable: false } });
+  // Well formed, sealed with another server's key: it fails to open here.
+  const sealedElsewhere = () => {
+    const [iv, tag, data] = encryptMydataKey("fictional-key").split(":");
+    const other = Buffer.from(tag, "base64");
+    other[0] ^= 1;
+    return [iv, other.toString("base64"), data].join(":");
+  };
+
+  it.each(["sync_mydata_now", "rescan_mydata"] as const)(
+    "%s tells a login that does not decrypt apart",
+    async (name) => {
+      await storeKey(sealedElsewhere());
+      expect(reason(await run(name))).toBe("login_undecryptable");
+      expect(m.enqueue).not.toHaveBeenCalled();
+      const [row] = await db.select().from(countryIntegrationCredentials);
+      expect(row.isActive).toBe(true);
+    },
+  );
+
+  it("the login status says what is wrong with the login", async () => {
+    const login = async () =>
+      (await run("get_mydata_credentials_status")) as object;
+    expect(await login()).toMatchObject({ data: { login: "readable" } });
+    await storeKey("not-encrypted");
+    expect(await login()).toMatchObject({ data: { login: "unreadable" } });
+    await storeKey(sealedElsewhere());
+    expect(await login()).toMatchObject({ data: { login: "undecryptable" } });
   });
 
   it("does not let the demo account queue a run", async () => {
