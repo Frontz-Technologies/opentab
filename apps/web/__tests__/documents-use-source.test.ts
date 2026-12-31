@@ -352,9 +352,9 @@ describe("Use myDATA values: the action", () => {
     const run = (context?: { userId?: string; expected?: SourceChange }) =>
       resolveFlag(orgId, s.flag.id, "use_source", fill, context);
 
-    expect(await run()).toEqual({ kind: "invalid" });
-    expect(await run({ userId: "u1" })).toEqual({ kind: "invalid" });
-    expect(await run({ expected: confirm() })).toEqual({ kind: "invalid" });
+    expect(await run()).toEqual({ kind: "unsupported" });
+    expect(await run({ userId: "u1" })).toEqual({ kind: "unsupported" });
+    expect(await run({ expected: confirm() })).toEqual({ kind: "unsupported" });
     await expectUntouched(s, { total: "124.00", taxAmount: "24.00" });
   });
 

@@ -112,16 +112,16 @@ describe("import temp file round trip", () => {
   });
 });
 
-describe("delete-expense-files payload", () => {
+describe("delete-stored-files payload", () => {
   it("still deletes the other files when a key has an older odd extension", async () => {
     const dir = join(uploads, ORG, "expenses");
     await writeFile(join(dir, "e1.IMG 12"), "x");
     await writeFile(join(dir, "e1.pdf"), "x");
-    const { processDeleteExpenseFiles } =
-      await import("@/lib/jobs/processors/delete-expense-files");
-    await processDeleteExpenseFiles({
+    const { processDeleteStoredFiles } =
+      await import("@/lib/jobs/processors/delete-stored-files");
+    await processDeleteStoredFiles({
       orgId: ORG,
-      expenseId: "e1",
+      ownerId: "e1",
       filePaths: [`${ORG}/expenses/e1.IMG 12`, `${ORG}/expenses/e1.pdf`],
     });
     expect(await exists(join(dir, "e1.IMG 12"))).toBe(false);
@@ -134,12 +134,12 @@ describe("delete-expense-files payload", () => {
     "org2/expenses/a.pdf",
     `${ORG}//a.pdf`,
   ])("rejects the key %j", async (filePath) => {
-    const { processDeleteExpenseFiles } =
-      await import("@/lib/jobs/processors/delete-expense-files");
+    const { processDeleteStoredFiles } =
+      await import("@/lib/jobs/processors/delete-stored-files");
     await expect(
-      processDeleteExpenseFiles({
+      processDeleteStoredFiles({
         orgId: ORG,
-        expenseId: "e1",
+        ownerId: "e1",
         filePaths: [filePath],
       }),
     ).rejects.toThrow();

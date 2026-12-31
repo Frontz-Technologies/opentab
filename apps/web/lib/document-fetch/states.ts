@@ -4,6 +4,7 @@ import {
   INBOX_ITEM_PDF_STATE as STATE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { isUuid } from "@/lib/inbox";
 
@@ -44,6 +45,7 @@ export async function getPdfStateForExpense(
  * document counts as success. Returns false for any other state.
  */
 export async function retryPdfFetch(
+  db: Db,
   orgId: string,
   docId: string,
 ): Promise<boolean> {

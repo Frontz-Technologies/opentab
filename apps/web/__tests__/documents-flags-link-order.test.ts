@@ -40,17 +40,25 @@ vi.mock("@/lib/db", async () => {
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   };
-  const probeTx = (tx: object) =>
+  const probeTx = (tx: object): object =>
     new Proxy(tx, {
       get: (target, key) =>
-        key === "update"
-          ? (table: unknown) => {
-              if (table === flagsTable) calls.push("close-flag");
-              return (target as { update: (t: unknown) => unknown }).update(
-                table,
-              );
-            }
-          : bound(target, key),
+        // The writers open savepoints in the click's transaction.
+        key === "transaction"
+          ? (fn: (sp: object) => unknown) =>
+              (
+                target as {
+                  transaction: (f: (sp: object) => unknown) => unknown;
+                }
+              ).transaction((sp) => fn(probeTx(sp)))
+          : key === "update"
+            ? (table: unknown) => {
+                if (table === flagsTable) calls.push("close-flag");
+                return (target as { update: (t: unknown) => unknown }).update(
+                  table,
+                );
+              }
+            : bound(target, key),
     });
   return {
     get db() {

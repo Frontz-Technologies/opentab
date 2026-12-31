@@ -437,7 +437,10 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
           .where(eq(documentFlags.id, flag.id));
         return real(row);
       });
-      expect(result).toEqual({ kind: "not_found" });
+      expect(result).toEqual({
+        kind: "unsupported",
+        reason: "already_settled",
+      });
       expect(await expenseRows()).toHaveLength(before);
     });
 

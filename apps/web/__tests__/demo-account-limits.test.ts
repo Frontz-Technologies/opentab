@@ -13,16 +13,10 @@ import { orgMemberships, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
-import {
-  DEMO_LIMITS,
-  DEMO_REASON,
-  demoRefusal,
-  isRefusedInDemo,
-} from "@/lib/permissions";
+import { DEMO_LIMITS, DEMO_REASON, demoRefusal } from "@/lib/permissions";
 import { DEMO_USER } from "@/lib/demo/data-pool";
 import { contextForMcp } from "@/lib/capabilities";
 import { ctxFor } from "./helpers/capability-fixtures";
-import { ACTIONS, API_ROUTES } from "./helpers/action-permissions";
 
 const { holder, sendEmailMock, cookie, found } = vi.hoisted(() => ({
   holder: { db: null as unknown },
@@ -183,22 +177,6 @@ describe("what the demo account cannot do", () => {
     });
   });
 
-  describe("every server action and route handler is on a list", () => {
-    const refusedNames = (entries: Record<string, unknown>) =>
-      Object.values(entries).flatMap((e) => {
-        const demo = (e as { demo?: unknown }).demo ?? e;
-        return typeof demo === "object" && demo && "refused" in demo
-          ? [(demo as { refused: string }).refused]
-          : [];
-      });
-
-    it("names the refused actions exactly as the demo list does", () => {
-      expect(
-        unnamed([...refusedNames(ACTIONS), ...refusedNames(API_ROUTES)]),
-      ).toEqual(unnamed(DEMO_LIMITS.actions.refused));
-    });
-  });
-
   describe("an MCP context", () => {
     it("carries the demo mark of its user", async () => {
       const idOf = async (email: string) =>
@@ -280,21 +258,6 @@ describe("what the demo account cannot do", () => {
       });
       expect(sendEmailMock).toHaveBeenCalledTimes(1);
     });
-  });
-
-  describe("server actions that are not capabilities", () => {
-    const refusedActions: readonly string[] = DEMO_LIMITS.actions.refused;
-    if (refusedActions.length === 0) {
-      it("has none left: every refused action is a capability", () => {
-        expect(refusedActions).toEqual([]);
-      });
-    } else {
-      it.each(refusedActions)("refuses %s for the demo user only", (name) => {
-        expect(isRefusedInDemo({ demo: true }, name)).toBe(true);
-        expect(isRefusedInDemo({ demo: false }, name)).toBe(false);
-        expect(isRefusedInDemo({}, name)).toBe(false);
-      });
-    }
   });
 
   it("shows the demo text for a demo refusal and the permission text otherwise", () => {

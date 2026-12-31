@@ -59,37 +59,61 @@ describe("mydata sync state", () => {
 
   it("saves the first cursor, then only with the revision that was read", async () => {
     await base.markRunStarted(orgA, R);
-    expect(await base.saveCursor(orgA, R, cursor(1, "10"), null)).toBe(true);
+    expect(
+      await base.saveCursor(dbHolder.current, orgA, R, cursor(1, "10"), null),
+    ).toBe(true);
     // A second writer that still holds "nothing stored" loses.
-    expect(await base.saveCursor(orgA, R, cursor(1, "99"), null)).toBe(false);
+    expect(
+      await base.saveCursor(dbHolder.current, orgA, R, cursor(1, "99"), null),
+    ).toBe(false);
     // A writer that read rev 1 wins once, and then a stale rev 1 loses.
-    expect(await base.saveCursor(orgA, R, cursor(2, "20"), 1)).toBe(true);
-    expect(await base.saveCursor(orgA, R, cursor(2, "77"), 1)).toBe(false);
-    const state = await base.readSyncState(orgA, R);
+    expect(
+      await base.saveCursor(dbHolder.current, orgA, R, cursor(2, "20"), 1),
+    ).toBe(true);
+    expect(
+      await base.saveCursor(dbHolder.current, orgA, R, cursor(2, "77"), 1),
+    ).toBe(false);
+    const state = await base.readSyncState(dbHolder.current, orgA, R);
     expect(state?.cursor?.rev).toBe(2);
     expect(state?.cursor?.baselineMark).toBe("20");
   });
 
   it("never reads or writes another organisation's state", async () => {
-    expect(await base.readSyncState(orgB, R)).toBeNull();
+    expect(await base.readSyncState(dbHolder.current, orgB, R)).toBeNull();
     // No row for org B: a save changes nothing.
-    expect(await base.saveCursor(orgB, R, cursor(1), null)).toBe(false);
+    expect(
+      await base.saveCursor(dbHolder.current, orgB, R, cursor(1), null),
+    ).toBe(false);
     await base.markRunStarted(orgB, R);
-    expect(await base.saveCursor(orgB, R, cursor(1, "5"), null)).toBe(true);
-    expect((await base.readSyncState(orgA, R))?.cursor?.baselineMark).toBe(
-      "20",
-    );
+    expect(
+      await base.saveCursor(dbHolder.current, orgB, R, cursor(1, "5"), null),
+    ).toBe(true);
+    expect(
+      (await base.readSyncState(dbHolder.current, orgA, R))?.cursor
+        ?.baselineMark,
+    ).toBe("20");
     await base.recordSyncError(orgB, "auth");
-    expect((await base.readSyncState(orgA, R))?.lastError).toBeNull();
+    expect(
+      (await base.readSyncState(dbHolder.current, orgA, R))?.lastError,
+    ).toBeNull();
     await base.clearAuthError(orgA);
-    expect((await base.readSyncState(orgB, R))?.lastError).toBe("auth");
+    expect(
+      (await base.readSyncState(dbHolder.current, orgB, R))?.lastError,
+    ).toBe("auth");
   });
 
   it("keeps MARKs above 2^53 exact through the JSON column", async () => {
-    await base.saveCursor(orgA, R, cursor(3, "9990000000000001"), 2);
-    expect((await base.readSyncState(orgA, R))?.cursor?.baselineMark).toBe(
-      "9990000000000001",
+    await base.saveCursor(
+      dbHolder.current,
+      orgA,
+      R,
+      cursor(3, "9990000000000001"),
+      2,
     );
+    expect(
+      (await base.readSyncState(dbHolder.current, orgA, R))?.cursor
+        ?.baselineMark,
+    ).toBe("9990000000000001");
   });
 
   it("treats a corrupt cursor as none and lets a fresh one replace it", async () => {
@@ -104,9 +128,11 @@ describe("mydata sync state", () => {
           eq(connectorSyncStates.connector, R),
         ),
       );
-    const state = await base.readSyncState(orgA, R);
+    const state = await base.readSyncState(dbHolder.current, orgA, R);
     expect(state?.cursor).toBeNull();
-    expect(await base.saveCursor(orgA, R, cursor(1), null)).toBe(true);
+    expect(
+      await base.saveCursor(dbHolder.current, orgA, R, cursor(1), null),
+    ).toBe(true);
   });
 
   it("replaces a stored cursor that has a revision but does not parse", async () => {
@@ -121,11 +147,15 @@ describe("mydata sync state", () => {
           eq(connectorSyncStates.connector, R),
         ),
       );
-    const state = await base.readSyncState(orgA, R);
+    const state = await base.readSyncState(dbHolder.current, orgA, R);
     expect(state?.cursor).toBeNull();
     expect(state?.rev).toBe(5);
-    expect(await base.saveCursor(orgA, R, cursor(6), state!.rev)).toBe(true);
-    expect((await base.readSyncState(orgA, R))?.cursor?.rev).toBe(6);
+    expect(
+      await base.saveCursor(dbHolder.current, orgA, R, cursor(6), state!.rev),
+    ).toBe(true);
+    expect(
+      (await base.readSyncState(dbHolder.current, orgA, R))?.cursor?.rev,
+    ).toBe(6);
   });
 
   it("stores counts and success time, and an error code without success time", async () => {

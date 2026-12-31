@@ -101,7 +101,8 @@ const rows = () =>
 const expenseRows = () => purchasesOf(db(), orgId);
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-const cursor = async () => (await readSyncState(orgId, R))?.cursor ?? null;
+const cursor = async () =>
+  (await readSyncState(db(), orgId, R))?.cursor ?? null;
 const sync = (trigger: "schedule" | "manual" | "continue" = "schedule") =>
   runMydataSync(orgId, { trigger });
 

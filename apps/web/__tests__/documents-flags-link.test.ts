@@ -212,8 +212,8 @@ describe("keep mine and it is a duplicate attach the record", () => {
       resolveFlag(orgId, flagId, "keep"),
     ]);
     expect(results.map((r) => r.kind).sort()).toEqual([
-      "not_found",
       "resolved",
+      "unsupported",
     ]);
     expect(await files(expense.id)).toHaveLength(1);
   });
@@ -267,7 +267,7 @@ describe("keep mine and it is a duplicate attach the record", () => {
       .where(eq(inboxItems.id, docId));
 
     expect(await resolveFlag(orgId, flagId, "keep")).toEqual({
-      kind: "not_found",
+      kind: "changed",
     });
     expect((await flagOf(flagId)).status).not.toBe(DOCUMENT_FLAG_STATUS.OPEN);
     expect((await rowOf(docId)).documentId).toBe(other.id);

@@ -88,9 +88,10 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
           ),
         );
       }
-      const seen = await previewMarkPaid(org.id, "2026-04-01", ["invoice"]);
+      const seen = await previewMarkPaid(db, org.id, "2026-04-01", ["invoice"]);
       const run = () =>
         confirmMarkPaid(
+          db,
           org.id,
           null as unknown as string,
           "2026-04-01",
