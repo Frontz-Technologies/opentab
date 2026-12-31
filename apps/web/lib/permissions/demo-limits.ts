@@ -59,6 +59,9 @@ export const DEMO_LIMITS = {
       "test_integration_connection",
       "save_mydata_credentials",
       "test_mydata_connection",
+      // Both reach the tax authority.
+      "sync_mydata_now",
+      "rescan_mydata",
       // A share link is a way in for somebody outside.
       "create_accountant_share_link",
       "email_accountant_share_link",
@@ -125,6 +128,12 @@ export const DEMO_LIMITS = {
       "delete_integration_credentials",
       "delete_mydata_credentials",
       "get_mydata_credentials_status",
+      "set_mydata_start_date",
+      "preview_mydata_mark_paid",
+      "mark_mydata_imported_paid",
+      "get_mydata_batch_invoices",
+      "search_mydata_bulk_batches",
+      "retry_document_pdf",
       "start_accountant_package_build",
       "revoke_accountant_share_link",
       "get_accountant_share_activity",
@@ -139,7 +148,7 @@ export const DEMO_LIMITS = {
   },
   /** Server actions that are not capabilities yet. */
   actions: {
-    refused: ["sync_mydata_now", "rescan_mydata"],
+    refused: [],
   },
   /** Auth endpoints, by path. The refused ones answer 403 to the demo session. */
   authPaths: {

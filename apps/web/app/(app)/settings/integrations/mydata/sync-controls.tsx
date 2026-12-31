@@ -15,11 +15,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  rescan,
-  saveStartDate,
-  syncNow,
-  type SyncActionResult,
-} from "./sync-actions";
+  capabilityErrorMessage,
+  capabilityReason,
+} from "@/components/forms/capability-error";
+import type { CapabilityResult } from "@/lib/capabilities";
+import { rescan, saveStartDate, syncNow } from "./sync-actions";
 
 const EARLIEST = "2021-01-01";
 
@@ -46,19 +46,20 @@ export function SyncControls({ startDate, today }: Props) {
         ? t("startDateEarlier")
         : t("startDateLater");
 
-  function run(action: () => Promise<SyncActionResult>, done: string) {
+  function run(action: () => Promise<CapabilityResult<unknown>>, done: string) {
     startTransition(async () => {
-      // A failed queue (for example Redis down) throws: say so, never stay silent.
-      const result: SyncActionResult = await action().catch(() => ({
-        ok: false,
-        error: "busy",
-      }));
-      if (result.ok) toast.success(done);
-      else if (result.error === "forbidden")
-        toast.error(tCommon("noPermission"));
-      else if (result.error === "demo_limit")
-        toast.error(tCommon("demoNotAvailable"));
-      else toast.error(t(ERROR_KEY[result.error]));
+      // A call that does not arrive throws: say so, never stay silent.
+      const result = await action().catch(() => null);
+      if (!result) toast.error(t("actionBusy"));
+      else if (result.ok) toast.success(done);
+      else {
+        const reason = capabilityReason(result.error) ?? "";
+        toast.error(
+          reason in ERROR_KEY
+            ? t(ERROR_KEY[reason as keyof typeof ERROR_KEY])
+            : capabilityErrorMessage(result.error, tCommon),
+        );
+      }
     });
   }
 
@@ -148,8 +149,8 @@ export function SyncControls({ startDate, today }: Props) {
 }
 
 const ERROR_KEY = {
-  noCredentials: "actionNoCredentials",
-  invalidDate: "startDateInvalid",
+  no_credentials: "actionNoCredentials",
+  invalid_date: "startDateInvalid",
   busy: "actionBusy",
   running: "actionRunning",
   unavailable: "actionUnavailable",

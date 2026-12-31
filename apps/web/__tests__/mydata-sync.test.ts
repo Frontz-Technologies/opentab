@@ -112,7 +112,7 @@ async function expenseRows() {
   return purchasesOf(db(), orgId);
 }
 async function cursor() {
-  return (await readSyncState(orgId, R))?.cursor ?? null;
+  return (await readSyncState(db(), orgId, R))?.cursor ?? null;
 }
 const sync = (trigger: "schedule" | "manual" | "continue" = "schedule") =>
   runMydataSync(orgId, { trigger });
@@ -202,7 +202,7 @@ describe("runMydataSync", () => {
     expect(c?.baselineMark).toBe("0");
     expect(c?.continuation?.nextPartitionKey).toBe("pk1");
     expect(await rows()).toHaveLength(1);
-    expect((await readSyncState(orgId, R))?.lastError).toBe("timeout");
+    expect((await readSyncState(db(), orgId, R))?.lastError).toBe("timeout");
 
     m.requestPage.mockResolvedValueOnce(page([inv(2)]));
     await sync();
@@ -775,6 +775,7 @@ describe("runMydataSync", () => {
     await expect(sync()).rejects.toThrow();
     const c = (await cursor())!;
     await saveCursor(
+      db(),
       orgId,
       R,
       {
@@ -863,7 +864,7 @@ describe("runMydataSync", () => {
   it("an auth error blocks scheduled runs for a day, never a manual run", async () => {
     m.requestPage.mockRejectedValueOnce(new MydataInboundError("auth"));
     await expect(sync()).rejects.toMatchObject({ code: "auth" });
-    expect((await readSyncState(orgId, R))?.lastError).toBe("auth");
+    expect((await readSyncState(db(), orgId, R))?.lastError).toBe("auth");
     m.requestPage.mockClear();
     expect(await sync("schedule")).toEqual({
       status: "auth_blocked",
@@ -874,7 +875,7 @@ describe("runMydataSync", () => {
     m.requestPage.mockResolvedValueOnce(page([inv(1)]));
     expect((await sync("manual")).status).toBe("completed");
     // One success clears the error.
-    expect((await readSyncState(orgId, R))?.lastError).toBeNull();
+    expect((await readSyncState(db(), orgId, R))?.lastError).toBeNull();
   });
 
   it("AC-11: a cursor saved for the sandbox is reset for production, and for another user id", async () => {
@@ -961,7 +962,7 @@ describe("setStartDate", () => {
 
   it("rejects dates in the future, before 2021 and malformed", async () => {
     for (const bad of ["2020-12-31", "2999-01-01", "nope", "2026-02-30"]) {
-      expect(await setStartDate(orgId, bad)).toEqual({
+      expect(await setStartDate(db(), orgId, bad)).toEqual({
         ok: false,
         reason: "invalid_start_date",
       });
@@ -973,7 +974,7 @@ describe("setStartDate", () => {
     await sync();
     const before = (await cursor())!;
     expect(before.baselineMark).toBe(mark(1));
-    expect(await setStartDate(orgId, "2024-01-01")).toEqual({ ok: true });
+    expect(await setStartDate(db(), orgId, "2024-01-01")).toEqual({ ok: true });
     const earlier = (await cursor())!;
     expect(earlier.startDate).toBe("2024-01-01");
     expect(earlier.baselineMark).toBe("0");
@@ -982,7 +983,7 @@ describe("setStartDate", () => {
     m.requestPage.mockResolvedValueOnce(page([inv(2)]));
     await sync();
     const mid = (await cursor())!;
-    await setStartDate(orgId, `${YEAR}-02-01`);
+    await setStartDate(db(), orgId, `${YEAR}-02-01`);
     const later = (await cursor())!;
     expect(later.startDate).toBe(`${YEAR}-02-01`);
     expect(later.baselineMark).toBe(mid.baselineMark);
@@ -993,8 +994,10 @@ describe("setStartDate", () => {
     m.loadMydataConfig.mockRejectedValueOnce(
       new MydataInboundError("no_credentials"),
     );
-    await expect(setStartDate(orgId, "2024-01-01")).rejects.toMatchObject({
-      code: "no_credentials",
-    });
+    await expect(setStartDate(db(), orgId, "2024-01-01")).rejects.toMatchObject(
+      {
+        code: "no_credentials",
+      },
+    );
   });
 });

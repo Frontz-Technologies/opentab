@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
+import { auditEvents, inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, sessionMock } = vi.hoisted(() => ({
@@ -96,13 +96,13 @@ describe("retry and status of a PDF fetch", () => {
   it("resets a failed document, and only that", async () => {
     const failed = await failedDoc(orgA);
     const unavailable = await failedDoc(orgA, "unavailable");
-    expect(await retryPdfFetch(orgA, failed.doc.id)).toBe(true);
+    expect(await retryPdfFetch(db(), orgA, failed.doc.id)).toBe(true);
     expect(await row(failed.doc.id)).toMatchObject({
       pdfState: "pending",
       pdfAttempts: 0,
       pdfNextAttemptAt: null,
     });
-    expect(await retryPdfFetch(orgA, unavailable.doc.id)).toBe(false);
+    expect(await retryPdfFetch(db(), orgA, unavailable.doc.id)).toBe(false);
     expect(await row(unavailable.doc.id)).toMatchObject({
       pdfState: "unavailable",
     });
@@ -110,8 +110,8 @@ describe("retry and status of a PDF fetch", () => {
 
   it("succeeds when the document is already waiting, as in a second tab", async () => {
     const { doc } = await failedDoc(orgA);
-    expect(await retryPdfFetch(orgA, doc.id)).toBe(true);
-    expect(await retryPdfFetch(orgA, doc.id)).toBe(true);
+    expect(await retryPdfFetch(db(), orgA, doc.id)).toBe(true);
+    expect(await retryPdfFetch(db(), orgA, doc.id)).toBe(true);
     expect(await row(doc.id)).toMatchObject({
       pdfState: "pending",
       pdfAttempts: 0,
@@ -121,16 +121,16 @@ describe("retry and status of a PDF fetch", () => {
       org: { id: orgA },
       role: "owner",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
-      success: true,
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+      ok: true,
     });
-    expect(await retryPdfFetch(orgB, doc.id)).toBe(false);
+    expect(await retryPdfFetch(db(), orgB, doc.id)).toBe(false);
   });
 
   it("refuses another organisation and a bad id", async () => {
     const { doc } = await failedDoc(orgA);
-    expect(await retryPdfFetch(orgB, doc.id)).toBe(false);
-    expect(await retryPdfFetch(orgA, "not-a-uuid")).toBe(false);
+    expect(await retryPdfFetch(db(), orgB, doc.id)).toBe(false);
+    expect(await retryPdfFetch(db(), orgA, "not-a-uuid")).toBe(false);
     expect((await row(doc.id)).pdfState).toBe("failed");
   });
 
@@ -144,17 +144,18 @@ describe("retry and status of a PDF fetch", () => {
       org: { id: orgA },
       role: "member",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
-      success: false,
-      error: "forbidden",
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+      ok: false,
+      error: { code: "forbidden" },
     });
     sessionMock.mockResolvedValue({
       user: { id: "u1" },
       org: { id: orgA },
       role: "owner",
     });
-    expect(await retryPdfFetchAction({ documentId: "x" })).toEqual({
-      success: false,
+    expect(await retryPdfFetchAction({ documentId: "x" })).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
     });
     expect((await row(doc.id)).pdfState).toBe("failed");
 
@@ -163,17 +164,29 @@ describe("retry and status of a PDF fetch", () => {
       org: { id: orgB },
       role: "owner",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
-      success: false,
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+      ok: false,
+      error: { code: "not_found" },
     });
     sessionMock.mockResolvedValue({
       user: { id: "u1" },
       org: { id: orgA },
       role: "admin",
     });
-    expect(await retryPdfFetchAction({ documentId: doc.id })).toEqual({
-      success: true,
+    expect(await retryPdfFetchAction({ documentId: doc.id })).toMatchObject({
+      ok: true,
     });
+    expect(
+      await db()
+        .select()
+        .from(auditEvents)
+        .where(eq(auditEvents.outcome, "ok")),
+    ).toContainEqual(
+      expect.objectContaining({
+        capability: "retry_document_pdf",
+        orgId: orgA,
+      }),
+    );
     expect((await row(doc.id)).pdfState).toBe("pending");
   });
 });

@@ -543,7 +543,7 @@ describe("other issued documents", () => {
     nextIssued(issued(44, { net: "99.00" }), issued(45));
     await sync();
     expect(await invoiceRows()).toHaveLength(1);
-    const state = await readSyncState(orgId, T);
+    const state = await readSyncState(db(), orgId, T);
     expect(await counts()).toMatchObject({ created: 1 });
     expect(state?.cursor?.baselineMark).toBe(mark(45));
   });

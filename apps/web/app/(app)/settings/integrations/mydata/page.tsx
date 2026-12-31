@@ -42,7 +42,7 @@ export default async function MyDataIntegrationPage() {
   const today = canManage ? todayFor(await contextForWeb()) : "";
 
   const recent = credentials && canManage ? await getRecentBulkBatches() : null;
-  const batches = recent?.ok ? recent.batches : [];
+  const batches = recent?.ok ? recent.data.batches : [];
 
   return (
     <>

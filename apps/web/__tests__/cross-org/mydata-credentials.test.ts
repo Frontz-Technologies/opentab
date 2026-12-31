@@ -7,7 +7,7 @@ import {
   countryIntegrationCredentials,
 } from "@opentab/db/schema";
 
-// loadMydataConfig(orgId) must only ever return the decrypted config of that
+// loadMydataConfig(dbHolder.current, orgId) must only ever return the decrypted config of that
 // organisation's own active myDATA row.
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -119,7 +119,7 @@ describe("loadMydataConfig — cross-org", () => {
 
   async function codeOf(orgId: string) {
     try {
-      await loadMydataConfig(orgId);
+      await loadMydataConfig(dbHolder.current, orgId);
     } catch (err) {
       expect(err).toBeInstanceOf(MydataInboundError);
       return (err as InstanceType<typeof MydataInboundError>).code;
@@ -128,12 +128,12 @@ describe("loadMydataConfig — cross-org", () => {
   }
 
   it("returns each organisation's own decrypted config", async () => {
-    expect(await loadMydataConfig(orgA)).toEqual({
+    expect(await loadMydataConfig(dbHolder.current, orgA)).toEqual({
       aadeUserId: "user-a",
       subscriptionKey: KEY_A,
       environment: "sandbox",
     });
-    expect(await loadMydataConfig(orgB)).toEqual({
+    expect(await loadMydataConfig(dbHolder.current, orgB)).toEqual({
       aadeUserId: "user-b",
       subscriptionKey: KEY_B,
       environment: "production",
@@ -188,7 +188,7 @@ describe("loadMydataConfig — cross-org", () => {
     });
     let message = "";
     try {
-      await loadMydataConfig(org);
+      await loadMydataConfig(dbHolder.current, org);
     } catch (err) {
       message = `${String(err)}${JSON.stringify(err)}${(err as Error).stack}`;
     }

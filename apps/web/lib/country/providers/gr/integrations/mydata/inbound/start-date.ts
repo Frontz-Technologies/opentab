@@ -1,3 +1,4 @@
+import type { Db } from "@opentab/db";
 import { loadMydataConfig } from "./credentials";
 import {
   accountKeyFor,
@@ -25,24 +26,25 @@ export type SetStartDateResult = { ok: true } | { ok: false; reason: string };
  * organisation has no active myDATA credentials.
  */
 async function updateCursors(
+  db: Db,
   orgId: string,
   startDate: string,
   change: (cursor: MydataCursor) => MydataCursor,
 ): Promise<SetStartDateResult> {
-  const config = await loadMydataConfig(orgId);
+  const config = await loadMydataConfig(db, orgId);
   const identity = {
     startDate,
     environment: config.environment,
     accountKey: accountKeyFor(config.aadeUserId, config.environment),
   };
   for (const connector of ALL_MYDATA_CONNECTORS) {
-    await ensureSyncState(orgId, connector);
+    await ensureSyncState(db, orgId, connector);
     let saved = false;
     for (let i = 0; i < MAX_TRIES && !saved; i++) {
-      const state = await readSyncState(orgId, connector);
+      const state = await readSyncState(db, orgId, connector);
       const { cursor } = cursorForIdentity(state?.rawCursor, identity);
       const next = { ...change(cursor), rev: cursor.rev + 1 };
-      saved = await saveCursor(orgId, connector, next, state?.rev ?? null);
+      saved = await saveCursor(db, orgId, connector, next, state?.rev ?? null);
     }
     if (!saved) return { ok: false, reason: "busy" };
   }
@@ -54,6 +56,7 @@ async function updateCursors(
  * resets the baseline to zero and rescans; later only filters.
  */
 export async function setStartDate(
+  db: Db,
   orgId: string,
   date: string,
   now: Date = new Date(),
@@ -61,7 +64,9 @@ export async function setStartDate(
   if (!isValidStartDate(date, now.toISOString().slice(0, 10))) {
     return { ok: false, reason: "invalid_start_date" };
   }
-  return updateCursors(orgId, date, (cursor) => withStartDate(cursor, date));
+  return updateCursors(db, orgId, date, (cursor) =>
+    withStartDate(cursor, date),
+  );
 }
 
 /**
@@ -69,15 +74,16 @@ export async function setStartDate(
  * token go back to zero. Safe to repeat, as every document is stored once.
  */
 export async function rescanHistory(
+  db: Db,
   orgId: string,
 ): Promise<SetStartDateResult> {
   // Keep the saved start date, also when the credentials moved to another
   // environment and the cursor starts afresh.
   const saved = parseCursor(
-    (await readSyncState(orgId, MYDATA_CONNECTOR.received))?.rawCursor,
+    (await readSyncState(db, orgId, MYDATA_CONNECTOR.received))?.rawCursor,
   )?.startDate;
   const startDate = saved ?? `${new Date().getUTCFullYear()}-01-01`;
-  return updateCursors(orgId, startDate, (c) => ({
+  return updateCursors(db, orgId, startDate, (c) => ({
     ...c,
     baselineMark: "0",
     maxMarkSeen: "0",

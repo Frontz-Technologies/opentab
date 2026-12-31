@@ -140,9 +140,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts#retryPdfFetchAction": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "retry_document_pdf",
   },
   "app/(app)/expenses/bill-actions.ts#payBillOnDate": {
     permission: "books.write",
@@ -454,31 +452,29 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mydata/actions.ts#getMyDataCredentialsStatus":
     { capability: "get_mydata_credentials_status" },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#syncNow": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "sync_mydata_now" },
+    capability: "sync_mydata_now",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#rescan": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "rescan_mydata" },
+    capability: "rescan_mydata",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#saveStartDate": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "set_mydata_start_date",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#previewMarkImportedPaid":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    {
+      capability: "preview_mydata_mark_paid",
+    },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#confirmMarkImportedPaid":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    {
+      capability: "mark_mydata_imported_paid",
+    },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#getBatchInvoices": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "get_mydata_batch_invoices",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#getRecentBulkBatches":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    {
+      capability: "search_mydata_bulk_batches",
+    },
   "app/(app)/settings/numbering/actions.ts#updateInvoiceNumbering": {
     capability: "update_invoice_numbering",
   },

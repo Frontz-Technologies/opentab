@@ -90,13 +90,14 @@ const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 const pays = () =>
   db().select().from(payments).where(eq(payments.orgId, orgId));
-const preview = (cutoff = CUTOFF) => previewMarkPaid(orgId, cutoff);
+const preview = (cutoff = CUTOFF) => previewMarkPaid(db(), orgId, cutoff);
 /** Confirms what the user saw: the fingerprint is the one of a fresh preview unless the test brings its own. */
 const confirm = async (
   expected: { count: number; total: string; fingerprint?: string },
   cutoff = CUTOFF,
 ) =>
   confirmMarkPaid(
+    db(),
     orgId,
     userId,
     cutoff,

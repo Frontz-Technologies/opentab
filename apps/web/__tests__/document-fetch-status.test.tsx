@@ -69,13 +69,13 @@ describe("PdfFetchStatus", () => {
   });
 
   it("retries and refreshes, or shows an error", async () => {
-    retry.mockResolvedValueOnce({ success: true });
+    retry.mockResolvedValueOnce({ ok: true });
     render(wrap(<PdfFetchStatus documentId={DOC} state="failed" canRetry />));
     fireEvent.click(screen.getByRole("button"));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(retry).toHaveBeenCalledWith({ documentId: DOC });
 
-    retry.mockResolvedValueOnce({ success: false });
+    retry.mockResolvedValueOnce({ ok: false });
     fireEvent.click(screen.getByRole("button"));
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
   });

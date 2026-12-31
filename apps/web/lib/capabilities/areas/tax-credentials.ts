@@ -351,9 +351,9 @@ const saveMyData = defineCapability({
     // The first run, or a reconnect, uses the chosen date: written before scheduling.
     const chosenDate =
       (!existing || !existing.isActive) && startDate ? startDate : null;
-    ctx.afterCommit(async () => {
+    ctx.afterCommit(async ({ inOrg }) => {
       if (chosenDate) {
-        await setStartDate(orgId, chosenDate).catch((err) =>
+        await inOrg((db) => setStartDate(db, orgId, chosenDate)).catch((err) =>
           log.warn("could not set the start date", {
             orgId,
             errorMessage: err instanceof Error ? err.message : String(err),
