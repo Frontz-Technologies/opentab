@@ -107,6 +107,7 @@ export async function createDraftInvoice(
       dueDate,
       currencyCode: resolvedCurrency,
       exchangeRate,
+      rateBase: orgDefaultCurrency,
     }),
   };
 }
@@ -120,6 +121,7 @@ async function createDraftDocument(
     dueDate: string;
     currencyCode: string;
     exchangeRate: string;
+    rateBase: string;
   },
 ): Promise<DraftInvoiceAnswer> {
   const made = await db.transaction((tx) =>
@@ -134,6 +136,7 @@ async function createDraftDocument(
         dueDate: fixed.dueDate || null,
         currencyCode: fixed.currencyCode,
         exchangeRate: fixed.exchangeRate,
+        rateBase: fixed.rateBase,
         pricesIncludeTax: data.usesInclusiveTax,
         notes: data.notes || null,
         terms: data.terms || null,

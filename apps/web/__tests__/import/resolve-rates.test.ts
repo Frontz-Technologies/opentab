@@ -81,4 +81,18 @@ describe("resolveRates", () => {
     expect(out[0].kind).toBe("ok");
     expect(out[1]).toMatchObject({ kind: "blocked", raw: { c: "b" } });
   });
+
+  it("gives every row the organisation's currency as its rate base", async () => {
+    const out = await resolveRates(
+      orgId,
+      [ok(2, "USD"), ok(3)],
+      [{ c: "a" }, { c: "b" }],
+      "issueDate",
+      noRate,
+    );
+    expect(out).toMatchObject([
+      { kind: "ok", data: { currencyCode: "USD", __rateBase: "EUR" } },
+      { kind: "ok", data: { currencyCode: "EUR", __rateBase: "EUR" } },
+    ]);
+  });
 });

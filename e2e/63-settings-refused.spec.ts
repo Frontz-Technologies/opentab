@@ -1,5 +1,10 @@
 import { expect, test, goReady } from "./fixtures";
-import { closeSeed, setTestOrgCountry, setTestUserRole } from "./seed";
+import {
+  closeSeed,
+  seedDocuments,
+  setTestOrgCountry,
+  setTestUserRole,
+} from "./seed";
 
 const NO_PERMISSION = "You don't have permission to do this.";
 
@@ -70,4 +75,24 @@ test("a refused contact create shows the permission message as a toast", async (
   } finally {
     await setTestUserRole("owner", account.email);
   }
+});
+
+test("the company currency is fixed once the company has records", async ({
+  page,
+  account,
+}) => {
+  await goReady(page, "/settings/organisation");
+  const currency = page.getByRole("button", { name: /^EUR/ });
+  // Control: no records yet, so the field is open.
+  await expect(currency).toBeEnabled();
+
+  await seedDocuments(account.email);
+  await goReady(page, "/settings/organisation");
+  await expect(currency).toBeDisabled();
+  await expect(currency).toHaveAccessibleDescription(
+    /cannot be changed any more/,
+  );
+
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Changes saved successfully")).toBeVisible();
 });

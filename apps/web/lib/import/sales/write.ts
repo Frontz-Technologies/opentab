@@ -21,6 +21,7 @@ export interface SaleWrite {
   group: SaleGroup;
   key: string;
   exchangeRate: string;
+  rateBase?: string;
   pricesIncludeTax: boolean;
   createContacts: boolean;
   index: ContactIndex;
@@ -299,10 +300,14 @@ export async function writeSale(
 
   const contact = await neededContact(tx, input);
 
-  const made = await createDocumentOnce(
-    tx,
-    saleDocument({ ...input, amounts: amounts.lines, contactId: contact.id }),
-  );
+  const made = await createDocumentOnce(tx, {
+    ...saleDocument({
+      ...input,
+      amounts: amounts.lines,
+      contactId: contact.id,
+    }),
+    rateBase: input.rateBase,
+  });
   if (made.created) {
     const parent =
       input.kind === "credit_note"
