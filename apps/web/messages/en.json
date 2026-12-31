@@ -2054,7 +2054,8 @@
       "openFile": "Open the file",
       "openForm": "Open the form",
       "creditNote": "This file is a credit note. Record it as a supplier credit.",
-      "creditForm": "Open the supplier credit form"
+      "creditForm": "Open the supplier credit form",
+      "noPreview": "The preview could not be loaded. Open the file instead."
     }
   },
   "reports": {

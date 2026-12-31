@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Paperclip } from "lucide-react";
 import { CARD } from "@/app/(app)/documents/sale-detail-parts";
@@ -9,7 +9,7 @@ import { CARD } from "@/app/(app)/documents/sale-detail-parts";
  * A PDF as a local copy: the server forbids framing its own pages. The type is
  * stated here, so other bytes are never shown as a page.
  */
-function usePdfCopy(href: string | null) {
+function usePdfCopy(href: string | null, failed: () => void) {
   const [copy, setCopy] = useState<string | null>(null);
   useEffect(() => {
     if (!href) return;
@@ -17,7 +17,8 @@ function usePdfCopy(href: string | null) {
     let gone = false;
     fetch(href)
       .then(async (answer) => {
-        if (!answer.ok || gone) return;
+        if (gone) return;
+        if (!answer.ok) return failed();
         const bytes = await answer.arrayBuffer();
         if (gone) return;
         url = URL.createObjectURL(
@@ -26,12 +27,14 @@ function usePdfCopy(href: string | null) {
         setCopy(url);
       })
       // The link to the file stays.
-      .catch(() => {});
+      .catch(() => {
+        if (!gone) failed();
+      });
     return () => {
       gone = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [href]);
+  }, [href, failed]);
   return copy;
 }
 
@@ -47,7 +50,10 @@ export function InboxFile({
   href: string | null;
 }) {
   const t = useTranslations("expenses.inbox");
-  const pdf = usePdfCopy(mimeType === "application/pdf" ? href : null);
+  const [broken, setBroken] = useState(false);
+  const fail = useCallback(() => setBroken(true), []);
+  const shown = href && `${href}?preview=1`;
+  const pdf = usePdfCopy(mimeType === "application/pdf" ? shown : null, fail);
   return (
     <section
       data-testid="inbox-file"
@@ -70,9 +76,15 @@ export function InboxFile({
           {t("openFile")}
         </a>
       )}
-      {href && mimeType.startsWith("image/") && (
+      {broken && (
+        <p role="status" className="text-sm text-on-surface/60">
+          {t("noPreview")}
+        </p>
+      )}
+      {shown && !broken && mimeType.startsWith("image/") && (
         <img
-          src={href}
+          src={shown}
+          onError={fail}
           alt={name}
           className="max-h-[70vh] w-full object-contain"
         />

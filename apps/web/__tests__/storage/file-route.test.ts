@@ -48,8 +48,9 @@ async function loadRoute() {
 function call(
   GET: Awaited<ReturnType<typeof loadRoute>>,
   path: string[],
+  query = "",
 ): Promise<Response> {
-  return GET(new NextRequest("http://localhost/api/files/x"), {
+  return GET(new NextRequest(`http://localhost/api/files/x${query}`), {
     params: Promise.resolve({ path }),
   });
 }
@@ -141,6 +142,32 @@ describe("GET /api/files/[...path] (S3 backend)", () => {
     expect(res.headers.get("location")).toBe("https://s3.example.com/signed");
     expect(getSignedUrlMock).toHaveBeenCalledTimes(1);
   });
+
+  it("serves a preview from our own origin, as the type of its name", async () => {
+    sendMock.mockResolvedValue({
+      Body: (async function* () {
+        yield new TextEncoder().encode("own-bytes");
+      })(),
+    });
+    const GET = await loadRoute();
+    const res = await call(GET, [ORG, "expenses", "own.pdf"], "?preview=1");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/pdf");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(await res.text()).toBe("own-bytes");
+    expect(getSignedUrlMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["page.html", "drawing.svg", "noext"])(
+    "previews no %s",
+    async (file) => {
+      const GET = await loadRoute();
+      const res = await call(GET, [ORG, "expenses", file], "?preview=1");
+      expect(res.status).toBe(404);
+      expect(sendMock).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(REJECTED)(
     "makes no S3 call for %s",

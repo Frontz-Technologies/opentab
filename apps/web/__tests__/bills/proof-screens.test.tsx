@@ -259,6 +259,18 @@ describe("the bill form of an inbox file", () => {
     expect(screen.getByDisplayValue("A 12")).toBeTruthy();
   });
 
+  it("previews from our origin, and says so when that fails", async () => {
+    await open(draft());
+    const picture = screen.getByRole("img", { name: "scan.jpg" });
+    expect(picture.getAttribute("src")).toBe(
+      "/api/files/o1/sources/scan.jpg?preview=1",
+    );
+    await act(async () => fireEvent.error(picture));
+    expect(screen.getByRole("status").textContent).toBe(
+      en.expenses.inbox.noPreview,
+    );
+  });
+
   it("leaves the total of an unreadable file empty, never 0.00", async () => {
     await open(
       draft({ total: null, supplierName: null, number: null, issueDate: null }),
