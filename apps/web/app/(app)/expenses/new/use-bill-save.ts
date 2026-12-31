@@ -7,7 +7,7 @@ import { useDocumentSubmit } from "@/components/documents/use-document-submit";
 import { useRefusal } from "@/components/forms/use-refusal";
 import { purchaseErrorKey } from "@/lib/invoicing/client";
 import { addDocumentFile, linkInboxFile } from "../bill-actions";
-import { inboxErrorKey, inboxRefusalKey } from "../inbox-answer";
+import { inboxErrorKey, inboxRefusalKey, inboxStop } from "../inbox-answer";
 import {
   findMatch,
   readBill,
@@ -76,10 +76,7 @@ export function useBillSave(options: Options) {
   function stopOf(result: BillSaved) {
     // A saved document has a `kind` too: only the answer of a booking is read here.
     if (!inboxId) return;
-    if (!result.ok) {
-      const key = inboxErrorKey(result.error);
-      return key ? { key } : undefined;
-    }
+    if (!result.ok) return inboxStop(result.error);
     if (!("kind" in result.data)) return;
     const { kind, id, own, bill } = result.data;
     if (kind === "saved") return;

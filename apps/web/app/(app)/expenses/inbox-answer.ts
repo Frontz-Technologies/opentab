@@ -12,3 +12,9 @@ export function inboxErrorKey(error: CapabilityErrorDto): string | null {
   if (reason === "file_gone") return "inboxFileGone";
   return reason === "credit_note" ? "inboxCreditNote" : null;
 }
+
+/** What stops the form on a refused inbox write; none leaves it to the form. */
+export function inboxStop(error: CapabilityErrorDto) {
+  const key = inboxErrorKey(error);
+  return key ? { key } : undefined;
+}
