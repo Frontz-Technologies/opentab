@@ -1,4 +1,5 @@
 import { parse } from "csv-parse/sync";
+import { unescapeCell } from "./error-csv";
 
 export interface ParsedCsv {
   headers: string[];
@@ -57,6 +58,8 @@ export async function parseCsv(buffer: Buffer): Promise<ParsedCsv> {
     delimiter,
     trim: true,
     relax_column_count: true,
+    // Column names as well as cells: an error file is imported again.
+    cast: unescapeCell,
   }) as Record<string, string>[];
 
   if (records.length > MAX_ROWS) {

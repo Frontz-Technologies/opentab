@@ -16,7 +16,7 @@ export function wordImportMessage(
 }
 
 // Prefix fields starting with = + - @ tab CR with an apostrophe so spreadsheets
-// do not run them as formulas; the parser consumes the apostrophe.
+// do not run them as formulas; the parser takes it off with `unescapeCell`.
 function csvEscape(s: string): string {
   let v = s;
   if (v.length > 0 && /^[=+\-@\t\r]/.test(v)) {
@@ -26,6 +26,9 @@ function csvEscape(s: string): string {
   return v;
 }
 
+export const unescapeCell = (s: string): string =>
+  s.replace(/^'(?=[=+\-@\t\r])/, "");
+
 export function buildErrorCsv(
   refused: RefusedRow[],
   t: ImportTranslator,
@@ -34,7 +37,7 @@ export function buildErrorCsv(
   for (const r of refused)
     for (const k of Object.keys(r.cells)) allHeaders.add(k);
   const headers = ["row_number", "errors", ...Array.from(allHeaders)];
-  const lines = [headers.join(",")];
+  const lines = [headers.map(csvEscape).join(",")];
   for (const r of refused) {
     const cells = [
       String(r.row),
