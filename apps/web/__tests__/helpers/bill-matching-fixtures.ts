@@ -66,7 +66,10 @@ export async function storedRecord(
       issueDate: "2026-03-10",
       documentNumber: "INV-77",
       documentNumberNormalized: "INV77",
-      fileId: (await seedFile(db, orgId, { originalName: "inv.pdf" })).id,
+      // Only when the caller names none: no file without an item.
+      fileId:
+        over.fileId ??
+        (await seedFile(db, orgId, { originalName: "inv.pdf" })).id,
       ...over,
     })
     .returning();
