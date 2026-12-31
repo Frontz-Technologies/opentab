@@ -171,7 +171,7 @@ const markPaid = defineCapability({
     "Pays the previewed imported sales invoices. Writes nothing if the set changed.",
   input: z.object({
     date: z.string(),
-    count: z.number().int().positive(),
+    count: z.number().int().min(1),
     total: z.string().regex(/^\d{1,12}\.\d{2}$/),
     fingerprint: z
       .string()
