@@ -18,8 +18,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   documents,
 } from "@opentab/db/schema";
 import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
@@ -128,7 +128,7 @@ const reconciled = (n: number, spec: InvoiceSpec = {}) =>
 
 const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const itemsOf = (expenseId: string) => purchaseLines(db(), expenseId);
@@ -363,7 +363,7 @@ describe("the review gate in matching", () => {
   it("a row with a review reason is never linked, only reviewed", async () => {
     const mine = await seedMine("124.00");
     const [row] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -396,13 +396,13 @@ describe("the review gate in matching", () => {
       candidates: [{ type: "expense", id: mine.id }],
     });
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ reviewReason: null })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     const [cleared] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(
       (await reconcileDocument(dbHolder.current, orgId, identityOfRow(cleared)))
         .kind,
@@ -664,9 +664,9 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     const [built] = await expenseRows();
     await db().delete(documents).where(eq(documents.id, built.id));
     await db()
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED })
-      .where(eq(inboundDocuments.orgId, orgId));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.UNMATCHED })
+      .where(eq(inboxItems.orgId, orgId));
     const [row] = await sourceRows();
     expect(row.documentId).toBeNull();
     const mine = await seedBill(db(), orgId, {
@@ -685,7 +685,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
         kind: "amount_mismatch",
         documentId: mine.id,
         detailJson: { reason: "values_differ" },
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
       })
       .returning();
 

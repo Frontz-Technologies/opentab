@@ -1,7 +1,7 @@
 import { findAiLimitError } from "@/lib/ai-usage";
 import { UnrecoverableError } from "bullmq";
 import { z, ZodError } from "zod";
-import { INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import {
   READ_STATE,
   classifyExtraction,
@@ -39,7 +39,7 @@ const log = createLogger("job:process-source-record");
 
 const payloadSchema = z.object({
   orgId: z.string().uuid(),
-  inboundDocumentId: z.string().uuid(),
+  inboxItemId: z.string().uuid(),
 });
 
 const READABLE_TYPES = new Set(["application/pdf", "image/jpeg", "image/png"]);
@@ -87,10 +87,10 @@ export async function processSourceRecord(
 ): Promise<{ status: SourceReadStatus }> {
   const parsed = payloadSchema.safeParse(rawPayload);
   if (!parsed.success) throw new UnrecoverableError("invalid_payload");
-  const { orgId, inboundDocumentId: id } = parsed.data;
+  const { orgId, inboxItemId: id } = parsed.data;
 
   const row = await getStagedSource(orgId, id);
-  if (!row || row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED)
+  if (!row || row.status !== INBOX_ITEM_STATUS.UNMATCHED)
     return { status: "skipped" };
   const state = storedReadState(row.rawPayloadJson) ?? READ_STATE.PENDING;
   if (row.amount !== null) {

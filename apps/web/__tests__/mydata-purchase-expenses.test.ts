@@ -13,8 +13,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
 import {
@@ -98,7 +98,7 @@ const bought = (n: number, spec: InvoiceSpec = {}) =>
 
 const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const itemsOf = (expenseId: string) => purchaseLines(db(), expenseId);
@@ -246,9 +246,9 @@ describe("use the source total rebuilds the VAT of a purchase", () => {
     const [flag] = await flagRows();
     // Not repaired yet: the stored row still names the business.
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ counterpartyName: "Client SA" })
-      .where(eq(inboundDocuments.orgId, orgId));
+      .where(eq(inboxItems.orgId, orgId));
     const { resolveFlag } = await import("@/lib/inbox");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat);
@@ -292,7 +292,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
     });
     // A flag that points at the expense (an older one): the guard must hold.
     const [doc] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -315,7 +315,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
         orgId,
         kind: "amount_mismatch",
         documentId: mine.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: { documentAmount: "124.00", canonicalAmount: "120.00" },
       })
       .returning();
@@ -331,7 +331,7 @@ describe("a purchase that needs a person is never turned into amounts", () => {
 describe("manual action and sync on a reverse-charge document with VAT", () => {
   it("Create expense refuses it with its own reason", async () => {
     const [row] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -384,7 +384,7 @@ describe("manual action and sync on a reverse-charge document with VAT", () => {
     next(bought(1, { lines: WITH_VAT, cancelledByMark: mark(9) }));
     await sync();
     const [row] = await sourceRows();
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(row.ignoreReason).toBe("cancelled_in_source");
     expect(await flagRows()).toHaveLength(0);
   });
@@ -408,7 +408,7 @@ describe("AC-6: a row that always fails is left in to do", () => {
     expect(await failed()).toEqual([]);
     expect(await expenseRows()).toHaveLength(0);
     const [row] = await sourceRows();
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 });
 
@@ -437,7 +437,7 @@ describe("AC-4: VAT only where the law supports it", () => {
     });
     expect(await failed()).toEqual([]);
     const [row] = await sourceRows();
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("13.1 from a Greek issuer books the input VAT", async () => {

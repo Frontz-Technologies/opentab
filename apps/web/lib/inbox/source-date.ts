@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
-const MAIL_DATE = sql`(${inboundDocuments.rawPayloadJson} #>> '{mail,date}')`;
+const MAIL_DATE = sql`(${inboxItems.rawPayloadJson} #>> '{mail,date}')`;
 
 /**
  * True when the stored mail date is a real calendar day. Guards the ::date cast
@@ -22,7 +22,7 @@ const realMailDateSql = sql<boolean>`(case
  * Day a record counts in: document date, else mail date, else fetch date. Mail
  * date is validated as a real day so bad values cannot fail the query.
  */
-export const sourceDateSql = sql<string>`coalesce(${inboundDocuments.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, ${inboundDocuments.fetchedAt}::date)`;
+export const sourceDateSql = sql<string>`coalesce(${inboxItems.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, ${inboxItems.fetchedAt}::date)`;
 
 /** A `YYYY-MM-DD` text that is a real calendar day. */
 function isRealDay(value: string): boolean {
@@ -48,4 +48,4 @@ export function effectiveSourceDate(row: {
  * True for a record whose day is only a guess: no document date and no valid
  * mail date, so `sourceDateSql` falls back to the fetch day.
  */
-export const undatedSourceSql = sql<boolean>`(${inboundDocuments.issueDate} is null and not ${realMailDateSql})`;
+export const undatedSourceSql = sql<boolean>`(${inboxItems.issueDate} is null and not ${realMailDateSql})`;

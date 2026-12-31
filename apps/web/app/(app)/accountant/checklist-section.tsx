@@ -200,7 +200,7 @@ export async function ChecklistSection({
                 const href = exceptionHref(row);
                 return (
                   <li
-                    key={`${row.kind}-${row.expenseId ?? row.invoiceId ?? row.inboundDocumentId ?? row.flagId}-${i}`}
+                    key={`${row.kind}-${row.expenseId ?? row.invoiceId ?? row.inboxItemId ?? row.flagId}-${i}`}
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-container px-3 py-2 text-sm text-on-surface"
                   >
                     <span>{t(`exception.${row.kind}`)}</span>

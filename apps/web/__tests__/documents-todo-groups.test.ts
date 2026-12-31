@@ -17,7 +17,7 @@ function row(
     relatedDocumentId: null,
     invoiceId: null,
     creditNoteId: null,
-    inboundDocumentId: null,
+    inboxItemId: null,
     flagId: flagKind ? id : null,
     flagKind,
     flagDetail: null,

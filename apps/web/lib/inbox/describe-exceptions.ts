@@ -1,10 +1,10 @@
 import { filePayments, mergePayments } from "./payment-doubt";
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
   type Document,
-  type InboundDocument,
+  type InboxItem,
   type Payment,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
@@ -111,7 +111,7 @@ const unique = (ids: (string | null)[]) => [
 type ParkReason = typeof import("@/lib/country").creditParkReason;
 
 function blockedBy(
-  doc: InboundDocument,
+  doc: InboxItem,
   readState: ReadState | null,
   parkReason: ParkReason,
   isPurchase: boolean,
@@ -125,7 +125,7 @@ function blockedBy(
   if (!canBecomeExpense(doc.source) && !isPurchase) return "issued";
   if (!doc.amount || !doc.issueDate) {
     // A mail file nobody read can still become an expense by hand.
-    if (doc.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) return "incomplete";
+    if (doc.source !== INBOX_ITEM_SOURCE.MAILBOX) return "incomplete";
     return readState === "reading" ? "reading" : null;
   }
   if (doc.currency && !isSupportedCurrency(doc.currency.toUpperCase())) {
@@ -143,17 +143,12 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
         .filter((c) => c.type === type)
         .map((c) => c.id),
     );
-  const docIds = ids((r) => r.inboundDocumentId);
+  const docIds = ids((r) => r.inboxItemId);
   const docRows = docIds.length
     ? await db
         .select()
-        .from(inboundDocuments)
-        .where(
-          and(
-            eq(inboundDocuments.orgId, orgId),
-            inArray(inboundDocuments.id, docIds),
-          ),
-        )
+        .from(inboxItems)
+        .where(and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, docIds)))
     : [];
   // A source row's own links are loaded too, so a card shows them only when they are in this org.
   const documentRows = await loadDocumentRows(
@@ -364,17 +359,15 @@ function withDetails(
   },
 ): ExceptionView {
   const { byExpense, byInvoice, byCreditNote, byDoc } = byId;
-  const doc = row.inboundDocumentId
-    ? byDoc.get(row.inboundDocumentId)
-    : undefined;
+  const doc = row.inboxItemId ? byDoc.get(row.inboxItemId) : undefined;
   const own =
     (row.expenseId && byExpense.get(row.expenseId)) ||
     (row.invoiceId && byInvoice.get(row.invoiceId)) ||
     (row.creditNoteId && byCreditNote.get(row.creditNoteId)) ||
-    (row.inboundDocumentId && byDoc.get(row.inboundDocumentId)) ||
+    (row.inboxItemId && byDoc.get(row.inboxItemId)) ||
     {};
   const reviewReason = own.reviewReason ?? doc?.reviewReason ?? null;
-  const target = targetOf(row, ctx.matchedOf(row.inboundDocumentId), byId);
+  const target = targetOf(row, ctx.matchedOf(row.inboxItemId), byId);
   const sourceChange = ctx.sourceChange(row);
   return {
     ...row,
@@ -392,7 +385,7 @@ function withDetails(
     target,
     undo: null,
     buttons: buttonsOf(row, {
-      direction: ctx.directionOf(row.inboundDocumentId),
+      direction: ctx.directionOf(row.inboxItemId),
       target,
       canUseSource: sourceChange !== null,
     }),
@@ -405,7 +398,7 @@ function withDetails(
     related: relatedLabel(row, byExpense),
     candidates: labelCandidates(row, byId),
     candidatesCut: candidatesCutOf(row),
-    reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboundDocumentId)),
+    reason: reasonOf(row, reviewReason, ctx.isIssued(row.inboxItemId)),
     sourceChange,
   };
 }

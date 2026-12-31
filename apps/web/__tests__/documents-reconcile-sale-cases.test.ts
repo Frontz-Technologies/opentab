@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { type InboundDocument } from "@opentab/db/schema";
+import { type InboxItem } from "@opentab/db/schema";
 import {
   saleRow,
   seedCreditNote,
@@ -42,7 +42,7 @@ let slug = 0;
 
 type Expected = "none" | "linked" | "number_conflict" | "possible_duplicate";
 
-const decide = (row: InboundDocument) =>
+const decide = (row: InboxItem) =>
   reconcileDocument(dbHolder.current, orgId, identityOfRow(row));
 
 function expectDecision(

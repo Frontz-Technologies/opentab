@@ -5,8 +5,8 @@ import {
   activities,
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   payments,
   users,
 } from "@opentab/db/schema";
@@ -95,7 +95,7 @@ const ingest = (
 const billsOf = (orgId: string) =>
   db.select().from(documents).where(eq(documents.orgId, orgId));
 const rowsOf = (orgId: string) =>
-  db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db.select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagsOf = (orgId: string) =>
   db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 

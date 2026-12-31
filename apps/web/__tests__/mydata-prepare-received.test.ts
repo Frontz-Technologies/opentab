@@ -7,10 +7,10 @@ import {
   contacts,
   DOCUMENT_FLAG_KIND,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   documents,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
@@ -67,23 +67,22 @@ describe("prepareReceived through the documents engine", () => {
     mark: string,
     spec: Parameters<typeof invoice>[1] = {},
     uid = "UID-1",
-  ): Promise<InboundDocument> {
+  ): Promise<InboxItem> {
     const doc = { ...invoice(mark, spec), uid };
     await ingestSourceRecord(orgId, toSourceRecord(doc, "received"), {
       manualOnly: true,
     });
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.externalRef, mark));
+      .from(inboxItems)
+      .where(eq(inboxItems.externalRef, mark));
     return row;
   }
-  const parsed = (row: InboundDocument) => payloadAsInvoice(row.rawPayloadJson);
-  const prepare = (row: InboundDocument) =>
-    prepareReceived(orgId, row, parsed(row));
+  const parsed = (row: InboxItem) => payloadAsInvoice(row.rawPayloadJson);
+  const prepare = (row: InboxItem) => prepareReceived(orgId, row, parsed(row));
   /** Settles a parked row like a sync does: booked, linked to the expense of its UID, or flagged. */
   async function book(
-    row: InboundDocument,
+    row: InboxItem,
   ): Promise<{ expenseId: string; replayed?: true } | { flagIds: string[] }> {
     const out = await resumeSourceRecord(orgId, row.id, {
       prepare,
@@ -225,7 +224,7 @@ describe("prepareReceived through the documents engine", () => {
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, row.id));
+      .where(eq(documentFlags.inboxItemId, row.id));
     expect(flags).toHaveLength(1);
     const detail = flags[0].detailJson as Record<string, string>;
     expect(detail.documentAmount.startsWith("-")).toBe(false);
@@ -244,13 +243,13 @@ describe("prepareReceived through the documents engine", () => {
     expect("flagIds" in b && b.flagIds).toHaveLength(1);
     const [stored] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, second.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, second.id));
     expect(stored.documentId).toBeNull();
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, second.id));
+      .where(eq(documentFlags.inboxItemId, second.id));
     expect(flags).toHaveLength(1);
     expect(flags[0].documentId).toBe(a.expenseId);
   });
@@ -264,14 +263,14 @@ describe("prepareReceived through the documents engine", () => {
     );
     await book(first);
     await dbHolder.current
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-      .where(eq(inboundDocuments.id, second.id));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.IGNORED })
+      .where(eq(inboxItems.id, second.id));
     expect(await resumeSourceRecord(orgId, second.id, { prepare })).toBeNull();
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, second.id));
+      .where(eq(documentFlags.inboxItemId, second.id));
     expect(flags).toHaveLength(0);
   });
 
@@ -291,16 +290,16 @@ describe("prepareReceived through the documents engine", () => {
     const second = await park("500000000000019", {}, "UID-CUR");
     const a = await book(first);
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ currency: "USD" })
-      .where(eq(inboundDocuments.id, second.id));
+      .where(eq(inboxItems.id, second.id));
     const b = await book(second);
     if (!("expenseId" in a)) throw new Error("no link");
     expect("flagIds" in b && b.flagIds).toHaveLength(1);
     const [stored] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, second.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, second.id));
     expect(stored.documentId).toBeNull();
   });
 
@@ -365,7 +364,7 @@ describe("prepareReceived through the documents engine", () => {
       dbHolder.current
         .select()
         .from(documentFlags)
-        .where(eq(documentFlags.inboundDocumentId, id));
+        .where(eq(documentFlags.inboxItemId, id));
     expect(await flagsOf(first.id)).toHaveLength(1);
     // The sibling's card is the one mismatch card of its own row.
     expect(
@@ -374,7 +373,7 @@ describe("prepareReceived through the documents engine", () => {
   });
 
   it("settles a second MARK of one UID as a link, not a second expense", async () => {
-    const prepare = (row: InboundDocument) =>
+    const prepare = (row: InboxItem) =>
       prepareReceived(orgId, row, parsed(row));
     const record = (mark: string) =>
       toSourceRecord({ ...invoice(mark), uid: "UID-2ND" }, "received");
@@ -388,12 +387,12 @@ describe("prepareReceived through the documents engine", () => {
     expect(second.kind).toBe("linked");
     const rows = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.sourceUid, "UID-2ND"));
+      .from(inboxItems)
+      .where(eq(inboxItems.sourceUid, "UID-2ND"));
     expect(rows).toHaveLength(2);
-    expect(
-      rows.every((r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED),
-    ).toBe(true);
+    expect(rows.every((r) => r.status === INBOX_ITEM_STATUS.MATCHED)).toBe(
+      true,
+    );
     expect(new Set(rows.map((r) => r.documentId)).size).toBe(1);
     const booked = await dbHolder.current
       .select()

@@ -5,11 +5,11 @@ import {
   documentFlags,
   expenseCategories,
   documents,
-  inboundDocuments,
+  inboxItems,
   payments,
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { identityFromFields } from "@/lib/inbox/identity";
@@ -68,7 +68,7 @@ const bill = (orgId: string, over: Record<string, unknown> = {}) => {
 };
 
 /** Runs the settlement as opentab_app inside the organisation, like a request. */
-const settle = (orgId: string, row: InboundDocument) =>
+const settle = (orgId: string, row: InboxItem) =>
   asApp(db, orgId, async (tx) => {
     const prepare = async () =>
       planFor(tx as unknown as TestDatabase, orgId, "100.00", "0.00", {
@@ -85,9 +85,7 @@ const settle = (orgId: string, row: InboundDocument) =>
 const flagsOf = (orgId: string) =>
   db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const rowOf = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 describe("N-1: a card on a bill names the document", () => {
   it("raises an amount_mismatch against the bill", async () => {
@@ -112,9 +110,9 @@ describe("N-1: a card on a bill names the document", () => {
     const id = await bill(org);
     const first = await storedRecord(db, org, { sourceUid: "UID-SIB" });
     await db
-      .update(inboundDocuments)
-      .set({ documentId: id, status: INBOUND_DOCUMENT_STATUS.MATCHED })
-      .where(eq(inboundDocuments.id, first.id));
+      .update(inboxItems)
+      .set({ documentId: id, status: INBOX_ITEM_STATUS.MATCHED })
+      .where(eq(inboxItems.id, first.id));
     const second = await storedRecord(db, org, {
       sourceUid: "UID-SIB",
       amount: "100.01",
@@ -317,12 +315,12 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
     const org = await seedOrg(db, "n7-ignored");
     const id = await bill(org, { payable: "100.00" });
     const row = await storedRecord(db, org, {
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
     });
     expect(
       await asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
     ).toBe("lost");
-    expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 

@@ -1,6 +1,6 @@
 import { and, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { contacts, documents, inboundDocuments } from "@opentab/db/schema";
+import { contacts, documents, inboxItems } from "@opentab/db/schema";
 import { documentConditions } from "./list-filters";
 import type { Db } from "@opentab/db";
 import {
@@ -77,9 +77,9 @@ function textMatch(pattern: string) {
     ),
     invoice: inDocument,
     source: or(
-      like(inboundDocuments.counterpartyName),
-      like(inboundDocuments.documentNumber),
-      like(inboundDocuments.counterpartyTaxId),
+      like(inboxItems.counterpartyName),
+      like(inboxItems.documentNumber),
+      like(inboxItems.counterpartyTaxId),
     ),
   };
 }
@@ -153,7 +153,7 @@ export async function searchDocuments(
       cursor ? afterCursor(cursor, type, dateColumn, idColumn) : undefined,
     );
   const filters: BranchFilters = {
-    source: branch("source", inboundDocuments.issueDate, inboundDocuments.id),
+    source: branch("source", inboxItems.issueDate, inboxItems.id),
     expense: branch("expense", documents.issueDate, documents.id),
     invoice: branch("invoice", documents.issueDate, documents.id),
   };

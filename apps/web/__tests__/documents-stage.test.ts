@@ -3,8 +3,8 @@ import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   files as fileRows,
   documentAttachments,
 } from "@opentab/db/schema";
@@ -104,7 +104,7 @@ describe("stage and complete a mailbox file", () => {
   async function stage(org: string, text: string) {
     const out = await stageSourceFile(org, input(pdf(text)));
     if (out.kind !== "staged") throw new Error("expected staged");
-    return out.inboundDocumentId;
+    return out.inboxItemId;
   }
   const expenseCount = async (org: string) =>
     (await purchasesOf(db(), org)).length;
@@ -114,7 +114,7 @@ describe("stage and complete a mailbox file", () => {
     const id = await stage(orgA, "one");
     const row = await getStagedSource(orgA, id);
     expect(row).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       source: "mailbox",
       amount: null,
       issueDate: null,
@@ -139,8 +139,8 @@ describe("stage and complete a mailbox file", () => {
     });
     const rows = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.contentSha256, sha(pdf("twice"))));
+      .from(inboxItems)
+      .where(eq(inboxItems.contentSha256, sha(pdf("twice"))));
     expect(rows).toHaveLength(1);
   });
 
@@ -246,11 +246,11 @@ describe("stage and complete a mailbox file", () => {
       counterpartyTaxId: "EL999888777",
     });
     const first = await completeSourceRecord(orgA, id, unique);
-    expect(first).toMatchObject({ kind: "created", inboundDocumentId: id });
+    expect(first).toMatchObject({ kind: "created", inboxItemId: id });
     expect(await expenseCount(orgA)).toBe(before + 1);
     const row = await getStagedSource(orgA, id);
     expect(row).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       amount: "124.00",
       issueDate: "2026-03-10",
       rawPayloadJson: { mail: { date: "2026-03-09" }, read: { state: "done" } },
@@ -258,7 +258,7 @@ describe("stage and complete a mailbox file", () => {
     expect(row?.bareNumber).toBe("Z-9");
     expect(await completeSourceRecord(orgA, id, unique)).toEqual({
       kind: "duplicate",
-      inboundDocumentId: id,
+      inboxItemId: id,
     });
     expect(await expenseCount(orgA)).toBe(before + 1);
   });

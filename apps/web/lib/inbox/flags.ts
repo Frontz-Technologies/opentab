@@ -3,12 +3,12 @@ import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
   contacts,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isUuid } from "./ids";
@@ -62,20 +62,20 @@ export type ResolveFlagResult =
  * Ignores the unlinked source row once no open flag is left on it, so it
  * leaves the to-do list.
  */
-async function ignoreUnlinkedSource(orgId: string, inboundDocumentId: string) {
+async function ignoreUnlinkedSource(orgId: string, inboxItemId: string) {
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       buildFailure: null,
       ignoreReason: "flag_dismissed",
       updatedAt: new Date(),
     })
     .where(
       and(
-        eq(inboundDocuments.id, inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, inboxItemId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
         notExists(openFlagOn(db, orgId)),
       ),
     );
@@ -86,7 +86,7 @@ async function resolveNotDuplicate(
   flag: {
     id: string;
     kind: string;
-    inboundDocumentId: string | null;
+    inboxItemId: string | null;
     expenseId: string | null;
   },
   afterLink?: AfterLink,
@@ -94,20 +94,16 @@ async function resolveNotDuplicate(
 ): Promise<ResolveFlagResult> {
   if (
     flag.kind !== DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
-    !flag.inboundDocumentId
+    !flag.inboxItemId
   ) {
     return { kind: "unsupported" };
   }
-  const drafted = await createExpenseFromSourceRecord(
-    orgId,
-    flag.inboundDocumentId,
-    {
-      closeFlagId: flag.id,
-      rejectedExpenseId: flag.expenseId,
-      afterLink,
-      prepare,
-    },
-  );
+  const drafted = await createExpenseFromSourceRecord(orgId, flag.inboxItemId, {
+    closeFlagId: flag.id,
+    rejectedExpenseId: flag.expenseId,
+    afterLink,
+    prepare,
+  });
   if (drafted.kind === "created") {
     return { kind: "created", expenseId: drafted.expenseId };
   }
@@ -128,18 +124,15 @@ async function resolveNotDuplicate(
  */
 async function linkRecordToExpense(
   orgId: string,
-  flag: { id: string; expenseId: string; inboundDocumentId: string },
+  flag: { id: string; expenseId: string; inboxItemId: string },
   status: string,
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   const [doc] = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
-      and(
-        eq(inboundDocuments.id, flag.inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
+      and(eq(inboxItems.id, flag.inboxItemId), eq(inboxItems.orgId, orgId)),
     );
   if (!doc) return { kind: "not_found" };
   const done = await db
@@ -150,20 +143,15 @@ async function linkRecordToExpense(
         orgId,
         doc,
         flag.expenseId,
-        INBOUND_DOCUMENT_LINK_METHOD.ENTERED,
+        INBOX_ITEM_LINK_METHOD.ENTERED,
       );
       if (!linked) {
         const [now] = await tx
-          .select({ status: inboundDocuments.status })
-          .from(inboundDocuments)
-          .where(
-            and(
-              eq(inboundDocuments.id, doc.id),
-              eq(inboundDocuments.orgId, orgId),
-            ),
-          );
+          .select({ status: inboxItems.status })
+          .from(inboxItems)
+          .where(and(eq(inboxItems.id, doc.id), eq(inboxItems.orgId, orgId)));
         // Still waiting: the expense is not ours or is gone, so the card stays.
-        if (now?.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) tx.rollback();
+        if (now?.status === INBOX_ITEM_STATUS.UNMATCHED) tx.rollback();
         await closeFlag(tx, orgId, flag.id, status);
         return false;
       }
@@ -190,18 +178,15 @@ async function loadCard(
   orgId: string,
   flag: typeof documentFlags.$inferSelect,
 ) {
-  const [row] = flag.inboundDocumentId
+  const [row] = flag.inboxItemId
     ? await db
         .select({
-          direction: inboundDocuments.direction,
-          documentId: inboundDocuments.documentId,
+          direction: inboxItems.direction,
+          documentId: inboxItems.documentId,
         })
-        .from(inboundDocuments)
+        .from(inboxItems)
         .where(
-          and(
-            eq(inboundDocuments.id, flag.inboundDocumentId),
-            eq(inboundDocuments.orgId, orgId),
-          ),
+          and(eq(inboxItems.id, flag.inboxItemId), eq(inboxItems.orgId, orgId)),
         )
     : [];
   // A bill takes the expense's place on a card.
@@ -245,11 +230,11 @@ function linkTargetOf(
   const links =
     flag.kind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE ||
     flag.kind === DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH;
-  return links && expenseId && flag.inboundDocumentId && reason !== "several"
+  return links && expenseId && flag.inboxItemId && reason !== "several"
     ? {
         id: flag.id,
         expenseId,
-        inboundDocumentId: flag.inboundDocumentId,
+        inboxItemId: flag.inboxItemId,
       }
     : null;
 }
@@ -341,11 +326,11 @@ async function takeSource(
   const { userId, expected } = context ?? {};
   if (!userId || !expected) return { kind: "invalid" };
   const by = { userId, expected };
-  const rowId = flag.inboundDocumentId;
+  const rowId = flag.inboxItemId;
   if (flag.kind !== DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH || !targetId || !rowId) {
     return { kind: "unsupported" };
   }
-  const card = { id: flag.id, documentId: targetId, inboundDocumentId: rowId };
+  const card = { id: flag.id, documentId: targetId, inboxItemId: rowId };
   return overwriteBillWithSource(db, orgId, card, status, afterLink, by);
 }
 
@@ -428,8 +413,8 @@ async function resolveLocked(
   if (!(await closeOnly(orgId, flag.id, status))) {
     return { kind: "not_found" };
   }
-  if (flag.inboundDocumentId) {
-    await ignoreUnlinkedSource(orgId, flag.inboundDocumentId);
+  if (flag.inboxItemId) {
+    await ignoreUnlinkedSource(orgId, flag.inboxItemId);
   }
   return { kind: action === "dismiss" ? "dismissed" : "resolved" };
 }

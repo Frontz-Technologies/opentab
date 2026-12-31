@@ -1,8 +1,8 @@
-import type { InboundDocument } from "@opentab/db/schema";
-import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import type { InboxItem } from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE } from "@opentab/db/schema";
 import { purchaseInvoiceTypes } from "./document-policy";
 
-type PurchaseRow = Pick<InboundDocument, "source" | "rawPayloadJson">;
+type PurchaseRow = Pick<InboxItem, "source" | "rawPayloadJson">;
 
 const PURCHASE_TYPES = new Set(purchaseInvoiceTypes());
 
@@ -18,7 +18,7 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
  * rows qualify.
  */
 export function isPurchaseRecord(row: PurchaseRow): boolean {
-  if (row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED) return false;
+  if (row.source !== INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED) return false;
   const type = asRecord(
     asRecord(row.rawPayloadJson)?.invoiceHeader,
   )?.invoiceType;

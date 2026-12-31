@@ -1,16 +1,16 @@
 import { z } from "zod";
 import {
-  INBOUND_DOCUMENT_DIRECTION,
-  INBOUND_DOCUMENT_SOURCE,
-  type InboundDocumentDirection,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_SOURCE,
+  type InboxItemDirection,
 } from "@opentab/db/schema";
 import type { DocumentBadge } from "./badges";
 import type { Difference } from "./reconcile-types";
 
-const sources = Object.values(INBOUND_DOCUMENT_SOURCE) as [string, ...string[]];
-const directions = Object.values(INBOUND_DOCUMENT_DIRECTION) as [
-  InboundDocumentDirection,
-  ...InboundDocumentDirection[],
+const sources = Object.values(INBOX_ITEM_SOURCE) as [string, ...string[]];
+const directions = Object.values(INBOX_ITEM_DIRECTION) as [
+  InboxItemDirection,
+  ...InboxItemDirection[],
 ];
 
 /**
@@ -170,24 +170,24 @@ export type SourceRecordInput = z.input<typeof sourceRecordSchema>;
 export type SourceRecord = z.output<typeof sourceRecordSchema>;
 
 export type IngestOutcome =
-  | { kind: "created"; inboundDocumentId: string; expenseId: string }
-  | { kind: "created_invoice"; inboundDocumentId: string; invoiceId: string }
+  | { kind: "created"; inboxItemId: string; expenseId: string }
+  | { kind: "created_invoice"; inboxItemId: string; invoiceId: string }
   | {
       kind: "created_credit_note";
-      inboundDocumentId: string;
+      inboxItemId: string;
       creditNoteId: string;
     }
   | {
       kind: "linked";
-      inboundDocumentId: string;
+      inboxItemId: string;
       expenseId?: string;
       invoiceId?: string;
       creditNoteId?: string;
     }
-  | { kind: "flagged"; inboundDocumentId: string; flagIds: string[] }
-  | { kind: "duplicate"; inboundDocumentId: string }
-  | { kind: "ignored"; inboundDocumentId: string }
-  | { kind: "unmatched"; inboundDocumentId: string };
+  | { kind: "flagged"; inboxItemId: string; flagIds: string[] }
+  | { kind: "duplicate"; inboxItemId: string }
+  | { kind: "ignored"; inboxItemId: string }
+  | { kind: "unmatched"; inboxItemId: string };
 
 export type ExceptionKind =
   | "expense_missing_receipt"
@@ -229,7 +229,7 @@ export type ExceptionRow = {
   relatedDocumentId: string | null;
   invoiceId: string | null;
   creditNoteId: string | null;
-  inboundDocumentId: string | null;
+  inboxItemId: string | null;
   flagId: string | null;
   flagKind: string | null;
   flagDetail: FlagDetail | null;

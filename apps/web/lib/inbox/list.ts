@@ -4,9 +4,9 @@ import {
   contacts,
   documentAttachments,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
@@ -46,15 +46,15 @@ async function linkedSources(
 
   const rows = await db
     .select({
-      documentId: inboundDocuments.documentId,
-      source: inboundDocuments.source,
+      documentId: inboxItems.documentId,
+      source: inboxItems.source,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        inArray(inboundDocuments.documentId, documentIds),
+        eq(inboxItems.orgId, orgId),
+        ne(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
+        inArray(inboxItems.documentId, documentIds),
       ),
     );
   for (const row of rows) {
@@ -114,14 +114,14 @@ export function documentKeys(
     db
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
-        id: sql<string>`${inboundDocuments.id}`.as("id"),
+        id: sql<string>`${inboxItems.id}`.as("id"),
         sort_date: sql<string | null>`${sourceDateSql}`.as("sort_date"),
       })
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
           filters.source,
         ),
       ),
@@ -271,12 +271,9 @@ export async function documentsForKeys(
     sourceIds.length
       ? db
           .select()
-          .from(inboundDocuments)
+          .from(inboxItems)
           .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, sourceIds),
-            ),
+            and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, sourceIds)),
           )
       : [],
     loadDocuments(db, orgId, documentIds),
@@ -302,7 +299,7 @@ export async function documentsForKeys(
       type: "source",
       id: d.id,
       date:
-        d.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+        d.source === INBOX_ITEM_SOURCE.MAILBOX
           ? effectiveSourceDate(d)
           : d.issueDate,
       number: d.documentNumber,

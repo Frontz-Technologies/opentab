@@ -4,13 +4,13 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   users,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 // Before anything that reaches lib/inbox: the lock mock below needs it.
 import { serialReentrantLock } from "./helpers/org-lock-stub";
@@ -77,16 +77,11 @@ describe("not a duplicate, create expense (engine)", () => {
   const newOrg = () => seedOrg(db(), `nd-${(n += 1)}-${randomUUID()}`);
   const row = (
     org: string,
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+    over: Partial<typeof inboxItems.$inferInsert> = {},
   ) => storedRow(db(), org, { bookedVat: null, ...over });
 
   const reread = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
   const expensesOf = (org: string) => purchasesOf(db(), org);
   const flagsOf = (org: string) =>
     db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
@@ -94,7 +89,7 @@ describe("not a duplicate, create expense (engine)", () => {
     (await expensesOf(org)).find((b) => b.id === id)!;
 
   /** Books a stored row as an expense, as a sync does. */
-  async function book(org: string, r: InboundDocument, total = "124.00") {
+  async function book(org: string, r: InboxItem, total = "124.00") {
     const out = await settlePurchase(org, r, {
       prepare: async () =>
         planFor(
@@ -112,7 +107,7 @@ describe("not a duplicate, create expense (engine)", () => {
   }
 
   /** An open possible_duplicate card of `r` against `expenseId`. */
-  async function flagged(org: string, r: InboundDocument, expenseId: string) {
+  async function flagged(org: string, r: InboxItem, expenseId: string) {
     return createFlag(
       dbHolder.current,
       org,
@@ -144,7 +139,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const r = await row(org, {
       sourceUid: uidValue,
       amount: total,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: e.id,
     });
     return { e, r };
@@ -170,9 +165,9 @@ describe("not a duplicate, create expense (engine)", () => {
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
     const after = await reread(r2.id);
     expect(after).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: result.expenseId,
-      linkMethod: INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      linkMethod: INBOX_ITEM_LINK_METHOD.NEW,
     });
     expect(await expense(org, e1)).toEqual(before);
     expect(await expensesOf(org)).toHaveLength(2);
@@ -208,9 +203,9 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(await expensesOf(org)).toHaveLength(2);
     expect((await flagsOf(org))[0].status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
     expect(await reread(r2.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: e3.id,
-      linkMethod: INBOUND_DOCUMENT_LINK_METHOD.UID,
+      linkMethod: INBOX_ITEM_LINK_METHOD.UID,
     });
   });
 
@@ -229,9 +224,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const byNumber = await notDup(org2, await flagged(org2, r3, e1));
     expect(byNumber.kind).toBe("created");
     expect(await expensesOf(org2)).toHaveLength(2);
-    expect((await reread(r3.id)).linkMethod).toBe(
-      INBOUND_DOCUMENT_LINK_METHOD.NEW,
-    );
+    expect((await reread(r3.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.NEW);
   });
 
   it("D-4 own-key gaps", async () => {
@@ -302,9 +295,9 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(second).toEqual({ success: true, expenseId: e2, existing: true });
     expect(await expensesOf(org)).toHaveLength(2);
     expect(await reread(r3.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: e2,
-      linkMethod: INBOUND_DOCUMENT_LINK_METHOD.UID,
+      linkMethod: INBOX_ITEM_LINK_METHOD.UID,
     });
     expect(
       (await flagsOf(org)).every(
@@ -318,7 +311,7 @@ describe("not a duplicate, create expense (engine)", () => {
     const e1 = await book(org, await row(org, { sourceUid: "D7" }));
     const never = vi.fn();
     const check = async (
-      r: InboundDocument,
+      r: InboxItem,
       reason: string | undefined,
       prepare: Parameters<typeof resolveFlag>[5] = never,
     ) => {
@@ -339,9 +332,7 @@ describe("not a duplicate, create expense (engine)", () => {
         .from(documentFlags)
         .where(eq(documentFlags.id, flag));
       expect(open.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
-      expect((await reread(r.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      );
+      expect((await reread(r.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     };
 
     await check(
@@ -394,17 +385,17 @@ describe("not a duplicate, create expense (engine)", () => {
     const flag = await flagged(org, r2, e1);
     // A sync linked the row meanwhile.
     await db()
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.MATCHED, documentId: e1 })
-      .where(eq(inboundDocuments.id, r2.id));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.MATCHED, documentId: e1 })
+      .where(eq(inboxItems.id, r2.id));
     expect(await notDup(org, flag)).toEqual({ kind: "not_found" });
 
     const r3 = await row(org, { sourceUid: "D8", amount: "170.00" });
     const flag3 = await flagged(org, r3, e1);
     await db()
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-      .where(eq(inboundDocuments.id, r3.id));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.IGNORED })
+      .where(eq(inboxItems.id, r3.id));
     expect(await notDup(org, flag3)).toEqual({ kind: "not_found" });
 
     const r4 = await row(org, { sourceUid: "D8", amount: "190.00" });
@@ -434,7 +425,7 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(all).toHaveLength(1);
     for (const r of [waiting, r2]) {
       expect(await reread(r.id)).toMatchObject({
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: all[0].id,
       });
     }
@@ -466,12 +457,8 @@ describe("not a duplicate, create expense (engine)", () => {
     // An unread file is never booked from its record (D17).
     expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
     expect(await expensesOf(org)).toHaveLength(0);
-    expect((await reread(unread.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
-    expect((await reread(waiting.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await reread(unread.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
+    expect((await reread(waiting.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("D-7b a refused write on a credit note is a mismatch card, like an invoice", async () => {
@@ -509,7 +496,7 @@ describe("not a duplicate, create expense (engine)", () => {
     expect(result).toEqual({ kind: "unsupported", reason: "amount_mismatch" });
     const kinds = (await flagsOf(org)).map((f) => f.kind);
     expect(kinds).toContain(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
-    expect((await reread(r.id)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect((await reread(r.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("D-11 a review naming only waiting records books; one naming an expense is flagged", async () => {

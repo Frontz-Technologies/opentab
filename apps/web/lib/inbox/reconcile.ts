@@ -12,9 +12,9 @@ import {
 } from "drizzle-orm";
 import {
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_DIRECTION,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_STATUS,
   organisations,
   type Document,
 } from "@opentab/db/schema";
@@ -45,7 +45,7 @@ export interface ReconcileOptions {
   except?: string;
 }
 
-type InboundDocumentRow = typeof inboundDocuments.$inferSelect;
+type InboxItemRow = typeof inboxItems.$inferSelect;
 
 /** Stored records that nobody has booked yet: not ignored, no target. */
 async function loadWaiting(
@@ -58,25 +58,25 @@ async function loadWaiting(
   if (!range && !hasTaxId(id.partyTaxId)) return [];
   const rows = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.direction, INBOUND_DOCUMENT_DIRECTION.PURCHASE),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        isNull(inboundDocuments.documentId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.direction, INBOX_ITEM_DIRECTION.PURCHASE),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+        isNull(inboxItems.documentId),
         // A flagged record waits for its card; claimRow refuses it as well.
         notExists(openFlagOn(db, orgId)),
         id.docType === "credit_note"
-          ? eq(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE)
-          : ne(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
-        id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
+          ? eq(inboxItems.kind, SOURCE_RECORD_KIND.CREDIT_NOTE)
+          : ne(inboxItems.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
+        id.rowId ? ne(inboxItems.id, id.rowId) : undefined,
         range
           ? or(
-              isNull(inboundDocuments.issueDate),
-              sql`${inboundDocuments.issueDate} between ${range.from} and ${range.to}`,
+              isNull(inboxItems.issueDate),
+              sql`${inboxItems.issueDate} between ${range.from} and ${range.to}`,
             )
-          : sql`${documentTaxIdKeySql(inboundDocuments.counterpartyTaxId, null, countryCode)} = ${id.partyTaxId}`,
+          : sql`${documentTaxIdKeySql(inboxItems.counterpartyTaxId, null, countryCode)} = ${id.partyTaxId}`,
       ),
     );
   return rows.map((r) => ({
@@ -96,29 +96,29 @@ async function loadBooked(
   id: DocumentIdentity,
 ): Promise<Candidate[]> {
   const same = [
-    id.sourceUid ? eq(inboundDocuments.sourceUid, id.sourceUid) : undefined,
-    id.sourceMark ? eq(inboundDocuments.externalRef, id.sourceMark) : undefined,
+    id.sourceUid ? eq(inboxItems.sourceUid, id.sourceUid) : undefined,
+    id.sourceMark ? eq(inboxItems.externalRef, id.sourceMark) : undefined,
   ].filter((c) => c !== undefined);
   if (same.length === 0) return [];
   const type =
-    id.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
+    id.direction === INBOX_ITEM_DIRECTION.PURCHASE
       ? "expense"
       : id.docType === "credit_note"
         ? "credit_note"
         : "invoice";
   const rows = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.direction, id.direction),
-        isNotNull(inboundDocuments.documentId),
-        id.rowId ? ne(inboundDocuments.id, id.rowId) : undefined,
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.direction, id.direction),
+        isNotNull(inboxItems.documentId),
+        id.rowId ? ne(inboxItems.id, id.rowId) : undefined,
         or(...same),
       ),
     )
-    .orderBy(asc(inboundDocuments.createdAt), asc(inboundDocuments.id));
+    .orderBy(asc(inboxItems.createdAt), asc(inboxItems.id));
   const onDoc = await documentTargets(db, orgId, type, rows);
   return rows.flatMap((r) => {
     const targetId = r.documentId;
@@ -141,7 +141,7 @@ async function documentTargets(
   db: Db,
   orgId: string,
   type: "expense" | "invoice" | "credit_note",
-  rows: InboundDocumentRow[],
+  rows: InboxItemRow[],
 ): Promise<Map<string, boolean>> {
   const ids = rows.flatMap((r) => (r.documentId ? [r.documentId] : []));
   const kind =
@@ -224,7 +224,7 @@ export async function reconcileDocument(
     target: { type: "pending" as const, index },
     identity: p,
   }));
-  if (identity.direction !== INBOUND_DOCUMENT_DIRECTION.PURCHASE) {
+  if (identity.direction !== INBOX_ITEM_DIRECTION.PURCHASE) {
     const [sales, booked] = await Promise.all([
       loadSaleCandidates(db, orgId, identity, countryCode),
       loadBooked(db, orgId, identity),

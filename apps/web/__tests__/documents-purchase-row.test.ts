@@ -1,30 +1,27 @@
 import { describe, expect, it } from "vitest";
-import {
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-} from "@opentab/db/schema";
+import { INBOX_ITEM_LINK_METHOD, INBOX_ITEM_SOURCE } from "@opentab/db/schema";
 import { methodOfVia } from "@/lib/inbox/link-method";
 import { isReceivedCreditNoteRow } from "@/lib/inbox/purchase";
 
 describe("methodOfVia", () => {
   it("M-1 maps uid", () => {
-    expect(methodOfVia("uid")).toBe(INBOUND_DOCUMENT_LINK_METHOD.UID);
+    expect(methodOfVia("uid")).toBe(INBOX_ITEM_LINK_METHOD.UID);
   });
   it("M-2 maps mark", () => {
-    expect(methodOfVia("mark")).toBe(INBOUND_DOCUMENT_LINK_METHOD.MARK);
+    expect(methodOfVia("mark")).toBe(INBOX_ITEM_LINK_METHOD.MARK);
   });
   it("M-3 maps number_amount", () => {
     expect(methodOfVia("number_amount")).toBe(
-      INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      INBOX_ITEM_LINK_METHOD.VAT_NUMBER_AMOUNT,
     );
   });
 });
 
 describe("isReceivedCreditNoteRow", () => {
   it.each([
-    INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-    INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
-    INBOUND_DOCUMENT_SOURCE.MAILBOX,
+    INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+    INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
+    INBOX_ITEM_SOURCE.MAILBOX,
   ])("P-1..P-3 a purchase credit note from %s is true", () => {
     expect(
       isReceivedCreditNoteRow({ kind: "credit_note", direction: "purchase" }),

@@ -15,7 +15,7 @@ import {
   connectorSyncStates,
   documentFlags,
   DOCUMENT_FLAG_KIND,
-  inboundDocuments,
+  inboxItems,
   mailboxAccounts,
   organisations,
 } from "@opentab/db/schema";
@@ -163,10 +163,7 @@ describe("mailbox poll job", () => {
   const db = () => dbHolder.current;
 
   const rows = () =>
-    db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+    db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
   async function counts() {
     const [acct] = await db()
       .select()
@@ -254,8 +251,8 @@ describe("mailbox poll job", () => {
       });
       const otherRows = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, other.id));
+        .from(inboxItems)
+        .where(eq(inboxItems.orgId, other.id));
       expect(otherRows).toHaveLength(1);
     } finally {
       endStuck();
@@ -353,7 +350,7 @@ describe("mailbox poll job", () => {
 
   it("counts the day limit per new file too", async () => {
     await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values(
         Array.from({ length: 99 }, (_, i) => ({
           direction: "purchase" as const,
@@ -425,9 +422,7 @@ describe("mailbox poll job", () => {
       await db()
         .delete(mailboxAccounts)
         .where(eq(mailboxAccounts.orgId, orgId));
-      await db()
-        .delete(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
+      await db().delete(inboxItems).where(eq(inboxItems.orgId, orgId));
       await saveMailbox(dbHolder.current, orgId, base);
       setMessages([threeFiles()]);
       const { enqueueSourceRead } = await import("@/lib/jobs");
@@ -564,7 +559,7 @@ describe("mailbox poll job", () => {
 
   it("stops before the first mail when 100 files came in the last 24 hours", async () => {
     await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values(
         Array.from({ length: 100 }, (_, i) => ({
           direction: "purchase" as const,
@@ -621,26 +616,26 @@ describe("mailbox poll job", () => {
         mailDate: "2026-03-09",
       });
       if (out.kind !== "staged") throw new Error("expected staged");
-      return out.inboundDocumentId;
+      return out.inboxItemId;
     };
     const stale = await stage("stale");
     await stage("fresh");
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
-      .where(eq(inboundDocuments.id, stale));
+      .where(eq(inboxItems.id, stale));
     await processMailboxPoll({ orgId });
     expect(queued).toEqual([stale]);
 
     // A file waiting for AI is not queued while AI is off.
     queued.length = 0;
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         rawPayloadJson: { read: { state: "no_ai" } },
         updatedAt: new Date(Date.now() - 20 * 60_000),
       })
-      .where(eq(inboundDocuments.id, stale));
+      .where(eq(inboxItems.id, stale));
     await processMailboxPoll({ orgId });
     expect(queued).toEqual([]);
 
@@ -669,13 +664,13 @@ describe("mailbox poll job", () => {
       });
       if (out.kind !== "staged") throw new Error("expected staged");
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           rawPayloadJson: { read: { state } },
           updatedAt: new Date(Date.now() - ageMin * 60_000),
         })
-        .where(eq(inboundDocuments.id, out.inboundDocumentId));
-      return out.inboundDocumentId;
+        .where(eq(inboxItems.id, out.inboxItemId));
+      return out.inboxItemId;
     };
 
     it("queues a stopped file at once, but a pending one only after the wait", async () => {
@@ -708,7 +703,7 @@ describe("mailbox poll job", () => {
       });
       if (out.kind !== "staged") throw new Error("expected staged");
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           amount: "50.00",
           issueDate: "2026-03-10",
@@ -717,20 +712,20 @@ describe("mailbox poll job", () => {
           rawPayloadJson: { read: { state: "done" } },
           updatedAt: new Date(Date.now() - 20 * 60_000),
         })
-        .where(eq(inboundDocuments.id, out.inboundDocumentId));
-      return out.inboundDocumentId;
+        .where(eq(inboxItems.id, out.inboxItemId));
+      return out.inboxItemId;
     };
     const age = (id: string) =>
       db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
     const id = await stuck("stuck");
     const flagged = await stuck("flagged");
     await db().insert(documentFlags).values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      inboundDocumentId: flagged,
+      inboxItemId: flagged,
     });
 
     await processMailboxPoll({ orgId });
@@ -747,7 +742,7 @@ describe("mailbox poll job", () => {
     // Still a to-do the user sees.
     const listed = await listExceptions(orgId);
     expect(
-      listed.filter((r) => r.inboundDocumentId === id).map((r) => r.kind),
+      listed.filter((r) => r.inboxItemId === id).map((r) => r.kind),
     ).toEqual(["unprocessed_source_record"]);
   });
 

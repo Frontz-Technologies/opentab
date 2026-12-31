@@ -1,7 +1,4 @@
-import {
-  INBOUND_DOCUMENT_SOURCE,
-  type InboundDocument,
-} from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE, type InboxItem } from "@opentab/db/schema";
 import { normalizeDocumentNumber } from "@/lib/books";
 import type { DocumentIdentity } from "./reconcile-types";
 import { documentTaxIdKey } from "./tax-id-key";
@@ -26,7 +23,7 @@ export interface IdentityFields {
 }
 
 /** Identity of a stored source record, from its stored columns only. */
-export function identityOfRow(row: InboundDocument): DocumentIdentity {
+export function identityOfRow(row: InboxItem): DocumentIdentity {
   const amount =
     row.reviewReason !== null || row.amount === null ? null : money(row.amount);
   const withheld = row.withheldAmount;
@@ -58,7 +55,7 @@ export function identityOfRow(row: InboundDocument): DocumentIdentity {
     sourceUid: row.sourceUid,
     // A mail record's reference is a message id, not a tax-office MARK.
     sourceMark:
-      row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX ? null : row.externalRef,
+      row.source === INBOX_ITEM_SOURCE.MAILBOX ? null : row.externalRef,
     reviewReason: row.reviewReason,
     rowId: row.id,
   };

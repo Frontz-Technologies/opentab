@@ -4,9 +4,9 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentAttachments,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { PeriodClosedError } from "@/lib/books";
 import { asApp, closePeriod, createDocument } from "./books/writer-fixtures";
@@ -62,9 +62,7 @@ const bill = (orgId: string, over: Record<string, unknown> = {}) => {
 const reconcile = (orgId: string) =>
   asApp(db, orgId, (tx) => reconcileDocument(tx, orgId, ARRIVING));
 const rowOf = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 describe("purchase candidates on document", () => {
   it("links the same business to a bill", async () => {
@@ -105,9 +103,9 @@ describe("purchase candidates on document", () => {
     const id = await bill(org);
     const row = await storedRecord(db, org, { sourceUid: "UID-1" });
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ documentId: id })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     const arriving = { ...ARRIVING, sourceUid: "UID-1" };
     const run = () =>
       asApp(db, org, (tx) => reconcileDocument(tx, org, arriving, {}));
@@ -121,7 +119,7 @@ describe("purchase candidates on document", () => {
 });
 
 describe("link, claim and apply on a bill", () => {
-  const link = (orgId: string, row: InboundDocument, billId: string) =>
+  const link = (orgId: string, row: InboxItem, billId: string) =>
     asApp(db, orgId, (tx) =>
       linkDocumentToBill(tx, orgId, row, billId, "auto"),
     );
@@ -134,7 +132,7 @@ describe("link, claim and apply on a bill", () => {
     const after = await rowOf(row.id);
     expect(after).toMatchObject({
       documentId: id,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
     });
     const files = await db
       .select()
@@ -152,7 +150,7 @@ describe("link, claim and apply on a bill", () => {
     expect(await link(orgA, row, second)).toBe(false);
     expect((await rowOf(row.id)).documentId).toBe(first);
     const ignored = await storedRecord(db, orgA, {
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
     });
     expect(await link(orgA, ignored, second)).toBe(false);
     const foreign = await bill(orgB);
@@ -167,7 +165,7 @@ describe("link, claim and apply on a bill", () => {
     expect(await link(orgA, row, voided)).toBe(false);
   });
 
-  const fill = (orgId: string, row: InboundDocument, billId: string) =>
+  const fill = (orgId: string, row: InboxItem, billId: string) =>
     asApp(db, orgId, (tx) => claimAndFill(tx, orgId, row, billId, "auto", {}));
 
   it("claimAndFill links when amount and currency agree", async () => {
@@ -197,9 +195,7 @@ describe("link, claim and apply on a bill", () => {
     const foreign = await bill(orgB);
     const row = await storedRecord(db, orgA);
     expect(await fill(orgA, row, foreign)).toBe("lost");
-    expect((await rowOf(row.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("applyReconciled fills only the empty fields of a bill and replays by key", async () => {

@@ -5,8 +5,8 @@ import {
   countryIntegrationSubmissions,
   documentFlags,
   documents as documentRows,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import {
   seedInvoice,
@@ -104,8 +104,8 @@ describe("documents — cross-org isolation", () => {
     expect(outcome.kind).toBe("created");
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, outcome.inboxItemId));
     expect(doc.orgId).toBe(orgAId);
     expect(doc.documentId).not.toBe(billB.id);
   });
@@ -116,7 +116,7 @@ describe("documents — cross-org isolation", () => {
     const a = await ingestSourceRecord(orgAId, record);
     const b = await ingestSourceRecord(orgBId, record);
 
-    expect(a.inboundDocumentId).not.toBe(b.inboundDocumentId);
+    expect(a.inboxItemId).not.toBe(b.inboxItemId);
     expect(b.kind).not.toBe("duplicate");
   });
 
@@ -176,14 +176,14 @@ describe("documents — cross-org isolation", () => {
 
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.id, created.inboundDocumentId),
-          eq(inboundDocuments.orgId, orgBId),
+          eq(inboxItems.id, created.inboxItemId),
+          eq(inboxItems.orgId, orgBId),
         ),
       );
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(doc.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(
       (
         await dbHolder.current

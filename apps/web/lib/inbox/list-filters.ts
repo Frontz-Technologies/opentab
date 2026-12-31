@@ -2,9 +2,9 @@ import { and, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import {
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { ExceptionPeriod } from "./exceptions";
 import { sourceDateSql } from "./source-date";
@@ -35,14 +35,14 @@ export function sourceConditions(
   orgId: string,
   { direction, period }: DocumentFilters,
 ): SQL {
-  const transmitted = INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED;
+  const transmitted = INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED;
   return and(
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+    eq(inboxItems.orgId, orgId),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
     direction === "issued"
-      ? eq(inboundDocuments.source, transmitted)
+      ? eq(inboxItems.source, transmitted)
       : direction === "received"
-        ? ne(inboundDocuments.source, transmitted)
+        ? ne(inboxItems.source, transmitted)
         : undefined,
     period?.from ? gte(sourceDateSql, period.from) : undefined,
     period?.to ? lte(sourceDateSql, period.to) : undefined,

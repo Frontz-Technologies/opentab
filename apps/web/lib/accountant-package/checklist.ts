@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
@@ -60,7 +60,7 @@ async function flagsInMonth(
   const ids = (pick: (r: ExceptionRow) => string | null) => [
     ...new Set(rows.map(pick).filter((id): id is string => id !== null)),
   ];
-  const sourceIds = ids((r) => r.inboundDocumentId);
+  const sourceIds = ids((r) => r.inboxItemId);
   // A card of a document carries its id in the slot of its kind; a bill's is
   // the expense slot.
   const documentIds = [
@@ -74,13 +74,10 @@ async function flagsInMonth(
     sourceIds.length === 0
       ? []
       : db
-          .select({ id: inboundDocuments.id, date: sourceDateSql })
-          .from(inboundDocuments)
+          .select({ id: inboxItems.id, date: sourceDateSql })
+          .from(inboxItems)
           .where(
-            and(
-              eq(inboundDocuments.orgId, orgId),
-              inArray(inboundDocuments.id, sourceIds),
-            ),
+            and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, sourceIds)),
           ),
     issueDatesOf(db, orgId, documentIds, BOOKED_KINDS),
   ]);
@@ -92,7 +89,7 @@ async function flagsInMonth(
       [r.expenseId, r.invoiceId, r.creditNoteId]
         .map((id) => (id ? byDocument.get(id) : undefined))
         .find(Boolean) ||
-      (r.inboundDocumentId && bySource.get(r.inboundDocumentId)) ||
+      (r.inboxItemId && bySource.get(r.inboxItemId)) ||
       null;
     return date !== null && date >= from && date <= to;
   });
@@ -161,7 +158,7 @@ export async function getMonthChecklist(
         others.filter(
           (e) =>
             e.kind === "open_flag" &&
-            !(e.inboundDocumentId && unmatchedIds.has(e.inboundDocumentId)),
+            !(e.inboxItemId && unmatchedIds.has(e.inboxItemId)),
         ),
         from,
         to,

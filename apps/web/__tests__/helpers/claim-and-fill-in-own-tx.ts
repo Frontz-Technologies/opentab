@@ -1,5 +1,5 @@
 import type { Db } from "@opentab/db";
-import type { InboundDocument } from "@opentab/db/schema";
+import type { InboxItem } from "@opentab/db/schema";
 import {
   claimAndFill,
   inOneTransaction,
@@ -10,7 +10,7 @@ import {
 export async function claimAndFillInOwnTx(
   db: Db,
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   expenseId: string,
   method: string,
   options: Parameters<typeof claimAndFill>[5] = {},

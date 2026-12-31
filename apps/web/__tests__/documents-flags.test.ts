@@ -3,10 +3,10 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import {
   fillOf,
@@ -111,8 +111,8 @@ describe("document flags", () => {
     ]);
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, outcome.inboxItemId));
     expect(doc.documentId).toBe(expense.id);
     expect(doc.linkMethod).toBe("manual");
     const [flag] = await dbHolder.current
@@ -232,9 +232,9 @@ describe("document flags", () => {
 
     const [doc] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, outcome.inboundDocumentId));
-    expect(doc.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, outcome.inboxItemId));
+    expect(doc.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(doc.linkMethod).toBe("entered");
   });
 
@@ -325,7 +325,7 @@ describe("document flags", () => {
 
   it("createFlag returns the existing flag for the same source row and kind, open or dismissed", async () => {
     const { expense, outcome, flagId } = await mismatch(orgId, "F10");
-    const doc = { id: outcome.inboundDocumentId, amount: "150.00" };
+    const doc = { id: outcome.inboxItemId, amount: "150.00" };
     const target = { type: "expense" as const, id: expense.id };
 
     expect(
@@ -353,7 +353,7 @@ describe("document flags", () => {
     const flags = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, outcome.inboundDocumentId));
+      .where(eq(documentFlags.inboxItemId, outcome.inboxItemId));
     expect(flags).toHaveLength(1);
   });
 });

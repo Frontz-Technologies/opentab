@@ -6,10 +6,10 @@ import {
   documentLines,
   documentLineTaxes,
   documents,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
   type Document,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
@@ -37,15 +37,12 @@ async function moveRecordsAndCards(
   tx: Tx,
   orgId: string,
   ids: { keepId: string; dropId: string; flagId: string },
-): Promise<InboundDocument[]> {
+): Promise<InboxItem[]> {
   const moved = await tx
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({ documentId: ids.keepId, updatedAt: new Date() })
     .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.documentId, ids.dropId),
-      ),
+      and(eq(inboxItems.orgId, orgId), eq(inboxItems.documentId, ids.dropId)),
     )
     .returning();
   const ofDrop = (column: AnyPgColumn) =>

@@ -55,7 +55,7 @@ export async function seedActionCards(email: string): Promise<string> {
       amount: string,
     ) => {
       const [row] = await sql`
-        INSERT INTO inbound_document (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, country_code, kind, source,
           direction, external_ref, document_number, counterparty_name, amount,
           currency, issue_date, status, file_path, file_name, mime_type,
           file_size, content_sha256)
@@ -75,7 +75,7 @@ export async function seedActionCards(email: string): Promise<string> {
     );
     await sql`
       INSERT INTO document_flag (org_id, kind, document_id,
-        inbound_document_id, detail_json)
+        inbox_item_id, detail_json)
       VALUES (${orgId}, 'amount_mismatch', ${billId}, ${received},
         ${sql.json({ documentAmount: "130.00", canonicalAmount: "100.00", reason: "values_differ" })})`;
     const sale = await record(
@@ -85,7 +85,7 @@ export async function seedActionCards(email: string): Promise<string> {
       "40.00",
     );
     await sql`
-      INSERT INTO document_flag (org_id, kind, inbound_document_id, detail_json)
+      INSERT INTO document_flag (org_id, kind, inbox_item_id, detail_json)
       VALUES (${orgId}, 'possible_duplicate', ${sale},
         ${sql.json({ documentAmount: "40.00", canonicalAmount: null, reason: "number_missing" })})`;
     return billId;

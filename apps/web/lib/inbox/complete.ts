@@ -1,9 +1,9 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_DIRECTION,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -30,7 +30,7 @@ export const fileCurrencyOf = (orgId: string) => orgCurrencyOf(db, orgId);
  */
 export async function completeSourceRecord(
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   read: ReadRecord,
   /** `paidProofOf` the reading; a later retry books it from the row. */
   paidProof: string | null = null,
@@ -40,20 +40,20 @@ export async function completeSourceRecord(
   return withOrgLock(orgId, async () => {
     const [row] = await db
       .select({
-        externalRef: inboundDocuments.externalRef,
+        externalRef: inboxItems.externalRef,
       })
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.id, inboundDocumentId),
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+          eq(inboxItems.id, inboxItemId),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
         ),
       );
     if (!row?.externalRef) return { kind: "not_found" };
     const record = sourceRecordSchema.parse({
-      source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
-      direction: INBOUND_DOCUMENT_DIRECTION.PURCHASE,
+      source: INBOX_ITEM_SOURCE.MAILBOX,
+      direction: INBOX_ITEM_DIRECTION.PURCHASE,
       externalRef: row.externalRef,
       ...read,
     });
@@ -63,7 +63,7 @@ export async function completeSourceRecord(
       .where(eq(organisations.id, orgId));
     const done = setReadStateSql(READ_STATE.DONE);
     const [updated] = await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         kind: record.kind,
         amount: record.amount,
@@ -84,18 +84,18 @@ export async function completeSourceRecord(
       })
       .where(
         and(
-          eq(inboundDocuments.id, inboundDocumentId),
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-          isNull(inboundDocuments.amount),
+          eq(inboxItems.id, inboxItemId),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+          isNull(inboxItems.amount),
         ),
       )
       .returning();
-    if (!updated) return { kind: "duplicate", inboundDocumentId };
+    if (!updated) return { kind: "duplicate", inboxItemId };
     const outcome = await settleStoredRow(orgId, updated);
     if (outcome.kind !== "unmatched" && outcome.kind !== "duplicate") {
-      await markSourceSettled(orgId, inboundDocumentId);
+      await markSourceSettled(orgId, inboxItemId);
     }
     return outcome;
   });

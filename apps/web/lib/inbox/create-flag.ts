@@ -69,7 +69,7 @@ export async function createFlag(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, doc.id),
+        eq(documentFlags.inboxItemId, doc.id),
         eq(documentFlags.kind, kind),
       ),
     )
@@ -85,7 +85,7 @@ export async function createFlag(
     const raised = await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
         documentId: target.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         documentAmount: doc.amount,
         canonicalAmount: canonical?.total ?? null,
         documentVat: doc.bookedVat ?? null,
@@ -103,7 +103,7 @@ export async function createFlag(
       orgId,
       kind,
       ...targetColumns(target),
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
       detailJson: {
         documentAmount: doc.amount,
         canonicalAmount: canonical?.total ?? null,

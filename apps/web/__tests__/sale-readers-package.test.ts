@@ -309,7 +309,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
       relatedDocumentId: null,
       invoiceId: null,
       creditNoteId: null,
-      inboundDocumentId: null,
+      inboxItemId: null,
       flagId: "f",
       flagKind: "number_conflict",
       flagDetail: null,

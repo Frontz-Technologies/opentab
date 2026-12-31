@@ -1,4 +1,4 @@
-import type { InboundDocumentDirection } from "@opentab/db/schema";
+import type { InboxItemDirection } from "@opentab/db/schema";
 
 export type DocType = "invoice" | "credit_note";
 
@@ -7,7 +7,7 @@ export type DocType = "invoice" | "credit_note";
  * decimal text in the document's currency; credit notes differ by `docType`.
  */
 export interface DocumentIdentity {
-  direction: InboundDocumentDirection;
+  direction: InboxItemDirection;
   docType: DocType;
   /** `documentTaxIdKey` of the party (the supplier of a purchase); "" when none. */
   partyTaxId: string;

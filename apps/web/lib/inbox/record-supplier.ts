@@ -1,13 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
@@ -36,16 +36,16 @@ export interface NamedSupplier {
 }
 
 /** A record kept in the inbox because nobody is named to owe. */
-const waitsForSupplier = (row: InboundDocument) =>
-  row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED &&
+const waitsForSupplier = (row: InboxItem) =>
+  row.status === INBOX_ITEM_STATUS.UNMATCHED &&
   row.buildFailure === "supplier_required" &&
   row.reviewReason === null;
 
 async function rowOfRecord(db: Db, orgId: string, id: string) {
   const [row] = await db
     .select()
-    .from(inboundDocuments)
-    .where(and(eq(inboundDocuments.id, id), eq(inboundDocuments.orgId, orgId)));
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, id), eq(inboxItems.orgId, orgId)));
   return row;
 }
 
@@ -61,12 +61,12 @@ export type RecordPlan = (DraftPlan | { refused: string }) & {
  */
 export async function planRecordWithoutSupplier(
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   prepare: PrepareFromRow,
 ): Promise<RecordPlan | null> {
-  if (!isUuid(inboundDocumentId)) return null;
+  if (!isUuid(inboxItemId)) return null;
   const found = await inOrg({ orgId }, async (db) => {
-    const row = await rowOfRecord(db, orgId, inboundDocumentId);
+    const row = await rowOfRecord(db, orgId, inboxItemId);
     if (!row || !waitsForSupplier(row) || !row.issueDate) return null;
     const record = { ...row, issueDate: row.issueDate };
     return { row, record, base: await baseCurrency(db, orgId) };
@@ -79,7 +79,7 @@ export async function planRecordWithoutSupplier(
     return { refused: "currency", plannedAt };
   }
   const plan =
-    row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX
+    row.source === INBOX_ITEM_SOURCE.MAILBOX
       ? await prepareBillOfRow(row)
       : await prepare(row);
   return { ...plan, plannedAt };
@@ -95,7 +95,7 @@ export async function planRecordWithoutSupplier(
 export async function bookRecordForSupplier(
   tx: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   input: {
     /** Null: the record does not wait for a supplier. */
     plan: (DraftPlan & { plannedAt: Date }) | null;
@@ -103,9 +103,9 @@ export async function bookRecordForSupplier(
     isNew?: boolean;
   },
 ): Promise<InboxBillResult> {
-  if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
+  if (!isUuid(inboxItemId)) return { kind: "not_found" };
   await takeOrgTurn(tx, orgId);
-  const row = await rowOfRecord(tx, orgId, inboundDocumentId);
+  const row = await rowOfRecord(tx, orgId, inboxItemId);
   if (!row) return { kind: "not_found" };
   if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
   const { plan } = input;
@@ -121,7 +121,7 @@ export async function bookRecordForSupplier(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, row.id),
+        eq(documentFlags.inboxItemId, row.id),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),
@@ -149,7 +149,7 @@ export async function bookRecordForSupplier(
     row,
     named,
     key,
-    INBOUND_DOCUMENT_LINK_METHOD.NEW,
+    INBOX_ITEM_LINK_METHOD.NEW,
     { closeFlagId: card?.id },
   );
   if (typeof made !== "string") {

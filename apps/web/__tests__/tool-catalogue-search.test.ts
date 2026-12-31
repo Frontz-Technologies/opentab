@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { inArray, sql } from "drizzle-orm";
-import { documents, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboxItems } from "@opentab/db/schema";
 import { SALE } from "./helpers/sale-rows";
 import {
   setupToolDb,
@@ -114,7 +114,7 @@ describe("search_documents", () => {
     );
     // Source records without a date sort last, so the cursor must cross
     // from dated rows into this block and move inside it.
-    await db.insert(inboundDocuments).values(
+    await db.insert(inboxItems).values(
       ["Undated one", "Undated two", "Undated three"].map((n, i) => ({
         direction: "purchase" as const,
         orgId: ORG_A,

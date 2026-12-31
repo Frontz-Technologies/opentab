@@ -49,14 +49,14 @@ vi.mock("@/lib/fx", () => ({
 import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
 import { and, asc, eq } from "drizzle-orm";
 import {
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
   activities,
   contactIdentifiers,
   contacts,
   documentLinks,
   documentSeries,
   documents,
-  inboundDocuments,
+  inboxItems,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";
@@ -734,14 +734,14 @@ describe("a synced record linked to a draft", () => {
       const record = (documentId: string) =>
         asOwner(async () => {
           const [row] = await db
-            .insert(inboundDocuments)
+            .insert(inboxItems)
             .values({
               orgId: ORG,
               countryCode: "GR",
               kind,
               direction: "sale",
               documentId,
-              status: INBOUND_DOCUMENT_STATUS.MATCHED,
+              status: INBOX_ITEM_STATUS.MATCHED,
             })
             .returning();
           return row.id;
@@ -752,17 +752,17 @@ describe("a synced record linked to a draft", () => {
         asOwner(async () => {
           const [row] = await db
             .select()
-            .from(inboundDocuments)
-            .where(eq(inboundDocuments.id, id));
+            .from(inboxItems)
+            .where(eq(inboxItems.id, id));
           return [row.status, row.documentId, row.ignoreReason];
         });
       expect(await state(freed)).toEqual([
-        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        INBOX_ITEM_STATUS.UNMATCHED,
         null,
         null,
       ]);
       expect(await state(linked)).toEqual([
-        INBOUND_DOCUMENT_STATUS.MATCHED,
+        INBOX_ITEM_STATUS.MATCHED,
         kept.id,
         null,
       ]);

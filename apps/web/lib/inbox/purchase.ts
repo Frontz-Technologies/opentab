@@ -1,7 +1,7 @@
 import {
-  INBOUND_DOCUMENT_DIRECTION,
-  INBOUND_DOCUMENT_SOURCE,
-  type InboundDocument,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_SOURCE,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { SOURCE_RECORD_KIND } from "./types";
 
@@ -10,20 +10,20 @@ import { SOURCE_RECORD_KIND } from "./types";
  * (supplier). Received and mail records are purchases too, but not transmitted.
  */
 export function isTransmittedPurchase(
-  row: Pick<InboundDocument, "source" | "direction">,
+  row: Pick<InboxItem, "source" | "direction">,
 ): boolean {
   return (
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+    row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
     row.direction === "purchase"
   );
 }
 
 /** A supplier credit note, from any source (myDATA, mail): it books a negative expense. */
 export function isReceivedCreditNoteRow(
-  row: Pick<InboundDocument, "kind" | "direction">,
+  row: Pick<InboxItem, "kind" | "direction">,
 ): boolean {
   return (
     row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE &&
-    row.direction === INBOUND_DOCUMENT_DIRECTION.PURCHASE
+    row.direction === INBOX_ITEM_DIRECTION.PURCHASE
   );
 }

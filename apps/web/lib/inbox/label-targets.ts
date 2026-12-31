@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { documents, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboxItems } from "@opentab/db/schema";
 import { PURCHASE_KINDS } from "@/lib/books";
 import { signedBillTotal } from "./bill-total";
 import { db } from "@/lib/db";
@@ -48,12 +48,9 @@ export async function labelTargets(
   const sourceRows = sourceIds.length
     ? await reader
         .select()
-        .from(inboundDocuments)
+        .from(inboxItems)
         .where(
-          and(
-            eq(inboundDocuments.orgId, orgId),
-            inArray(inboundDocuments.id, sourceIds),
-          ),
+          and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, sourceIds)),
         )
     : [];
 

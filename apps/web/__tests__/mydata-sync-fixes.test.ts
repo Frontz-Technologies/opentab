@@ -13,7 +13,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -95,7 +95,7 @@ const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
 const inv = (n: number, spec: InvoiceSpec = {}) => invoice(mark(n), spec);
 
 const rows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const expenseRows = () => purchasesOf(db(), orgId);
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
@@ -285,7 +285,7 @@ describe("received expense total with fees, stamp duty and withholding", () => {
         status: "open",
         documentId: expenseId,
       });
-      expect(flags[0]!.inboundDocumentId).toBeTruthy();
+      expect(flags[0]!.inboxItemId).toBeTruthy();
       return flags[0]!;
     };
 
@@ -378,14 +378,14 @@ describe("a document that is already cancelled when first seen", () => {
     await sync();
     expect(await expenseRows()).toHaveLength(0);
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         rawPayloadJson: {
           ...((await rows())[0]!.rawPayloadJson as object),
           cancelledByMark: mark(51),
         },
       })
-      .where(eq(inboundDocuments.orgId, orgId));
+      .where(eq(inboxItems.orgId, orgId));
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
     const [row] = await rows();
@@ -484,10 +484,10 @@ describe("repair is not starved by rows that stay unmatched on purpose", () => {
       createdAt: new Date(Date.now() - 1_000_000 + i),
     }));
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ createdAt: new Date() })
-      .where(eq(inboundDocuments.id, target!.id));
-    await db().insert(inboundDocuments).values(filler);
+      .where(eq(inboxItems.id, target!.id));
+    await db().insert(inboxItems).values(filler);
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
@@ -554,9 +554,9 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
     await sync();
     const [target] = await rows();
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ createdAt: new Date() })
-      .where(eq(inboundDocuments.id, target!.id));
+      .where(eq(inboxItems.id, target!.id));
     const filler = Array.from({ length: 501 }, (_, i) => ({
       direction: "purchase" as const,
       orgId,
@@ -571,9 +571,9 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
       createdAt: new Date(Date.now() - 1_000_000 + i),
     }));
     const inserted = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values(filler)
-      .returning({ id: inboundDocuments.id });
+      .returning({ id: inboxItems.id });
     await extra(inserted.map((r) => r.id));
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
@@ -582,13 +582,13 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
   it("501 rows in an unsupported currency do not hide a repairable row", async () => {
     await stuckBehind(async () => {
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ currency: "XXX" })
-        .where(eq(inboundDocuments.externalRef, inboundDocuments.externalRef));
+        .where(eq(inboxItems.externalRef, inboxItems.externalRef));
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ currency: "EUR" })
-        .where(eq(inboundDocuments.externalRef, mark(1)));
+        .where(eq(inboxItems.externalRef, mark(1)));
     });
     expect(await expenseRows()).toHaveLength(1);
   });
@@ -601,7 +601,7 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
           ids.map((id) => ({
             orgId,
             kind: "possible_duplicate",
-            inboundDocumentId: id,
+            inboxItemId: id,
           })),
         );
     });

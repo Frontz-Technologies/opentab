@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE } from "@opentab/db/schema";
 import { draftKeyFor } from "@/lib/inbox/draft-expense";
 
 const h = (s: string) =>
@@ -50,7 +50,7 @@ describe("draftKeyFor", () => {
   });
 
   it("fits 55 characters for every source", () => {
-    for (const source of Object.values(INBOUND_DOCUMENT_SOURCE)) {
+    for (const source of Object.values(INBOX_ITEM_SOURCE)) {
       expect(
         draftKeyFor(row({ source, sourceUid: "U".repeat(40) })).length,
       ).toBeLessThanOrEqual(55);

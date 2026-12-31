@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { documentFlags, inboxItems } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
 
@@ -48,7 +48,7 @@ describe("source amounts keep a credit note's sign on every card", () => {
   async function seedRecord(kind: string, amount: string) {
     n += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         countryCode: "GR",
@@ -79,13 +79,13 @@ describe("source amounts keep a credit note's sign on every card", () => {
       orgId,
       kind: flagKind,
       documentId: expenseId,
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
       detailJson: { documentAmount: amount, documentVat: vat },
     });
     const rows = await describeExceptions(
       orgId,
       (await listExceptions(orgId)).filter(
-        (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+        (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
       ),
     );
     expect(rows).toHaveLength(1);
@@ -130,7 +130,7 @@ describe("source amounts keep a credit note's sign on every card", () => {
     const invoice = await seedRecord("invoice", "7.25");
     const inbox = await describeExceptions(orgId, await listInbox(orgId));
     const inboxAmount = (id: string) =>
-      inbox.find((r) => r.inboundDocumentId === id)?.amount;
+      inbox.find((r) => r.inboxItemId === id)?.amount;
     expect(inboxAmount(credit.id)).toBe("-7.25");
     expect(inboxAmount(invoice.id)).toBe("7.25");
 

@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { readStateOf } from "./read-state";
@@ -17,17 +17,17 @@ export async function countOpenMailFiles(
 ): Promise<{ waiting: number; needsAttention: number }> {
   const rows = await db
     .select({
-      status: inboundDocuments.status,
-      amount: inboundDocuments.amount,
-      rawPayloadJson: inboundDocuments.rawPayloadJson,
-      fetchedAt: inboundDocuments.fetchedAt,
+      status: inboxItems.status,
+      amount: inboxItems.amount,
+      rawPayloadJson: inboxItems.rawPayloadJson,
+      fetchedAt: inboxItems.fetchedAt,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     );
 

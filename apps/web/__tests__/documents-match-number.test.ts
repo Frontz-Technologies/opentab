@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
@@ -95,7 +95,7 @@ describe("one bill that is read twice", () => {
       mailDate: "2026-03-11",
     });
     if (staged.kind !== "staged") throw new Error("expected staged");
-    return completeSourceRecord(orgId, staged.inboundDocumentId, read(over));
+    return completeSourceRecord(orgId, staged.inboxItemId, read(over));
   }
   const count = async (orgId: string) =>
     (await purchasesOf(db(), orgId)).length;
@@ -220,7 +220,7 @@ describe("one bill that is read twice", () => {
     if (staged.kind !== "staged") throw new Error("expected staged");
     // Read and saved, but the settling step was lost.
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         amount: "124.00",
         currency: "EUR",
@@ -230,12 +230,9 @@ describe("one bill that is read twice", () => {
         counterpartyName: "Supplier SA",
         rawPayloadJson: { read: { state: "done" } },
       })
-      .where(eq(inboundDocuments.id, staged.inboundDocumentId));
+      .where(eq(inboxItems.id, staged.inboxItemId));
 
-    const out = await createExpenseFromSourceRecord(
-      orgId,
-      staged.inboundDocumentId,
-    );
+    const out = await createExpenseFromSourceRecord(orgId, staged.inboxItemId);
     expect(out).toEqual({ kind: "unsupported", reason: "duplicate_found" });
     expect(await count(orgId)).toBe(1);
     const [flag] = await db()
@@ -243,7 +240,7 @@ describe("one bill that is read twice", () => {
       .from(documentFlags)
       .where(eq(documentFlags.orgId, orgId));
     expect(flag.kind).toBe(DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE);
-    expect(flag.inboundDocumentId).toBe(staged.inboundDocumentId);
+    expect(flag.inboxItemId).toBe(staged.inboxItemId);
     expect(flag.detailJson).toHaveProperty("differences");
   });
 

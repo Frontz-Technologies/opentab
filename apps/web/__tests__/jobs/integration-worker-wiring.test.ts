@@ -279,7 +279,7 @@ describe("worker wiring for the mailbox jobs", () => {
   it("marks only the last try of a read job as final", async () => {
     await boot();
     const read = h.workers.find((x) => x.name === "process-source-record")!;
-    const data = { orgId: ORG, inboundDocumentId: "i" };
+    const data = { orgId: ORG, inboxItemId: "i" };
     await read.handler({ data, attemptsMade: 0, opts: { attempts: 3 } });
     await read.handler({ data, attemptsMade: 2, opts: { attempts: 3 } });
     expect(h.read.mock.calls.map((c) => c[1])).toEqual([

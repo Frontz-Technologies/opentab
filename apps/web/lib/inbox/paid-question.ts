@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import {
-  inboundDocuments,
+  inboxItems,
   paymentAllocations,
-  INBOUND_DOCUMENT_SOURCE,
+  INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { savedPaymentDemand, savedPaymentQuote } from "./incomplete";
@@ -32,15 +32,15 @@ export async function asksPaidOnDocumentDate(
   if (paid) return null;
   const rows = await db
     .select({
-      kind: inboundDocuments.kind,
-      payload: inboundDocuments.rawPayloadJson,
+      kind: inboxItems.kind,
+      payload: inboxItems.rawPayloadJson,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.documentId, billId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.documentId, billId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
       ),
     );
   if (rows.some((r) => savedPaymentDemand(r.payload))) return null;

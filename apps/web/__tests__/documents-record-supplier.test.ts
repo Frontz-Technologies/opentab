@@ -13,9 +13,9 @@ import {
   contacts,
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   users,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -142,14 +142,14 @@ async function parked(n: number, spec: InvoiceSpec = {}) {
   await runMydataSync(orgId, { trigger: "schedule" });
   const row = (await rowsOf()).find((r) => r.externalRef!.includes(mark(n)))!;
   expect(row).toMatchObject({
-    status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+    status: INBOX_ITEM_STATUS.UNMATCHED,
     buildFailure: "supplier_required",
   });
   return row;
 }
 
 const rowsOf = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const billsOf = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 const contactsOf = () =>
@@ -167,7 +167,7 @@ describe("name_record_supplier", () => {
     const row = await parked(1);
 
     const out = await name({
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       name: "Acme",
       taxId: "094014201",
       country: "GR",
@@ -187,7 +187,7 @@ describe("name_record_supplier", () => {
     });
     expect(await rowsOf()).toMatchObject([
       {
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
         buildFailure: null,
       },
@@ -197,20 +197,20 @@ describe("name_record_supplier", () => {
   it("takes the contact that has the tax ID", async () => {
     const row = await parked(2);
     await name({
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       name: "Acme",
       taxId: "094014201",
       country: "GR",
     });
     const next = await parked(3);
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ buildFailure: "supplier_required" })
-      .where(eq(inboundDocuments.id, next.id));
+      .where(eq(inboxItems.id, next.id));
     const second = (await rowsOf()).find((r) => !r.documentId)!;
 
     const out = await name({
-      inboundDocumentId: second.id,
+      inboxItemId: second.id,
       name: "Other spelling",
       taxId: "094014201",
       country: "GR",
@@ -227,7 +227,7 @@ describe("name_record_supplier", () => {
     const month = FIXTURE_DAY.slice(0, 7);
     await closePeriod(db(), orgId, `${month}-01`, `${month}-28`);
 
-    const out = await name({ inboundDocumentId: row.id, name: "Acme" });
+    const out = await name({ inboxItemId: row.id, name: "Acme" });
 
     expect(out).toMatchObject({
       ok: false,
@@ -244,7 +244,7 @@ describe("name_record_supplier", () => {
   it("is refused to an accountant and to another organisation", async () => {
     const row = await parked(5);
     const other = await seedOrg(db(), `record-supplier-other-${slug}`);
-    const input = { inboundDocumentId: row.id, name: "Acme" };
+    const input = { inboxItemId: row.id, name: "Acme" };
 
     expect(await name(input, "accountant")).toMatchObject({
       ok: false,
@@ -263,7 +263,7 @@ describe("name_record_supplier", () => {
     await db().insert(documentFlags).values({
       orgId,
       kind: "possible_duplicate",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     const { describeExceptions, listInbox } = await import("@/lib/inbox");
     const [card] = await describeExceptions(orgId, await listInbox(orgId));
@@ -272,7 +272,7 @@ describe("name_record_supplier", () => {
       draftBlockedBy: "supplier_required",
     });
 
-    const out = await name({ inboundDocumentId: row.id, name: "Acme" });
+    const out = await name({ inboxItemId: row.id, name: "Acme" });
 
     expect(out).toMatchObject({ ok: true, data: { kind: "saved" } });
     expect(await billsOf()).toMatchObject([{ payableTotal: "124.00" }]);
@@ -287,28 +287,28 @@ describe("name_record_supplier", () => {
   it("reads EL as Greece and refuses a country written in Greek letters", async () => {
     const row = await parked(20);
     expect(
-      await name({ inboundDocumentId: row.id, name: "Acme", country: "ΕΛ" }),
+      await name({ inboxItemId: row.id, name: "Acme", country: "ΕΛ" }),
     ).toMatchObject({ ok: false, error: { code: "invalid_input" } });
 
-    await name({ inboundDocumentId: row.id, name: "Acme", country: "el" });
+    await name({ inboxItemId: row.id, name: "Acme", country: "el" });
 
     expect(await contactsOf()).toMatchObject([{ countryCode: "GR" }]);
   });
 
   it("reuses the contact of exactly that name, and names the one a tax ID has", async () => {
     await name({
-      inboundDocumentId: (await parked(21)).id,
+      inboxItemId: (await parked(21)).id,
       name: "Acme",
       taxId: "094014201",
     });
 
     await name({
-      inboundDocumentId: (await parked(22)).id,
+      inboxItemId: (await parked(22)).id,
       name: " acme ",
       isNew: true,
     });
     const out = await name({
-      inboundDocumentId: (await parked(23)).id,
+      inboxItemId: (await parked(23)).id,
       name: "Other spelling",
       taxId: "094014201",
       isNew: true,
@@ -321,7 +321,7 @@ describe("name_record_supplier", () => {
   it("reuses a name only for the country typed, and says which one it owes", async () => {
     const book = async (n: number, country?: string, name_ = "Acme") =>
       name({
-        inboundDocumentId: (await parked(n)).id,
+        inboxItemId: (await parked(n)).id,
         name: name_,
         ...(country && { country }),
         isNew: true,
@@ -351,13 +351,11 @@ describe("name_record_supplier", () => {
   it("says why a record cannot be booked: no rate for its currency", async () => {
     const row = await parked(24);
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ currency: "XXX" })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
 
-    expect(
-      await name({ inboundDocumentId: row.id, name: "Acme" }),
-    ).toMatchObject({
+    expect(await name({ inboxItemId: row.id, name: "Acme" })).toMatchObject({
       ok: true,
       data: { kind: "refused", reason: "currency" },
     });
@@ -375,9 +373,9 @@ describe("name_record_supplier", () => {
       prepareReceivedFromRow,
     );
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ updatedAt: new Date(row.updatedAt.getTime() + 1000) })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
 
     const out = await db().transaction((tx) =>
       bookRecordForSupplier(tx, orgId, row.id, {
@@ -406,7 +404,7 @@ describe("name_record_supplier", () => {
     const row = await parked(26);
 
     const out = await name({
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       contactId: foreign.id,
     });
 
@@ -416,9 +414,9 @@ describe("name_record_supplier", () => {
 
   it("answers the second tab with the bill the first one made", async () => {
     const row = await parked(27);
-    await name({ inboundDocumentId: row.id, name: "Acme" });
+    await name({ inboxItemId: row.id, name: "Acme" });
 
-    const second = await name({ inboundDocumentId: row.id, name: "Acme" });
+    const second = await name({ inboxItemId: row.id, name: "Acme" });
 
     const [bill, ...more] = await billsOf();
     expect(more).toHaveLength(0);
@@ -432,7 +430,7 @@ describe("name_record_supplier", () => {
     const row = await parked(28);
 
     await name({
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       name: "Acme Inc",
       taxId: "123456789",
       country: "US",
@@ -446,7 +444,7 @@ describe("name_record_supplier", () => {
 
   it("books a mail file that named nobody", async () => {
     const [row] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         direction: "purchase",
@@ -466,7 +464,7 @@ describe("name_record_supplier", () => {
       })
       .returning();
 
-    const out = await name({ inboundDocumentId: row.id, name: "Acme" });
+    const out = await name({ inboxItemId: row.id, name: "Acme" });
 
     expect(out).toMatchObject({ ok: true, data: { kind: "saved" } });
     expect(await billsOf()).toMatchObject([{ payableTotal: "80.00" }]);

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documents, inboundDocuments } from "@opentab/db/schema";
+import { documents, inboxItems } from "@opentab/db/schema";
 import { seedInvoice, seedOrg } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
 
@@ -180,13 +180,13 @@ describe("the stored text of a reading", () => {
       mailDate: "2026-03-11",
     });
     if (staged.kind !== "staged") throw new Error("expected staged");
-    return staged.inboundDocumentId;
+    return staged.inboxItemId;
   };
   const taxIdOf = async (org: string, id: string) => {
     const [row] = await db()
-      .select({ t: inboundDocuments.counterpartyTaxId })
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
+      .select({ t: inboxItems.counterpartyTaxId })
+      .from(inboxItems)
+      .where(eq(inboxItems.id, id));
     expect(row).toBeDefined();
     expect(org).toBeTruthy();
     return row.t;

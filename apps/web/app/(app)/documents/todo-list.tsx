@@ -364,7 +364,7 @@ export async function TodoList({
               const flag = row.flagDetail;
               return (
                 <li
-                  key={`${row.kind}:${row.flagId ?? row.expenseId ?? row.invoiceId ?? row.inboundDocumentId}`}
+                  key={`${row.kind}:${row.flagId ?? row.expenseId ?? row.invoiceId ?? row.inboxItemId}`}
                   className="flex flex-col gap-3 rounded-xl border border-on-surface/10 p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0">
@@ -433,7 +433,7 @@ export async function TodoList({
                       flagId={row.flagId}
                       buttons={row.buttons}
                       expenseId={row.target.expenseId}
-                      inboundDocumentId={row.inboundDocumentId}
+                      inboxItemId={row.inboxItemId}
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
                       undo={row.undo}

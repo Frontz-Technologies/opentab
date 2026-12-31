@@ -17,8 +17,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   expenseCategories,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg, resolveWithShownAmounts } from "./helpers/documents-fixtures";
 import {
@@ -102,7 +102,7 @@ const credit = (n: number, spec: InvoiceSpec = {}) =>
 
 const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const sync = () => runMydataSync(orgId, { trigger: "schedule" });
@@ -195,7 +195,7 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     expect(await expenseRows()).toHaveLength(0);
     expect(
       (await sourceRows()).every(
-        (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        (r) => r.status === INBOX_ITEM_STATUS.UNMATCHED,
       ),
     ).toBe(true);
   });
@@ -244,9 +244,7 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
     next(credit(1, { net: "700.00" }));
     await sync();
     expect(await expenseRows()).toHaveLength(0);
-    expect((await sourceRows())[0].status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await sourceRows())[0].status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 });
 
@@ -276,7 +274,7 @@ describe("AC-4: a later cancellation of a supplier credit note", () => {
     await sync();
     expect(await expenseRows()).toHaveLength(0);
     expect((await sourceRows())[0]).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
   });

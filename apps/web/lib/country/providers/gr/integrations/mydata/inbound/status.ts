@@ -5,8 +5,8 @@ import { z } from "zod";
 import { and, count, eq, inArray } from "drizzle-orm";
 import {
   connectorSyncStates,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { getPdfCoverage, type PdfCoverage } from "@/lib/document-fetch";
@@ -29,12 +29,12 @@ const DIRECTIONS: {
   {
     direction: "received",
     connector: MYDATA_CONNECTOR.received,
-    source: INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
+    source: INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
   },
   {
     direction: "transmitted",
     connector: MYDATA_CONNECTOR.transmitted,
-    source: INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+    source: INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
   },
 ];
 
@@ -204,18 +204,18 @@ function directionStatus(
 
 async function loadTotals(orgId: string): Promise<Map<string, number>> {
   const rows = await db
-    .select({ source: inboundDocuments.source, n: count() })
-    .from(inboundDocuments)
+    .select({ source: inboxItems.source, n: count() })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
+        eq(inboxItems.orgId, orgId),
         inArray(
-          inboundDocuments.source,
+          inboxItems.source,
           DIRECTIONS.map((d) => d.source),
         ),
       ),
     )
-    .groupBy(inboundDocuments.source);
+    .groupBy(inboxItems.source);
   return new Map(rows.map((r) => [r.source, r.n]));
 }
 

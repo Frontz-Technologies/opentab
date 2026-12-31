@@ -4,7 +4,7 @@
 // duplicates.
 
 import { asc } from "drizzle-orm";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
   isLegitimatelyUnmatched,
@@ -76,9 +76,9 @@ export async function completeUnfinished(
   const received = direction === "received";
   const rows = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(repairableRows(orgId, direction, cursor))
-    .orderBy(asc(inboundDocuments.createdAt))
+    .orderBy(asc(inboxItems.createdAt))
     .limit(batch);
 
   let next = cursor;

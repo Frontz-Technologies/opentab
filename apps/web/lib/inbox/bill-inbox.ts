@@ -3,12 +3,12 @@ import {
   documentFlags,
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -65,12 +65,12 @@ class ItemTaken extends Error {}
 /** `isOpen` with no document yet, as a condition. */
 const openItem = () =>
   and(
-    isNull(inboundDocuments.documentId),
+    isNull(inboxItems.documentId),
     or(
-      eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+      eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       and(
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
+        eq(inboxItems.ignoreReason, NOT_INVOICE_REASON),
       ),
     ),
   );
@@ -78,16 +78,12 @@ const openItem = () =>
 /** Takes the item for a write: still open, and unmatched from now on. */
 async function takeItem(tx: Db, orgId: string, rowId: string): Promise<void> {
   const taken = await tx
-    .update(inboundDocuments)
-    .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED, ignoreReason: null })
+    .update(inboxItems)
+    .set({ status: INBOX_ITEM_STATUS.UNMATCHED, ignoreReason: null })
     .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.id, rowId),
-        openItem(),
-      ),
+      and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, rowId), openItem()),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   if (taken.length === 0) throw new ItemTaken();
   await tx
     .update(documentFlags)
@@ -95,16 +91,16 @@ async function takeItem(tx: Db, orgId: string, rowId: string): Promise<void> {
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, rowId),
+        eq(documentFlags.inboxItemId, rowId),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),
     );
 }
 
 /** Waiting for a person: unmatched, or set aside as no invoice. */
-const isOpen = (row: InboundDocument) =>
-  row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED ||
-  (row.status === INBOUND_DOCUMENT_STATUS.IGNORED &&
+const isOpen = (row: InboxItem) =>
+  row.status === INBOX_ITEM_STATUS.UNMATCHED ||
+  (row.status === INBOX_ITEM_STATUS.IGNORED &&
     row.ignoreReason === NOT_INVOICE_REASON);
 
 export async function matchingBill(
@@ -149,7 +145,7 @@ export async function matchingBill(
 async function write(
   db: Db,
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   input: InboxBillInput,
   key: string,
 ): Promise<InboxBillResult> {
@@ -181,7 +177,7 @@ async function write(
       );
     }
     await takeItem(tx, orgId, row.id);
-    const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
+    const method = INBOX_ITEM_LINK_METHOD.ENTERED;
     if (!(await linkDocumentToBill(tx, orgId, row, made.id, method))) {
       throw new ItemTaken();
     }
@@ -192,10 +188,8 @@ async function write(
 async function rowOfItem(db: Db, orgId: string, rowId: string) {
   const [row] = await db
     .select()
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
-    );
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
   return row;
 }
 
@@ -248,10 +242,10 @@ async function saveLocked(
 export async function saveBillForInboxItem(
   db: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   input: InboxBillInput,
 ): Promise<InboxBillResult> {
-  if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
+  if (!isUuid(inboxItemId)) return { kind: "not_found" };
   if (!hasSupplier(input.document)) {
     throw new InvalidContentError(
       "supplier_required",
@@ -260,7 +254,7 @@ export async function saveBillForInboxItem(
   }
   return db.transaction(async (tx) => {
     await takeOrgTurn(tx, orgId);
-    return saveLocked(tx, orgId, inboundDocumentId, input);
+    return saveLocked(tx, orgId, inboxItemId, input);
   });
 }
 
@@ -271,16 +265,16 @@ export async function saveBillForInboxItem(
 export async function linkInboxItemToBill(
   db: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   billId: string,
 ): Promise<InboxBillResult> {
-  if (!isUuid(inboundDocumentId) || !isUuid(billId)) {
+  if (!isUuid(inboxItemId) || !isUuid(billId)) {
     return { kind: "not_found" };
   }
   return db
     .transaction(async (tx): Promise<InboxBillResult> => {
       await takeOrgTurn(tx, orgId);
-      const row = await rowOfItem(tx, orgId, inboundDocumentId);
+      const row = await rowOfItem(tx, orgId, inboxItemId);
       if (!row) return { kind: "not_found" };
       if (row.documentId) {
         return { kind: "booked", id: row.documentId, own: true };
@@ -290,7 +284,7 @@ export async function linkInboxItemToBill(
       // The bill first, then the item: the order of every other writer.
       if (!(await lockBill(tx, orgId, billId))) return { kind: "not_found" };
       await takeItem(tx, orgId, row.id);
-      const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
+      const method = INBOX_ITEM_LINK_METHOD.ENTERED;
       if (!(await linkDocumentToBill(tx, orgId, row, billId, method))) {
         throw new ItemTaken();
       }
@@ -332,13 +326,13 @@ export interface InboxDraft {
 export async function getInboxDraft(
   db: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
 ): Promise<InboxDraft | { booked: string } | null> {
-  if (!isUuid(inboundDocumentId)) return null;
-  const row = await rowOfItem(db, orgId, inboundDocumentId);
+  if (!isUuid(inboxItemId)) return null;
+  const row = await rowOfItem(db, orgId, inboxItemId);
   if (!row) return null;
   if (row.documentId) return { booked: row.documentId };
-  const mail = row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
+  const mail = row.source === INBOX_ITEM_SOURCE.MAILBOX;
   if (!mail || !isOpen(row) || !row.fileName) return null;
   const half = savedTotal(row.rawPayloadJson);
   return {
@@ -369,14 +363,14 @@ export async function waitingItemOfFile(
 ): Promise<{ id: string; creditNote: boolean } | null> {
   const [row] = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.contentSha256, sha256),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.contentSha256, sha256),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
         // Without its file the form cannot save: then an upload is the way.
-        isNotNull(inboundDocuments.filePath),
+        isNotNull(inboxItems.filePath),
         openItem(),
       ),
     )
@@ -412,7 +406,7 @@ export async function linkWaitingCredit(
   if (!credit) return false;
   const row = await rowOfItem(db, orgId, waiting.id);
   await takeItem(db, orgId, row.id);
-  const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
+  const method = INBOX_ITEM_LINK_METHOD.ENTERED;
   if (!(await linkDocumentToBill(db, orgId, row, documentId, method))) {
     throw new ItemTaken();
   }

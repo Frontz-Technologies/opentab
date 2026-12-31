@@ -6,11 +6,11 @@ import {
   documentFlags,
   expenseCategories,
   documents,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
@@ -118,11 +118,11 @@ describe("applyReconciled", () => {
   /** An UNMATCHED purchase record with the same supplier, number and amount. */
   async function seedWaiting(
     orgId: string,
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
-  ): Promise<InboundDocument> {
+    over: Partial<typeof inboxItems.$inferInsert> = {},
+  ): Promise<InboxItem> {
     counter += 1;
     const [row] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         countryCode: "GR",
@@ -148,7 +148,7 @@ describe("applyReconciled", () => {
     await db().insert(documentFlags).values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      inboundDocumentId: rowId,
+      inboxItemId: rowId,
     });
   }
 
@@ -395,10 +395,10 @@ describe("applyReconciled", () => {
     expect(await billRows(org)).toHaveLength(1);
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, w.id));
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(row.linkMethod).toBe(INBOUND_DOCUMENT_LINK_METHOD.NEW);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, w.id));
+    expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
+    expect(row.linkMethod).toBe(INBOX_ITEM_LINK_METHOD.NEW);
     expect(row.documentId).toBe(res.id);
   });
 
@@ -417,9 +417,9 @@ describe("applyReconciled", () => {
       expect(await billRows(org)).toHaveLength(1);
       const [row] = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, w.id));
-      expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+        .from(inboxItems)
+        .where(eq(inboxItems.id, w.id));
+      expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
       expect(row.documentId).toBeNull();
     },
   );
@@ -435,9 +435,9 @@ describe("applyReconciled", () => {
     expect(await billRows(org)).toHaveLength(0);
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, w.id));
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, w.id));
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("a waiting record matched during the insert is changed and leaves nothing", async () => {
@@ -450,9 +450,9 @@ describe("applyReconciled", () => {
         const id = await base.insert(tx, k);
         if (typeof id !== "string") return id;
         await tx
-          .update(inboundDocuments)
-          .set({ status: INBOUND_DOCUMENT_STATUS.MATCHED })
-          .where(eq(inboundDocuments.id, w.id));
+          .update(inboxItems)
+          .set({ status: INBOX_ITEM_STATUS.MATCHED })
+          .where(eq(inboxItems.id, w.id));
         return id;
       },
     };
@@ -678,7 +678,7 @@ describe("applyReconciled", () => {
     /** A doc for a stored row: insert and link write the row's link too. */
     async function docFor(
       org: string,
-      row: InboundDocument,
+      row: InboxItem,
       amounts?: { total: string; vat: string },
     ) {
       const base = await makeDoc(org, {}, amounts);
@@ -692,7 +692,7 @@ describe("applyReconciled", () => {
         insert: async (tx: Tx, k: string) => {
           const id = await base.insert(tx, k);
           return typeof id === "string"
-            ? linkRow(tx, id, INBOUND_DOCUMENT_LINK_METHOD.NEW)
+            ? linkRow(tx, id, INBOX_ITEM_LINK_METHOD.NEW)
             : id;
         },
         link: async (tx: Tx, id: string) => {
@@ -703,20 +703,15 @@ describe("applyReconciled", () => {
           if (Number(row.amount) !== Number(bill.total)) {
             return { failed: "amount_differs" as const };
           }
-          return linkRow(tx, id, INBOUND_DOCUMENT_LINK_METHOD.UID);
+          return linkRow(tx, id, INBOX_ITEM_LINK_METHOD.UID);
         },
       };
     }
-    const opts = (row: InboundDocument): Partial<ApplyOptions> => ({
+    const opts = (row: InboxItem): Partial<ApplyOptions> => ({
       idempotencyKey: draftKeyFor(row),
     });
     const rowOf = async (id: string) =>
-      (
-        await db()
-          .select()
-          .from(inboundDocuments)
-          .where(eq(inboundDocuments.id, id))
-      )[0];
+      (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
     it("links the second record when the total is the same", async () => {
       const org = await newOrg();
@@ -735,7 +730,7 @@ describe("applyReconciled", () => {
       expect(second).toMatchObject({ kind: "linked", id: first.id });
       expect(second.replayed).toBeUndefined();
       const stored = await rowOf(b.id);
-      expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      expect(stored.status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect(stored.documentId).toBe(first.id);
       expect(await billRows(org)).toHaveLength(1);
     });
@@ -757,9 +752,7 @@ describe("applyReconciled", () => {
 
       expect(second.kind).toBe("review");
       expect(second.replayed).toBeUndefined();
-      expect((await rowOf(b.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      );
+      expect((await rowOf(b.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
       expect(await billRows(org)).toHaveLength(1);
     });
 
@@ -840,7 +833,7 @@ describe("applyReconciled", () => {
       expect(await billRows(org)).toHaveLength(1);
       const stored = await rowOf(a.id);
       expect(stored.documentId).toBe(first.id);
-      expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      expect(stored.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     });
 
     it("still replays a retry of the row that booked the bill", async () => {

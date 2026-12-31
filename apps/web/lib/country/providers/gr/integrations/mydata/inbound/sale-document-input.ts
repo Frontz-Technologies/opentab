@@ -4,7 +4,7 @@
 
 import type { NewDocument } from "@/lib/books";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
-import type { InboundDocument } from "@opentab/db/schema";
+import type { InboxItem } from "@opentab/db/schema";
 import { computeExternalTotals, externalExtrasNote } from "./external-totals";
 import { fromCents, toCents, ZERO } from "./money-cents";
 import { adjustedGroups, groupDetailsByVat } from "./vat-groups";
@@ -93,7 +93,7 @@ function amountsOf(s: Summary): SaleAmounts {
 export function saleDocumentInput(args: {
   orgId: string;
   kind: "invoice" | "credit_note";
-  row: InboundDocument;
+  row: InboxItem;
   invoice: ParsedInvoice;
   contactId: string;
   key: string;

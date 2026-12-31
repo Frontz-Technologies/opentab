@@ -1,5 +1,5 @@
 /**
- * Ingests source records into inbound_document, links them to bills and
+ * Ingests source records into inbox_item, links them to bills and
  * invoices, and raises flags. Read and link only: nothing here issues an
  * invoice or submits anything to a tax system, and there is no network access.
  * Ingests of

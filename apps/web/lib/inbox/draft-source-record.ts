@@ -1,11 +1,11 @@
 import { and, eq, exists, notExists } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
   DOCUMENT_FLAG_KIND,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
@@ -76,7 +76,7 @@ export type NotDraftableReason =
 
 /** The provider's plan for a stored record, or the reason it cannot be booked. */
 export type PrepareFromRow = (
-  row: InboundDocument,
+  row: InboxItem,
 ) => Promise<DraftPlan | { refused: NotDraftableReason }>;
 
 export interface CreateFromSourceOptions {
@@ -118,17 +118,15 @@ const USER_IGNORED_REASON = "user_ignored";
  */
 export async function createExpenseFromSourceRecord(
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   options: CreateFromSourceOptions = {},
 ): Promise<CreateFromSourceResult> {
-  if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
-  return withOrgLock(orgId, () =>
-    createLocked(orgId, inboundDocumentId, options),
-  );
+  if (!isUuid(inboxItemId)) return { kind: "not_found" };
+  return withOrgLock(orgId, () => createLocked(orgId, inboxItemId, options));
 }
 
 /** No amount or no date: nobody could read the file. */
-const isUnread = (row: InboundDocument) => !row.amount || !row.issueDate;
+const isUnread = (row: InboxItem) => !row.amount || !row.issueDate;
 
 const unsupported = (reason: NotDraftableReason): CreateFromSourceResult => ({
   kind: "unsupported",
@@ -137,7 +135,7 @@ const unsupported = (reason: NotDraftableReason): CreateFromSourceResult => ({
 
 /** Why this row cannot become an expense at all, or null. */
 function refusalFor(
-  row: InboundDocument,
+  row: InboxItem,
   options: CreateFromSourceOptions,
 ): CreateFromSourceResult | null {
   if (row.reviewReason !== null) return unsupported("source_review");
@@ -147,12 +145,12 @@ function refusalFor(
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     if (!isReceivedCreditNoteRow(row)) return unsupported("issued");
     // A mailed credit note has no lines to negate.
-    if (!options.prepare || row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX) {
+    if (!options.prepare || row.source === INBOX_ITEM_SOURCE.MAILBOX) {
       return unsupported("credit_note");
     }
   }
   if (!isUnread(row)) return null;
-  if (row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) {
+  if (row.source !== INBOX_ITEM_SOURCE.MAILBOX) {
     return unsupported("incomplete");
   }
   return readStateOf(row, new Date()) === "reading"
@@ -162,12 +160,12 @@ function refusalFor(
 
 async function hasOpenFlag(orgId: string, rowId: string): Promise<boolean> {
   const [flagged] = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.id, rowId),
-        eq(inboundDocuments.orgId, orgId),
+        eq(inboxItems.id, rowId),
+        eq(inboxItems.orgId, orgId),
         exists(openFlagOn(db, orgId)),
       ),
     );
@@ -176,7 +174,7 @@ async function hasOpenFlag(orgId: string, rowId: string): Promise<boolean> {
 
 interface Draft {
   orgId: string;
-  row: InboundDocument;
+  row: InboxItem;
   options: CreateFromSourceOptions;
   unread: boolean;
   /** The total saved in an unread file's payload, if any. */
@@ -194,17 +192,17 @@ type Review = Extract<Decision, { kind: "review" }>;
 
 async function createLocked(
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   options: CreateFromSourceOptions,
 ): Promise<CreateFromSourceResult> {
   const [row] = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.id, inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, inboxItemId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     );
   if (!row) return { kind: "not_found" };
@@ -317,7 +315,7 @@ async function planOf(d: Draft): Promise<DraftPlan | CreateFromSourceResult> {
     return unsupported("currency");
   }
   // A tax record is built from its own lines; a mailed file has none.
-  if (options.prepare && row.source !== INBOUND_DOCUMENT_SOURCE.MAILBOX) {
+  if (options.prepare && row.source !== INBOX_ITEM_SOURCE.MAILBOX) {
     const plan = await options.prepare(row);
     return "refused" in plan ? unsupported(plan.refused) : plan;
   }
@@ -336,7 +334,7 @@ async function writeChoice(
     if ("kind" in planned) return planned;
     plan = planned;
   }
-  const entered = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
+  const entered = INBOX_ITEM_LINK_METHOD.ENTERED;
   const method =
     choice.kind === "link"
       ? row.amount === null
@@ -344,7 +342,7 @@ async function writeChoice(
         : methodOfVia(choice.via)
       : unread
         ? entered
-        : INBOUND_DOCUMENT_LINK_METHOD.NEW;
+        : INBOX_ITEM_LINK_METHOD.NEW;
   const written = writeRow(orgId, row, {
     choice,
     method,
@@ -374,13 +372,13 @@ async function writeChoice(
 /** Stored, so the inbox row offers "Name the supplier". */
 async function waitForSupplier(orgId: string, rowId: string): Promise<void> {
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({ buildFailure: "supplier_required", updatedAt: new Date() })
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.id, rowId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.id, rowId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     );
 }
@@ -429,7 +427,7 @@ async function refuse(
     await db.transaction((tx) =>
       raiseAmountMismatch(tx, orgId, {
         documentId: null,
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
         documentAmount: d.shown,
         canonicalAmount: null,
         documentVat: row.bookedVat,
@@ -452,25 +450,25 @@ async function refuse(
  */
 export async function ignoreSourceRecord(
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
 ): Promise<"ignored" | "not_found"> {
-  if (!isUuid(inboundDocumentId)) return "not_found";
+  if (!isUuid(inboxItemId)) return "not_found";
   const updated = await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       buildFailure: null,
       ignoreReason: USER_IGNORED_REASON,
       updatedAt: new Date(),
     })
     .where(
       and(
-        eq(inboundDocuments.id, inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, inboxItemId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
         notExists(openFlagOn(db, orgId)),
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   return updated.length > 0 ? "ignored" : "not_found";
 }

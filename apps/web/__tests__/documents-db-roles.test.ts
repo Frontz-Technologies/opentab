@@ -41,8 +41,8 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
@@ -135,7 +135,7 @@ describe("document helpers take the db of the scope", () => {
             .values({
               orgId,
               kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
-              inboundDocumentId: rowId,
+              inboxItemId: rowId,
             })
             .returning()
         )[0];
@@ -145,9 +145,7 @@ describe("document helpers take the db of the scope", () => {
       false,
     );
     expect(
-      await inA((tx) =>
-        openFlagId(tx, a, flagA.inboundDocumentId!, flagA.kind),
-      ),
+      await inA((tx) => openFlagId(tx, a, flagA.inboxItemId!, flagA.kind)),
     ).toBe(flagA.id);
     expect(await inA((tx) => closeFlag(tx, a, flagA.id, "resolved"))).toBe(
       true,
@@ -165,10 +163,10 @@ describe("document helpers take the db of the scope", () => {
     ]);
     await inA((tx) => ignoreStillUnmatched(tx, a, rowB.id, "x"));
     await inA((tx) => ignoreStillUnmatched(tx, a, rowA.id, "by_person"));
-    const rows = await asOwner(() => raw.select().from(inboundDocuments));
+    const rows = await asOwner(() => raw.select().from(inboxItems));
     const status = (id: string) => rows.find((r) => r.id === id)?.status;
-    expect(status(rowA.id)).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
-    expect(status(rowB.id)).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(status(rowA.id)).toBe(INBOX_ITEM_STATUS.IGNORED);
+    expect(status(rowB.id)).toBe(INBOX_ITEM_STATUS.UNMATCHED);
 
     const rowA2 = await asOwner(() =>
       storedRow(raw, a, { sourceUid: "UID-ROLE" }),

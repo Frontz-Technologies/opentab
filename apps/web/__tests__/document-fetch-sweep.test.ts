@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
 
@@ -74,14 +74,14 @@ describe("runDocumentFetchSweep", () => {
       supplierInvoiceNumber: `TPY${n}`,
     });
     const [row] = await db()
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase" as const,
         orgId,
         countryCode: "GR",
         kind: "invoice",
         externalRef: `5000${n}`,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
         rawPayloadJson: link ? { downloadingInvoiceUrl: link } : {},
         ...over,
@@ -90,14 +90,9 @@ describe("runDocumentFetchSweep", () => {
     return row;
   }
   const state = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
   async function reset() {
-    await db().delete(inboundDocuments);
+    await db().delete(inboxItems);
   }
 
   it("fetches due documents and leaves the rest alone", async () => {
@@ -105,7 +100,7 @@ describe("runDocumentFetchSweep", () => {
     const due = await doc(orgA, "https://one.example/a");
     const noLink = await doc(orgA, null);
     const unlinked = await doc(orgA, "https://one.example/b", {
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
     });
     const f = server(() => ({ status: 200, body: PDF }));
@@ -126,7 +121,7 @@ describe("runDocumentFetchSweep", () => {
     expect(res.considered).toBe(11);
     expect(res.requests).toBe(11);
     expect((await state(small.id)).pdfState).toBe("fetched");
-    const rows = await db().select().from(inboundDocuments);
+    const rows = await db().select().from(inboxItems);
     expect(rows.filter((r) => r.pdfState === "fetched")).toHaveLength(11);
   });
 
@@ -226,9 +221,9 @@ describe("runDocumentFetchSweep", () => {
       class RacePacer extends HostPacer {
         override tripped(): boolean {
           void db()
-            .update(inboundDocuments)
+            .update(inboxItems)
             .set(settled)
-            .where(eq(inboundDocuments.id, d.id))
+            .where(eq(inboxItems.id, d.id))
             .then(() => undefined);
           return true;
         }
@@ -275,7 +270,7 @@ describe("runDocumentFetchSweep", () => {
     const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
     expect(res.considered).toBe(3);
     expect(res.states).toEqual({ fetched: 3 });
-    const rows = await db().select().from(inboundDocuments);
+    const rows = await db().select().from(inboxItems);
     expect(rows.filter((r) => r.pdfState === null)).toHaveLength(20);
   });
 
@@ -301,7 +296,7 @@ describe("runDocumentFetchSweep", () => {
     const old = new Date(Date.now() - 86_400_000);
     for (let start = 0; start < 520; start += 130) {
       await db()
-        .insert(inboundDocuments)
+        .insert(inboxItems)
         .values(
           Array.from({ length: 130 }, (_, i) => ({
             direction: "purchase" as const,
@@ -309,7 +304,7 @@ describe("runDocumentFetchSweep", () => {
             countryCode: "GR",
             kind: "invoice",
             externalRef: `old-${start + i}`,
-            status: INBOUND_DOCUMENT_STATUS.MATCHED,
+            status: INBOX_ITEM_STATUS.MATCHED,
             documentId: bill.id,
             rawPayloadJson: {
               downloadingInvoiceUrl: `https://big.example/${start + i}`,

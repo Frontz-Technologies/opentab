@@ -20,7 +20,7 @@ export async function raiseAmountMismatch(
   target: {
     /** The bill the card is about; null on the record alone. */
     documentId: string | null;
-    inboundDocumentId: string;
+    inboxItemId: string;
     documentAmount: string;
     canonicalAmount: string | null;
     documentVat?: string | null;
@@ -36,7 +36,7 @@ export async function raiseAmountMismatch(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, target.inboundDocumentId),
+        eq(documentFlags.inboxItemId, target.inboxItemId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
       ),
     )
@@ -50,7 +50,7 @@ export async function raiseAmountMismatch(
           orgId,
           kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
           documentId: target.documentId,
-          inboundDocumentId: target.inboundDocumentId,
+          inboxItemId: target.inboxItemId,
           detailJson: {
             documentAmount: target.documentAmount,
             canonicalAmount: target.canonicalAmount,
@@ -68,7 +68,7 @@ export async function raiseAmountMismatch(
     (await openFlagId(
       tx,
       orgId,
-      target.inboundDocumentId,
+      target.inboxItemId,
       DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
     ));
   // The caller's rollback undid the close of the settled flag: keep exactly one

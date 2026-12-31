@@ -4,9 +4,9 @@ import { z } from "zod";
 import {
   documentAttachments,
   files,
-  inboundDocuments,
-  INBOUND_DOCUMENT_DIRECTION,
-  INBOUND_DOCUMENT_SOURCE,
+  inboxItems,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_SOURCE,
   organisations,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
@@ -39,19 +39,14 @@ const stageSchema = z.object({
 export type StageInput = z.input<typeof stageSchema>;
 
 export type StageOutcome =
-  { kind: "staged"; inboundDocumentId: string } | { kind: "duplicate" };
+  { kind: "staged"; inboxItemId: string } | { kind: "duplicate" };
 
 /** True when the organisation already holds a file with these exact bytes. */
 async function holdsFile(orgId: string, sha: string): Promise<boolean> {
   const [inbound] = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.contentSha256, sha),
-      ),
-    )
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.contentSha256, sha)))
     .limit(1);
   if (inbound) return true;
   // An upload is stored before its bill is: only a held file counts.
@@ -90,13 +85,13 @@ export async function stageSourceFile(
     if (!org) throw new Error("Organisation not found");
     const filePath = await storeSourceFile(orgId, sha, file.buffer, file.name);
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         countryCode: org.countryCode ?? "GR",
         kind: SOURCE_RECORD_KIND.INVOICE,
-        source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
-        direction: INBOUND_DOCUMENT_DIRECTION.PURCHASE,
+        source: INBOX_ITEM_SOURCE.MAILBOX,
+        direction: INBOX_ITEM_DIRECTION.PURCHASE,
         externalRef: file.externalRef,
         rawPayloadJson: {
           mail: { date: file.mailDate },
@@ -110,9 +105,9 @@ export async function stageSourceFile(
         fetchedAt: new Date(),
       })
       .onConflictDoNothing()
-      .returning({ id: inboundDocuments.id });
+      .returning({ id: inboxItems.id });
     return row
-      ? { kind: "staged", inboundDocumentId: row.id }
+      ? { kind: "staged", inboxItemId: row.id }
       : { kind: "duplicate" };
   });
 }
@@ -124,12 +119,12 @@ export async function countSourceFilesSince(
 ): Promise<number> {
   const [row] = await db
     .select({ n: count() })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        gte(inboundDocuments.fetchedAt, since),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        gte(inboxItems.fetchedAt, since),
       ),
     );
   return row?.n ?? 0;

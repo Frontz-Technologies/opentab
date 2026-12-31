@@ -1,11 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import {
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_DIRECTION,
-  INBOUND_DOCUMENT_STATUS,
-  inboundDocuments,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_STATUS,
+  inboxItems,
   organisations,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { candidatesOf, createFlag } from "./create-flag";
@@ -42,7 +42,7 @@ function saleFlagKind(decision: Review) {
  */
 async function raiseSaleFlag(
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   decision: Review,
 ): Promise<IngestOutcome> {
   const found = decision.candidates.find(
@@ -65,7 +65,7 @@ async function raiseSaleFlag(
       candidates: candidatesOf(decision),
     },
   );
-  return { kind: "flagged", inboundDocumentId: row.id, flagIds: [flagId] };
+  return { kind: "flagged", inboxItemId: row.id, flagIds: [flagId] };
 }
 
 async function countryOf(orgId: string): Promise<string | null> {
@@ -84,7 +84,7 @@ async function countryOf(orgId: string): Promise<string | null> {
  */
 async function linkSaleRow(
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   identity: DocumentIdentity,
   decision: Link,
 ): Promise<IngestOutcome | null> {
@@ -131,20 +131,20 @@ async function linkSaleRow(
     return raiseSaleFlag(orgId, row, refused);
   }
   return docType === "invoice"
-    ? { kind: "linked", inboundDocumentId: row.id, invoiceId: target.id }
-    : { kind: "linked", inboundDocumentId: row.id, creditNoteId: target.id };
+    ? { kind: "linked", inboxItemId: row.id, invoiceId: target.id }
+    : { kind: "linked", inboxItemId: row.id, creditNoteId: target.id };
 }
 
 /** No document is the record: ignore it, leave it for a person, or build the external invoice (euro only) or credit note. */
 async function buildSale(
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
-  const unmatched = { kind: "unmatched", inboundDocumentId: row.id } as const;
+  const unmatched = { kind: "unmatched", inboxItemId: row.id } as const;
   if (options.ignoreIfUnmatched) {
     await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
-    return { kind: "ignored", inboundDocumentId: row.id };
+    return { kind: "ignored", inboxItemId: row.id };
   }
   if (options.manualOnly) return unmatched;
   if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
@@ -152,7 +152,7 @@ async function buildSale(
     const { creditNoteId } = await options.buildCreditNote(row);
     return {
       kind: "created_credit_note",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       creditNoteId,
     };
   }
@@ -160,32 +160,32 @@ async function buildSale(
     return unmatched;
   }
   const { invoiceId } = await options.buildInvoice(row);
-  return { kind: "created_invoice", inboundDocumentId: row.id, invoiceId };
+  return { kind: "created_invoice", inboxItemId: row.id, invoiceId };
 }
 
 async function settleLocked(
   orgId: string,
-  given: InboundDocument,
+  given: InboxItem,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
   // The row is read again in the turn: one settled meanwhile is not settled twice.
   const [row] = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.id, given.id),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, given.id),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     );
-  if (!row) return { kind: "duplicate", inboundDocumentId: given.id };
-  if (row.direction !== INBOUND_DOCUMENT_DIRECTION.SALE) {
+  if (!row) return { kind: "duplicate", inboxItemId: given.id };
+  if (row.direction !== INBOX_ITEM_DIRECTION.SALE) {
     throw new Error("Only a sale becomes an invoice or credit note");
   }
   if (await hasIgnoredSibling(db, orgId, row)) {
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
-    return { kind: "ignored", inboundDocumentId: row.id };
+    return { kind: "ignored", inboxItemId: row.id };
   }
   const identity = identityOfRow(row);
   const decision = await reconcileDocument(db, orgId, identity);
@@ -205,7 +205,7 @@ async function settleLocked(
  */
 export function settleSale(
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   options: IngestOptions,
 ): Promise<IngestOutcome> {
   return withOrgLock(orgId, () => settleLocked(orgId, row, options));

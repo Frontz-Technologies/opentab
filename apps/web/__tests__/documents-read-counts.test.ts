@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { documentFlags, inboxItems } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 import { seedBill } from "./helpers/purchase-view";
@@ -46,11 +46,11 @@ describe("documents: mailbox read counts", () => {
   afterAll(async () => teardown());
 
   async function mailFile(
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+    over: Partial<typeof inboxItems.$inferInsert> = {},
     forOrg = orgId,
   ) {
     n += 1;
-    await dbHolder.current.insert(inboundDocuments).values({
+    await dbHolder.current.insert(inboxItems).values({
       direction: "purchase",
       orgId: forOrg,
       countryCode: "GR",
@@ -107,7 +107,7 @@ describe("documents: mailbox read counts", () => {
     });
     await mailFile({ rawPayloadJson: null });
     const [flagged] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -122,15 +122,15 @@ describe("documents: mailbox read counts", () => {
     await dbHolder.current.insert(documentFlags).values({
       orgId,
       kind: "possible_duplicate",
-      inboundDocumentId: flagged.id,
+      inboxItemId: flagged.id,
     });
 
     const counts = await countOpenMailFiles(orgId);
     const todo = (await listExceptions(orgId)).filter(
-      (r) => r.inboundDocumentId !== null,
+      (r) => r.inboxItemId !== null,
     );
     expect(counts.waiting + counts.needsAttention).toBe(
-      new Set(todo.map((r) => r.inboundDocumentId)).size,
+      new Set(todo.map((r) => r.inboxItemId)).size,
     );
     expect(counts).toEqual({ waiting: 1, needsAttention: 3 });
   });

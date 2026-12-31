@@ -159,29 +159,29 @@ export async function markNoVat(expenseId: string): Promise<ActionResult> {
 async function parseRecordId(
   input: string,
 ): Promise<
-  | { orgId: string; inboundDocumentId: string }
+  | { orgId: string; inboxItemId: string }
   | Extract<ActionResult, { success: false }>
 > {
   const auth = await authorize("books.write");
   if (!auth) return { success: false, error: "forbidden" };
-  const parsed = sourceRecordIdSchema.safeParse({ inboundDocumentId: input });
+  const parsed = sourceRecordIdSchema.safeParse({ inboxItemId: input });
   if (!parsed.success) return { success: false, error: "invalid" };
   return {
     orgId: auth.orgId,
-    inboundDocumentId: parsed.data.inboundDocumentId,
+    inboxItemId: parsed.data.inboxItemId,
   };
 }
 
 /** Drafts an expense from a received invoice or receipt record. */
 export async function createExpenseFromRecord(
-  inboundDocumentId: string,
+  inboxItemId: string,
 ): Promise<ActionResult> {
-  const input = await parseRecordId(inboundDocumentId);
+  const input = await parseRecordId(inboxItemId);
   if ("success" in input) return input;
 
   const result = await createExpenseFromSourceRecord(
     input.orgId,
-    input.inboundDocumentId,
+    input.inboxItemId,
     { afterLink: fillMissingVat, prepare: prepareReceivedFromRow },
   );
   refresh();
@@ -197,13 +197,11 @@ export async function createExpenseFromRecord(
 }
 
 /** Ignores a source record so it leaves the to-do list. */
-export async function ignoreRecord(
-  inboundDocumentId: string,
-): Promise<ActionResult> {
-  const input = await parseRecordId(inboundDocumentId);
+export async function ignoreRecord(inboxItemId: string): Promise<ActionResult> {
+  const input = await parseRecordId(inboxItemId);
   if ("success" in input) return input;
 
-  const result = await ignoreSourceRecord(input.orgId, input.inboundDocumentId);
+  const result = await ignoreSourceRecord(input.orgId, input.inboxItemId);
   refresh();
   return result === "ignored"
     ? { success: true }

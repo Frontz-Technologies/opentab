@@ -325,7 +325,7 @@ export async function payBillOnDate(raw: unknown) {
  */
 export async function createInboxBillAction(
   raw: unknown,
-  inboundDocumentId: string,
+  inboxItemId: string,
   /** `credit`: the file is a credit note, saved as a supplier credit. */
   options?: { isNew?: boolean; credit?: { billId?: string } },
 ): Promise<BillSaveResult> {
@@ -333,7 +333,7 @@ export async function createInboxBillAction(
   if (!session) return refused("noPermission");
   const form = read(raw);
   if ("refusal" in form) return form.refusal;
-  const item = z.uuid().safeParse(inboundDocumentId);
+  const item = z.uuid().safeParse(inboxItemId);
   const lowered = z.uuid().optional().safeParse(options?.credit?.billId);
   if (!item.success || !lowered.success) return refused("generic");
   const { totals } = saleFormFigures(
@@ -352,7 +352,7 @@ export async function createInboxBillAction(
   const made = await execute(
     "create_bill_from_inbox",
     {
-      inboundDocumentId: item.data,
+      inboxItemId: item.data,
       ...(options?.credit
         ? {
             supplierCredit: {
@@ -414,7 +414,7 @@ export async function linkInboxFileAction(
   raw: unknown,
 ): Promise<BillSaveResult> {
   const schema = z.strictObject({
-    inboundDocumentId: z.uuid(),
+    inboxItemId: z.uuid(),
     billId: z.uuid(),
   });
   return checked(schema, raw, async (input) => {

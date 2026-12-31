@@ -1,10 +1,10 @@
 import { and, eq, TransactionRollbackError } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
   type Document,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
@@ -42,12 +42,12 @@ const same = (a: string, b: string) => new Money(a).eq(b);
 
 /** Whether the tax record's lines can replace the bill's: its kind, currency and amounts. */
 function fits(
-  row: InboundDocument,
+  row: InboxItem,
   bill: Document,
   fill: PreparedVatFill | null | undefined,
 ): fill is PreparedVatFill {
   const fromTaxOffice =
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED ||
+    row.source === INBOX_ITEM_SOURCE.MYDATA_RECEIVED ||
     isTransmittedPurchase(row);
   return (
     !!fill &&
@@ -67,7 +67,7 @@ function fits(
  * the record's lines cannot replace it.
  */
 export function billSourceChange(
-  row: InboundDocument,
+  row: InboxItem,
   bill: Document,
   fill: PreparedVatFill | null | undefined,
 ): { change: SourceChange; fill: PreparedVatFill } | null {
@@ -97,8 +97,8 @@ export const billAmounts = (bill: Document) => ({
 async function lockRow(tx: Tx, orgId: string, id: string) {
   const [row] = await tx
     .select()
-    .from(inboundDocuments)
-    .where(and(eq(inboundDocuments.id, id), eq(inboundDocuments.orgId, orgId)))
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, id), eq(inboxItems.orgId, orgId)))
     .for("update");
   return row;
 }
@@ -109,14 +109,14 @@ type Outcome = ResolveFlagResult;
 async function overwrite(
   tx: Tx,
   orgId: string,
-  flag: { id: string; documentId: string; inboundDocumentId: string },
+  flag: { id: string; documentId: string; inboxItemId: string },
   status: string,
   afterLink: AfterLink | undefined,
   { userId, expected }: OverwriteContext,
 ): Promise<Outcome> {
   const billId = flag.documentId;
   const bill = await lockBill(tx, orgId, billId);
-  const row = bill && (await lockRow(tx, orgId, flag.inboundDocumentId));
+  const row = bill && (await lockRow(tx, orgId, flag.inboxItemId));
   if (!bill || !row) return { kind: "not_found" };
   if (!(await closeFlag(tx, orgId, flag.id, status))) {
     return { kind: "not_found" };
@@ -145,7 +145,7 @@ async function overwrite(
       orgId,
       row,
       billId,
-      INBOUND_DOCUMENT_LINK_METHOD.MANUAL,
+      INBOX_ITEM_LINK_METHOD.MANUAL,
     ))
   ) {
     return { kind: "not_found" };
@@ -160,7 +160,7 @@ async function overwrite(
     payload: {
       kind: bill.kind,
       action: "use_source",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       oldTotal: total,
       oldVat: signedVat(bill),
       newTotal: recordTotal,
@@ -177,7 +177,7 @@ async function overwrite(
 export async function overwriteBillWithSource(
   db: Db,
   orgId: string,
-  flag: { id: string; documentId: string; inboundDocumentId: string },
+  flag: { id: string; documentId: string; inboxItemId: string },
   status: string,
   afterLink: AfterLink | undefined,
   context: OverwriteContext,

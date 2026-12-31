@@ -5,8 +5,8 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
@@ -64,7 +64,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
   async function seedDoc(overrides = {}, forOrg: string) {
     counter += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: forOrg,
@@ -105,7 +105,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       status: DOCUMENT_FLAG_STATUS.OPEN,
       documentId: null,
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
     });
     // The record shows both VATs, so the user can decide.
     expect(flag.detailJson).toMatchObject({
@@ -117,9 +117,9 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     // No draft was made: the row is still unmatched and unlinked.
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, doc.id));
-    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, doc.id));
+    expect(after.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(after.documentId).toBeNull();
 
     // No bill was created.
@@ -152,8 +152,8 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
 
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, doc.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, doc.id));
     expect(after.documentId).toBe(bill.id);
 
     const flags = await dbHolder.current
@@ -171,7 +171,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .values({
         orgId: org,
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {},
       })
       .returning();
@@ -203,14 +203,14 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .values({
         orgId: org,
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {},
       })
       .returning();
     await dbHolder.current.insert(documentFlags).values({
       orgId: org,
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
       detailJson: {},
       status: DOCUMENT_FLAG_STATUS.DISMISSED,
     });
@@ -237,14 +237,14 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .values({
         orgId: org,
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {},
       })
       .returning();
     const raise = (tx: unknown) =>
       raiseAmountMismatch(tx as never, org, {
         documentId: null,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         documentAmount: "124.00",
         canonicalAmount: null,
         reason: "draft_vat_differs",

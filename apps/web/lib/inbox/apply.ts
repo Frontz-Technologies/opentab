@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import {
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -121,13 +121,13 @@ async function targetExists(
   }
   if (target.type === "source") {
     const [r] = await db
-      .select({ id: inboundDocuments.id })
-      .from(inboundDocuments)
+      .select({ id: inboxItems.id })
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.id, target.id),
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+          eq(inboxItems.id, target.id),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
           notExists(openFlagOn(db, orgId)),
         ),
       );
@@ -155,22 +155,15 @@ async function insertAndLinkWaiting(
     (id): id is string => !!id,
   );
   await tx
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.orgId, orgId), inArray(inboundDocuments.id, ids)),
-    )
-    .orderBy(asc(inboundDocuments.id))
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, ids)))
+    .orderBy(asc(inboxItems.id))
     .for("update");
   const [waiting] = await tx
     .select()
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.id, waitingId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, waitingId), eq(inboxItems.orgId, orgId)));
   if (!waiting) return null;
   const id = await doc.insert(tx, key);
   if (typeof id !== "string") return id;
@@ -189,7 +182,7 @@ async function insertAndLinkWaiting(
       orgId,
       waiting,
       id,
-      INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      INBOX_ITEM_LINK_METHOD.NEW,
     ));
   return linked ? id : null;
 }

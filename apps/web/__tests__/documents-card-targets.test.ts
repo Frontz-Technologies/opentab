@@ -99,7 +99,7 @@ describe("a flag names its credit note", () => {
   it("CT-4 a cancellation of an own credit note flags it, once", async () => {
     const cn = await seedCreditNote(db(), orgId, {});
     const row = await saleRow(db(), orgId, { kind: "credit_note" });
-    const target = { inboundDocumentId: row.id, creditNoteId: cn.id };
+    const target = { inboxItemId: row.id, creditNoteId: cn.id };
     await applyCancelledTarget(orgId, target);
     await applyCancelledTarget(orgId, target);
     expect(await flagsOf()).toMatchObject([

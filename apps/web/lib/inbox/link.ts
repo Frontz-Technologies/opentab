@@ -2,9 +2,9 @@ import { and, eq } from "drizzle-orm";
 import {
   files,
   type Document,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -41,17 +41,12 @@ export async function lockRecordAndTarget(
   tx: Tx,
   orgId: string,
   args: { rowId: string; documentId: string },
-): Promise<{ row: InboundDocument } | null> {
+): Promise<{ row: InboxItem } | null> {
   if (!(await lockLiveDocument(tx, orgId, args.documentId))) return null;
   const [row] = await tx
     .select()
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.id, args.rowId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    )
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, args.rowId), eq(inboxItems.orgId, orgId)))
     .for("update");
   return row ? { row } : null;
 }
@@ -64,11 +59,9 @@ async function linkedTo(
   documentId: string,
 ): Promise<boolean> {
   const [row] = await tx
-    .select({ documentId: inboundDocuments.documentId })
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
-    );
+    .select({ documentId: inboxItems.documentId })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
   return row?.documentId === documentId;
 }
 
@@ -115,22 +108,22 @@ export async function linkRowToSaleDocument(
     return "differs";
   }
   const claimed = await tx
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
       documentId: id,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       linkMethod: method,
       buildFailure: null,
       updatedAt: new Date(),
     })
     .where(
       and(
-        eq(inboundDocuments.id, rowId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, rowId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   return claimed.length > 0 || (await linkedTo(tx, orgId, rowId, id))
     ? "linked"
     : "lost";
@@ -165,7 +158,7 @@ export async function storedFileId(
   tx: Tx,
   orgId: string,
   doc: Pick<
-    InboundDocument,
+    InboxItem,
     "filePath" | "fileName" | "mimeType" | "fileSize" | "contentSha256"
   >,
 ): Promise<string> {
@@ -198,7 +191,7 @@ export async function linkDocumentToBill(
   tx: Tx,
   orgId: string,
   doc: Pick<
-    InboundDocument,
+    InboxItem,
     "id" | "filePath" | "fileName" | "mimeType" | "fileSize" | "contentSha256"
   >,
   billId: string,
@@ -206,22 +199,22 @@ export async function linkDocumentToBill(
 ): Promise<boolean> {
   if (!(await lockBill(tx, orgId, billId))) return false;
   const claimed = await tx
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
       documentId: billId,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       linkMethod: method,
       buildFailure: null,
       updatedAt: new Date(),
     })
     .where(
       and(
-        eq(inboundDocuments.id, doc.id),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, doc.id),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   if (claimed.length === 0) {
     if (!(await linkedTo(tx, orgId, doc.id, billId))) {
       return false;

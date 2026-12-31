@@ -1,4 +1,4 @@
-import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE } from "@opentab/db/schema";
 
 /** Where a document is found, shown as a badge. */
 export type DocumentBadge = "mydata" | "email" | "upload" | "opentab";
@@ -22,7 +22,7 @@ export type BadgeInput = {
 export function deriveBadges(input: BadgeInput): DocumentBadge[] {
   const sources = new Set(input.linkedSources);
   const fromMydata = [...sources].some((s) => s.startsWith("mydata_"));
-  const fromMailbox = sources.has(INBOUND_DOCUMENT_SOURCE.MAILBOX);
+  const fromMailbox = sources.has(INBOX_ITEM_SOURCE.MAILBOX);
   const uploaded =
     input.hasManualAttachment === true ||
     (input.type === "expense" && input.expenseOrigin === "manual");

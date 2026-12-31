@@ -4,8 +4,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 
@@ -84,12 +84,12 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       name: "Fictional Supplies Ltd",
       vatNumber: "099999999",
     },
-    overrides: Partial<typeof inboundDocuments.$inferInsert> = {},
+    overrides: Partial<typeof inboxItems.$inferInsert> = {},
   ) {
     counter += 1;
     const purchase = PURCHASE_TYPES.includes(invoiceType);
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         countryCode: "GR",
@@ -137,9 +137,9 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       });
       const [stored] = await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, row.id));
-      expect(stored.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+        .from(inboxItems)
+        .where(eq(inboxItems.id, row.id));
+      expect(stored.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     },
   );
 
@@ -332,7 +332,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
     const sale = await seedTransmitted(org, "1.1");
     const rows = [purchase, sale].map((d) => ({
       id: d.id,
-      inboundDocumentId: d.id,
+      inboxItemId: d.id,
       expenseId: null,
       invoiceId: null,
     })) as unknown as Parameters<typeof describeExceptions>[1];

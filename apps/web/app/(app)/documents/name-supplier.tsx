@@ -56,7 +56,7 @@ function useNaming(itemId: string, close: () => void) {
       let result: BillSaveResult;
       try {
         result = await nameRecordSupplierAction({
-          inboundDocumentId: itemId,
+          inboxItemId: itemId,
           ...(contactId
             ? { contactId }
             : {

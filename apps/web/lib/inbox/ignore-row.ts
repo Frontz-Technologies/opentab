@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 
 /** Stores a row as IGNORED with a reason, only while it is still UNMATCHED. */
@@ -10,18 +10,18 @@ export async function ignoreStillUnmatched(
   reason: string,
 ): Promise<void> {
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       buildFailure: null,
       ignoreReason: reason,
       updatedAt: new Date(),
     })
     .where(
       and(
-        eq(inboundDocuments.id, rowId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, rowId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
       ),
     );
 }
@@ -41,14 +41,14 @@ export async function hasIgnoredSibling(
 ): Promise<boolean> {
   if (!row.sourceUid) return false;
   const found = await db
-    .select({ reason: inboundDocuments.ignoreReason })
-    .from(inboundDocuments)
+    .select({ reason: inboxItems.ignoreReason })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.sourceUid, row.sourceUid),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        ne(inboundDocuments.id, row.id),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.sourceUid, row.sourceUid),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
+        ne(inboxItems.id, row.id),
       ),
     );
   // The provider's IGNORE_REASON.CANCELLED_IN_SOURCE; documents may not import the provider.

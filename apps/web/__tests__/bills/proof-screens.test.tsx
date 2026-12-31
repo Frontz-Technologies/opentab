@@ -382,7 +382,7 @@ describe("the bill form of an inbox file", () => {
 
     expect(screen.getByTestId("inbox-booked")).toBeTruthy();
     expect(h.link).toHaveBeenCalledWith({
-      inboundDocumentId: "11111111-1111-4111-8111-111111111111",
+      inboxItemId: "11111111-1111-4111-8111-111111111111",
       billId: "b9",
     });
     expect(h.push).toHaveBeenCalledWith("/expenses/b9");
@@ -396,7 +396,7 @@ describe("the inbox cards", () => {
       flagKind: null,
       flagDetail: null,
       flagId: null,
-      inboundDocumentId: "i1",
+      inboxItemId: "i1",
       expenseId: null,
       invoiceId: null,
       creditNoteId: null,
@@ -524,7 +524,7 @@ describe("the inbox cards", () => {
     await click(screen.getByTestId("name-supplier-save"));
 
     expect(h.nameSupplier).toHaveBeenCalledWith({
-      inboundDocumentId: "i1",
+      inboxItemId: "i1",
       name: "Acme",
     });
     expect(screen.getByRole("alert").textContent).toContain("31 Dec");
@@ -569,7 +569,7 @@ describe("the inbox cards", () => {
     await click(screen.getByRole("button", { name: words.separate }));
 
     expect(h.nameSupplier).toHaveBeenLastCalledWith({
-      inboundDocumentId: "i1",
+      inboxItemId: "i1",
       name: "Acme",
       isNew: true,
     });

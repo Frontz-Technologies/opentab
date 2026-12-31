@@ -3,12 +3,12 @@ import { and, eq } from "drizzle-orm";
 import {
   documentFlags,
   fiscalPeriods,
-  inboundDocuments,
-  INBOUND_DOCUMENT_DIRECTION,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_DIRECTION,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
   DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
@@ -36,13 +36,13 @@ import {
 
 async function findExisting(orgId: string, record: SourceRecord) {
   const [row] = await db
-    .select({ id: inboundDocuments.id, status: inboundDocuments.status })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id, status: inboxItems.status })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, record.source),
-        eq(inboundDocuments.externalRef, record.externalRef),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, record.source),
+        eq(inboxItems.externalRef, record.externalRef),
       ),
     );
   return row;
@@ -79,7 +79,7 @@ async function insertRow(
 
   const file = await storeFile(orgId, record);
   const [inserted] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId,
       countryCode: org.countryCode ?? "GR",
@@ -99,7 +99,7 @@ async function insertRow(
       rawPayloadJson: record.rawPayload ?? null,
       fetchedAt: new Date(),
       ...(ignoreReason
-        ? { status: INBOUND_DOCUMENT_STATUS.IGNORED, ignoreReason }
+        ? { status: INBOX_ITEM_STATUS.IGNORED, ignoreReason }
         : {}),
       ...file,
     })
@@ -121,11 +121,11 @@ async function linkSubmitted(
       kind: "invoice",
       rowId: row.id,
       documentId: invoiceId,
-      method: INBOUND_DOCUMENT_LINK_METHOD.MARK,
+      method: INBOX_ITEM_LINK_METHOD.MARK,
     }),
   );
   return linked === "linked"
-    ? { kind: "linked", inboundDocumentId: row.id, invoiceId }
+    ? { kind: "linked", inboxItemId: row.id, invoiceId }
     : null;
 }
 
@@ -134,17 +134,17 @@ export interface IngestOptions {
    * Prepares the expense of an unmatched purchase instead of the default draft;
    * null when a person must decide. May throw `BuildError`; must be safe to run twice.
    */
-  prepare?: (row: InboundDocument) => Promise<DraftPlan | null>;
+  prepare?: (row: InboxItem) => Promise<DraftPlan | null>;
   /**
    * Creates the external invoice for an unmatched issued record. Must be safe
    * to run twice and must never number, send or submit the invoice.
    */
-  buildInvoice?: (row: InboundDocument) => Promise<{ invoiceId: string }>;
+  buildInvoice?: (row: InboxItem) => Promise<{ invoiceId: string }>;
   /**
    * Creates the external credit note for an unmatched issued credit note.
    * Same rules as `buildInvoice`.
    */
-  buildCreditNote?: (row: InboundDocument) => Promise<{ creditNoteId: string }>;
+  buildCreditNote?: (row: InboxItem) => Promise<{ creditNoteId: string }>;
   /**
    * Runs in the link transaction with the expense locked, so a source can fill
    * in what the expense lacks.
@@ -180,7 +180,7 @@ async function hasOpenFlag(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, rowId),
+        eq(documentFlags.inboxItemId, rowId),
         anyStatus
           ? undefined
           : eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
@@ -211,18 +211,16 @@ export async function isLegitimatelyUnmatched(
 ): Promise<boolean> {
   const [row] = await db
     .select({
-      kind: inboundDocuments.kind,
-      source: inboundDocuments.source,
-      direction: inboundDocuments.direction,
-      currency: inboundDocuments.currency,
-      issueDate: inboundDocuments.issueDate,
-      rawPayloadJson: inboundDocuments.rawPayloadJson,
-      buildFailure: inboundDocuments.buildFailure,
+      kind: inboxItems.kind,
+      source: inboxItems.source,
+      direction: inboxItems.direction,
+      currency: inboxItems.currency,
+      issueDate: inboxItems.issueDate,
+      rawPayloadJson: inboxItems.rawPayloadJson,
+      buildFailure: inboxItems.buildFailure,
     })
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
-    );
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
   if (!row) return true;
   // Only a person can name who is owed.
   if (row.buildFailure === "supplier_required") return true;
@@ -236,7 +234,7 @@ export async function isLegitimatelyUnmatched(
   if (await hasOpenFlag(orgId, rowId)) return true;
   // A sale needs euro; a purchase is drafted in any currency with a rate.
   if (
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+    row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
     !isTransmittedPurchase(row)
   ) {
     return !isEuroOrUnstated(row.currency);
@@ -272,11 +270,11 @@ async function ingestLocked(
 ): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
   if (existing) {
-    if (existing.status === INBOUND_DOCUMENT_STATUS.IGNORED) {
-      return { kind: "ignored", inboundDocumentId: existing.id };
+    if (existing.status === INBOX_ITEM_STATUS.IGNORED) {
+      return { kind: "ignored", inboxItemId: existing.id };
     }
     await refreshStoredRowLocked(orgId, existing.id, record, options);
-    return { kind: "duplicate", inboundDocumentId: existing.id };
+    return { kind: "duplicate", inboxItemId: existing.id };
   }
 
   const inserted = await insertRow(orgId, record, options.ignoreReason);
@@ -284,11 +282,11 @@ async function ingestLocked(
     // Lost a race with a parallel ingest of the same record.
     const raced = await findExisting(orgId, record);
     if (!raced) throw new Error("Source record insert failed");
-    return { kind: "duplicate", inboundDocumentId: raced.id };
+    return { kind: "duplicate", inboxItemId: raced.id };
   }
 
   if (options.ignoreReason) {
-    return { kind: "ignored", inboundDocumentId: inserted.id };
+    return { kind: "ignored", inboxItemId: inserted.id };
   }
 
   return settleStoredRow(orgId, inserted, options);
@@ -313,7 +311,7 @@ export async function settleStoredRow(
       if (outcome) return outcome;
     }
   }
-  if (row.direction !== INBOUND_DOCUMENT_DIRECTION.SALE) {
+  if (row.direction !== INBOX_ITEM_DIRECTION.SALE) {
     return settlePurchase(orgId, row, options);
   }
   return settleSale(orgId, row, options);
@@ -342,15 +340,9 @@ async function resumeLocked(
 ): Promise<IngestOutcome | null> {
   const [row] = await db
     .select()
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
-    );
-  if (
-    !row ||
-    row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED ||
-    row.documentId
-  ) {
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
+  if (!row || row.status !== INBOX_ITEM_STATUS.UNMATCHED || row.documentId) {
     return null;
   }
   // A flag of any status means a person has been or is being asked.

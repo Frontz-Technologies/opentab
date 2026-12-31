@@ -83,7 +83,7 @@ function setup() {
       staged.push(input as never);
       return {
         kind: "staged" as const,
-        inboundDocumentId: `row-${staged.length}`,
+        inboxItemId: `row-${staged.length}`,
       };
     }),
     enqueueRead: vi.fn(async (_org, id) => void queued.push(id)),
@@ -327,7 +327,7 @@ describe("createMessageHandler", () => {
     vi.mocked(deps.stage).mockImplementation(async (_org, input) => {
       if (!input.name.isWellFormed()) throw new ZodError([]);
       staged.push(input as never);
-      return { kind: "staged" as const, inboundDocumentId: "row-1" };
+      return { kind: "staged" as const, inboxItemId: "row-1" };
     });
     const { message } = mail(
       [

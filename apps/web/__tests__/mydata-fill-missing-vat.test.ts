@@ -14,10 +14,10 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documentLineTaxes,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_LINK_METHOD,
+  INBOX_ITEM_LINK_METHOD,
   documents,
   activities,
 } from "@opentab/db/schema";
@@ -69,7 +69,7 @@ import {
   listExceptions,
 } from "@/lib/inbox";
 import type { Tx } from "@/lib/inbox/link";
-import type { InboundDocument } from "@opentab/db/schema";
+import type { InboxItem } from "@opentab/db/schema";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { getInputVat } from "@/lib/reports/queries";
 
@@ -131,8 +131,8 @@ describe("filling in the VAT of an expense that a mail made", () => {
       mailDate: "2026-03-11",
     });
     if (staged.kind !== "staged") throw new Error("expected staged");
-    await completeSourceRecord(orgId, staged.inboundDocumentId, record);
-    return staged.inboundDocumentId;
+    await completeSourceRecord(orgId, staged.inboxItemId, record);
+    return staged.inboxItemId;
   }
 
   async function expense(orgId: string) {
@@ -209,8 +209,8 @@ describe("filling in the VAT of an expense that a mail made", () => {
       expect(items[0].taxRate).toBe(touch === "has_vat" ? "13.00" : "0.00");
       const [row] = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.documentId, before.id));
+        .from(inboxItems)
+        .where(eq(inboxItems.documentId, before.id));
       expect(row).toBeDefined();
     }
   });
@@ -354,8 +354,8 @@ describe("filling in the VAT of an expense that a mail made", () => {
   const taxOfficeRow = async (orgId: string) => {
     const rows = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     return rows.find((r) => r.source === "mydata_received")!;
   };
 
@@ -416,7 +416,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       orgId,
       row,
       mine.id,
-      INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      INBOX_ITEM_LINK_METHOD.VAT_NUMBER_AMOUNT,
       { closeFlagId: flag.id, afterLink: fillMissingVat },
     );
     expect(result).toBe("amount_differs");
@@ -443,8 +443,8 @@ describe("filling in the VAT of an expense that a mail made", () => {
       await dispatchInvoice(ctx(orgId), credit());
       const [row] = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
+        .from(inboxItems)
+        .where(eq(inboxItems.orgId, orgId));
       const mine = await seedBill(db(), orgId, {
         supplierInvoiceNumber: "OWN-CN",
         total: "-124.00",
@@ -458,7 +458,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
     const mineNow = async (orgId: string, id: string) =>
       (await purchasesOf(db(), orgId)).find((b) => b.id === id)!;
     // What a link does with a bill: the record's lines, over the same total.
-    const fillIn = (row: InboundDocument, billId: string) =>
+    const fillIn = (row: InboxItem, billId: string) =>
       db().transaction(async (tx) => {
         const fill = fillMissingVat.prepare!(row)!;
         await fillBillVat(tx as unknown as Tx, row.orgId, billId, row, fill);
@@ -488,9 +488,9 @@ describe("filling in the VAT of an expense that a mail made", () => {
         for (const edited of [false, true]) {
           const { orgId, row, mine } = await seedCredit(edited);
           await db()
-            .update(inboundDocuments)
+            .update(inboxItems)
             .set({ status: 1, documentId: null })
-            .where(eq(inboundDocuments.id, row.id));
+            .where(eq(inboxItems.id, row.id));
           // Drop the draft the record built, so only the user's expense is left.
           await db().delete(documents).where(eq(documents.id, row.documentId!));
           const [flag] = await db()
@@ -499,7 +499,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
               orgId,
               kind,
               documentId: mine.id,
-              inboundDocumentId: row.id,
+              inboxItemId: row.id,
               detailJson: { reason: "values_differ" },
             })
             .returning();

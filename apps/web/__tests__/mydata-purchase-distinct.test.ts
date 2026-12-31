@@ -10,7 +10,7 @@ import {
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { documentFlags, inboxItems } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -90,7 +90,7 @@ const bought = (n: number, spec: InvoiceSpec = {}) =>
 
 const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const sync = () => runMydataSync(orgId, { trigger: "schedule" });

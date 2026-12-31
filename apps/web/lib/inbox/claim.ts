@@ -9,11 +9,11 @@ import {
 import {
   documentFlags,
   type Document,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { billHeldBy, insertBill, type BillPlan } from "./bill-draft";
@@ -28,7 +28,7 @@ import { isTransmittedPurchase } from "./purchase";
 import type { WriteFailure } from "./reconcile-types";
 import { signedAmount } from "./signed-amount";
 
-/** Subquery: an open flag of this org on the outer `inbound_document` row. */
+/** Subquery: an open flag of this org on the outer `inbox_item` row. */
 export const openFlagOn = (db: Db, orgId: string) =>
   db
     .select({ one: sql`1` })
@@ -36,7 +36,7 @@ export const openFlagOn = (db: Db, orgId: string) =>
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, inboundDocuments.id),
+        eq(documentFlags.inboxItemId, inboxItems.id),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),
     );
@@ -84,21 +84,21 @@ export async function claimRow(
   options: ClaimOptions = {},
 ): Promise<boolean> {
   const claimed = await tx
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({ updatedAt: new Date() })
     .where(
       and(
-        eq(inboundDocuments.id, rowId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+        eq(inboxItems.id, rowId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
         // A record for review is decided by a person, never claimed by a machine.
-        isNull(inboundDocuments.reviewReason),
+        isNull(inboxItems.reviewReason),
         // A flag raised since the caller looked still blocks the claim.
         options.closeFlagId ? undefined : notExists(openFlagOn(tx, orgId)),
-        options.wasUnread ? isNull(inboundDocuments.amount) : undefined,
+        options.wasUnread ? isNull(inboxItems.amount) : undefined,
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   if (claimed.length === 0) return false;
   if (!options.closeFlagId) return true;
   return closeFlag(
@@ -115,7 +115,7 @@ export type LinkAndFillResult = "linked" | "lost" | "amount_differs";
 async function fillAndLink(
   tx: Tx,
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   bill: Document,
   method: string,
   basis: { amount: string | null; currency: string | null },
@@ -147,7 +147,7 @@ async function fillAndLink(
 export async function claimAndFill(
   tx: Tx,
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   expenseId: string,
   method: string,
   options: ClaimOptions & {
@@ -172,7 +172,7 @@ export async function claimAndFill(
 async function insertKeyedBill(
   tx: Tx,
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   plan: DraftPlan,
   key: string,
   method: string,
@@ -227,7 +227,7 @@ async function insertKeyedBill(
 export async function insertKeyedDraft(
   tx: Tx,
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   plan: DraftPlan,
   key: string,
   method: string,
@@ -240,7 +240,7 @@ export async function insertKeyedDraft(
   } = {},
 ): Promise<string | WriteFailure> {
   if (
-    row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED &&
+    row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
     !isTransmittedPurchase(row)
   ) {
     throw new Error("A transmitted sale cannot become a bill");

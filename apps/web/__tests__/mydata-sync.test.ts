@@ -15,7 +15,7 @@ import {
   countryIntegrationSubmissions,
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -106,10 +106,7 @@ const inv = (n: number, spec: InvoiceSpec = {}) => invoice(mark(n), spec);
 const foreign = (n: number) => inv(n, { currency: "USD" });
 
 async function rows() {
-  return db()
-    .select()
-    .from(inboundDocuments)
-    .where(eq(inboundDocuments.orgId, orgId));
+  return db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 }
 async function expenseRows() {
   return purchasesOf(db(), orgId);
@@ -252,9 +249,9 @@ describe("runMydataSync", () => {
     // Simulate a crash after the expense but before anything else: unlink the
     // row, as if the link step never ran. The key stops a second expense.
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ documentId: null, status: 1 })
-      .where(eq(inboundDocuments.orgId, orgId));
+      .where(eq(inboxItems.orgId, orgId));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
     const [row] = await rows();
@@ -478,9 +475,9 @@ describe("runMydataSync", () => {
       .set({ origin: "manual", integration: null, importIdempotencyKey: null })
       .where(eq(documents.id, exp.id));
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ documentId: null, status: 1 })
-      .where(eq(inboundDocuments.orgId, orgId));
+      .where(eq(inboxItems.orgId, orgId));
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
@@ -541,7 +538,7 @@ describe("runMydataSync", () => {
         kind: "cancelled_in_source",
         documentId: null,
       });
-      expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
+      expect(flags[0].inboxItemId).toBe((await rows())[0].id);
     });
 
     it("a document that arrives already cancelled, of a type never drafted, is flagged at once", async () => {
@@ -572,7 +569,7 @@ describe("runMydataSync", () => {
         kind: "cancelled_in_source",
         documentId: null,
       });
-      expect(flags[0].inboundDocumentId).toBe((await rows())[0].id);
+      expect(flags[0].inboxItemId).toBe((await rows())[0].id);
     });
 
     it("a row already flagged by a person's check gets the cancellation flag too", async () => {
@@ -617,9 +614,9 @@ describe("runMydataSync", () => {
         })
         .where(eq(documents.id, exp.id));
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ documentId: null, status: 1, amount: "1.00" })
-        .where(eq(inboundDocuments.orgId, orgId));
+        .where(eq(inboxItems.orgId, orgId));
       return exp;
     }
 
@@ -656,9 +653,9 @@ describe("runMydataSync", () => {
       m.requestPage.mockResolvedValueOnce(page([inv(1, { type: "13.1" })]));
       await sync();
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({ amount: "1.00" })
-        .where(eq(inboundDocuments.orgId, orgId));
+        .where(eq(inboxItems.orgId, orgId));
       await dispatchInvoice(ctxOf(), inv(1, { type: "13.1" }));
       expect(await expenseRows()).toHaveLength(0);
       const [row] = await rows();
@@ -941,8 +938,8 @@ describe("runMydataSync", () => {
     await sync();
     const otherRowsBefore = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, other));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, other));
     expect(otherRowsBefore).toHaveLength(0);
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();

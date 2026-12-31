@@ -360,7 +360,7 @@ describe("the query plan", () => {
       "document_line_tax",
       "document_line",
       "document_flag",
-      "inbound_document",
+      "inbox_item",
     ]) {
       expect(q).toContain(`"${table}"."org_id" = `);
     }

@@ -4,7 +4,7 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   type Document,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { Money } from "@/lib/books";
 import { tryFillBillVat } from "./bill-fill";
@@ -19,7 +19,7 @@ import type { Difference } from "./reconcile-types";
  * withholding. When the withheld tax changed, only the figure less it is.
  */
 function owes(
-  row: InboundDocument,
+  row: InboxItem,
   bill: Document,
   amount: string,
   withheldChanged: boolean,
@@ -34,7 +34,7 @@ function owes(
 const cardsOf = (orgId: string, rowId: string) =>
   and(
     eq(documentFlags.orgId, orgId),
-    eq(documentFlags.inboundDocumentId, rowId),
+    eq(documentFlags.inboxItemId, rowId),
     eq(documentFlags.kind, DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH),
   );
 
@@ -43,7 +43,7 @@ const cardsOf = (orgId: string, rowId: string) =>
  * of the two can agree while these do not. None when neither withholds.
  */
 function withheldDifferences(
-  row: InboundDocument,
+  row: InboxItem,
   bill: Document,
   amount: string,
 ): Difference[] | undefined {
@@ -71,7 +71,7 @@ async function askAbout(
   tx: Tx,
   orgId: string,
   bill: Document,
-  row: InboundDocument,
+  row: InboxItem,
   amount: string,
   again: boolean,
 ): Promise<string | null> {
@@ -89,7 +89,7 @@ async function askAbout(
   await tx.delete(documentFlags).where(cardsOf(orgId, row.id));
   const { id } = await raiseAmountMismatch(tx, orgId, {
     documentId: bill.id,
-    inboundDocumentId: row.id,
+    inboxItemId: row.id,
     documentAmount: amount,
     canonicalAmount: bill.payableTotal,
     documentVat: row.bookedVat,
@@ -110,8 +110,8 @@ export async function followOnBill(
   tx: Tx,
   orgId: string,
   bill: Document,
-  before: InboundDocument,
-  row: InboundDocument,
+  before: InboxItem,
+  row: InboxItem,
   afterLink: AfterLink | undefined,
 ): Promise<string | null> {
   const amountChanged = !sameMoney(before.amount, row.amount);

@@ -18,8 +18,8 @@ import {
   documentFlags,
   documentSeries,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
@@ -111,7 +111,7 @@ const invoiceRows = (org = orgId) =>
     .from(documents)
     .where(and(eq(documents.orgId, org), eq(documents.kind, "invoice")));
 const rows = (org = orgId) =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, org));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, org));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const counts = async () => {
@@ -205,7 +205,7 @@ describe("an invoice that exists already is linked, never made twice", () => {
     expect((await rows())[0]).toMatchObject({
       documentId: mine,
       linkMethod: "mark",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
     });
     expect((await counts()).linked).toBe(1);
   });
@@ -392,7 +392,7 @@ describe("cancelled at the tax authority", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
   });
@@ -416,7 +416,7 @@ describe("cancelled at the tax authority", () => {
     expect(await invoiceRows()).toHaveLength(0);
     expect(await flagRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
   });
@@ -504,7 +504,7 @@ describe("other issued documents", () => {
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
       kind: "credit_note",
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
     });
   });
 
@@ -524,7 +524,7 @@ describe("other issued documents", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(0);
     expect((await rows())[0]).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "issued_here",
     });
   });
@@ -559,7 +559,7 @@ describe("other issued documents", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(1);
     expect((await rows())[0]).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
     });
   });
 

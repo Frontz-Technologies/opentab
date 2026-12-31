@@ -81,7 +81,7 @@ const outputSchema = z.object({
           kind: z.enum(EXCEPTION_KINDS),
           expenseId: z.string().nullable(),
           invoiceId: z.string().nullable(),
-          inboundDocumentId: z.string().nullable(),
+          inboxItemId: z.string().nullable(),
           flagId: z.string().nullable(),
           date: z.string().nullable(),
         }),
@@ -141,8 +141,8 @@ export const getAccountantChecklist = defineCapability({
       (a, b) =>
         (a.date ?? "").localeCompare(b.date ?? "") ||
         a.kind.localeCompare(b.kind) ||
-        (a.expenseId ?? a.inboundDocumentId ?? a.flagId ?? "").localeCompare(
-          b.expenseId ?? b.inboundDocumentId ?? b.flagId ?? "",
+        (a.expenseId ?? a.inboxItemId ?? a.flagId ?? "").localeCompare(
+          b.expenseId ?? b.inboxItemId ?? b.flagId ?? "",
         ),
     );
     for (const e of ordered) {
@@ -154,7 +154,7 @@ export const getAccountantChecklist = defineCapability({
           kind,
           expenseId: e.expenseId,
           invoiceId: e.invoiceId,
-          inboundDocumentId: e.inboundDocumentId,
+          inboxItemId: e.inboxItemId,
           flagId: e.flagId,
           date: e.date,
         });

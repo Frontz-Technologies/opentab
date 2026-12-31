@@ -16,7 +16,7 @@ const { dbHolder, calls } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", async () => {
-  const { inboundDocuments: rowsTable } = await import("@opentab/db/schema");
+  const { inboxItems: rowsTable } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;

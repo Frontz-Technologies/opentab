@@ -73,7 +73,7 @@ async function readDataGaps(db: Db, orgId: string, from: string, to: string) {
     new Set(
       exceptions
         .filter((e) => e.kind === kind)
-        .map((e) => e.expenseId ?? e.inboundDocumentId),
+        .map((e) => e.expenseId ?? e.inboxItemId),
     ).size;
   return {
     expensesMissingVat: count("expense_missing_vat"),

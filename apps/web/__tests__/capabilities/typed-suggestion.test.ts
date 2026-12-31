@@ -117,7 +117,7 @@ describe("a typed bill that may be one the user has", () => {
         status: "open",
         documentId: second,
         relatedDocumentId: first,
-        inboundDocumentId: null,
+        inboxItemId: null,
         detailJson: { documentAmount: "62.00", canonicalAmount: "62.00" },
       },
     ]);

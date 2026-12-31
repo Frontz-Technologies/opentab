@@ -18,10 +18,10 @@ import {
   documentLines,
   documentLineTaxes,
   documents,
-  inboundDocuments,
+  inboxItems,
   organisations,
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_SOURCE,
+  INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS } from "@/lib/books";
@@ -124,16 +124,16 @@ export function missingVat(
     notExists(
       qb
         .select({ one: sql`1` })
-        .from(inboundDocuments)
+        .from(inboxItems)
         .where(
           and(
-            eq(inboundDocuments.orgId, orgId),
-            eq(inboundDocuments.documentId, documents.id),
-            inArray(inboundDocuments.source, [
-              INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-              INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+            eq(inboxItems.orgId, orgId),
+            eq(inboxItems.documentId, documents.id),
+            inArray(inboxItems.source, [
+              INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+              INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
             ]),
-            sql`round(${inboundDocuments.bookedVat} * 100) = 0`,
+            sql`round(${inboxItems.bookedVat} * 100) = 0`,
           ),
         ),
     ),

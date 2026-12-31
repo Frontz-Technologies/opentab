@@ -16,7 +16,7 @@ import {
   documentLinks,
   documents,
   fiscalPeriods,
-  inboundDocuments,
+  inboxItems,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -84,7 +84,7 @@ const sale = (n: number, spec: InvoiceSpec = {}) =>
 const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 const rows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const credits = () =>
   db()
     .select()

@@ -34,7 +34,7 @@ const view = (over: Partial<ExceptionView> = {}): ExceptionView => ({
   related: null,
   invoiceId: null,
   creditNoteId: null,
-  inboundDocumentId: "d1",
+  inboxItemId: "d1",
   flagId: "f1",
   flagKind: "possible_duplicate",
   flagDetail: null,

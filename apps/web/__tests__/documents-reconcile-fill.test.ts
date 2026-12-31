@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { fillOf, seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
@@ -63,7 +63,7 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
   async function record(kind: "invoice" | "credit_note", number: string) {
     n += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         countryCode: "GR",
@@ -121,8 +121,8 @@ describe("the fill screening reads a supplier credit in its own sign", () => {
     expect(out.kind).toBe("linked");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, out.inboundDocumentId));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, out.inboxItemId));
     expect(row.documentId).toBe(e.id);
     const [after] = await purchasesOf(dbHolder.current, orgId).then((all) =>
       all.filter((b) => b.id === e.id),

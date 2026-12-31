@@ -1,8 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_PDF_STATE as STATE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_PDF_STATE as STATE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isUuid } from "@/lib/inbox";
@@ -14,10 +14,7 @@ export interface PdfState {
   host: string | null;
 }
 
-const LINKED = [
-  INBOUND_DOCUMENT_STATUS.MATCHED,
-  INBOUND_DOCUMENT_STATUS.CONFIRMED,
-];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
 
 /** The PDF state of the record linked to an expense, or null when none was looked at. */
 export async function getPdfStateForExpense(
@@ -27,17 +24,17 @@ export async function getPdfStateForExpense(
   if (!isUuid(orgId) || !isUuid(documentId)) return null;
   const [row] = await db
     .select({
-      documentId: inboundDocuments.id,
-      state: inboundDocuments.pdfState,
-      reason: inboundDocuments.pdfReason,
-      host: inboundDocuments.pdfHost,
+      documentId: inboxItems.id,
+      state: inboxItems.pdfState,
+      reason: inboxItems.pdfReason,
+      host: inboxItems.pdfHost,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.documentId, documentId),
-        inArray(inboundDocuments.status, LINKED),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.documentId, documentId),
+        inArray(inboxItems.status, LINKED),
       ),
     )
     .limit(1);
@@ -54,7 +51,7 @@ export async function retryPdfFetch(
 ): Promise<boolean> {
   if (!isUuid(orgId) || !isUuid(docId)) return false;
   const rows = await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
       pdfState: STATE.PENDING,
       pdfReason: null,
@@ -64,24 +61,24 @@ export async function retryPdfFetch(
     })
     .where(
       and(
-        eq(inboundDocuments.id, docId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.pdfState, STATE.FAILED),
-        inArray(inboundDocuments.status, LINKED),
+        eq(inboxItems.id, docId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.pdfState, STATE.FAILED),
+        inArray(inboxItems.status, LINKED),
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   if (rows.length > 0) return true;
 
   const [waiting] = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.id, docId),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.pdfState, STATE.PENDING),
-        inArray(inboundDocuments.status, LINKED),
+        eq(inboxItems.id, docId),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.pdfState, STATE.PENDING),
+        inArray(inboxItems.status, LINKED),
       ),
     );
   return !!waiting;

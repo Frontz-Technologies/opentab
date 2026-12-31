@@ -1,10 +1,7 @@
 // A mail draft has one 0% line, so the VAT report misses it. When a tax office
 // bill links to it, this states the record's lines and VAT for the books.
 
-import {
-  INBOUND_DOCUMENT_SOURCE,
-  type InboundDocument,
-} from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE, type InboxItem } from "@opentab/db/schema";
 import { isPurchaseRecord } from "./purchase-record";
 import {
   statedTotals,
@@ -22,10 +19,10 @@ import {
  * not a tax office purchase the fill can serve, or the lines do not build.
  * Throws on anything else.
  */
-function prepareFill(row: InboundDocument): PreparedVatFill | null {
+function prepareFill(row: InboxItem): PreparedVatFill | null {
   // A transmitted purchase is built with the same per-type VAT rules.
   if (
-    row.source !== INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED &&
+    row.source !== INBOX_ITEM_SOURCE.MYDATA_RECEIVED &&
     !isPurchaseRecord(row)
   ) {
     return null;

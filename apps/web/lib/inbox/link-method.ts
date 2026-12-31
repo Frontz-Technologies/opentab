@@ -1,13 +1,13 @@
-import { INBOUND_DOCUMENT_LINK_METHOD } from "@opentab/db/schema";
+import { INBOX_ITEM_LINK_METHOD } from "@opentab/db/schema";
 import type { Decision } from "./reconcile-types";
 
 type LinkMethod =
-  (typeof INBOUND_DOCUMENT_LINK_METHOD)[keyof typeof INBOUND_DOCUMENT_LINK_METHOD];
+  (typeof INBOX_ITEM_LINK_METHOD)[keyof typeof INBOX_ITEM_LINK_METHOD];
 
 const METHOD_OF_VIA = {
-  uid: INBOUND_DOCUMENT_LINK_METHOD.UID,
-  mark: INBOUND_DOCUMENT_LINK_METHOD.MARK,
-  number_amount: INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+  uid: INBOX_ITEM_LINK_METHOD.UID,
+  mark: INBOX_ITEM_LINK_METHOD.MARK,
+  number_amount: INBOX_ITEM_LINK_METHOD.VAT_NUMBER_AMOUNT,
 } as const satisfies Record<
   Extract<Decision, { kind: "link" }>["via"],
   LinkMethod

@@ -19,7 +19,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   paymentAllocations,
   payments,
 } from "@opentab/db/schema";
@@ -43,7 +43,7 @@ export type CancelOutcome =
   "voided" | "already" | "person" | "waiting" | "gone";
 
 /** The cancellation a source row carries: set when it waits for a closed period. */
-export const CANCEL_IN_PAYLOAD = sql`${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark'`;
+export const CANCEL_IN_PAYLOAD = sql`${inboxItems.rawPayloadJson} ->> 'cancelledByMark'`;
 
 /**
  * A cancellation from the source that the document still waits for: its source
@@ -55,11 +55,11 @@ export const cancelPending = (db: Pick<Db, "select">): SQL =>
     exists(
       db
         .select({ one: sql`1` })
-        .from(inboundDocuments)
+        .from(inboxItems)
         .where(
           and(
-            eq(inboundDocuments.orgId, documents.orgId),
-            eq(inboundDocuments.documentId, documents.id),
+            eq(inboxItems.orgId, documents.orgId),
+            eq(inboxItems.documentId, documents.id),
             isNotNull(CANCEL_IN_PAYLOAD),
           ),
         ),
@@ -204,28 +204,23 @@ export async function cancelSaleDocument(
 export async function keepWaiting(
   db: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   documentId: string,
 ): Promise<void> {
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      rawPayloadJson: sql`coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', coalesce(${inboundDocuments.rawPayloadJson} ->> 'cancelledByMark', 'pending'))`,
+      rawPayloadJson: sql`coalesce(${inboxItems.rawPayloadJson}, '{}'::jsonb) || jsonb_build_object('cancelledByMark', coalesce(${inboxItems.rawPayloadJson} ->> 'cancelledByMark', 'pending'))`,
       updatedAt: new Date(),
     })
-    .where(
-      and(
-        eq(inboundDocuments.id, inboundDocumentId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
+    .where(and(eq(inboxItems.id, inboxItemId), eq(inboxItems.orgId, orgId)));
   const [card] = await db
     .select({ id: documentFlags.id })
     .from(documentFlags)
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, inboundDocumentId),
+        eq(documentFlags.inboxItemId, inboxItemId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
       ),
     )
@@ -236,7 +231,7 @@ export async function keepWaiting(
     .values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
-      inboundDocumentId,
+      inboxItemId,
       documentId,
       detailJson: { waiting: "period_closed" },
     })
@@ -247,7 +242,7 @@ export async function keepWaiting(
 export async function closeWaiting(
   db: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
 ): Promise<void> {
   await db
     .update(documentFlags)
@@ -255,7 +250,7 @@ export async function closeWaiting(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, inboundDocumentId),
+        eq(documentFlags.inboxItemId, inboxItemId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
         sql`${documentFlags.detailJson} ->> 'waiting' = 'period_closed'`,

@@ -4,7 +4,7 @@ import {
   documentLineTaxes,
   DOCUMENT_FLAG_KIND,
   type Document,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -104,7 +104,7 @@ export async function fillBillVat(
   tx: Tx,
   orgId: string,
   billId: string,
-  row: Pick<InboundDocument, "currency" | "withheldAmount">,
+  row: Pick<InboxItem, "currency" | "withheldAmount">,
   fill: Pick<PreparedVatFill, "content">,
 ): Promise<boolean> {
   const bill = await lockBill(tx, orgId, billId);

@@ -14,8 +14,8 @@ import {
   connectorSyncStates,
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -111,7 +111,7 @@ async function park(
 }
 
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const expenseRows = () => purchasesOf(db(), orgId);
 const creditRows = () =>
   db()
@@ -256,7 +256,7 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     expect(await creditRows()).toHaveLength(0);
     expect(
       (await sourceRows()).every(
-        (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        (r) => r.status === INBOX_ITEM_STATUS.UNMATCHED,
       ),
     ).toBe(true);
   });
@@ -317,7 +317,7 @@ describe("a cancellation reaching a parked credit note", () => {
     expect(await expenseRows()).toHaveLength(0);
     const first = (await sourceRows()).find((r) => r.externalRef === mark(1));
     expect(first).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
   });
@@ -356,7 +356,7 @@ describe("a cancellation reaching a parked sales credit note", () => {
     expect(await creditRows()).toHaveLength(0);
     const first = (await sourceRows()).find((r) => r.externalRef === mark(1));
     expect(first).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
   });

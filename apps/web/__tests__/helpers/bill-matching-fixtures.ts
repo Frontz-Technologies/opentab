@@ -1,4 +1,4 @@
-import { inboundDocuments, type InboundDocument } from "@opentab/db/schema";
+import { inboxItems, type InboxItem } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { identityFromFields } from "@/lib/inbox/identity";
 
@@ -48,11 +48,11 @@ let n = 0;
 export async function storedRecord(
   db: TestDatabase,
   orgId: string,
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
-): Promise<InboundDocument> {
+  over: Partial<typeof inboxItems.$inferInsert> = {},
+): Promise<InboxItem> {
   n += 1;
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId,
       direction: "purchase",

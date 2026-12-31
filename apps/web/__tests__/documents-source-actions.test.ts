@@ -4,8 +4,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
@@ -69,12 +69,12 @@ describe("documents: create bill and ignore from a source record", () => {
   afterAll(async () => teardown());
 
   async function seedRecord(
-    overrides: Partial<typeof inboundDocuments.$inferInsert> = {},
+    overrides: Partial<typeof inboxItems.$inferInsert> = {},
     forOrg = orgId,
   ) {
     counter += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: forOrg,
@@ -97,8 +97,8 @@ describe("documents: create bill and ignore from a source record", () => {
     (
       await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id))
     )[0];
   const billCount = async (forOrg = orgId) =>
     (await purchasesOf(dbHolder.current, forOrg)).length;
@@ -111,7 +111,7 @@ describe("documents: create bill and ignore from a source record", () => {
     if (result.kind !== "created") return;
     expect(await billCount()).toBe(before + 1);
     const row = await rowOf(doc.id);
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(row.documentId).toBe(result.expenseId);
     const bills = await purchasesOf(dbHolder.current, orgId);
     expect(bills.find((b) => b.id === result.expenseId)).toMatchObject({
@@ -158,9 +158,7 @@ describe("documents: create bill and ignore from a source record", () => {
       reason: "currency",
     });
     expect(await billCount()).toBe(before);
-    expect((await rowOf(credit.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await rowOf(credit.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("refuses a record with an open flag", async () => {
@@ -170,7 +168,7 @@ describe("documents: create bill and ignore from a source record", () => {
       orgId,
       kind: "amount_mismatch",
       documentId: target.id,
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
       detailJson: { reason: "values_differ" },
     });
     expect(await createExpenseFromSourceRecord(orgId, doc.id)).toEqual({
@@ -190,9 +188,7 @@ describe("documents: create bill and ignore from a source record", () => {
       "not_found",
     );
     expect(await ignoreSourceRecord(orgId, "nope")).toBe("not_found");
-    expect((await rowOf(theirs.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await rowOf(theirs.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("ignores any unmatched record once, credit notes included", async () => {
@@ -204,11 +200,9 @@ describe("documents: create bill and ignore from a source record", () => {
     expect(await ignoreSourceRecord(orgId, credit.id)).toBe("ignored");
     expect(await ignoreSourceRecord(orgId, credit.id)).toBe("not_found");
     expect(await ignoreSourceRecord(orgId, issued.id)).toBe("ignored");
-    expect((await rowOf(credit.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.IGNORED,
-    );
+    expect((await rowOf(credit.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
     const todo = await listExceptions(orgId);
-    expect(todo.some((r) => r.inboundDocumentId === credit.id)).toBe(false);
+    expect(todo.some((r) => r.inboxItemId === credit.id)).toBe(false);
   });
 
   it("copes with a record that has only a file name", async () => {
@@ -232,9 +226,7 @@ describe("documents: create bill and ignore from a source record", () => {
     });
     const [view] = await describeExceptions(
       orgId,
-      (await listExceptions(orgId)).filter(
-        (r) => r.inboundDocumentId === bare.id,
-      ),
+      (await listExceptions(orgId)).filter((r) => r.inboxItemId === bare.id),
     );
     expect(view).toMatchObject({
       fileName: "scan.pdf",
@@ -251,12 +243,12 @@ describe("documents: create bill and ignore from a source record", () => {
     const doc = await seedRecord();
     await createExpenseFromSourceRecord(orgId, doc.id);
     expect(await ignoreSourceRecord(orgId, doc.id)).toBe("not_found");
-    expect((await rowOf(doc.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect((await rowOf(doc.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
   });
 
   describe("not a duplicate", () => {
     async function seedDuplicateFlag(
-      docOverrides: Partial<typeof inboundDocuments.$inferInsert> = {},
+      docOverrides: Partial<typeof inboxItems.$inferInsert> = {},
       kind = "possible_duplicate",
     ) {
       const target = await seedBill(dbHolder.current, orgId);
@@ -267,7 +259,7 @@ describe("documents: create bill and ignore from a source record", () => {
           orgId,
           kind,
           documentId: target.id,
-          inboundDocumentId: doc.id,
+          inboxItemId: doc.id,
           detailJson: { reason: "number_missing" },
         })
         .returning();
@@ -285,9 +277,7 @@ describe("documents: create bill and ignore from a source record", () => {
         .from(documentFlags)
         .where(eq(documentFlags.id, flag.id));
       expect(closed.status).toBe(DOCUMENT_FLAG_STATUS.RESOLVED);
-      expect((await rowOf(doc.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.MATCHED,
-      );
+      expect((await rowOf(doc.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect(await resolveFlag(orgId, flag.id, "not_duplicate")).toEqual({
         kind: "unsupported",
         reason: "already_settled",
@@ -333,7 +323,7 @@ describe("documents: create bill and ignore from a source record", () => {
             orgId: forOrg,
             kind,
             documentId: target.id,
-            inboundDocumentId: doc.id,
+            inboxItemId: doc.id,
             detailJson: { reason: "values_differ" },
           })),
         )
@@ -346,15 +336,11 @@ describe("documents: create bill and ignore from a source record", () => {
       expect(await resolveFlag(orgId, flags[0].id, "dismiss")).toEqual({
         kind: "dismissed",
       });
-      expect((await rowOf(doc.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      );
+      expect((await rowOf(doc.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
       expect(await resolveFlag(orgId, flags[1].id, "dismiss")).toEqual({
         kind: "dismissed",
       });
-      expect((await rowOf(doc.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.IGNORED,
-      );
+      expect((await rowOf(doc.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
     });
 
     it("leaves another org's row alone", async () => {
@@ -362,12 +348,12 @@ describe("documents: create bill and ignore from a source record", () => {
       await resolveFlag(orgId, theirs.flags[0].id, "dismiss");
       await resolveFlag(orgId, theirs.flags[1].id, "dismiss");
       expect((await rowOf(theirs.doc.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        INBOX_ITEM_STATUS.UNMATCHED,
       );
       const open = await dbHolder.current
         .select()
         .from(documentFlags)
-        .where(eq(documentFlags.inboundDocumentId, theirs.doc.id));
+        .where(eq(documentFlags.inboxItemId, theirs.doc.id));
       expect(open.every((f) => f.status === DOCUMENT_FLAG_STATUS.OPEN)).toBe(
         true,
       );
@@ -383,7 +369,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const rows = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.inboundDocumentId === credit.id,
+          (r) => r.inboxItemId === credit.id,
         ),
       );
       expect(rows).toHaveLength(1);
@@ -405,7 +391,7 @@ describe("documents: create bill and ignore from a source record", () => {
           relatedDocumentId: null,
           invoiceId: null,
           creditNoteId: null,
-          inboundDocumentId: theirs.id,
+          inboxItemId: theirs.id,
           flagId: null,
           flagKind: null,
           flagDetail: null,
@@ -423,7 +409,7 @@ describe("documents: create bill and ignore from a source record", () => {
         orgId,
         kind: "amount_mismatch",
         documentId: target.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {
           reason: "values_differ",
           documentAmount: "130.00",
@@ -431,7 +417,7 @@ describe("documents: create bill and ignore from a source record", () => {
         },
       });
       const flagRow = (await listExceptions(orgId)).find(
-        (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+        (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
       );
       expect(flagRow?.flagKind).toBe("amount_mismatch");
       expect(flagRow?.flagDetail).toEqual({
@@ -468,13 +454,13 @@ describe("documents: create bill and ignore from a source record", () => {
             orgId,
             kind: "source_review",
             documentId: target.id,
-            inboundDocumentId: withBill.id,
+            inboxItemId: withBill.id,
             detailJson: { reason: "values_differ", documentAmount: "124.00" },
           },
           {
             orgId,
             kind: "source_review",
-            inboundDocumentId: withoutBill.id,
+            inboxItemId: withoutBill.id,
             detailJson: { reason: "values_differ", documentAmount: "124.00" },
           },
         ]);
@@ -483,10 +469,10 @@ describe("documents: create bill and ignore from a source record", () => {
           (await listExceptions(orgId)).filter(
             (r) =>
               r.kind === "open_flag" &&
-              [withBill.id, withoutBill.id].includes(r.inboundDocumentId!),
+              [withBill.id, withoutBill.id].includes(r.inboxItemId!),
           ),
         );
-        const byDoc = new Map(rows.map((r) => [r.inboundDocumentId, r]));
+        const byDoc = new Map(rows.map((r) => [r.inboxItemId, r]));
         expect(byDoc.get(withBill.id)).toMatchObject({
           expenseId: target.id,
           reviewReason,
@@ -507,7 +493,7 @@ describe("documents: create bill and ignore from a source record", () => {
         orgId,
         kind: "amount_mismatch",
         documentId: target.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {
           reason: "values_differ",
           documentAmount: "130.00",
@@ -517,7 +503,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
       );
       expect(row).toMatchObject({
@@ -533,7 +519,7 @@ describe("documents: create bill and ignore from a source record", () => {
         {
           orgId,
           kind: "amount_mismatch",
-          inboundDocumentId: docs[0].id,
+          inboxItemId: docs[0].id,
           detailJson: {
             reason: "values_differ",
             documentVat: "24.00",
@@ -543,7 +529,7 @@ describe("documents: create bill and ignore from a source record", () => {
         {
           orgId,
           kind: "number_conflict",
-          inboundDocumentId: docs[1].id,
+          inboxItemId: docs[1].id,
           detailJson: {
             reason: "values_differ",
             documentAmount: "130.00",
@@ -553,7 +539,7 @@ describe("documents: create bill and ignore from a source record", () => {
         {
           orgId,
           kind: "amount_mismatch",
-          inboundDocumentId: docs[2].id,
+          inboxItemId: docs[2].id,
           detailJson: {
             reason: "values_differ",
             documentAmount: "130.00",
@@ -565,12 +551,11 @@ describe("documents: create bill and ignore from a source record", () => {
         orgId,
         (await listExceptions(orgId)).filter(
           (r) =>
-            r.kind === "open_flag" &&
-            docs.some((d) => d.id === r.inboundDocumentId),
+            r.kind === "open_flag" && docs.some((d) => d.id === r.inboxItemId),
         ),
       );
       const reasonOf = (docId: string) =>
-        rows.find((r) => r.inboundDocumentId === docId)?.reason;
+        rows.find((r) => r.inboxItemId === docId)?.reason;
       expect(reasonOf(docs[0].id)).toBe("no_expense_vat");
       expect(reasonOf(docs[1].id)).toBe("no_expense_amount");
       expect(reasonOf(docs[2].id)).toBe("no_expense_amount");
@@ -599,7 +584,7 @@ describe("documents: create bill and ignore from a source record", () => {
         orgId,
         kind: "number_conflict",
         documentId: sale.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {
           reason: "values_differ",
           documentAmount: "130.00",
@@ -609,7 +594,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
       );
       expect(row).toMatchObject({ invoiceId: sale.id, reason: "amounts" });
@@ -629,20 +614,20 @@ describe("documents: create bill and ignore from a source record", () => {
             orgId,
             kind: "amount_mismatch",
             documentId: eur.id,
-            inboundDocumentId: usdDoc.id,
+            inboxItemId: usdDoc.id,
             detailJson: { reason: "values_differ", ...detail },
           },
           {
             orgId,
             kind: "amount_mismatch",
             documentId: eur.id,
-            inboundDocumentId: eurDoc.id,
+            inboxItemId: eurDoc.id,
             detailJson: { reason: "values_differ", ...detail },
           },
           {
             orgId,
             kind: "amount_mismatch",
-            inboundDocumentId: noBillDoc.id,
+            inboxItemId: noBillDoc.id,
             detailJson: { reason: "values_differ", ...detail },
           },
         ])
@@ -653,12 +638,11 @@ describe("documents: create bill and ignore from a source record", () => {
         (await listExceptions(orgId)).filter(
           (r) =>
             r.kind === "open_flag" &&
-            [usdDoc.id, eurDoc.id, noBillDoc.id].includes(r.inboundDocumentId!),
+            [usdDoc.id, eurDoc.id, noBillDoc.id].includes(r.inboxItemId!),
         ),
         afterLink,
       );
-      const byDoc = (id: string) =>
-        rows.find((r) => r.inboundDocumentId === id)!;
+      const byDoc = (id: string) => rows.find((r) => r.inboxItemId === id)!;
       expect(byDoc(usdDoc.id)).toMatchObject({
         currency: "EUR",
         documentCurrency: "USD",
@@ -693,7 +677,7 @@ describe("documents: create bill and ignore from a source record", () => {
         orgId,
         kind: "amount_mismatch",
         documentId: e.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {
           reason: "values_differ",
           documentAmount: "130.00",
@@ -710,7 +694,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
       );
       expect(row.flagDetail).toMatchObject({
@@ -726,7 +710,7 @@ describe("documents: create bill and ignore from a source record", () => {
         orgId,
         kind: "amount_mismatch",
         documentId: e.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {
           reason: "values_differ",
           documentAmount: "130.00",
@@ -743,7 +727,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
       );
       expect(row.flagDetail).toMatchObject({
@@ -762,7 +746,7 @@ describe("documents: create bill and ignore from a source record", () => {
       await dbHolder.current.insert(documentFlags).values({
         orgId,
         kind: "number_conflict",
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {
           reason: "values_differ",
           documentAmount: "50.00",
@@ -772,7 +756,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
       );
       expect(row.reason).toBe("no_amount");
@@ -788,7 +772,7 @@ describe("documents: create bill and ignore from a source record", () => {
           orgId,
           kind: "amount_mismatch",
           documentId: e.id,
-          inboundDocumentId: doc.id,
+          inboxItemId: doc.id,
           detailJson: {
             reason: "values_differ",
             documentAmount: "124.00",
@@ -799,7 +783,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
         afterLink,
       );
@@ -824,7 +808,7 @@ describe("documents: create bill and ignore from a source record", () => {
           orgId,
           kind: "amount_mismatch",
           documentId: e.id,
-          inboundDocumentId: doc.id,
+          inboxItemId: doc.id,
           detailJson: {
             reason: "values_differ",
             documentAmount: "130.00",
@@ -835,7 +819,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
         afterLink,
       );
@@ -866,7 +850,7 @@ describe("documents: create bill and ignore from a source record", () => {
         orgId,
         kind: "amount_mismatch",
         documentId: e.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: {
           reason: "values_differ",
           documentAmount: "130.00",
@@ -876,7 +860,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const [row] = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         ),
         fillOf("130.00", "30.00"),
       );
@@ -897,7 +881,7 @@ describe("documents: create bill and ignore from a source record", () => {
           orgId,
           kind: "amount_mismatch",
           documentId: e.id,
-          inboundDocumentId: doc.id,
+          inboxItemId: doc.id,
           detailJson: {
             reason: "values_differ",
             documentAmount: "130.00",
@@ -908,12 +892,11 @@ describe("documents: create bill and ignore from a source record", () => {
       const rows = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && docs.includes(r.inboundDocumentId!),
+          (r) => r.kind === "open_flag" && docs.includes(r.inboxItemId!),
         ),
         afterLink,
       );
-      const byDoc = (id: string) =>
-        rows.find((r) => r.inboundDocumentId === id)!;
+      const byDoc = (id: string) => rows.find((r) => r.inboxItemId === id)!;
       expect(byDoc(docs[0]).sourceChange).not.toBeNull();
       expect(byDoc(docs[1]).sourceChange).not.toBeNull();
     });
@@ -932,7 +915,7 @@ describe("documents: create bill and ignore from a source record", () => {
           orgId,
           kind: "amount_mismatch",
           documentId: e.id,
-          inboundDocumentId: doc.id,
+          inboxItemId: doc.id,
           detailJson: {
             reason: "values_differ",
             documentAmount: "130.00",
@@ -949,12 +932,11 @@ describe("documents: create bill and ignore from a source record", () => {
       const rows = await describeExceptions(
         orgId,
         (await listExceptions(orgId)).filter(
-          (r) => r.kind === "open_flag" && docs.includes(r.inboundDocumentId!),
+          (r) => r.kind === "open_flag" && docs.includes(r.inboxItemId!),
         ),
         afterLink,
       );
-      const byDoc = (id: string) =>
-        rows.find((r) => r.inboundDocumentId === id)!;
+      const byDoc = (id: string) => rows.find((r) => r.inboxItemId === id)!;
       expect(byDoc(docs[0]).sourceChange).toBeNull();
       expect(byDoc(docs[1]).sourceChange).not.toBeNull();
     });
@@ -973,11 +955,11 @@ describe("documents: create bill and ignore from a source record", () => {
           orgId,
           kind: "amount_mismatch",
           documentId: target.id,
-          inboundDocumentId: doc.id,
+          inboxItemId: doc.id,
           detailJson: { reason: "values_differ", documentVat, canonicalVat },
         });
         const flagRow = (await listExceptions(orgId)).find(
-          (r) => r.kind === "open_flag" && r.inboundDocumentId === doc.id,
+          (r) => r.kind === "open_flag" && r.inboxItemId === doc.id,
         );
         expect(flagRow?.flagDetail?.vatDiffers).toBe(vatDiffers);
       },
@@ -991,10 +973,8 @@ describe("documents: create bill and ignore from a source record", () => {
       ];
       const index = (id: string | null) => docs.findIndex((d) => d.id === id);
       const rows = (await listExceptions(orgId))
-        .filter((r) => index(r.inboundDocumentId) >= 0)
-        .sort(
-          (a, b) => index(a.inboundDocumentId) - index(b.inboundDocumentId),
-        );
+        .filter((r) => index(r.inboxItemId) >= 0)
+        .sort((a, b) => index(a.inboxItemId) - index(b.inboxItemId));
       const groups = groupExceptions(rows, 2);
       expect(groups).toHaveLength(1);
       const [group] = await describeGroups(orgId, groups);
@@ -1011,7 +991,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const free = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord({
         documentId: linked.id,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
       });
       expect(await isAmountLocked(orgId, linked.id, dbHolder.current)).toBe(
         true,
@@ -1023,14 +1003,9 @@ describe("documents: create bill and ignore from a source record", () => {
         await isAmountLocked(otherOrgId, linked.id, dbHolder.current),
       ).toBe(false);
       await dbHolder.current
-        .update(inboundDocuments)
-        .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-        .where(
-          and(
-            eq(inboundDocuments.id, doc.id),
-            eq(inboundDocuments.orgId, orgId),
-          ),
-        );
+        .update(inboxItems)
+        .set({ status: INBOX_ITEM_STATUS.IGNORED })
+        .where(and(eq(inboxItems.id, doc.id), eq(inboxItems.orgId, orgId)));
       expect(await isAmountLocked(orgId, linked.id, dbHolder.current)).toBe(
         false,
       );

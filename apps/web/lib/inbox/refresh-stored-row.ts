@@ -1,11 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   organisations,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
@@ -19,8 +19,8 @@ import { storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 
 const MYDATA_SOURCES: string[] = [
-  INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-  INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+  INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+  INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
 ];
 
 /** The flags a sync raises on a row; a person's own decisions are never open. */
@@ -48,12 +48,12 @@ type RefreshRecord = Pick<
   | "counterpartyCountry"
 >;
 
-const isUnlinked = (row: InboundDocument) =>
-  row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED && !row.documentId;
+const isUnlinked = (row: InboxItem) =>
+  row.status === INBOX_ITEM_STATUS.UNMATCHED && !row.documentId;
 
 /** Whether the new read changes a source column (figures or identity). */
 function sourceDiffers(
-  row: InboundDocument,
+  row: InboxItem,
   record: RefreshRecord,
   identity: ReturnType<typeof storedIdentityOf>,
 ) {
@@ -76,7 +76,7 @@ function sourceDiffers(
  * is true when amount or review reason changed on an unlinked row.
  */
 function changesOf(
-  row: InboundDocument,
+  row: InboxItem,
   record: RefreshRecord,
   orgCountry: string | null,
 ) {
@@ -104,9 +104,9 @@ function changesOf(
 /** The bill of a linked row, locked before the row as every writer of the pair does. */
 async function lockBillOfRow(tx: Tx, orgId: string, id: string) {
   const [peek] = await tx
-    .select({ documentId: inboundDocuments.documentId })
-    .from(inboundDocuments)
-    .where(and(eq(inboundDocuments.orgId, orgId), eq(inboundDocuments.id, id)));
+    .select({ documentId: inboxItems.documentId })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id)));
   if (!peek?.documentId) return null;
   return lockBill(tx, orgId, peek.documentId);
 }
@@ -118,7 +118,7 @@ const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, id),
+        eq(documentFlags.inboxItemId, id),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
         inArray(documentFlags.kind, SYNC_FLAG_KINDS),
       ),
@@ -138,18 +138,11 @@ export async function refreshStoredRowLocked(
   options: IngestOptions = {},
 ): Promise<IngestOutcome | null> {
   if (!MYDATA_SOURCES.includes(record.source)) return null;
-  const own = and(
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.id, id),
-  );
+  const own = and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id));
   const done = await db.transaction(async (tx) => {
     const bill = await lockBillOfRow(tx, orgId, id);
-    const [row] = await tx
-      .select()
-      .from(inboundDocuments)
-      .where(own)
-      .for("update");
-    if (!row || row.status === INBOUND_DOCUMENT_STATUS.IGNORED) return null;
+    const [row] = await tx.select().from(inboxItems).where(own).for("update");
+    if (!row || row.status === INBOX_ITEM_STATUS.IGNORED) return null;
     const [org] = await tx
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
@@ -157,7 +150,7 @@ export async function refreshStoredRowLocked(
     const changes = changesOf(row, record, org?.countryCode ?? null);
     if (!changes) return null;
     const [updated] = await tx
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ ...changes.set, updatedAt: new Date() })
       .where(own)
       .returning();
@@ -178,7 +171,7 @@ export async function refreshStoredRowLocked(
   });
   if (!done) return null;
   if (done.resettle) return settleStoredRow(orgId, done.resettle, options);
-  return { kind: "flagged", inboundDocumentId: id, flagIds: [done.flagId!] };
+  return { kind: "flagged", inboxItemId: id, flagIds: [done.flagId!] };
 }
 
 /** `refreshStoredRowLocked` for a caller that does not hold the lock yet (the sync's repeat read). */

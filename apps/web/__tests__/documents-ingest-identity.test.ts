@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -43,11 +43,11 @@ describe("ingest stores the source identity columns", () => {
   const stored = async (externalRef: string) => {
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.externalRef, externalRef),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.externalRef, externalRef),
         ),
       );
     return row!;

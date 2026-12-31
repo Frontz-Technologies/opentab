@@ -7,10 +7,10 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import {
   planFor,
@@ -118,15 +118,12 @@ describe("settling a stored purchase row, production paths", () => {
   });
   const cursor = () => emptyCursor("2026-01-01", "production", "acct");
   const rowsOf = (orgId: string) =>
-    db()
-      .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+    db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
   const expensesOf = (orgId: string) => purchasesOf(db(), orgId);
   const flagsOf = (orgId: string) =>
     db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
   const rowOf = async (orgId: string, ref: string) =>
-    (await rowsOf(orgId)).find((r) => r.externalRef === ref) as InboundDocument;
+    (await rowsOf(orgId)).find((r) => r.externalRef === ref) as InboxItem;
 
   const mailBuffer = Buffer.from("%PDF-1.7 the supplier bill");
   async function mail(orgId: string, read: ReadRecord) {
@@ -141,12 +138,8 @@ describe("settling a stored purchase row, production paths", () => {
       mailDate: "2026-03-11",
     });
     if (staged.kind !== "staged") throw new Error("expected staged");
-    const out = await completeSourceRecord(
-      orgId,
-      staged.inboundDocumentId,
-      read,
-    );
-    return { id: staged.inboundDocumentId, out };
+    const out = await completeSourceRecord(orgId, staged.inboxItemId, read);
+    return { id: staged.inboxItemId, out };
   }
   const readOf = (over: Partial<ReadRecord> = {}): ReadRecord => ({
     kind: "invoice",
@@ -217,12 +210,12 @@ describe("settling a stored purchase row, production paths", () => {
     expect(await expensesOf(equal)).toHaveLength(1);
     const rows = await rowsOf(equal);
     expect(rows.map((r) => r.status)).toEqual([
-      INBOUND_DOCUMENT_STATUS.MATCHED,
-      INBOUND_DOCUMENT_STATUS.MATCHED,
+      INBOX_ITEM_STATUS.MATCHED,
+      INBOX_ITEM_STATUS.MATCHED,
     ]);
     expect(rows.map((r) => r.linkMethod).sort()).toEqual([
-      INBOUND_DOCUMENT_LINK_METHOD.NEW,
-      INBOUND_DOCUMENT_LINK_METHOD.UID,
+      INBOX_ITEM_LINK_METHOD.NEW,
+      INBOX_ITEM_LINK_METHOD.UID,
     ]);
 
     // The gross is 130.00 but the lines add up to 124.00: the expense books the lines.
@@ -235,7 +228,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(await expensesOf(odd)).toHaveLength(1);
     expect(await flagsOf(odd)).toHaveLength(2);
     const unmatched = (await rowsOf(odd)).filter(
-      (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      (r) => r.status === INBOX_ITEM_STATUS.UNMATCHED,
     );
     expect(unmatched).toHaveLength(1);
   });
@@ -254,7 +247,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(flags).toHaveLength(1);
     expect(flags[0].kind).toBe(DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH);
     expect((await rowOf(orgId, second)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      INBOX_ITEM_STATUS.UNMATCHED,
     );
     await completeUnfinished(orgId, cursor(), emptyCounts());
     expect(await expensesOf(orgId)).toHaveLength(1);
@@ -299,7 +292,7 @@ describe("settling a stored purchase row, production paths", () => {
     await db().insert(documentFlags).values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
-      inboundDocumentId: stored.id,
+      inboxItemId: stored.id,
     });
     const changed = { ...toSourceRecord(doc, "received"), amount: "130.00" };
     const prepare = vi.fn(async () =>
@@ -334,13 +327,13 @@ describe("settling a stored purchase row, production paths", () => {
     // A manual-only store of a UID sibling links already: park it unlinked.
     const stored = await rowOf(orgId, ref);
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
         documentId: null,
         linkMethod: null,
       })
-      .where(eq(inboundDocuments.id, stored.id));
+      .where(eq(inboxItems.id, stored.id));
     const changed = {
       ...toSourceRecord(sibling, "received"),
       amount: "124.01",
@@ -354,8 +347,8 @@ describe("settling a stored purchase row, production paths", () => {
     expect(prepare).not.toHaveBeenCalled();
 
     const linkedRef = (await rowsOf(orgId)).find(
-      (r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED,
-    ) as InboundDocument;
+      (r) => r.status === INBOX_ITEM_STATUS.MATCHED,
+    ) as InboxItem;
     await refreshStoredRow(
       orgId,
       linkedRef.id,
@@ -406,7 +399,7 @@ describe("settling a stored purchase row, production paths", () => {
     const rows = await rowsOf(second);
     expect(rows.every((r) => r.documentId !== null)).toBe(true);
     expect(rows.find((r) => r.id === b.id)?.linkMethod).toBe(
-      INBOUND_DOCUMENT_LINK_METHOD.NEW,
+      INBOX_ITEM_LINK_METHOD.NEW,
     );
 
     // an invoice, mailed and synced
@@ -467,7 +460,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(await expensesOf(orgId)).toHaveLength(0);
     const rows = await rowsOf(orgId);
     expect(rows.find((r) => r.source === "mailbox")?.status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      INBOX_ITEM_STATUS.UNMATCHED,
     );
   });
 
@@ -596,7 +589,7 @@ describe("settling a stored purchase row, production paths", () => {
     expect(out.out.kind).toBe("created");
     const [expense] = await expensesOf(orgId);
     const waiting = await rowOf(orgId, ref);
-    expect(waiting.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(waiting.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     // The waiting row is settled on its own turn: a card that names the expense.
     const next = await resumeSourceRecord(orgId, waiting.id);
     expect(next?.kind).toBe("flagged");

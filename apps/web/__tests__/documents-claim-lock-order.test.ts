@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { INBOUND_DOCUMENT_LINK_METHOD } from "@opentab/db/schema";
+import { INBOX_ITEM_LINK_METHOD } from "@opentab/db/schema";
 import { db as probedDb } from "@/lib/db";
 import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
@@ -17,7 +17,7 @@ const { dbHolder, calls } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", async () => {
-  const { inboundDocuments } = await import("@opentab/db/schema");
+  const { inboxItems } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -27,7 +27,7 @@ vi.mock("@/lib/db", async () => {
       get: (target, key) =>
         key === "update"
           ? (table: unknown) => {
-              if (table === inboundDocuments) calls.push("claim-row");
+              if (table === inboxItems) calls.push("claim-row");
               return (target as { update: (t: unknown) => unknown }).update(
                 table,
               );
@@ -69,7 +69,7 @@ import {
   claimAndFill,
 } from "@/lib/inbox/claim";
 
-const METHOD = INBOUND_DOCUMENT_LINK_METHOD.UID;
+const METHOD = INBOX_ITEM_LINK_METHOD.UID;
 
 /** TX-5f-4: the bill is locked before the record is claimed. */
 describe("claim step lock order", () => {

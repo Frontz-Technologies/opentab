@@ -10,11 +10,11 @@ import {
 } from "drizzle-orm";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   paymentAllocations,
   payments,
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_SOURCE,
+  INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { savedPaymentDemand } from "./incomplete";
@@ -50,15 +50,13 @@ async function speaksAgainstPaid(
 ): Promise<boolean> {
   const [row] = await db
     .select({
-      source: inboundDocuments.source,
-      payload: inboundDocuments.rawPayloadJson,
+      source: inboxItems.source,
+      payload: inboxItems.rawPayloadJson,
     })
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.orgId, orgId), eq(inboundDocuments.id, rowId)),
-    );
+    .from(inboxItems)
+    .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, rowId)));
   if (!row) return false;
-  if (row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX) {
+  if (row.source === INBOX_ITEM_SOURCE.MAILBOX) {
     return savedPaymentDemand(row.payload);
   }
   // Loaded on demand: lib/country imports this module back.
@@ -97,7 +95,7 @@ export async function raisePaymentDoubt(
       orgId,
       kind: DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED,
       documentId: billId,
-      inboundDocumentId: rowId,
+      inboxItemId: rowId,
       detailJson: { quote: live[0].proof },
     })
     .onConflictDoNothing();
@@ -110,15 +108,10 @@ export async function raiseDoubtsAfterMerge(
   billId: string,
 ): Promise<void> {
   const rows = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.documentId, billId),
-      ),
-    )
-    .orderBy(inboundDocuments.id);
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.documentId, billId)))
+    .orderBy(inboxItems.id);
   for (const { id } of rows) await raisePaymentDoubt(db, orgId, id, billId);
 }
 

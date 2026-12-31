@@ -1,25 +1,24 @@
 import {
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_SOURCE_INTEGRATION,
-  type InboundDocument,
-  type InboundDocumentSource,
+  INBOX_ITEM_SOURCE,
+  INBOX_SOURCE_INTEGRATION,
+  type InboxItem,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import { Money, type ContentInput, type NewDocument } from "@/lib/books";
 import { SOURCE_RECORD_KIND } from "./types";
 
 function originOf(source: string) {
-  if (source === INBOUND_DOCUMENT_SOURCE.MAILBOX) {
+  if (source === INBOX_ITEM_SOURCE.MAILBOX) {
     return { origin: "mailbox" as const };
   }
-  const integration =
-    INBOUND_SOURCE_INTEGRATION[source as InboundDocumentSource];
+  const integration = INBOX_SOURCE_INTEGRATION[source as InboxItemSource];
   if (!integration) throw new Error(`No bill comes from source ${source}`);
   return { origin: "integration" as const, integration };
 }
 
 /** The fields of a source record a bill is made from. */
 export type BillRecord = Pick<
-  InboundDocument,
+  InboxItem,
   | "source"
   | "kind"
   | "amount"
@@ -28,7 +27,7 @@ export type BillRecord = Pick<
   | "counterpartyTaxId"
   | "counterpartyCountry"
 > &
-  Partial<Pick<InboundDocument, "withheldAmount">>;
+  Partial<Pick<InboxItem, "withheldAmount">>;
 
 /** What the record does not say itself; the caller reads it before the write. */
 export interface BillFacts {

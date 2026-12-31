@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { INBOUND_DOCUMENT_SOURCE } from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE } from "@opentab/db/schema";
 import { deriveBadges } from "@/lib/inbox/badges";
 
 describe("deriveBadges", () => {
@@ -59,7 +59,7 @@ describe("deriveBadges", () => {
       deriveBadges({
         type: "expense",
         expenseOrigin: "mailbox",
-        linkedSources: [INBOUND_DOCUMENT_SOURCE.MAILBOX],
+        linkedSources: [INBOX_ITEM_SOURCE.MAILBOX],
       }),
     ).toEqual(["email"]);
   });
@@ -69,7 +69,7 @@ describe("deriveBadges", () => {
       deriveBadges({
         type: "expense",
         expenseOrigin: "integration",
-        linkedSources: ["mydata_received", INBOUND_DOCUMENT_SOURCE.MAILBOX],
+        linkedSources: ["mydata_received", INBOX_ITEM_SOURCE.MAILBOX],
       }),
     ).toEqual(["mydata", "email"]);
   });
@@ -78,7 +78,7 @@ describe("deriveBadges", () => {
     expect(
       deriveBadges({
         type: "source",
-        linkedSources: [INBOUND_DOCUMENT_SOURCE.MAILBOX],
+        linkedSources: [INBOX_ITEM_SOURCE.MAILBOX],
       }),
     ).toEqual(["email"]);
   });

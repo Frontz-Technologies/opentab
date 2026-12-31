@@ -1,4 +1,4 @@
-import { INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { INBOX_ITEM_STATUS } from "@opentab/db/schema";
 
 /** Where a stored file is in being read. Kept in `raw_payload_json.read`. */
 export const READ_STATE = {
@@ -44,7 +44,7 @@ export function readStateOf(
   },
   now: Date,
 ): ReadState | null {
-  if (row.amount !== null || row.status !== INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+  if (row.amount !== null || row.status !== INBOX_ITEM_STATUS.UNMATCHED) {
     return null;
   }
   switch (storedReadState(row.rawPayloadJson) ?? READ_STATE.PENDING) {

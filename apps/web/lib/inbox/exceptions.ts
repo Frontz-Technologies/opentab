@@ -3,10 +3,10 @@ import type { AnyColumn, SQL } from "drizzle-orm";
 import type { Difference } from "./reconcile-types";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
@@ -34,7 +34,7 @@ function row(
     relatedDocumentId: null,
     invoiceId: null,
     creditNoteId: null,
-    inboundDocumentId: null,
+    inboxItemId: null,
     flagId: null,
     flagKind: null,
     flagDetail: null,
@@ -133,13 +133,13 @@ async function sourceExceptions(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, inboundDocuments.id),
+        eq(documentFlags.inboxItemId, inboxItems.id),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),
     );
   const conditions = [
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+    eq(inboxItems.orgId, orgId),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
   ];
   const inPeriod = [];
   if (period?.from) inPeriod.push(gte(sourceDateSql, period.from));
@@ -153,15 +153,15 @@ async function sourceExceptions(
     );
   }
   const unprocessed = await db
-    .select({ id: inboundDocuments.id, date: sourceDateSql })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id, date: sourceDateSql })
+    .from(inboxItems)
     .where(and(...conditions, notExists(openFlag)))
-    .orderBy(...newestFirst(sourceDateSql, inboundDocuments.id));
+    .orderBy(...newestFirst(sourceDateSql, inboxItems.id));
 
   const flags = await db
     .select({
       id: documentFlags.id,
-      inboundDocumentId: documentFlags.inboundDocumentId,
+      inboxItemId: documentFlags.inboxItemId,
       kind: documentFlags.kind,
       detail: documentFlags.detailJson,
     })
@@ -184,7 +184,7 @@ async function sourceExceptions(
   return [
     ...unprocessed.map((d) =>
       row("unprocessed_source_record", {
-        inboundDocumentId: d.id,
+        inboxItemId: d.id,
         date: d.date,
       }),
     ),
@@ -192,7 +192,7 @@ async function sourceExceptions(
       row("open_flag", {
         flagId: f.id,
         ...onDocument.get(f.id),
-        inboundDocumentId: f.inboundDocumentId,
+        inboxItemId: f.inboxItemId,
         flagKind: f.kind,
         flagDetail: flagDetail(f.detail),
       }),

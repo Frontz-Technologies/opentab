@@ -6,8 +6,8 @@ import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
   contacts,
-  INBOUND_DOCUMENT_SOURCE,
-  type InboundDocument,
+  INBOX_ITEM_SOURCE,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import {
@@ -127,16 +127,16 @@ async function supplierContactId(
 
 /** How a transmitted purchase is read; null for a received document, booked as sent. */
 function purchaseReading(
-  row: InboundDocument,
+  row: InboxItem,
   invoice: ParsedInvoice,
 ): PurchaseReading | null {
-  return row.source === INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED
+  return row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED
     ? interpretPurchase(invoice)
     : null;
 }
 
 /** The supplier named on a line. A purchase row not repaired yet still names the business: use the issuer. */
-function supplierLabel(row: InboundDocument): string {
+function supplierLabel(row: InboxItem): string {
   const supplier = purchaseSupplierOf(row);
   const name = supplier ? supplier.name : row.counterpartyName;
   return (name || row.documentNumber || "myDATA").slice(0, 255);
@@ -149,10 +149,7 @@ function supplierLabel(row: InboundDocument): string {
  * withheld than the document is worth, and ("vat_without_rate") for VAT on a
  * line with no rate.
  */
-export function receivedRecordInput(
-  row: InboundDocument,
-  invoice: ParsedInvoice,
-) {
+export function receivedRecordInput(row: InboxItem, invoice: ParsedInvoice) {
   if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
     throw new BuildError("totals_mismatch");
   }
@@ -172,7 +169,7 @@ export function receivedRecordInput(
  */
 export async function prepareReceived(
   orgId: string,
-  row: InboundDocument,
+  row: InboxItem,
   invoice: ParsedInvoice,
 ): Promise<DraftPlan | null> {
   if (row.reviewReason) return null;
@@ -206,7 +203,7 @@ export async function prepareReceived(
       ? async (tx, draft) => {
           await raiseAmountMismatch(tx, orgId, {
             documentId: draft.id,
-            inboundDocumentId: row.id,
+            inboxItemId: row.id,
             documentAmount:
               row.amount ?? invoice.invoiceSummary.totalGrossValue,
             canonicalAmount: draft.total,
@@ -232,7 +229,7 @@ const REFUSED: Partial<Record<BuildError["code"], NotDraftableReason>> = {
  * One that cannot be booked is refused with the reason for the person.
  */
 export async function prepareReceivedFromRow(
-  row: InboundDocument,
+  row: InboxItem,
 ): Promise<DraftPlan | { refused: NotDraftableReason }> {
   try {
     const plan = await prepareReceived(

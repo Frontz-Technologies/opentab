@@ -13,8 +13,8 @@ import { AiBudgetExceededError, AiConfigError } from "@/lib/ai-usage";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   mailboxAccounts,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -173,10 +173,10 @@ describe("process-source-record", () => {
       mailDate: "2026-03-09",
     });
     if (out.kind !== "staged") throw new Error("expected staged");
-    return out.inboundDocumentId;
+    return out.inboxItemId;
   }
   const run = (org: string, id: string, opts = last) =>
-    processSourceRecord({ orgId: org, inboundDocumentId: id }, opts);
+    processSourceRecord({ orgId: org, inboxItemId: id }, opts);
   const stateOf = async (id: string) =>
     (await getStagedSource(orgA, id))?.rawPayloadJson as {
       read: { state: string };
@@ -266,7 +266,7 @@ describe("process-source-record", () => {
     ai.extract.mockResolvedValue(reading({ documentType: "other" }));
     expect(await run(orgA, id)).toEqual({ status: "not_invoice" });
     expect(await getStagedSource(orgA, id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "not_invoice",
       documentId: null,
     });
@@ -527,7 +527,7 @@ describe("process-source-record", () => {
     it("finishes a row whose reading was saved before a crash", async () => {
       const id = await stage();
       await db()
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           amount: "50.00",
           issueDate: "2026-03-11",
@@ -535,7 +535,7 @@ describe("process-source-record", () => {
           counterpartyName: "Late Co",
           rawPayloadJson: { read: { state: "done" } },
         })
-        .where(eq(inboundDocuments.id, id));
+        .where(eq(inboxItems.id, id));
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
       const row = await getStagedSource(orgA, id);
       expect(row?.documentId).toBeTruthy();
@@ -583,13 +583,10 @@ describe("process-source-record", () => {
     expect(await run(orgB, id)).toEqual({ status: "skipped" });
     expect(ai.extract).not.toHaveBeenCalled();
     await expect(
-      processSourceRecord({ orgId: "x", inboundDocumentId: id }, last),
+      processSourceRecord({ orgId: "x", inboxItemId: id }, last),
     ).rejects.toBeInstanceOf(UnrecoverableError);
     await expect(
-      processSourceRecord(
-        { orgId: orgA, inboundDocumentId: "../etc/passwd" },
-        last,
-      ),
+      processSourceRecord({ orgId: orgA, inboxItemId: "../etc/passwd" }, last),
     ).rejects.toBeInstanceOf(UnrecoverableError);
     expect((await stateOf(id)).read.state).toBe("pending");
   });

@@ -4,10 +4,10 @@ import { eq } from "drizzle-orm";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   organisations,
   users,
-  type InboundDocument,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { billFromRecord } from "@/lib/inbox/bill-from-record";
 import { seedSaleDocument } from "./sale-document-fixtures";
@@ -144,11 +144,11 @@ export async function resolveWithShownAmounts(
 export async function storedRow(
   db: TestDb,
   orgId: string,
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
-): Promise<InboundDocument> {
+  over: Partial<typeof inboxItems.$inferInsert> = {},
+): Promise<InboxItem> {
   counter += 1;
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId,
       countryCode: "GR",
@@ -286,8 +286,8 @@ export const seedCreditNote = (
 export async function saleRow(
   db: TestDb,
   orgId: string,
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
-): Promise<InboundDocument> {
+  over: Partial<typeof inboxItems.$inferInsert> = {},
+): Promise<InboxItem> {
   counter += 1;
   return storedRow(db, orgId, {
     source: "mydata_transmitted",

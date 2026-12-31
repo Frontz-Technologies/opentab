@@ -11,9 +11,9 @@ import {
 import {
   documentAttachments,
   files,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { NOT_INVOICE_REASON } from "./staged";
@@ -24,13 +24,13 @@ import { NOT_INVOICE_REASON } from "./staged";
  */
 const expired = (orgId: string, verdictBefore: Date) =>
   and(
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-    eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
-    isNull(inboundDocuments.amount),
-    isNotNull(inboundDocuments.filePath),
-    lt(inboundDocuments.updatedAt, verdictBefore),
+    eq(inboxItems.orgId, orgId),
+    eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
+    eq(inboxItems.ignoreReason, NOT_INVOICE_REASON),
+    isNull(inboxItems.amount),
+    isNotNull(inboxItems.filePath),
+    lt(inboxItems.updatedAt, verdictBefore),
     notExists(
       db
         .select({ one: sql`1` })
@@ -44,8 +44,8 @@ const expired = (orgId: string, verdictBefore: Date) =>
         )
         .where(
           and(
-            eq(files.orgId, inboundDocuments.orgId),
-            eq(files.storageKey, inboundDocuments.filePath),
+            eq(files.orgId, inboxItems.orgId),
+            eq(files.storageKey, inboxItems.filePath),
           ),
         ),
     ),
@@ -60,16 +60,16 @@ export async function listOrgsWithExpiredFiles(
   limit = 50,
 ): Promise<string[]> {
   const rows = await db
-    .selectDistinct({ orgId: inboundDocuments.orgId })
-    .from(inboundDocuments)
+    .selectDistinct({ orgId: inboxItems.orgId })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
-        isNull(inboundDocuments.amount),
-        isNotNull(inboundDocuments.filePath),
-        lt(inboundDocuments.updatedAt, verdictBefore),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
+        eq(inboxItems.ignoreReason, NOT_INVOICE_REASON),
+        isNull(inboxItems.amount),
+        isNotNull(inboxItems.filePath),
+        lt(inboxItems.updatedAt, verdictBefore),
       ),
     )
     .limit(Math.min(Math.max(limit, 1), 200));
@@ -92,33 +92,33 @@ export async function claimExpiredNotInvoiceFile(
   skipIds: readonly string[] = [],
 ): Promise<{ id: string; filePath: string } | null> {
   const [found] = await db
-    .select({ id: inboundDocuments.id, filePath: inboundDocuments.filePath })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id, filePath: inboxItems.filePath })
+    .from(inboxItems)
     .where(
       and(
         expired(orgId, verdictBefore),
         skipIds.length > 0
-          ? notInArray(inboundDocuments.id, [...skipIds])
+          ? notInArray(inboxItems.id, [...skipIds])
           : undefined,
       ),
     )
-    .orderBy(inboundDocuments.updatedAt)
+    .orderBy(inboxItems.updatedAt)
     .limit(1);
   if (!found?.filePath) return null;
   // Repeats the guards: a row that changed since the read is left alone. The
   // verdict time is not touched, so a restored row keeps its place.
   const [done] = await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({ filePath: null })
     .where(
       and(
         expired(orgId, verdictBefore),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.id, found.id),
-        eq(inboundDocuments.filePath, found.filePath),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.id, found.id),
+        eq(inboxItems.filePath, found.filePath),
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   return done ? { id: found.id, filePath: found.filePath } : null;
 }
 
@@ -129,15 +129,15 @@ export async function restoreExpiredFile(
   filePath: string,
 ): Promise<void> {
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({ filePath })
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        eq(inboundDocuments.id, id),
-        isNull(inboundDocuments.filePath),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
+        eq(inboxItems.id, id),
+        isNull(inboxItems.filePath),
       ),
     );
 }

@@ -19,7 +19,7 @@ export async function raiseSourceReview(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, doc.id),
+        eq(documentFlags.inboxItemId, doc.id),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.SOURCE_REVIEW),
       ),
     )
@@ -31,7 +31,7 @@ export async function raiseSourceReview(
       orgId,
       kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
       documentId: candidate?.id ?? null,
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
       detailJson: {
         documentAmount: doc.amount,
         canonicalAmount: null,

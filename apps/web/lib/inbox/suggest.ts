@@ -30,7 +30,7 @@ export async function raiseSuggestion(
       .where(
         and(
           eq(documentFlags.orgId, orgId),
-          eq(documentFlags.inboundDocumentId, source.rowId),
+          eq(documentFlags.inboxItemId, source.rowId),
           or(
             eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
             eq(documentFlags.kind, DOCUMENT_FLAG_KIND.SUGGESTED_MATCH),
@@ -49,7 +49,7 @@ export async function raiseSuggestion(
       kind: DOCUMENT_FLAG_KIND.SUGGESTED_MATCH,
       documentId: draftId,
       relatedDocumentId: olderId,
-      inboundDocumentId: source.rowId,
+      inboxItemId: source.rowId,
       detailJson: {
         documentAmount: source.amount,
         canonicalAmount: signedBillTotal(older),

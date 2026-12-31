@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { documents, inboundDocuments, type Document } from "@opentab/db/schema";
+import { documents, inboxItems, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS, type Kind } from "@/lib/books";
 import { billHeldBy } from "./bill-draft";
@@ -143,13 +143,8 @@ export async function billReplay(
   if (!found) return null;
   if (!identity.rowId) return found.id;
   const [row] = await db
-    .select({ documentId: inboundDocuments.documentId })
-    .from(inboundDocuments)
-    .where(
-      and(
-        eq(inboundDocuments.id, identity.rowId),
-        eq(inboundDocuments.orgId, orgId),
-      ),
-    );
+    .select({ documentId: inboxItems.documentId })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, identity.rowId), eq(inboxItems.orgId, orgId)));
   return row?.documentId === found.id ? found.id : null;
 }

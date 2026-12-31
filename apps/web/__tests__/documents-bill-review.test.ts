@@ -12,8 +12,8 @@ import {
   documentFlags,
   documentLinks,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   payments,
   users,
 } from "@opentab/db/schema";
@@ -98,7 +98,7 @@ const billsOf = (orgId: string) =>
 const billOf = async (id: string) =>
   (await db.select().from(documents).where(eq(documents.id, id)))[0];
 const rowsOf = (orgId: string) =>
-  db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db.select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagsOf = (orgId: string) =>
   db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const livePaid = async (orgId: string) =>
@@ -579,7 +579,7 @@ describe("the order of locks", () => {
       }),
     );
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId: org,
         direction: "purchase",
@@ -608,7 +608,7 @@ describe("the order of locks", () => {
 /** An unread mailed file waiting in the inbox. */
 async function waitingFile(org: string) {
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId: org,
       direction: "purchase",
@@ -656,12 +656,12 @@ describe("a form and a card at once", () => {
     const row = await waitingFile(org);
     onMatching.run = async (tx) => {
       await tx
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           documentId: bill.id,
-          status: INBOUND_DOCUMENT_STATUS.MATCHED,
+          status: INBOX_ITEM_STATUS.MATCHED,
         })
-        .where(eq(inboundDocuments.id, row.id));
+        .where(eq(inboxItems.id, row.id));
     };
 
     const out = await saveBillForInboxItem(
@@ -675,8 +675,8 @@ describe("a form and a card at once", () => {
     expect(await billsOf(org)).toHaveLength(1);
     const [after] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(after.documentId).toBe(bill.id);
   });
 
@@ -708,7 +708,7 @@ describe('"Keep mine" and "It is a duplicate" on a bill', () => {
   it("fills the VAT of the bill, not of an expense", async () => {
     const { org, bill } = await booked("rv-keep");
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId: org,
         direction: "purchase",
@@ -728,7 +728,7 @@ describe('"Keep mine" and "It is a duplicate" on a bill', () => {
         orgId: org,
         kind: "possible_duplicate",
         documentId: bill.id,
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
         detailJson: { reason: "duplicate" },
       })
       .returning();
@@ -759,7 +759,7 @@ describe("a record a person books without a supplier", () => {
   it("says that a supplier is missing", async () => {
     const org = await seedOrg(db, "rv-nobody");
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId: org,
         direction: "purchase",

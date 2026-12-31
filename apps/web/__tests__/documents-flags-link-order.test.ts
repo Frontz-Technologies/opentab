@@ -4,9 +4,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
@@ -126,9 +126,9 @@ describe("keep mine: the card closes after the link", () => {
     expect(flag.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
     const [row] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, out.inboundDocumentId));
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, out.inboxItemId));
+    expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("keep mine locks the bill before it closes the card", async () => {

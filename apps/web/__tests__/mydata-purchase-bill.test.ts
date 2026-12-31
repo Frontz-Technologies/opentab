@@ -13,8 +13,8 @@ import {
   documentFlags,
   documentLineTaxes,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
@@ -97,7 +97,7 @@ const billsOf = () =>
     .where(eq(documents.orgId, orgId))
     .orderBy(documents.payableTotal);
 const rowsOf = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagsOf = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 
@@ -277,7 +277,7 @@ describe("a received record becomes a bill", () => {
     expect(await billsOf()).toHaveLength(0);
     expect(await rowsOf()).toMatchObject([
       {
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
         buildFailure: "period_closed",
       },
     ]);

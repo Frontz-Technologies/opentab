@@ -4,9 +4,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
@@ -61,11 +61,11 @@ describe("reconcileDocument", () => {
 
   async function stored(
     org: string,
-    fields: Partial<typeof inboundDocuments.$inferInsert> = {},
+    fields: Partial<typeof inboxItems.$inferInsert> = {},
   ) {
     counter += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId: org,
         countryCode: "GR",
@@ -140,7 +140,7 @@ describe("reconcileDocument", () => {
     await stored(org, {
       sourceUid: "UID-1",
       documentId: expense.id,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
     });
     expect(
       await reconcileDocument(
@@ -184,7 +184,7 @@ describe("reconcileDocument", () => {
         createdAt: at,
         amount: total,
         documentId: e.id,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
       });
       made.push({ rowId: row.id, expenseId: e.id });
     }
@@ -218,9 +218,9 @@ describe("reconcileDocument", () => {
     ).toEqual({ kind: "new" });
 
     await dbHolder.current
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-      .where(eq(inboundDocuments.orgId, org));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.IGNORED })
+      .where(eq(inboxItems.orgId, org));
     expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
       kind: "new",
     });
@@ -232,7 +232,7 @@ describe("reconcileDocument", () => {
     await dbHolder.current.insert(documentFlags).values({
       orgId: org,
       kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      inboundDocumentId: waiting.id,
+      inboxItemId: waiting.id,
     });
     expect(await reconcileDocument(dbHolder.current, org, arriving())).toEqual({
       kind: "new",

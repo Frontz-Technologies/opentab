@@ -136,12 +136,8 @@ describe("mailbox controls", () => {
       mailDate: "2026-03-09",
     });
     if (staged.kind !== "staged") throw new Error("not staged");
-    await ignoreStagedSource(
-      orgId,
-      staged.inboundDocumentId,
-      NOT_INVOICE_REASON,
-    );
-    return staged.inboundDocumentId;
+    await ignoreStagedSource(orgId, staged.inboxItemId, NOT_INVOICE_REASON);
+    return staged.inboxItemId;
   }
 
   beforeAll(async () => {

@@ -12,7 +12,7 @@ import {
   documentAttachments,
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   organisations,
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
@@ -63,9 +63,7 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
     await db
       .delete(documentAttachments)
       .where(inArray(documentAttachments.orgId, orgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, orgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, orgs));
     await db.delete(files).where(inArray(files.orgId, orgs));
     await db.delete(documents).where(inArray(documents.orgId, orgs));
     await db.delete(contacts).where(inArray(contacts.orgId, orgs));
@@ -86,8 +84,8 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
       expect(results.filter((r) => r === "lost")).toHaveLength(1);
       const [after] = await db
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, row.id));
+        .from(inboxItems)
+        .where(eq(inboxItems.id, row.id));
       expect([a, b]).toContain(after.documentId);
       expect(await attachmentsOf(org)).toHaveLength(1);
     }

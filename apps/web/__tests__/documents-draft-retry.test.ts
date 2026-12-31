@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { purchasesOf } from "./helpers/purchase-view";
 
@@ -74,16 +74,16 @@ describe("drafting a received record is safe to retry", () => {
     await expect(ingestSourceRecord(orgId, rec)).rejects.toThrow("link_failed");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.externalRef, "mail-1"));
+      .from(inboxItems)
+      .where(eq(inboxItems.externalRef, "mail-1"));
     const outcome = await resumeSourceRecord(orgId, row.id);
     expect(outcome?.kind).toBe("created");
     const rows = await purchasesOf(dbHolder.current, orgId);
     expect(rows).toHaveLength(1);
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(after.documentId).toBe(rows[0].id);
   });
 
@@ -98,8 +98,8 @@ describe("drafting a received record is safe to retry", () => {
     await expect(ingestSourceRecord(org, rec)).rejects.toThrow("link_failed");
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.externalRef, "mail-2"));
+      .from(inboxItems)
+      .where(eq(inboxItems.externalRef, "mail-2"));
     const outcome = await resumeSourceRecord(org, row.id);
     expect(outcome?.kind).toBe("created");
     const rows = await purchasesOf(dbHolder.current, org);

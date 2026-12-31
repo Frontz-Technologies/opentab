@@ -17,7 +17,7 @@ import {
   documentFlags,
   documents,
   organisations,
-  inboundDocuments,
+  inboxItems,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
@@ -189,7 +189,7 @@ describe("a MARK stated by a person", () => {
       externalId: MARK,
       qrUrl: QR,
     });
-    const [row] = await db().select().from(inboundDocuments);
+    const [row] = await db().select().from(inboxItems);
     expect(row.documentId).toBe(inv.id);
     expect(await docs()).toHaveLength(1);
     const h = await history();
@@ -351,7 +351,7 @@ describe("a MARK stated by a person", () => {
     const mine = await own();
     await attempt(mine.id, unclear);
     const other = await own({ number: "B 7" });
-    await db().insert(inboundDocuments).values({
+    await db().insert(inboxItems).values({
       orgId,
       countryCode: "GR",
       kind: "invoice",
@@ -498,8 +498,8 @@ describe("our own document that the record cancels", () => {
       });
       const [row] = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
+        .from(inboxItems)
+        .where(eq(inboxItems.orgId, orgId));
       expect(row.documentId).toBe(d.id);
       expect(await flags()).toEqual([]);
       expect(await docs()).toHaveLength(1);

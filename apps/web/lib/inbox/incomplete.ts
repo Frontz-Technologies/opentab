@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { inboundDocuments, organisations } from "@opentab/db/schema";
+import { inboxItems, organisations } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import type { UsableFields } from "./classify-extraction";
 import { withOrgLock } from "./lock";
@@ -65,7 +65,7 @@ export async function saveIncompleteReading(
       read = sql`jsonb_set(${read}, ARRAY['read', ${key}::text], to_jsonb(${value}::text))`;
     }
     const rows = await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         ...(fields.kind ? { kind: fields.kind } : {}),
         ...(fields.issueDate ? { issueDate: fields.issueDate } : {}),
@@ -91,13 +91,13 @@ export async function saveIncompleteReading(
       .where(
         and(
           unread(orgId, id),
-          sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
+          sql`coalesce(${inboxItems.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
             from.map((s) => sql`${s}`),
             sql`, `,
           )})`,
         ),
       )
-      .returning({ id: inboundDocuments.id });
+      .returning({ id: inboxItems.id });
     return rows.length === 1;
   });
 }

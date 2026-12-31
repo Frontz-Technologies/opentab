@@ -15,12 +15,12 @@ describe("id schemas", () => {
     expect(flagIdSchema.safeParse({ flagId: "nope" }).success).toBe(false);
     expect(markNoVatSchema.safeParse({ expenseId: UUID }).success).toBe(true);
     expect(markNoVatSchema.safeParse({ expenseId: "" }).success).toBe(false);
-    expect(
-      sourceRecordIdSchema.safeParse({ inboundDocumentId: UUID }).success,
-    ).toBe(true);
-    expect(
-      sourceRecordIdSchema.safeParse({ inboundDocumentId: "123" }).success,
-    ).toBe(false);
+    expect(sourceRecordIdSchema.safeParse({ inboxItemId: UUID }).success).toBe(
+      true,
+    );
+    expect(sourceRecordIdSchema.safeParse({ inboxItemId: "123" }).success).toBe(
+      false,
+    );
   });
 });
 

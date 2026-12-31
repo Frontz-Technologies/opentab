@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { readStateOf } from "@/lib/inbox/read-state";
 
 const NOW = new Date("2026-06-01T12:00:00Z");
@@ -9,7 +9,7 @@ const row = (
   state: string | undefined,
   o: Partial<Parameters<typeof readStateOf>[0]> = {},
 ) => ({
-  status: INBOUND_DOCUMENT_STATUS.UNMATCHED as number,
+  status: INBOX_ITEM_STATUS.UNMATCHED as number,
   amount: null as string | null,
   rawPayloadJson: (state ? { read: { state } } : null) as unknown,
   fetchedAt: minutesAgo(10) as Date | null,
@@ -53,8 +53,8 @@ describe("readStateOf", () => {
   it("needs nothing for a row with an amount, or one that is not open", () => {
     expect(readStateOf(row("pending", { amount: "10.00" }), NOW)).toBeNull();
     for (const status of [
-      INBOUND_DOCUMENT_STATUS.IGNORED,
-      INBOUND_DOCUMENT_STATUS.MATCHED,
+      INBOX_ITEM_STATUS.IGNORED,
+      INBOX_ITEM_STATUS.MATCHED,
     ]) {
       expect(readStateOf(row("pending", { status }), NOW)).toBeNull();
     }

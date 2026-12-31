@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -54,12 +54,12 @@ describe("documents: unread mailbox files", () => {
   afterAll(async () => teardown());
 
   async function unread(
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+    over: Partial<typeof inboxItems.$inferInsert> = {},
     forOrg = orgId,
   ) {
     n += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: forOrg,
@@ -86,8 +86,8 @@ describe("documents: unread mailbox files", () => {
     (
       await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id))
     )[0];
 
   it("refuses a file that is being read, and lists it as reading with no bill", async () => {
@@ -101,7 +101,7 @@ describe("documents: unread mailbox files", () => {
     });
     const [view] = (
       await describeExceptions(orgId, await listExceptions(orgId))
-    ).filter((r) => r.inboundDocumentId === row.id);
+    ).filter((r) => r.inboxItemId === row.id);
     expect(view.readState).toBe("reading");
     expect(view.draftBlockedBy).toBe("reading");
   });
@@ -113,7 +113,7 @@ describe("documents: unread mailbox files", () => {
     });
     const lost = await unread({ rawPayloadJson: {} });
     const views = await describeExceptions(orgId, await listExceptions(orgId));
-    const by = (id: string) => views.find((r) => r.inboundDocumentId === id)!;
+    const by = (id: string) => views.find((r) => r.inboxItemId === id)!;
     expect(by(failed.id)).toMatchObject({
       readState: "unreadable",
       draftBlockedBy: null,
@@ -135,7 +135,7 @@ describe("documents: unread mailbox files", () => {
     });
     const ids = async (from: string, to: string) =>
       (await listExceptions(orgId, { period: { from, to } })).map(
-        (r) => r.inboundDocumentId,
+        (r) => r.inboxItemId,
       );
     expect(await ids("2031-07-01", "2031-07-31")).toContain(row.id);
     expect(await ids("2031-06-01", "2031-06-30")).not.toContain(row.id);
@@ -143,7 +143,7 @@ describe("documents: unread mailbox files", () => {
       await listExceptions(orgId, {
         period: { from: "2031-07-01", to: "2031-07-31" },
       })
-    ).find((r) => r.inboundDocumentId === row.id);
+    ).find((r) => r.inboxItemId === row.id);
     expect(listed?.date).toBe("2031-07-03");
   });
 
@@ -155,6 +155,6 @@ describe("documents: unread mailbox files", () => {
     const found = await listExceptions(orgId, {
       period: { from: today, to: today },
     });
-    expect(found.map((r) => r.inboundDocumentId)).toContain(row.id);
+    expect(found.map((r) => r.inboxItemId)).toContain(row.id);
   });
 });

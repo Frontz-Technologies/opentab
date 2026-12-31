@@ -133,7 +133,7 @@ export const createBillFromInbox = defineCapability({
     "Books the bill a person typed for a file waiting in the inbox, links the file and takes the item off.",
   input: z
     .object({
-      inboundDocumentId: z.uuid(),
+      inboxItemId: z.uuid(),
       bill: createDocumentSchema("bill").optional(),
       /** For a file that is a credit note, in place of `bill`. */
       supplierCredit: createDocumentSchema("supplier_credit").optional(),
@@ -170,30 +170,25 @@ export const createBillFromInbox = defineCapability({
     // A typed bill is always computed: nothing is taken as recorded.
     const content = contentOf("computed", lines as never);
     try {
-      const out = await saveBillForInboxItem(
-        ctx.db,
-        orgId,
-        input.inboundDocumentId,
-        {
-          document: {
-            ...header,
-            orgId,
-            kind,
-            origin: "mailbox",
-            exchangeRate: header.exchangeRate ?? rate?.rate,
-            rateBase: rate?.base,
-            content,
-          } as never,
-          paidOn: paidOn ?? undefined,
-          credits: (credits as Credit[] | undefined)?.map((c) => ({
-            toDocumentId: c.documentId,
-            amount: c.amount,
-          })),
-          total: grossOf(header, content),
-          attemptId,
-          isNew: input.isNew,
-        },
-      );
+      const out = await saveBillForInboxItem(ctx.db, orgId, input.inboxItemId, {
+        document: {
+          ...header,
+          orgId,
+          kind,
+          origin: "mailbox",
+          exchangeRate: header.exchangeRate ?? rate?.rate,
+          rateBase: rate?.base,
+          content,
+        } as never,
+        paidOn: paidOn ?? undefined,
+        credits: (credits as Credit[] | undefined)?.map((c) => ({
+          toDocumentId: c.documentId,
+          amount: c.amount,
+        })),
+        total: grossOf(header, content),
+        attemptId,
+        isNew: input.isNew,
+      });
       return await created(ctx, out);
     } catch (e) {
       return busy(e);
@@ -227,19 +222,16 @@ export const linkInboxFile = defineCapability({
   title: "Add an inbox file to a bill",
   description:
     "Puts the file of an inbox item on a bill that has the purchase already. Nothing is booked or paid.",
-  input: z.object({ inboundDocumentId: z.uuid(), billId: z.uuid() }),
-  handler: (ctx, { inboundDocumentId, billId }) =>
-    linkInboxItemToBill(
-      ctx.db,
-      ctx.principal.orgId,
-      inboundDocumentId,
-      billId,
-    ).catch(busy),
+  input: z.object({ inboxItemId: z.uuid(), billId: z.uuid() }),
+  handler: (ctx, { inboxItemId, billId }) =>
+    linkInboxItemToBill(ctx.db, ctx.principal.orgId, inboxItemId, billId).catch(
+      busy,
+    ),
 });
 
 const supplierInput = z
   .object({
-    inboundDocumentId: z.uuid(),
+    inboxItemId: z.uuid(),
     /** A contact of the organisation; else the supplier typed below. */
     contactId: z.uuid().optional(),
     name: z.string().trim().max(255).optional(),
@@ -376,11 +368,7 @@ export const nameRecordSupplier = defineCapability({
     "For an inbox record that names nobody to owe: takes or makes the supplier contact, books the bill and links the record.",
   input: supplierInput,
   prepare: (input, orgId) =>
-    planRecordWithoutSupplier(
-      orgId,
-      input.inboundDocumentId,
-      prepareReceivedFromRow,
-    ),
+    planRecordWithoutSupplier(orgId, input.inboxItemId, prepareReceivedFromRow),
   handler: async (ctx, input, plan) => {
     if (plan && "refused" in plan) {
       return { kind: "refused" as const, reason: plan.refused };
@@ -390,7 +378,7 @@ export const nameRecordSupplier = defineCapability({
       const out = await bookRecordForSupplier(
         ctx.db,
         ctx.principal.orgId,
-        input.inboundDocumentId,
+        input.inboxItemId,
         {
           plan: plan ?? null,
           supplier: async () => {

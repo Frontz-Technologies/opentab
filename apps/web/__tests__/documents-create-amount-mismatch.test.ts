@@ -4,7 +4,7 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
-  inboundDocuments,
+  inboxItems,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { editedByPerson, seedBill } from "./helpers/purchase-view";
@@ -59,7 +59,7 @@ describe("create expense from a document: the VAT differs", () => {
   async function seedDoc(overrides = {}, forOrg: string) {
     counter += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: forOrg,
@@ -105,7 +105,7 @@ describe("create expense from a document: the VAT differs", () => {
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       documentId: bill.id,
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
     });
     // The record shows both VATs, so the user can decide.
     expect(flag.detailJson).toMatchObject({

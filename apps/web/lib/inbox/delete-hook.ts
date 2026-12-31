@@ -1,9 +1,9 @@
 import { and, eq, or } from "drizzle-orm";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { isUuid } from "./ids";
 import type { Tx } from "./link";
@@ -24,18 +24,15 @@ export async function markSourceRecordsDeleted(
   if (!isUuid(documentId)) return;
 
   await tx
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       buildFailure: null,
       ignoreReason: USER_DELETED_REASON,
       updatedAt: new Date(),
     })
     .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.documentId, documentId),
-      ),
+      and(eq(inboxItems.orgId, orgId), eq(inboxItems.documentId, documentId)),
     );
 }
 
@@ -50,18 +47,15 @@ export async function releaseSourceRecords(
   documentId: string,
 ): Promise<void> {
   await tx
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
       linkMethod: null,
       updatedAt: new Date(),
     })
     .where(
-      and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.documentId, documentId),
-      ),
+      and(eq(inboxItems.orgId, orgId), eq(inboxItems.documentId, documentId)),
     );
 }
 

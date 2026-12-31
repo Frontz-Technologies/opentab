@@ -71,7 +71,7 @@ const NO_OWN_ROWS = new Set([
 const TABLES = [
   "document",
   "contact",
-  "inbound_document",
+  "inbox_item",
   "connector_sync_state",
   "organisation",
 ];
@@ -142,7 +142,7 @@ describe("tool catalogue contract", () => {
         issueDate: "2026-07-03",
       }),
     );
-    for (const t of ["document", "contact", "inbound_document"]) {
+    for (const t of ["document", "contact", "inbox_item"]) {
       const r = await db.execute(
         sql.raw(`select id from "${t}" where org_id = '${orgId}'`),
       );

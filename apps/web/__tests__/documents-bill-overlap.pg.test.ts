@@ -12,7 +12,7 @@ import {
   documentAttachments,
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   organisations,
   paymentAllocations,
   payments,
@@ -141,9 +141,7 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
     await db
       .delete(documentAttachments)
       .where(inArray(documentAttachments.orgId, orgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, orgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, orgs));
     await db.delete(files).where(inArray(files.orgId, orgs));
     await db.delete(documents).where(inArray(documents.orgId, orgs));
     await db.delete(contacts).where(inArray(contacts.orgId, orgs));
@@ -170,8 +168,8 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
     expect(result).toBe(false);
     const [after] = await db
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, row.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, row.id));
     expect(after.documentId).toBeNull();
   });
 

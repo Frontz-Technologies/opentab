@@ -12,9 +12,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   DOCUMENT_FLAG_KIND,
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import {
   saleRow,
@@ -91,12 +91,12 @@ const t = ((key: string, vars: Record<string, string> = {}) => {
 const sentence = (reason: string) =>
   lookup(en, `todo.decision.${reason}`) as string;
 
-const settle = (row: InboundDocument) =>
+const settle = (row: InboxItem) =>
   settleSale(row.orgId, row, {
     buildInvoice: async () => ({ invoiceId: "x" }),
     buildCreditNote: async () => ({ creditNoteId: "x" }),
   } as never);
-const credit = (over: Partial<typeof inboundDocuments.$inferInsert> = {}) =>
+const credit = (over: Partial<typeof inboxItems.$inferInsert> = {}) =>
   saleRow(db(), orgId, {
     kind: "credit_note",
     amount: "50.00",
@@ -261,7 +261,7 @@ describe("CT-6 the cancelled card", () => {
       const row = await saleRow(db(), orgId);
       await seedFlag(db(), orgId, {
         kind: "cancelled_in_source",
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
         documentId:
           target === "expense"
             ? (await seedBill(db(), orgId)).id
@@ -283,12 +283,12 @@ describe("a cancelled card with no target of its own", () => {
   it("says the record was booked and links to what it is matched to now", async () => {
     const expense = await seedBill(db(), orgId);
     const row = await saleRow(db(), orgId, {
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: expense.id,
     });
     await seedFlag(db(), orgId, {
       kind: "cancelled_in_source",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     const view = (await views()).find(
       (v) => v.flagKind === "cancelled_in_source",
@@ -348,7 +348,7 @@ describe("every flag kind, reason and target has a card text", () => {
                 orgId,
                 kind,
                 documentId: invoiceId ?? creditNoteId ?? expenseId,
-                inboundDocumentId: row.id,
+                inboxItemId: row.id,
                 detailJson: {
                   documentAmount: "124.00",
                   canonicalAmount: target === "none" ? null : "124.00",

@@ -2,9 +2,9 @@ import { createHash } from "crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentAttachments,
-  inboundDocuments,
-  INBOUND_DOCUMENT_PDF_STATE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_PDF_STATE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { attachFile } from "@/lib/books";
 import { db } from "@/lib/db";
@@ -15,10 +15,7 @@ import { lockRecordAndTarget, storedFileId, type Tx } from "./link";
 export type AttachResult =
   "attached" | "skipped_user_file" | "already_has_file" | "gone";
 
-const LINKED = [
-  INBOUND_DOCUMENT_STATUS.MATCHED,
-  INBOUND_DOCUMENT_STATUS.CONFIRMED,
-];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
 
 interface FileFacts {
   filePath: string;
@@ -90,13 +87,13 @@ export async function storeAndAttachFile(
     // Read without a lock to learn the document; the lock order is the document
     // first, then the record, and the link is checked again under both.
     const [peek] = await tx
-      .select({ documentId: inboundDocuments.documentId })
-      .from(inboundDocuments)
+      .select({ documentId: inboxItems.documentId })
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.id, docId),
-          eq(inboundDocuments.orgId, orgId),
-          inArray(inboundDocuments.status, LINKED),
+          eq(inboxItems.id, docId),
+          eq(inboxItems.orgId, orgId),
+          inArray(inboxItems.status, LINKED),
         ),
       );
     const documentId = peek?.documentId;
@@ -117,7 +114,7 @@ export async function storeAndAttachFile(
     const result = await attachToTarget(tx, orgId, documentId, file);
     if (result !== "attached") return result;
     await tx
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         contentSha256: sha256,
         filePath,
@@ -128,15 +125,13 @@ export async function storeAndAttachFile(
         updatedAt: new Date(),
         ...(markFetched
           ? {
-              pdfState: INBOUND_DOCUMENT_PDF_STATE.FETCHED,
+              pdfState: INBOX_ITEM_PDF_STATE.FETCHED,
               pdfReason: null,
               pdfNextAttemptAt: null,
             }
           : {}),
       })
-      .where(
-        and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
-      );
+      .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
     return "attached";
   });
 }
@@ -148,11 +143,9 @@ export async function linkedTargetHasFile(
 ): Promise<boolean> {
   if (!isUuid(docId)) return false;
   const [doc] = await db
-    .select({ documentId: inboundDocuments.documentId })
-    .from(inboundDocuments)
-    .where(
-      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
-    );
+    .select({ documentId: inboxItems.documentId })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
   if (!doc?.documentId) return false;
   const [row] = await db
     .select({ id: documentAttachments.id })

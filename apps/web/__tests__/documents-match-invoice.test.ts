@@ -12,8 +12,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedInvoice as seedSale, seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
@@ -120,8 +120,8 @@ describe("issued document matches an invoice that exists", () => {
     expect(await invoiceRows()).toHaveLength(1);
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     expect(row).toMatchObject({
       documentId: csv.id,
       linkMethod: "vat_number_amount",
@@ -225,8 +225,8 @@ describe("issued document matches an invoice that exists", () => {
     });
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     expect(row.documentId).toBeNull();
   });
 
@@ -247,8 +247,8 @@ describe("issued document matches an invoice that exists", () => {
     });
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     expect(row.documentId).toBeNull();
   });
 
@@ -373,10 +373,10 @@ describe("a sale is checked again under the invoice lock before it is linked", (
       }
       const [row] = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
+        .from(inboxItems)
+        .where(eq(inboxItems.orgId, orgId));
       expect(row.documentId).toBeNull();
-      expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
       expect(await flagRows()).toMatchObject([
         { kind: "number_conflict", documentId: mine.id },
       ]);

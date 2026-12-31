@@ -13,7 +13,7 @@ import {
   documentFlags,
   documents,
   fiscalPeriods,
-  inboundDocuments,
+  inboxItems,
   paymentAllocations,
   payments,
 } from "@opentab/db/schema";
@@ -363,16 +363,16 @@ describe("a sale issued elsewhere that was cancelled at the source", () => {
     await dispatchInvoice(ctx(), sale(27));
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     await db()
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ rawPayloadJson: { cancelledByMark: "500000000000001" } })
-      .where(eq(inboundDocuments.id, row.id));
+      .where(eq(inboxItems.id, row.id));
     await db().insert(documentFlags).values({
       orgId,
       kind: "cancelled_in_source",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       documentId: row.documentId,
     });
     await linkWaitingCredits(orgId);

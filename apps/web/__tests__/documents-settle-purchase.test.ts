@@ -5,12 +5,12 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
@@ -78,33 +78,27 @@ describe("settlePurchase", () => {
       planFor(dbHolder.current, org, total, vat, { trusted: true, number }),
     );
 
-  const settle = (org: string, row: InboundDocument, o: IngestOptions = {}) =>
+  const settle = (org: string, row: InboxItem, o: IngestOptions = {}) =>
     settlePurchase(org, row, { prepare: preparing(org), ...o });
 
   const reread = async (id: string) =>
-    (
-      await db()
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
   async function counts(org: string) {
     const rows = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, org));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, org));
     const flags = await db()
       .select()
       .from(documentFlags)
       .where(eq(documentFlags.orgId, org));
     return {
       expenses: (await purchasesOf(db(), org)).length,
-      matched: rows.filter((r) => r.status === INBOUND_DOCUMENT_STATUS.MATCHED)
+      matched: rows.filter((r) => r.status === INBOX_ITEM_STATUS.MATCHED)
         .length,
-      unmatched: rows.filter(
-        (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      ).length,
+      unmatched: rows.filter((r) => r.status === INBOX_ITEM_STATUS.UNMATCHED)
+        .length,
       flags: flags.map((f) => f.kind),
     };
   }
@@ -112,7 +106,7 @@ describe("settlePurchase", () => {
   /** Books a received record for real and returns its expense id. */
   async function book(
     org: string,
-    row: InboundDocument,
+    row: InboxItem,
     total = "124.00",
     number?: string,
   ) {
@@ -140,7 +134,7 @@ describe("settlePurchase", () => {
 
   const creditRow = (
     org: string,
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+    over: Partial<typeof inboxItems.$inferInsert> = {},
   ) =>
     storedRow(db(), org, {
       kind: "credit_note",
@@ -156,14 +150,14 @@ describe("settlePurchase", () => {
     const r1 = await storedRow(db(), org, { sourceUid: "U1" });
     const prepare = preparing(org);
     const out = await settle(org, r1, { prepare });
-    expect(out).toMatchObject({ kind: "created", inboundDocumentId: r1.id });
+    expect(out).toMatchObject({ kind: "created", inboxItemId: r1.id });
     const [e] = await purchasesOf(db(), org);
     expect(e.importIdempotencyKey).toBe(draftKeyFor(r1));
     expect(e.importIdempotencyKey).toMatch(
       /^src:mydata_received:[0-9a-f]{32}$/,
     );
     const row = await reread(r1.id);
-    expect(row.linkMethod).toBe(INBOUND_DOCUMENT_LINK_METHOD.NEW);
+    expect(row.linkMethod).toBe(INBOX_ITEM_LINK_METHOD.NEW);
     expect(row.documentId).toBe(e.id);
     expect(await counts(org)).toMatchObject({ expenses: 1, flags: [] });
     expect(prepare).toHaveBeenCalledTimes(1);
@@ -179,9 +173,7 @@ describe("settlePurchase", () => {
       kind: "linked",
       expenseId: e1,
     });
-    expect((await reread(r2.id)).linkMethod).toBe(
-      INBOUND_DOCUMENT_LINK_METHOD.UID,
-    );
+    expect((await reread(r2.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.UID);
     expect(await counts(org)).toMatchObject({ expenses: 1, flags: [] });
     expect(prepare).not.toHaveBeenCalled();
   });
@@ -212,9 +204,7 @@ describe("settlePurchase", () => {
         { field: "vat", ours: "24.00", theirs: "30.00" },
       ],
     });
-    expect((await reread(r2.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await reread(r2.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect((await counts(org)).expenses).toBe(1);
     expect(prepare).not.toHaveBeenCalled();
   });
@@ -232,7 +222,7 @@ describe("settlePurchase", () => {
       sourceUid: u,
       amount: "186.00",
       bookedVat: "36.00",
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: e2.id,
     });
     const r3 = await storedRow(db(), org, {
@@ -244,9 +234,7 @@ describe("settlePurchase", () => {
       kind: "linked",
       expenseId: e2.id,
     });
-    expect((await reread(r3.id)).linkMethod).toBe(
-      INBOUND_DOCUMENT_LINK_METHOD.UID,
-    );
+    expect((await reread(r3.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.UID);
     const r4 = await storedRow(db(), org, {
       sourceUid: u,
       amount: "200.00",
@@ -256,7 +244,7 @@ describe("settlePurchase", () => {
     const [flag] = await db()
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, r4.id));
+      .where(eq(documentFlags.inboxItemId, r4.id));
     expect(flag.documentId).toBe(e2.id);
     expect(flag.documentId).not.toBe(e1);
     expect(flag.detailJson).toMatchObject({
@@ -270,7 +258,7 @@ describe("settlePurchase", () => {
     const u = uid();
     await storedRow(db(), org, {
       sourceUid: u,
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "user_ignored",
     });
     const r2 = await storedRow(db(), org, { sourceUid: u });
@@ -282,7 +270,7 @@ describe("settlePurchase", () => {
     const v = uid();
     await storedRow(db(), other, {
       sourceUid: v,
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
     const r3 = await storedRow(db(), other, { sourceUid: v });
@@ -299,9 +287,7 @@ describe("settlePurchase", () => {
       matched: 2,
       unmatched: 0,
     });
-    expect((await reread(w.id)).linkMethod).toBe(
-      INBOUND_DOCUMENT_LINK_METHOD.NEW,
-    );
+    expect((await reread(w.id)).linkMethod).toBe(INBOX_ITEM_LINK_METHOD.NEW);
   });
 
   it("S-7 a waiting copy with an open flag is left alone; a differing one gets no card", async () => {
@@ -310,11 +296,11 @@ describe("settlePurchase", () => {
     await db().insert(documentFlags).values({
       orgId: org,
       kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-      inboundDocumentId: w.id,
+      inboxItemId: w.id,
     });
     const r = await storedRow(db(), org, { sourceUid: uid() });
     expect((await settle(org, r)).kind).toBe("created");
-    expect((await reread(w.id)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect((await reread(w.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect((await counts(org)).expenses).toBe(1);
 
     const other = await newOrg();
@@ -326,9 +312,7 @@ describe("settlePurchase", () => {
     const r2 = await storedRow(db(), other, { sourceUid: uid() });
     expect((await settle(other, r2)).kind).toBe("created");
     expect(await counts(other)).toMatchObject({ expenses: 1, flags: [] });
-    expect((await reread(w2.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await reread(w2.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
   it("S-8 a purchase without a number is booked, with a suggestion card naming a nearby expense", async () => {
@@ -398,7 +382,7 @@ describe("settlePurchase", () => {
       expenseId: e.id,
     });
     expect((await reread(c.id)).linkMethod).toBe(
-      INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+      INBOX_ITEM_LINK_METHOD.VAT_NUMBER_AMOUNT,
     );
     expect((await counts(org)).expenses).toBe(1);
     expect(prepare).not.toHaveBeenCalled();
@@ -458,8 +442,8 @@ describe("settlePurchase", () => {
     const [e] = await purchasesOf(db(), org);
     expect(e.total).toBe("-50.00");
     const mail = await reread(m.id);
-    expect(mail.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
-    expect(mail.linkMethod).toBe(INBOUND_DOCUMENT_LINK_METHOD.NEW);
+    expect(mail.status).toBe(INBOX_ITEM_STATUS.MATCHED);
+    expect(mail.linkMethod).toBe(INBOX_ITEM_LINK_METHOD.NEW);
   });
 
   it("S-14 a mailed credit note links to the booked one and attaches its file", async () => {
@@ -478,7 +462,7 @@ describe("settlePurchase", () => {
       kind: "linked",
       expenseId: e,
     });
-    expect((await reread(m.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect((await reread(m.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect((await counts(org)).expenses).toBe(1);
     expect(await purchaseFiles(db(), e)).toHaveLength(1);
   });
@@ -507,7 +491,7 @@ describe("settlePurchase", () => {
     expect((await settle(third, c, { manualOnly: true })).kind).toBe(
       "unmatched",
     );
-    expect((await reread(w.id)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect((await reread(w.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect((await counts(third)).expenses).toBe(0);
   });
 
@@ -521,7 +505,7 @@ describe("settlePurchase", () => {
     const w = await storedRow(db(), o2, { source: "mailbox" });
     const b = await storedRow(db(), o2, { sourceUid: uid() });
     expect((await settle(o2, b, ignore)).kind).toBe("ignored");
-    expect((await reread(w.id)).status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect((await reread(w.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect((await counts(o2)).expenses).toBe(0);
 
     const o3 = await newOrg();
@@ -657,7 +641,7 @@ describe("settlePurchase", () => {
           afterInsert: async (tx, expense) => {
             await raiseAmountMismatch(tx, org, {
               documentId: expense.id,
-              inboundDocumentId: r.id,
+              inboxItemId: r.id,
               documentAmount: "124.00",
               canonicalAmount: expense.total,
               reason: "lines_differ",
@@ -727,9 +711,7 @@ describe("settlePurchase", () => {
     it("S-20 equal values link to the first expense", async () => {
       const { org, e1, first, second, out } = await backstop(false, "124.00");
       expect(out).toMatchObject({ kind: "linked", expenseId: e1 });
-      expect((await reread(first.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.MATCHED,
-      );
+      expect((await reread(first.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);
     });
@@ -746,7 +728,7 @@ describe("settlePurchase", () => {
         documentId: e1,
       });
       expect((await reread(second.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        INBOX_ITEM_STATUS.UNMATCHED,
       );
       expect((await counts(org)).expenses).toBe(1);
     });
@@ -754,9 +736,7 @@ describe("settlePurchase", () => {
     it("S-20c a credit note with equal values links: the plan's sign is the basis", async () => {
       const { org, e1, first, second, out } = await backstop(true, "50.00");
       expect(out).toMatchObject({ kind: "linked", expenseId: e1 });
-      expect((await reread(first.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.MATCHED,
-      );
+      expect((await reread(first.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
       expect((await reread(second.id)).documentId).toBe(e1);
       expect((await counts(org)).expenses).toBe(1);
     });
@@ -776,7 +756,7 @@ describe("settlePurchase", () => {
         differences: [{ field: "amount", ours: "50.00", theirs: "60.00" }],
       });
       expect((await reread(second.id)).status).toBe(
-        INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        INBOX_ITEM_STATUS.UNMATCHED,
       );
       expect((await counts(org)).expenses).toBe(1);
     });

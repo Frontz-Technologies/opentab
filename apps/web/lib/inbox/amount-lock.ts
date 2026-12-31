@@ -4,10 +4,10 @@ import {
   documents,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { PURCHASE_KINDS, type Kind } from "@/lib/books";
@@ -42,8 +42,8 @@ export async function isAmountLocked(
 
 /** The sources whose records a tax authority holds. */
 const TAX_RECORD_SOURCES = [
-  INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-  INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+  INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+  INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
 ];
 
 /**
@@ -58,17 +58,17 @@ export async function lockingSource(
 ): Promise<(typeof TAX_RECORD_SOURCES)[number] | null> {
   if (!isUuid(documentId)) return null;
   const [link] = await reader
-    .select({ source: inboundDocuments.source })
-    .from(inboundDocuments)
+    .select({ source: inboxItems.source })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.documentId, documentId),
-        inArray(inboundDocuments.source, TAX_RECORD_SOURCES),
-        ne(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.documentId, documentId),
+        inArray(inboxItems.source, TAX_RECORD_SOURCES),
+        ne(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
         or(
-          isNull(inboundDocuments.linkMethod),
-          ne(inboundDocuments.linkMethod, INBOUND_DOCUMENT_LINK_METHOD.ENTERED),
+          isNull(inboxItems.linkMethod),
+          ne(inboxItems.linkMethod, INBOX_ITEM_LINK_METHOD.ENTERED),
         ),
       ),
     )

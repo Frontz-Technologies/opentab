@@ -10,7 +10,7 @@ import type { Db } from "@opentab/db";
 export async function openFlagId(
   db: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   kind: string,
 ): Promise<string> {
   const [open] = await db
@@ -19,7 +19,7 @@ export async function openFlagId(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, inboundDocumentId),
+        eq(documentFlags.inboxItemId, inboxItemId),
         eq(documentFlags.kind, kind),
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),

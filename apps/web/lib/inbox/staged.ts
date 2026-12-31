@@ -14,9 +14,9 @@ import {
 import {
   documentFlags,
   fiscalPeriods,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
@@ -29,27 +29,27 @@ export const NOT_INVOICE_REASON = "not_invoice";
 /** A mailbox row that is still open and has no amount: nobody has read it. */
 export const unread = (orgId: string, id: string) =>
   and(
-    eq(inboundDocuments.id, id),
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-    isNull(inboundDocuments.amount),
+    eq(inboxItems.id, id),
+    eq(inboxItems.orgId, orgId),
+    eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+    isNull(inboxItems.amount),
   );
 
 /** Replaces `raw_payload_json.read`, keeping the rest of the payload. */
 export const setReadStateSql = (state: StoredReadState) =>
-  sql`jsonb_set(coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb), '{read}', jsonb_build_object('state', ${state}::text, 'at', ${new Date().toISOString()}::text))`;
+  sql`jsonb_set(coalesce(${inboxItems.rawPayloadJson}, '{}'::jsonb), '{read}', jsonb_build_object('state', ${state}::text, 'at', ${new Date().toISOString()}::text))`;
 
 /** One mailbox row of the organisation, or null for any other id. */
 export async function getStagedSource(orgId: string, id: string) {
   const [row] = await db
     .select()
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.id, id),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        eq(inboxItems.id, id),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
       ),
     );
   return row ?? null;
@@ -67,20 +67,20 @@ export async function setReadState(
   opts: { from?: readonly StoredReadState[] } = {},
 ): Promise<boolean> {
   const rows = await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({ rawPayloadJson: setReadStateSql(state), updatedAt: new Date() })
     .where(
       and(
         unread(orgId, id),
         opts.from
-          ? sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
+          ? sql`coalesce(${inboxItems.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
               opts.from.map((s) => sql`${s}`),
               sql`, `,
             )})`
           : undefined,
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   return rows.length === 1;
 }
 
@@ -95,9 +95,9 @@ export async function ignoreStagedSource(
   reason: string,
 ): Promise<boolean> {
   const rows = await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       buildFailure: null,
       ignoreReason: reason,
       updatedAt: new Date(),
@@ -105,10 +105,10 @@ export async function ignoreStagedSource(
     .where(
       and(
         unread(orgId, id),
-        sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${READ_STATE.PENDING}, ${READ_STATE.NO_AI}, ${READ_STATE.STOPPED})`,
+        sql`coalesce(${inboxItems.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${READ_STATE.PENDING}, ${READ_STATE.NO_AI}, ${READ_STATE.STOPPED})`,
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   return rows.length === 1;
 }
 
@@ -116,21 +116,21 @@ export async function ignoreStagedSource(
 export async function listNotInvoiceSources(orgId: string, limit = 20) {
   return db
     .select({
-      id: inboundDocuments.id,
-      fileName: inboundDocuments.fileName,
-      fetchedAt: inboundDocuments.fetchedAt,
+      id: inboxItems.id,
+      fileName: inboxItems.fileName,
+      fetchedAt: inboxItems.fetchedAt,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.IGNORED),
-        eq(inboundDocuments.ignoreReason, NOT_INVOICE_REASON),
-        isNotNull(inboundDocuments.filePath),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
+        eq(inboxItems.ignoreReason, NOT_INVOICE_REASON),
+        isNotNull(inboxItems.filePath),
       ),
     )
-    .orderBy(desc(inboundDocuments.fetchedAt))
+    .orderBy(desc(inboxItems.fetchedAt))
     .limit(Math.min(Math.max(limit, 1), 100));
 }
 
@@ -148,26 +148,26 @@ export async function listWaitingSources(
   const states: StoredReadState[] = [READ_STATE.PENDING, READ_STATE.STOPPED];
   if (opts.includeNoAi) states.push(READ_STATE.NO_AI);
   const rows = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-        isNull(inboundDocuments.amount),
-        isNotNull(inboundDocuments.filePath),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+        isNull(inboxItems.amount),
+        isNotNull(inboxItems.filePath),
         or(
-          lt(inboundDocuments.updatedAt, before),
-          sql`${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.STOPPED}`,
+          lt(inboxItems.updatedAt, before),
+          sql`${inboxItems.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.STOPPED}`,
         ),
-        sql`coalesce(${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
+        sql`coalesce(${inboxItems.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
           states.map((s) => sql`${s}`),
           sql`, `,
         )})`,
       ),
     )
-    .orderBy(inboundDocuments.updatedAt)
+    .orderBy(inboxItems.updatedAt)
     .limit(Math.min(Math.max(limit, 1), 200));
   return rows.map((r) => r.id);
 }
@@ -177,32 +177,32 @@ const MAX_SETTLE_TRIES = 5;
 
 const unsettled = (orgId: string, before: Date) =>
   and(
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-    eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
-    isNotNull(inboundDocuments.amount),
-    isNull(inboundDocuments.documentId),
+    eq(inboxItems.orgId, orgId),
+    eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+    isNotNull(inboxItems.amount),
+    isNull(inboxItems.documentId),
     // A credit note is kept for review and never drafted: nothing to retry.
-    ne(inboundDocuments.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
-    lt(inboundDocuments.updatedAt, before),
+    ne(inboxItems.kind, SOURCE_RECORD_KIND.CREDIT_NOTE),
+    lt(inboxItems.updatedAt, before),
     // Settled once (linked, drafted, flagged or ignored): whatever the user
     // did to the result since, it is not settled again.
-    sql`coalesce(${inboundDocuments.rawPayloadJson} #>> '{read,settled}', '') <> 'true'`,
-    sql`${inboundDocuments.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.DONE}`,
-    sql`coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) < ${MAX_SETTLE_TRIES}`,
+    sql`coalesce(${inboxItems.rawPayloadJson} #>> '{read,settled}', '') <> 'true'`,
+    sql`${inboxItems.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.DONE}`,
+    sql`coalesce((${inboxItems.rawPayloadJson} #>> '{read,tries}')::int, 0) < ${MAX_SETTLE_TRIES}`,
     // A closed month is not tried: its tries would be spent before it reopens.
     notExists(
       db
         .select({ one: sql`1` })
         .from(fiscalPeriods)
-        .where(closedPeriodsOn(orgId, inboundDocuments.issueDate)),
+        .where(closedPeriodsOn(orgId, inboxItems.issueDate)),
     ),
     // A flag of any status means a person has been or is being asked.
     notExists(
       db
         .select({ one: sql`1` })
         .from(documentFlags)
-        .where(eq(documentFlags.inboundDocumentId, inboundDocuments.id)),
+        .where(eq(documentFlags.inboxItemId, inboxItems.id)),
     ),
   );
 
@@ -218,28 +218,28 @@ export async function claimUnsettledSources(
   limit = 50,
 ): Promise<string[]> {
   const found = await db
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
     .where(unsettled(orgId, before))
-    .orderBy(inboundDocuments.updatedAt)
+    .orderBy(inboxItems.updatedAt)
     .limit(Math.min(Math.max(limit, 1), 200));
   if (found.length === 0) return [];
   const rows = await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      rawPayloadJson: sql`jsonb_set(${inboundDocuments.rawPayloadJson}, '{read,tries}', to_jsonb(coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) + 1))`,
+      rawPayloadJson: sql`jsonb_set(${inboxItems.rawPayloadJson}, '{read,tries}', to_jsonb(coalesce((${inboxItems.rawPayloadJson} #>> '{read,tries}')::int, 0) + 1))`,
       updatedAt: new Date(),
     })
     .where(
       and(
         unsettled(orgId, before),
         inArray(
-          inboundDocuments.id,
+          inboxItems.id,
           found.map((r) => r.id),
         ),
       ),
     )
-    .returning({ id: inboundDocuments.id });
+    .returning({ id: inboxItems.id });
   return rows.map((r) => r.id);
 }
 
@@ -249,16 +249,16 @@ export async function markSourceSettled(
   id: string,
 ): Promise<void> {
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      rawPayloadJson: sql`jsonb_set(coalesce(${inboundDocuments.rawPayloadJson}, '{}'::jsonb), '{read,settled}', 'true'::jsonb)`,
+      rawPayloadJson: sql`jsonb_set(coalesce(${inboxItems.rawPayloadJson}, '{}'::jsonb), '{read,settled}', 'true'::jsonb)`,
     })
     .where(
       and(
-        eq(inboundDocuments.id, id),
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        sql`${inboundDocuments.rawPayloadJson} -> 'read' is not null`,
+        eq(inboxItems.id, id),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        sql`${inboxItems.rawPayloadJson} -> 'read' is not null`,
       ),
     );
 }
@@ -274,16 +274,16 @@ export async function releaseUnsettledTries(
 ): Promise<void> {
   if (ids.length === 0) return;
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
-      rawPayloadJson: sql`jsonb_set(${inboundDocuments.rawPayloadJson}, '{read,tries}', to_jsonb(greatest(coalesce((${inboundDocuments.rawPayloadJson} #>> '{read,tries}')::int, 0) - 1, 0)))`,
+      rawPayloadJson: sql`jsonb_set(${inboxItems.rawPayloadJson}, '{read,tries}', to_jsonb(greatest(coalesce((${inboxItems.rawPayloadJson} #>> '{read,tries}')::int, 0) - 1, 0)))`,
       updatedAt: retryAt,
     })
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        inArray(inboundDocuments.id, [...ids]),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
+        inArray(inboxItems.id, [...ids]),
       ),
     );
 }

@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  INBOUND_DOCUMENT_SOURCE,
-  type InboundDocument,
-} from "@opentab/db/schema";
+import { INBOX_ITEM_SOURCE, type InboxItem } from "@opentab/db/schema";
 import { identityFromFields, identityOfRow } from "@/lib/inbox/identity";
 
-const row = (o: Partial<InboundDocument> = {}) =>
+const row = (o: Partial<InboxItem> = {}) =>
   ({
     id: "r1",
     orgId: "o1",
@@ -27,7 +24,7 @@ const row = (o: Partial<InboundDocument> = {}) =>
     currency: "eur",
     issueDate: "2026-03-10",
     ...o,
-  }) as InboundDocument;
+  }) as InboxItem;
 
 describe("identityOfRow", () => {
   it("maps the stored columns", () => {
@@ -71,8 +68,7 @@ describe("identityOfRow", () => {
 
   it("has no source mark for a mailbox record and keeps a null VAT", () => {
     expect(
-      identityOfRow(row({ source: INBOUND_DOCUMENT_SOURCE.MAILBOX }))
-        .sourceMark,
+      identityOfRow(row({ source: INBOX_ITEM_SOURCE.MAILBOX })).sourceMark,
     ).toBeNull();
     expect(identityOfRow(row({ bookedVat: null })).bookedVat).toBeNull();
   });
@@ -88,7 +84,7 @@ describe("identityOfRow", () => {
     const withPayload = {
       ...row(),
       rawPayloadJson: { invoiceSummary: { totalWithheldAmount: "50.00" } },
-    } as InboundDocument;
+    } as InboxItem;
     expect(identityOfRow(withPayload).amountAfterWithholding).toBeNull();
   });
 });

@@ -11,8 +11,8 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -115,7 +115,7 @@ const reconciled = (n: number, spec: InvoiceSpec = {}) =>
 
 const expenseRows = () => purchasesOf(db(), orgId);
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const sync = () => runMydataSync(orgId, { trigger: "schedule" });
@@ -203,13 +203,13 @@ describe("AC-6: a record that does not reconcile is flagged by its own kind", ()
     expect(rows).toHaveLength(1);
     expect(rows[0]!.reviewReason).toBe(reason);
     expect(rows[0]!.documentId).toBeNull();
-    expect(rows[0]!.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(rows[0]!.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(await expenseRows()).toHaveLength(0);
     const flags = await flagRows();
     expect(flags).toHaveLength(1);
     expect(flags[0]).toMatchObject({
       kind: "source_review",
-      inboundDocumentId: rows[0]!.id,
+      inboxItemId: rows[0]!.id,
       status: "open",
       documentId: null,
     });
@@ -261,9 +261,7 @@ describe("AC-6: Mark as done on a review flag", () => {
     const { resolveFlag } = await import("@/lib/inbox");
     const result = await resolveFlag(orgId, flag!.id, "dismiss");
     expect(result.kind).toBe("dismissed");
-    expect((await sourceRows())[0]!.status).toBe(
-      INBOUND_DOCUMENT_STATUS.IGNORED,
-    );
+    expect((await sourceRows())[0]!.status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(await expenseRows()).toHaveLength(0);
   });
 });

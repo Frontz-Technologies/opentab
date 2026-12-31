@@ -14,9 +14,9 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   organisations,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
   documents,
 } from "@opentab/db/schema";
 import {
@@ -110,7 +110,7 @@ const invoiceRows = () =>
     .from(documents)
     .where(and(eq(documents.orgId, orgId), eq(documents.kind, "invoice")));
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const creditRows = () =>
   db()
     .select()
@@ -156,7 +156,7 @@ describe("sales settle through the engine, in the sync", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(1);
     expect(await sourceRows()).toMatchObject([
-      { documentId: typed.id, status: INBOUND_DOCUMENT_STATUS.MATCHED },
+      { documentId: typed.id, status: INBOX_ITEM_STATUS.MATCHED },
     ]);
   });
 
@@ -183,7 +183,7 @@ describe("sales settle through the engine, in the sync", () => {
     await sync();
     expect(await invoiceRows()).toHaveLength(1);
     const unmatched = (await sourceRows()).filter(
-      (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      (r) => r.status === INBOX_ITEM_STATUS.UNMATCHED,
     );
     expect(unmatched).toHaveLength(1);
     const [flag] = await flagRows();

@@ -2,9 +2,9 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { planFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { db as appDb } from "@/lib/db";
@@ -83,7 +83,7 @@ describe("resumeSourceRecord", () => {
       },
     );
     expect(out.kind).toBe("unmatched");
-    return out.inboundDocumentId;
+    return out.inboxItemId;
   };
   const expenseCount = async () => (await purchasesOf(db(), orgId)).length;
 
@@ -116,13 +116,13 @@ describe("resumeSourceRecord", () => {
   it("a row the user ignored meanwhile is not linked and stays ignored", async () => {
     const id = await unmatchedRow("RESUME-IGNORED");
     await db()
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.IGNORED })
-      .where(eq(inboundDocuments.id, id));
+      .update(inboxItems)
+      .set({ status: INBOX_ITEM_STATUS.IGNORED })
+      .where(eq(inboxItems.id, id));
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, id));
     const expense = await seedBill(db(), orgId);
 
     const linked = await appDb.transaction((tx) =>
@@ -137,16 +137,16 @@ describe("resumeSourceRecord", () => {
           contentSha256: "h",
         },
         expense.id,
-        INBOUND_DOCUMENT_LINK_METHOD.NEW,
+        INBOX_ITEM_LINK_METHOD.NEW,
       ),
     );
 
     expect(linked).toBe(false);
     const [after] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
-    expect(after!.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, id));
+    expect(after!.status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(after!.documentId).toBeNull();
     expect(await purchaseFiles(db(), expense.id)).toHaveLength(0);
   });
@@ -154,8 +154,8 @@ describe("resumeSourceRecord", () => {
     const id = await unmatchedRow("RESUME-REPEAT");
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, id));
     const first = await seedBill(db(), orgId);
     const other = await seedBill(db(), orgId);
     const link = (expenseId: string) =>
@@ -165,7 +165,7 @@ describe("resumeSourceRecord", () => {
           orgId,
           row!,
           expenseId,
-          INBOUND_DOCUMENT_LINK_METHOD.NEW,
+          INBOX_ITEM_LINK_METHOD.NEW,
         ),
       );
     expect(await link(first.id)).toBe(true);
@@ -173,8 +173,8 @@ describe("resumeSourceRecord", () => {
     expect(await link(other.id)).toBe(false);
     const [after] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, id));
     expect(after!.documentId).toBe(first.id);
   });
 });
