@@ -22,13 +22,20 @@ import {
 
 interface SaleCreditFormProps {
   invoice: CreditInvoice;
+  /** The organisation's own currency. */
+  baseCurrency: string;
   start: CreditFormStart;
   /** Org-local calendar day, from the server. */
   today: string;
 }
 
 /** The new credit note form: copies the invoice's lines, stays under what is left to credit, and saves through the credit actions. */
-export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
+export function SaleCreditForm({
+  invoice,
+  baseCurrency,
+  start,
+  today,
+}: SaleCreditFormProps) {
   const t = useTranslations("invoices");
   const tLine = useTranslations("lineItems");
   const te = useTranslations("saleErrors");
@@ -58,7 +65,17 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
     inclusive: invoice.pricesIncludeTax,
   });
 
-  const { save, pending, outcome } = useSaleSubmit("credit_note");
+  const { save, pending, outcome } = useSaleSubmit({
+    kind: "credit_note",
+    baseCurrency,
+    invoice: {
+      invoiceId: invoice.id,
+      contactId: invoice.contactId,
+      currencyCode: invoice.currencyCode,
+      exchangeRate: invoice.exchangeRate,
+      pricesIncludeTax: invoice.pricesIncludeTax,
+    },
+  });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 

@@ -2,25 +2,25 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import type { KeyRefusal } from "@/components/forms/use-refusal";
+import type { CapabilityResult } from "@/lib/capabilities";
+import { saleErrorKey } from "@/lib/invoicing/client";
 
-/** What a save action of a document answers: the document, or the key of the text to show. */
+/** What a save of a document answers: a capability's result, or a refusal already named by its key (the form's own check, and the bill actions, which also answer `id`). */
 export type DocumentSaveResult =
+  | CapabilityResult<{ id: string; status?: string; replayed?: boolean }>
   | { ok: true; id: string; firstContentKept?: true }
-  | {
-      ok: false;
-      key: string;
-      amount?: string;
-      /** The closed period of a refusal, as the user writes dates. */
-      start?: string;
-      end?: string;
-      line?: number;
-      field?: string;
-      documentId?: string;
-      code?: string;
-    };
+  | KeyRefusal;
 
 /** What the form shows after a save that did not open the document: a refusal, a notice that it was saved with the first content, or a lost answer. */
 export type DocumentOutcome = DocumentSaveResult | "lost" | null;
+
+/** The saved document, and whether it was saved with the first content. */
+export function savedOf(r: Extract<DocumentSaveResult, { ok: true }>) {
+  return "data" in r
+    ? { id: r.data.id, kept: !!r.data.replayed && r.data.status !== "draft" }
+    : { id: r.id, kept: !!r.firstContentKept };
+}
 
 /**
  * Sends a form and opens the saved document. The same open form sends the same
@@ -50,14 +50,17 @@ export function useDocumentSubmit<
         return;
       }
       // The card shows the new left to credit; what the user typed stays.
-      if (!r.ok && r.key.startsWith("overCredit")) router.refresh();
+      if (!r.ok) {
+        const refusal = "error" in r ? saleErrorKey(r.error) : r;
+        if (refusal.key.startsWith("overCredit")) router.refresh();
+      }
       if (handled?.(r)) return;
-      if (
-        r.ok &&
-        (!r.firstContentKept || (repeat && sent.current.size === 1))
-      ) {
-        router.push(`${path}/${r.id}`);
-        return;
+      if (r.ok) {
+        const { id, kept } = savedOf(r);
+        if (!kept || (repeat && sent.current.size === 1)) {
+          router.push(`${path}/${id}`);
+          return;
+        }
       }
       setOutcome(r);
     });

@@ -31,7 +31,10 @@ describe("SaleOutcomeNotice", () => {
   });
 
   it("links to the invoice when the first content was kept", () => {
-    show({ ok: true, id: "inv1", firstContentKept: true });
+    show({
+      ok: true,
+      data: { id: "inv1", status: "issued", replayed: true },
+    });
     expect(screen.getByRole("alert").textContent).toContain(
       "This invoice was already issued with what you saved first. What you changed since was not saved, and no second invoice was made.",
     );
@@ -176,5 +179,28 @@ describe("SaleOutcomeNotice", () => {
     );
     const link = screen.getByRole("link", { name: "Open the draft" });
     expect(link.getAttribute("href")).toBe("/credit-notes/d2");
+  });
+
+  it("words a capability's refusal, names its line and links the document", () => {
+    show({
+      ok: false,
+      error: {
+        code: "conflict",
+        message: "",
+        issues: [
+          { path: "reason", message: "replayed_draft" },
+          { path: "documentId", message: "d2" },
+        ],
+      },
+    });
+    const link = screen.getByRole("link", { name: "Open the draft" });
+    expect(link.getAttribute("href")).toBe("/invoices/d2");
+  });
+
+  it("names the field of a value the form refused", () => {
+    show({ ok: false, key: "invalidValue", field: "issueDate" });
+    expect(screen.getByRole("alert").textContent).toContain(
+      `${en.saleForm.field.issueDate}: `,
+    );
   });
 });

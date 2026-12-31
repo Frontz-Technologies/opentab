@@ -13,10 +13,17 @@ const h = vi.hoisted(() => ({
   rate: vi.fn(),
 }));
 
+// The inputs are built in the browser; `sale-form-input.test.ts` covers them.
+vi.mock("@/lib/invoicing/client", async (original) => ({
+  ...(await original<typeof import("@/lib/invoicing/client")>()),
+  toSaleInput: (form: unknown) => form,
+  toQuoteInput: (form: unknown) => form,
+  toCreditInput: (form: unknown) => form,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
-  createSaleDraft: h.draft,
-  createAndPublishSale: h.publish,
+  createInvoice: h.draft,
+  createIssuedInvoice: h.publish,
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: h.rate }));
 
@@ -464,7 +471,10 @@ describe("the exchange rate", () => {
     fireEvent.change(screen.getByLabelText("Exchange rate (1 USD in EUR)"), {
       target: { value: "0.95" },
     });
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     fireEvent.click(publishBtn());
     await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
       timeout: 5_000,
@@ -476,7 +486,10 @@ describe("the exchange rate", () => {
 
   it("keeps the rate when the client has the currency that is already chosen", async () => {
     h.rate.mockResolvedValue({ ok: true, data: { rate: "0.92" } });
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.change(screen.getByLabelText("currency"), {
       target: { value: "USD" },
@@ -525,7 +538,10 @@ describe("the exchange rate", () => {
   });
 
   it("does not send a rate in the base currency", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     ready();
     fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
@@ -564,7 +580,10 @@ describe("the reason for a line at 0% VAT", () => {
   });
 
   it("refuses a draft without a reason at that line's field, and saves a zero rated line without one", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(item("2", "50.00", "0", "a"));
@@ -599,7 +618,10 @@ describe("the reason for a line at 0% VAT", () => {
   });
 
   it("sends the codes of the chosen reasons and forgets a removed line's choice", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     const a = item("1", "10.00", "0", "a");
@@ -636,7 +658,10 @@ describe("the reason for a line at 0% VAT", () => {
 
 describe("publishing a line at 0% VAT needs its reason", () => {
   it("blocks the publish and the draft, names line 2 and focuses it", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(
@@ -658,7 +683,7 @@ describe("publishing a line at 0% VAT needs its reason", () => {
   });
 
   it("publishes once the reason is chosen, sending its code", async () => {
-    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    h.publish.mockResolvedValue({ ok: true, data: { id: "inv1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(
@@ -686,7 +711,7 @@ describe("publishing a line at 0% VAT needs its reason", () => {
   });
 
   it("asks for the own text and publishes with it when typed", async () => {
-    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    h.publish.mockResolvedValue({ ok: true, data: { id: "inv1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(item("1", "10.00", "24", "a"), item("1", "10.00", "0", "b"));
@@ -715,7 +740,10 @@ describe("publishing a line at 0% VAT needs its reason", () => {
   });
 
   it("shows the reason error while an empty quantity still blocks the draft", () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(item("1", "10.00", "0", "a"), item("", "10.00", "24", "b"));
@@ -733,7 +761,7 @@ describe("publishing a line at 0% VAT needs its reason", () => {
   });
 
   it("a moved line keeps its reason", async () => {
-    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    h.publish.mockResolvedValue({ ok: true, data: { id: "inv1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     const a = item("1", "10.00", "0", "a");
@@ -762,7 +790,7 @@ describe("publishing a line at 0% VAT needs its reason", () => {
   });
 
   it("publishes a reverse charge line without any choice, its select disabled", async () => {
-    h.publish.mockResolvedValue({ ok: true, id: "inv1" });
+    h.publish.mockResolvedValue({ ok: true, data: { id: "inv1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines({
@@ -787,7 +815,7 @@ describe("publishing a line at 0% VAT needs its reason", () => {
 
 describe("saving", () => {
   it("a draft sends the form's values and opens the invoice", async () => {
-    h.draft.mockResolvedValue({ ok: true, id: "inv1" });
+    h.draft.mockResolvedValue({ ok: true, data: { id: "inv1" } });
     ready();
     fireEvent.click(draftBtn());
     await vi.waitFor(
@@ -817,7 +845,10 @@ describe("saving", () => {
   });
 
   it("sends the due date the user typed", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     ready();
     fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
       target: { value: "2026-12-15" },
@@ -832,7 +863,10 @@ describe("saving", () => {
   });
 
   it("sends a cleared due date as null", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     ready();
     fireEvent.change(screen.getByRole("textbox", { name: "Due date" }), {
       target: { value: "" },
@@ -847,8 +881,14 @@ describe("saving", () => {
   });
 
   it("sends the same key on every save", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     ready();
     fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
@@ -883,7 +923,17 @@ describe("saving", () => {
   });
 
   it("names the refused line", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "exemptionReason", line: 2 });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        message: "",
+        issues: [
+          { path: "reason", message: "exemption_reason_required" },
+          { path: "line", message: "2" },
+        ],
+      },
+    });
     ready();
     fireEvent.click(publishBtn());
     await vi.waitFor(
@@ -946,7 +996,10 @@ describe("saving", () => {
         return bytes;
       },
     });
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(item("1", "10.00", "24"));

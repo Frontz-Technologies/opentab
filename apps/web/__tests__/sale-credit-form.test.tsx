@@ -14,10 +14,17 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
 }));
 
+// The inputs are built in the browser; `sale-form-input.test.ts` covers them.
+vi.mock("@/lib/invoicing/client", async (original) => ({
+  ...(await original<typeof import("@/lib/invoicing/client")>()),
+  toSaleInput: (form: unknown) => form,
+  toQuoteInput: (form: unknown) => form,
+  toCreditInput: (form: unknown) => form,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
-  createCreditDraft: h.draft,
-  createAndPublishCredit: h.publish,
+  createCreditNote: h.draft,
+  createIssuedCreditNote: h.publish,
 }));
 
 vi.mock("@/components/ui/date-picker", async () => {
@@ -185,6 +192,7 @@ const creditInvoice = (over: Partial<CreditInvoice> = {}) =>
   ({
     id: "inv1",
     number: "INV-2026-001",
+    contactId: "c1",
     clientName: "Acme",
     currencyCode: "EUR",
     exchangeRate: "1",
@@ -220,6 +228,7 @@ function renderForm(
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <SaleCreditForm
+        baseCurrency="EUR"
         invoice={creditInvoice(over)}
         start={creditFormStart({ lines })}
         today="2026-12-01"
@@ -254,7 +263,10 @@ afterEach(() => {
 
 describe("the copy of the invoice", () => {
   it("publishes the copy unchanged, without client, currency or rate keys", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.click(publishBtn());
     await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
@@ -276,7 +288,10 @@ describe("the copy of the invoice", () => {
   });
 
   it("sends the quantity the user typed", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     addLines(row({ quantity: "0.5" }));
     expect(totals()).toBe("50.00|12.00|62.00");
@@ -296,7 +311,10 @@ describe("the copy of the invoice", () => {
 
 describe("the cap of the invoice", () => {
   it("refuses the unchanged copy over the cap, and accepts a smaller one", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm([invLine()], { left: "186.00" });
     expect(
       alerts().some((text) =>
@@ -316,7 +334,10 @@ describe("the cap of the invoice", () => {
   });
 
   it("names the cap when one line of two still exceeds it", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm([invLine()], { left: "12.43" });
     const a = row({ quantity: "1", unitPrice: "10.03" });
     const b = row({ quantity: "1", unitPrice: "10.03" }, "l2");
@@ -337,7 +358,10 @@ describe("the cap of the invoice", () => {
   });
 
   it("focuses the cap text when a save over the cap is refused", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm([invLine()], { left: "186.00" });
     fireEvent.click(publishBtn());
     await vi.waitFor(
@@ -364,7 +388,10 @@ describe("the price basis of the invoice", () => {
 
 describe("the reasons of the 0% lines", () => {
   it("keeps the stored reasons in what is sent", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm(
       [
         invLine({
@@ -397,7 +424,10 @@ describe("the reasons of the 0% lines", () => {
   });
 
   it("refuses a draft and a publish with a cleared reason", async () => {
-    h.draft.mockResolvedValue({ ok: false, key: "generic" });
+    h.draft.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm([
       invLine({
         id: "g",
@@ -419,7 +449,10 @@ describe("the reasons of the 0% lines", () => {
 
 describe("the unit of a line", () => {
   it("sends the stored unit code while the unit still reads its word", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm([invLine({ unitCode: "MON" })]);
     expect(screen.getByTestId("unit").textContent).toBe("month");
     fireEvent.click(publishBtn());
@@ -441,7 +474,10 @@ describe("the unit of a line", () => {
 
 describe("saving", () => {
   it("sends the same attemptId on two publishes", async () => {
-    h.publish.mockResolvedValue({ ok: false, key: "generic" });
+    h.publish.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     renderForm();
     fireEvent.click(publishBtn());
     await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
@@ -470,12 +506,17 @@ describe("saving", () => {
   });
 
   it("after a kept publish, shows only the notice when the page reloads with a smaller left", async () => {
-    const kept = { ok: true, id: "cn1", firstContentKept: true };
+    const kept = {
+      ok: true,
+      replayed: true,
+      data: { id: "cn1", status: "issued", replayed: true },
+    };
     h.publish.mockResolvedValue(kept);
     const start = creditFormStart({ lines: [invLine()] });
     const { rerender } = render(
       <NextIntlClientProvider locale="en" messages={en}>
         <SaleCreditForm
+          baseCurrency="EUR"
           invoice={creditInvoice()}
           start={start}
           today="2026-12-01"
@@ -497,6 +538,7 @@ describe("saving", () => {
     rerender(
       <NextIntlClientProvider locale="en" messages={en}>
         <SaleCreditForm
+          baseCurrency="EUR"
           invoice={creditInvoice({ left: "62.00" })}
           start={start}
           today="2026-12-01"

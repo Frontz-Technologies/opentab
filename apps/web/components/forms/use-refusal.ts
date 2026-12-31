@@ -2,8 +2,12 @@
 
 import { useCallback } from "react";
 import { useTranslations } from "next-intl";
-import { useDateFormat } from "@/components/providers/number-format-provider";
+import {
+  useDateFormat,
+  useNumberFormat,
+} from "@/components/providers/number-format-provider";
 import type { CapabilityErrorDto } from "@/lib/capabilities";
+import { formatMoney } from "@/lib/currency";
 import { saleErrorKey } from "@/lib/invoicing/client";
 import { formatUserDate } from "@/lib/user-format";
 import { capabilityErrorMessage } from "./capability-error";
@@ -17,6 +21,8 @@ export type KeyRefusal = {
   end?: string;
   line?: number;
   documentId?: string;
+  /** The form field the text names. */
+  field?: string;
 };
 
 /**
@@ -28,10 +34,13 @@ export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
   const tForm = useTranslations("saleForm");
   const tCommon = useTranslations("common");
   const dateFormat = useDateFormat();
+  const numberFormat = useNumberFormat();
   return useCallback(
-    (refused: CapabilityErrorDto | KeyRefusal) => {
+    /** With `currencyCode`, the amount of the refusal is money in that currency. */
+    (refused: CapabilityErrorDto | KeyRefusal, currencyCode?: string) => {
       const found = "key" in refused ? refused : keyOf(refused);
       const { key, amount, start, end, line, documentId } = found;
+      const field = "field" in found ? found.field : undefined;
       const day = (value = "") =>
         "key" in refused || !value
           ? value
@@ -44,9 +53,22 @@ export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
         key === "generic" &&
         !("key" in refused) &&
         refused.code !== "invalid_input";
-      const text = general
+      const reason = general
         ? capabilityErrorMessage(refused, tCommon)
-        : t(key, { amount: amount ?? "", start: day(start), end: day(end) });
+        : t(key, {
+            amount:
+              currencyCode && amount !== undefined
+                ? formatMoney(Number(amount), currencyCode, { numberFormat })
+                : (amount ?? ""),
+            start: day(start),
+            end: day(end),
+          });
+      const text = field
+        ? tForm("onField", {
+            field: tForm(`field.${field}`),
+            message: reason,
+          })
+        : reason;
       return {
         key,
         text:
@@ -55,6 +77,6 @@ export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
         documentId,
       };
     },
-    [keyOf, t, tForm, tCommon, dateFormat],
+    [keyOf, t, tForm, tCommon, dateFormat, numberFormat],
   );
 }

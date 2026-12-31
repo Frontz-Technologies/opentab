@@ -18,6 +18,13 @@ const h = vi.hoisted(() => ({
   rate: vi.fn(),
 }));
 
+// The inputs are built in the browser; `sale-form-input.test.ts` covers them.
+vi.mock("@/lib/invoicing/client", async (original) => ({
+  ...(await original<typeof import("@/lib/invoicing/client")>()),
+  toSaleInput: (form: unknown) => form,
+  toQuoteInput: (form: unknown) => form,
+  toCreditInput: (form: unknown) => form,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
   createQuote: h.quote,
@@ -355,7 +362,10 @@ describe("saving", () => {
   };
 
   it("calls createQuote with validUntil and no dueDate", async () => {
-    h.quote.mockResolvedValue({ ok: false, key: "generic" });
+    h.quote.mockResolvedValue({
+      ok: false,
+      error: { code: "internal", message: "" },
+    });
     ready();
     fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.quote).toHaveBeenCalledTimes(1), {
@@ -369,7 +379,7 @@ describe("saving", () => {
   });
 
   it("blocks the save when valid until is empty", async () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     ready();
     fireEvent.change(
       screen.getByRole("textbox", { name: en.quotes.validUntil }),
@@ -416,7 +426,7 @@ describe("the shared line builder behaviours", () => {
   });
 
   it("shows the total that is saved", () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines(item("3", "33.33", "24"));
@@ -448,7 +458,7 @@ describe("the shared line builder behaviours", () => {
   });
 
   it("saves a line that just fits", async () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines({
@@ -462,7 +472,7 @@ describe("the shared line builder behaviours", () => {
   });
 
   it("shows the same total for several small lines as it saves", async () => {
-    h.quote.mockResolvedValue({ ok: true, id: "q1" });
+    h.quote.mockResolvedValue({ ok: true, data: { id: "q1" } });
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     // Two lines of 0.10 at 24%: tax 0.048 rounded once is 0.05, so 0.25.

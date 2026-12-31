@@ -187,7 +187,11 @@ function createCap(k: Kit, issued = false) {
         operation: "create",
         risk: "R1",
         title: `Create ${noun}`,
-        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`.${
+        description: `Creates a ${noun}. A dry run returns the contact, due date, lines and totals the save would give, and changes nothing. With \`attemptId\`, saving again gives the first document and \`replayed: true\`${
+          PURCHASE_KINDS.includes(kind)
+            ? ""
+            : "; while it is a draft it takes the new content"
+        }.${
           kind === "bill"
             ? " With `paidOn` the bill is paid in full that day, in the same step; without it a supplier (contact or name) is needed. `amountsMode` recorded keeps the amounts stated on every line."
             : ""
@@ -202,6 +206,9 @@ function createCap(k: Kit, issued = false) {
       }),
     input: createDocumentSchema(kind),
     output: detail.extend({ replayed: z.boolean() }),
+    // Nothing changed when the first content stands, and the form keeps its notice.
+    revalidate: (_input, made) =>
+      made.replayed && made.status !== "draft" ? [] : refreshOf(kind, made.id),
     prepare: (input, orgId) =>
       lookUpRate(orgId, {
         currency: input.currencyCode,

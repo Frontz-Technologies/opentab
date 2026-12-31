@@ -13,9 +13,6 @@ const h = vi.hoisted(() => ({
   role: "owner" as string,
   run: undefined as
     undefined | ((n: string, i: unknown, c: unknown) => unknown),
-  /** Runs once, just before the named capability. */
-  before: undefined as undefined | [string, () => Promise<unknown>],
-  calls: [] as string[],
 }));
 
 vi.mock("@/lib/db", async () =>
@@ -44,24 +41,12 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-// The server action's own pieces: the role of the session, and the web context with the real capabilities behind it.
-vi.mock("@/lib/permissions", async (original) => {
-  const real = await original<typeof import("@/lib/permissions")>();
-  return {
-    ...real,
-    authorizeSession: async (p: Parameters<typeof real.can>[1]) =>
-      real.can(h.role as never, p) ? { org: { defaultCurrency: "EUR" } } : null,
-  };
-});
+// The action runs on the test database, with the role of the test.
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
-  contextForWeb: async () =>
-    (await import("./helpers/capability-fixtures")).ctxFor(h.db as never, {
-      role: h.role as never,
-    }),
-  execute: (n: string, i: unknown, c: unknown) => {
-    h.calls.push(n);
-    return h.run!(n, i, c);
+  runAction: async (n: string, i: unknown) => {
+    const { ctxFor } = await import("./helpers/capability-fixtures");
+    return h.run!(n, i, ctxFor(h.db as never, { role: h.role as never }));
   },
 }));
 
@@ -74,6 +59,7 @@ import {
   testOrg,
 } from "@opentab/db/test-utils";
 import {
+  activities,
   contacts,
   documents,
   organisations,
@@ -87,12 +73,16 @@ import {
 } from "@/lib/capabilities/areas/documents/factory";
 import { getFxRate } from "@/lib/fx";
 import {
-  createAndPublishSale,
-  createSaleDraft,
+  createInvoice,
+  createIssuedInvoice,
 } from "@/app/(app)/invoices/sale-form-actions";
+import { saleSave } from "./helpers/sale-save";
 import { asApp, closePeriod } from "./books/writer-fixtures";
 import { ctxFor, ORG, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
+
+const createSaleDraft = saleSave(createInvoice);
+const createAndPublishSale = saleSave(createIssuedInvoice);
 
 const run = createExecutor(
   defineRegistry(
@@ -201,16 +191,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   h.role = "owner";
-  h.calls = [];
-  h.before = undefined;
-  h.run = async (n, i, c) => {
-    if (h.before?.[0] === n) {
-      const [, act] = h.before;
-      h.before = undefined;
-      await act();
-    }
-    return run(n, i, c as never);
-  };
+  h.run = (n, i, c) => run(n, i, c as never);
 });
 
 /** How many documents `act` added. */
@@ -371,37 +352,6 @@ describe("one open form, one document", () => {
   });
 });
 
-describe("a draft changed by someone else", () => {
-  const elsewhere = async (id: string) =>
-    cap("update_invoice", {
-      id,
-      version: (await read(id)).version,
-      notes: "from a colleague",
-    });
-
-  it("is not overwritten when the change lands between the two steps of the save", async () => {
-    const form = formOf();
-    const id = await idOf(createSaleDraft(form));
-    h.before = ["update_invoice", () => elsewhere(id)];
-    expect(await createSaleDraft(at200(form))).toMatchObject({
-      ok: false,
-      key: "changedElsewhere",
-    });
-    expect(await read(id)).toMatchObject({
-      notes: "from a colleague",
-      totals: { payableTotal: "124.00" },
-    });
-  });
-
-  it("issued between the two steps: the issued invoice stays as issued", async () => {
-    const form = formOf();
-    const id = await idOf(createSaleDraft(form));
-    h.before = ["update_invoice", () => cap("issue_invoice", { id })];
-    expect(await createSaleDraft(at200(form))).toMatchObject({ ok: false });
-    expect((await read(id)).totals.payableTotal).toBe("124.00");
-  });
-});
-
 describe("header fields left out on the repeat", () => {
   it("S3 + D1: an untouched due date follows a changed issue date", async () => {
     const form = formOf({ contactId: contact30, issueDate: "2026-12-01" });
@@ -434,6 +384,19 @@ describe("header fields left out on the repeat", () => {
     expect(Number((await read(id)).exchangeRate)).toBe(1);
   });
 
+  it("a resend adds one update to the history, in the same command", async () => {
+    const form = formOf();
+    const id = await idOf(createSaleDraft(form));
+    await idOf(createSaleDraft(at200(form)));
+    const history = await asApp(db as unknown as TestDatabase, ORG, (tx) =>
+      tx.select().from(activities).where(eq(activities.entityId, id)),
+    );
+    expect(history.map((a) => a.activityType).sort()).toEqual([
+      "document.created",
+      "document.updated",
+    ]);
+  });
+
   it("notes emptied before the repeat are emptied in the draft", async () => {
     const form = formOf({ notes: "old" });
     const id = await idOf(createSaleDraft(form));
@@ -454,7 +417,6 @@ describe("rights and other organisations", () => {
       }
     });
     expect(n).toBe(0);
-    expect(h.calls).toEqual([]);
   });
 
   it("P4: a contact or product of another organisation is refused with the text of a missing one", async () => {

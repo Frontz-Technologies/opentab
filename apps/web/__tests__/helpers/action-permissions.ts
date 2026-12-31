@@ -275,30 +275,20 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
     demo: "allowed",
   },
-  "app/(app)/invoices/sale-form-actions.ts#createSaleDraft": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-form-actions.ts#createInvoice": {
+    capability: "create_invoice",
   },
-  "app/(app)/invoices/sale-form-actions.ts#createAndPublishSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-form-actions.ts#createIssuedInvoice": {
+    capability: "create_issued_invoice",
+  },
+  "app/(app)/invoices/sale-form-actions.ts#createCreditNote": {
+    capability: "create_credit_note",
+  },
+  "app/(app)/invoices/sale-form-actions.ts#createIssuedCreditNote": {
+    capability: "create_issued_credit_note",
   },
   "app/(app)/invoices/sale-form-actions.ts#createQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/sale-form-actions.ts#createCreditDraft": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/sale-form-actions.ts#createAndPublishCredit": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "create_quote",
   },
   "app/(app)/invoices/sale-actions.ts#issueInvoice": {
     capability: "issue_invoice",
