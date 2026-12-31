@@ -215,6 +215,8 @@ export async function mergeSuggestedBills(
   flag: { id: string; documentId: string; relatedDocumentId: string },
   afterLink?: AfterLink,
   userId: string | null = null,
+  /** The typed payment the person confirmed the merge may void. */
+  voidsPaymentId?: string,
 ): Promise<ResolveFlagResult> {
   const ids = {
     keepId: flag.relatedDocumentId,
@@ -224,7 +226,7 @@ export async function mergeSuggestedBills(
   let edited = false;
   return db
     .transaction(async (tx): Promise<ResolveFlagResult> => {
-      await mergeBills(tx, { orgId, ...ids }, async () => {
+      await mergeBills(tx, { orgId, ...ids, voidsPaymentId }, async () => {
         // Read under the locks: an edit saved just now is seen.
         edited = await amountsEditedByPerson(tx, orgId, ids.dropId);
         if (edited) tx.rollback();
@@ -250,6 +252,13 @@ export async function mergeSuggestedBills(
       }
       if (err instanceof PeriodClosedError) {
         return { kind: "unsupported", reason: "build_period_closed" };
+      }
+      // Paid after the card was drawn: it is shown again, with the payment.
+      if (
+        err instanceof InvalidContentError &&
+        err.code === "unconfirmed_payment"
+      ) {
+        return { kind: "changed" };
       }
       if (
         err instanceof InvalidContentError ||

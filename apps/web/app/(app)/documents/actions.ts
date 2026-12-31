@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import {
   confirmNoVat,
   createExpenseFromSourceRecord,
@@ -37,6 +38,7 @@ async function settleFlag(
   action: FlagAction,
   expected?: SourceChange,
   signedIn?: Principal,
+  voidsPaymentId?: string,
 ): Promise<ActionResult> {
   const auth = signedIn ?? (await authorize("books.write"));
   if (!auth) return { success: false, error: "forbidden" };
@@ -48,7 +50,7 @@ async function settleFlag(
     parsed.data.flagId,
     action,
     fillMissingVat,
-    { userId: auth.userId, expected },
+    { userId: auth.userId, expected, voidsPaymentId },
     prepareReceivedFromRow,
   );
   refresh();
@@ -102,8 +104,19 @@ export async function notDuplicate(flagId: string): Promise<ActionResult> {
 }
 
 /** "Same document": the record joins the older expense and the new draft is removed. */
-export async function sameDocument(flagId: string): Promise<ActionResult> {
-  const result = await settleFlag({ flagId }, "same_document");
+export async function sameDocument(
+  flagId: string,
+  voidsPaymentId?: string,
+): Promise<ActionResult> {
+  const confirmed = z.uuid().optional().safeParse(voidsPaymentId);
+  if (!confirmed.success) return { success: false, error: "invalid" };
+  const result = await settleFlag(
+    { flagId },
+    "same_document",
+    undefined,
+    undefined,
+    confirmed.data,
+  );
   // An expense was deleted, so the totals move.
   revalidatePath("/reports");
   revalidatePath("/dashboard");

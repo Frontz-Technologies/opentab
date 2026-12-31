@@ -1709,7 +1709,14 @@
       },
       "suggested": "Posiblemente el mismo que {number} ({day}, {amount}).",
       "likeCancelled": "Antes se canceló un gasto como este. Compruebe que no sea la misma compra.",
-      "paymentDoubted": "Un registro posterior dice que quizá no se hizo el pago con el que se marcó este gasto."
+      "paymentDoubted": "Un registro posterior dice que quizá no se hizo el pago con el que se marcó este gasto.",
+      "meansCash": "efectivo",
+      "meansCheque": "cheque",
+      "meansTransfer": "transferencia",
+      "meansCard": "tarjeta",
+      "meansDebit": "domiciliación",
+      "meansNone": "sin método indicado",
+      "mergedPayments": "«Mismo documento» conserva el pago de {keptAmount} del {keptDay} ({keptMethod}) y anula el pago de {amount} del {day} ({method})."
     },
     "action": {
       "useSource": "Usar valores de myDATA",
@@ -1735,7 +1742,9 @@
       "different": "Diferente",
       "undo": "Deshacer pago",
       "undoTitle": "¿Deshacer este pago?",
-      "undoBody": "El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga."
+      "undoBody": "El gasto vuelve a estar sin pagar y ningún correo ni sincronización posterior lo paga.",
+      "sameDocumentTitle": "¿Anular un pago que registró?",
+      "sameDocumentBody": "{text}"
     },
     "notDraftable": {
       "issued": "Los registros emitidos no se convierten en gastos.",

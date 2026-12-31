@@ -181,16 +181,55 @@ function candidateLines(
     : lines;
 }
 
-/** The older record a new one looks like, when the organisation still has it. */
-function suggestedLines(
+const MEANS: Record<string, string> = {
+  "10": "meansCash",
+  "20": "meansCheque",
+  "30": "meansTransfer",
+  "42": "meansTransfer",
+  "58": "meansTransfer",
+  "48": "meansCard",
+  "54": "meansCard",
+  "55": "meansCard",
+  "49": "meansDebit",
+  "59": "meansDebit",
+};
+
+/** Which of two typed payments "Same document" keeps and which it voids. */
+export function mergedPaymentsText(
   t: Translate,
   { related }: ExceptionView,
   fmt: CardFormat,
+): string | null {
+  if (!related?.payments) return null;
+  const { stays, goes } = related.payments;
+  const said = (p: typeof stays) => ({
+    amount: formatAmount(p.amount, p.currency, fmt.numberFormat),
+    day: fmt.day(p.day) ?? p.day,
+    method: t(`todo.${MEANS[p.meansCode ?? ""] ?? "meansNone"}`),
+  });
+  const kept = said(stays);
+  const gone = said(goes);
+  return t("todo.mergedPayments", {
+    keptAmount: kept.amount,
+    keptDay: kept.day,
+    keptMethod: kept.method,
+    ...gone,
+  });
+}
+
+/** The older record a new one looks like, when the organisation still has it. */
+function suggestedLines(
+  t: Translate,
+  row: ExceptionView,
+  fmt: CardFormat,
 ): string[] {
+  const { related } = row;
   if (!related) return [];
+  const merged = mergedPaymentsText(t, row, fmt);
   const { number, day, amount, currency, quote } = related;
   return [
     ...(quote ? [t("todo.paymentQuote", { quote })] : []),
+    ...(merged ? [merged] : []),
     t("todo.suggested", {
       number: number ?? "-",
       day: fmt.day(day ?? null) ?? "-",
@@ -206,6 +245,15 @@ function suggestedLines(
  * `several` card. Amounts and VAT stay out of the difference when the amounts
  * line shows them.
  */
+export function voidsProp(
+  t: Translate,
+  row: ExceptionView,
+  fmt: CardFormat,
+): { paymentId: string; text: string } | null {
+  const text = mergedPaymentsText(t, row, fmt);
+  return text ? { paymentId: row.related!.payments!.goes.id, text } : null;
+}
+
 export function cardLines(
   t: Translate,
   row: ExceptionView,
@@ -386,6 +434,7 @@ export async function TodoList({
                       draftBlockedBy={row.draftBlockedBy}
                       readState={row.readState}
                       undo={row.undo}
+                      voids={voidsProp(t, row, fmt)}
                       categories={categories}
                       suppliers={suppliers}
                     />

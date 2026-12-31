@@ -13,7 +13,8 @@ import {
 import type { SourceChange } from "@/lib/documents";
 
 /** The decisions that leave the list only after a confirm dialog. */
-export type ConfirmKind = "ignore" | "done" | "useSource" | "undo";
+export type ConfirmKind =
+  "ignore" | "done" | "useSource" | "undo" | "sameDocument";
 
 export function ConfirmDialog({
   kind,
@@ -26,8 +27,8 @@ export function ConfirmDialog({
   kind: ConfirmKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The amounts "Use myDATA values" shows before it applies them. */
-  shown?: SourceChange;
+  /** What the body names: the amounts "Use myDATA values" applies, or the payments "Same document" keeps and voids. */
+  shown?: SourceChange | { text: string };
   pending: boolean;
   onConfirm: () => void;
 }) {

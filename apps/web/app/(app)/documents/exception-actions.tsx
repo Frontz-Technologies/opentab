@@ -51,6 +51,8 @@ export interface ExceptionActionsProps {
   suppliers?: SupplierOption[];
   /** A doubted payment: what "Undo" takes back. */
   undo?: { paymentId: string; documentId: string } | null;
+  /** A typed payment "Same document" would void, with the sentence that says so. */
+  voids?: { paymentId: string; text: string } | null;
 }
 
 type RowButton = { label: string; onClick: () => void; testId?: string };
@@ -64,7 +66,7 @@ const isUnread = (props: ExceptionActionsProps) =>
 /** The write a confirmed decision makes, or null when the row cannot make it. */
 function confirmedCall(
   kind: ConfirmKind,
-  { flagId, inboundDocumentId }: ExceptionActionsProps,
+  { flagId, inboundDocumentId, voids }: ExceptionActionsProps,
   change: SourceChange | undefined,
 ): (() => Promise<Outcome>) | null {
   if (kind === "ignore") {
@@ -72,6 +74,9 @@ function confirmedCall(
   }
   if (!flagId) return null;
   if (kind === "done") return () => markFlagDone(flagId);
+  if (kind === "sameDocument") {
+    return voids ? () => sameDocument(flagId, voids.paymentId) : null;
+  }
   return change ? () => applySourceValues(flagId, change) : null;
 }
 
@@ -211,7 +216,9 @@ export function ExceptionActions(props: ExceptionActionsProps) {
       case "same_document":
         return {
           label: t("action.sameDocument"),
-          onClick: () => run(() => sameDocument(id), t("result.sameDocument")),
+          onClick: props.voids
+            ? () => askConfirm("sameDocument")
+            : () => run(() => sameDocument(id), t("result.sameDocument")),
         };
       case "different":
         return {
@@ -267,7 +274,12 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   function confirmAction() {
     if (confirm === "undo") return undoing.run();
     const call = confirmedCall(confirm, props, snapshot?.change);
-    const done = confirm === "ignore" ? "result.ignored" : "result.done";
+    const done =
+      confirm === "ignore"
+        ? "result.ignored"
+        : confirm === "sameDocument"
+          ? "result.sameDocument"
+          : "result.done";
     if (call) run(call, t(done));
   }
 
@@ -304,7 +316,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         kind={confirm}
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        shown={snapshot?.shown}
+        shown={
+          confirm === "sameDocument"
+            ? { text: props.voids?.text ?? "" }
+            : snapshot?.shown
+        }
         pending={pending}
         onConfirm={confirmAction}
       />

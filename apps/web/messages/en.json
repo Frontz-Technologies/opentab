@@ -1709,7 +1709,14 @@
       },
       "suggested": "Possibly the same as {number} ({day}, {amount}).",
       "likeCancelled": "An expense like this was cancelled earlier. Check that this one is not the same purchase.",
-      "paymentDoubted": "A later record says the payment this expense was marked with may not have happened."
+      "paymentDoubted": "A later record says the payment this expense was marked with may not have happened.",
+      "meansCash": "cash",
+      "meansCheque": "cheque",
+      "meansTransfer": "bank transfer",
+      "meansCard": "card",
+      "meansDebit": "direct debit",
+      "meansNone": "method not stated",
+      "mergedPayments": "Same document keeps the payment of {keptAmount} on {keptDay} ({keptMethod}) and voids the payment of {amount} on {day} ({method})."
     },
     "action": {
       "useSource": "Use myDATA values",
@@ -1735,7 +1742,9 @@
       "different": "Different",
       "undo": "Undo payment",
       "undoTitle": "Undo this payment?",
-      "undoBody": "The expense is unpaid again, and no later email or sync pays it."
+      "undoBody": "The expense is unpaid again, and no later email or sync pays it.",
+      "sameDocumentTitle": "Void a payment you typed?",
+      "sameDocumentBody": "{text}"
     },
     "notDraftable": {
       "issued": "Issued records are not turned into expenses.",

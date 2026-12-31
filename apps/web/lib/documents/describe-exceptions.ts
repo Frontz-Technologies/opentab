@@ -7,9 +7,11 @@ import {
   type Document,
   type Expense,
   type InboundDocument,
+  type Payment,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
+import { typedPaymentAMergeVoids } from "@/lib/books";
 import { isSupportedCurrency } from "@/lib/currency";
 import { billAmounts } from "./bill-source";
 import { sourceChecker } from "./source-checker";
@@ -86,6 +88,8 @@ export type ExceptionView = ExceptionRow & {
 type RelatedLabel = Partial<Omit<CandidateLabel, "differences">> & {
   /** The words that paid the newer bill, when merging would move that payment. */
   quote?: string;
+  /** The two typed payments of which merging voids one. */
+  payments?: MergedPayments;
 };
 
 type CandidateLabel = {
@@ -436,6 +440,21 @@ function withDetails(
   };
 }
 
+const paymentShown = (p: Payment) => ({
+  id: p.id,
+  amount: p.amount,
+  currency: p.currencyCode,
+  day: p.paidOn,
+  meansCode: p.meansCode,
+});
+
+const mergedPayments = (lost: { stays: Payment; goes: Payment }) => ({
+  stays: paymentShown(lost.stays),
+  goes: paymentShown(lost.goes),
+});
+
+type MergedPayments = ReturnType<typeof mergedPayments>;
+
 /** Adds to a "Same document?" card the quote of the payment it would move. */
 async function withMovingQuotes(
   orgId: string,
@@ -447,9 +466,16 @@ async function withMovingQuotes(
       : [],
   );
   const quotes = await movingQuotes(db, orgId, pairs);
+  const voided = new Map<string, MergedPayments>();
+  for (const { newerId, olderId } of pairs) {
+    const lost = await typedPaymentAMergeVoids(db, orgId, olderId, newerId);
+    if (lost) voided.set(newerId, mergedPayments(lost));
+  }
   return views.map((v) => {
     const quote = quotes.get(v.expenseId ?? "");
-    return quote && v.related ? { ...v, related: { ...v.related, quote } } : v;
+    const payments = voided.get(v.expenseId ?? "");
+    if (!v.related || (!quote && !payments)) return v;
+    return { ...v, related: { ...v.related, quote, payments } };
   });
 }
 
