@@ -1,6 +1,6 @@
 {
-  "id": "bb0c7e66-1832-4195-b1e0-26f9ea50565d",
-  "prevId": "6d74a410-90b9-4575-849b-1fc83879d54f",
+  "id": "2d493bcd-98c0-4e49-9cf2-7e21aeeea1b1",
+  "prevId": "f29442fa-c018-4bbd-982e-60c1f72accad",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2849,24 +2849,15 @@
           "method": "btree",
           "with": {}
         },
-        "document_link_org_idx": {
-          "name": "document_link_org_idx",
+        "document_link_org_to_idx": {
+          "name": "document_link_org_to_idx",
           "columns": [
             {
               "expression": "org_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "document_link_to_idx": {
-          "name": "document_link_to_idx",
-          "columns": [
+            },
             {
               "expression": "to_document_id",
               "isExpression": false,

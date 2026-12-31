@@ -3,8 +3,17 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import * as schema from "./schema/index";
 
+/**
+ * JIT is off: once a table has statistics, the reports' subqueries per document
+ * put their estimated cost far over jit_above_cost, and PostgreSQL then spends
+ * seconds compiling a query that runs in milliseconds.
+ */
 export function createDb(connectionString: string, options?: { max?: number }) {
-  const client = postgres(connectionString, options);
+  const client = postgres(connectionString, {
+    ...options,
+    // A string: the driver leaves a false value out.
+    connection: { jit: "off" },
+  });
   return drizzle(client, { schema });
 }
 
