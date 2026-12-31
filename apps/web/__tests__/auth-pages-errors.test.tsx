@@ -234,6 +234,17 @@ describe("register errors", () => {
 });
 
 describe("reset errors", () => {
+  it("says that the demo cannot start", async () => {
+    renderIn("en", <LoginForm demoEnabled publicRegistration />);
+    vi.mocked(getDemoCredentialsAction).mockResolvedValue({
+      unavailable: true,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: en.demo.loginCardAction }),
+    );
+    expect(await alertText()).toContain(en.demo.cannotStart);
+  });
+
   it("translates an expired link", async () => {
     reply.current = {
       error: { status: 400, code: "INVALID_TOKEN", message: "Invalid token" },

@@ -111,6 +111,41 @@ describe("the demo address while the demo is off", () => {
   });
 });
 
+describe("the demo address at the sign-up of a person", () => {
+  /** A sign-up as a browser sends it, and what it gets back. */
+  async function signUpOverHttp(email: string) {
+    const response = await auth.handler(
+      new Request("http://localhost:3000/api/auth/sign-up/email", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+        },
+        body: JSON.stringify({
+          email,
+          password: "my-own-password-1",
+          name: "Someone",
+          country: "GR",
+          currency: "EUR",
+        }),
+      }),
+    );
+    return { status: response.status, body: await response.json() };
+  }
+
+  it.each(["true", "false"])(
+    "is refused like a taken address (demo %s)",
+    async (enabled) => {
+      vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", enabled);
+      await db.delete(users);
+      expect((await signUpOverHttp("taken@example.com")).status).toBe(200);
+      const taken = await signUpOverHttp("taken@example.com");
+      expect(await signUpOverHttp(DEMO_USER.email)).toEqual(taken);
+      expect(await demoRow()).toBeUndefined();
+    },
+  );
+});
+
 describe("the demo account marker", () => {
   beforeEach(() => {
     vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
