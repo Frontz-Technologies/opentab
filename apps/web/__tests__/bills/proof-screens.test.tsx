@@ -1,0 +1,442 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
+import { NumberFormatProvider } from "../../components/providers/number-format-provider";
+import type { ExceptionView, InboxDraft } from "@/lib/documents";
+import type { SaleDetail } from "@/app/(app)/documents/sale-detail";
+
+const h = vi.hoisted(() => ({
+  push: vi.fn(),
+  refresh: vi.fn(),
+  redirect: vi.fn((to: string) => {
+    throw new Error(`redirect ${to}`);
+  }),
+  draft: vi.fn(),
+  create: vi.fn(),
+  link: vi.fn(),
+  nameSupplier: vi.fn(),
+  payOnDate: vi.fn(),
+  voidPayment: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: h.redirect,
+  notFound: () => {
+    throw new Error("notFound");
+  },
+  useRouter: () => ({ push: h.push, refresh: h.refresh, back: vi.fn() }),
+}));
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  const messages = (await import("../../messages/en.json")).default;
+  return {
+    getFormatter: async () => ({ dateTime: (d: Date) => d.toISOString() }),
+    getTranslations: async (namespace: string) =>
+      createTranslator({
+        locale: "en",
+        messages: messages as never,
+        namespace: namespace as never,
+      }),
+  };
+});
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+}));
+vi.mock("@/app/(app)/expenses/bill-actions", () => ({
+  createBillAction: vi.fn(),
+  createInboxBillAction: h.create,
+  linkInboxFileAction: h.link,
+  nameRecordSupplierAction: h.nameSupplier,
+  payBillOnDate: h.payOnDate,
+  voidBillPayment: h.voidPayment,
+  updateBillAction: vi.fn(),
+  createSupplierCreditAction: vi.fn(),
+  checkBillMatch: vi.fn(async () => null),
+}));
+vi.mock("@/app/(app)/documents/actions", () => ({}));
+vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
+  uploadReceipt: vi.fn(),
+  addReceiptToDocument: vi.fn(),
+}));
+vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
+  lookupVat: vi.fn(),
+  findContactByVat: vi.fn(async () => null),
+  createSupplierContact: vi.fn(),
+}));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({
+  saleRate: vi.fn(),
+  voidSalePayment: vi.fn(),
+}));
+vi.mock("@/app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
+vi.mock("@/lib/documents", async (original) => ({
+  ...(await original<typeof import("@/lib/documents")>()),
+  getInboxDraft: h.draft,
+}));
+vi.mock("@/lib/tenancy", async (original) => ({
+  ...(await original<typeof import("@/lib/tenancy")>()),
+  inOrg: async (_who: unknown, fn: (db: unknown) => unknown) => fn({}),
+}));
+vi.mock("@/lib/capabilities", () => ({
+  contextForWeb: async () => ({}),
+  todayFor: () => "2026-12-30",
+}));
+vi.mock("@/app/(app)/expenses/new/load-form", () => ({
+  loadFormLists: async () => ({
+    contacts: [],
+    groups: [],
+    categories: [],
+    baseCurrency: "EUR",
+    defaultTaxRate: "24",
+  }),
+}));
+
+const { SalePayments } =
+  await import("@/app/(app)/documents/sale-detail-parts");
+const { PaidQuestion } =
+  await import("@/app/(app)/expenses/[id]/paid-question");
+const { InboxBill } = await import("@/app/(app)/expenses/new/inbox-bill");
+const { InboxList } = await import("@/app/(app)/inbox/inbox-list");
+
+const wrap = (node: React.ReactNode) => (
+  <NextIntlClientProvider locale="en" messages={en}>
+    <NumberFormatProvider value="us">{node}</NumberFormatProvider>
+  </NextIntlClientProvider>
+);
+const click = (el: Element) => act(async () => fireEvent.click(el));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal(
+    "confirm",
+    vi.fn(() => true),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("how an expense was paid", () => {
+  const paid = (origin: string, over: object = {}) =>
+    ({
+      id: "b1",
+      status: "booked",
+      currencyCode: "EUR",
+      payments: [
+        {
+          paymentId: "p1",
+          currencyCode: "EUR",
+          paidOn: "2026-12-14",
+          amount: "124.00",
+          meansCode: null,
+          reference: null,
+          voidedAt: null,
+          origin,
+          proof: origin === "file" ? "<b>CASH</b> 130.00" : null,
+          ...over,
+        },
+      ],
+    }) as unknown as SaleDetail;
+  const show = (sale: SaleDetail, canEdit: boolean) =>
+    render(wrap(<SalePayments sale={sale} canWrite={canEdit} kind="bill" />));
+
+  it("shows a file's words as plain text, and Undo to who may write", async () => {
+    h.voidPayment.mockResolvedValue({ ok: true, id: "b1" });
+    show(paid("file"), true);
+    const source = screen.getByTestId("payment-source");
+    expect(source.textContent).toContain(en.expenses.proof.file);
+    expect(source.textContent).toContain("<b>CASH</b> 130.00");
+    expect(source.querySelector("b")).toBeNull();
+
+    await click(screen.getByTestId("payment-undo"));
+
+    expect(confirm).toHaveBeenCalledWith(en.expenses.proof.undoConfirm);
+    expect(h.voidPayment).toHaveBeenCalledWith({
+      id: "p1",
+      documentId: "b1",
+    });
+  });
+
+  it("gives a reader the source and no Undo", () => {
+    show(paid("record"), false);
+    expect(screen.getByTestId("payment-source").textContent).toContain(
+      en.expenses.proof.record,
+    );
+    expect(screen.queryByTestId("payment-undo")).toBeNull();
+  });
+
+  it("calls a typed payment's button by its old name", () => {
+    show(paid("manual"), true);
+    expect(screen.queryByTestId("payment-undo")).toBeNull();
+    expect(screen.getByText(en.saleActions.voidPayment)).toBeTruthy();
+  });
+
+  it("says that nothing pays an undone one again", () => {
+    show(paid("file", { voidedAt: "2026-12-15" }), true);
+    expect(screen.getByTestId("payment-source").textContent).toContain(
+      en.expenses.proof.undone,
+    );
+    expect(screen.queryByTestId("payment-undo")).toBeNull();
+  });
+});
+
+describe("Paid on the date of the document?", () => {
+  it("pays on that date with one click", async () => {
+    h.payOnDate.mockResolvedValue({ ok: true, id: "b1" });
+    render(
+      wrap(
+        <PaidQuestion
+          id="b1"
+          version="3"
+          date="2026-12-14"
+          day="14 Dec 2026"
+          quote="Total 124.00"
+        />,
+      ),
+    );
+    expect(screen.getByTestId("paid-question").textContent).toContain(
+      "Paid on 14 Dec 2026?",
+    );
+    await click(screen.getByRole("button", { name: en.expenses.proof.askYes }));
+    expect(h.payOnDate).toHaveBeenCalledWith({
+      id: "b1",
+      version: "3",
+      paidOn: "2026-12-14",
+    });
+  });
+});
+
+describe("the bill form of an inbox file", () => {
+  const draft = (over: Partial<InboxDraft> = {}): InboxDraft => ({
+    id: "11111111-1111-4111-8111-111111111111",
+    fileName: "scan.jpg",
+    mimeType: "image/jpeg",
+    storageKey: "o1/sources/scan.jpg",
+    issueDate: "2026-12-14",
+    number: "A 12",
+    supplierName: "Acme",
+    supplierTaxId: null,
+    currency: "EUR",
+    total: "124.00",
+    totalUnchecked: false,
+    quote: null,
+    isReceipt: false,
+    ...over,
+  });
+  const open = async (found: InboxDraft | null, role = "owner") => {
+    h.draft.mockResolvedValue(found);
+    const session = {
+      role,
+      user: { id: "u1" },
+      org: { id: "o1", defaultCurrency: "EUR", countryCode: "GR" },
+    } as never;
+    return render(
+      wrap(
+        await InboxBill({
+          itemId: "11111111-1111-4111-8111-111111111111",
+          session,
+        }),
+      ),
+    );
+  };
+  const price = () =>
+    screen.queryByRole("textbox", { name: "Unit price" }) as HTMLInputElement;
+
+  it("shows the file beside the fields that were read", async () => {
+    await open(draft());
+    expect(screen.getByRole("img", { name: "scan.jpg" })).toBeTruthy();
+    expect(price().value).toBe("124.00");
+    expect(screen.getByDisplayValue("A 12")).toBeTruthy();
+  });
+
+  it("leaves the total of an unreadable file empty, never 0.00", async () => {
+    await open(
+      draft({ total: null, supplierName: null, number: null, issueDate: null }),
+    );
+    expect(screen.getByTestId("inbox-file")).toBeTruthy();
+    expect(price()).toBeNull();
+    expect(document.body.textContent).not.toContain("Please check the total");
+  });
+
+  it("asks to check the total of a half-read file", async () => {
+    await open(draft({ totalUnchecked: true }));
+    expect(screen.getByText(/Please check the total 124.00/)).toBeTruthy();
+  });
+
+  it("offers no form when the file is gone", async () => {
+    await open(draft({ storageKey: null }));
+    expect(screen.getByText(en.expenses.inbox.fileGone)).toBeTruthy();
+    expect(screen.queryByTestId("expense-save")).toBeNull();
+  });
+
+  it("sends a reader back to the inbox", async () => {
+    await expect(open(draft(), "accountant")).rejects.toThrow(
+      "redirect /inbox",
+    );
+    expect(h.draft).not.toHaveBeenCalled();
+  });
+
+  it("names the expense that has the purchase, and adds the file to it", async () => {
+    h.create.mockResolvedValue({
+      ok: false,
+      key: "inboxBooked",
+      documentId: "b9",
+    });
+    h.link.mockResolvedValue({ ok: true, id: "b9" });
+    await open(draft());
+
+    await click(screen.getByRole("button", { name: "No VAT" }));
+    await click(screen.getByTestId("expense-save"));
+    expect(document.body.textContent).toContain(en.expenses.inbox.booked);
+    await click(
+      screen.getByRole("button", { name: en.expenses.match.addFile }),
+    );
+
+    expect(screen.getByTestId("inbox-booked")).toBeTruthy();
+    expect(h.link).toHaveBeenCalledWith({
+      inboundDocumentId: "11111111-1111-4111-8111-111111111111",
+      billId: "b9",
+    });
+    expect(h.push).toHaveBeenCalledWith("/expenses/b9");
+  });
+});
+
+describe("the inbox cards", () => {
+  const row = (over: Partial<ExceptionView>) =>
+    ({
+      kind: "unprocessed_source_record",
+      flagKind: null,
+      flagDetail: null,
+      flagId: null,
+      inboundDocumentId: "i1",
+      expenseId: null,
+      invoiceId: null,
+      creditNoteId: null,
+      date: "2026-12-14",
+      number: "A 12",
+      counterparty: null,
+      amount: "124.00",
+      currency: "EUR",
+      fileName: null,
+      draftBlockedBy: null,
+      readState: null,
+      reviewReason: null,
+      sourceChange: null,
+      undo: null,
+      buttons: [],
+      target: { expenseId: null, invoiceId: null, creditNoteId: null },
+      ...over,
+    }) as unknown as ExceptionView;
+  const nameless = row({ draftBlockedBy: "supplier_required" });
+  const doubted = row({
+    kind: "open_flag",
+    flagKind: "payment_doubted",
+    flagDetail: { quote: "Balance due 124.00" },
+    flagId: "f1",
+    buttons: ["mark_done"],
+    undo: { paymentId: "p1", documentId: "b1" },
+  });
+  const list = (rows: ExceptionView[], canEdit: boolean) =>
+    InboxList({
+      rows,
+      canEdit,
+      numberFormat: undefined,
+      suppliers: [{ id: "c1", name: "Acme" }],
+    });
+
+  it("gives a reader the words and no button", async () => {
+    const box = document.createElement("div");
+    box.innerHTML = renderToStaticMarkup(
+      wrap(await list([nameless, doubted], false)),
+    );
+    expect(box.textContent).toContain(en.documents.todo.paymentDoubted);
+    expect(box.textContent).toContain("Balance due 124.00");
+    expect(box.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("undoes a doubted payment after a question", async () => {
+    h.voidPayment.mockResolvedValue({ ok: true, id: "b1" });
+    render(wrap(await list([doubted], true)));
+
+    await click(screen.getByTestId("card-undo-payment"));
+    expect(screen.getByText(en.documents.action.undoBody)).toBeTruthy();
+    await click(
+      screen.getAllByRole("button", { name: en.documents.action.undo }).at(-1)!,
+    );
+
+    expect(h.voidPayment).toHaveBeenCalledWith({ id: "p1", documentId: "b1" });
+    expect(
+      screen.queryByRole("button", { name: en.documents.action.markDone }),
+    ).toBeTruthy();
+  });
+
+  it("opens the form for a file nobody read", async () => {
+    render(wrap(await list([row({ readState: "failed" })], true)));
+    await click(
+      screen.getByRole("button", { name: en.documents.action.createExpense }),
+    );
+    expect(h.push).toHaveBeenCalledWith("/expenses/new?inbox=i1");
+  });
+
+  it("names the supplier, and shows a refusal in words", async () => {
+    const words = en.documents.supplier;
+    h.nameSupplier.mockResolvedValue({
+      ok: false,
+      key: "periodClosed",
+      start: "1 Dec",
+      end: "31 Dec",
+    });
+    render(wrap(await list([nameless], true)));
+    await click(screen.getByTestId("name-supplier"));
+
+    await click(screen.getByTestId("name-supplier-save"));
+    expect(screen.getByText(words.required)).toBeTruthy();
+    expect(h.nameSupplier).not.toHaveBeenCalled();
+
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText(words.name), {
+        target: { value: "Acme" },
+      }),
+    );
+    await click(screen.getByTestId("name-supplier-save"));
+
+    expect(h.nameSupplier).toHaveBeenCalledWith({
+      inboundDocumentId: "i1",
+      name: "Acme",
+    });
+    expect(screen.getByRole("alert").textContent).toContain("31 Dec");
+  });
+
+  it("offers a separate expense when one has the purchase already", async () => {
+    const words = en.documents.supplier;
+    h.nameSupplier.mockResolvedValue({
+      ok: false,
+      key: "inboxBooked",
+      documentId: "b9",
+    });
+    render(wrap(await list([nameless], true)));
+    await click(screen.getByTestId("name-supplier"));
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText(words.name), {
+        target: { value: "Acme" },
+      }),
+    );
+    await click(screen.getByTestId("name-supplier-save"));
+    await click(screen.getByRole("button", { name: words.separate }));
+
+    expect(h.nameSupplier).toHaveBeenLastCalledWith({
+      inboundDocumentId: "i1",
+      name: "Acme",
+      isNew: true,
+    });
+  });
+});
