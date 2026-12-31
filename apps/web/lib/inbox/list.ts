@@ -91,6 +91,17 @@ export function branchFilters(
 }
 
 /**
+ * The day each branch of the list counts in: it orders the rows, and search
+ * filters and pages by it. A record without a document date counts on its
+ * mail's day, else its fetch day. A document always has a date.
+ */
+export const listDay = {
+  expense: documents.issueDate,
+  invoice: documents.issueDate,
+  source: sourceDateSql,
+};
+
+/**
  * Keys of every document passing the filters: one UNION of the tables, so
  * a page and the total count read the same rows. Each branch checks orgId.
  */
@@ -106,7 +117,8 @@ export function documentKeys(
           "type",
         ),
         id: sql<string>`${documents.id}`.as("id"),
-        sort_date: sql<string | null>`${documents.issueDate}`.as("sort_date"),
+        sort_date: sql<string | null>`${listDay[type]}`.as("sort_date"),
+        day: sql<string | null>`${listDay[type]}::text`.as("day"),
       })
       .from(documents)
       .where(where ? and(eq(documents.orgId, orgId), where) : sql`false`);
@@ -116,7 +128,8 @@ export function documentKeys(
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
         id: sql<string>`${inboxItems.id}`.as("id"),
-        sort_date: sql<string | null>`${sourceDateSql}`.as("sort_date"),
+        sort_date: sql<string | null>`${listDay.source}`.as("sort_date"),
+        day: sql<string | null>`${listDay.source}::text`.as("day"),
       })
       .from(inboxItems)
       .where(
@@ -140,12 +153,12 @@ export async function pageKeys(
   offset: number,
   filters: BranchFilters = {},
   db: Db = sharedDb,
-): Promise<DocumentKey[]> {
+): Promise<(DocumentKey & { day: string | null })[]> {
   const rows = await documentKeys(orgId, filters, db)
     .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
     .limit(limit)
     .offset(offset);
-  return rows.map(({ type, id }) => ({ type, id }));
+  return rows.map(({ type, id, day }) => ({ type, id, day }));
 }
 
 /** How many documents pass the filters, counted over the same UNION as the list. */

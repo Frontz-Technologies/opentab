@@ -1,4 +1,4 @@
-import { and, gte, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { contacts, documents, inboxItems } from "@opentab/db/schema";
 import { documentConditions } from "./list-filters";
@@ -6,6 +6,7 @@ import type { Db } from "@opentab/db";
 import {
   documentContact,
   documentsForKeys,
+  listDay,
   pageKeys,
   type BranchFilters,
   type DocumentKey,
@@ -21,7 +22,7 @@ export const MAX_QUERY_LENGTH = 64;
 export type SearchOptions = {
   query?: string;
   types?: DocumentKey["type"][];
-  /** Inclusive ISO dates. */
+  /** Inclusive ISO dates, against the day the list orders by (`listDay`). */
   from?: string;
   to?: string;
   limit?: number;
@@ -88,7 +89,7 @@ function textMatch(pattern: string) {
 function afterCursor(
   cursor: NonNullable<ReturnType<typeof decodeCursor>>,
   branchType: DocumentKey["type"],
-  dateColumn: AnyPgColumn,
+  day: AnyPgColumn | SQL,
   idColumn: AnyPgColumn,
 ): SQL {
   // Type names sort the same way in every collation (expense < invoice < source).
@@ -98,8 +99,8 @@ function afterCursor(
       : branchType === cursor.t
         ? sql`${idColumn} > ${cursor.i}::uuid`
         : sql`false`;
-  if (cursor.d === null) return sql`(${dateColumn} IS NULL AND ${tail})`;
-  return sql`(${dateColumn} < ${cursor.d}::date OR ${dateColumn} IS NULL OR (${dateColumn} = ${cursor.d}::date AND ${tail}))`;
+  if (cursor.d === null) return sql`(${day} IS NULL AND ${tail})`;
+  return sql`(${day} < ${cursor.d}::date OR ${day} IS NULL OR (${day} = ${cursor.d}::date AND ${tail}))`;
 }
 
 /**
@@ -141,34 +142,36 @@ export async function searchDocuments(
 
   const branch = (
     type: DocumentKey["type"],
-    dateColumn: AnyPgColumn,
     idColumn: AnyPgColumn,
-  ): SQL | undefined =>
-    and(
+  ): SQL | undefined => {
+    const day = listDay[type];
+    return and(
       type === "source" ? undefined : documentConditions(orgId, type, {}),
       wanted && !wanted.has(type) ? sql`false` : undefined,
-      options.from ? gte(dateColumn, options.from) : undefined,
-      options.to ? lte(dateColumn, options.to) : undefined,
+      options.from ? sql`${day} >= ${options.from}` : undefined,
+      options.to ? sql`${day} <= ${options.to}` : undefined,
       text?.[type],
-      cursor ? afterCursor(cursor, type, dateColumn, idColumn) : undefined,
+      cursor ? afterCursor(cursor, type, day, idColumn) : undefined,
     );
+  };
   const filters: BranchFilters = {
-    source: branch("source", inboxItems.issueDate, inboxItems.id),
-    expense: branch("expense", documents.issueDate, documents.id),
-    invoice: branch("invoice", documents.issueDate, documents.id),
+    source: branch("source", inboxItems.id),
+    expense: branch("expense", documents.id),
+    invoice: branch("invoice", documents.id),
   };
 
   const keys = await pageKeys(orgId, limit + 1, 0, filters, db);
   const pageOfKeys = keys.slice(0, limit);
   const found = await documentsForKeys(orgId, pageOfKeys, db);
-  const last = found[found.length - 1];
+  // The cursor takes the last key's day, not the row's: a row may show none.
+  const last = pageOfKeys[pageOfKeys.length - 1];
   const hasMore = keys.length > limit && last !== undefined;
   return {
     ok: true,
     documents: found,
     hasMore,
     nextCursor: hasMore
-      ? encodeCursor({ d: last.date || null, t: last.type, i: last.id })
+      ? encodeCursor({ d: last.day, t: last.type, i: last.id })
       : null,
     applied: folded,
   };
