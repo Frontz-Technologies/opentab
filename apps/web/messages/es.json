@@ -1798,7 +1798,8 @@
       "separate": "Guardar como gasto aparte",
       "cancel": "Cancelar",
       "save": "Guardar gasto",
-      "anyCountry": "Sin indicar"
+      "anyCountry": "Sin indicar",
+      "savedFor": "Gasto registrado a nombre de {name}."
     }
   },
   "expenses": {

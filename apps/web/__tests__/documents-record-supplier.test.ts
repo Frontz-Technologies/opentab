@@ -294,4 +294,27 @@ describe("name_record_supplier", () => {
 
     expect(await contactsOf()).toMatchObject([{ countryCode: "GR" }]);
   });
+
+  it("reuses the contact of exactly that name, and names the one a tax ID has", async () => {
+    await name({
+      inboundDocumentId: (await parked(21)).id,
+      name: "Acme",
+      taxId: "094014201",
+    });
+
+    await name({
+      inboundDocumentId: (await parked(22)).id,
+      name: " acme ",
+      isNew: true,
+    });
+    const out = await name({
+      inboundDocumentId: (await parked(23)).id,
+      name: "Other spelling",
+      taxId: "094014201",
+      isNew: true,
+    });
+
+    expect(await contactsOf()).toHaveLength(1);
+    expect(out).toMatchObject({ ok: true, data: { supplier: "Acme" } });
+  });
 });

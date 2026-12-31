@@ -31,7 +31,13 @@ export interface BookedBill {
 
 /** What the expense form gets back: the saved document, or the key of the text to show. */
 export type BillSaveResult =
-  | { ok: true; id: string; firstContentKept?: true }
+  | {
+      ok: true;
+      id: string;
+      firstContentKept?: true;
+      /** The contact now owed, where a supplier was named. */
+      supplier?: string;
+    }
   | {
       ok: false;
       key: string;
@@ -362,11 +368,12 @@ function inboxAnswer(out: {
   kind: string;
   id?: string;
   own?: boolean;
+  supplier?: string;
   bill?: Omit<BookedBill, "own">;
 }): BillSaveResult {
   if (out.kind === "saved" && out.id) {
     refresh(out.id);
-    return { ok: true, id: out.id };
+    return { ok: true, id: out.id, supplier: out.supplier };
   }
   if (out.kind === "booked") {
     return {

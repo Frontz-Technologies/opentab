@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { contacts, documents } from "@opentab/db/schema";
 import { computeDocument, contentOf, type ContentInput } from "@/lib/books";
@@ -34,6 +34,8 @@ const answer = z.object({
   /** booked: a bill has this purchase already, and nothing was written. */
   kind: z.enum(["saved", "booked", "not_found", "file_gone", "credit_note"]),
   id: z.uuid().optional(),
+  /** The contact now owed, where a supplier was named. */
+  supplier: z.string().optional(),
   /** The item itself is booked: no second bill of it is offered. */
   own: z.boolean().optional(),
   /** What the panel shows of the bill that has the purchase. */
@@ -59,7 +61,11 @@ const base = {
   revalidate: () => ["/inbox", "/documents", "/expenses", "/dashboard"],
 } as const;
 
-async function created(ctx: HandlerContext, out: InboxBillResult) {
+async function created(
+  ctx: HandlerContext,
+  out: InboxBillResult,
+  supplier?: string,
+) {
   if (out.kind === "booked") {
     const [bill] = await ctx.db
       .select({
@@ -82,7 +88,7 @@ async function created(ctx: HandlerContext, out: InboxBillResult) {
       payload: {},
     });
   }
-  return out;
+  return supplier && out.kind === "saved" ? { ...out, supplier } : out;
 }
 
 /** The gross total a bill would be booked with: what an existing one is compared by. */
@@ -215,7 +221,23 @@ const supplierInput = z
     message: "supplier_required",
   });
 
-/** The contact to owe: the one chosen, else the one with this tax ID, else a new one. */
+/** The oldest contact of exactly this name, but for case and outer spaces. */
+async function contactIdByName(ctx: HandlerContext, name: string) {
+  const [row] = await ctx.db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.orgId, ctx.principal.orgId),
+        sql`lower(btrim(${contacts.displayName})) = lower(${name})`,
+      ),
+    )
+    .orderBy(asc(contacts.createdAt), asc(contacts.id))
+    .limit(1);
+  return row?.id;
+}
+
+/** The contact to owe: the one chosen, else the one with this tax ID or, with none typed, this name; else a new one. */
 async function contactFor(
   ctx: HandlerContext,
   input: z.output<typeof supplierInput>,
@@ -244,7 +266,7 @@ async function contactFor(
           orgCountry,
           country,
         )
-      : undefined;
+      : await contactIdByName(ctx, input.name!);
     id ??= (
       (await createContact.handler(
         ctx,
@@ -297,20 +319,23 @@ export const nameRecordSupplier = defineCapability({
         plan.refused,
       );
     }
+    let owed: string | undefined;
     try {
-      return await created(
-        ctx,
-        await bookRecordForSupplier(
-          ctx.db,
-          ctx.principal.orgId,
-          input.inboundDocumentId,
-          {
-            plan: plan ?? null,
-            supplier: () => contactFor(ctx, input),
-            isNew: input.isNew,
+      const out = await bookRecordForSupplier(
+        ctx.db,
+        ctx.principal.orgId,
+        input.inboundDocumentId,
+        {
+          plan: plan ?? null,
+          supplier: async () => {
+            const supplier = await contactFor(ctx, input);
+            owed = supplier.name;
+            return supplier;
           },
-        ),
+          isNew: input.isNew,
+        },
       );
+      return await created(ctx, out, owed);
     } catch (e) {
       throw translate(e, "bill");
     }

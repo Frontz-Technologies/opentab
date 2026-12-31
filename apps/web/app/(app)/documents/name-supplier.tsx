@@ -70,7 +70,11 @@ function useNaming(itemId: string, close: () => void) {
         return;
       }
       if (result.ok) {
-        toast.success(t("saved"));
+        toast.success(
+          result.supplier
+            ? t("savedFor", { name: result.supplier })
+            : t("saved"),
+        );
         close();
         router.refresh();
       } else if (result.key === "inboxBooked" && result.documentId) {

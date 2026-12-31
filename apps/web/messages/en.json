@@ -1798,7 +1798,8 @@
       "separate": "Save as a separate expense",
       "cancel": "Cancel",
       "save": "Save expense",
-      "anyCountry": "Not stated"
+      "anyCountry": "Not stated",
+      "savedFor": "Expense booked for {name}."
     }
   },
   "expenses": {
