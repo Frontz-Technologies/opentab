@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   documentAttachments,
   files,
@@ -208,18 +208,5 @@ describe("mail that is no invoice", () => {
     await setAside(org, uploadedAgain.id);
 
     expect(await sweep(org)).toEqual({ removed: 0, expired: 0 });
-  });
-});
-
-describe("the system role", () => {
-  it("reads which organisations have files, and nothing else of a file", async () => {
-    const asSystem = (query: string) =>
-      db.transaction(async (tx) => {
-        await tx.execute(sql`set local role opentab_system`);
-        return tx.execute(sql.raw(query));
-      });
-
-    await expect(asSystem("select org_id from file")).resolves.toBeDefined();
-    await expect(asSystem("select storage_key from file")).rejects.toThrow();
   });
 });

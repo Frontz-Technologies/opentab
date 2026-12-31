@@ -35,6 +35,8 @@ const GLOBAL_TABLES: Record<string, string> = {
 // Every column opentab_system may read, as "table.column", one group per sweep
 // (see packages/db/scripts/access.mjs).
 const SYSTEM_SELECT = [
+  // daily file clean-up
+  "file.org_id",
   // integration schedulers
   "country_integration_credential.org_id",
   "country_integration_credential.country_code",
