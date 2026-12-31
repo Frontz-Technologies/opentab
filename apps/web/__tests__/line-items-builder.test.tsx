@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 import { LineItemsBuilder } from "../components/invoicing/line-items-builder";
@@ -255,5 +255,48 @@ describe("LineItemsBuilder renderRowExtra", () => {
     unmountNull();
     renderWith(() => <p />);
     expect(gridOf()).toBe((without ?? 0) + 1);
+  });
+});
+
+describe("LineItemsBuilder price error", () => {
+  const price = (priceDecimals?: 2 | 6) => {
+    render(
+      wrap(
+        <LineItemsBuilder
+          items={[
+            {
+              id: "p",
+              productId: "",
+              sortOrder: 0,
+              name: "Widget",
+              description: "",
+              quantity: "1",
+              unitPrice: "1.1234567",
+              unit: "",
+              taxCategory: "standard",
+              taxRate: "24",
+              taxAmount: "0.00",
+              lineTotal: "0.00",
+            },
+          ]}
+          onChange={() => {}}
+          products={[] as never[]}
+          defaultTaxRate="24"
+          usesInclusiveTax={false}
+          priceDecimals={priceDecimals}
+          lineErrors={{ rows: [["unitPrice"]], total: false }}
+          recalcOnMount={false}
+        />,
+      ),
+    );
+  };
+
+  it.each([
+    ["a sale", undefined, "up to 2 decimals"],
+    ["a supplier's line", 6 as const, "up to 6 decimals"],
+  ])("says what %s takes", (_, decimals, text) => {
+    price(decimals);
+    expect(document.body.textContent).toContain(text);
+    cleanup();
   });
 });

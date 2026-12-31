@@ -390,7 +390,9 @@ export function LineItemsBuilder({
                   />
                   <FieldError
                     message={
-                      wrong("unitPrice") ? tLine("unitPrice") : undefined
+                      wrong("unitPrice")
+                        ? tLine("unitPrice", { decimals: priceDecimals })
+                        : undefined
                     }
                     id={errId("unitPrice")}
                   />
