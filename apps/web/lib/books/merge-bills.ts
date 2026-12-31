@@ -78,7 +78,8 @@ function typedPaymentLost(
 
 /**
  * What a "Same document" card says before the merge: the two payments when one
- * a person typed would be voided, else null. Also null when the merge refuses.
+ * a person typed would be voided, else null. Also null when the payments
+ * cannot be merged.
  */
 export async function typedPaymentAMergeVoids(
   db: Db,

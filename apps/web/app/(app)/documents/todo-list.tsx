@@ -245,11 +245,6 @@ function suggestedLines(
   ];
 }
 
-/**
- * Card lines: reason, difference, amounts, then one per candidate of a
- * `several` card. Amounts and VAT stay out of the difference when the amounts
- * line shows them.
- */
 export function voidsProp(
   t: Translate,
   row: ExceptionView,
@@ -261,6 +256,11 @@ export function voidsProp(
   return { staysId: stays.id, goesId: goes.id, text };
 }
 
+/**
+ * Card lines: reason, difference, amounts, then one per candidate of a
+ * `several` card. Amounts and VAT stay out of the difference when the amounts
+ * line shows them.
+ */
 export function cardLines(
   t: Translate,
   row: ExceptionView,
