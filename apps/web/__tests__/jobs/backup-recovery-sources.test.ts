@@ -25,7 +25,7 @@ const source = {
   size: sourceBytes.length,
   sha256: sourceSha,
 };
-const upload = { ...source, path: `${org}/files/${sourceSha}.pdf` };
+const upload = { ...source, path: `${org}/files/${org}.pdf` };
 const contents = new Map([
   [upload.path, sourceBytes],
   [attachment.path, "pdf"],

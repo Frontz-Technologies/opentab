@@ -131,6 +131,7 @@ export type ContentErrorCode =
   | "exemption_reason_required"
   | "quantity_not_positive"
   | "file_in_use"
+  | "file_gone"
   | "cannot_merge"
   | "unconfirmed_payment";
 
@@ -151,6 +152,13 @@ export class InvalidContentError extends Error {
 export class FileInUseError extends InvalidContentError {
   constructor(readonly documentId: string) {
     super("file_in_use", "The file is on another document");
+  }
+}
+
+/** The file has no stored bytes any more, or never had them: it has to be uploaded again. */
+export class FileGoneError extends InvalidContentError {
+  constructor() {
+    super("file_gone", "The file is no longer stored");
   }
 }
 

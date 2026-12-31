@@ -147,7 +147,7 @@ export { mergeBills, typedPaymentAMergeVoids } from "./merge-bills";
 export type { ConfirmedPayments } from "./merge-bills";
 export { recordAutomaticPayment } from "./automatic-payment";
 export type { AutoProof, PaymentChange } from "./automatic-payment";
-export { FileInUseError } from "./errors";
+export { FileGoneError, FileInUseError } from "./errors";
 export { lockBillPayments, payInFull, updateBill } from "./paid-on";
 export { voidBill } from "./void-bill";
 export { searchDocuments, searchQuery } from "./search";

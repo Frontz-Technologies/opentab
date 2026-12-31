@@ -12,10 +12,11 @@ const attachmentKey = new RegExp(
   "i",
 );
 
-// Source and upload keys are lowercase sha256 with an optional 1-10 char extension. Org id
-// is lowercase (Postgres uuids); attachment key is case-insensitive.
-const sourceKey = new RegExp(
-  `^${uuid}/(?:sources|files)/[a-f0-9]{64}(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
+// Source keys are a lowercase sha256, upload keys the id of their `file` row, each with an
+// optional 1-10 char extension. Org id is lowercase (Postgres uuids); attachment key is
+// case-insensitive.
+const storedKey = new RegExp(
+  `^${uuid}/(?:sources/[a-f0-9]{64}|files/${uuid})(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
 );
 
 const manifestSchema = z
@@ -25,7 +26,7 @@ const manifestSchema = z
       z.object({
         path: z
           .string()
-          .refine((p) => attachmentKey.test(p) || sourceKey.test(p)),
+          .refine((p) => attachmentKey.test(p) || storedKey.test(p)),
         size: z.number().int().nonnegative(),
         sha256: z
           .string()
