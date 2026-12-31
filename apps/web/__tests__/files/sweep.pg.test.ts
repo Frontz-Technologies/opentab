@@ -46,7 +46,7 @@ async function newOrg(): Promise<string> {
   const slug = `file-sweep-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values({ name: slug, slug, countryCode: "GR", defaultCurrency: "EUR" })
     .returning({ id: organisations.id });
   orgs.push(org.id);
   return org.id;
