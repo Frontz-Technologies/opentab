@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   role: "owner",
   session: true,
+  countryCode: "GR",
+  vatRegistered: null as boolean | null,
   redirect: vi.fn((to: string) => {
     throw new Error(`REDIRECT:${to}`);
   }),
@@ -13,7 +15,12 @@ vi.mock("@/lib/session", () => ({
     h.session
       ? {
           user: { id: "u1", name: "U", email: "u@example.test" },
-          org: { id: "org1", defaultCurrency: "EUR", countryCode: "GR" },
+          org: {
+            id: "org1",
+            defaultCurrency: "EUR",
+            countryCode: h.countryCode,
+            vatRegistered: h.vatRegistered,
+          },
           role: h.role,
         }
       : null,
@@ -24,12 +31,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (k: string) => k,
 }));
-vi.mock("@/lib/capabilities", () => ({
-  contextForWeb: async () => ({}),
+vi.mock("@/lib/capabilities", async () => ({
+  contextForWeb: async () => ({ db: (await import("@/lib/db")).db }),
   todayFor: () => "2026-12-10",
-}));
-vi.mock("@/lib/country", () => ({
-  getCountryProvider: () => ({ getDefaultVatRate: () => 24 }),
 }));
 // Reads resolve to an empty result.
 vi.mock("@/lib/contacts", () => {
@@ -62,9 +66,16 @@ vi.mock("@/app/(app)/invoices/new/sale-form", () => ({
     return null;
   },
 }));
+vi.mock("@/app/(app)/quotes/new/quote-form", () => ({
+  QuoteForm: function QuoteForm() {
+    return null;
+  },
+}));
 
 import NewInvoicePage from "@/app/(app)/invoices/new/page";
 import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
+import NewQuotePage from "@/app/(app)/quotes/new/page";
+import { QuoteForm } from "@/app/(app)/quotes/new/quote-form";
 
 /** The elements of a returned tree, depth first. */
 function walk(
@@ -82,6 +93,8 @@ function walk(
 beforeEach(() => {
   h.role = "owner";
   h.session = true;
+  h.countryCode = "GR";
+  h.vatRegistered = null;
   h.redirect.mockClear();
 });
 
@@ -114,5 +127,22 @@ describe("NewInvoicePage", () => {
   it("redirects to the login without a session", async () => {
     h.session = false;
     await expect(NewInvoicePage()).rejects.toThrow("REDIRECT:/login");
+  });
+});
+
+describe.each([
+  ["invoice", NewInvoicePage, SaleForm],
+  ["quote", NewQuotePage, QuoteForm],
+])("the VAT rate of a new %s line", (_name, Page, Form) => {
+  it.each([
+    ["DE", null, "19"],
+    ["DE", false, "0"],
+    ["GR", false, "0"],
+  ])("%s, VAT registered %s: %s", async (country, registered, rate) => {
+    h.countryCode = country;
+    h.vatRegistered = registered;
+    const tree = walk(await Page());
+    const form = tree.find((e) => e.type === Form);
+    expect(form?.props.defaultTaxRate).toBe(rate);
   });
 });

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { contacts, products } from "@opentab/db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
-import { getCountryProvider } from "@/lib/country";
+import { newLineVatRate } from "@/lib/country";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { can } from "@/lib/permissions";
 import { SaleForm } from "./sale-form";
@@ -37,8 +37,7 @@ export default async function NewInvoicePage() {
     .where(and(eq(products.orgId, session.org.id), eq(products.active, true)))
     .orderBy(products.name);
 
-  const provider = getCountryProvider(session.org.countryCode ?? null);
-  const defaultTaxRate = String(provider.getDefaultVatRate());
+  const defaultTaxRate = newLineVatRate(session.org);
   const today = todayFor(await contextForWeb());
 
   return (

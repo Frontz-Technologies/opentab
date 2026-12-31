@@ -134,7 +134,7 @@ export function SaleCreditForm({ invoice, start, today }: SaleCreditFormProps) {
         items={shownItems}
         onChange={setItems}
         products={[]}
-        defaultTaxRate={start.items[0]?.taxRate || "0"}
+        defaultTaxRate={start.items[0]?.taxRate || ""}
         inclusive={inclusive}
         currencyCode={invoice.currencyCode}
         totals={figures.totals}

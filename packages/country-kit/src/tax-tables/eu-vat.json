@@ -1,0 +1,47 @@
+{
+  "id": "eu.vat",
+  "entries": [
+    {
+      "fromYear": 2026,
+      "toYear": null,
+      "values": {
+        "rates": {
+          "AT": 20,
+          "BE": 21,
+          "BG": 20,
+          "CY": 19,
+          "CZ": 21,
+          "DE": 19,
+          "DK": 25,
+          "EE": 24,
+          "ES": 21,
+          "FI": 25.5,
+          "FR": 20,
+          "GR": 24,
+          "HR": 25,
+          "HU": 27,
+          "IE": 23,
+          "IT": 22,
+          "LT": 21,
+          "LU": 17,
+          "LV": 21,
+          "MT": 18,
+          "NL": 21,
+          "PL": 23,
+          "PT": 23,
+          "RO": 21,
+          "SE": 25,
+          "SI": 22,
+          "SK": 23
+        }
+      },
+      "sources": [
+        {
+          "url": "https://europa.eu/youreurope/business/taxation/vat/vat-rules-rates/index_en.htm",
+          "title": "European Commission, Your Europe: VAT rules and rates, standard rate per Member State (page last checked 13/07/2026)"
+        }
+      ],
+      "reviewedOn": "2026-12-30"
+    }
+  ]
+}
