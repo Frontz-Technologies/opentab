@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 import el from "../messages/el.json";
@@ -101,36 +101,28 @@ describe("DraftInputList: an invoice", () => {
   });
 });
 
-describe("DraftInputList: many lines", () => {
+describe("DraftInputList: nothing is left behind", () => {
   afterEach(cleanup);
   const many = Array.from({ length: 8 }, (_, i) =>
     line({ name: `Item ${i + 1}` }),
   );
 
-  it("shows the first 5, and a button that shows the rest and says so", () => {
+  it("shows every line before Approve, with no button to open the rest", () => {
     show("createDraftInvoice", { issueDate: "2026-07-15", items: many });
-    expect(text()).toContain("Item 5:");
-    expect(text()).not.toContain("Item 6:");
-    const button = screen.getByRole("button", { name: "Show 3 more lines" });
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(button);
     expect(text()).toContain("Item 8:");
-    const open = screen.getByRole("button", { name: "Show the first 5 only" });
-    expect(open.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement === open || open === button).toBe(true);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("list", { name: "Lines" })).toBeTruthy();
   });
 
-  it("has no button for 5 lines or fewer", () => {
+  it("marks characters that cannot be seen, in lines and texts", () => {
     show("createDraftInvoice", {
       issueDate: "2026-07-15",
-      items: many.slice(0, 5),
+      notes: "a\u200Bb",
+      items: [line({ name: "x\u202Ey", description: "d\u00A0e" })],
     });
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("names the list of lines", () => {
-    show("createDraftInvoice", { issueDate: "2026-07-15", items: many });
-    expect(screen.getByRole("list", { name: "Lines" })).toBeTruthy();
+    expect(text()).toContain("aU+200Bb");
+    expect(text()).toContain("xU+202Ey");
+    expect(text()).toContain("dU+00A0e");
   });
 });
 
@@ -157,13 +149,11 @@ describe("DraftInputList: every language has the keys", () => {
         dueDate: "2026-08-14",
         notes: "n",
         terms: "t",
-        items: Array.from({ length: 7 }, () => line()),
+        items: [line()],
       },
       { messages: messages as typeof en, locale },
     );
     expect(text()).not.toMatch(/ai\.approval|\{|\}/);
-    fireEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(screen.getByRole("button", { expanded: true })).toBeTruthy();
   });
 });
 

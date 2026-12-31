@@ -4,31 +4,13 @@ import { useTranslations } from "next-intl";
 import { formatDecimal, formatNumber, formatRate } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
+import { showInvisible } from "./show-invisible";
 import { composed } from "./proposal-words";
 
-/** Controls, format marks, spaces other than " ", characters shown as nothing, and the blank braille cell. */
-const HIDDEN =
-  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}\u2800](?<![ \n])/gu;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const CHIP = "mx-0.5 rounded bg-warning/20 px-1 font-mono text-xs text-warning";
 
 export type DateFormat = "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
 export type Ctx = { numberFormat: NumberFormat; dateFormat: DateFormat };
-
-/** Text with every invisible or right-to-left character shown as its code point. */
-function showInvisible(text: string) {
-  const code = (c: string) =>
-    (c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0");
-  const clean = text.replace(/\r\n?/g, "\n");
-  const parts = clean.split(HIDDEN);
-  const marks = clean.match(HIDDEN) ?? [];
-  return parts.map((part, i) => (
-    <span key={i}>
-      {part}
-      {marks[i] ? <span className={CHIP}>{`U+${code(marks[i])}`}</span> : null}
-    </span>
-  ));
-}
 
 const DATE_FIELD = /(^|[a-z])Date$|^date$|^paidOn$/;
 export const MONEY_FIELD = /(price|amount|total|balance|fee|cost|credited)$/i;
