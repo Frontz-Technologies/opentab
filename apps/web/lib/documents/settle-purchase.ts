@@ -234,7 +234,7 @@ async function flagDecision(
 type Choice = WriteRequest["choice"];
 
 /** What to write: a link, or a new expense for `new` and for a waiting record. */
-export function choiceOf(decision: Decision): Choice {
+function choiceOf(decision: Decision): Choice {
   return decision.kind === "link"
     ? { kind: "link", target: decision.target }
     : { kind: "new" };

@@ -51,8 +51,8 @@ export { diffIdentities } from "./differences";
 export { identityFromFields, identityOfRow } from "./identity";
 export { reconcileDocument } from "./reconcile";
 export { applyReconciled } from "./apply";
-export { applyChecked, isExisting } from "./apply-checked";
-export type { CheckedResult } from "./apply-checked";
+export { isExisting } from "./existing";
+export type { ExistingDecision } from "./existing";
 export { labelTargets } from "./label-targets";
 export type { TargetLabel } from "./label-targets";
 export type {
