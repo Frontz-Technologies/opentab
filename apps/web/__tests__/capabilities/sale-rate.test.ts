@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
-import { getSaleRate } from "@/lib/capabilities/areas/sale-form";
-import { documentArea } from "@/lib/capabilities/areas/documents/factory";
+import {
+  exchangeRateEntity,
+  getSaleRate,
+} from "@/lib/capabilities/areas/sale-form";
 import { getFxRate } from "@/lib/fx";
 import { ctxFor } from "../helpers/capability-fixtures";
 
@@ -10,9 +12,7 @@ vi.mock("@/lib/fx", async (original) => ({
   getFxRate: vi.fn(),
 }));
 
-const run = createExecutor(
-  defineRegistry(documentArea.entities, [getSaleRate]),
-);
+const run = createExecutor(defineRegistry([exchangeRateEntity], [getSaleRate]));
 const ask = (role: "owner" | "accountant" = "owner") =>
   run(
     "get_sale_rate",
