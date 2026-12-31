@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { formatDecimal, formatNumber } from "@/lib/currency";
+import { formatDecimal, formatNumber, formatRate } from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
 import { composed } from "./proposal-words";
@@ -52,7 +52,8 @@ export function formatted(field: string, v: string | number, ctx: Ctx) {
   const numeric = v.trim() !== "" && Number.isFinite(n);
   if (numeric && MONEY_FIELD.test(field))
     return formatNumber(n, ctx.numberFormat);
-  if (numeric && RATE_FIELD.test(field))
+  if (numeric && RATE_FIELD.test(field)) return formatRate(v, ctx.numberFormat);
+  if (numeric && /quantity$/i.test(field))
     return formatDecimal(n, ctx.numberFormat);
   return DATE_FIELD.test(field) ? formattedDate(v, ctx.dateFormat) : null;
 }

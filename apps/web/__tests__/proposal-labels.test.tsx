@@ -123,4 +123,14 @@ describe("the words on a bill's card", () => {
       expect(text).toContain("360,00");
     },
   );
+
+  it("writes quantities and rates in the user's number format, uncut", () => {
+    const { text } = card("en", en, {
+      "lines.0.quantity": { before: null, after: "1.5000" },
+      exchangeRate: { before: null, after: "0.000061234" },
+    });
+
+    expect(text).toMatch(/“\s*1,5\s*”/);
+    expect(text).toContain("0,00006123");
+  });
 });
