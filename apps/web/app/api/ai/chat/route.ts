@@ -194,7 +194,16 @@ export async function POST(req: Request): Promise<Response> {
   const threadContext = forThread(toolContext, turn.threadId);
   // A new message means the person moved on from the cards still open here.
   if (turn.messages.at(-1)?.role === "user") {
-    await withdrawOpen(threadContext, turn.threadId);
+    try {
+      await withdrawOpen(threadContext, turn.threadId);
+    } catch (error) {
+      // A card still open could be approved after this turn answered: stop.
+      log.error("AI chat could not withdraw the open cards", {
+        orgId,
+        error: describeError(error),
+      });
+      return new Response("Service Unavailable", { status: 503 });
+    }
   }
   const tools = createTools(threadContext, { role: session.role });
   // Saved threads can hold results of tools this version no longer offers.

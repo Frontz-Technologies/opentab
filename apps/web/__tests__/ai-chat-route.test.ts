@@ -687,6 +687,16 @@ describe("POST /api/ai/chat", () => {
     expect(prompt).not.toContain("Nothing is booked yet");
   });
 
+  it("stops the turn cleanly when the open cards cannot be withdrawn", async () => {
+    withdrawOpenMock.mockRejectedValue(new Error("Failed query: Acme"));
+
+    const response = await send(userMessage("hi"));
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("Acme");
+    expectModelNotRun();
+  });
+
   it("gives accountants no write tools", async () => {
     getSessionMock.mockResolvedValue(makeSession("accountant"));
     const model = scriptedModel({ text: "Hi" });
