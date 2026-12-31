@@ -70,11 +70,8 @@ import {
 import { forgetDemoFlags } from "@/lib/storage/put";
 import { Readable } from "node:stream";
 import {
-  storeExpenseFile,
-  storeFile,
   storeImportTempFile,
   storeSourceFile,
-  storeTempFile,
 } from "@/lib/expenses/file-storage";
 import { createHash } from "node:crypto";
 import { storeReceiptFile } from "@/lib/expenses/document-files";
@@ -127,16 +124,6 @@ describe("what a demo organisation may store", () => {
     rmSync(uploads, { recursive: true, force: true });
   });
 
-  it("counts temp uploads that were never attached", async () => {
-    sparse(demoOrg, "expenses/tmp/a.pdf", room(150));
-    await expect(
-      storeTempFile(demoOrg, "t1", small, "a.pdf"),
-    ).resolves.toBeTruthy();
-    await expect(
-      storeTempFile(demoOrg, "t2", small, "b.pdf"),
-    ).rejects.toBeInstanceOf(StorageLimitError);
-  });
-
   it("counts import files", async () => {
     sparse(demoOrg, "imports/tmp/a.csv", room(150));
     await expect(
@@ -153,24 +140,24 @@ describe("what a demo organisation may store", () => {
     sparse(demoOrg, "expenses/e1/c.pdf", room(60 * 1024 * 1024 + 150));
     expect(await orgStorageBytes(demoOrg)).toBe(room(150));
     await expect(
-      storeTempFile(demoOrg, "t1", small, "a.pdf"),
+      storeImportTempFile(demoOrg, "t1", small, "a.pdf"),
     ).resolves.toBeTruthy();
     await expect(
-      storeTempFile(demoOrg, "t2", small, "a.pdf"),
+      storeImportTempFile(demoOrg, "t2", small, "a.pdf"),
     ).rejects.toBeInstanceOf(StorageLimitError);
   });
 
   it("lets only one of two uploads at the same moment pass", async () => {
-    sparse(demoOrg, "expenses/tmp/a.pdf", room(150));
+    sparse(demoOrg, "imports/tmp/a.pdf", room(150));
     const results = await Promise.allSettled([
-      storeTempFile(demoOrg, "t1", small, "a.pdf"),
-      storeTempFile(demoOrg, "t2", small, "b.pdf"),
+      storeImportTempFile(demoOrg, "t1", small, "a.pdf"),
+      storeImportTempFile(demoOrg, "t2", small, "b.pdf"),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([
       "fulfilled",
       "rejected",
     ]);
-    expect(readdirSync(join(uploads, demoOrg, "expenses", "tmp"))).toHaveLength(
+    expect(readdirSync(join(uploads, demoOrg, "imports", "tmp"))).toHaveLength(
       2,
     );
   });
@@ -178,7 +165,7 @@ describe("what a demo organisation may store", () => {
   it("never refuses an organisation that is not a demo one", async () => {
     sparse(realOrg, "expenses/tmp/a.pdf", DEMO_UPLOAD_LIMIT_BYTES * 2);
     await expect(
-      storeTempFile(realOrg, "t1", small, "a.pdf"),
+      storeImportTempFile(realOrg, "t1", small, "a.pdf"),
     ).resolves.toBeTruthy();
   });
 
@@ -189,13 +176,13 @@ describe("what a demo organisation may store", () => {
       vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", setting);
       sparse(demoOrg, "sources/full.pdf", DEMO_UPLOAD_LIMIT_BYTES);
       await expect(
-        storeTempFile(demoOrg, "t1", small, "a.pdf"),
+        storeImportTempFile(demoOrg, "t1", small, "a.pdf"),
       ).rejects.toBeInstanceOf(StorageLimitError);
     }
   });
 
   it("looks the organisation up once, not once per file", async () => {
-    await storeTempFile(realOrg, "t1", small, "a.pdf");
+    await storeImportTempFile(realOrg, "t1", small, "a.pdf");
     await db
       .update(organisations)
       .set({ isDemo: true })
@@ -203,11 +190,11 @@ describe("what a demo organisation may store", () => {
     try {
       sparse(realOrg, "sources/full.pdf", DEMO_UPLOAD_LIMIT_BYTES);
       await expect(
-        storeTempFile(realOrg, "t2", small, "a.pdf"),
+        storeImportTempFile(realOrg, "t2", small, "a.pdf"),
       ).resolves.toBeTruthy();
       forgetDemoFlags();
       await expect(
-        storeTempFile(realOrg, "t3", small, "a.pdf"),
+        storeImportTempFile(realOrg, "t3", small, "a.pdf"),
       ).rejects.toBeInstanceOf(StorageLimitError);
     } finally {
       await db
@@ -237,11 +224,11 @@ describe("what a demo organisation may store", () => {
       { Key: `${realOrg}/expenses/tmp/b.pdf`, Size: DEMO_UPLOAD_LIMIT_BYTES },
     ];
     expect(await orgStorageBytes(demoOrg)).toBe(room(150));
-    await storeTempFile(demoOrg, "t1", small, "a.pdf");
-    expect(s3.put).toEqual([`${demoOrg}/expenses/tmp/t1.pdf`]);
+    await storeImportTempFile(demoOrg, "t1", small, "a.pdf");
+    expect(s3.put).toEqual([`${demoOrg}/imports/tmp/t1.pdf`]);
     s3.listed.push({ Key: `${demoOrg}/imports/tmp/i.csv`, Size: 100 });
     await expect(
-      storeTempFile(demoOrg, "t2", small, "a.pdf"),
+      storeImportTempFile(demoOrg, "t2", small, "a.pdf"),
     ).rejects.toBeInstanceOf(StorageLimitError);
     expect(s3.put).toHaveLength(1);
   });
@@ -258,16 +245,10 @@ describe("what a demo organisation may store", () => {
   describe("every function that stores a file asks", () => {
     const sha = createHash("sha256").update(small).digest("hex");
     const stores: [string, (org: string) => Promise<unknown>][] = [
-      ["storeFile", (o) => storeFile(o, "e1", small, "a.pdf")],
       ["storeSourceFile", (o) => storeSourceFile(o, sha, small, "a.pdf")],
-      ["storeTempFile", (o) => storeTempFile(o, "t1", small, "a.pdf")],
       [
         "storeImportTempFile",
         (o) => storeImportTempFile(o, "i1", small, "a.csv"),
-      ],
-      [
-        "storeExpenseFile",
-        (o) => storeExpenseFile(o, "e1", "a1", small, "pdf"),
       ],
     ];
     it.each(stores)(

@@ -55,7 +55,7 @@ describe("resolveLocalPath", () => {
 });
 
 describe("file-storage (local backend) with keys outside the uploads folder", () => {
-  it("does not read, delete or move files outside the uploads folder", async () => {
+  it("does not read or delete files outside the uploads folder", async () => {
     const outside = join(root, "outside.txt");
     await writeFile(outside, "outside");
     const storage = await import("@/lib/expenses/file-storage");
@@ -66,21 +66,7 @@ describe("file-storage (local backend) with keys outside the uploads folder", ()
     await expect(
       storage.deleteTempFile(`${ORG}/expenses/tmp/../../../../outside.txt`),
     ).rejects.toThrow("Invalid storage key");
-    await expect(
-      storage.moveTempToExpense(`${ORG}/../../outside.txt`, ORG, "e1"),
-    ).rejects.toThrow();
     expect(await exists(outside)).toBe(true);
-  });
-
-  it("moveTempToExpense only moves a temp file of the given org", async () => {
-    const storage = await import("@/lib/expenses/file-storage");
-    await mkdir(join(uploads, "org2", "expenses", "tmp"), { recursive: true });
-    const foreign = join(uploads, "org2", "expenses", "tmp", "tmp_b.pdf");
-    await writeFile(foreign, "b");
-    await expect(
-      storage.moveTempToExpense("org2/expenses/tmp/tmp_b.pdf", ORG, "e1"),
-    ).rejects.toThrow();
-    expect(await exists(foreign)).toBe(true);
   });
 });
 
@@ -89,17 +75,17 @@ describe("stored extension", () => {
     const storage = await import("@/lib/expenses/file-storage");
     const buf = Buffer.from("x");
 
-    expect(await storage.storeFile(ORG, "e1", buf, "Scan.PDF")).toBe(
-      `${ORG}/expenses/e1.pdf`,
+    expect(await storage.storeImportTempFile(ORG, "e1", buf, "Scan.PDF")).toBe(
+      `${ORG}/imports/tmp/e1.pdf`,
     );
-    expect(await storage.storeFile(ORG, "e2", buf, "noextension")).toBe(
-      `${ORG}/expenses/e2.bin`,
-    );
-    expect(await storage.storeFile(ORG, "e3", buf, "a.b/../../c")).toBe(
-      `${ORG}/expenses/e3.bin`,
-    );
-    expect(await storage.storeTempFile(ORG, "tmp_1", buf, "a.p g")).toBe(
-      `${ORG}/expenses/tmp/tmp_1.bin`,
+    expect(
+      await storage.storeImportTempFile(ORG, "e2", buf, "noextension"),
+    ).toBe(`${ORG}/imports/tmp/e2.bin`);
+    expect(
+      await storage.storeImportTempFile(ORG, "e3", buf, "a.b/../../c"),
+    ).toBe(`${ORG}/imports/tmp/e3.bin`);
+    expect(await storage.storeImportTempFile(ORG, "tmp_1", buf, "a.p g")).toBe(
+      `${ORG}/imports/tmp/tmp_1.bin`,
     );
     expect(await storage.storeImportTempFile(ORG, "tmp_2", buf, "..\\x.")).toBe(
       `${ORG}/imports/tmp/tmp_2.bin`,

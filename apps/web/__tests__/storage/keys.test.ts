@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  isOrgStorageKey,
-  isOrgTempKey,
-  safeExtension,
-} from "@/lib/storage/keys";
+import { isOrgStorageKey, safeExtension } from "@/lib/storage/keys";
 
 const ORG = "org1";
 
@@ -63,34 +59,6 @@ describe("isOrgStorageKey", () => {
       expect(isOrgStorageKey(orgId, `${orgId}/x`)).toBe(false);
     },
   );
-});
-
-describe("isOrgTempKey", () => {
-  it.each([
-    "org1/expenses/tmp/tmp_abc.pdf",
-    "org1/imports/tmp/tmp_abc.csv",
-    "org1/expenses/tmp/tmp_abc.PDF",
-  ])("accepts %s", (key) => {
-    expect(isOrgTempKey(ORG, key)).toBe(true);
-  });
-
-  it.each([
-    "org1/expenses/abc.pdf",
-    "org1/sources/abc.pdf",
-    "org1/expenses/tmp/",
-    "org1/expenses/tmp",
-    "org1/expenses/tmp/sub/abc.pdf",
-    "org1/expenses/tmp/../abc.pdf",
-    "org1/expenses/tmp/../../x",
-    "org1/other/tmp/abc.pdf",
-    "org2/expenses/tmp/abc.pdf",
-    "org1suffix/expenses/tmp/abc.pdf",
-    "x/tmp/../../file",
-    "org1/expenses/tmp/a b.pdf",
-    "org1/expenses/tmp/a%2eb.pdf",
-  ])("rejects %s", (key) => {
-    expect(isOrgTempKey(ORG, key)).toBe(false);
-  });
 });
 
 describe("safeExtension", () => {

@@ -36,24 +36,4 @@ describe("cleanup-temp-files (imports prefix)", () => {
     await expect(access(oldFile)).rejects.toBeDefined();
     await expect(access(freshFile)).resolves.toBeUndefined();
   });
-
-  it("sweeps both expenses/tmp and imports/tmp", async () => {
-    const expensesDir = join(dir, "org-1", "expenses", "tmp");
-    const importsDir = join(dir, "org-1", "imports", "tmp");
-    await mkdir(expensesDir, { recursive: true });
-    await mkdir(importsDir, { recursive: true });
-
-    const longAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
-
-    const a = join(expensesDir, "tmp_a.pdf");
-    const b = join(importsDir, "tmp_b.csv");
-    await writeFile(a, "a");
-    await writeFile(b, "b");
-    await utimes(a, longAgo, longAgo);
-    await utimes(b, longAgo, longAgo);
-
-    const result = await processCleanupTempFiles({ ageHours: 24 });
-
-    expect(result.deleted).toBe(2);
-  });
 });

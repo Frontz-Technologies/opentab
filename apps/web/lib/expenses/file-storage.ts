@@ -1,9 +1,8 @@
-import { createHash, randomUUID } from "crypto";
+import { createHash } from "crypto";
 import { createLogger } from "@/lib/logging";
 import {
   putObject,
   isOrgStorageKey,
-  isOrgTempKey,
   resolveLocalPath,
   safeExtension,
 } from "@/lib/storage";
@@ -34,30 +33,6 @@ async function fs() {
   const { mkdir, readFile, rename, unlink } = await import("fs/promises");
   const { dirname } = await import("path");
   return { mkdir, readFile, rename, unlink, dirname };
-}
-
-export async function storeFile(
-  orgId: string,
-  expenseId: string,
-  buffer: Buffer,
-  originalName: string,
-): Promise<string> {
-  const ext = safeExtension(originalName);
-  const key = `${orgId}/expenses/${expenseId}.${ext}`;
-  const backend = useS3 ? "s3" : "local";
-
-  log.info("storing file", {
-    orgId,
-    expenseId,
-    ext,
-    sizeBytes: buffer.length,
-    backend,
-  });
-
-  await putObject(key, buffer);
-
-  log.debug("file stored", { orgId, expenseId, key, backend });
-  return key;
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -131,33 +106,6 @@ export async function getPresignedUrl(
   );
 }
 
-export function generateTempId(): string {
-  return `tmp_${randomUUID()}`;
-}
-
-export async function storeTempFile(
-  orgId: string,
-  tempId: string,
-  buffer: Buffer,
-  originalName: string,
-): Promise<string> {
-  const ext = safeExtension(originalName);
-  const key = `${orgId}/expenses/tmp/${tempId}.${ext}`;
-  const backend = useS3 ? "s3" : "local";
-
-  log.info("storing temp file", {
-    orgId,
-    tempId,
-    ext,
-    sizeBytes: buffer.length,
-    backend,
-  });
-
-  await putObject(key, buffer);
-
-  return key;
-}
-
 export async function storeImportTempFile(
   orgId: string,
   importId: string,
@@ -185,49 +133,6 @@ export async function getImportTempFile(relativePath: string): Promise<Buffer> {
   return getFile(relativePath);
 }
 
-export async function moveTempToExpense(
-  tempRelativePath: string,
-  orgId: string,
-  expenseId: string,
-): Promise<string> {
-  if (!isOrgTempKey(orgId, tempRelativePath)) {
-    throw new Error("Invalid temp file key");
-  }
-  const ext = safeExtension(tempRelativePath);
-  const finalKey = `${orgId}/expenses/${expenseId}.${ext}`;
-  const backend = useS3 ? "s3" : "local";
-
-  log.info("moving temp file to expense", {
-    orgId,
-    expenseId,
-    backend,
-  });
-
-  if (useS3) {
-    const { s3Client, BUCKET, CopyObjectCommand, DeleteObjectCommand } =
-      await s3();
-    await s3Client.send(
-      new CopyObjectCommand({
-        Bucket: BUCKET,
-        CopySource: `${BUCKET}/${tempRelativePath}`,
-        Key: finalKey,
-      }),
-    );
-    await s3Client.send(
-      new DeleteObjectCommand({ Bucket: BUCKET, Key: tempRelativePath }),
-    );
-  } else {
-    const { mkdir, rename, dirname } = await fs();
-    const from = resolveLocalPath(tempRelativePath);
-    const to = resolveLocalPath(finalKey);
-    await mkdir(dirname(to), { recursive: true });
-    await rename(from, to);
-  }
-
-  log.debug("temp file moved", { orgId, expenseId, finalKey });
-  return finalKey;
-}
-
 // Detects missing files across backends via structured fields: ENOENT,
 // NoSuchKey/NotFound, or HTTP 404.
 export function isMissingFileError(err: unknown): boolean {
@@ -241,24 +146,6 @@ export function isMissingFileError(err: unknown): boolean {
     name === "NotFound" ||
     status === 404
   );
-}
-
-/**
- * Attachment id in the key prevents overwrites; ext comes from the detected
- * file type, never the file name.
- */
-export async function storeExpenseFile(
-  orgId: string,
-  expenseId: string,
-  attachmentId: string,
-  buffer: Buffer,
-  ext: string,
-): Promise<string> {
-  const key = `${orgId}/expenses/${expenseId}/${attachmentId}.${ext}`;
-  if (!isOrgStorageKey(orgId, key)) throw new Error("Invalid file key");
-
-  await putObject(key, buffer);
-  return key;
 }
 
 export async function deleteTempFile(key: string): Promise<void> {
