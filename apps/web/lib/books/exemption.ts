@@ -38,6 +38,15 @@ function assertReasons(lines: Lines): void {
 }
 
 /** A code is checked as soon as it is written, also in a draft of a sale OpenTab issues. */
+export function assertEditedCodes(
+  doc: { direction: string; issuer: string },
+  content?: ContentInput,
+): void {
+  if (content && doc.direction === "sale" && doc.issuer === "opentab") {
+    assertExemptionCodes(content);
+  }
+}
+
 export function assertExemptionCodes(content: ContentInput): void {
   assertCodes(numbered(content));
 }
