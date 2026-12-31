@@ -1985,7 +1985,6 @@
       "left": "This expense can still be credited {amount}.",
       "withoutBill": "Without a chosen expense, the credit lowers no open amount."
     },
-    "supplierPeriodClosed": "The period of this expense is closed, so its supplier cannot be changed.",
     "lockedFix": "To fix the amount, open the Inbox",
     "lockedReplace": "To change the amount, delete this expense and add it again.",
     "removeLine": "Remove line",

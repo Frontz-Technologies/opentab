@@ -138,6 +138,15 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/expenses/bill-supplier-actions.ts#addSupplierContact": {
+    capability: "add_supplier_contact",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#findContactByTaxId": {
+    capability: "find_contact_by_tax_id",
+  },
+  "app/(app)/expenses/bill-supplier-actions.ts#keepExpenseSupplier": {
+    capability: "keep_expense_supplier",
+  },
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts#retryPdfFetchAction": {
     capability: "retry_document_pdf",
   },
@@ -190,36 +199,11 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/expenses/bill-supplier-actions.ts#lookupVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#findContactByVat": {
-    permission: "books.read",
-    kind: "read",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#createSupplierContact": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-supplier-actions.ts#saveSupplierContact": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
   "app/(app)/expenses/categories/actions.ts#deleteCategory": {
     capability: "delete_expense_category",
   },
   "app/(app)/expenses/categories/actions.ts#setCategoryActive": {
     capability: "set_expense_category_active",
-  },
-  "app/(app)/expenses/edit-actions.ts#setExpenseCategory": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
   },
   "app/(app)/import/[entity]/actions.ts#uploadImportCsv": {
     permission: "settings.manage",

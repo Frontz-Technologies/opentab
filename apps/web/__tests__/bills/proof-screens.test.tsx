@@ -67,9 +67,11 @@ vi.mock("@/app/(app)/expenses/upload-actions", () => ({
   uploadReceipt: vi.fn(),
 }));
 vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
-  lookupVat: vi.fn(),
-  findContactByVat: vi.fn(async () => null),
-  createSupplierContact: vi.fn(),
+  findContactByTaxId: vi.fn(async () => ({
+    ok: true,
+    data: { contact: null },
+  })),
+  addSupplierContact: vi.fn(),
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({
   getSaleRate: vi.fn(),

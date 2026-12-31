@@ -27,7 +27,7 @@ vi.mock("@/lib/permissions", async (importOriginal) => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { createSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
+import { addSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -48,27 +48,30 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
   });
   afterAll(async () => teardown());
 
-  it("is refused with a code the dialog translates, and makes no contact", async () => {
-    const out = await createSupplierContact({
+  it("is refused with a reason the dialog translates, and makes no contact", async () => {
+    const out = await addSupplierContact({
       supplierName: "Vendor",
       supplierVat: "n/a",
     });
-    expect(out).toEqual({ success: false, error: "unreadable_tax_id" });
+    expect(out).toMatchObject({
+      ok: false,
+      error: { issues: [{ path: "vatNumber", message: "tax_id_unreadable" }] },
+    });
     expect(await db.select().from(contacts)).toHaveLength(0);
   });
 
   it("saves a readable one as before", async () => {
-    const out = await createSupplierContact({
+    const out = await addSupplierContact({
       supplierName: "Vendor",
       supplierVat: "el 987654321",
     });
-    expect(out.success).toBe(true);
+    expect(out.ok).toBe(true);
     expect(await db.select().from(contacts)).toHaveLength(1);
   });
 
   it("every spelling of one tax ID finds the one contact", async () => {
     const make = (supplierVat: string) =>
-      createSupplierContact({ supplierName: "Spelled", supplierVat });
+      addSupplierContact({ supplierName: "Spelled", supplierVat });
     const first = await make("EL 555666777");
     const ids = new Set<string>();
     for (const v of [
@@ -78,11 +81,9 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
       "555-666-777",
     ]) {
       const out = await make(v);
-      if (out.success) ids.add(out.contact.id);
+      if (out.ok) ids.add(out.data.id);
     }
-    expect(first.success && ids).toEqual(
-      new Set([first.success ? first.contact.id : ""]),
-    );
+    expect(first.ok && ids).toEqual(new Set([first.ok ? first.data.id : ""]));
     const rows = await db
       .select()
       .from(contacts)
@@ -96,15 +97,15 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
   });
 
   it("keeps the country the tax ID names, and the organisation country for a bare number", async () => {
-    const german = await createSupplierContact({
+    const german = await addSupplierContact({
       supplierName: "Berlin GmbH",
       supplierVat: "de 811 111 111",
     });
-    const bare = await createSupplierContact({
+    const bare = await addSupplierContact({
       supplierName: "Athens Ltd",
       supplierVat: "811111112",
     });
-    expect(german.success && german.contact.id).toBeTruthy();
+    expect(german.ok && german.data.id).toBeTruthy();
     const rows = await db
       .select({ name: contacts.displayName, country: contacts.countryCode })
       .from(contacts)
@@ -113,14 +114,17 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
       "Berlin GmbH": "DE",
       "Athens Ltd": "GR",
     });
-    expect(bare.success).toBe(true);
+    expect(bare.ok).toBe(true);
   });
 
   it("an oversize input is refused", async () => {
-    const out = await createSupplierContact({
+    const out = await addSupplierContact({
       supplierName: "Big",
       supplierVat: "1".repeat(100_000),
     });
-    expect(out).toEqual({ success: false, error: "input_too_long" });
+    expect(out).toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
   });
 });

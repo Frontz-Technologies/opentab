@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +11,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { isForbidden } from "@/components/forms/is-forbidden";
+import { useRefusal } from "@/components/forms/use-refusal";
+import type { CapabilityResult } from "@/lib/capabilities";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
 import type { SupplierContactOption } from "./supplier-combobox";
 
 interface ContactQuickCreatePrefill {
@@ -28,11 +29,9 @@ export interface ContactQuickCreateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   prefill: ContactQuickCreatePrefill;
-  createSupplierContact: (input: ContactQuickCreatePrefill) => Promise<{
-    success: boolean;
-    contact?: SupplierContactOption;
-    error?: string;
-  }>;
+  createSupplierContact: (
+    input: ContactQuickCreatePrefill,
+  ) => Promise<CapabilityResult<SupplierContactOption>>;
   onSaved: (contact: SupplierContactOption) => void;
 }
 
@@ -45,6 +44,7 @@ export function ContactQuickCreateDialog({
 }: ContactQuickCreateDialogProps) {
   const t = useTranslations("contacts");
   const tCommon = useTranslations("common");
+  const refusal = useRefusal(purchaseErrorKey);
   const [name, setName] = React.useState(prefill.supplierName);
   const [vat, setVat] = React.useState(prefill.supplierVat);
   const [address, setAddress] = React.useState(prefill.address ?? "");
@@ -82,16 +82,10 @@ export function ContactQuickCreateDialog({
       taxOffice,
     });
     setPending(false);
-    if (out.success && out.contact) {
-      onSaved(out.contact);
+    if (out.ok) {
+      onSaved(out.data);
       onOpenChange(false);
-    } else {
-      if (isForbidden(out)) toast.error(tCommon("noPermission"));
-      else if (out.error === "input_too_long") setError(t("inputTooLong"));
-      else if (out.error === "unreadable_tax_id") {
-        setError(t("taxIdUnreadable"));
-      } else setError(out.error ?? "Save failed");
-    }
+    } else setError(refusal(out.error).text);
   }
 
   return (
@@ -103,34 +97,40 @@ export function ContactQuickCreateDialog({
         <form onSubmit={handleSave} className="space-y-3">
           <Input
             value={name}
+            maxLength={255}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("contactName")}
             required
           />
           <Input
             value={vat}
+            maxLength={50}
             onChange={(e) => setVat(e.target.value)}
             placeholder={t("vatNumber")}
           />
           <Input
             value={address}
+            maxLength={255}
             onChange={(e) => setAddress(e.target.value)}
             placeholder={t("addressLine1")}
           />
           <div className="grid grid-cols-2 gap-2">
             <Input
               value={city}
+              maxLength={100}
               onChange={(e) => setCity(e.target.value)}
               placeholder={t("city")}
             />
             <Input
               value={postalCode}
+              maxLength={20}
               onChange={(e) => setPostalCode(e.target.value)}
               placeholder={t("postalCode")}
             />
           </div>
           <Input
             value={taxOffice}
+            maxLength={255}
             onChange={(e) => setTaxOffice(e.target.value)}
             placeholder={t("taxOffice")}
           />

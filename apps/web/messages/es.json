@@ -1985,7 +1985,6 @@
       "left": "Este gasto aún admite un abono de {amount}.",
       "withoutBill": "Sin un gasto elegido, el abono no reduce ningún importe pendiente."
     },
-    "supplierPeriodClosed": "El periodo de este gasto está cerrado, así que no se puede cambiar su proveedor.",
     "lockedFix": "Para corregir el importe, abre la bandeja de entrada",
     "lockedReplace": "Para cambiar el importe, elimina este gasto y añádelo de nuevo.",
     "removeLine": "Quitar línea",

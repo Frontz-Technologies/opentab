@@ -7,6 +7,10 @@ import { contactArea } from "./areas/contact";
 import { checkBillMatch } from "./areas/bill-match";
 import { keepExpenseSupplier } from "./areas/keep-supplier";
 import {
+  addSupplierContact,
+  findContactByTaxId,
+} from "./areas/supplier-contact";
+import {
   addDocumentFile,
   claimFileUpload,
   confirmFileUpload,
@@ -49,6 +53,8 @@ const capabilities = [
   ...insightCapabilities,
   ...contactArea.capabilities,
   keepExpenseSupplier,
+  addSupplierContact,
+  findContactByTaxId,
   claimFileUpload,
   confirmFileUpload,
   addDocumentFile,

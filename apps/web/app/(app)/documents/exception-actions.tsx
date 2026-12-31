@@ -36,6 +36,8 @@ export interface ExceptionActionsProps {
   /** The buttons of an open flag, decided on the server (`cardButtons`). */
   buttons: CardButton[];
   expenseId: string | null;
+  /** Of the expense a fix row is about. */
+  documentKind?: "bill" | "supplier_credit";
   inboxItemId: string | null;
   /** Why "Create expense" is not offered for a source record, if it is not. */
   draftBlockedBy: string | null;
@@ -305,6 +307,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         <RowExtras
           kind={props.kind}
           expenseId={expenseId}
+          documentKind={props.documentKind}
           categories={props.categories ?? []}
         />
         {nameable && (

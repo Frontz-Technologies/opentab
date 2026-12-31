@@ -142,6 +142,7 @@ export async function InboxList({
                 flagId={row.flagId}
                 buttons={row.buttons}
                 expenseId={row.target.expenseId}
+                documentKind={row.documentKind}
                 inboxItemId={row.inboxItemId}
                 draftBlockedBy={row.draftBlockedBy}
                 readState={row.readState}

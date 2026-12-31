@@ -95,7 +95,7 @@ export type ContactUpdateInput = z.infer<typeof updateContactSchema>;
 
 /** The quick create of a supplier from an expense: every field is bounded. */
 export const quickCreateSupplierSchema = z.object({
-  supplierName: z.string().max(255),
+  supplierName: z.string().trim().min(1).max(255),
   supplierVat: z.string().max(50),
   address: z.string().max(255).optional(),
   city: z.string().max(100).optional(),

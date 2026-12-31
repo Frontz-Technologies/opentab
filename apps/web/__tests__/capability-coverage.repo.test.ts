@@ -41,8 +41,6 @@ vi.mock("@/lib/db", () => ({
 
 /** Document kinds: #817 moves them and deletes this list. */
 const PENDING_DOCUMENT_KIND = [
-  "app/(app)/expenses/bill-supplier-actions.ts",
-  "app/(app)/expenses/edit-actions.ts",
   "app/(app)/documents/actions.ts",
   "app/(app)/import/[entity]/actions.ts",
   // A write route reaches the database like an action does.
