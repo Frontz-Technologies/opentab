@@ -26,8 +26,8 @@ vi.mock("@opentab/db", () => ({
           return [{ snapshot: "00000003-1" }];
         },
         selectDistinct: () => ({
-          from: (table: unknown) =>
-            refuse.listing
+          from: (table: unknown) => {
+            const rows = refuse.listing
               ? Promise.reject(
                   new Error(
                     'Failed query: select distinct "file_path" from ...',
@@ -38,9 +38,13 @@ vi.mock("@opentab/db", () => ({
                     },
                   ),
                 )
-              : Object.assign(Promise.resolve(rowsOf(table)), {
-                  where: async () => [],
-                }),
+              : Promise.resolve(rowsOf(table));
+            // A query that only some callers narrow with `where`.
+            rows.catch(() => {});
+            return Object.assign(rows, {
+              where: () => (refuse.listing ? rows : Promise.resolve([])),
+            });
+          },
         }),
       }),
   }),
