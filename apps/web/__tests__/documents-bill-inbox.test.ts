@@ -257,8 +257,11 @@ describe("a bill typed for a file in the inbox", () => {
       ),
     ).toEqual({ kind: "credit_note" });
     expect(await billsOf(org)).toHaveLength(0);
-    // Its file uploads as usual: the supplier credit form is the way out.
-    expect(await waitingItemOfFile(db, org, row.contentSha256!)).toBeNull();
+    // Its file waits for the supplier credit form.
+    expect(await waitingItemOfFile(db, org, row.contentSha256!)).toEqual({
+      id: row.id,
+      creditNote: true,
+    });
   });
 
   it("books a 62.00 credit note as a supplier credit with its file", async () => {

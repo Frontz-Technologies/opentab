@@ -1,7 +1,8 @@
-import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import {
   documentFlags,
   documents,
+  files,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
@@ -12,6 +13,7 @@ import {
 import type { Db } from "@opentab/db";
 import {
   assertFileFree,
+  attachFile,
   createBill,
   createSale,
   FileInUseError,
@@ -360,26 +362,87 @@ export async function getInboxDraft(
   };
 }
 
-/** The item of the inbox that waits with this file for a bill, or null. */
+/** The item of the inbox that waits with this file, or null. */
 export async function waitingItemOfFile(
   db: Db,
   orgId: string,
   sha256: string,
-): Promise<string | null> {
+): Promise<{ id: string; creditNote: boolean } | null> {
   const [row] = await db
-    .select({ id: inboundDocuments.id })
+    .select()
     .from(inboundDocuments)
     .where(
       and(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.contentSha256, sha256),
         eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
-        sql`${inboundDocuments.kind} is distinct from ${SOURCE_RECORD_KIND.CREDIT_NOTE}`,
         // Without its file the form cannot save: then an upload is the way.
         isNotNull(inboundDocuments.filePath),
         openItem(),
       ),
     )
     .limit(1);
-  return row?.id ?? null;
+  return row
+    ? { id: row.id, creditNote: row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE }
+    : null;
+}
+
+/**
+ * A supplier credit takes the file of a credit note that waits in the inbox:
+ * the item is linked to it and leaves, in the caller's transaction. False when
+ * `documentId` is no supplier credit of the organisation, or no such item waits.
+ */
+export async function linkWaitingCredit(
+  db: Db,
+  orgId: string,
+  documentId: string,
+  sha256: string,
+): Promise<boolean> {
+  const waiting = await waitingItemOfFile(db, orgId, sha256);
+  if (!waiting?.creditNote) return false;
+  const [credit] = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.id, documentId),
+        eq(documents.kind, "supplier_credit"),
+      ),
+    );
+  if (!credit) return false;
+  const row = await rowOfItem(db, orgId, waiting.id);
+  await takeItem(db, orgId, row.id);
+  const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
+  if (!(await linkDocumentToBill(db, orgId, row, documentId, method))) {
+    throw new ItemTaken();
+  }
+  return true;
+}
+
+/**
+ * The uploaded file of a new supplier credit: it goes on the credit, with the
+ * waiting inbox item of the same bytes. Takes the organisation's turn.
+ */
+export async function giveCreditItsFile(
+  tx: Db,
+  orgId: string,
+  creditId: string,
+  fileId: string,
+): Promise<void> {
+  await takeOrgTurn(tx, orgId);
+  await assertFileFree(tx, { orgId, documentId: creditId, fileId });
+  const [file] = await tx
+    .select({ sha256: files.sha256 })
+    .from(files)
+    .where(and(eq(files.orgId, orgId), eq(files.id, fileId)));
+  if (file && (await linkWaitingCredit(tx, orgId, creditId, file.sha256))) {
+    return;
+  }
+  await attachFile(tx, {
+    orgId,
+    documentId: creditId,
+    fileId,
+    provenance: "manual",
+  });
 }

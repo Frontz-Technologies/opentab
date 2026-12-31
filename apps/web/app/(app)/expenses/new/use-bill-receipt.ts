@@ -102,6 +102,8 @@ interface Options {
   attemptId: string;
   baseCurrency: string;
   onError: (text: string | null) => void;
+  /** The supplier credit form: its upload takes a credit note. */
+  forCredit?: boolean;
 }
 
 /** The toast or the form error for a file the server refused. */
@@ -110,8 +112,8 @@ function useRefusal(onError: (text: string | null) => void) {
   const tCommon = useTranslations("common");
   const router = useRouter();
   return function refused(code: string, documentId?: string, inboxId?: string) {
-    if (code === "waitsInInbox" && inboxId) {
-      toast.error(t("fileError.waitsInInbox"), {
+    if ((code === "waitsInInbox" || code === "creditNote") && inboxId) {
+      toast.error(t(`fileError.${code}`), {
         action: {
           label: t("inbox.openForm"),
           onClick: () => router.push(`/expenses/new?inbox=${inboxId}`),
@@ -260,6 +262,7 @@ export function useBillReceipt({
   attemptId,
   baseCurrency,
   onError,
+  forCredit,
 }: Options) {
   const t = useTranslations("expenses");
   const refused = useRefusal(onError);
@@ -300,6 +303,7 @@ export function useBillReceipt({
     setUploading(true);
     const data = new FormData();
     data.set("file", picked);
+    if (forCredit) data.set("for", "supplier_credit");
     try {
       const result = await uploadReceipt(data);
       if (!result.ok) {

@@ -19,7 +19,11 @@ import {
   type HeaderChanges,
   type Kind,
 } from "@/lib/books";
-import { isAmountLocked, updateRecordsAfterAct } from "@/lib/documents";
+import {
+  isAmountLocked,
+  updateRecordsAfterAct,
+  giveCreditItsFile,
+} from "@/lib/documents";
 import {
   createDocumentSchema,
   documentActSchema,
@@ -240,6 +244,9 @@ function createCap(k: Kit, issued = false) {
                 issue: issued,
                 now: ctx.now(),
               });
+        if (made.created && fileId && kind === "supplier_credit") {
+          await giveCreditItsFile(ctx.db, orgId, made.id, fileId);
+        }
         if (made.created) {
           await recordDocumentActivity(ctx, {
             kind,

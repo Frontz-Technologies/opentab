@@ -1970,7 +1970,8 @@
       "failed": "Could not change the file. Try again.",
       "sourceFileLocked": "This is the received original of the expense. It cannot be removed.",
       "periodClosed": "The period of this expense is closed. Its files cannot be removed.",
-      "waitsInInbox": "This file waits in the inbox. Add it from there."
+      "waitsInInbox": "This file waits in the inbox. Add it from there.",
+      "creditNote": "This file is a credit note. Record it as a supplier credit."
     },
     "filter": {
       "all": "All",

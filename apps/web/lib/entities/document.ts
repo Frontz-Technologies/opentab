@@ -178,7 +178,7 @@ const createShape = z.strictObject({
   issueDate: date,
   currencyCode: code(/^[A-Z]{3}$/),
   lines,
-  /** A bill's receipt, uploaded before; attached as the bill is made. */
+  /** A purchase's file, uploaded before; attached as the document is made. */
   fileId: z.uuid().optional(),
 });
 const updateShape = z.strictObject({
@@ -202,7 +202,9 @@ export function createDocumentSchema(kind: Kind) {
   return createShape
     .omit({
       ...notTaken(kind),
-      ...(kind !== "bill" && { amountsMode: true, fileId: true }),
+      ...(kind !== "bill" && { amountsMode: true }),
+      // A purchase takes the file it came as.
+      ...(!PURCHASE.includes(kind) && { fileId: true }),
     } as never)
     .extend(needs)
     .superRefine((d, ctx) => {

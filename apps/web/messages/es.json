@@ -1970,7 +1970,8 @@
       "failed": "No se pudo cambiar el archivo. Inténtelo de nuevo.",
       "sourceFileLocked": "Es el original recibido de este gasto. No se puede quitar.",
       "periodClosed": "El periodo de este gasto está cerrado. Sus archivos no se pueden quitar.",
-      "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí."
+      "waitsInInbox": "Este archivo está esperando en la bandeja de entrada. Añádalo desde allí.",
+      "creditNote": "Este archivo es un abono. Regístralo como abono de proveedor."
     },
     "filter": {
       "all": "Todos",

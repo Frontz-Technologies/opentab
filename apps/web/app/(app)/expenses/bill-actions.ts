@@ -180,9 +180,8 @@ export async function createSupplierCreditAction(
     const had = await alreadyHad(session, form.values, "supplier_credit");
     if (had) return had;
   }
-  // A credit takes no receipt and no payment, and its amounts are computed.
+  // A credit takes no payment, and its amounts are computed.
   const {
-    fileId: _file,
     paidOn: _paid,
     amountsMode: _mode,
     ...input

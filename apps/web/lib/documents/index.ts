@@ -34,6 +34,8 @@ export {
   saveBillForInboxItem,
   matchingBill,
   waitingItemOfFile,
+  linkWaitingCredit,
+  giveCreditItsFile,
   type InboxBillInput,
   type InboxBillResult,
   type InboxDraft,

@@ -283,7 +283,7 @@ export function BillForm(props: BillFormProps) {
     <div className="space-y-6 max-w-4xl" ref={root}>
       <UnsavedChangesGuard isDirty={form.dirty} />
       <CheckTotal total={props.inbox?.checkTotal} />
-      {!edit && !credit && !props.inbox && (
+      {!edit && !props.inbox && (
         <ReceiptCard
           receipt={receipt}
           reading={!!props.aiExtractionAvailable}

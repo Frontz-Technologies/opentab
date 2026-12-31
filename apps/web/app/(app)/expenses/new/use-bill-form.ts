@@ -89,6 +89,7 @@ export function useBillForm(
     attemptId,
     baseCurrency,
     onError: setError,
+    forCredit: !!credit,
   });
   const saving = useBillSave({
     stored,

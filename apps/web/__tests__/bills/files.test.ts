@@ -8,7 +8,7 @@ import {
   INBOUND_DOCUMENT_STATUS,
 } from "@opentab/db/schema";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { createBill, voidBill } from "@/lib/books";
+import { createBill, createDocument, voidBill } from "@/lib/books";
 import { asApp, createOrg } from "../books/writer-fixtures";
 
 const stored = vi.hoisted(() => ({ keys: [] as string[] }));
@@ -17,6 +17,7 @@ vi.mock("@/lib/storage", async (original) => ({
   putObject: async (key: string) => void stored.keys.push(key),
 }));
 
+const { giveCreditItsFile } = await import("@/lib/documents");
 const {
   addDocumentFile,
   attachReceiptFile,
@@ -236,5 +237,102 @@ describe("a receipt uploaded before its expense exists", () => {
       await attachReceiptFile(scope(org), org, id, up.fileId),
     ).toMatchObject({ kind: "refused", code: "alreadyAttached" });
     expect((await list(id)).map((f) => f.fileId)).toEqual([up.fileId]);
+  });
+});
+
+describe("the file of a waiting credit note", () => {
+  async function waitingCredit(orgId: string, text: string) {
+    const { createHash } = await import("node:crypto");
+    const sha = createHash("sha256").update(pdf(text).bytes).digest("hex");
+    const [row] = await db
+      .insert(inboundDocuments)
+      .values({
+        orgId,
+        source: "mailbox",
+        externalRef: `credit-${orgId}-${text}`,
+        countryCode: "GR",
+        kind: "credit_note",
+        direction: "purchase",
+        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        fileName: `${text}.pdf`,
+        mimeType: "application/pdf",
+        fileSize: 62,
+        filePath: `${orgId}/sources/${text}.pdf`,
+        contentSha256: sha,
+      } as typeof inboundDocuments.$inferInsert)
+      .returning();
+    return row;
+  }
+  const itemOf = async (id: string) =>
+    (
+      await db
+        .select()
+        .from(inboundDocuments)
+        .where(eq(inboundDocuments.id, id))
+    )[0];
+  const credit = () =>
+    scope(org)((tx) =>
+      createDocument(tx, {
+        orgId: org,
+        kind: "supplier_credit",
+        origin: "manual",
+        counterpartyName: "Acme",
+        issueDate: "2026-12-14",
+        currencyCode: "EUR",
+        content: {
+          mode: "computed",
+          lines: [{ name: "Back", quantity: "1", unitPrice: "62", taxes: [] }],
+        },
+      }),
+    ).then((made) => made.id);
+  const upload = (text: string, forCredit: boolean) =>
+    storeReceiptFile(scope(org), org, pdf(text), { forCredit });
+
+  it("is taken by the supplier credit form only, which is told so", async () => {
+    const item = await waitingCredit(org, "note-62");
+
+    expect(await upload("note-62", false)).toEqual({
+      kind: "refused",
+      code: "creditNote",
+      inboxId: item.id,
+    });
+    expect((await upload("note-62", true)).kind).toBe("stored");
+  });
+
+  it("added to a supplier credit takes its item off the inbox", async () => {
+    const mine = await waitingCredit(org, "note-add");
+    const theirs = await waitingCredit(other, "note-add");
+    const id = await credit();
+
+    expect((await add(id, "note-add")).kind).toBe("added");
+
+    expect(await itemOf(mine.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      documentId: id,
+    });
+    expect((await itemOf(theirs.id)).documentId).toBeNull();
+    expect(await list(id)).toHaveLength(1);
+  });
+
+  it("is still refused to a bill", async () => {
+    await waitingCredit(org, "note-bill");
+    expect(await add(await bill(), "note-bill")).toEqual({
+      kind: "refused",
+      code: "usedElsewhere",
+    });
+  });
+
+  it("saved with a new supplier credit is linked in the same step", async () => {
+    const mine = await waitingCredit(org, "note-new");
+    const theirs = await waitingCredit(other, "note-new");
+    const stored = await upload("note-new", true);
+    if (stored.kind !== "stored") throw new Error("expected stored");
+    const id = await credit();
+
+    await scope(org)((tx) => giveCreditItsFile(tx, org, id, stored.fileId));
+
+    expect((await itemOf(mine.id)).documentId).toBe(id);
+    expect((await itemOf(theirs.id)).documentId).toBeNull();
+    expect(await list(id)).toHaveLength(1);
   });
 });

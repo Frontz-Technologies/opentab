@@ -362,6 +362,42 @@ describe("a supplier credit", () => {
     expect(screen.getByRole("alert").textContent).toContain("124");
   });
 
+  it("takes a file, uploaded as a credit's", async () => {
+    h.upload.mockResolvedValue({
+      ok: true,
+      fileId: "f1",
+      fileName: "r.pdf",
+      fileSize: 1,
+      extractedData: null,
+      supplierMatch: null,
+    });
+    h.credit.mockResolvedValue({ ok: true, id: "c1" });
+    show({ initial, credit: { bills } });
+
+    await upload();
+    await addLine("Return", "62");
+    await save();
+
+    expect(h.upload.mock.calls[0][0].get("for")).toBe("supplier_credit");
+    expect(h.credit.mock.calls[0][0].fileId).toBe("f1");
+  });
+
+  it("is where a credit note's file is sent from the bill form", async () => {
+    h.upload.mockResolvedValue({
+      ok: false,
+      code: "creditNote",
+      inboxId: "i1",
+    });
+    show();
+
+    await upload();
+
+    const [words, options] = h.toastError.mock.calls[0];
+    expect(words).toBe(en.expenses.fileError.creditNote);
+    options.action.onClick();
+    expect(h.push).toHaveBeenCalledWith("/expenses/new?inbox=i1");
+  });
+
   it("shows the one the user has already and saves it as another on request", async () => {
     const match = {
       kind: "same",
