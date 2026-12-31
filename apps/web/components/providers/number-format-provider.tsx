@@ -13,7 +13,6 @@ function isValid(v: unknown): v is NumberFormat {
   );
 }
 
-/** The formats the user saved: numbers, and dates for the texts built in the browser. */
 export function NumberFormatProvider({
   value,
   dateFormat,

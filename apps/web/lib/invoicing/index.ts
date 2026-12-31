@@ -1,7 +1,6 @@
 /**
- * Public surface of the invoicing module's PDF rendering. Form inputs and
- * refusal keys are in `client.ts`; other helpers are still imported by deep
- * path (legacy).
+ * Public surface of the invoicing module's PDF rendering. Other invoicing
+ * helpers are still imported by deep path (legacy).
  */
 export { renderInvoicePdf } from "./render-invoice-pdf";
 export type { RenderedPdf } from "./render-invoice-pdf";
