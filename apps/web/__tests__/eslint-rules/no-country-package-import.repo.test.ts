@@ -34,6 +34,12 @@ ruleTester.run("no-country-package-import", rule, {
       code: `import { gr } from "@opentab/country-gr";`,
       filename: "C:\\repo\\apps\\web\\lib\\country\\providers\\greece.ts",
     },
+    ...[
+      `import { x } from "../../../packages/country-kit/src";`,
+      `import { x } from "./country-gr";`,
+      `require("@opentab/country-kit");`,
+      "async function f() { await import(`@opentab/country-kit`); }",
+    ].map((code) => ({ code, filename: at("app/x.ts") })),
   ],
   invalid: [
     ...[
@@ -43,10 +49,39 @@ ruleTester.run("no-country-package-import", rule, {
       `async function f() { await import("@opentab/country-gr"); }`,
       `import { fixture } from "@opentab/country-fixture";`,
       `import { mydata } from "@opentab/country-gr/mydata";`,
+      `import { x } from "../../../packages/country-gr/src";`,
+      `import x from "@/../../packages/country-fixture/src";`,
+      `require("@opentab/country-gr");`,
+      `require("../../../packages/country-gr/src");`,
+      "async function f() { await import(`@opentab/country-gr`); }",
+      "async function f(c) { await import(`@opentab/country-${c}`); }",
     ].map((code) => ({
       code,
       filename: at("app/x.ts"),
       errors: [{ messageId: "countryPackage" as const }],
     })),
   ],
+});
+
+// The TypeScript parser that lints the app, as eslint-config-next brings it.
+const nextRequire = createRequire(require.resolve("eslint-config-next"));
+const typeScriptTester = new RuleTester({
+  languageOptions: { parser: nextRequire("typescript-eslint").parser },
+});
+
+typeScriptTester.run("no-country-package-import in types", rule, {
+  valid: [
+    {
+      code: `type X = import("@opentab/country-kit").Y;`,
+      filename: at("app/x.ts"),
+    },
+  ],
+  invalid: [
+    `type X = import("@opentab/country-gr").Y;`,
+    `type X = typeof import("../../../packages/country-gr/src");`,
+  ].map((code) => ({
+    code,
+    filename: at("app/x.ts"),
+    errors: [{ messageId: "countryPackage" as const }],
+  })),
 });

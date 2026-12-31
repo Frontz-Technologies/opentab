@@ -224,7 +224,6 @@ const eslintConfig = [
   // Country packages are only imported by the country provider files;
   // core code goes through @/lib/country.
   {
-    files: ["**/*.{ts,tsx}"],
     plugins: {
       "opentab-country": {
         rules: { "no-country-package-import": noCountryPackageImport },
