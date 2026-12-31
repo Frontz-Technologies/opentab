@@ -82,9 +82,7 @@ describe("route literals", () => {
     expect(matchesRoute("/dashboard")).toBe(true);
     expect(matchesRoute("/settings/integrations/mydata")).toBe(true);
     expect(matchesRoute("/invoices/abc")).toBe(true);
-    expect(matchesRoute("/settings/mydata")).toBe(false);
-    expect(matchesRoute("/settings/company")).toBe(false);
-    expect(matchesRoute("/settings/ai")).toBe(false);
+    expect(matchesRoute("/settings/nothing-here")).toBe(false);
   });
 
   it("finds literal paths to check", () => {

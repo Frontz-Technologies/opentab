@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { NUMBER_FORMATS } from "@/lib/validation/money";
 
-// The choices the settings forms offer. Stored rows may hold older values, so
-// reads stay plain strings; only a write is limited to these.
+// The choices the settings forms offer. The columns are plain strings, so reads
+// stay plain strings; only a write is limited to these.
 export const LOCALES = ["en", "el", "es"] as const;
 export const DATE_FORMATS = ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] as const;
 export const THEMES = ["dark", "light", "system"] as const;

@@ -12,7 +12,6 @@ import {
 } from "./share-secrets";
 
 export const SHARE_EXPIRY_DAYS = [1, 7, 14, 30] as const;
-export const DEFAULT_EXPIRY_DAYS = 7;
 export const MIN_DOWNLOADS = 1;
 export const MAX_DOWNLOADS = 20;
 export const DEFAULT_DOWNLOADS = 5;

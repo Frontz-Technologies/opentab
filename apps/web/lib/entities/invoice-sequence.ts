@@ -1,15 +1,6 @@
 import { z } from "zod";
 import { numberInput } from "./number-input";
 
-// Placeholders resolved in a pattern string; all other text stays literal.
-export const PATTERN_PLACEHOLDERS = [
-  "{prefix}",
-  "{year}",
-  "{month}",
-  "{counter}",
-  // {counter:N} where N is 1..10 — covered by regex below.
-] as const;
-
 // {counter:N} zero-pads the counter to N digits, N in 1..10. The 60-char cap
 // keeps the rendered number under invoice_number's 50-char limit.
 export const numberingPatternSchema = z
