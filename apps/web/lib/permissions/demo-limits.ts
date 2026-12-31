@@ -2,16 +2,13 @@
  * What the shared demo account cannot do. Everybody who tries the demo uses
  * one account, so it may read, create books records and reset the demo data,
  * and nothing that changes the account itself, reaches outside, or stores a
- * secret. This file is the one list: the capability executor, the server
- * actions and the auth layer all ask it. A new capability or auth endpoint
+ * secret. This file is the one list: the capability executor and the auth
+ * layer ask it. A new capability or auth endpoint
  * must be put on one of the two lists of its kind, or the table test fails.
  */
 
 /** The reason word a refused result carries; the screen shows the translation. */
 export const DEMO_REASON = "demo";
-
-/** Error code a server action returns when the demo account is refused. */
-export const DEMO_LIMIT = "demo_limit" as const;
 
 /** The document capabilities by kind (this file reaches the browser); a demo test guards the list. */
 const SALE = ["update", "delete", "restore", "issue", "send", "void"];
@@ -59,6 +56,9 @@ export const DEMO_LIMITS = {
       "test_integration_connection",
       "save_mydata_credentials",
       "test_mydata_connection",
+      // Both reach the tax authority.
+      "sync_mydata_now",
+      "rescan_mydata",
       // A share link is a way in for somebody outside.
       "create_accountant_share_link",
       "email_accountant_share_link",
@@ -78,6 +78,7 @@ export const DEMO_LIMITS = {
       "create_bill_from_inbox",
       "link_inbox_file",
       "name_record_supplier",
+      "get_sale_rate",
       "get_revenue_summary",
       "list_top_clients",
       "list_unpaid_invoices",
@@ -125,6 +126,12 @@ export const DEMO_LIMITS = {
       "delete_integration_credentials",
       "delete_mydata_credentials",
       "get_mydata_credentials_status",
+      "set_mydata_start_date",
+      "preview_mydata_mark_paid",
+      "mark_mydata_imported_paid",
+      "get_mydata_batch_invoices",
+      "search_mydata_bulk_batches",
+      "retry_document_pdf",
       "start_accountant_package_build",
       "revoke_accountant_share_link",
       "get_accountant_share_activity",
@@ -136,10 +143,6 @@ export const DEMO_LIMITS = {
       "get_dashboard_data",
       "has_any_data",
     ],
-  },
-  /** Server actions that are not capabilities yet. */
-  actions: {
-    refused: ["sync_mydata_now", "rescan_mydata"],
   },
   /** Auth endpoints, by path. The refused ones answer 403 to the demo session. */
   authPaths: {
@@ -225,26 +228,14 @@ export type DemoRefusal = {
 };
 
 const refusedCapabilities: readonly string[] = DEMO_LIMITS.capabilities.refused;
-const refusedActions: readonly string[] = DEMO_LIMITS.actions.refused;
 const refusedPaths: readonly string[] = DEMO_LIMITS.authPaths.refused;
-
-/** Whether `name`, a capability or a server action, is closed to the demo account. */
-export function isRefusedInDemo(
-  who: { demo?: boolean } | null | undefined,
-  name: string,
-): boolean {
-  return (
-    who?.demo === true &&
-    (refusedCapabilities.includes(name) || refusedActions.includes(name))
-  );
-}
 
 /** The refusal for a capability, or null when the principal may run it. */
 export function demoRefusal(
   who: { demo?: boolean },
   name: string,
 ): DemoRefusal | null {
-  if (!isRefusedInDemo(who, name)) return null;
+  if (who.demo !== true || !refusedCapabilities.includes(name)) return null;
   return {
     code: "forbidden",
     message: "Not available in the demo account.",

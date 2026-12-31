@@ -10,7 +10,7 @@ import {
 
 // The old sale tables: deleted with their code right after the switch (#817).
 import { createTestDb } from "@opentab/db/test-utils";
-import { users } from "@opentab/db/schema";
+import { users, countryIntegrationCredentials } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
 
@@ -65,10 +65,11 @@ describe("bulk mark-as-paid history", () => {
       });
     }
     const result = await lib.confirmMarkPaid(
+      db(),
       org,
       userId,
       CUTOFF,
-      await lib.previewMarkPaid(org, CUTOFF),
+      await lib.previewMarkPaid(db(), org, CUTOFF),
       { today: "2026-12-25" },
     );
     if (result.status !== "done") throw new Error("batch not written");
@@ -89,9 +90,17 @@ describe("bulk mark-as-paid history", () => {
   beforeEach(async () => {
     orgId = await seedOrg(db(), `history-${++n}`);
     otherOrgId = await seedOrg(db(), `history-other-${n}`);
+    for (const id of [orgId, otherOrgId]) {
+      await db().insert(countryIntegrationCredentials).values({
+        orgId: id,
+        countryCode: "GR",
+        kind: "mydata",
+        configJson: {},
+      });
+    }
     m.getSession.mockReset().mockResolvedValue({
       role: "owner",
-      org: { id: orgId },
+      org: { id: orgId, countryCode: "GR" },
       user: { id: "u1" },
     });
   });
@@ -100,7 +109,7 @@ describe("bulk mark-as-paid history", () => {
     const first = await seedBatch(orgId, 2);
     const second = await seedBatch(orgId, 1);
     await seedBatch(otherOrgId, 3);
-    const list = await lib.listBulkBatches(orgId);
+    const list = await lib.listBulkBatches(db(), orgId);
     expect(list.map((b) => b.batchId)).toEqual([second, first]);
     expect(list[1]).toMatchObject({
       by: "Owner One",
@@ -110,13 +119,13 @@ describe("bulk mark-as-paid history", () => {
       currency: "EUR",
     });
     for (let i = 0; i < 11; i++) await seedBatch(orgId, 1);
-    expect(await lib.listBulkBatches(orgId)).toHaveLength(10);
+    expect(await lib.listBulkBatches(db(), orgId)).toHaveLength(10);
   });
 
   it("shows the invoices of a batch in pages of 50 with the full count", async () => {
     const batch = await seedBatch(orgId, 51);
-    const one = await lib.listBatchInvoices(orgId, batch, 1);
-    const two = await lib.listBatchInvoices(orgId, batch, 2);
+    const one = await lib.listBatchInvoices(db(), orgId, batch, 1);
+    const two = await lib.listBatchInvoices(db(), orgId, batch, 2);
     expect(one.total).toBe(51);
     expect(one.invoices).toHaveLength(50);
     expect(two.invoices).toHaveLength(1);
@@ -125,23 +134,23 @@ describe("bulk mark-as-paid history", () => {
 
   it("never shows another organisation's batch", async () => {
     const foreign = await seedBatch(otherOrgId, 2);
-    expect(await lib.listBatchInvoices(orgId, foreign, 1)).toEqual({
+    expect(await lib.listBatchInvoices(db(), orgId, foreign, 1)).toEqual({
       invoices: [],
       total: 0,
     });
-    expect(await lib.listBulkBatches(orgId)).toEqual([]);
+    expect(await lib.listBulkBatches(db(), orgId)).toEqual([]);
     expect(
       await actions.getBatchInvoices({ batchId: foreign, page: 1 }),
-    ).toEqual({ ok: true, invoices: [], total: 0 });
+    ).toEqual({ ok: true, data: { invoices: [], total: 0 } });
     // Control: the owner of that organisation does see the same batch.
     m.getSession.mockResolvedValue({
       role: "owner",
-      org: { id: otherOrgId },
+      org: { id: otherOrgId, countryCode: "GR" },
       user: { id: "u1" },
     });
     expect(
       await actions.getBatchInvoices({ batchId: foreign, page: 1 }),
-    ).toMatchObject({ ok: true, total: 2 });
+    ).toMatchObject({ ok: true, data: { total: 2 } });
   });
 
   it("the action is for owner and admin and parses its input", async () => {
@@ -149,16 +158,16 @@ describe("bulk mark-as-paid history", () => {
     for (const role of ["member", "viewer"]) {
       m.getSession.mockResolvedValue({
         role,
-        org: { id: orgId },
+        org: { id: orgId, countryCode: "GR" },
         user: { id: "u1" },
       });
       expect(
         await actions.getBatchInvoices({ batchId: batch, page: 1 }),
-      ).toEqual({ ok: false, error: "forbidden" });
+      ).toMatchObject({ ok: false, error: { code: "forbidden" } });
     }
     m.getSession.mockResolvedValue({
       role: "admin",
-      org: { id: orgId },
+      org: { id: orgId, countryCode: "GR" },
       user: { id: "u1" },
     });
     for (const input of [
@@ -168,12 +177,12 @@ describe("bulk mark-as-paid history", () => {
       { batchId: batch },
       null,
     ]) {
-      expect(await actions.getBatchInvoices(input)).toEqual({
+      expect(await actions.getBatchInvoices(input)).toMatchObject({
         ok: false,
-        error: "invalidInput",
+        error: { code: "invalid_input" },
       });
     }
     const ok = await actions.getBatchInvoices({ batchId: batch, page: 1 });
-    expect(ok).toMatchObject({ ok: true, total: 1 });
+    expect(ok).toMatchObject({ ok: true, data: { total: 1 } });
   });
 });

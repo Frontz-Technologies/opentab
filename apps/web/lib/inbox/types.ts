@@ -23,7 +23,13 @@ export const SOURCE_RECORD_KIND = {
   CREDIT_NOTE: "credit_note",
 } as const;
 
-const kinds = Object.values(SOURCE_RECORD_KIND) as [string, ...string[]];
+export type SourceRecordKind =
+  (typeof SOURCE_RECORD_KIND)[keyof typeof SOURCE_RECORD_KIND];
+
+const kinds = Object.values(SOURCE_RECORD_KIND) as [
+  SourceRecordKind,
+  ...SourceRecordKind[],
+];
 
 /**
  * Why a purchase record is left to a person. Short codes, stored on the row.

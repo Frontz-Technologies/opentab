@@ -43,14 +43,11 @@ vi.mock("@/lib/db", () => ({
 const PENDING_DOCUMENT_KIND = [
   "app/(app)/expenses/bill-actions.ts",
   "app/(app)/expenses/bill-supplier-actions.ts",
-  "app/(app)/invoices/sale-actions.ts",
   "app/(app)/invoices/sale-form-actions.ts",
   "app/(app)/expenses/bill-receipt-actions.ts",
   "app/(app)/expenses/edit-actions.ts",
-  "app/(app)/expenses/[id]/pdf-fetch-actions.ts",
   "app/(app)/documents/actions.ts",
   "app/(app)/import/[entity]/actions.ts",
-  "app/(app)/settings/integrations/mydata/sync-actions.ts",
   // A write route reaches the database like an action does.
   ...WRITE_ROUTES.map((r) => r.file),
 ];

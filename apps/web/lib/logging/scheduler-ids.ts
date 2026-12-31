@@ -5,4 +5,5 @@ export const SCHEDULER_JOB_IDS: readonly string[] = [
   "fx-prewarm-rates-daily",
   "fx-prune-cache-weekly",
   "document-fetch-sweep",
+  "sweep-files-daily",
 ];

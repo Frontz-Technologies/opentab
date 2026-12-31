@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/lib/db";
 import {
   countryIntegrationCredentials,
   organisations,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { decrypt } from "../encryption";
 import type { MyDataConfig } from "@opentab/country-gr/mydata";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
@@ -41,7 +41,10 @@ const storedConfigSchema = z.object({
  * non-ASCII user id) is no_credentials, so nothing about another org or the key
  * leaks.
  */
-export async function loadMydataConfig(orgId: string): Promise<MyDataConfig> {
+export async function loadMydataConfig(
+  db: Db,
+  orgId: string,
+): Promise<MyDataConfig> {
   // A non-UUID would make the database throw an error that holds the SQL.
   if (typeof orgId !== "string" || !UUID_PATTERN.test(orgId)) {
     throw new MydataInboundError("no_credentials");

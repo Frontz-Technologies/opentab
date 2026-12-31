@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { MoneyDisplay } from "@/components/ui/money-display";
-import type { otherTaxFigures } from "@/lib/invoicing/bill-form-input";
+import type { otherTaxFigures } from "@/lib/invoicing/client";
 
 /** Under the lines: the taxes beside VAT, and what they leave to pay. */
 export function OtherTaxes({

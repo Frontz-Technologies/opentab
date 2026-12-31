@@ -168,8 +168,7 @@ describe("getSyncStatus", () => {
     await db().insert(inboxItems).values({
       direction: "purchase",
       orgId: orgA,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       externalRef: "9001",
       source: INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
       status: INBOX_ITEM_STATUS.UNMATCHED,
@@ -202,8 +201,7 @@ describe("getSyncStatus", () => {
     await db().insert(inboxItems).values({
       direction: "purchase",
       orgId: orgB,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       externalRef: "9002",
       status: INBOX_ITEM_STATUS.UNMATCHED,
       rawPayloadJson: {},

@@ -168,7 +168,14 @@ If you didn't request this, you can safely ignore this email.`,
       create: {
         before: async (user, ctx) => {
           const demo = isDemoAddress(user.email);
-          // The address belongs to the demo account, and to nobody else.
+          // Reserve the demo account. A person's sign-up comes as a request
+          // and reads like any taken address; only the server makes it.
+          if (demo && ctx?.request) {
+            throw new APIError("UNPROCESSABLE_ENTITY", {
+              code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",
+              message: "User already exists. Use another email.",
+            });
+          }
           if (demo && !isDemoModeEnabled()) {
             throw new APIError("FORBIDDEN", {
               message: "The demo account works only while the demo is on.",

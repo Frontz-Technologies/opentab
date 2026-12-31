@@ -4,11 +4,10 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { cancelCopyAgain } from "../sale-actions";
+import { cancelCopyInvoice } from "../sale-actions";
 import { copyOf } from "../sale-copy";
 import { useSaleRun } from "@/app/(app)/documents/sale-run";
 import type { SaleDetail } from "../sale-load";
-import { saleKindOf } from "../sale-screen";
 import { ResolveSendDialog } from "./resolve-send-dialog";
 
 /** What a person can do about the copy at the tax authority: settle a send nobody knows the result of, or ask for the cancel again. */
@@ -33,7 +32,7 @@ export function SaleCopyActions({ sale }: { sale: SaleDetail }) {
           {deciding && (
             <ResolveSendDialog
               id={sale.id}
-              kind={saleKindOf(sale.kind)}
+              kind={sale.kind === "credit_note" ? "credit_note" : "invoice"}
               onClose={() => setDeciding(false)}
             />
           )}
@@ -49,7 +48,7 @@ export function SaleCopyActions({ sale }: { sale: SaleDetail }) {
             disabled={pending}
             onClick={() =>
               run(
-                () => cancelCopyAgain({ id: sale.id }),
+                () => cancelCopyInvoice({ id: sale.id }),
                 () => toast.success(t("cancelQueued")),
               )
             }

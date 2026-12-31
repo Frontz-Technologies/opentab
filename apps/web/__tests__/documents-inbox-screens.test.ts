@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
+  files,
   inboxItems,
   paymentAllocations,
   payments,
@@ -14,7 +15,7 @@ import {
   waitingItemOfFile,
   NOT_INVOICE_REASON,
 } from "@/lib/inbox";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, seedFile, fileOfItem } from "./helpers/documents-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
 
@@ -63,15 +64,15 @@ async function mail(
     .values({
       orgId: ORG,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `screens-${n}`,
-      fileName: `scan-${n}.pdf`,
-      mimeType: "application/pdf",
-      fileSize: 10,
-      filePath: `${ORG}/sources/${n}.pdf`,
-      contentSha256: String(n).padStart(64, "c"),
+      fileId: (
+        await seedFile(db, ORG, {
+          originalName: `scan-${n}.pdf`,
+          sha256: String(n).padStart(64, "c"),
+        })
+      ).id,
       rawPayloadJson: { read },
       ...over,
     })
@@ -98,7 +99,8 @@ async function bill(paidOn?: string) {
 const receiptOf = (billId: string, read: Record<string, unknown> = {}) =>
   mail(
     {
-      kind: "receipt",
+      kind: "bill",
+      isReceipt: true,
       documentId: billId,
       status: INBOX_ITEM_STATUS.MATCHED,
     },
@@ -148,7 +150,7 @@ describe("getInboxDraft", () => {
     expect(await getInboxDraft(db, ORG, row.id)).toMatchObject({
       total: null,
       totalUnchecked: false,
-      storageKey: row.filePath,
+      storageKey: (await fileOfItem(db, row)).storageKey,
     });
   });
 
@@ -179,13 +181,18 @@ describe("getInboxDraft", () => {
 describe("waitingItemOfFile (D35)", () => {
   it("finds the item a file waits as, in its own organisation only", async () => {
     const row = await mail();
-    const sha = row.contentSha256!;
+    const { sha256: sha } = await fileOfItem(db, row);
     expect(await waitingItemOfFile(db, ORG, sha)).toEqual({
       id: row.id,
       creditNote: false,
     });
     expect(await waitingItemOfFile(db, other, sha)).toBeNull();
-    const gone = await mail({ filePath: null });
-    expect(await waitingItemOfFile(db, ORG, gone.contentSha256!)).toBeNull();
+    const gone = await mail();
+    const goneFile = await fileOfItem(db, gone);
+    await db
+      .update(files)
+      .set({ storedAt: null })
+      .where(eq(files.id, goneFile.id));
+    expect(await waitingItemOfFile(db, ORG, goneFile.sha256)).toBeNull();
   });
 });

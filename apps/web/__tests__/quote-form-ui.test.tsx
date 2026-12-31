@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
   createQuote: h.quote,
 }));
-vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: h.rate }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: h.rate }));
 
 vi.mock("@/components/ui/date-picker", async () => {
   const { format } = await import("date-fns");

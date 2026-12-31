@@ -7,7 +7,7 @@ import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { formatMoney } from "@/lib/currency";
 import { randomUUID } from "@/lib/random-uuid";
-import type { CreditFormStart } from "@/lib/invoicing";
+import type { CreditFormStart } from "@/lib/invoicing/client";
 import { SaleLinesCard } from "../../invoices/new/sale-lines-card";
 import { LongText, SaveButtons } from "../../invoices/new/sale-form-parts";
 import { saleFormLines } from "../../invoices/new/sale-form-values";

@@ -41,7 +41,7 @@ vi.mock("@/lib/jobs/queues", () => ({
     async (_queue: string, payload: unknown, opts?: { jobId?: string }) => {
       if (
         h.failMarker &&
-        (payload as { expenseId?: string }).expenseId === h.failMarker
+        (payload as { ownerId?: string }).ownerId === h.failMarker
       ) {
         throw new Error("poison");
       }
@@ -71,11 +71,11 @@ const makeDue = (id?: string) => {
   return id ? q.where(eq(jobOutbox.id, id)) : q;
 };
 
-const insertRow = (orgId: string, expenseId = "e1") =>
+const insertRow = (orgId: string, ownerId = "e1") =>
   dbHolder.current.transaction((tx) =>
-    enqueueInTx(tx as never, orgId, "delete-expense-files", {
+    enqueueInTx(tx as never, orgId, "delete-stored-files", {
       orgId,
-      expenseId,
+      ownerId,
       filePaths: [`${orgId}/expenses/a.pdf`],
     }),
   );
@@ -134,6 +134,17 @@ describe("outbox", () => {
     }
   });
 
+  it("waits out a storage outage and keeps a delete that still failed", async () => {
+    const id = await insertRow(orgA);
+    await drainOutbox();
+    expect(h.opts.get(id)).toEqual({
+      jobId: id,
+      attempts: 8,
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnFail: false,
+    });
+  });
+
   it("saves a row with the org id inside the transaction", async () => {
     const id = await insertRow(orgA);
     const row = await rowById(id);
@@ -144,9 +155,9 @@ describe("outbox", () => {
 
     await dbHolder.current
       .transaction(async (tx) => {
-        await enqueueInTx(tx as never, orgA, "delete-expense-files", {
+        await enqueueInTx(tx as never, orgA, "delete-stored-files", {
           orgId: orgA,
-          expenseId: "e2",
+          ownerId: "e2",
           filePaths: [`${orgA}/expenses/b.pdf`],
         });
         throw new Error("boom");
@@ -232,10 +243,10 @@ describe("outbox", () => {
       .insert(jobOutbox)
       .values({
         orgId: orgB,
-        queue: "delete-expense-files",
+        queue: "delete-stored-files",
         payload: {
           orgId: orgB,
-          expenseId: "e9",
+          ownerId: "e9",
           filePaths: [`${orgB}/expenses/a.pdf`],
         },
         nextAttemptAt: new Date(Date.now() + 60 * 60 * 1000),
@@ -269,5 +280,28 @@ describe("outbox", () => {
     }
     expect(await rowById(id)).toBeUndefined();
     expect([...h.jobs.keys()]).toEqual([id]);
+  });
+
+  it("keeps a row back until its notBefore time", async () => {
+    const notBefore = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const id = await dbHolder.current.transaction((tx) =>
+      enqueueInTx(
+        tx as never,
+        orgA,
+        "delete-stored-files",
+        {
+          orgId: orgA,
+          ownerId: "e1",
+          filePaths: [`${orgA}/expenses/a.pdf`],
+        },
+        { notBefore },
+      ),
+    );
+
+    expect(await drainOutbox()).toEqual({ sent: 0, failed: 0, dead: 0 });
+
+    const row = await rowById(id);
+    expect(row.nextAttemptAt.getTime()).toBe(notBefore.getTime());
+    expect(h.jobs.size).toBe(0);
   });
 });

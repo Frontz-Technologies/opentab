@@ -14,7 +14,7 @@ import {
   withVatNumber,
 } from "@/lib/contacts";
 import { quickCreateSupplierSchema } from "@/lib/entities";
-import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
+import { saleErrorKey } from "@/lib/invoicing/client";
 import { authorizeSession, FORBIDDEN } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";

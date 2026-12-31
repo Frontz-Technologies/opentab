@@ -47,10 +47,10 @@ async function seedCardRecords(
 
     const record = async (number: string, amount: string) => {
       const [row] = await sql`
-        INSERT INTO inbox_item (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, kind, source,
           direction, external_ref, document_number, counterparty_name, amount,
           currency, issue_date, status)
-        VALUES (${orgId}, 'GR', 'credit_note', 'mydata_transmitted', 'sale',
+        VALUES (${orgId}, 'credit_note', 'mydata_transmitted', 'sale',
           ${`SEED-${number}`}, ${number}, 'Card Client', ${amount}, 'EUR',
           '2031-05-10', 1)
         RETURNING id`;

@@ -27,8 +27,9 @@ export async function billsOfSupplier(
     .select({ country: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
   const taxKey = (id: string, country?: string | null) =>
-    documentTaxIdKey(id, country, org?.country);
+    documentTaxIdKey(id, country, org.country);
   const rows = await db
     .select({
       name: documents.counterpartyName,

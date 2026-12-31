@@ -75,8 +75,8 @@ export function LoginForm({
     setDemoLoading(true);
     try {
       const result = await getDemoCredentialsAction();
-      if ("error" in result) {
-        setError(result.error);
+      if ("unavailable" in result) {
+        setError(tDemo("cannotStart"));
         return;
       }
       setEmail(result.email);

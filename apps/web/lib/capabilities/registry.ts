@@ -10,6 +10,7 @@ import {
   linkInboxFile,
   nameRecordSupplier,
 } from "./areas/inbox-bill";
+import { exchangeRateEntity, getSaleRate } from "./areas/sale-form";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
@@ -17,6 +18,8 @@ import { connectedAppArea } from "./areas/connected-app";
 import { fiscalPeriodArea } from "./areas/fiscal-period";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
+import { documentPdfArea } from "./areas/document-pdf";
+import { mydataSyncArea } from "./areas/mydata-sync";
 import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { proposalArea } from "./areas/proposal";
@@ -41,6 +44,7 @@ const capabilities = [
   createBillFromInbox,
   linkInboxFile,
   nameRecordSupplier,
+  getSaleRate,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,
@@ -58,11 +62,14 @@ const capabilities = [
   ...dashboardArea.capabilities,
   ...taxCredentialsArea.capabilities,
   ...recordNameArea.capabilities,
+  ...mydataSyncArea.capabilities,
+  ...documentPdfArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
   [
     insightEntity,
+    exchangeRateEntity,
     ...contactArea.entities,
     ...productArea.entities,
     ...expenseCategoryArea.entities,
@@ -81,6 +88,8 @@ export const registry = defineRegistry(
     ...dashboardArea.entities,
     ...taxCredentialsArea.entities,
     ...documentArea.entities,
+    ...mydataSyncArea.entities,
+    ...documentPdfArea.entities,
   ],
   [
     ...capabilities,

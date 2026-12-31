@@ -15,12 +15,11 @@ export type ActionEntry =
     };
 
 /**
- * What the shared demo account may do with an action that is not a capability:
- * `allowed`, or `refused` under its name on `DEMO_LIMITS.actions.refused`. A
- * moved action takes this from `DEMO_LIMITS.capabilities`. A new action or
- * route must say which, or this file does not compile.
+ * An action that is not a capability is open to the shared demo account: what
+ * the demo may not do has to be a capability. A new action or route must say
+ * so, or this file does not compile.
  */
-export type DemoEntry = "allowed" | { refused: string };
+export type DemoEntry = "allowed";
 
 /** The permission and kind of an entry, from the registry for a moved action. */
 export function resolveEntry(entry: ActionEntry): {
@@ -140,9 +139,7 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts#retryPdfFetchAction": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "retry_document_pdf",
   },
   "app/(app)/expenses/bill-actions.ts#payBillOnDate": {
     permission: "books.write",
@@ -300,85 +297,71 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
-  "app/(app)/invoices/sale-actions.ts#issueSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#issueInvoice": {
+    capability: "issue_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#sendSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#issueCreditNote": {
+    capability: "issue_credit_note",
   },
-  "app/(app)/invoices/sale-actions.ts#cancelSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#sendInvoice": {
+    capability: "send_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#deleteSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#sendCreditNote": {
+    capability: "send_credit_note",
   },
-  "app/(app)/invoices/sale-actions.ts#restoreSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#voidInvoice": {
+    capability: "void_invoice",
+  },
+  "app/(app)/invoices/sale-actions.ts#voidCreditNote": {
+    capability: "void_credit_note",
+  },
+  "app/(app)/invoices/sale-actions.ts#deleteInvoice": {
+    capability: "delete_invoice",
+  },
+  "app/(app)/invoices/sale-actions.ts#deleteCreditNote": {
+    capability: "delete_credit_note",
+  },
+  "app/(app)/invoices/sale-actions.ts#restoreInvoice": {
+    capability: "restore_invoice",
+  },
+  "app/(app)/invoices/sale-actions.ts#restoreCreditNote": {
+    capability: "restore_credit_note",
   },
   "app/(app)/invoices/sale-actions.ts#sendQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "send_quote",
   },
   "app/(app)/invoices/sale-actions.ts#acceptQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "accept_quote",
   },
   "app/(app)/invoices/sale-actions.ts#rejectQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "reject_quote",
   },
   "app/(app)/invoices/sale-actions.ts#deleteQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "delete_quote",
   },
   "app/(app)/invoices/sale-actions.ts#restoreQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "restore_quote",
   },
-  "app/(app)/invoices/sale-actions.ts#convertQuoteToInvoice": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#convertQuote": {
+    capability: "convert_quote",
   },
-  "app/(app)/invoices/sale-actions.ts#recordSalePayment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#recordInvoicePayment": {
+    capability: "record_payment_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#voidSalePayment": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#voidPayment": {
+    capability: "void_payment",
   },
-  "app/(app)/invoices/sale-actions.ts#saleRate": {
-    permission: "books.write",
-    kind: "read",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#getSaleRate": {
+    capability: "get_sale_rate",
   },
-  "app/(app)/invoices/sale-actions.ts#resolveSend": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#resolveSendInvoice": {
+    capability: "resolve_send_invoice",
   },
-  "app/(app)/invoices/sale-actions.ts#cancelCopyAgain": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-actions.ts#resolveSendCreditNote": {
+    capability: "resolve_send_credit_note",
+  },
+  "app/(app)/invoices/sale-actions.ts#cancelCopyInvoice": {
+    capability: "cancel_copy_invoice",
   },
   "app/(app)/products/actions.ts#createProduct": {
     capability: "create_product",
@@ -454,31 +437,29 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/settings/integrations/mydata/actions.ts#getMyDataCredentialsStatus":
     { capability: "get_mydata_credentials_status" },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#syncNow": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "sync_mydata_now" },
+    capability: "sync_mydata_now",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#rescan": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: { refused: "rescan_mydata" },
+    capability: "rescan_mydata",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#saveStartDate": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "set_mydata_start_date",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#previewMarkImportedPaid":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    {
+      capability: "preview_mydata_mark_paid",
+    },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#confirmMarkImportedPaid":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    {
+      capability: "mark_mydata_imported_paid",
+    },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#getBatchInvoices": {
-    permission: "settings.manage",
-    kind: "write",
-    demo: "allowed",
+    capability: "get_mydata_batch_invoices",
   },
   "app/(app)/settings/integrations/mydata/sync-actions.ts#getRecentBulkBatches":
-    { permission: "settings.manage", kind: "write", demo: "allowed" },
+    {
+      capability: "search_mydata_bulk_batches",
+    },
   "app/(app)/settings/numbering/actions.ts#updateInvoiceNumbering": {
     capability: "update_invoice_numbering",
   },

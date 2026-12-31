@@ -104,7 +104,7 @@ describe("purchase candidates on document", () => {
     const row = await storedRecord(db, org, { sourceUid: "UID-1" });
     await db
       .update(inboxItems)
-      .set({ documentId: id })
+      .set({ documentId: id, status: 2 })
       .where(eq(inboxItems.id, row.id));
     const arriving = { ...ARRIVING, sourceUid: "UID-1" };
     const run = () =>

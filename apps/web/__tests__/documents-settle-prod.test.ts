@@ -47,12 +47,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async (orgId: string, sha256: string) => {
-    return `${orgId}/sources/${sha256}.pdf`;
-  }),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 vi.mock("@/lib/fx", () => ({
@@ -421,7 +421,7 @@ describe("settling a stored purchase row, production paths", () => {
     });
     const credit = await storedRow(db(), orgId, {
       source: "mailbox",
-      kind: "credit_note",
+      kind: "supplier_credit",
       externalRef: `mail-p8b#${n}`,
       documentNumber: "CN 1",
       documentNumberNormalized: "CN1",

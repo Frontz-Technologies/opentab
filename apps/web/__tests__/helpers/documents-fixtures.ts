@@ -1,10 +1,13 @@
+import type { Db } from "@opentab/db";
 import type { PreparedVatFill } from "@/lib/inbox";
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   documentFlags,
   documents,
+  files,
   inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
   users,
   type InboxItem,
@@ -31,6 +34,46 @@ export async function seedOrg(db: TestDb, slug: string, countryCode = "GR") {
 }
 
 let counter = 0;
+
+/** The `file` row of an item. */
+export async function fileOfItem(
+  db: TestDb | Db,
+  item: { fileId: string | null },
+) {
+  const [row] = await db.select().from(files).where(eq(files.id, item.fileId!));
+  return row;
+}
+
+/**
+ * The `file` row of an item or attachment: with stored bytes unless `storedAt`
+ * is null. The same bytes in one organisation give the same row.
+ */
+export async function seedFile(
+  db: TestDb | Db,
+  orgId: string,
+  over: Partial<typeof files.$inferInsert> = {},
+) {
+  counter += 1;
+  const sha256 = over.sha256 ?? counter.toString(16).padStart(64, "f");
+  const [row] = await db
+    .insert(files)
+    .values({
+      orgId,
+      sha256,
+      storageKey: `${orgId}/files/seed-${counter}.pdf`,
+      mimeType: "application/pdf",
+      size: 10,
+      originalName: "scan.pdf",
+      storedAt: new Date(),
+      ...over,
+    })
+    .onConflictDoUpdate({
+      target: [files.orgId, files.sha256],
+      set: { lastUsedAt: new Date() },
+    })
+    .returning();
+  return row;
+}
 
 /** One stated line, as a provider's fill gives a bill. */
 export function statedContent(
@@ -151,11 +194,14 @@ export async function storedRow(
     .insert(inboxItems)
     .values({
       orgId,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: over.direction === "sale" ? "invoice" : "bill",
       source: "mydata_received",
       direction: "purchase",
       externalRef: `ROW-${counter}`,
+      // A row on a document is matched, unless the caller says otherwise.
+      status: over.documentId
+        ? INBOX_ITEM_STATUS.MATCHED
+        : INBOX_ITEM_STATUS.UNMATCHED,
       counterpartyTaxId: "123456789",
       counterpartyName: "Supplier SA",
       amount: "124.00",

@@ -1,6 +1,6 @@
 import { Money } from "@/lib/books";
 import type { LineItem } from "@/components/invoicing/line-items-builder";
-import { billFormAmounts } from "@/lib/invoicing/bill-form-input";
+import { billFormAmounts } from "@/lib/invoicing/client";
 import type { BillDetail } from "../[id]/bill-load";
 import { emptyFields, type BillFields, type BillStored } from "./form-values";
 

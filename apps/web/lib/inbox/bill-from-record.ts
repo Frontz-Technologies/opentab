@@ -5,7 +5,7 @@ import {
   type InboxItemSource,
 } from "@opentab/db/schema";
 import { Money, type ContentInput, type NewDocument } from "@/lib/books";
-import { SOURCE_RECORD_KIND } from "./types";
+import { isCredit } from "./document-kind";
 
 function originOf(source: string) {
   if (source === INBOX_ITEM_SOURCE.MAILBOX) {
@@ -116,10 +116,7 @@ export function billFromRecord(
   const supplier = stated(record.counterpartyName) ?? taxId;
   return {
     orgId,
-    kind:
-      record.kind === SOURCE_RECORD_KIND.CREDIT_NOTE
-        ? "supplier_credit"
-        : "bill",
+    kind: isCredit(record.kind) ? "supplier_credit" : "bill",
     ...originOf(record.source),
     contactId: facts.contactId,
     counterpartyName: supplier,

@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
   role: "owner" as string,
   run: undefined as
     undefined | ((n: string, i: unknown, c: unknown) => unknown),
-  calls: 0,
 }));
 
 vi.mock("@/lib/db", async () =>
@@ -42,24 +41,15 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-// The server action's own pieces: the role of the session, and the web context with the real capabilities behind it.
-vi.mock("@/lib/permissions", async (original) => {
-  const real = await original<typeof import("@/lib/permissions")>();
-  return {
-    ...real,
-    authorizeSession: async (p: Parameters<typeof real.can>[1]) =>
-      real.can(h.role as never, p) ? { org: { defaultCurrency: "EUR" } } : null,
-  };
-});
+// The action runs on the test database, with the role of the test.
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
-  contextForWeb: async () =>
-    (await import("./helpers/capability-fixtures")).ctxFor(h.db as never, {
-      role: h.role as never,
-    }),
-  execute: (n: string, i: unknown, c: unknown) => {
-    h.calls++;
-    return h.run!(n, i, c);
+  runAction: async (n: string, i: unknown, o?: { idempotencyKey?: string }) => {
+    const { ctxFor } = await import("./helpers/capability-fixtures");
+    return h.run!(n, i, {
+      ...ctxFor(h.db as never, { role: h.role as never }),
+      idempotencyKey: o?.idempotencyKey ?? null,
+    });
   },
 }));
 
@@ -73,18 +63,33 @@ import {
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
 import { convertCapabilities } from "@/lib/capabilities/areas/documents/convert";
-import {
-  acceptQuote,
-  convertQuoteToInvoice,
-  deleteQuote,
-  deleteSale,
-  rejectQuote,
-  restoreQuote,
-  restoreSale,
-  sendQuote,
-} from "@/app/(app)/invoices/sale-actions";
+import * as actions from "@/app/(app)/invoices/sale-actions";
+import type { CapabilityResult } from "@/lib/capabilities";
+import { saleErrorKey } from "@/lib/invoicing/client";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
+
+/** A result as the screen reads it: the data when done, or the key of the text. */
+const said = async <T>(result: Promise<CapabilityResult<T>>) => {
+  const r = await result;
+  return r.ok
+    ? { ok: true as const }
+    : { ok: false as const, ...saleErrorKey(r.error) };
+};
+type Act = { id: string; version: string };
+const sendQuote = (i: Act) => said(actions.sendQuote(i));
+const acceptQuote = (i: Act) => said(actions.acceptQuote(i));
+const rejectQuote = (i: Act) => said(actions.rejectQuote(i));
+const deleteQuote = (i: Act) => said(actions.deleteQuote(i));
+const restoreQuote = (i: { id: string }) => said(actions.restoreQuote(i));
+const convertQuoteToInvoice = async (i: Act) => {
+  const r = await actions.convertQuote(i);
+  return r.ok
+    ? { ok: true as const, invoiceId: r.data.invoiceId }
+    : { ok: false as const, ...saleErrorKey(r.error) };
+};
+const deleteSale = (i: Act) => said(actions.deleteInvoice(i));
+const restoreSale = (i: { id: string }) => said(actions.restoreInvoice(i));
 
 const caps = [
   ...documentKindCapabilities("invoice", { surfaces: ["web"] }),
@@ -170,7 +175,6 @@ afterAll(async () => {
 });
 beforeEach(() => {
   h.role = "owner";
-  h.calls = 0;
   h.run = (n, i, c) => run(n, i, c as never);
 });
 
@@ -178,15 +182,12 @@ describe("the quote buttons", () => {
   it("refuses a reader and changes nothing", async () => {
     const id = await quote();
     h.role = "viewer";
-    h.calls = 0;
     expect(
       await sendQuote({ id, version: (await readQuote(id)).version }),
     ).toEqual({
       ok: false,
       key: "noPermission",
-      code: "forbidden",
     });
-    expect(h.calls).toBe(0);
     h.role = "owner";
     expect((await readQuote(id)).status).toBe("draft");
     expect((await readQuote(id)).deletedAt).toBeNull();
@@ -251,11 +252,10 @@ describe("the quote buttons", () => {
     expect(again.invoiceId).toBe(invoiceId);
   });
 
-  it("refuses a reader every quote action and runs no capability", async () => {
+  it("refuses a reader every quote action", async () => {
     const id = await quote();
     const { version } = await readQuote(id);
     h.role = "viewer";
-    h.calls = 0;
     const acts = {
       sendQuote: () => sendQuote({ id, version }),
       acceptQuote: () => acceptQuote({ id, version }),
@@ -270,6 +270,5 @@ describe("the quote buttons", () => {
         key: "noPermission",
       });
     }
-    expect(h.calls).toBe(0);
   });
 });

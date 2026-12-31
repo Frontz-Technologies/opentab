@@ -25,7 +25,13 @@ import {
   notAvailable,
   sqlStateOf,
 } from "./failure";
-import { afterRun, runCommand, runPrepare, type Pending } from "./command";
+import {
+  afterRun,
+  refreshReplay,
+  runCommand,
+  runPrepare,
+  type Pending,
+} from "./command";
 import { recordOk, recordRefusal } from "./audit";
 import { actorMatchesChannel, approvalRule, claimProposal } from "./approval";
 import type { Diff } from "./diff";
@@ -428,7 +434,7 @@ export function createExecutor(registry: Registry) {
       pending.key,
       pending.approved,
     );
-    if ("ended" in prep) return prep.ended;
+    if ("ended" in prep) return refreshReplay(def, ctx, input, prep.ended);
     pending.prepared = prep.prepared;
     let result: CapabilityResult<unknown>;
     try {
@@ -441,7 +447,7 @@ export function createExecutor(registry: Registry) {
       return errorResult(registry, e, def, ctx);
     }
     emitDiff(opts, pending, false);
-    if (pending.replayed) return result;
+    if (pending.replayed) return refreshReplay(def, ctx, input, result);
     announceCommit(opts, result);
     const after = await afterRun(registry, def, ctx, result, pending);
     seen.output = pending.committed?.output;

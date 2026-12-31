@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
-import { saleRate } from "@/app/(app)/invoices/sale-actions";
+import { getSaleRate } from "@/app/(app)/invoices/sale-actions";
+import { useRefusal } from "@/components/forms/use-refusal";
 
 type Props = {
   currency: string;
@@ -29,6 +30,7 @@ export function SaleRateField({
 }: Props) {
   const t = useTranslations("saleForm");
   const te = useTranslations("saleErrors");
+  const refusal = useRefusal();
   const [problem, setProblem] = useState<string | null>(null);
   const shown = error ?? problem;
 
@@ -37,15 +39,15 @@ export function SaleRateField({
     let current = true;
     // the old day's rate must not be saved while the new one is looked up
     onFill("");
-    saleRate({ currency, date })
+    getSaleRate({ currency, date })
       .then((r) => {
         if (!current) return;
         if (r.ok) {
-          onFill(r.rate);
+          onFill(r.data.rate);
           setProblem(null);
         } else {
           onFill("");
-          setProblem(te("rateRequired"));
+          setProblem(refusal(r.error).text);
         }
       })
       .catch(() => {
@@ -54,7 +56,7 @@ export function SaleRateField({
     return () => {
       current = false;
     };
-  }, [currency, base, date, touched, onFill, te]);
+  }, [currency, base, date, touched, onFill, te, refusal]);
 
   if (currency === base || !date) return null;
 

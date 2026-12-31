@@ -35,6 +35,8 @@ const GLOBAL_TABLES: Record<string, string> = {
 // Every column opentab_system may read, as "table.column", one group per sweep
 // (see packages/db/scripts/access.mjs).
 const SYSTEM_SELECT = [
+  // daily file clean-up
+  "file.org_id",
   // integration schedulers
   "country_integration_credential.org_id",
   "country_integration_credential.country_code",
@@ -69,11 +71,9 @@ const SYSTEM_SELECT = [
   "inbox_item.org_id",
   "inbox_item.source",
   "inbox_item.status",
-  "inbox_item.file_path",
+  "inbox_item.file_id",
   "inbox_item.pdf_state",
   "inbox_item.pdf_next_attempt_at",
-  "inbox_item.ignore_reason",
-  "inbox_item.amount",
   "inbox_item.created_at",
   "inbox_item.updated_at",
   // purge of old idempotency keys: the age only, never an answer

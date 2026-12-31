@@ -3,7 +3,7 @@ import {
   INBOX_ITEM_SOURCE,
   type InboxItem,
 } from "@opentab/db/schema";
-import { SOURCE_RECORD_KIND } from "./types";
+import { isCredit } from "./document-kind";
 
 /**
  * A purchase the business made as buyer: its counterparty is the issuer
@@ -22,8 +22,5 @@ export function isTransmittedPurchase(
 export function isReceivedCreditNoteRow(
   row: Pick<InboxItem, "kind" | "direction">,
 ): boolean {
-  return (
-    row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE &&
-    row.direction === INBOX_ITEM_DIRECTION.PURCHASE
-  );
+  return isCredit(row.kind) && row.direction === INBOX_ITEM_DIRECTION.PURCHASE;
 }
