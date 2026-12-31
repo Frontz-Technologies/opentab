@@ -20,9 +20,8 @@ export type KeyRefusal = {
 };
 
 /**
- * The one way to word a refused capability: the reason table of `keyOf` first
- * (an expense passes `purchaseErrorKey`), the general text of the capability
- * layer for what the table does not know.
+ * The one way to word a refused capability: the reason table of `keyOf` (an
+ * expense passes `purchaseErrorKey`), else the general capability text.
  */
 export function useRefusal(keyOf: typeof saleErrorKey = saleErrorKey) {
   const t = useTranslations("saleErrors");

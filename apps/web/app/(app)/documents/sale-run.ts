@@ -11,10 +11,9 @@ import type { CapabilityResult } from "@/lib/capabilities";
 type Answer<T> = CapabilityResult<T> | KeyRefusal | { ok: true };
 
 /**
- * Runs one button of a document. A refusal is shown in words. A refusal and a
- * lost answer both reload the page: another tab may have changed the document.
- * `changed` then closes what was asked about the old state: after every
- * refusal that the dialog cannot solve itself.
+ * Runs one button of a document. A refusal and a lost answer reload the page:
+ * another tab may have changed it. `changed` then closes what was asked about
+ * the old state, unless the dialog can solve the refusal itself.
  */
 export function useSaleRun() {
   const t = useTranslations("saleErrors");

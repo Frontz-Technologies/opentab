@@ -6,11 +6,7 @@ const PAGES: Partial<Record<Kind, string>> = {
   quote: "/quotes",
 };
 
-/**
- * The pages a write on one sale document changes: its list and itself, and for
- * a credit note also the open amount of its invoice. The expense screens still
- * refresh their own.
- */
+/** The pages a write on a sale document changes; a credit note also changes an invoice. */
 export function refreshOf(kind: Kind, id: string) {
   const list = PAGES[kind];
   if (!list) return [];
