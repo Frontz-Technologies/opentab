@@ -86,6 +86,8 @@ export type ExceptionView = ExceptionRow & {
 };
 
 type RelatedLabel = Partial<Omit<CandidateLabel, "differences">> & {
+  /** Who it is owed to: what names it when it has no number. */
+  counterparty?: string | null;
   /** The words that paid the newer bill, when merging would move that payment. */
   quote?: string;
   /** The two typed payments of which merging voids one. */

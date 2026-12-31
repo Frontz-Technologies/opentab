@@ -1715,7 +1715,9 @@
       "meansCard": "card",
       "meansDebit": "direct debit",
       "meansNone": "method not stated",
-      "mergedPayments": "Same document keeps the payment of {keptAmount} on {keptDay} ({keptMethod}) and voids the payment of {amount} on {day} ({method})."
+      "mergedPayments": "Same document keeps the payment of {keptAmount} on {keptDay} ({keptMethod}) and voids the payment of {amount} on {day} ({method}).",
+      "suggestedFrom": "Possibly the same as the expense from {supplier} on {day} ({amount}).",
+      "suggestedUnnumbered": "Possibly the same as an earlier expense with no number, of {day} ({amount})."
     },
     "action": {
       "useSource": "Use myDATA values",

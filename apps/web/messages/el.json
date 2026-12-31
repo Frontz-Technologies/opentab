@@ -1715,7 +1715,9 @@
       "meansCard": "κάρτα",
       "meansDebit": "πάγια εντολή",
       "meansNone": "χωρίς τρόπο πληρωμής",
-      "mergedPayments": "Το «Ίδιο έγγραφο» κρατά την πληρωμή {keptAmount} της {keptDay} ({keptMethod}) και ακυρώνει την πληρωμή {amount} της {day} ({method})."
+      "mergedPayments": "Το «Ίδιο έγγραφο» κρατά την πληρωμή {keptAmount} της {keptDay} ({keptMethod}) και ακυρώνει την πληρωμή {amount} της {day} ({method}).",
+      "suggestedFrom": "Ίσως ίδια με τη δαπάνη του προμηθευτή {supplier} της {day} ({amount}).",
+      "suggestedUnnumbered": "Ίσως ίδια με προηγούμενη δαπάνη χωρίς αριθμό, της {day} ({amount})."
     },
     "action": {
       "useSource": "Χρήση τιμών myDATA",

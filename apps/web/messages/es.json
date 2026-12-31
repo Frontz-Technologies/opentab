@@ -1715,7 +1715,9 @@
       "meansCard": "tarjeta",
       "meansDebit": "domiciliación",
       "meansNone": "sin método indicado",
-      "mergedPayments": "«Mismo documento» conserva el pago de {keptAmount} del {keptDay} ({keptMethod}) y anula el pago de {amount} del {day} ({method})."
+      "mergedPayments": "«Mismo documento» conserva el pago de {keptAmount} del {keptDay} ({keptMethod}) y anula el pago de {amount} del {day} ({method}).",
+      "suggestedFrom": "Posiblemente el mismo que el gasto de {supplier} del {day} ({amount}).",
+      "suggestedUnnumbered": "Posiblemente el mismo que un gasto anterior sin número, del {day} ({amount})."
     },
     "action": {
       "useSource": "Usar valores de myDATA",

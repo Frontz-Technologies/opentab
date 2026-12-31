@@ -226,17 +226,22 @@ function suggestedLines(
   const { related } = row;
   if (!related) return [];
   const merged = mergedPaymentsText(t, row, fmt);
-  const { number, day, amount, currency, quote } = related;
+  const { number, counterparty, day, amount, currency, quote } = related;
+  const facts = {
+    day: fmt.day(day ?? null) ?? "-",
+    amount: amount
+      ? formatAmount(amount, currency ?? null, fmt.numberFormat)
+      : "-",
+  };
+  const same = number
+    ? t("todo.suggested", { number, ...facts })
+    : counterparty
+      ? t("todo.suggestedFrom", { supplier: counterparty, ...facts })
+      : t("todo.suggestedUnnumbered", facts);
   return [
     ...(quote ? [t("todo.paymentQuote", { quote })] : []),
     ...(merged ? [merged] : []),
-    t("todo.suggested", {
-      number: number ?? "-",
-      day: fmt.day(day ?? null) ?? "-",
-      amount: amount
-        ? formatAmount(amount, currency ?? null, fmt.numberFormat)
-        : "-",
-    }),
+    same,
   ];
 }
 
