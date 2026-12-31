@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -12,6 +13,29 @@ import { getRecentBulkBatches } from "./sync-actions";
 import { isDirectSubmissionEnabled } from "@/lib/config";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
+
+/** The sync status, or that the stored login does not work: never both. */
+function SyncSection({
+  readable,
+  unreadable,
+  ...card
+}: ComponentProps<typeof SyncStatusCard> & {
+  readable: boolean;
+  unreadable: string;
+}) {
+  return readable === false ? (
+    <p
+      role="alert"
+      className="rounded-2xl bg-error/10 p-4 text-sm text-error mb-6"
+    >
+      {unreadable}
+    </p>
+  ) : (
+    <div className="mb-6">
+      <SyncStatusCard {...card} />
+    </div>
+  );
+}
 
 export default async function MyDataIntegrationPage() {
   const session = await getSession();
@@ -36,8 +60,6 @@ export default async function MyDataIntegrationPage() {
   const stored = result.data;
   const enabled = stored?.enabled ?? false;
   const credentials = enabled ? stored : null;
-  // A login that cannot be read is not a connection that works.
-  const unreadable = credentials?.readable === false;
   const status = await getSyncStatus(session.org.id);
   const sendingOn = isDirectSubmissionEnabled();
   const canManage = can(session.role, "settings.manage");
@@ -64,23 +86,15 @@ export default async function MyDataIntegrationPage() {
             {t("sendingOff")}
           </p>
         )}
-        {unreadable && (
-          <p
-            role="alert"
-            className="rounded-2xl bg-error/10 p-4 text-sm text-error mb-6"
-          >
-            {t("unreadableLogin")}
-          </p>
-        )}
-        {credentials && !unreadable && (
-          <div className="mb-6">
-            <SyncStatusCard
-              status={status}
-              environment={credentials.environment}
-              canManage={canManage}
-              today={today}
-            />
-          </div>
+        {credentials && (
+          <SyncSection
+            readable={credentials.readable}
+            unreadable={t("unreadableLogin")}
+            status={status}
+            environment={credentials.environment}
+            canManage={canManage}
+            today={today}
+          />
         )}
         {credentials && canManage && (
           <div className="mb-6">
