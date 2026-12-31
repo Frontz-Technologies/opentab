@@ -6,6 +6,7 @@ import {
   pickSupplier,
   pickFirstCategory,
 } from "./helpers";
+import { fillVat } from "./sale-form";
 
 // Happy-path coverage for the multi-currency expense flow.
 //
@@ -104,6 +105,7 @@ test.describe("Multi-currency expense happy path", () => {
       qty: "1",
       price: "100",
     });
+    await fillVat(page, "0");
 
     // 5. The expense date defaults to today; the form fills the rate of that
     //    date and says where it comes from.

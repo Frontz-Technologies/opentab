@@ -78,9 +78,8 @@ test.describe("Reports", () => {
       await expect(
         page.getByRole("button", { name: /date range/i }).first(),
       ).toBeVisible();
-      // Quarter buttons Q1-Q4
       await expect(
-        page.locator("button").filter({ hasText: "Q1" }),
+        page.getByRole("button", { name: "This Quarter", exact: true }),
       ).toBeVisible();
       await page.screenshot({ path: "e2e/screenshots/reports-vat.png" });
     } else {
