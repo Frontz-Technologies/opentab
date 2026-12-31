@@ -148,6 +148,13 @@
       "when": 1798659951325,
       "tag": "20261230194551_loose_hellfire_club",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798670256939,
+      "tag": "20261230223736_fresh_arclight",
+      "breakpoints": true
     }
   ]
 }

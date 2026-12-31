@@ -217,5 +217,16 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
       ),
     );
     expect(unpaid.ms).toBeLessThan(2000);
+
+    // With statistics the estimated cost of the revenue query is far over
+    // jit_above_cost, and compiling it takes seconds: the app turns JIT off.
+    const [{ jit }] = await db.execute<{ jit: string }>(sql`show jit`);
+    expect(jit).toBe("off");
+    await db.execute(sql`analyze document, document_link`);
+    const analyzed = await timed(() =>
+      getRevenue(orgId, new Date("2026-01-01"), new Date("2026-12-31"), db),
+    );
+    expect(analyzed.value.total).toBe(495000);
+    expect(analyzed.ms).toBeLessThan(2000);
   }, 120_000);
 });
