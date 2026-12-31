@@ -24,13 +24,7 @@ const base = {
   risk: "R1",
   permission: "books.write",
   surfaces: ["web"],
-  revalidate: () => [
-    "/inbox",
-    "/documents",
-    "/expenses",
-    "/dashboard",
-    "/reports",
-  ],
+  revalidate: () => ["/inbox", "/expenses", "/dashboard", "/reports"],
 } as const;
 
 /** A turn that did not come is an answer, not an error. */

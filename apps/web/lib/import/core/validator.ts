@@ -6,11 +6,11 @@ import {
   centsText,
   DISPLAY_NAME_MAX,
   lineAmounts,
-  MONEY_MAX_CENTS,
+  MOST_AMOUNT_CENTS,
   NAME_TOO_LONG,
   TAX_EXCEEDS_TOTAL,
 } from "./row-fields";
-import { MONEY_MAX } from "@/lib/validation";
+import { MOST_AMOUNT } from "@/lib/entities";
 import { isAmbiguousQuantity, readImportAmount } from "./amount";
 import type { NumberFormat } from "@/lib/validation";
 
@@ -66,10 +66,10 @@ function readAmounts(
       unitPrice: projected.unitPrice,
       taxRate: projected.taxRate,
     });
-    if (line !== null && line.total > MONEY_MAX_CENTS) {
+    if (line !== null && line.total > MOST_AMOUNT_CENTS) {
       errors.push({
         key: "errorLineTotalTooHigh",
-        values: { value: centsText(line.total), max: MONEY_MAX },
+        values: { value: centsText(line.total), max: MOST_AMOUNT },
       });
     }
   }

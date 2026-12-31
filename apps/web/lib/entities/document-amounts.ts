@@ -1,18 +1,13 @@
 import type { z } from "zod";
 import { lineSchema, lineErrorsOf, type LineField } from "./document-line";
-import {
-  calculateInvoiceTotals,
-  calculateLineTotal,
-} from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books/quote-figures";
+import { MOST_AMOUNT } from "./limits";
 
 /** The reason code of a document or line whose stored amount does not fit. */
 export const AMOUNT_TOO_LARGE_MESSAGE = "amount_too_large";
 
-/** The most a money column (12,2) holds. */
-const MOST_STORED = 9999999999.99;
-
 const tooLarge = (...amounts: string[]) =>
-  amounts.some((a) => Math.abs(Number(a)) > MOST_STORED);
+  amounts.some((a) => Math.abs(Number(a)) > MOST_AMOUNT);
 
 export interface AmountOverflow {
   /** Rows whose own tax or total does not fit. */
@@ -56,20 +51,19 @@ export type SavedFigures = (
   usesInclusiveTax: boolean,
 ) => { lines: Saved[]; totals: SavedTotals };
 
-const invoiceFigures: SavedFigures = (lines, usesInclusiveTax) => ({
-  lines: lines.map((l) => calculateLineTotal({ ...l, usesInclusiveTax })),
-  totals: calculateInvoiceTotals(lines, usesInclusiveTax),
-});
+/** No currency: a draft tool's lines are only measured, to two decimals. */
+const draftFigures: SavedFigures = (lines, usesInclusiveTax) =>
+  quoteFigures(lines, usesInclusiveTax, "");
 
 /**
  * Which stored amounts would not fit, worked out with the calculation the save
- * uses (`figures`: the invoice calculation unless the caller names its own). Lines `lineSchema` refuses are skipped: they are named by their own
+ * uses (`figures`: a document's, to two decimals unless the caller names its own). Lines `lineSchema` refuses are skipped: they are named by their own
  * check. Null when everything fits.
  */
 export function amountOverflowOf(
   items: unknown[],
   usesInclusiveTax: boolean,
-  figures: SavedFigures = invoiceFigures,
+  figures: SavedFigures = draftFigures,
   /** What reads a line: the caller's own when its prices are finer. */
   line: z.ZodType = lineSchema,
 ): AmountOverflow | null {

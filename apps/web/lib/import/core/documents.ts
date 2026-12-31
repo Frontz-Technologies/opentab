@@ -1,7 +1,7 @@
 import type { ImportMessage, RowResult } from "./types";
-import { lineAmounts, MONEY_MAX_CENTS } from "./row-fields";
+import { lineAmounts, MOST_AMOUNT_CENTS } from "./row-fields";
 import { cellText, mappedCells } from "./cell-text";
-import { MONEY_MAX } from "@/lib/validation";
+import { MOST_AMOUNT } from "@/lib/entities";
 
 type Row = RowResult<Record<string, unknown>>;
 
@@ -145,14 +145,14 @@ export function blockOverflowingTax(
     const sum = n === undefined ? undefined : sums.get(n);
     return n === undefined ||
       sum === undefined ||
-      sum <= MONEY_MAX_CENTS ||
+      sum <= MOST_AMOUNT_CENTS ||
       r.kind === "blocked"
       ? r
       : {
           kind: "blocked",
           rowNumber: r.rowNumber,
           raw: fileRows[r.rowNumber - 2] ?? {},
-          messages: [tooHigh(n, MONEY_MAX)],
+          messages: [tooHigh(n, MOST_AMOUNT)],
         };
   });
 }

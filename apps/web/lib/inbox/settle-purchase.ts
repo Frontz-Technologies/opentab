@@ -406,15 +406,16 @@ async function settleLocked(
 
 /**
  * A bill the books refuse stays in the inbox, and the row says why: dated in a
- * closed period, or unpaid and naming nobody to owe.
+ * closed period, unpaid and naming nobody to owe, or finer than its currency.
  */
 async function keptInInbox(error: unknown, row: InboxItem): Promise<null> {
   const buildFailure =
     error instanceof PeriodClosedError
       ? "period_closed"
       : error instanceof InvalidContentError &&
-          error.code === "supplier_required"
-        ? "supplier_required"
+          (error.code === "supplier_required" ||
+            error.code === "too_many_decimals")
+        ? error.code
         : null;
   if (!buildFailure) throw error;
   await db

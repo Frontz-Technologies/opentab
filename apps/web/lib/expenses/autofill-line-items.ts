@@ -1,5 +1,5 @@
 import type { LineItem } from "@/components/invoicing/line-items-builder";
-import { calculateLineTotal } from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books/quote-figures";
 import { randomUUID } from "@/lib/random-uuid";
 import { toAmount } from "@/lib/validation";
 
@@ -15,6 +15,7 @@ export interface BuildAutofilledLineItemsInput {
   totalAmount?: string | null;
   description?: string | null;
   usesInclusiveTax: boolean;
+  currency: string;
 }
 
 // recalcItem only runs on manual edits, so seeded items must compute taxAmount
@@ -28,12 +29,11 @@ export function buildAutofilledLineItems(
     // A rate the document does not show stays empty: the user picks one, and
     // until then the line carries no VAT.
     const taxRate = li.taxRate?.trim() ?? "";
-    const { taxAmount, lineTotal } = calculateLineTotal({
-      quantity: li.quantity || "0",
-      unitPrice: li.unitPrice || "0",
-      taxRate: taxRate || "0",
+    const [{ taxAmount, lineTotal }] = quoteFigures(
+      [{ quantity: li.quantity, unitPrice: li.unitPrice, taxRate }],
       usesInclusiveTax,
-    });
+      input.currency,
+    ).lines;
     return {
       id: randomUUID(),
       productId: "",

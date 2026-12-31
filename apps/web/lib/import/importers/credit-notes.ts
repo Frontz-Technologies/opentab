@@ -6,7 +6,8 @@ import {
   optionalText,
   requiredText,
 } from "../core/row-fields";
-import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
+import { MOST_AMOUNT } from "@/lib/entities";
+import { QUANTITY_MAX } from "@/lib/validation";
 
 // reason is required (enum CREDIT_NOTE_REASON); parentInvoiceNumber is an
 // optional back-ref resolved at commit-time, never auto-created. Empty
@@ -61,9 +62,9 @@ export const creditNotesImporter: ImporterDescriptor<CreditNoteRow> = {
   ],
   amountFields: { total: 2, quantity: 4, unitPrice: 2, taxRate: 2 },
   amountMax: {
-    total: MONEY_MAX,
+    total: MOST_AMOUNT,
     quantity: QUANTITY_MAX,
-    unitPrice: MONEY_MAX,
+    unitPrice: MOST_AMOUNT,
     taxRate: 100,
   },
   strictAmounts: ["taxRate"],

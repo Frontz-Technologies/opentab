@@ -6,7 +6,8 @@ import {
   optionalText,
   requiredText,
 } from "../core/row-fields";
-import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
+import { MOST_AMOUNT } from "@/lib/entities";
+import { QUANTITY_MAX } from "@/lib/validation";
 
 // Empty invoiceNumber imports as DRAFT; number assigned on first publish.
 // Idempotency key falls back to a contact+date+total fingerprint.
@@ -46,9 +47,9 @@ export const invoicesImporter: ImporterDescriptor<InvoiceRow> = {
   ],
   amountFields: { total: 2, quantity: 4, unitPrice: 2, taxRate: 2 },
   amountMax: {
-    total: MONEY_MAX,
+    total: MOST_AMOUNT,
     quantity: QUANTITY_MAX,
-    unitPrice: MONEY_MAX,
+    unitPrice: MOST_AMOUNT,
     taxRate: 100,
   },
   strictAmounts: ["taxRate"],
