@@ -199,6 +199,39 @@ export async function filePayments(
   return new Map(rows.map((r) => [r.billId, r.paymentId]));
 }
 
+/** The payments that stand on each of these expenses, oldest first. */
+export async function standingPayments(
+  db: Db,
+  orgId: string,
+  billIds: string[],
+) {
+  if (billIds.length === 0) return [];
+  return db
+    .select({
+      billId: paymentAllocations.documentId,
+      date: payments.paidOn,
+      amount: paymentAllocations.amount,
+      origin: payments.origin,
+      proof: payments.proof,
+    })
+    .from(payments)
+    .innerJoin(
+      paymentAllocations,
+      and(
+        eq(paymentAllocations.orgId, payments.orgId),
+        eq(paymentAllocations.paymentId, payments.id),
+      ),
+    )
+    .where(
+      and(
+        eq(payments.orgId, orgId),
+        inArray(paymentAllocations.documentId, billIds),
+        isNull(payments.voidedAt),
+      ),
+    )
+    .orderBy(payments.paidOn, payments.createdAt);
+}
+
 /** A doubt is about a payment: once that is undone, its card has nothing to ask. */
 export const doubtStillStands = (db: Db, orgId: string): SQL =>
   or(

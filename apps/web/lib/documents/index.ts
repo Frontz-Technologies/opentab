@@ -94,6 +94,7 @@ export { sourceDateSql } from "./source-date";
 export type { ExceptionPeriod } from "./exceptions";
 export { listDocuments, countDocuments } from "./list";
 export { searchDocuments, cleanSearchQuery, MAX_QUERY_LENGTH } from "./search";
+export { standingPayments } from "./payment-doubt";
 export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 export type { SearchOptions, SearchResult } from "./search";
 export type { DocumentDirection, DocumentFilters } from "./list-filters";
