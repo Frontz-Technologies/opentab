@@ -25,6 +25,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -43,16 +51,18 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  createExpenseFromSourceRecord,
   describeExceptions,
   describeGroups,
   groupExceptions,
-  ignoreSourceRecord,
   isAmountLocked,
   listDocuments,
   listExceptions,
-  resolveFlag,
 } from "@/lib/inbox";
+import {
+  createExpenseFromSourceRecord,
+  ignoreSourceRecord,
+  resolveFlag,
+} from "./helpers/inbox-writers";
 
 describe("documents: create bill and ignore from a source record", () => {
   let teardown: () => Promise<void>;

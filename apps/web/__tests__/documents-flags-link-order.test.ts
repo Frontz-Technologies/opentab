@@ -26,6 +26,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // Marks the close of a card: an UPDATE of document_flag inside a transaction.
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", async () => {
   const { documentFlags: flagsTable } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
@@ -87,7 +95,8 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
   };
 });
 
-import { ingestSourceRecord, resolveFlag, type AfterLink } from "@/lib/inbox";
+import { ingestSourceRecord, type AfterLink } from "@/lib/inbox";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 /** TX-5f-3: "Keep mine" closes its card only after the link worked. */
 describe("keep mine: the card closes after the link", () => {

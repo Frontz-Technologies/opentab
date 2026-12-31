@@ -60,7 +60,6 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import {
   ingestSourceRecord,
-  resolveFlag,
   resumeSourceRecord,
   storeAndAttachFile,
 } from "@/lib/inbox";
@@ -73,6 +72,7 @@ import {
   voidedByPerson,
 } from "./helpers/purchase-view";
 import { testOrg } from "@opentab/db/test-utils";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);

@@ -33,6 +33,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -51,13 +59,15 @@ import { attachFile, voidBill } from "@/lib/books";
 import {
   listExceptions,
   lockingSource,
-  resolveFlag,
   raiseAmountMismatch,
   describeExceptions,
 } from "@/lib/inbox";
 import { openFlagId } from "@/lib/inbox/open-flag";
 import { settlePurchase } from "@/lib/inbox/settle-purchase";
-import { createExpenseFromSourceRecord } from "@/lib/inbox/draft-source-record";
+import {
+  resolveFlag,
+  createExpenseFromSourceRecord,
+} from "./helpers/inbox-writers";
 
 describe("suggested_match card", () => {
   let teardown: () => Promise<void>;

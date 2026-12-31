@@ -19,6 +19,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -33,13 +41,10 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: <T>(_orgId: string, fn: () => Promise<T>): Promise<T> => fn(),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  describeExceptions,
-  ingestSourceRecord,
-} from "@/lib/inbox";
+import { describeExceptions, ingestSourceRecord } from "@/lib/inbox";
 import { normalizeSupplierName } from "@/lib/inbox/normalize-number";
 import { normalizeDocumentNumber } from "@/lib/books";
+import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
 

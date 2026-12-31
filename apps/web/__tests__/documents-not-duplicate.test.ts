@@ -32,6 +32,14 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -49,15 +57,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  draftKeyFor,
-  resolveFlag,
-  type FlagAction,
-} from "@/lib/inbox";
+import { draftKeyFor, type FlagAction } from "@/lib/inbox";
 import { createFlag } from "@/lib/inbox/create-flag";
 import { settlePurchase } from "@/lib/inbox/settle-purchase";
-import { notDuplicate } from "@/app/(app)/documents/actions";
+import { resolveInboxFlag } from "@/app/(app)/documents/actions";
+import {
+  createExpenseFromSourceRecord,
+  resolveFlag,
+} from "./helpers/inbox-writers";
 
 /**
  * Covers "not a duplicate" and "Create expense" on stored rows via resolveFlag
@@ -288,16 +295,27 @@ describe("not a duplicate, create expense (engine)", () => {
     const f2 = await flagged(org, r2, e1);
     const f3 = await flagged(org, r3, e1);
 
-    const first = await notDuplicate(f2);
-    expect(first).toMatchObject({ success: true });
+    const first = await resolveInboxFlag({
+      flagId: f2,
+      action: "not_duplicate",
+    });
     const e2 = (await reread(r2.id)).documentId!;
-    expect(first).toEqual({ success: true, expenseId: e2 });
+    expect(first).toMatchObject({
+      ok: true,
+      data: { kind: "created", expenseId: e2 },
+    });
     expect((await expense(org, e2)).importIdempotencyKey).toBe(
       draftKeyFor(r2, { own: true }),
     );
 
-    const second = await notDuplicate(f3);
-    expect(second).toEqual({ success: true, expenseId: e2, existing: true });
+    const second = await resolveInboxFlag({
+      flagId: f3,
+      action: "not_duplicate",
+    });
+    expect(second).toMatchObject({
+      ok: true,
+      data: { kind: "linked", expenseId: e2 },
+    });
     expect(await expensesOf(org)).toHaveLength(2);
     expect(await reread(r3.id)).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,

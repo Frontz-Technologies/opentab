@@ -37,6 +37,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -51,9 +59,9 @@ import {
   ingestSourceRecord,
   isAmountLocked,
   listExceptions,
-  resolveFlag,
   type AfterLink,
 } from "@/lib/inbox";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 // "Keep mine" and "It is a duplicate" attach the record to the user's bill
 // for every source and leave the user's values.

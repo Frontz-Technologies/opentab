@@ -59,6 +59,14 @@ vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
     },
   };
 });
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -67,7 +75,8 @@ vi.mock("@/lib/db", () => ({
 
 import { settleSale } from "@/lib/inbox/settle-sale";
 import { settleStoredRow } from "@/lib/inbox/ingest";
-import { describeExceptions, listExceptions, resolveFlag } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "@/lib/inbox";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
