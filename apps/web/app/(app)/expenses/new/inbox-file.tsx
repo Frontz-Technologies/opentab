@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useTranslations } from "next-intl";
 import { Paperclip } from "lucide-react";
 import { CARD } from "@/app/(app)/documents/sale-detail-parts";
@@ -38,6 +44,48 @@ function usePdfCopy(href: string | null, failed: () => void) {
   return copy;
 }
 
+const TYPED_IN = "input, textarea, [contenteditable='true']";
+
+/**
+ * Chrome's PDF viewer takes the focus when the copy has loaded, seconds after
+ * the form is in use, and what the person types then is lost: the field gets it
+ * back. A frame the person goes to, by Tab or with the pointer, keeps it.
+ */
+function useKeepTyping(frame: RefObject<HTMLIFrameElement | null>) {
+  useEffect(() => {
+    let field: HTMLElement | null = null;
+    let tabbed = false;
+    const focused = (e: FocusEvent) => {
+      const at = e.target as HTMLElement;
+      if (at !== frame.current) field = at.matches(TYPED_IN) ? at : null;
+    };
+    const pressed = (e: KeyboardEvent) => {
+      tabbed = e.key === "Tab";
+    };
+    const released = () => {
+      tabbed = false;
+    };
+    const left = () => {
+      const taken = frame.current;
+      if (!taken || document.activeElement !== taken) return;
+      if (tabbed || taken.matches(":hover")) return;
+      const back = field;
+      // Not inside the blur itself: the browser ignores a focus() there.
+      setTimeout(() => back?.focus({ preventScroll: true }));
+    };
+    document.addEventListener("focusin", focused);
+    document.addEventListener("keydown", pressed, true);
+    document.addEventListener("keyup", released, true);
+    window.addEventListener("blur", left);
+    return () => {
+      document.removeEventListener("focusin", focused);
+      document.removeEventListener("keydown", pressed, true);
+      document.removeEventListener("keyup", released, true);
+      window.removeEventListener("blur", left);
+    };
+  }, [frame]);
+}
+
 /** The file of the inbox item, beside the form that types its bill. */
 export function InboxFile({
   name,
@@ -54,6 +102,8 @@ export function InboxFile({
   const fail = useCallback(() => setBroken(true), []);
   const shown = href && `${href}?preview=1`;
   const pdf = usePdfCopy(mimeType === "application/pdf" ? shown : null, fail);
+  const frame = useRef<HTMLIFrameElement>(null);
+  useKeepTyping(frame);
   return (
     <section
       data-testid="inbox-file"
@@ -90,7 +140,12 @@ export function InboxFile({
         />
       )}
       {pdf && (
-        <iframe title={name} src={pdf} className="h-[60vh] w-full rounded-lg" />
+        <iframe
+          ref={frame}
+          title={name}
+          src={pdf}
+          className="h-[60vh] w-full rounded-lg"
+        />
       )}
     </section>
   );
