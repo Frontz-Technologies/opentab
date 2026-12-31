@@ -1676,6 +1676,7 @@
         "number": "Number: yours {yours}, source {source}",
         "party": "Contact: yours {yours}, source {source}"
       },
+      "recordMark": "MARK {mark}",
       "review": {
         "supplier_vat_charged": "The supplier charged VAT and no line shows your own calculation. Nothing was booked.",
         "base_differs": "The base of the VAT you calculate is not the base of the cost lines. Nothing was booked.",

@@ -1676,6 +1676,7 @@
         "number": "Número: el tuyo {yours}, origen {source}",
         "party": "Contacto: el tuyo {yours}, origen {source}"
       },
+      "recordMark": "MARK {mark}",
       "review": {
         "supplier_vat_charged": "El proveedor cobró IVA y ninguna línea muestra tu propio cálculo. No se ha registrado nada.",
         "base_differs": "La base del IVA que calculas no es la base de las líneas de gasto. No se ha registrado nada.",

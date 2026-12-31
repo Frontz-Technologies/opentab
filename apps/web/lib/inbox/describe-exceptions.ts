@@ -61,6 +61,8 @@ export type ExceptionView = ExceptionRow & {
   /** Source rows only: how far reading an unread mail file got. */
   readState: ReadState | null;
   recordSource: string | null;
+  /** The source's name for a record that could not be read. */
+  recordRef: string | null;
   reviewReason: SourceReviewReason | null;
   /**
    * What the record is linked to: the flag's own targets, else what its source
@@ -212,7 +214,10 @@ export async function describeExceptions(
               suppliers.has(d.id),
             ),
         reviewReason: d.reviewReason as SourceReviewReason | null,
-        readState: readStateOf(d, new Date()),
+        // Nothing of an unreadable record is waiting to be read or typed.
+        ...(d.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE
+          ? { readState: null, recordRef: d.externalRef }
+          : { readState: readStateOf(d, new Date()) }),
         recordSource: d.source,
       },
     ]),
@@ -382,6 +387,7 @@ function withDetails(
     draftBlockedBy: null,
     readState: doc?.readState ?? null,
     recordSource: doc?.recordSource ?? null,
+    recordRef: doc?.recordRef ?? null,
     reviewReason,
     target,
     undo: null,

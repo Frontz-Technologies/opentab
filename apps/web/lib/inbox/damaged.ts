@@ -4,6 +4,7 @@ import {
   INBOX_ITEM_STATUS,
   type InboxItemDirection,
 } from "@opentab/db/schema";
+import type { InboxItem } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 import { SOURCE_REVIEW_REASON, type SourceRecord } from "./types";
 
@@ -29,30 +30,30 @@ export async function storeDamagedRecord(
         orgId,
         kind: record.direction === "purchase" ? "bill" : "invoice",
         reviewReason: SOURCE_REVIEW_REASON.INVALID_SOURCE,
+        fetchedAt: new Date(),
       })
       .onConflictDoNothing(),
   );
 }
 
 /**
- * Removes a damaged record that still waits, so that a good read of it is
- * stored as new. An ignored one stays. Call it in the organisation's turn.
+ * Whether a row still waits with nothing of its document read. A good read of
+ * it is stored over it; an ignored one stays.
  */
-export async function dropDamagedRecord(
-  orgId: string,
-  inboxItemId: string,
-): Promise<void> {
-  await inOrg({ orgId }, (db) =>
-    db
-      .delete(inboxItems)
-      .where(
-        and(
-          eq(inboxItems.orgId, orgId),
-          eq(inboxItems.id, inboxItemId),
-          eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
-          isNull(inboxItems.documentId),
-          eq(inboxItems.reviewReason, SOURCE_REVIEW_REASON.INVALID_SOURCE),
-        ),
-      ),
+export function isDamagedRow(
+  row: Pick<InboxItem, "reviewReason" | "status" | "documentId">,
+): boolean {
+  return (
+    row.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE &&
+    row.status === INBOX_ITEM_STATUS.UNMATCHED &&
+    !row.documentId
   );
 }
+
+/** `isDamagedRow` as a condition of a write. */
+export const damagedRows = () =>
+  and(
+    eq(inboxItems.reviewReason, SOURCE_REVIEW_REASON.INVALID_SOURCE),
+    eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+    isNull(inboxItems.documentId),
+  );

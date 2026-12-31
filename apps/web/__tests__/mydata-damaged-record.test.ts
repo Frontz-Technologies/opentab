@@ -10,9 +10,19 @@ import {
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
-import { createBillFromRecord, ignoreSourceRecord } from "@/lib/inbox";
+import {
+  createBillFromRecord,
+  describeExceptions,
+  ignoreSourceRecord,
+  listInbox,
+} from "@/lib/inbox";
 import { seedOrg } from "./helpers/documents-fixtures";
-import { invoice, page, token } from "./helpers/mydata-sync-fixtures";
+import {
+  invoice,
+  page,
+  refuseStoring,
+  token,
+} from "./helpers/mydata-sync-fixtures";
 import { purchasesOf } from "./helpers/purchase-view";
 
 // A record that arrives in a form that cannot be read is shown, and a later
@@ -28,14 +38,20 @@ const { dbHolder, m } = vi.hoisted(() => ({
     received: vi.fn(),
     transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
+    // Set to refuse the organisation's turn.
+    busy: false,
   },
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    withOrgLock: (_orgId: string, fn: () => Promise<unknown>) =>
+      m.busy ? Promise.reject(new real.OrgLockTimeoutError()) : fn(),
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -77,6 +93,7 @@ vi.mock("@/lib/tenancy/pool", async () => {
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
+const { readSyncState, MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 
 const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
 const good = (n: number) => invoice(mark(n));
@@ -107,6 +124,15 @@ const rowOf = async (n: number) =>
       )
   )[0];
 const bills = () => purchasesOf(db(), orgId);
+const replayFrom = async () =>
+  (
+    (await readSyncState(db(), orgId, MYDATA_CONNECTOR.received))
+      ?.rawCursor as { replayFrom?: string | null }
+  ).replayFrom;
+const goodRead = async () => {
+  m.received.mockResolvedValueOnce(page([good(1), good(2)]));
+  await sync("manual");
+};
 
 beforeAll(async () => {
   const ctx = await createTestDb();
@@ -122,6 +148,7 @@ beforeEach(async () => {
     f.mockReset();
     f.mockResolvedValue(page([]));
   }
+  m.busy = false;
   m.loadMydataConfig.mockReset();
   m.loadMydataConfig.mockResolvedValue({
     aadeUserId: "user1",
@@ -149,6 +176,62 @@ describe.each([
       rawPayloadJson: null,
     });
     expect(await bills()).toHaveLength(1);
+  });
+
+  it("asks for nothing to be read or typed, and names its MARK", async () => {
+    const [view] = (
+      await describeExceptions(orgId, await listInbox(orgId))
+    ).filter((r) => r.inboxItemId && r.reviewReason === "invalid_source");
+
+    expect(view).toMatchObject({
+      recordRef: mark(2),
+      readState: null,
+      draftBlockedBy: "invalid_source",
+    });
+  });
+
+  it("is dated the day it was fetched, when it names none", async () => {
+    await db()
+      .update(inboxItems)
+      .set({ issueDate: null })
+      .where(eq(inboxItems.id, (await rowOf(2)).id));
+    const today = new Date().toISOString().slice(0, 10);
+
+    const rows = await listInbox(orgId, {
+      period: { from: today, to: today },
+    });
+
+    expect((await rowOf(2)).fetchedAt).not.toBeNull();
+    expect(rows.map((r) => r.date)).toContain(today);
+  });
+
+  it("waits for Sync now again when the turn does not come", async () => {
+    m.busy = true;
+    await goodRead();
+    expect(await rowOf(2)).toMatchObject({ reviewReason: "invalid_source" });
+    expect(await replayFrom()).toBe(mark(2));
+
+    m.busy = false;
+    await goodRead();
+    expect(await rowOf(2)).toMatchObject({ reviewReason: null });
+    expect(await bills()).toHaveLength(2);
+  });
+
+  it("stays, and waits for Sync now, when the new record is not stored", async () => {
+    const row = await rowOf(2);
+    const allow = await refuseStoring(db(), mark(2));
+    await goodRead();
+    await allow();
+
+    expect(await rowOf(2)).toMatchObject({
+      id: row.id,
+      reviewReason: "invalid_source",
+    });
+    expect(await replayFrom()).toBe(mark(2));
+
+    await goodRead();
+    expect(await rowOf(2)).toMatchObject({ id: row.id, reviewReason: null });
+    expect(await bills()).toHaveLength(2);
   });
 
   it("is refused a bill", async () => {

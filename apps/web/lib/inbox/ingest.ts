@@ -26,6 +26,7 @@ import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
 import { settlePurchase, settleSourceReview } from "./settle-purchase";
 import { settleSale } from "./settle-sale";
+import { damagedRows, isDamagedRow } from "./damaged";
 import {
   SOURCE_RECORD_KIND,
   sourceRecordSchema,
@@ -37,7 +38,12 @@ import { documentKindOf, isCredit } from "./document-kind";
 
 async function findExisting(orgId: string, record: SourceRecord) {
   const [row] = await db
-    .select({ id: inboxItems.id, status: inboxItems.status })
+    .select({
+      id: inboxItems.id,
+      status: inboxItems.status,
+      documentId: inboxItems.documentId,
+      reviewReason: inboxItems.reviewReason,
+    })
     .from(inboxItems)
     .where(
       and(
@@ -72,32 +78,38 @@ async function insertRow(
   if (!org) throw new Error("Organisation not found");
 
   const file = await storeFile(orgId, record);
+  const values = {
+    orgId,
+    kind: documentKindOf(record.direction, record.kind),
+    isReceipt: record.kind === SOURCE_RECORD_KIND.RECEIPT,
+    source: record.source,
+    externalRef: record.externalRef,
+    // The identity's bareNumber is the source's own, so it comes after the number columns.
+    ...numberColumnsOf(record.documentNumber),
+    ...storedIdentityOf(record, org.countryCode),
+    amount: record.amount,
+    sourceGrossAmount: record.sourceGrossAmount ?? null,
+    selfAssessedVat: record.selfAssessedVat ?? null,
+    bookedVat: record.bookedVat ?? null,
+    reviewReason: record.reviewReason ?? null,
+    currency: record.currency?.toUpperCase() ?? null,
+    issueDate: record.issueDate,
+    rawPayloadJson: record.rawPayload ?? null,
+    fetchedAt: new Date(),
+    ...(ignoreReason
+      ? { status: INBOX_ITEM_STATUS.IGNORED, ignoreReason }
+      : {}),
+    ...file,
+  };
+  // In one statement, so a damaged row is gone only once the record stands.
   const [inserted] = await db
     .insert(inboxItems)
-    .values({
-      orgId,
-      kind: documentKindOf(record.direction, record.kind),
-      isReceipt: record.kind === SOURCE_RECORD_KIND.RECEIPT,
-      source: record.source,
-      externalRef: record.externalRef,
-      // The identity's bareNumber is the source's own, so it comes after the number columns.
-      ...numberColumnsOf(record.documentNumber),
-      ...storedIdentityOf(record, org.countryCode),
-      amount: record.amount,
-      sourceGrossAmount: record.sourceGrossAmount ?? null,
-      selfAssessedVat: record.selfAssessedVat ?? null,
-      bookedVat: record.bookedVat ?? null,
-      reviewReason: record.reviewReason ?? null,
-      currency: record.currency?.toUpperCase() ?? null,
-      issueDate: record.issueDate,
-      rawPayloadJson: record.rawPayload ?? null,
-      fetchedAt: new Date(),
-      ...(ignoreReason
-        ? { status: INBOX_ITEM_STATUS.IGNORED, ignoreReason }
-        : {}),
-      ...file,
+    .values(values)
+    .onConflictDoUpdate({
+      target: [inboxItems.orgId, inboxItems.source, inboxItems.externalRef],
+      set: values,
+      setWhere: damagedRows(),
     })
-    .onConflictDoNothing()
     .returning();
   return inserted;
 }
@@ -263,7 +275,7 @@ async function ingestLocked(
   options: IngestOptions,
 ): Promise<IngestOutcome> {
   const existing = await findExisting(orgId, record);
-  if (existing) {
+  if (existing && !isDamagedRow(existing)) {
     if (existing.status === INBOX_ITEM_STATUS.IGNORED) {
       return { kind: "ignored", inboxItemId: existing.id };
     }

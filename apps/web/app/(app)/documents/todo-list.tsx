@@ -279,7 +279,9 @@ export function cardLines(
       ...(quote ? [t("todo.paymentQuote", { quote })] : []),
     ];
   }
-  if (!flag) return [];
+  if (!flag) {
+    return row.recordRef ? [t("todo.recordMark", { mark: row.recordRef })] : [];
+  }
   const amounts = showsMismatchLine(groupKey) && row.reason !== "cancelled";
   const own = amounts && row.reason === "amounts";
   const sentence = flag.reason

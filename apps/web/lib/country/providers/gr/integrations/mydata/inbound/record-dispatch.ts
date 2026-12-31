@@ -18,13 +18,11 @@ import {
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import {
-  dropDamagedRecord,
   ingestSourceRecord,
   refreshStoredRow,
-  SOURCE_REVIEW_REASON,
-  withOrgLock,
   type IngestOptions,
   type IngestOutcome,
+  isDamagedRow,
 } from "@/lib/inbox";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
@@ -338,47 +336,16 @@ async function sentCopyOf(
     : { kind: "none" };
 }
 
-/** The id of a row that waits with nothing of its document read, or null. */
-function damagedRowOf(
-  known: Awaited<ReturnType<typeof findSourceRow>>,
-): string | null {
-  const damaged =
-    known?.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE &&
-    known.status === INBOX_ITEM_STATUS.UNMATCHED;
-  return damaged ? known.id : null;
-}
-
-/** This read stands for the damaged one: stored as new, in one turn. */
-function replaceDamaged(
-  ctx: RecordContext,
-  invoice: ParsedInvoice,
-  rowId: string,
-): Promise<void> {
-  return withOrgLock(ctx.orgId, async () => {
-    await dropDamagedRecord(ctx.orgId, rowId);
-    await dispatchInvoice(ctx, invoice);
-  });
+/** The stored row of a MARK, unless it holds nothing of its document. */
+async function readRowOf(ctx: RecordContext, mark: string) {
+  const source = sourceForDirection(ctx.direction);
+  const row = await findSourceRow(ctx.orgId, source, mark);
+  return row && isDamagedRow(row) ? undefined : row;
 }
 
 export async function dispatchInvoice(
   ctx: RecordContext,
   invoice: ParsedInvoice,
-): Promise<void> {
-  const known = await findSourceRow(
-    ctx.orgId,
-    sourceForDirection(ctx.direction),
-    invoice.mark,
-  );
-  const damaged = damagedRowOf(known);
-  return damaged && !ctx.dryRun
-    ? replaceDamaged(ctx, invoice, damaged)
-    : dispatchRead(ctx, invoice, known);
-}
-
-async function dispatchRead(
-  ctx: RecordContext,
-  invoice: ParsedInvoice,
-  known: Awaited<ReturnType<typeof findSourceRow>>,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
   const header = invoice.invoiceHeader;
@@ -392,10 +359,9 @@ async function dispatchRead(
   );
   const creates = creatingAction(direction, policy, header.invoiceType);
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
+  const known = await readRowOf(ctx, invoice.mark);
   if (ctx.dryRun) {
-    // A damaged row holds nothing: this record would be stored.
-    const seen = !!known && !damagedRowOf(known);
-    return dryRunRecord(counts, policy, seen, cancelledNew, creates);
+    return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
   const sent = await sentCopyOf(ctx, policy, invoice);
   // An existing row is never ingested; repair finishes a half-written one.

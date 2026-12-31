@@ -3,7 +3,7 @@
 // run re-reads the window instead of losing it.
 
 import { ZodError } from "zod";
-import { storeDamagedRecord } from "@/lib/inbox";
+import { isDamagedRow, storeDamagedRecord } from "@/lib/inbox";
 import { addFailed, addIgnored, addRejected } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
@@ -163,9 +163,14 @@ export async function processPage(
       async (err) => {
         // Its content was refused before a row was stored.
         if (err instanceof ZodError) {
-          state.cursor = noteReplay(state.cursor, invoice.mark);
           const { issueDate } = invoice.invoiceHeader;
           await keepDamaged(ctx, invoice.mark, issueDate);
+        }
+        // A row still damaged after any failure holds nothing of the record,
+        // so Sync now must read it again.
+        const row = await findSourceRow(ctx.orgId, source, invoice.mark);
+        if (row && isDamagedRow(row)) {
+          state.cursor = noteReplay(state.cursor, invoice.mark);
         }
         await noteSourceFailure(ctx.orgId, source, invoice.mark, err);
       },
