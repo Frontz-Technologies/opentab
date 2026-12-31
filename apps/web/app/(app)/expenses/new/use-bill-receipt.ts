@@ -263,6 +263,15 @@ function useReceiptFill({
   };
 }
 
+/** A supplier credit never fills the bill form: there it is a refusal. */
+const forForm = (
+  result: Awaited<ReturnType<typeof uploadReceipt>>,
+  forCredit = false,
+): typeof result =>
+  result.ok && result.creditNote && !forCredit
+    ? { ok: false, code: "creditNote" }
+    : result;
+
 /** The receipt of a new expense: upload, reading, the preview of what was filled in, and removal. */
 export function useBillReceipt({
   fields,
@@ -314,15 +323,9 @@ export function useBillReceipt({
     data.set("file", picked);
     if (forCredit) data.set("for", "supplier_credit");
     try {
-      const result = await uploadReceipt(data);
+      const result = forForm(await uploadReceipt(data), forCredit);
       if (!result.ok) {
         refused(result.code, result.documentId, result.inboxId);
-        setUploading(false);
-        return;
-      }
-      // A supplier credit never fills the bill form.
-      if (result.creditNote && !forCredit) {
-        refused("creditNote");
         setUploading(false);
         return;
       }
