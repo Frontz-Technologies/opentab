@@ -6,8 +6,6 @@ import {
   PURCHASE_KINDS,
   applyTransition,
   contentOf,
-  createBill,
-  createSale,
   ACTIONS,
   DIRECTION,
   InvalidContentError,
@@ -40,6 +38,7 @@ import {
 import { todayFor } from "../../core/context";
 import { defineEntity } from "../../core/entities";
 import { reasonError } from "../../core/errors";
+import { makeDocument } from "./make";
 import { lookUpRate } from "./rate";
 import { ACT_ACTIVITY, recordDocumentActivity } from "./activity";
 import { refuseExternalVoid, translate } from "./errors";
@@ -221,38 +220,15 @@ function createCap(k: Kit, issued = false) {
           exchangeRate: input.exchangeRate ?? rate?.rate,
           content: contentOf(amountsMode ?? "computed", lines),
         };
-        // The form's attempt: a second save of the same open form gives the first document.
-        const key = attemptId ? `form:${attemptId}` : undefined;
-        const made =
-          kind === "bill"
-            ? await createBill(ctx.db, {
-                document: doc,
-                paidOn: paidOn ?? undefined,
-                fileId,
-                importIdempotencyKey: key,
-              })
-            : await createSale(ctx.db, {
-                document: { ...doc, importIdempotencyKey: key },
-                credits: credits?.map((c) => ({
-                  toDocumentId: c.documentId,
-                  amount: c.amount,
-                })),
-                issue: issued,
-                now: ctx.now(),
-              });
-        if (made.created) {
-          await recordDocumentActivity(ctx, {
-            kind,
-            id: made.id,
-            type: issued
-              ? ACTIVITY_TYPE.DOCUMENT_ISSUED
-              : ACTIVITY_TYPE.DOCUMENT_CREATED,
-            payload: {
-              ...(issued && { created: true }),
-              ...(credits && { credits: credits.length }),
-            },
-          });
-        }
+        const made = await makeDocument(ctx, {
+          kind,
+          document: doc,
+          attemptId,
+          credits,
+          paidOn,
+          fileId,
+          issue: issued,
+        });
         return {
           ...(await viewOf(ctx.db, orgId, made.id, kind)),
           replayed: !made.created,

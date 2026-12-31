@@ -125,6 +125,7 @@ export {
 export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { NestedOrgLockError, OrgLockTimeoutError } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
+export { raiseTypedSuggestion } from "./typed-suggestion";
 export type { StageInput, StageOutcome } from "./stage";
 export {
   getStagedSource,

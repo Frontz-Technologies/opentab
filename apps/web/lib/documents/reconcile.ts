@@ -45,6 +45,8 @@ export interface ReconcileOptions {
   pending?: DocumentIdentity[];
   /** The total and VAT the provider would write on a fill (see `canFillMissingVat`). */
   fillProposal?: { total: string; taxAmount: string };
+  /** A stored bill the document itself already is: not compared with. */
+  except?: string;
 }
 
 type ExpenseRow = typeof expenses.$inferSelect;
@@ -311,10 +313,12 @@ export async function reconcileDocument(
       target: { type: "expense" as const, id: e.id },
       identity: identityOfExpense(e, countryCode),
     })),
-    ...bills.map((b) => ({
-      target: { type: "expense" as const, id: b.id, document: true as const },
-      identity: identityOfBill(b, countryCode),
-    })),
+    ...bills
+      .filter((b) => b.id !== options.except)
+      .map((b) => ({
+        target: { type: "expense" as const, id: b.id, document: true as const },
+        identity: identityOfBill(b, countryCode),
+      })),
     ...waiting,
     ...pending,
   ];
