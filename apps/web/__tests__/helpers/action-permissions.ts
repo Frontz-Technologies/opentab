@@ -89,55 +89,17 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/dashboard/actions.ts#hasAnyData": {
     capability: "has_any_data",
   },
-  "app/(app)/documents/actions.ts#applySourceValues": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#resolveInboxFlag": {
+    capability: "resolve_inbox_flag",
   },
-  "app/(app)/documents/actions.ts#keepMine": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#confirmNoVat": {
+    capability: "confirm_no_vat",
   },
-  "app/(app)/documents/actions.ts#confirmDuplicate": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#createBillFromRecord": {
+    capability: "create_bill_from_record",
   },
-  "app/(app)/documents/actions.ts#notDuplicate": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#sameDocument": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#markDifferent": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#markFlagDone": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#markNoVat": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#createExpenseFromRecord": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/documents/actions.ts#ignoreRecord": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/documents/actions.ts#ignoreInboxItem": {
+    capability: "ignore_inbox_item",
   },
   "app/(app)/expenses/[id]/pdf-fetch-actions.ts#retryPdfFetchAction": {
     permission: "settings.manage",

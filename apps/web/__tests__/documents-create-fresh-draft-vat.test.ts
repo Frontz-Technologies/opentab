@@ -26,6 +26,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -41,11 +49,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  raiseAmountMismatch,
-} from "@/lib/inbox";
+import { raiseAmountMismatch } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
+import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);

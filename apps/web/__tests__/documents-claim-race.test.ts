@@ -8,6 +8,7 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
+import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
 
 const { dbHolder, hooks } = vi.hoisted(() => ({
   dbHolder: {
@@ -18,6 +19,14 @@ const { dbHolder, hooks } = vi.hoisted(() => ({
   hooks: { beforeDraft: null as null | (() => Promise<void>) },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -45,8 +54,6 @@ vi.mock("@/lib/inbox/draft-expense", async (importOriginal) => {
     },
   };
 });
-
-import { createExpenseFromSourceRecord } from "@/lib/inbox";
 
 describe("drafting a bill from a source record: claim step", () => {
   let teardown: () => Promise<void>;

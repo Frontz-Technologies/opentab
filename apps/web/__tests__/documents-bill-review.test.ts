@@ -26,6 +26,14 @@ const { dbHolder, onMatching } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
   onMatching: { run: null as null | ((tx: Db) => Promise<void>) },
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -59,11 +67,9 @@ import type { Db } from "@opentab/db";
 import { applyTransition, createDocument, recordPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
-  createExpenseFromSourceRecord,
   ingestSourceRecord,
   prepareBillOfRow,
   type AfterLink,
-  resolveFlag,
   type SourceRecordInput,
 } from "@/lib/inbox";
 import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
@@ -71,6 +77,10 @@ import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { refreshStoredRow } from "@/lib/inbox/refresh-stored-row";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { withOrgLock } from "@/lib/inbox/lock";
+import {
+  createExpenseFromSourceRecord,
+  resolveFlag,
+} from "./helpers/inbox-writers";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

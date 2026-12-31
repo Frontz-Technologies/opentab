@@ -20,6 +20,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -35,13 +43,15 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 }));
 
 import {
-  createExpenseFromSourceRecord,
   describeExceptions,
   isAmountLocked,
   listExceptions,
-  resolveFlag,
   saveBillForInboxItem,
 } from "@/lib/inbox";
+import {
+  createExpenseFromSourceRecord,
+  resolveFlag,
+} from "./helpers/inbox-writers";
 
 // "Create expense" on a mailbox file nobody could read, when the supplier
 // already has a bill with the same number.

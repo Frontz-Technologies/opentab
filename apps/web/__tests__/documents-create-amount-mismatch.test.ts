@@ -17,6 +17,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -42,8 +50,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   };
 });
 
-import { createExpenseFromSourceRecord } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
+import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
 
 describe("create expense from a document: the VAT differs", () => {
   let teardown: () => Promise<void>;

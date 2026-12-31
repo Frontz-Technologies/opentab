@@ -1,0 +1,64 @@
+/**
+ * The inbox's writers as a capability runs them: the plan first, then one
+ * transaction on the shared db. For tests of what the writers decide.
+ */
+import { db } from "@/lib/db";
+import {
+  confirmNoVatWith,
+  createBillFromRecord,
+  ignoreSourceRecord as ignore,
+  planBillFromRecord,
+  planFlagBill,
+  resolveFlag as resolve,
+  type AfterLink,
+  type FlagAction,
+  type PrepareFromRow,
+} from "@/lib/inbox";
+
+type Context = NonNullable<Parameters<typeof resolve>[4]>;
+
+/** A record without a provider plan is drafted as a mailed one. */
+const asMailed: PrepareFromRow = async (row) => {
+  const { prepareBillOfRow } = await import("@/lib/inbox/settle-purchase");
+  return prepareBillOfRow(row);
+};
+
+export async function createExpenseFromSourceRecord(
+  orgId: string,
+  inboxItemId: string,
+  options: {
+    closeFlagId?: string;
+    rejectedExpenseId?: string | null;
+    afterLink?: AfterLink;
+    prepare?: PrepareFromRow;
+  } = {},
+) {
+  const { prepare = asMailed, ...rest } = options;
+  const plan = await planBillFromRecord(orgId, inboxItemId, prepare);
+  return db.transaction((tx) =>
+    createBillFromRecord(tx, orgId, inboxItemId, { ...rest, plan }),
+  );
+}
+
+export async function resolveFlag(
+  orgId: string,
+  flagId: string,
+  action: FlagAction,
+  afterLink?: AfterLink,
+  context?: Omit<Context, "afterLink" | "plan">,
+  prepare: PrepareFromRow = asMailed,
+) {
+  const plan =
+    action === "not_duplicate"
+      ? await planFlagBill(orgId, flagId, prepare)
+      : null;
+  return db.transaction((tx) =>
+    resolve(tx, orgId, flagId, action, { ...context, afterLink, plan }),
+  );
+}
+
+export const confirmNoVat = (orgId: string, billId: string) =>
+  confirmNoVatWith(db, orgId, billId);
+
+export const ignoreSourceRecord = (orgId: string, inboxItemId: string) =>
+  ignore(db, orgId, inboxItemId);

@@ -19,6 +19,14 @@ const { dbHolder, fx } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
   fx: vi.fn(async () => ({ rate: 0.92 })),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -37,10 +45,10 @@ import {
   ingestSourceRecord,
   prepareBillOfRow,
   refreshStoredRow,
-  resolveFlag,
   type AfterLink,
   type SourceRecordInput,
 } from "@/lib/inbox";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
