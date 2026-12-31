@@ -127,6 +127,7 @@ async function documentOf(
     issueDate: String(row.expenseDate),
     currencyCode: String(row.currencyCode),
     exchangeRate: String(row.__exchangeRate),
+    rateBase: row.__rateBase ? String(row.__rateBase) : undefined,
     categoryId: (row.__categoryId as string | null) ?? null,
     notes: cellText(row.notes) || null,
     content: billContent(

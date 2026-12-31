@@ -151,6 +151,8 @@ export async function updateDocumentWith(
     changes?: HeaderChanges;
     content?: ContentInput;
     seenRate?: { currencyCode: string; issueDate: string };
+    /** The organisation currency a looked-up exchangeRate was taken against. */
+    rateBase?: string;
     /** The `version` the caller read; another write since then is `changed_elsewhere`. Absent: no check. */
     version?: string;
     /** A credit note's links, all of them: sent with new lines or a currency they are checked together, against the links that will be. */
@@ -225,6 +227,7 @@ export async function updateDocumentWith(
       orgId,
       next.currencyCode,
       changes.exchangeRate,
+      input.rateBase,
     );
   }
   return translateDbError(async () => {

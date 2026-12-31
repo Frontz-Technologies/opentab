@@ -9,7 +9,8 @@ type Row = RowResult<Record<string, unknown>>;
 
 /**
  * Adds currencyCode and __exchangeRate to import rows. Rate is 1 for the org
- * currency; no usable rate blocks the row.
+ * currency; no usable rate blocks the row. __rateBase is the organisation
+ * currency the rate was taken against.
  */
 export async function resolveRates(
   orgId: string,
@@ -54,7 +55,12 @@ export async function resolveRates(
     }
     return {
       ...r,
-      data: { ...r.data, currencyCode: currency, __exchangeRate: rate },
+      data: {
+        ...r.data,
+        currencyCode: currency,
+        __exchangeRate: rate,
+        __rateBase: base,
+      },
     };
   });
 }

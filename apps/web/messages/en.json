@@ -41,7 +41,8 @@
       "noCompanyFields": "Enter at least one company detail to change.",
       "startYearInFuture": "The year cannot be later than this year.",
       "taxIdUnreadable": "Use only digits and Latin letters in the tax ID.",
-      "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters."
+      "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters.",
+      "currencyLocked": "The currency cannot be changed any more: the company already has documents or expenses, and their amounts are in this currency."
     }
   },
   "nav": {

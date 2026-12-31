@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { contacts, documents } from "@opentab/db/schema";
+import { contacts, documents, organisations } from "@opentab/db/schema";
 import { createOrg } from "./books/writer-fixtures";
 
 const holder = vi.hoisted(() => ({ db: null as unknown }));
@@ -22,6 +22,7 @@ vi.mock("@/lib/fx", async (original) => ({
 
 import { createDraftInvoice } from "@/lib/invoicing/draft-invoices";
 import { previewDraftInvoice } from "@/lib/invoicing/draft-resolve";
+import { getFxRateWithFallback } from "@/lib/fx";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -107,6 +108,32 @@ describe("createDraftInvoice", () => {
       currencyCode: "USD",
       exchangeRate: "1.10000000",
     });
+  });
+
+  it("a rate looked up before the organisation currency changed is refused", async () => {
+    vi.mocked(getFxRateWithFallback).mockImplementationOnce((async () => {
+      await db
+        .update(organisations)
+        .set({ defaultCurrency: "GBP" })
+        .where(eq(organisations.id, orgId));
+      return { rate: 1.1 };
+    }) as never);
+    const before = await count();
+    try {
+      await expect(
+        createDraftInvoice(orgId, {
+          ...input,
+          contactId,
+          currencyCode: "USD",
+        }),
+      ).rejects.toThrow("currency changed");
+      expect(await count()).toBe(before);
+    } finally {
+      await db
+        .update(organisations)
+        .set({ defaultCurrency: "EUR" })
+        .where(eq(organisations.id, orgId));
+    }
   });
 });
 

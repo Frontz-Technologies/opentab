@@ -18,6 +18,7 @@ interface CurrencyComboboxProps {
   defaultCurrency?: SupportedCurrencyCode;
   disabled?: boolean;
   className?: string;
+  ariaDescribedBy?: string;
 }
 
 export function CurrencyCombobox({
@@ -27,6 +28,7 @@ export function CurrencyCombobox({
   defaultCurrency,
   disabled,
   className,
+  ariaDescribedBy,
 }: CurrencyComboboxProps) {
   const t = useTranslations("common");
   const items = useMemo<ComboboxOption<SupportedCurrencyCode>[]>(() => {
@@ -59,6 +61,7 @@ export function CurrencyCombobox({
         emptyText={t("currencyEmpty")}
         disabled={disabled}
         triggerClassName={className}
+        ariaDescribedBy={ariaDescribedBy}
       />
     </>
   );

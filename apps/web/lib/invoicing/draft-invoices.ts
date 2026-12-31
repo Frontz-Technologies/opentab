@@ -20,8 +20,17 @@ export async function createDraftInvoice(
   orgId: string,
   input: CreateDraftInvoiceInput,
 ): Promise<{ invoice: DraftInvoiceAnswer }> {
-  const { data, fixed } = await resolveDraft(db, orgId, input);
-  return { invoice: await createDraftDocument(orgId, data, fixed) };
+  const { data, fixed, orgDefaultCurrency } = await resolveDraft(
+    db,
+    orgId,
+    input,
+  );
+  return {
+    invoice: await createDraftDocument(orgId, data, {
+      ...fixed,
+      rateBase: orgDefaultCurrency,
+    }),
+  };
 }
 
 /** The draft as a document; the card gets its id, no number and the payable total. */
@@ -33,6 +42,7 @@ async function createDraftDocument(
     dueDate: string;
     currencyCode: string;
     exchangeRate: string;
+    rateBase: string;
   },
 ): Promise<DraftInvoiceAnswer> {
   const made = await db.transaction((tx) =>
@@ -47,6 +57,7 @@ async function createDraftDocument(
         dueDate: fixed.dueDate || null,
         currencyCode: fixed.currencyCode,
         exchangeRate: fixed.exchangeRate,
+        rateBase: fixed.rateBase,
         pricesIncludeTax: data.usesInclusiveTax,
         notes: data.notes || null,
         terms: data.terms || null,

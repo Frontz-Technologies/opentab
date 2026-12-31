@@ -62,6 +62,9 @@ async function writeOne(
         group,
         key,
         exchangeRate: String(group.header.__exchangeRate),
+        rateBase: group.header.__rateBase
+          ? String(group.header.__rateBase)
+          : undefined,
         pricesIncludeTax: input.pricesIncludeTax,
         createContacts: input.createContacts,
         index,
