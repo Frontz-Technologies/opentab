@@ -225,7 +225,7 @@ export const searchContacts = defineCapability({
 const NOTES_MAX = 4000;
 
 /** What a contact is read as when no field is asked for. */
-const CARD_FIELDS = ["name", "city", "taxIdEnd"] as const;
+const DEFAULT_FIELDS = ["name", "city", "taxIdEnd"] as const;
 
 /** Every field `get_contact` can return; the AI settings notice names them. */
 export const CONTACT_FIELDS = [
@@ -329,7 +329,7 @@ const contactOutput = z.object({
 
 /**
  * One contact: the fields asked for, any of them (`fields` lists them; without
- * it the name, city and tax number end). Web and chat, never MCP.
+ * it the name, city and tax number end). Chat only, never MCP.
  */
 export const getContact = defineCapability({
   name: "get_contact",
@@ -348,7 +348,7 @@ export const getContact = defineCapability({
   output: contactOutput,
   risk: "R0",
   permission: "books.read",
-  surfaces: ["web", "agent"],
+  surfaces: ["agent"],
   handler: async (ctx, { id, fields }) => {
     const [contact] = await ctx.db
       .select()
@@ -365,7 +365,7 @@ export const getContact = defineCapability({
       )),
     };
     const out: Record<string, unknown> & { id: string } = { id: row.id };
-    for (const field of new Set<string>(fields ?? CARD_FIELDS)) {
+    for (const field of new Set<string>(fields ?? DEFAULT_FIELDS)) {
       if (field === "name") {
         out.name = sanitizeUntrusted(row.displayName) || null;
       } else if (field === "taxIdEnd") {

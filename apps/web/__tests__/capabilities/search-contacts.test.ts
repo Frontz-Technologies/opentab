@@ -544,7 +544,11 @@ describe("search_contacts: text from the books (AC-6)", () => {
 
 describe("get_contact: what it gives when no field is asked for", () => {
   const get = (id: string, orgId = ORG_A, over = {}) =>
-    execute("get_contact", { id }, ctxFor(orgId, { channel: "web", ...over }));
+    execute(
+      "get_contact",
+      { id },
+      ctxFor(orgId, { channel: "agent", ...over }),
+    );
 
   it("returns the stored name, city and tax number end", async () => {
     const r = await get(ids.twinA);
@@ -592,13 +596,13 @@ describe("get_contact: what it gives when no field is asked for", () => {
     }
   });
 
-  it("is for the web and the chat, never MCP, and needs the right to read", async () => {
+  it("is for the chat, never MCP, and needs the right to read", async () => {
     const model = await get(ids.twinA, ORG_A, { channel: "mcp" });
     expect(model.ok).toBe(false);
     const none = await get(ids.twinA, ORG_A, { role: "none" as Role });
     expect(none.ok).toBe(false);
     const def = registry.capabilities.find((c) => c.name === "get_contact")!;
-    expect(def.surfaces).toEqual(["web", "agent"]);
+    expect(def.surfaces).toEqual(["agent"]);
   });
 
   describe("as the app role", () => {
