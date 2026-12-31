@@ -3,10 +3,7 @@ import { contacts } from "@opentab/db/schema";
 import { recordActivityInTx } from "@/lib/activities";
 import { addImportedTaxFields } from "@/lib/contacts";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import {
-  getImportTempFile,
-  isMissingFileError,
-} from "@/lib/expenses/file-storage";
+import { getImportTempFile, isMissingFileError } from "@/lib/expenses";
 import {
   getImporter,
   IMPORT_ID_REGEX,

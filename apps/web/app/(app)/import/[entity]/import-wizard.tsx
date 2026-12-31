@@ -9,7 +9,7 @@ import {
   getAiSuggestions,
   uploadImportCsv,
 } from "./temp-file-actions";
-import { runImportBatches } from "./run-import";
+import { runImportBatches, type ImportTotals } from "./run-import";
 import {
   buildSamplesByHeader,
   MAX_HEADERS,
@@ -154,6 +154,38 @@ function useUploadErrorText() {
   };
 }
 
+function download(csv: string, filename: string) {
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// The header row only, required columns first.
+function sampleCsv(fields: WizardProps["fields"]): string {
+  const columns = [...fields].sort(
+    (a, b) => Number(b.required) - Number(a.required),
+  );
+  return columns.map((f) => f.name).join(",") + "\n";
+}
+
+function doneResult(
+  { refused, stopped, ...counts }: ImportTotals,
+  entityKey: string,
+  t: ImportTranslator,
+): NonNullable<State["result"]> {
+  return {
+    ...counts,
+    failed: refused.length,
+    errorCsv: refused.length ? buildErrorCsv(refused, t) : null,
+    // Only document files report where they stopped.
+    stoppedAtRow: stopped ? 0 : entityKey === "contacts" ? undefined : null,
+  };
+}
+
 export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
   const t = useTranslations("import");
   const entityName = useTranslations("nav")(ENTITY_NAV_KEY[entityKey]);
@@ -250,27 +282,6 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
     }
   }
 
-  function download(csv: string, filename: string) {
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  // The header row only, required columns first.
-  function handleSampleDownload() {
-    const columns = [...fields].sort(
-      (a, b) => Number(b.required) - Number(a.required),
-    );
-    download(
-      columns.map((f) => f.name).join(",") + "\n",
-      `${entityKey}-sample.csv`,
-    );
-  }
-
   // A ref, not state: two clicks can arrive before the next render.
   const commitInFlight = useRef(false);
 
@@ -301,32 +312,14 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
           );
           return;
         }
-        const { refused, stopped, ...counts } = run.totals;
         dispatch({
           type: "RESULT",
-          result: {
-            ...counts,
-            failed: refused.length,
-            errorCsv: refused.length
-              ? buildErrorCsv(refused, t as ImportTranslator)
-              : null,
-            // Only document files report where they stopped.
-            stoppedAtRow: stopped
-              ? 0
-              : entityKey === "contacts"
-                ? undefined
-                : null,
-          },
+          result: doneResult(run.totals, entityKey, t as ImportTranslator),
         });
       } finally {
         commitInFlight.current = false;
       }
     });
-  }
-
-  function downloadErrorCsv() {
-    if (!state.result?.errorCsv) return;
-    download(state.result.errorCsv, "import-errors.csv");
   }
 
   return (
@@ -349,7 +342,9 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
         <UploadDropzone
           parsing={state.parsing}
           onFile={handleFile}
-          onDownloadSample={handleSampleDownload}
+          onDownloadSample={() =>
+            download(sampleCsv(fields), `${entityKey}-sample.csv`)
+          }
         />
       )}
 
@@ -385,7 +380,10 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
         <DoneSummary
           result={state.result}
           entityName={entityName}
-          onDownloadErrors={downloadErrorCsv}
+          onDownloadErrors={() => {
+            const csv = state.result?.errorCsv;
+            if (csv) download(csv, "import-errors.csv");
+          }}
           onDone={() => router.push(`/${entityKey}`)}
         />
       )}
