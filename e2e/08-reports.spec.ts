@@ -93,7 +93,7 @@ test.describe("Reports", () => {
     const url = page.url();
     if (url.includes("/reports/tax-projection")) {
       // GR org — page renders
-      await expect(page.locator("h2").first()).toBeVisible();
+      await expect(page.locator("main h3").first()).toBeVisible();
       await page.screenshot({
         path: "e2e/screenshots/reports-tax-projection.png",
       });
