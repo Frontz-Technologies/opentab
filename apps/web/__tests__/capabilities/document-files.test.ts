@@ -387,6 +387,7 @@ describe("a receipt uploaded before its expense exists", () => {
   it("refuses the file of another expense at once and names it (B22)", async () => {
     const holder = await bill();
     await add(holder, "held");
+    const stored = [...h.keys];
     expect(await receipt("held")).toMatchObject({
       ok: false,
       error: {
@@ -396,6 +397,8 @@ describe("a receipt uploaded before its expense exists", () => {
         ],
       },
     });
+    // Refused before a byte moves.
+    expect(h.keys).toEqual(stored);
     expect((await receipt("held", other)).ok).toBe(true);
   });
 

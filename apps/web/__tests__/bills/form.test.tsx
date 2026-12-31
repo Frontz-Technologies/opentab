@@ -234,6 +234,41 @@ describe("a new expense", () => {
     expect(h.check).toHaveBeenCalledTimes(1);
   });
 
+  it("counts a file that is there already as added, after a lost answer", async () => {
+    h.upload.mockResolvedValue(read({ extractedData: unread }));
+    h.add.mockResolvedValue(refused("already_attached"));
+    h.check.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        match: {
+          kind: "same",
+          intro: "introSame",
+          items: [
+            {
+              id: "e1",
+              type: "expense",
+              number: "A1",
+              day: "2026-12-14",
+              amount: "124.00",
+              currency: "EUR",
+              differences: [],
+            },
+          ],
+          more: 0,
+        },
+      },
+    });
+    show();
+    await upload();
+    await addLine("Rent", "100");
+    await save();
+    await click(en.expenses.match.addFile);
+    expect(h.add.mock.calls).toEqual([
+      [{ documentId: "e1", fileId: read().data.fileId }],
+    ]);
+    expect(h.push).toHaveBeenCalledWith("/expenses/e1");
+  });
+
   it("links to the expense that has the uploaded file (B22)", async () => {
     h.upload.mockResolvedValue(
       refused("file_in_use", { path: "documentId", message: "e9" }),
