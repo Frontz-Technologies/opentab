@@ -57,26 +57,14 @@ vi.mock("@/lib/email", () => ({
 import * as actions from "@/app/(app)/accountant/share-actions";
 import { shareErrorKey } from "@/app/(app)/accountant/share-error";
 
-/** The pre-capability result shape, so the cases below read as they did. */
-async function legacy(
-  call: Promise<
-    | { ok: true; data: Record<string, unknown> }
-    | { ok: false; error: Parameters<typeof shareErrorKey>[0] }
-  >,
-  keepData = false,
-): Promise<Record<string, any>> {
-  const r = await call;
-  if (!r.ok) return { success: false, error: shareErrorKey(r.error) };
-  return keepData ? { success: true, ...r.data } : { success: true };
-}
-const createShareLink = (input: unknown) =>
-  legacy(actions.createShareLink(input) as never, true);
-const revokeShareLink = (id: string) =>
-  legacy(actions.revokeShareLink(id) as never);
-const emailShareLink = (input: Parameters<typeof actions.emailShareLink>[0]) =>
-  legacy(actions.emailShareLink(input) as never);
-const getShareActivity = (id: string) =>
-  legacy(actions.getShareActivity(id) as never, true);
+const { createShareLink, revokeShareLink, emailShareLink, getShareActivity } =
+  actions;
+
+/** The message key the screen shows for a refused call, null when it worked. */
+const refusal = (r: {
+  ok: boolean;
+  error?: Parameters<typeof shareErrorKey>[0];
+}) => (r.error ? shareErrorKey(r.error) : null);
 
 type Seed = Awaited<ReturnType<typeof seedOrgWithUser>>;
 
@@ -125,8 +113,8 @@ describe("share actions", () => {
       expiryDays: 7,
       maxDownloads: 5,
     });
-    if (!res.success) throw new Error(res.error);
-    return { pkg, res };
+    if (!res.ok) throw new Error(res.error.code);
+    return { pkg, res: res.data };
   }
 
   it("throws without a session", async () => {
@@ -142,35 +130,33 @@ describe("share actions", () => {
       const { pkg, res } = await newShare();
       as(a, role);
       expect(
-        await createShareLink({
-          packageId: pkg.id,
-          expiryDays: 7,
-          maxDownloads: 5,
-        }),
-      ).toEqual({ success: false, error: "forbidden" });
-      expect(await revokeShareLink(pkg.id)).toEqual({
-        success: false,
-        error: "forbidden",
-      });
+        refusal(
+          await createShareLink({
+            packageId: pkg.id,
+            expiryDays: 7,
+            maxDownloads: 5,
+          }),
+        ),
+      ).toBe("forbidden");
+      expect(refusal(await revokeShareLink(pkg.id))).toBe("forbidden");
       expect(
-        await emailShareLink({
-          packageId: pkg.id,
-          token: res.token,
-          recipient: "acc@example.test",
-          confirmed: true,
-        }),
-      ).toEqual({ success: false, error: "forbidden" });
-      expect(await getShareActivity(pkg.id)).toEqual({
-        success: false,
-        error: "forbidden",
-      });
+        refusal(
+          await emailShareLink({
+            packageId: pkg.id,
+            token: res.token,
+            recipient: "acc@example.test",
+            confirmed: true,
+          }),
+        ),
+      ).toBe("forbidden");
+      expect(refusal(await getShareActivity(pkg.id))).toBe("forbidden");
       expect(sendEmailMock).not.toHaveBeenCalled();
     },
   );
 
   it("an admin can share", async () => {
     as(a, "admin");
-    expect((await newShare()).res.success).toBe(true);
+    expect((await newShare()).res.token).toBeTruthy();
   });
 
   it("returns the link, the password and the flags, once", async () => {
@@ -190,10 +176,7 @@ describe("share actions", () => {
       { packageId: a.orgId, expiryDays: 7, maxDownloads: 0 },
       { packageId: a.orgId, expiryDays: 7, maxDownloads: 21 },
     ]) {
-      expect(await createShareLink(bad)).toEqual({
-        success: false,
-        error: "invalid",
-      });
+      expect(refusal(await createShareLink(bad))).toBe("invalid");
     }
   });
 
@@ -201,33 +184,34 @@ describe("share actions", () => {
     const { pkg, res } = await newShare();
     as(b);
     expect(
-      await createShareLink({
-        packageId: pkg.id,
-        expiryDays: 7,
-        maxDownloads: 5,
-      }),
-    ).toEqual({ success: false, error: "notFound" });
-    expect(await revokeShareLink(pkg.id)).toEqual({
-      success: false,
-      error: "notFound",
-    });
+      refusal(
+        await createShareLink({
+          packageId: pkg.id,
+          expiryDays: 7,
+          maxDownloads: 5,
+        }),
+      ),
+    ).toBe("notFound");
+    expect(refusal(await revokeShareLink(pkg.id))).toBe("notFound");
     expect(
-      await emailShareLink({
-        packageId: pkg.id,
-        token: res.token,
-        recipient: "acc@example.test",
-        confirmed: true,
-      }),
-    ).toEqual({ success: false, error: "notFound" });
+      refusal(
+        await emailShareLink({
+          packageId: pkg.id,
+          token: res.token,
+          recipient: "acc@example.test",
+          confirmed: true,
+        }),
+      ),
+    ).toBe("notFound");
     expect(await getShareActivity(pkg.id)).toEqual({
-      success: true,
-      events: [],
+      ok: true,
+      data: { events: [] },
     });
     // Control: the owning org sees the events of the same package.
     as(a);
     const own = await getShareActivity(pkg.id);
     expect(
-      own.success && own.events.map((e: { type: string }) => e.type),
+      own.ok && own.data.events.map((e: { type: string }) => e.type),
     ).toContain("accountant_package.share_created");
     expect(sendEmailMock).not.toHaveBeenCalled();
     const [row] = await db
@@ -258,7 +242,10 @@ describe("share actions", () => {
 
     it("mails the link, lower-cased recipient, never the password", async () => {
       const { pkg, res } = await newShare();
-      expect(await send(pkg.id, res.token)).toEqual({ success: true });
+      expect(await send(pkg.id, res.token)).toEqual({
+        ok: true,
+        data: expect.anything(),
+      });
       const mail = sendEmailMock.mock.calls[0][0];
       expect(mail.to).toBe("acc@example.test");
       expect(mail.text).toContain(res.link);
@@ -267,10 +254,9 @@ describe("share actions", () => {
 
     it("needs confirmed: true", async () => {
       const { pkg, res } = await newShare();
-      expect(await send(pkg.id, res.token, { confirmed: false })).toEqual({
-        success: false,
-        error: "invalid",
-      });
+      expect(refusal(await send(pkg.id, res.token, { confirmed: false }))).toBe(
+        "invalid",
+      );
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
@@ -283,27 +269,23 @@ describe("share actions", () => {
       `${"a".repeat(250)}@x.test`,
     ])("rejects the recipient %j", async (recipient) => {
       const { pkg, res } = await newShare();
-      expect(await send(pkg.id, res.token, { recipient })).toEqual({
-        success: false,
-        error: "invalid",
-      });
+      expect(refusal(await send(pkg.id, res.token, { recipient }))).toBe(
+        "invalid",
+      );
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
     it("does not send the link of another package", async () => {
       const one = await newShare();
       const two = await newShare();
-      expect(await send(one.pkg.id, two.res.token)).toEqual({
-        success: false,
-        error: "notFound",
-      });
+      expect(refusal(await send(one.pkg.id, two.res.token))).toBe("notFound");
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
     it("does not send a link after it is revoked", async () => {
       const { pkg, res } = await newShare();
       await revokeShareLink(pkg.id);
-      expect((await send(pkg.id, res.token)).success).toBe(false);
+      expect((await send(pkg.id, res.token)).ok).toBe(false);
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
 
@@ -317,27 +299,24 @@ describe("share actions", () => {
     it("allows three emails per package, the fourth is refused", async () => {
       const { pkg, res } = await newShare();
       for (let i = 0; i < 3; i++) {
-        expect((await send(pkg.id, res.token)).success).toBe(true);
+        expect((await send(pkg.id, res.token)).ok).toBe(true);
       }
-      expect(await send(pkg.id, res.token)).toEqual({
-        success: false,
-        error: "packageLimit",
-      });
+      expect(refusal(await send(pkg.id, res.token))).toBe("packageLimit");
       expect(sendEmailMock).toHaveBeenCalledTimes(3);
     });
 
     it("allows ten emails per org per hour, the eleventh is refused", async () => {
       const org = await seedOrgWithUser(db, "act-limit");
       as(org);
-      let refused: unknown;
+      let refused: Parameters<typeof refusal>[0] | undefined;
       for (let i = 0; i < 4; i++) {
         const { pkg, res } = await newShare(org);
         for (let j = 0; j < 3 && i * 3 + j < 11; j++) {
           const r = await send(pkg.id, res.token);
-          if (!r.success) refused = r;
+          if (!r.ok) refused = r;
         }
       }
-      expect(refused).toEqual({ success: false, error: "orgLimit" });
+      expect(refusal(refused!)).toBe("orgLimit");
       expect(sendEmailMock).toHaveBeenCalledTimes(10);
     });
 
@@ -347,44 +326,35 @@ describe("share actions", () => {
       for (let i = 0; i < 4; i++) {
         const { pkg, res } = await newShare(org);
         for (let j = 0; j < 3 && i * 3 + j < 10; j++) {
-          expect((await send(pkg.id, res.token)).success).toBe(true);
+          expect((await send(pkg.id, res.token)).ok).toBe(true);
         }
       }
       const { pkg, res } = await newShare(org);
-      expect(await send(pkg.id, res.token)).toEqual({
-        success: false,
-        error: "orgLimit",
-      });
+      expect(refusal(await send(pkg.id, res.token))).toBe("orgLimit");
       await db
         .update(activities)
         .set({ createdAt: sql`now() - interval '61 minutes'` })
         .where(eq(activities.orgId, org.orgId));
-      expect((await send(pkg.id, res.token)).success).toBe(true);
+      expect((await send(pkg.id, res.token)).ok).toBe(true);
     });
 
     it("a new link does not reset the count of emails of the package", async () => {
       const { pkg, res } = await newShare();
       for (let i = 0; i < 3; i++) await send(pkg.id, res.token);
-      expect((await send(pkg.id, res.token)).success).toBe(false);
+      expect((await send(pkg.id, res.token)).ok).toBe(false);
       const next = await createShareLink({
         packageId: pkg.id,
         expiryDays: 7,
         maxDownloads: 5,
       });
-      if (!next.success) throw new Error(next.error);
-      expect(await send(pkg.id, next.token)).toEqual({
-        success: false,
-        error: "packageLimit",
-      });
+      if (!next.ok) throw new Error(next.error.code);
+      expect(refusal(await send(pkg.id, next.data.token))).toBe("packageLimit");
     });
 
     it("gives the slot back when sending fails", async () => {
       const { pkg, res } = await newShare();
       sendEmailMock.mockRejectedValueOnce(new Error("smtp down"));
-      expect(await send(pkg.id, res.token)).toEqual({
-        success: false,
-        error: "sendFailed",
-      });
+      expect(refusal(await send(pkg.id, res.token))).toBe("sendFailed");
       const rows = await db
         .select()
         .from(activities)
@@ -393,23 +363,20 @@ describe("share actions", () => {
         "accountant_package.share_emailed",
       );
       for (let i = 0; i < 3; i++) {
-        expect((await send(pkg.id, res.token)).success).toBe(true);
+        expect((await send(pkg.id, res.token)).ok).toBe(true);
       }
     });
 
     it("reports email as unavailable when SMTP is not set up", async () => {
       const { pkg, res } = await newShare();
       emailConfigured.value = false;
-      expect(await send(pkg.id, res.token)).toEqual({
-        success: false,
-        error: "emailUnavailable",
-      });
+      expect(refusal(await send(pkg.id, res.token))).toBe("emailUnavailable");
       const again = await createShareLink({
         packageId: pkg.id,
         expiryDays: 7,
         maxDownloads: 5,
       });
-      expect(again.success && again.emailAvailable).toBe(false);
+      expect(again.ok && again.data.emailAvailable).toBe(false);
     });
   });
 });

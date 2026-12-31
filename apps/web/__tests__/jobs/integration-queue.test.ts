@@ -88,27 +88,6 @@ describe("integration sync queue helpers", () => {
     ]);
   });
 
-  it("reads the old myDATA scheduler ids from the old queue only", async () => {
-    const { listLegacyMydataSchedulerOrgIds } =
-      await import("../../lib/jobs/queues");
-    q.getJobSchedulers.mockResolvedValue([
-      { key: `mydata-sync-${ORG}` },
-      { key: "something-else" },
-    ]);
-    await expect(listLegacyMydataSchedulerOrgIds()).resolves.toEqual([ORG]);
-    const { Queue } = await import("bullmq");
-    expect(Queue).toHaveBeenCalledWith("mydata-sync", expect.anything());
-  });
-
-  it("removes an old scheduler by its old id", async () => {
-    const { removeLegacyMydataScheduler, removeLegacyMydataReconcile } =
-      await import("../../lib/jobs/queues");
-    await removeLegacyMydataScheduler(ORG);
-    expect(q.removeJobScheduler).toHaveBeenCalledWith(`mydata-sync-${ORG}`);
-    await removeLegacyMydataReconcile();
-    expect(q.removeJobScheduler).toHaveBeenCalledWith("mydata-reconcile");
-  });
-
   it("deduplicates a manual add per kind and org, but not the follow-up", async () => {
     const { enqueueIntegrationSync, integrationSchedulerId } =
       await import("../../lib/jobs/queues");

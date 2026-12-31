@@ -3,17 +3,11 @@ import { createLogger } from "@/lib/logging";
 import { system } from "@/lib/tenancy/system";
 import {
   listIntegrationSchedulers,
-  listLegacyMydataSchedulerOrgIds,
-  removeLegacyMydataReconcile,
-  removeLegacyMydataScheduler,
   scheduleIntegrationSync,
   unscheduleIntegrationSync,
 } from "./queues";
 
 const log = createLogger("job:integration-schedulers");
-
-// The kind the old `mydata-sync-<org>` schedulers were for.
-const LEGACY_KIND = "mydata";
 
 type Pair = { kind: string; orgId: string };
 const keyOf = ({ kind, orgId }: Pair) => `${kind}|${orgId}`;
@@ -58,22 +52,16 @@ async function wantedPairs(orgId?: string): Promise<{
  *
  * A lookup that returns no credential at all removes nothing: that is as
  * likely a broken lookup as an empty install. Every removal is logged.
- *
- * The first run also replaces the ids an earlier release used. An old
- * scheduler goes only after its new one exists, so none is lost; it goes in
- * the same run, so none is doubled.
  */
 export async function reconcileIntegrationSchedulers(
   opts: { refresh?: boolean } = {},
-): Promise<{ scheduled: number; removed: number; legacyRemoved: number }> {
+): Promise<{ scheduled: number; removed: number }> {
   const { rows, credentialKeys, wanted } = await wantedPairs();
   const existing = await listIntegrationSchedulers();
-  const legacy = await listLegacyMydataSchedulerOrgIds();
   const have = new Set(existing.map(keyOf));
   const currentEvery = new Map(existing.map((s) => [keyOf(s), s.everyMs]));
   let scheduled = 0;
   let removed = 0;
-  let legacyRemoved = 0;
 
   for (const pair of wanted.values()) {
     if (
@@ -95,12 +83,12 @@ export async function reconcileIntegrationSchedulers(
     }
   }
 
-  if (rows === 0 && existing.length + legacy.length > 0) {
+  if (rows === 0 && existing.length > 0) {
     log.warn(
       "integration reconcile saw no credentials; keeping every scheduler",
-      { schedulers: existing.length + legacy.length },
+      { schedulers: existing.length },
     );
-    return { scheduled, removed, legacyRemoved };
+    return { scheduled, removed };
   }
 
   // A credential saved after the first read has just made its own scheduler;
@@ -127,30 +115,5 @@ export async function reconcileIntegrationSchedulers(
       });
     }
   }
-
-  for (const orgId of legacy) {
-    const pair = { kind: LEGACY_KIND, orgId };
-    try {
-      if (!have.has(keyOf(pair)) && (await stillWanted(pair))) continue;
-      await removeLegacyMydataScheduler(orgId);
-      log.info("old myDATA scheduler removed", {
-        orgId,
-        replaced: have.has(keyOf(pair)),
-      });
-      legacyRemoved++;
-    } catch (err) {
-      log.warn("could not remove old myDATA scheduler", {
-        orgId,
-        errorMessage: errorMessage(err),
-      });
-    }
-  }
-  try {
-    await removeLegacyMydataReconcile();
-  } catch (err) {
-    log.warn("could not remove old myDATA reconcile", {
-      errorMessage: errorMessage(err),
-    });
-  }
-  return { scheduled, removed, legacyRemoved };
+  return { scheduled, removed };
 }

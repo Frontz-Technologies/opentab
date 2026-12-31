@@ -26,6 +26,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -41,11 +49,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
-import {
-  createExpenseFromSourceRecord,
-  raiseAmountMismatch,
-} from "@/lib/inbox";
+import { raiseAmountMismatch } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
+import { createBillFromRecord } from "./helpers/inbox-writers";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { fillMissingVat } = await import(`${provider}/fill-vat`);
@@ -90,7 +96,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     // a VAT the fresh draft (0.00) disagrees with.
     const doc = await seedDoc({ bookedVat: "30.00" }, org);
 
-    const result = await createExpenseFromSourceRecord(org, doc.id);
+    const result = await createBillFromRecord(org, doc.id);
 
     expect(result).toEqual({
       kind: "unsupported",
@@ -138,7 +144,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       org,
     );
 
-    const result = await createExpenseFromSourceRecord(org, doc.id, {
+    const result = await createBillFromRecord(org, doc.id, {
       afterLink: fillMissingVat,
     });
 
@@ -175,7 +181,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       })
       .returning();
 
-    const result = await createExpenseFromSourceRecord(org, doc.id, {
+    const result = await createBillFromRecord(org, doc.id, {
       closeFlagId: named.id,
     });
 
@@ -214,7 +220,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       status: DOCUMENT_FLAG_STATUS.DISMISSED,
     });
 
-    const result = await createExpenseFromSourceRecord(org, doc.id, {
+    const result = await createBillFromRecord(org, doc.id, {
       closeFlagId: named.id,
     });
 

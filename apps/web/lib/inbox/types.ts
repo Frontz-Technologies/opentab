@@ -1,10 +1,10 @@
 import { z } from "zod";
+import type { DateBasis } from "./source-date";
 import {
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_SOURCE,
   type InboxItemDirection,
 } from "@opentab/db/schema";
-import type { DocumentBadge } from "./badges";
 import type { Difference } from "./reconcile-types";
 
 const sources = Object.values(INBOX_ITEM_SOURCE) as [string, ...string[]];
@@ -43,6 +43,8 @@ export const SOURCE_REVIEW_REASON = {
   GROSS_DIFFERS: "gross_differs",
   /** Fees, stamp duty, other taxes, deductions or withholding are present. */
   EXTRA_CHARGES: "extra_charges",
+  /** The record arrived in a form that cannot be read: only its name is kept. */
+  INVALID_SOURCE: "invalid_source",
 } as const;
 
 export type SourceReviewReason =
@@ -231,6 +233,8 @@ export type ExceptionRow = {
   expenseId: string | null;
   /** The document a fix row is about (the same id as `expenseId`). */
   documentId?: string;
+  /** Its kind, on a fix row about an expense. */
+  documentKind?: "bill" | "supplier_credit";
   /** `suggested_match` only: the older expense the draft may be. */
   relatedDocumentId: string | null;
   invoiceId: string | null;
@@ -245,8 +249,9 @@ export type ExceptionRow = {
 export type DocumentRow = {
   type: "expense" | "invoice" | "source";
   id: string;
-  /** Null for a source row with no issue date yet. */
-  date: string | null;
+  /** The day the list counts the row in (`listDay`). */
+  date: string;
+  dateBasis: DateBasis;
   number: string | null;
   counterparty: string | null;
   /** Null for a source row with no amount yet. */
@@ -254,5 +259,4 @@ export type DocumentRow = {
   currency: string | null;
   fileName: string | null;
   foundIn: string[];
-  badges: DocumentBadge[];
 };

@@ -14,10 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  capabilityErrorMessage,
-  capabilityReason,
-} from "@/components/forms/capability-error";
+import { reasonKey, useRefusal } from "@/components/forms/use-refusal";
 import type { CapabilityErrorDto } from "@/lib/capabilities";
 import {
   confirmMarkImportedPaid,
@@ -39,23 +36,13 @@ interface Preview {
   fingerprint?: string;
 }
 
-const ERROR_KEY = {
-  no_credentials: "noCredentials",
-  invalid_date: "invalidDate",
-} as const;
-
 /** Preview, then confirm, marking imported unpaid sales invoices as paid. */
 export function MarkPaidPanel({ today, currency }: Props) {
   const t = useTranslations("integrations.mydata.markPaid");
-  const tCommon = useTranslations("common");
+  const refusal = useRefusal(reasonKey, "integrations.mydata.markPaid.refused");
   /** `null`: the call did not arrive. */
-  const errorText = (error: CapabilityErrorDto | null) => {
-    if (!error) return t("failed");
-    const reason = capabilityReason(error) ?? "";
-    return reason in ERROR_KEY
-      ? t(ERROR_KEY[reason as keyof typeof ERROR_KEY])
-      : capabilityErrorMessage(error, tCommon);
-  };
+  const errorText = (error: CapabilityErrorDto | null) =>
+    error ? refusal(error).text : t("failed");
   const format = useFormatter();
   const [pending, startTransition] = useTransition();
   const [date, setDate] = useState("");

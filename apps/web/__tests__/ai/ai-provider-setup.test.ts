@@ -12,12 +12,7 @@ vi.mock("@/lib/db", () => ({
 
 import { getAiSetupState } from "@/lib/ai/settings";
 
-const ENVS = [
-  "FEATURE_AI_CHAT",
-  "AI_API_KEY",
-  "OPENROUTER_API_KEY",
-  "AI_MODEL_CHAT",
-] as const;
+const ENVS = ["FEATURE_AI_CHAT", "AI_API_KEY", "AI_MODEL_CHAT"] as const;
 
 const KEY = { apiKeyEncrypted: "cipher", apiKeyIv: "iv" };
 
@@ -75,7 +70,7 @@ describe("getAiSetupState", () => {
   });
 
   it("needs a model when the deployment key has none anywhere", async () => {
-    process.env.OPENROUTER_API_KEY = "env-key";
+    process.env.AI_API_KEY = "env-key";
     getRowMock.mockResolvedValue([{ enabled: false, chatModel: null }]);
     expect(await getAiSetupState("org-1")).toBe("no_model");
   });

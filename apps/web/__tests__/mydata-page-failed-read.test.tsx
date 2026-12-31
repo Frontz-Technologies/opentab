@@ -57,6 +57,7 @@ vi.mock(
 );
 
 import Page from "@/app/(app)/settings/integrations/mydata/page";
+import { getSession } from "@/lib/session";
 
 beforeEach(() => {
   m.status.mockReset();
@@ -78,5 +79,41 @@ describe("the myDATA settings page", () => {
     m.status.mockResolvedValue({ ok: true, data: null });
     renderToStaticMarkup(await Page());
     expect(m.form).toHaveBeenCalledWith(null);
+  });
+
+  it("says that a saved login cannot be read, in place of the sync status", async () => {
+    m.status.mockResolvedValue({
+      ok: true,
+      data: { enabled: true, login: "unreadable", environment: "sandbox" },
+    });
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("unreadableLogin");
+  });
+
+  it("names the server key for a login that does not decrypt", async () => {
+    m.status.mockResolvedValue({
+      ok: true,
+      data: {
+        enabled: true,
+        login: "undecryptable",
+        environment: "sandbox",
+      },
+    });
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("undecryptableLogin");
+  });
+
+  it("tells a member to ask an owner or admin", async () => {
+    vi.mocked(getSession).mockResolvedValueOnce({
+      user: { name: "n", email: "e" },
+      role: "member",
+      org: { id: "org-1", countryCode: "GR", defaultCurrency: "EUR" },
+    } as never);
+    m.status.mockResolvedValue({
+      ok: true,
+      data: { enabled: true, login: "unreadable", environment: "sandbox" },
+    });
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("unreadableLoginMember");
   });
 });

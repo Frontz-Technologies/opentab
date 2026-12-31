@@ -59,7 +59,7 @@ export function CurrencyCombobox({
         options={items}
         value={value}
         onChange={onChange}
-        placeholder={t("currencyPlaceholder")}
+        placeholder={value || t("currencyPlaceholder")}
         searchPlaceholder={t("currencySearchPlaceholder")}
         emptyText={t("currencyEmpty")}
         disabled={disabled}

@@ -409,6 +409,39 @@ describe("send_quote", () => {
     expect([sent.code, sent.message]).toEqual([issued.code, issued.message]);
   });
 
+  it.each(["create_quote", "create_invoice"] as const)(
+    "%s refuses a code outside the list with its reason and line",
+    async (name) => {
+      const err = await refusal(name, {
+        issueDate: "2026-03-10",
+        ...(name === "create_quote" && { validUntil: "2026-04-10" }),
+        currencyCode: "EUR",
+        contactId: contact,
+        lines: [
+          {
+            name: "Work",
+            quantity: "1",
+            unitPrice: "100",
+            taxes: [
+              {
+                taxType: "vat",
+                categoryCode: "E",
+                rate: "0",
+                exemptionReasonCode: "VATEX-EU-ZZ",
+              },
+            ],
+          },
+        ],
+      });
+      expect(err.issues).toEqual(
+        expect.arrayContaining([
+          { path: "reason", message: "exemption_reason_unknown" },
+          { path: "line", message: "1" },
+        ]),
+      );
+    },
+  );
+
   it("marks the quote sent and queues no delivery", async () => {
     const q = await quote();
     const sent = await ok("send_quote", { id: q.id });
@@ -467,6 +500,28 @@ describe("create_quote inputs and isolation", () => {
     expect([one.replayed, two.replayed]).toEqual([false, true]);
     expect(two.id).toBe(one.id);
     expect(two.number).toBe(one.number);
+  });
+
+  it("a draft sent again with another date and price keeps its number and takes both", async () => {
+    const input = {
+      issueDate: "2026-03-10",
+      validUntil: "2026-04-10",
+      currencyCode: "EUR",
+      contactId: contact,
+      attemptId: "7e1a4b63-7a3c-4c54-8d4f-2e3a7b8c9d52",
+      lines: [bigLine("1", "100")],
+    };
+    const before = await quoteRows();
+    const one = await ok("create_quote", input);
+    const two = await ok("create_quote", {
+      ...input,
+      validUntil: "2026-05-10",
+      lines: [bigLine("1", "200")],
+    });
+    expect(await quoteRows()).toBe(before + 1);
+    expect([two.id, two.number]).toEqual([one.id, one.number]);
+    expect(two.validUntil).toBe("2026-05-10");
+    expect(two.totals.payableTotal).not.toBe(one.totals.payableTotal);
   });
 
   it("a line whose net does not fit is refused with invalid_value and stores nothing", async () => {

@@ -4,6 +4,13 @@ import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
+// The inputs are built in the browser; `sale-form-input.test.ts` covers them.
+vi.mock("@/lib/invoicing/client", async (original) => ({
+  ...(await original<typeof import("@/lib/invoicing/client")>()),
+  toSaleInput: (form: unknown) => form,
+  toQuoteInput: (form: unknown) => form,
+  toCreditInput: (form: unknown) => form,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));

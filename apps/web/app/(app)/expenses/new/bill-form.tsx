@@ -1,7 +1,11 @@
 "use client";
 
 import { useRef } from "react";
-import { otherTaxFigures, recordedTotal } from "@/lib/invoicing/client";
+import {
+  otherTaxFigures,
+  purchaseErrorKey,
+  recordedTotal,
+} from "@/lib/invoicing/client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";
@@ -67,12 +71,13 @@ function MatchPanel({
 }) {
   const router = useRouter();
   const { receipt, saving, fields } = form;
-  const view = upload ? receipt.match?.view : saving.matchFor(fields);
-  if (!view) return null;
+  const match = upload ? receipt.match?.match : saving.matchFor(fields);
+  if (!match) return null;
   return (
     <ExpenseMatchPanel
       mode={upload ? "upload" : "typed"}
-      match={view}
+      match={match}
+      fromReceipt={upload ? receipt.match?.fromReceipt : undefined}
       hasFile={!!receipt.file}
       busy={saving.busy}
       error={upload || !receipt.match ? saving.addError : null}
@@ -185,6 +190,7 @@ function Actions({ form, backTo }: { form: BillFormState; backTo: string }) {
           outcome={saving.outcome}
           path="/expenses"
           currencyCode={form.fields.currencyCode}
+          keyOf={purchaseErrorKey}
           texts={{
             lost: tForm("lostAnswerExpense"),
             kept: tForm("firstContentKeptExpense"),

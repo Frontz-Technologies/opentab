@@ -387,7 +387,7 @@ describe("hooks", () => {
     expect(key.response).toMatchObject({ ok: false });
   });
 
-  it("keeps the answer ok when the hook fails unexpectedly", async () => {
+  it("stores an unexpected hook failure as unavailable, never as ok", async () => {
     const execute = executorFor(
       counting([
         async () => {
@@ -400,9 +400,12 @@ describe("hooks", () => {
       { name: "A" },
       await agent("k1"),
     );
-    expect(first).toMatchObject({ ok: true });
+    expect(codeOf(first as never)).toBe("unavailable");
+    expect(JSON.stringify(first)).not.toContain("boom");
     expect(
       await execute("create_contact", { name: "A" }, await agent("k1")),
     ).toEqual({ ...first, replayed: true });
+    const rows = await db.select().from(auditEvents);
+    expect(rows.map((r) => r.outcome).sort()).toEqual(["ok", "unavailable"]);
   });
 });

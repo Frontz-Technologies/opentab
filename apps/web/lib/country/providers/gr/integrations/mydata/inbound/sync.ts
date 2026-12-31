@@ -16,11 +16,7 @@ import {
   usableContinuation,
   type MydataCursor,
 } from "./cursor";
-import {
-  catchUpFromStart,
-  nextCursorAfterPage,
-  restartFromGivenUp,
-} from "./cursor-advance";
+import { nextCursorAfterPage, restartFromGivenUp } from "./cursor-advance";
 import { loadMydataConfig } from "./credentials";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 import { processPage } from "./page-processor";
@@ -231,14 +227,8 @@ async function runDirection(
 
   const counts: SyncCounts = emptyCounts();
   const dryRun = config.environment === "sandbox" && !sandboxWritesEnabled();
-  // Sync now retries given-up records; a cursor saved before replayFrom existed
-  // reads the whole history once instead.
-  let cursor =
-    stored.replayFrom === undefined
-      ? catchUpFromStart(stored)
-      : trigger === "manual"
-        ? restartFromGivenUp(stored)
-        : stored;
+  // Sync now retries given-up records.
+  let cursor = trigger === "manual" ? restartFromGivenUp(stored) : stored;
   // Resuming a saved continuation adds to the chain's stored counts; otherwise
   // the run that ends the chain would hide a record an earlier run set aside. A
   // new chain starts from zero.

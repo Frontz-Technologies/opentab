@@ -38,6 +38,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -60,8 +68,6 @@ vi.mock("@/lib/fx", () => ({
 
 import {
   completeSourceRecord,
-  createExpenseFromSourceRecord,
-  resolveFlag,
   stageSourceFile,
   type ReadRecord,
   describeExceptions,
@@ -71,6 +77,7 @@ import type { Tx } from "@/lib/inbox/link";
 import type { InboxItem } from "@opentab/db/schema";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { getInputVat } from "@/lib/reports/queries";
+import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
@@ -392,7 +399,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
       .set({ status: DOCUMENT_FLAG_STATUS.DISMISSED })
       .where(eq(documentFlags.id, flag.id));
     const row = await taxOfficeRow(orgId);
-    const result = await createExpenseFromSourceRecord(orgId, row.id, {
+    const result = await createBillFromRecord(orgId, row.id, {
       afterLink: fillMissingVat,
     });
     expect(result).toEqual({ kind: "exists", expenseId: mine.id });

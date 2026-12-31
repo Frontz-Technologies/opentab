@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { inArray, sql } from "drizzle-orm";
 import { documents, inboxItems } from "@opentab/db/schema";
 import { SALE } from "./helpers/sale-rows";
@@ -32,11 +33,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
-import {
-  ingestSourceRecord,
-  listDocuments,
-  searchDocuments,
-} from "@/lib/inbox";
+import { ingestSourceRecord, searchDocuments } from "@/lib/inbox";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { CapabilityError } from "@/lib/capabilities";
 
@@ -267,7 +264,7 @@ describe("search_documents", () => {
   it.each([1, 2, 5])(
     "returns every document once in the list's order, %i per page",
     async (size) => {
-      const expected = (await listDocuments(ORG_A, { limit: 200 })).map(
+      const expected = (await allDocuments(ORG_A)).map(
         (d) => `${d.type}:${d.id}`,
       );
       expect(expected.length).toBe(15);

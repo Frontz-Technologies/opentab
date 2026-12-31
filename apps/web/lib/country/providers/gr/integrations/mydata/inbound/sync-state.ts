@@ -201,7 +201,7 @@ export async function recordSyncError(
 }
 
 /** After valid credentials are saved: forget a stored `auth` error. */
-export async function clearAuthError(orgId: string): Promise<number> {
+export async function clearAuthError(db: Db, orgId: string): Promise<number> {
   const cleared = await db
     .update(connectorSyncStates)
     .set({ lastError: null, updatedAt: new Date() })

@@ -12,10 +12,9 @@ const ENV_MODEL: Record<AiFeature, string> = {
   extraction: "AI_MODEL_EXTRACTION",
 };
 
-// Deployment-level API key. `AI_API_KEY` is the provider-neutral name;
-// `OPENROUTER_API_KEY` is still read so existing deployments keep working.
+// Deployment-level API key.
 export function getEnvAiApiKey(): string | undefined {
-  return process.env.AI_API_KEY || process.env.OPENROUTER_API_KEY || undefined;
+  return process.env.AI_API_KEY || undefined;
 }
 
 // Deployment-level base URL override. Unset means "use the org value, or the

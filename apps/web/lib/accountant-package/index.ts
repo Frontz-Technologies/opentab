@@ -46,7 +46,6 @@ export {
   createShare,
   newShareSecrets,
   DEFAULT_DOWNLOADS,
-  DEFAULT_EXPIRY_DAYS,
   MAX_DOWNLOADS,
   listLiveShares,
   MIN_DOWNLOADS,

@@ -84,6 +84,9 @@ test.describe("Contacts", () => {
     await page.locator('input[name="postalCode"]').fill("10563");
     await page.locator('input[name="defaultPaymentTerms"]').fill("30");
 
+    await page.getByRole("button", { name: "Select currency" }).click();
+    await page.getByRole("option", { name: /SEK — Swedish Krona/ }).click();
+
     await page
       .getByRole("button", { name: "Add Contact", exact: true })
       .click();
@@ -91,10 +94,6 @@ test.describe("Contacts", () => {
   });
 
   test("created contact appears in list", async () => {
-    // Wait for redirect after save — may need explicit navigation
-    if (!page.url().endsWith("/contacts")) {
-      await goReady(page, "/contacts");
-    }
     await expect(page.getByRole("link", { name: "Acme Corp" })).toBeVisible({
       timeout: 10000,
     });
@@ -176,6 +175,9 @@ test.describe("Contacts", () => {
     await expect(page.locator('input[name="email"]')).toHaveValue(
       "john@acme.com",
     );
+    await expect(
+      page.getByRole("button", { name: /SEK — Swedish Krona/ }),
+    ).toBeVisible();
   });
 
   test("edit contact - save changes keeps the other fields", async () => {

@@ -122,7 +122,7 @@ describe("credential form results", () => {
     fireEvent.submit(screen.getByLabelText(/user id|aade/i).closest("form")!);
     await waitFor(() =>
       expect(m.error).toHaveBeenCalledWith(
-        en.integrations.mydata.sync.startDateInvalid,
+        en.integrations.mydata.sync.refused.invalid_date,
       ),
     );
   });

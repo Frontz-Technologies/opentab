@@ -79,8 +79,9 @@ async function holdsFile(orgId: string, sha: string): Promise<boolean> {
 
 /**
  * Stages an unread mailbox file as UNMATCHED row with no amount, `pending`.
- * Bytes the org already holds are `duplicate`; nothing is stored. The caller has already checked type, size and
- * name; no network call is made.
+ * Bytes the org already holds are `duplicate`. The caller has already checked
+ * type, size and name. The bytes are stored before the organisation's turn, so
+ * a slow store holds nobody up; a file that then gets no row is left to the sweep.
  */
 export async function stageSourceFile(
   orgId: string,
@@ -88,14 +89,16 @@ export async function stageSourceFile(
 ): Promise<StageOutcome> {
   const file = stageSchema.parse(input);
   const sha = createHash("sha256").update(file.buffer).digest("hex");
+  if (await holdsFile(orgId, sha)) return { kind: "duplicate" };
+  const { id: fileId } = await uploadFile((fn) => db.transaction(fn), orgId, {
+    bytes: file.buffer,
+    name: file.name,
+    mime: file.mimeType,
+    ext: safeExtension(file.name),
+  });
   return withOrgLock(orgId, async () => {
+    // Again in the turn: the same bytes may have got their row meanwhile.
     if (await holdsFile(orgId, sha)) return { kind: "duplicate" };
-    const { id: fileId } = await uploadFile((fn) => db.transaction(fn), orgId, {
-      bytes: file.buffer,
-      name: file.name,
-      mime: file.mimeType,
-      ext: safeExtension(file.name),
-    });
     const [row] = await db
       .insert(inboxItems)
       .values({

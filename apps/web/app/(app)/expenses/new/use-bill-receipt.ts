@@ -22,9 +22,11 @@ import {
   type PreviewableFieldName,
   type Snapshot,
 } from "@/lib/expenses/extraction-preview-state";
+import { useRefusal, type FormError } from "@/components/forms/use-refusal";
+import type { CapabilityErrorDto } from "@/lib/capabilities";
+import { purchaseErrorKey } from "@/lib/invoicing/client";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
-import { uploadReceipt, type UploadedReceipt } from "../bill-receipt-actions";
-import type { MatchView } from "../match-view";
+import { uploadReceipt, type UploadedReceipt } from "../upload-actions";
 import { identityOfFields, type BillFields } from "./form-values";
 import {
   matchOf,
@@ -107,38 +109,28 @@ interface Options {
 }
 
 /** The toast or the form error for a file the server refused. */
-function useRefusal(onError: (text: string | null) => void) {
+function useFileRefusal(onError: (text: string | null) => void) {
   const t = useTranslations("expenses");
-  const tCommon = useTranslations("common");
+  const refusal = useRefusal(purchaseErrorKey);
   const router = useRouter();
-  return function refused(code: string, documentId?: string, inboxId?: string) {
-    if ((code === "waitsInInbox" || code === "creditNote") && inboxId) {
-      toast.error(t(`fileError.${code}`), {
-        action: {
-          label: t("inbox.openForm"),
-          onClick: () => router.push(`/expenses/new?inbox=${inboxId}`),
-        },
+  return function refused(error: CapabilityErrorDto | FormError) {
+    const { key, text, documentId, inboxId } = refusal(error);
+    const open = (label: string, path: string) =>
+      toast.error(text, {
+        action: { label, onClick: () => router.push(path) },
       });
-    } else if (code === "creditNote") {
+    if (inboxId) {
+      open(t("inbox.openForm"), `/expenses/new?inbox=${inboxId}`);
+    } else if (key === "waitsAsCreditNote") {
       // Read as one, not waiting in the inbox: the words stay on the form.
-      onError(t("fileError.creditNote"));
-      toast.error(t("fileError.creditNote"), {
-        action: {
-          label: t("creditForm.title"),
-          onClick: () => router.push("/expenses/new?credit"),
-        },
-      });
-    } else if (code === "usedElsewhere" && documentId) {
-      toast.error(t("duplicateReceiptTitle"), {
-        action: {
-          label: t("duplicateReceiptOpen"),
-          onClick: () => router.push(`/expenses/${documentId}`),
-        },
-      });
-    } else if (code === "forbidden") {
-      toast.error(tCommon("noPermission"));
+      onError(text);
+      open(t("creditForm.title"), "/expenses/new?credit");
+    } else if (documentId) {
+      open(t("duplicateReceiptOpen"), `/expenses/${documentId}`);
+    } else if (key === "noPermission" || key === "demo") {
+      toast.error(text);
     } else {
-      onError(t(`fileError.${code}` as "fileError.failed"));
+      onError(text);
     }
   };
 }
@@ -263,15 +255,6 @@ function useReceiptFill({
   };
 }
 
-/** A supplier credit never fills the bill form: there it is a refusal. */
-const forForm = (
-  result: Awaited<ReturnType<typeof uploadReceipt>>,
-  forCredit = false,
-): typeof result =>
-  result.ok && result.creditNote && !forCredit
-    ? { ok: false, code: "creditNote" }
-    : result;
-
 /** The receipt of a new expense: upload, reading, the preview of what was filled in, and removal. */
 export function useBillReceipt({
   fields,
@@ -283,7 +266,8 @@ export function useBillReceipt({
   forCredit,
 }: Options) {
   const t = useTranslations("expenses");
-  const refused = useRefusal(onError);
+  const tErrors = useTranslations("saleErrors");
+  const refused = useFileRefusal(onError);
   const [file, setFile] = useState<UploadedReceipt | null>(null);
   const [uploading, setUploading] = useState(false);
   const [noData, setNoData] = useState(false);
@@ -307,15 +291,13 @@ export function useBillReceipt({
     setOrigin,
   } = filling;
   // The receipt matches an expense the user has: shown before the form is filled.
-  const [match, setMatch] = useState<{ view: MatchView; form: string } | null>(
-    null,
-  );
+  const [match, setMatch] = useState<Awaited<ReturnType<typeof matchOf>>>(null);
 
   async function upload(picked: File) {
     onError(null);
     // Refuse here too: a file the server will not take is not worth sending.
     if (picked.size > MAX_RECEIPT_BYTES) {
-      onError(t("fileError.tooLarge"));
+      onError(tErrors("fileTooLarge"));
       return;
     }
     setUploading(true);
@@ -323,12 +305,14 @@ export function useBillReceipt({
     data.set("file", picked);
     if (forCredit) data.set("for", "supplier_credit");
     try {
-      const result = forForm(await uploadReceipt(data), forCredit);
-      if (!result.ok) {
-        refused(result.code, result.documentId, result.inboxId);
+      const answer = await uploadReceipt(data);
+      // A supplier credit never fills the bill form: there it is a refusal.
+      if (!answer.ok || (answer.data.creditNote && !forCredit)) {
+        refused(answer.ok ? { key: "waitsAsCreditNote" } : answer.error);
         setUploading(false);
         return;
       }
+      const result = answer.data;
       const hasData = readSomething(result.extractedData);
       // A match is found before the file is shown, so it cannot be removed
       // while the check runs.
@@ -345,7 +329,7 @@ export function useBillReceipt({
       if (hasData && !found) fillAndAsk(result);
       else if (!hasData && !result.aiError) setNoData(true);
     } catch {
-      onError(t("fileError.failed"));
+      onError(tErrors("uploadFailed"));
     }
     setUploading(false);
   }

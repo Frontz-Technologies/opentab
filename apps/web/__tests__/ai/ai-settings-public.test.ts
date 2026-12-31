@@ -23,11 +23,7 @@ vi.mock("@/lib/ai/encryption", () => ({
 
 import { getAiSettings } from "@/lib/ai/settings";
 
-const ENVS = [
-  "OPENROUTER_API_KEY",
-  "AI_MODEL_CHAT",
-  "AI_MODEL_EXTRACTION",
-] as const;
+const ENVS = ["AI_API_KEY", "AI_MODEL_CHAT", "AI_MODEL_EXTRACTION"] as const;
 
 describe("getAiSettings — override flags from env", () => {
   beforeEach(() => {
@@ -57,8 +53,8 @@ describe("getAiSettings — override flags from env", () => {
     expect(result?.extractionModelOverriddenByEnv).toBe(false);
   });
 
-  it("apiKeyOverriddenByEnv true when OPENROUTER_API_KEY is set", async () => {
-    process.env.OPENROUTER_API_KEY = "env-key";
+  it("apiKeyOverriddenByEnv true when AI_API_KEY is set", async () => {
+    process.env.AI_API_KEY = "env-key";
     const result = await getAiSettings("org-1");
     expect(result?.apiKeyOverriddenByEnv).toBe(true);
   });
@@ -96,7 +92,7 @@ describe("getAiSettings — override flags from env", () => {
     // page.tsx synthesises override flags + empty data when getAiSettings
     // returns null; the function itself returning null is the contract.
     getRowMock.mockResolvedValue([]);
-    process.env.OPENROUTER_API_KEY = "env-key";
+    process.env.AI_API_KEY = "env-key";
     process.env.AI_MODEL_CHAT = "openai/gpt-4o-mini";
     expect(await getAiSettings("org-1")).toBeNull();
   });

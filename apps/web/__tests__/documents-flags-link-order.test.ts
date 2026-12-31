@@ -26,23 +26,39 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // Marks the close of a card: an UPDATE of document_flag inside a transaction.
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", async () => {
   const { documentFlags: flagsTable } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   };
-  const probeTx = (tx: object) =>
+  const probeTx = (tx: object): object =>
     new Proxy(tx, {
       get: (target, key) =>
-        key === "update"
-          ? (table: unknown) => {
-              if (table === flagsTable) calls.push("close-flag");
-              return (target as { update: (t: unknown) => unknown }).update(
-                table,
-              );
-            }
-          : bound(target, key),
+        // The writers open savepoints in the click's transaction.
+        key === "transaction"
+          ? (fn: (sp: object) => unknown) =>
+              (
+                target as {
+                  transaction: (f: (sp: object) => unknown) => unknown;
+                }
+              ).transaction((sp) => fn(probeTx(sp)))
+          : key === "update"
+            ? (table: unknown) => {
+                if (table === flagsTable) calls.push("close-flag");
+                return (target as { update: (t: unknown) => unknown }).update(
+                  table,
+                );
+              }
+            : bound(target, key),
     });
   return {
     get db() {
@@ -87,7 +103,8 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
   };
 });
 
-import { ingestSourceRecord, resolveFlag, type AfterLink } from "@/lib/inbox";
+import { ingestSourceRecord, type AfterLink } from "@/lib/inbox";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 /** TX-5f-3: "Keep mine" closes its card only after the link worked. */
 describe("keep mine: the card closes after the link", () => {

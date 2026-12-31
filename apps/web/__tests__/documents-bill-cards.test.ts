@@ -45,7 +45,7 @@ import {
   settleSourceReview,
 } from "@/lib/inbox/settle-purchase";
 import { claimAndFill } from "@/lib/inbox/claim";
-import { applyReconciled } from "@/lib/inbox/apply";
+import { applyReconciled } from "./helpers/apply-reconciled";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

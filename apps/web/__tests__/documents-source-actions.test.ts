@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { allDocuments } from "./helpers/all-documents";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -25,6 +26,14 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -43,16 +52,15 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  createExpenseFromSourceRecord,
   describeExceptions,
-  describeGroups,
-  groupExceptions,
-  ignoreSourceRecord,
   isAmountLocked,
-  listDocuments,
   listExceptions,
-  resolveFlag,
 } from "@/lib/inbox";
+import {
+  createBillFromRecord,
+  ignoreSourceRecord,
+  resolveFlag,
+} from "./helpers/inbox-writers";
 
 describe("documents: create bill and ignore from a source record", () => {
   let teardown: () => Promise<void>;
@@ -106,7 +114,7 @@ describe("documents: create bill and ignore from a source record", () => {
   it("drafts a bill from a received invoice and links the record", async () => {
     const doc = await seedRecord();
     const before = await billCount();
-    const result = await createExpenseFromSourceRecord(orgId, doc.id);
+    const result = await createBillFromRecord(orgId, doc.id);
     expect(result.kind).toBe("created");
     if (result.kind !== "created") return;
     expect(await billCount()).toBe(before + 1);
@@ -124,16 +132,14 @@ describe("documents: create bill and ignore from a source record", () => {
     const doc = await seedRecord();
     const before = await billCount();
     const results = await Promise.all([
-      createExpenseFromSourceRecord(orgId, doc.id),
-      createExpenseFromSourceRecord(orgId, doc.id),
-      createExpenseFromSourceRecord(orgId, doc.id),
+      createBillFromRecord(orgId, doc.id),
+      createBillFromRecord(orgId, doc.id),
+      createBillFromRecord(orgId, doc.id),
     ]);
     expect(results.filter((r) => r.kind === "created")).toHaveLength(1);
     expect(results.filter((r) => r.kind === "not_found")).toHaveLength(2);
     expect(await billCount()).toBe(before + 1);
-    expect((await createExpenseFromSourceRecord(orgId, doc.id)).kind).toBe(
-      "not_found",
-    );
+    expect((await createBillFromRecord(orgId, doc.id)).kind).toBe("not_found");
     expect(await billCount()).toBe(before + 1);
   });
 
@@ -145,15 +151,15 @@ describe("documents: create bill and ignore from a source record", () => {
       direction: "sale",
     });
     const exotic = await seedRecord({ currency: "XYZ" });
-    expect(await createExpenseFromSourceRecord(orgId, credit.id)).toEqual({
+    expect(await createBillFromRecord(orgId, credit.id)).toEqual({
       kind: "unsupported",
       reason: "credit_note",
     });
-    expect(await createExpenseFromSourceRecord(orgId, issued.id)).toEqual({
+    expect(await createBillFromRecord(orgId, issued.id)).toEqual({
       kind: "unsupported",
       reason: "issued",
     });
-    expect(await createExpenseFromSourceRecord(orgId, exotic.id)).toEqual({
+    expect(await createBillFromRecord(orgId, exotic.id)).toEqual({
       kind: "unsupported",
       reason: "currency",
     });
@@ -171,7 +177,7 @@ describe("documents: create bill and ignore from a source record", () => {
       inboxItemId: doc.id,
       detailJson: { reason: "values_differ" },
     });
-    expect(await createExpenseFromSourceRecord(orgId, doc.id)).toEqual({
+    expect(await createBillFromRecord(orgId, doc.id)).toEqual({
       kind: "unsupported",
       reason: "flagged",
     });
@@ -180,13 +186,11 @@ describe("documents: create bill and ignore from a source record", () => {
 
   it("never touches another org's record, or a malformed id", async () => {
     const theirs = await seedRecord({}, otherOrgId);
-    expect((await createExpenseFromSourceRecord(orgId, theirs.id)).kind).toBe(
+    expect((await createBillFromRecord(orgId, theirs.id)).kind).toBe(
       "not_found",
     );
     expect(await ignoreSourceRecord(orgId, theirs.id)).toBe("not_found");
-    expect((await createExpenseFromSourceRecord(orgId, "nope")).kind).toBe(
-      "not_found",
-    );
+    expect((await createBillFromRecord(orgId, "nope")).kind).toBe("not_found");
     expect(await ignoreSourceRecord(orgId, "nope")).toBe("not_found");
     expect((await rowOf(theirs.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
@@ -216,11 +220,10 @@ describe("documents: create bill and ignore from a source record", () => {
         await seedFile(dbHolder.current, orgId, { originalName: "scan.pdf" })
       ).id,
     });
-    const listed = (await listDocuments(orgId, { limit: 200 })).find(
-      (r) => r.id === bare.id,
-    );
+    const listed = (await allDocuments(orgId)).find((r) => r.id === bare.id);
     expect(listed).toMatchObject({
-      date: null,
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      dateBasis: "fetched",
       amount: null,
       number: null,
       counterparty: null,
@@ -234,7 +237,7 @@ describe("documents: create bill and ignore from a source record", () => {
       fileName: "scan.pdf",
       draftBlockedBy: "incomplete",
     });
-    expect(await createExpenseFromSourceRecord(orgId, bare.id)).toEqual({
+    expect(await createBillFromRecord(orgId, bare.id)).toEqual({
       kind: "unsupported",
       reason: "incomplete",
     });
@@ -243,7 +246,7 @@ describe("documents: create bill and ignore from a source record", () => {
 
   it("does not ignore a record that already became a bill", async () => {
     const doc = await seedRecord();
-    await createExpenseFromSourceRecord(orgId, doc.id);
+    await createBillFromRecord(orgId, doc.id);
     expect(await ignoreSourceRecord(orgId, doc.id)).toBe("not_found");
     expect((await rowOf(doc.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
   });
@@ -966,25 +969,6 @@ describe("documents: create bill and ignore from a source record", () => {
         expect(flagRow?.flagDetail?.vatDiffers).toBe(vatDiffers);
       },
     );
-
-    it("describes only the rows that are shown, with the real total kept", async () => {
-      const docs = [
-        await seedRecord({ documentNumber: "SHOWN-1" }),
-        await seedRecord({ documentNumber: "SHOWN-2" }),
-        await seedRecord({ documentNumber: "CUT-3" }),
-      ];
-      const index = (id: string | null) => docs.findIndex((d) => d.id === id);
-      const rows = (await listExceptions(orgId))
-        .filter((r) => index(r.inboxItemId) >= 0)
-        .sort((a, b) => index(a.inboxItemId) - index(b.inboxItemId));
-      const groups = groupExceptions(rows, 2);
-      expect(groups).toHaveLength(1);
-      const [group] = await describeGroups(orgId, groups);
-      expect(group.key).toBe("unprocessed_source_record");
-      expect(group.total).toBe(3);
-      expect(group.rows).toHaveLength(2);
-      expect(group.rows.every((r) => r.number?.startsWith("SHOWN"))).toBe(true);
-    });
   });
 
   describe("amount lock", () => {

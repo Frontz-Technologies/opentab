@@ -30,19 +30,21 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  createBillAction: h.create,
-  updateBillAction: h.update,
-  createSupplierCreditAction: vi.fn(),
-  checkBillMatch: vi.fn(async () => null),
+  addDocumentFile: vi.fn(),
+  createBill: h.create,
+  updateBill: h.update,
+  createSupplierCredit: vi.fn(),
+  checkBillMatch: vi.fn(async () => ({ ok: true, data: { match: null } })),
 }));
-vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
+vi.mock("@/app/(app)/expenses/upload-actions", () => ({
   uploadReceipt: vi.fn(),
-  addReceiptToDocument: vi.fn(),
 }));
 vi.mock("@/app/(app)/expenses/bill-supplier-actions", () => ({
-  lookupVat: vi.fn(),
-  findContactByVat: h.find,
-  createSupplierContact: vi.fn(),
+  findContactByTaxId: async (input: unknown) => ({
+    ok: true,
+    data: { contact: await h.find(input) },
+  }),
+  addSupplierContact: vi.fn(),
 }));
 vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: h.rate }));
 vi.mock("@/app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
@@ -124,8 +126,8 @@ const rateField = () =>
 const vatField = () => screen.getByPlaceholderText("VAT / Tax ID");
 
 beforeEach(() => {
-  h.update.mockResolvedValue({ ok: true, id: "e1" });
-  h.create.mockResolvedValue({ ok: true, id: "new" });
+  h.update.mockResolvedValue({ ok: true, data: { id: "e1" } });
+  h.create.mockResolvedValue({ ok: true, data: { id: "new" } });
   h.rate.mockResolvedValue({ ok: true, data: { rate: "0.95" } });
   h.find.mockResolvedValue(contact("EUR"));
 });
@@ -141,10 +143,11 @@ describe("a stored expense whose supplier is now a saved contact", () => {
     await type(screen.getByLabelText(en.expenses.notes), "for the office");
     await save();
     const [values] = h.update.mock.calls[0];
-    expect(values).toMatchObject({
-      contactId: null,
-      currencyCode: "USD",
-      exchangeRate: "0.9",
+    // Only the note is sent: no contact, currency or rate.
+    expect(values).toEqual({
+      id: storedBill().id,
+      version: "3",
+      internalNotes: "for the office",
     });
   });
 
@@ -154,15 +157,23 @@ describe("a stored expense whose supplier is now a saved contact", () => {
     await type(vatField(), "EL123456789");
     await later();
     await save();
-    expect(h.update.mock.calls[0][0]).toMatchObject({
-      contactId: contact("EUR").id,
-      currencyCode: "USD",
-      exchangeRate: "0.9",
-    });
+    const [[values]] = h.update.mock.calls;
+    expect(values).toMatchObject({ contactId: contact("EUR").id });
+    expect(values).not.toHaveProperty("currencyCode");
+    expect(values).not.toHaveProperty("exchangeRate");
   });
 });
 
 describe("the rate the form shows", () => {
+  it("is named as no number when it is mistyped, and nothing is saved", async () => {
+    h.find.mockResolvedValue(null);
+    show(usd());
+    await type(rateField(), "0.9.1");
+    await save();
+    expect(screen.getByText(en.saleErrors.rateInvalid)).toBeTruthy();
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
   it("is the new date's after the date moved, and is what is saved", async () => {
     h.find.mockResolvedValue(null);
     show(usd());

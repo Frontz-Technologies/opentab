@@ -85,7 +85,8 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
 
 import { db as probedDb } from "@/lib/db";
 import { identityOfRow } from "@/lib/inbox";
-import { applyReconciled, type ReconciledDoc } from "@/lib/inbox/apply";
+import { type ReconciledDoc } from "@/lib/inbox/apply";
+import { applyReconciled } from "./helpers/apply-reconciled";
 import { insertBill } from "@/lib/inbox/bill-draft";
 
 describe("a write that links a waiting record: lock order", () => {

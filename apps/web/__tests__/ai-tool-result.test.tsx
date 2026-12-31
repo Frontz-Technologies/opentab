@@ -198,7 +198,7 @@ describe("AiToolResult", () => {
       expect(container.textContent).toBe("");
     });
 
-    it("draws the card of a report, as for the saved calls of earlier versions", () => {
+    it("draws the card of a report", () => {
       vi.stubGlobal(
         "ResizeObserver",
         class {

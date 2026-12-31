@@ -1,3 +1,5 @@
+import { eq } from "drizzle-orm";
+import { documentLineTaxes } from "@opentab/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
@@ -75,7 +77,7 @@ describe("an exempt line without a reason", () => {
 
   it("refuses issue with the number of the first such line", async () => {
     const id = await draftWith(
-      content(exempt({ code: "VATEX-EU-132" }), exempt(), exempt()),
+      content(exempt({ code: "VATEX-EU-132-1C" }), exempt(), exempt()),
     );
     const e = await refusal(() => issue(id));
     expect(e).toBeInstanceOf(InvalidContentError);
@@ -158,7 +160,7 @@ describe.each(["E", "O", "AE", "K", "G"])(
 
     it("issued by OpenTab: refused with the line number", async () => {
       const id = await draftWith(
-        content(exempt({ code: "X" }), exempt(undefined, cat)),
+        content(exempt({ code: "VATEX-EU-132-1C" }), exempt(undefined, cat)),
       );
       expect(await refusal(() => issue(id))).toMatchObject({
         code: "exemption_reason_required",
@@ -176,3 +178,85 @@ describe.each(["E", "O", "AE", "K", "G"])(
     });
   },
 );
+
+describe("an exemption code", () => {
+  const coded = (code: string, categoryCode = "E", rate = "0") => ({
+    ...exempt({ code }, categoryCode),
+    taxes: [{ ...exempt({ code }, categoryCode).taxes[0], rate }],
+  });
+  const make = (
+    c: ContentInput,
+    issuer: "opentab" | "external",
+    kind = "invoice",
+  ) =>
+    asApp(db, orgId, (tx) =>
+      createDocument(tx, {
+        orgId,
+        kind: kind as "invoice",
+        issuer,
+        origin: issuer === "opentab" ? "manual" : "import",
+        status:
+          issuer === "opentab"
+            ? "draft"
+            : kind === "bill"
+              ? "booked"
+              : "issued",
+        number: issuer === "opentab" ? undefined : `X-${kind}`,
+        counterpartyName: "Acme",
+        issueDate: "2026-03-10",
+        currencyCode: "EUR",
+        content: c,
+      }),
+    );
+
+  it.each(["invoice", "quote"])(
+    "outside the list is refused in a new %s draft, with the line",
+    async (kind) => {
+      const c = content(exempt({ text: "Article 24" }), coded("VATEX-EU-ZZ"));
+      expect(await refusal(() => make(c, "opentab", kind))).toMatchObject({
+        code: "exemption_reason_unknown",
+        line: 2,
+      });
+    },
+  );
+
+  it("of another VAT category is refused", async () => {
+    const c = content(coded("VATEX-EU-G"));
+    expect(await refusal(() => make(c, "opentab"))).toMatchObject({
+      code: "exemption_reason_unknown",
+      line: 1,
+    });
+  });
+
+  it("is refused on a line with VAT", async () => {
+    const c = content(coded("VATEX-EU-AE", "S", "24"));
+    expect(await refusal(() => make(c, "opentab"))).toMatchObject({
+      code: "exemption_reason_not_allowed",
+      line: 1,
+    });
+  });
+
+  it("outside the list is refused when a draft is saved again", async () => {
+    expect(
+      await refusal(() => draftWith(content(coded("VATEX-EU-ZZ")))),
+    ).toMatchObject({ code: "exemption_reason_unknown", line: 1 });
+  });
+
+  it("is kept as written on a sale issued elsewhere and on an expense", async () => {
+    const c = content(coded("VATEX-FR-FRANCHISE"));
+    expect(await make(c, "external")).toBeTruthy();
+    expect(await make(c, "external", "bill")).toBeTruthy();
+  });
+
+  it("stored in a draft from before the rule is refused at issue", async () => {
+    const id = await draftWith(content(exempt({ text: "Article 24" })));
+    await db
+      .update(documentLineTaxes)
+      .set({ exemptionReasonCode: "VATEX-EU-ZZ" })
+      .where(eq(documentLineTaxes.documentId, id));
+    expect(await refusal(() => issue(id))).toMatchObject({
+      code: "exemption_reason_unknown",
+      line: 1,
+    });
+  });
+});
