@@ -7,17 +7,20 @@ import {
   type TestDb,
 } from "../../helpers/tool-catalogue-db";
 import type { SaleStatus } from "../../helpers/sale-rows";
+import { testOrg } from "@opentab/db/test-utils";
 
 export const ORG_FOREIGN = "44444444-4444-4444-8444-444444444444";
 
 /** EUR books, with US dollar, pound and euro clients. No VAT. */
 export async function seedForeignClients(db: TestDb): Promise<void> {
-  await db.insert(organisations).values({
-    id: ORG_FOREIGN,
-    name: "Foreign Clients Co",
-    slug: "foreign-clients",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: ORG_FOREIGN,
+      name: "Foreign Clients Co",
+      slug: "foreign-clients",
+      defaultCurrency: "EUR",
+    }),
+  );
   const ids: Record<string, string> = {};
   for (const name of ["Acme Design LLC", "Thames Studio Ltd", "Rhein GmbH"]) {
     ids[name] = await addContact(db, ORG_FOREIGN, name);

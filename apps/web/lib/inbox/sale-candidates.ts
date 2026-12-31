@@ -37,7 +37,7 @@ interface SaleColumns {
 function candidateFilter(
   c: SaleColumns,
   id: DocumentIdentity,
-  countryCode: string | null,
+  countryCode: string,
 ): SQL | undefined {
   const numbers = [...new Set([id.number, id.bareNumber ?? ""])].filter(
     (n) => n !== "",
@@ -79,7 +79,7 @@ export async function loadSaleCandidates(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
-  countryCode: string | null,
+  countryCode: string,
 ): Promise<Candidate[]> {
   const kind = id.docType === "credit_note" ? "credit_note" : "invoice";
   const filter = candidateFilter(

@@ -21,6 +21,7 @@ import {
   listOutstandingInvoices,
 } from "@/lib/reports";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
+import { testOrg } from "@opentab/db/test-utils";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -55,7 +56,7 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
     const slug = `sale-switch-speed-${randomUUID()}`;
     const [org] = await db
       .insert(organisations)
-      .values({ name: slug, slug, countryCode: "GR" })
+      .values(testOrg({ name: slug, slug, countryCode: "GR" }))
       .returning({ id: organisations.id });
     const orgId = org.id;
     createdOrgs.push(orgId);

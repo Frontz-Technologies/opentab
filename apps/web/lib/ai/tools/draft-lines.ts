@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { propose } from "@/lib/capabilities";
 import { checkAmounts, lineSchema } from "@/lib/entities";
 
 /**
@@ -27,4 +28,23 @@ export function checkDraftAmounts(
     },
     ctx,
   );
+}
+
+/** What the model is told about a proposal: its card waits, or why there is none. */
+export function proposed(
+  asked: Awaited<ReturnType<typeof propose>>,
+  nothing: string,
+) {
+  if (asked.status === "failed") {
+    const { code, message } = asked.error;
+    return { error: { code, message } };
+  }
+  if (asked.status !== "pending") {
+    throw new Error("The change could not be proposed.");
+  }
+  return {
+    proposalId: asked.id,
+    status: "waiting_for_approval",
+    note: `${nothing} The user decides on the card; do not say it is done.`,
+  };
 }

@@ -73,7 +73,12 @@ vi.mock("@/lib/config", async (orig) => ({
 
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import {
   contacts,
   documentLinks,
@@ -167,12 +172,14 @@ beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
   h.db = db;
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other",
+      defaultCurrency: "EUR",
+    }),
+  );
   const [a, b] = await db
     .insert(contacts)
     .values([

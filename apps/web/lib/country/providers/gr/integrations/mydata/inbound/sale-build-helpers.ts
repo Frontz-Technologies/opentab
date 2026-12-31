@@ -2,13 +2,15 @@
 // currency check, and the books' refusals as codes of the sync.
 
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
+import { orgCurrencyOf } from "@/lib/inbox";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { BuildError } from "./received-builder";
-import type { ParsedInvoice } from "@opentab/country-gr/mydata";
+import {
+  MYDATA_CURRENCY,
+  type ParsedInvoice,
+} from "@opentab/country-gr/mydata";
 
 /** One key per organisation, source and MARK. */
 export function invoiceIdempotencyKey(
@@ -32,11 +34,7 @@ export async function assertEuroOrganisation(
   db: Db,
   orgId: string,
 ): Promise<void> {
-  const [org] = await db
-    .select({ currency: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  if ((org?.currency ?? "EUR") !== "EUR") {
+  if ((await orgCurrencyOf(db, orgId)) !== MYDATA_CURRENCY) {
     throw new BuildError("org_currency_not_eur");
   }
 }

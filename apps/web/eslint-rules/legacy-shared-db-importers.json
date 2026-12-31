@@ -78,7 +78,6 @@
   "lib/inbox/stage.ts",
   "lib/inbox/staged.ts",
   "lib/inbox/suggest.ts",
-  "lib/invoicing/draft-invoices.ts",
   "lib/mailbox/account.ts",
   "lib/mailbox/sync-state.ts",
   "lib/mailbox/test-connection.ts",

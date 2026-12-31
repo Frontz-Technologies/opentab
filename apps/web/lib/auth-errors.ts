@@ -10,6 +10,7 @@ type AuthErrorKey =
   | "passwordTooLong"
   | "resetFailed"
   | "signUpFailed"
+  | "companyRequired"
   | "somethingWentWrong";
 
 type AuthTranslate = (
@@ -35,6 +36,7 @@ const CODE_TO_KEY: Record<string, AuthErrorKey> = {
   TOKEN_EXPIRED: "resetFailed",
   USER_ALREADY_EXISTS: "signUpFailed",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "signUpFailed",
+  COMPANY_REQUIRED: "companyRequired",
 };
 
 function parseWaitSeconds(header: string | null): number | undefined {

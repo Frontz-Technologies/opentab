@@ -59,6 +59,7 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["amount_locked", "amountLocked"],
   ["source_file_locked", "sourceFileLocked"],
   ["file_in_use", "fileInUse"],
+  ["file_gone", "fileGone"],
   ["recorded_amounts", "recordedAmounts"],
 ]);
 

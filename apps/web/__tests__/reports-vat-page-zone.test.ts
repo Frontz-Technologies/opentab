@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import type { ReactElement } from "react";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, users } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -79,7 +79,9 @@ describe("VAT page opens on the filing period of the user's own date", () => {
     dbHolder.current = db;
     await db
       .insert(organisations)
-      .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+      .values(
+        testOrg({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" }),
+      );
     await db
       .insert(users)
       .values({ id: "u1", email: "u@example.test", name: "U" });

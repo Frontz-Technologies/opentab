@@ -1,4 +1,4 @@
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, contacts, expenseCategories } from "@opentab/db/schema";
 import {
   SALE,
@@ -52,14 +52,19 @@ export async function seedNetBasisOrgs(
   { vatRegistered }: { vatRegistered: boolean | null },
 ) {
   await db.insert(organisations).values([
-    {
+    testOrg({
       id: ORG_A,
       name: "Org A",
       slug: "org-a",
       defaultCurrency: "EUR",
       vatRegistered,
-    },
-    { id: ORG_B, name: "Org B", slug: "org-b", defaultCurrency: "EUR" },
+    }),
+    testOrg({
+      id: ORG_B,
+      name: "Org B",
+      slug: "org-b",
+      defaultCurrency: "EUR",
+    }),
   ]);
   const [x, y, z] = await db
     .insert(contacts)

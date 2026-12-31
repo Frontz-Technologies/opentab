@@ -50,7 +50,12 @@ vi.mock("@/lib/fx", () => ({
 
 import { eq } from "drizzle-orm";
 import { inOrg } from "@/lib/tenancy";
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { z } from "zod";
 import {
   contactIdentifiers,
@@ -105,12 +110,14 @@ beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
   held.db = db;
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other",
+      defaultCurrency: "EUR",
+    }),
+  );
   const made = await db
     .insert(contacts)
     .values([
@@ -1228,7 +1235,7 @@ describe("the lock order of the preview", () => {
 });
 
 describe("send destination, tax authority notices, hidden-only changes", () => {
-  const setCountry = (code: string | null) =>
+  const setCountry = (code: string) =>
     asOwner(() =>
       db
         .update(organisations)
@@ -1265,7 +1272,7 @@ describe("send destination, tax authority notices, hidden-only changes", () => {
   });
   it("no integration, one not connected, or direct submission off, shows none; a quote shows no destination", async () => {
     const id = await docIn("invoice", "issued");
-    await setCountry(null);
+    await setCountry("CH");
     expect((await shown("send_invoice", { id })).destination.after).toBe(
       "none",
     );
@@ -1289,7 +1296,7 @@ describe("send destination, tax authority notices, hidden-only changes", () => {
     await lostRun(
       "send_invoice",
       { id },
-      () => setCountry(null),
+      () => setCountry("CH"),
       "invoice",
       id,
     );

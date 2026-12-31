@@ -12,7 +12,7 @@ import {
 
 import { cleanup, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   countryIntegrationCredentials,
   organisations,
@@ -121,7 +121,7 @@ afterAll(async () => {
 beforeEach(async () => {
   const [org] = await db()
     .insert(organisations)
-    .values({ name: "T", slug: `pages-${++seq}`, countryCode: "GR" })
+    .values(testOrg({ name: "T", slug: `pages-${++seq}`, countryCode: "GR" }))
     .returning();
   orgId = org.id;
   await db()

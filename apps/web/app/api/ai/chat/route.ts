@@ -1,5 +1,3 @@
-import { TOOL_APPROVAL } from "@/lib/ai/tool-approval";
-import { createHmac } from "node:crypto";
 import {
   convertToModelMessages,
   createIdGenerator,
@@ -16,13 +14,11 @@ import {
 import {
   AI_BUDGET_EXCEEDED_TEXT,
   AI_CONFIG_TEXT,
-  AI_CONTACT_GONE_TEXT,
   AI_DEMO_UNAVAILABLE_TEXT,
   AI_INPUT_REFUSED_TEXT,
   AI_NOT_SET_UP_CODE,
   AI_STREAM_FAILURE_TEXT,
 } from "@/lib/ai-shared";
-import { ContactNotFoundError } from "@/lib/security";
 import { findAiLimitError } from "@/lib/ai-usage";
 import { createChatModel } from "@/lib/ai/provider";
 import { chatRateLimit, type RateLimitResult } from "@/lib/rate-limit";
@@ -45,24 +41,8 @@ const log = createLogger("ai-chat");
 const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
 
 /**
- * Signs tool approval requests and verifies the signature on return. History is
- * stored server-side (prepareTurn); the signature is a second guard on an
- * approved tool part.
- */
-function getToolApprovalSecret(): string {
-  const authSecret = process.env.BETTER_AUTH_SECRET;
-  if (!authSecret) {
-    throw new Error("BETTER_AUTH_SECRET is required to sign tool approvals");
-  }
-  return createHmac("sha256", authSecret)
-    .update("opentab:ai-tool-approval")
-    .digest("hex");
-}
-
-/**
  * The text a failed stream or tool sends to the browser, and what is logged
- * for it. Two errors are not failures: an input the model was told to correct,
- * and a contact deleted between the card and the approval.
+ * for it. An input the model was told to correct is not a failure.
  */
 function streamErrorText(error: unknown, orgId: string): string {
   // The model reads why the input was refused and corrects it: not a failure.
@@ -70,15 +50,6 @@ function streamErrorText(error: unknown, orgId: string): string {
   if (InvalidToolInputError.isInstance(error)) {
     log.info("AI tool input refused", { orgId, tool: error.toolName });
     return AI_INPUT_REFUSED_TEXT;
-  }
-  // The contact was deleted between the card and the approval: the card
-  // says so, and nothing was saved.
-  if (
-    error instanceof ContactNotFoundError ||
-    (error as { cause?: unknown })?.cause instanceof ContactNotFoundError
-  ) {
-    log.info("AI tool refused: contact gone", { orgId });
-    return AI_CONTACT_GONE_TEXT;
   }
   log.error("AI chat stream error", {
     orgId,
@@ -161,7 +132,7 @@ export async function POST(req: Request): Promise<Response> {
   const done = log.time("ai-chat-stream");
 
   // Set up before the turn is saved: a failure here must leave the thread
-  // as it was, so the user's retry (or approval) still works.
+  // as it was, so the user's retry still works.
   const toolContext = await contextForAgent({ threadId: null });
   const today = todayFor(toolContext);
   const body = await readBody(req);
@@ -219,27 +190,14 @@ export async function POST(req: Request): Promise<Response> {
     ignoreIncompleteToolCalls: true,
   });
 
-  // Only an approved call has a tool to finish. A refusal can be stopped.
-  const runsApprovedTool = turn.messages
-    .at(-1)
-    ?.parts.some(
-      (part) =>
-        "approval" in part &&
-        part.state === "approval-responded" &&
-        part.approval.approved === true,
-    );
-
   const result = streamText({
     model,
     system,
     messages,
     tools,
     ...chatStepOptions(),
-    // Client disconnect cancels the upstream call, except when answering an
-    // approval: the tool must finish and save its result.
-    abortSignal: runsApprovedTool ? undefined : req.signal,
-    toolApproval: TOOL_APPROVAL,
-    experimental_toolApprovalSecret: getToolApprovalSecret(),
+    // Client disconnect cancels the upstream call.
+    abortSignal: req.signal,
     // The stream's own `onError` below logs; the SDK default would print the
     // full error, whose message can quote the conversation.
     onError: () => undefined,

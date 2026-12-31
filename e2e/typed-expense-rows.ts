@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { seedBills } from "./bills";
 import { fillLineItem, pickFirstCategory } from "./helpers";
+import { fillVat } from "./sale-form";
 
 export const TYPED = {
   number: "TYP-743-1",
@@ -38,6 +39,8 @@ export async function typeExpense(
     .fill(number);
   await page.getByRole("button", { name: "Add item" }).click();
   await fillLineItem(page, { name: "Office supplies", qty: "1", price: "50" });
+  // The seeded bills carry no VAT; the totals must match.
+  await fillVat(page, "0");
 }
 
 /** Seeds a bill of the same supplier and total as `typeExpense`, with no invoice number. */

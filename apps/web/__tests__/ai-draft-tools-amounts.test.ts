@@ -5,9 +5,6 @@ import { buildToolContext } from "./helpers/tool-catalogue-db";
 // tool's input check, with a text the model can read and no id or SQL in it.
 
 vi.mock("@/lib/reports/queries", () => ({}));
-vi.mock("@/lib/invoicing/draft-invoices", () => ({
-  createDraftInvoice: vi.fn(),
-}));
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
   propose: vi.fn(async () => ({ status: "pending", id: "p-1" })),

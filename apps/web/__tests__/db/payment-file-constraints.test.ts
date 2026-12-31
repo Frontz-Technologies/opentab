@@ -64,7 +64,7 @@ const fileRow = (over: Row = {}): Row => {
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   const org = await db.execute(
-    sql`insert into organisation (name, slug) values ('Org', 'org') returning id`,
+    sql`insert into organisation (name, slug, country_code, default_currency) values ('Org', 'org', 'CH', 'EUR') returning id`,
   );
   orgId = org.rows[0].id as string;
   contactId = (
@@ -296,8 +296,6 @@ describe("AC-3 file and attachment", () => {
     ["file_text_not_blank", { mime_type: "" }],
     ["file_text_not_blank", { original_name: "  " }],
     ["file_size_nonneg", { size: -1 }],
-    ["file_ai_confidence_range", { ai_confidence: 1.5 }],
-    ["file_ai_confidence_range", { ai_confidence: "NaN" }],
   ] as [string, Row][])("rejects a file: %s", async (name, over) => {
     await expectRejected("file", fileRow(over), name);
   });

@@ -110,6 +110,6 @@ async function DashboardWithData({
   );
 }
 
-function declaredKinds(countryCode: string | null): string[] {
+function declaredKinds(countryCode: string): string[] {
   return getCountryProvider(countryCode).integrations.map((i) => i.kind);
 }

@@ -34,7 +34,7 @@ vi.mock("@/lib/country", async (orig) => {
   const real = await orig<typeof import("@/lib/country")>();
   return {
     ...real,
-    getCountryProvider: (code: string | null) => {
+    getCountryProvider: (code: string) => {
       const provider = real.getCountryProvider(code);
       return code === "GR"
         ? { ...provider, integrations: [...provider.integrations, m.plain] }

@@ -35,6 +35,7 @@ import {
 } from "@/lib/country/resolve-submission";
 import { storeOutcome } from "@/lib/country/submit-outcome";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
+import { testOrg } from "@opentab/db/test-utils";
 
 const MARK = "400001234567890";
 const SENT = new Date("2026-03-11T10:00:00.000Z");
@@ -166,12 +167,14 @@ describe.skipIf(!enabled)("an answer about an unclear send, overlapped", () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 8 });
     holder = createDb(process.env.DATABASE_URL!, { max: 2 });
     await owner.insert(organisations).values(
-      orgs.map((id) => ({
-        id,
-        name: "Race",
-        slug: `resolve-${id}`,
-        countryCode: "GR",
-      })),
+      orgs.map((id) =>
+        testOrg({
+          id,
+          name: "Race",
+          slug: `resolve-${id}`,
+          countryCode: "GR",
+        }),
+      ),
     );
     await owner.insert(countryIntegrationCredentials).values(
       orgs.map((orgId) => ({

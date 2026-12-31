@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useTranslations } from "next-intl";
+import { useMemo, useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ImageIcon } from "lucide-react";
 import {
@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Combobox } from "@/components/ui/combobox";
+import { CountryCombobox } from "@/components/forms/country-combobox";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import {
   Field,
@@ -35,36 +35,6 @@ const MONTHS = [
   "October",
   "November",
   "December",
-];
-
-const EU_COUNTRIES = [
-  { code: "GR", name: "Greece" },
-  { code: "AT", name: "Austria" },
-  { code: "BE", name: "Belgium" },
-  { code: "BG", name: "Bulgaria" },
-  { code: "HR", name: "Croatia" },
-  { code: "CY", name: "Cyprus" },
-  { code: "CZ", name: "Czech Republic" },
-  { code: "DK", name: "Denmark" },
-  { code: "EE", name: "Estonia" },
-  { code: "FI", name: "Finland" },
-  { code: "FR", name: "France" },
-  { code: "DE", name: "Germany" },
-  { code: "HU", name: "Hungary" },
-  { code: "IE", name: "Ireland" },
-  { code: "IT", name: "Italy" },
-  { code: "LV", name: "Latvia" },
-  { code: "LT", name: "Lithuania" },
-  { code: "LU", name: "Luxembourg" },
-  { code: "MT", name: "Malta" },
-  { code: "NL", name: "Netherlands" },
-  { code: "PL", name: "Poland" },
-  { code: "PT", name: "Portugal" },
-  { code: "RO", name: "Romania" },
-  { code: "SK", name: "Slovakia" },
-  { code: "SI", name: "Slovenia" },
-  { code: "ES", name: "Spain" },
-  { code: "SE", name: "Sweden" },
 ];
 
 const selectClass =
@@ -108,6 +78,11 @@ export function CompanyForm({
 }: CompanyFormProps) {
   const t = useTranslations("settings");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
+  const countryNames = useMemo(
+    () => new Intl.DisplayNames([locale], { type: "region" }),
+    [locale],
+  );
   const [isPending, startTransition] = useTransition();
   const [detectedCountry, setDetectedCountry] = useState<string | null>(
     initialData.country || null,
@@ -215,7 +190,9 @@ export function CompanyForm({
               label={t("taxId")}
               hint={
                 detectedCountry
-                  ? `Detected country: ${EU_COUNTRIES.find((c) => c.code === detectedCountry)?.name ?? detectedCountry}`
+                  ? `Detected country: ${
+                      countryNames.of(detectedCountry) ?? detectedCountry
+                    }`
                   : "Enter your VAT number (e.g. EL123456789 or 123456789)"
               }
             >
@@ -405,21 +382,11 @@ export function CompanyForm({
           <SectionHeading>{t("address")}</SectionHeading>
           <div className="grid grid-cols-1 gap-5">
             <Field label={t("country")}>
-              <Combobox
-                options={EU_COUNTRIES.map((c) => ({
-                  value: c.code,
-                  label: c.name,
-                }))}
-                value={detectedCountry ?? undefined}
-                onChange={(code) => setDetectedCountry(code || null)}
-                placeholder={t("selectCountry")}
-                searchPlaceholder={t("searchCountry")}
-                ariaLabel={t("country")}
-              />
-              <input
-                type="hidden"
+              <CountryCombobox
                 name="country"
                 value={detectedCountry ?? ""}
+                onChange={(code) => setDetectedCountry(code || null)}
+                ariaLabel={t("country")}
               />
             </Field>
             <Field label={t("addressLine1")}>

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
@@ -41,12 +41,14 @@ describe("reports/queries — exchange_rate conversion", () => {
     db = ctx.db;
     teardown = ctx.teardown;
 
-    await db.insert(organisations).values({
-      id: ORG_ID,
-      name: "Acme",
-      slug: "acme",
-      defaultCurrency: "EUR",
-    });
+    await db.insert(organisations).values(
+      testOrg({
+        id: ORG_ID,
+        name: "Acme",
+        slug: "acme",
+        defaultCurrency: "EUR",
+      }),
+    );
     await db.insert(contacts).values({
       id: CONTACT_ID,
       orgId: ORG_ID,

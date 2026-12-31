@@ -7,7 +7,7 @@ import {
 } from "@/lib/ai/settings";
 import { createLogger } from "@/lib/logging";
 import type { Db } from "@opentab/db";
-import type { FileScope } from "./document-files";
+import type { FileScope } from "@/lib/files";
 import { extractReceiptData, type ExtractedExpenseData } from "./ai-extraction";
 import { matchSupplier } from "./supplier-matching";
 

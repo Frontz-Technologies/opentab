@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, contacts, users } from "@opentab/db/schema";
 import {
   SALE,
@@ -31,7 +31,7 @@ vi.mock("@/lib/session", () => ({
     user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
     org: {
       id: "11111111-1111-4111-8111-111111111111",
-      countryCode: null,
+      countryCode: "CH",
       defaultCurrency: "EUR",
       vatRegistered: true,
     },
@@ -124,7 +124,9 @@ describe("overdue and the earlier period are one rule", () => {
     dbHolder.current = db;
     await db
       .insert(organisations)
-      .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+      .values(
+        testOrg({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" }),
+      );
     await db.insert(users).values({
       id: "u1",
       email: "u@example.test",
@@ -194,7 +196,7 @@ describe("overdue and the earlier period are one rule", () => {
         userId: "u1",
         locale: "en",
         orgId: ORG,
-        countryCode: null,
+        countryCode: "CH",
         baseCurrency: "EUR",
         role: "owner",
         timeZone: "UTC",
@@ -216,7 +218,7 @@ describe("overdue and the earlier period are one rule", () => {
       userId: "u1",
       locale: "en",
       orgId: ORG,
-      countryCode: null,
+      countryCode: "CH",
       baseCurrency: "EUR",
       role: "owner",
       timeZone: "UTC",

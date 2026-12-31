@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomBytes } from "crypto";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   countryIntegrationCredentials,
@@ -46,7 +46,7 @@ describe("loadMydataConfig — cross-org", () => {
   async function addOrg(slug: string, countryCode: string) {
     const [o] = await dbHolder.current
       .insert(organisations)
-      .values({ name: slug, slug, countryCode })
+      .values(testOrg({ name: slug, slug, countryCode }))
       .returning();
     return o.id;
   }

@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { organisations, expenseCategories } from "@opentab/db/schema";
 
@@ -50,19 +50,23 @@ describe("setCategoryActive — cross-org isolation", () => {
 
     const [a] = await ctx.db
       .insert(organisations)
-      .values({
-        name: "Org A",
-        slug: "org-a-cat-274",
-        countryCode: "GR",
-      })
+      .values(
+        testOrg({
+          name: "Org A",
+          slug: "org-a-cat-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     const [b] = await ctx.db
       .insert(organisations)
-      .values({
-        name: "Org B",
-        slug: "org-b-cat-274",
-        countryCode: "GR",
-      })
+      .values(
+        testOrg({
+          name: "Org B",
+          slug: "org-b-cat-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;
@@ -160,19 +164,23 @@ describe("expense detail page category lookup — cross-org isolation", () => {
 
     const [a] = await db
       .insert(organisations)
-      .values({
-        name: "Org A",
-        slug: "org-a-detail-cat-274",
-        countryCode: "GR",
-      })
+      .values(
+        testOrg({
+          name: "Org A",
+          slug: "org-a-detail-cat-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     const [b] = await db
       .insert(organisations)
-      .values({
-        name: "Org B",
-        slug: "org-b-detail-cat-274",
-        countryCode: "GR",
-      })
+      .values(
+        testOrg({
+          name: "Org B",
+          slug: "org-b-detail-cat-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;

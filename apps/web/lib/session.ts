@@ -30,7 +30,7 @@ export type SessionContext = {
     id: string;
     name: string;
     slug: string;
-    countryCode: string | null;
+    countryCode: string;
     defaultCurrency: string;
     fiscalYearStart: number;
     taxId: string | null;
@@ -128,7 +128,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       id: org.id,
       name: org.name,
       slug: org.slug,
-      countryCode: org.countryCode ?? null,
+      countryCode: org.countryCode,
       defaultCurrency: org.defaultCurrency,
       fiscalYearStart: org.fiscalYearStart,
       taxId: org.taxId ?? null,

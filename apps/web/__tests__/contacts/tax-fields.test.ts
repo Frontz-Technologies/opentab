@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
   contacts,
@@ -70,11 +74,11 @@ describe("contact tax fields", () => {
     ({ db, teardown } = await createTestDb());
     const [a] = await db
       .insert(organisations)
-      .values({ name: "A", slug: "tax-fields-a", countryCode: "GR" })
+      .values(testOrg({ name: "A", slug: "tax-fields-a", countryCode: "GR" }))
       .returning();
     const [b] = await db
       .insert(organisations)
-      .values({ name: "B", slug: "tax-fields-b", countryCode: "GR" })
+      .values(testOrg({ name: "B", slug: "tax-fields-b", countryCode: "GR" }))
       .returning();
     orgA = a.id;
     orgB = b.id;
@@ -139,7 +143,9 @@ describe("contact tax fields", () => {
   it("shows the prefix only for a country other than the organisation's", async () => {
     const [orgDe] = await db
       .insert(organisations)
-      .values({ name: "DE org", slug: "tax-fields-de", countryCode: "DE" })
+      .values(
+        testOrg({ name: "DE org", slug: "tax-fields-de", countryCode: "DE" }),
+      )
       .returning();
     const greek = await contact(orgDe.id, { countryCode: "GR" });
     await identifier(orgDe.id, greek.id, {

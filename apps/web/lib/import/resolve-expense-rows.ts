@@ -25,9 +25,10 @@ export async function resolveExpenseRows(
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
 
   // The default categories are created on first use elsewhere in the app.
-  await ensureCategoriesSeeded(orgId, org?.countryCode ?? null);
+  await ensureCategoriesSeeded(orgId, org.countryCode);
   const categories = await db
     .select({
       id: expenseCategories.id,

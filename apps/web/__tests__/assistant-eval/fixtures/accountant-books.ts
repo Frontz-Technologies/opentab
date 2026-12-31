@@ -165,6 +165,7 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
       const [file] = await db
         .insert(files)
         .values({
+          storedAt: new Date(),
           orgId: ORG_BOOKS,
           storageKey: `${ORG_BOOKS}/${made.id}.pdf`,
           sha256: String(fileNo).padStart(64, "0"),

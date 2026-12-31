@@ -65,7 +65,12 @@ vi.mock("@/lib/capabilities", async (original) => ({
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
@@ -419,12 +424,14 @@ describe("credit notes", () => {
     await resetRole(db as unknown as TestDatabase);
     let foreign: string;
     try {
-      await db.insert(organisations).values({
-        id: other,
-        name: "Other",
-        slug: `other-${other}`,
-        defaultCurrency: "EUR",
-      });
+      await db.insert(organisations).values(
+        testOrg({
+          id: other,
+          name: "Other",
+          slug: `other-${other}`,
+          defaultCurrency: "EUR",
+        }),
+      );
       const [c] = await db
         .insert(contacts)
         .values({ orgId: other, displayName: "Foreign" })

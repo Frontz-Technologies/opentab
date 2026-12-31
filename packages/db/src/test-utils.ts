@@ -16,6 +16,17 @@ import * as schema from "./schema/index";
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>;
 
+/**
+ * Names the country and currency a test does not care about, because the
+ * columns have no default. Switzerland has no country package, so no country
+ * rule applies.
+ */
+export function testOrg<T extends object>(
+  values: T,
+): Omit<{ countryCode: string; defaultCurrency: string }, keyof T> & T {
+  return { countryCode: "CH", defaultCurrency: "EUR", ...values };
+}
+
 // `import.meta.dirname` and not `import.meta.url`, which is not a file URL in jsdom tests.
 const migrationsFolder = join(import.meta.dirname, "..", "migrations");
 

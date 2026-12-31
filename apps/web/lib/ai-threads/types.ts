@@ -25,13 +25,7 @@ export type VersionedThread = LoadedThread & { version: string };
 
 /** Why an incoming chat message was refused. */
 export type MergeFailure =
-  | "bad_message"
-  | "bad_role"
-  | "duplicate_id"
-  | "approval_pending"
-  | "no_matching_approval"
-  | "too_long"
-  | "thread_full";
+  "bad_message" | "bad_role" | "duplicate_id" | "too_long" | "thread_full";
 
 export type MergeResult =
   { ok: true; messages: UIMessage[] } | { ok: false; code: MergeFailure };

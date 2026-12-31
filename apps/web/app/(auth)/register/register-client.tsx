@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormError } from "@/components/auth/form-error";
+import { CompanyFields, type CompanyFieldsValue } from "./company-fields";
 
 interface RegisterClientProps {
   // Server passes null when LEGAL_TERMS_URL or LEGAL_PRIVACY_URL is unset. The
@@ -34,6 +35,10 @@ export function RegisterClient({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [company, setCompany] = useState<CompanyFieldsValue>({
+    country: "",
+    currency: "",
+  });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -59,6 +64,8 @@ export function RegisterClient({
         name,
         email,
         password,
+        // Spread: Better Auth types its own body fields only.
+        ...company,
         fetchOptions: wait.fetchOptions,
       });
       if (result.error) {
@@ -125,6 +132,12 @@ export function RegisterClient({
           />
         </div>
 
+        <CompanyFields
+          value={company}
+          onChange={setCompany}
+          className="bg-surface-container-lowest border-none focus:bg-surface-container-high transition-colors h-12"
+        />
+
         <div className="space-y-2">
           <Label htmlFor="password" className="text-on-surface-variant">
             {t("password")}
@@ -187,7 +200,9 @@ export function RegisterClient({
             !name.trim() ||
             !email.trim() ||
             !password.trim() ||
-            !confirmPassword.trim()
+            !confirmPassword.trim() ||
+            !company.country ||
+            !company.currency
           }
           className="w-full h-12 bg-primary text-on-primary font-bold text-base border-none hover:opacity-90"
         >

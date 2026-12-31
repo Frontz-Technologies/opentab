@@ -13,5 +13,7 @@ export {
   formatNumber,
   formatPercent,
   formatRate,
+  formatUnitPrice,
 } from "./format";
 export type { FormatMoneyOptions } from "./format";
+export { SUGGESTED_CURRENCY, suggestedCurrency } from "./suggested-currency";

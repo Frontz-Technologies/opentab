@@ -22,6 +22,7 @@ import {
 import { db } from "@/lib/db";
 import { closedPeriodsOn } from "@/lib/books";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
+import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
 import type { MydataCursor } from "./cursor";
 import { isExhausted } from "./cursor-advance";
 import {
@@ -51,11 +52,14 @@ export function repairableRows(
   const received = direction === "received";
   const gaveUp = gaveUpMarks(cursor);
   const typeOf = sql`(${inboxItems.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`;
-  const currencyIn = (codes: string[]) =>
-    or(isNull(inboxItems.currency), inArray(inboxItems.currency, codes));
+  // Only a purchase may state no currency; a sale without one waits for a person.
+  const purchaseCurrency = or(
+    isNull(inboxItems.currency),
+    inArray(inboxItems.currency, [...SUPPORTED_CURRENCY_CODES]),
+  );
   const records = and(
     inArray(typeOf, [...expenseInvoiceTypes(), ...buildableCreditTypes()]),
-    currencyIn(received ? [...SUPPORTED_CURRENCY_CODES] : ["EUR"]),
+    received ? purchaseCurrency : eq(inboxItems.currency, MYDATA_CURRENCY),
   );
   return and(
     eq(inboxItems.orgId, orgId),
@@ -71,10 +75,7 @@ export function repairableRows(
       ? records
       : or(
           records,
-          and(
-            inArray(typeOf, purchaseInvoiceTypes()),
-            currencyIn([...SUPPORTED_CURRENCY_CODES]),
-          ),
+          and(inArray(typeOf, purchaseInvoiceTypes()), purchaseCurrency),
         ),
     notExists(
       db

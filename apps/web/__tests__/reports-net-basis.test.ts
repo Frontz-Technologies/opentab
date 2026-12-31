@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, contacts } from "@opentab/db/schema";
 import {
   SALE,
@@ -159,13 +159,15 @@ describe("VAT status resolution (AC-9)", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await createTestDb());
-    const rows = Object.entries(ORGS).map(([k, id]) => ({
-      id,
-      name: k,
-      slug: k.toLowerCase(),
-      vatRegistered:
-        k === "yesZeroVat" ? true : k === "noWithVat" ? false : null,
-    }));
+    const rows = Object.entries(ORGS).map(([k, id]) =>
+      testOrg({
+        id,
+        name: k,
+        slug: k.toLowerCase(),
+        vatRegistered:
+          k === "yesZeroVat" ? true : k === "noWithVat" ? false : null,
+      }),
+    );
     await db.insert(organisations).values(rows);
     const add = async (
       orgId: string,
@@ -277,7 +279,7 @@ describe("net amount reconciles with total - tax_amount (AC-3, AC-7)", () => {
     ({ db, teardown } = await createTestDb());
     await db
       .insert(organisations)
-      .values({ id: ORG, name: "R", slug: "r", vatRegistered: true });
+      .values(testOrg({ id: ORG, name: "R", slug: "r", vatRegistered: true }));
     [{ id: contactId }] = await db
       .insert(contacts)
       .values({ orgId: ORG, displayName: "C" })

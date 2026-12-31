@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   contacts,
   countryIntegrationSubmissions,
@@ -246,6 +246,28 @@ describe("ingestSourceRecord", () => {
       (await billOf(orgUsd, outcome.expenseId as string)).currencyCode;
     expect(await currencyOf(noCurrency as { expenseId: string })).toBe("USD");
     expect(await currencyOf(withCurrency as { expenseId: string })).toBe("GBP");
+  });
+
+  it("drafts a CHF company's receipt without a currency in CHF", async () => {
+    const [orgChf] = await dbHolder.current
+      .insert(organisations)
+      .values(
+        testOrg({
+          name: "ingest-chf",
+          slug: "ingest-chf",
+          defaultCurrency: "CHF",
+        }),
+      )
+      .returning();
+
+    const outcome = await ingestSourceRecord(
+      orgChf.id,
+      sourceRecord({ currency: null }),
+    );
+    if (outcome.kind !== "created") throw new Error("expected created");
+    expect((await billOf(orgChf.id, outcome.expenseId)).currencyCode).toBe(
+      "CHF",
+    );
   });
 
   it("keeps the source file after the bill is voided and files are cleaned up (user_deleted)", async () => {

@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { systemRoleDb } from "./helpers/system-role-db";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   inboxItems,
   INBOX_ITEM_STATUS,
@@ -146,7 +146,7 @@ describe("mailbox sweep", () => {
     n++;
     const [org] = await db()
       .insert(organisations)
-      .values({ name: `Org ${n}`, slug: `sweep-org-${n}` })
+      .values(testOrg({ name: `Org ${n}`, slug: `sweep-org-${n}` }))
       .returning();
     orgId = org.id;
     const saved = await saveMailbox(dbHolder.current, orgId, base);

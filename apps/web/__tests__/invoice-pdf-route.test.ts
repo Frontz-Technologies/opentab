@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   countryIntegrationSubmissions,
@@ -68,7 +68,7 @@ describe("GET /api/invoices/[id]/pdf", () => {
       (
         await db
           .insert(organisations)
-          .values({ name: slug, slug, countryCode: "GR" })
+          .values(testOrg({ name: slug, slug, countryCode: "GR" }))
           .returning()
       )[0];
     const orgA = await mkOrg("pdf-route-a");

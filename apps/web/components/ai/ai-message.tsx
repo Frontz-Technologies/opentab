@@ -4,7 +4,6 @@ import { isToolUIPart, type UIMessage } from "ai";
 import { useTranslations } from "next-intl";
 import { AiMarkdown } from "@/components/ai/ai-markdown";
 import { AiToolResult } from "@/components/ai/ai-tool-result";
-import { useAiChat } from "@/components/ai/ai-chat-provider";
 
 type AiMessageProps = {
   message: UIMessage;
@@ -19,7 +18,6 @@ export function hasVisibleContent(message: UIMessage): boolean {
 }
 
 export function AiMessage({ message }: AiMessageProps) {
-  const { addToolApprovalResponse, status } = useAiChat();
   const t = useTranslations("ai.threads.notes");
 
   if (message.role === "user") {
@@ -34,8 +32,6 @@ export function AiMessage({ message }: AiMessageProps) {
   }
 
   if (!hasVisibleContent(message)) return null;
-
-  const isBusy = status === "submitted" || status === "streaming";
 
   return (
     <div
@@ -57,16 +53,7 @@ export function AiMessage({ message }: AiMessageProps) {
           ) : null;
         }
         if (isToolUIPart(part)) {
-          return (
-            <AiToolResult
-              key={part.toolCallId}
-              part={part}
-              disabled={isBusy}
-              onRespond={(id, approved) =>
-                addToolApprovalResponse({ id, approved })
-              }
-            />
-          );
+          return <AiToolResult key={part.toolCallId} part={part} />;
         }
         return null;
       })}

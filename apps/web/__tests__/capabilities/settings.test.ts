@@ -51,6 +51,7 @@ import {
   setupDb,
   USER,
 } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const OTHER_USER = "55555555-5555-4555-8555-555555555555";
@@ -62,12 +63,14 @@ let teardown: () => Promise<void>;
 beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other",
+      defaultCurrency: "EUR",
+    }),
+  );
   const now = new Date();
   await db
     .insert(users)

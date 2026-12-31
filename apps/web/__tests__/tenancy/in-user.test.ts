@@ -13,6 +13,7 @@ import {
   createTestDb,
   resetRole,
   type TestDatabase,
+  testOrg,
 } from "@opentab/db/test-utils";
 import {
   contacts,
@@ -48,10 +49,12 @@ beforeAll(async () => {
     { id: USER_A, email: "a@example.test", name: "a" },
     { id: USER_B, email: "b@example.test", name: "b" },
   ]);
-  await db.insert(organisations).values([
-    { id: ORG_A, name: "a", slug: "a", defaultCurrency: "EUR" },
-    { id: ORG_B, name: "b", slug: "b", defaultCurrency: "EUR" },
-  ]);
+  await db
+    .insert(organisations)
+    .values([
+      testOrg({ id: ORG_A, name: "a", slug: "a", defaultCurrency: "EUR" }),
+      testOrg({ id: ORG_B, name: "b", slug: "b", defaultCurrency: "EUR" }),
+    ]);
   await db.insert(orgMemberships).values([
     { userId: USER_A, orgId: ORG_A, role: "owner" },
     { userId: USER_B, orgId: ORG_B, role: "owner" },

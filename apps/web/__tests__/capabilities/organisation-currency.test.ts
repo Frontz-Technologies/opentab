@@ -36,6 +36,7 @@ beforeAll(async () => {
     id: OTHER,
     name: "Other",
     slug: "other",
+    countryCode: "CH",
     defaultCurrency: "EUR",
   });
 });

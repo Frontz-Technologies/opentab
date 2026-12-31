@@ -13,6 +13,7 @@ import {
   createTestDb,
   resetRole,
   type TestDatabase,
+  testOrg,
 } from "@opentab/db/test-utils";
 import {
   oauthClient,
@@ -50,7 +51,7 @@ beforeAll(async () => {
   holder.db = test.db;
   await db
     .insert(organisations)
-    .values({ id: ORG, name: "a", slug: "a", defaultCurrency: "EUR" });
+    .values(testOrg({ id: ORG, name: "a", slug: "a", defaultCurrency: "EUR" }));
   await db.insert(oauthClient).values({
     id: "c1",
     clientId: "client-1",

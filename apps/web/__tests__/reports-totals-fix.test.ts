@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, contacts } from "@opentab/db/schema";
 import {
   SALE,
@@ -85,10 +85,12 @@ describe("credit notes of cancelled invoices (report totals)", () => {
 
   beforeAll(async () => {
     ({ db, teardown } = await createTestDb());
-    await db.insert(organisations).values([
-      { id: ORG, name: "A", slug: "a3", vatRegistered: true },
-      { id: OTHER, name: "B", slug: "b3", vatRegistered: true },
-    ]);
+    await db
+      .insert(organisations)
+      .values([
+        testOrg({ id: ORG, name: "A", slug: "a3", vatRegistered: true }),
+        testOrg({ id: OTHER, name: "B", slug: "b3", vatRegistered: true }),
+      ]);
     const [c] = await db
       .insert(contacts)
       .values({ orgId: ORG, displayName: "C" })

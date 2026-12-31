@@ -50,7 +50,12 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { eq } from "drizzle-orm";
 import {
   contacts,
@@ -92,12 +97,14 @@ beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
   held.db = db;
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other",
+      defaultCurrency: "EUR",
+    }),
+  );
   const rows = await db
     .insert(contacts)
     .values([
@@ -584,9 +591,12 @@ describe("registry", () => {
       "bill",
       "supplier_credit",
     ];
-    // The assistant also proposes a bill; nothing else here is offered to it.
+    // The assistant also proposes a bill and a draft invoice; nothing else
+    // here is offered to it.
     const surfacesOf = (name: string) =>
-      name === "create_bill" ? ["web", "agent"] : ["web"];
+      name === "create_bill" || name === "create_invoice"
+        ? ["web", "agent"]
+        : ["web"];
     for (const entity of [...offered, "payment"]) {
       for (const c of capsOf(entity)) {
         expect(c.surfaces, c.name).toEqual(surfacesOf(c.name));

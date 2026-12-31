@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import {
   users,
   organisations,
@@ -64,13 +64,13 @@ describe("documents schema org isolation", () => {
 
     const [orgA] = await db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a" })
+      .values(testOrg({ name: "Org A", slug: "org-a" }))
       .returning();
     orgAId = orgA.id;
 
     const [orgB] = await db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b" })
+      .values(testOrg({ name: "Org B", slug: "org-b" }))
       .returning();
     orgBId = orgB.id;
   });

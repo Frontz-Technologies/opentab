@@ -1,11 +1,11 @@
-// AI chat: streamed replies, stream errors and the card of a
-// proposed expense. The server answers from a scripted mock model
+// AI chat: streamed replies, stream errors and the cards of a
+// proposed expense and a proposed draft invoice. The server answers from a scripted mock model
 // (OPENTAB_E2E_MOCK_MODEL=1, set in playwright.config.ts and e2e.yml); the
 // marker in the prompt picks the script. No real model key is involved: the
 // spec saves a dummy key for its own organisation on the AI settings page.
 import type { Page } from "@playwright/test";
 import { test, expect, goReady } from "./fixtures";
-import { saveDummyAiKey } from "./helpers";
+import { createContact, saveDummyAiKey } from "./helpers";
 
 const SLOW_TEXT = "alpha bravo charlie delta echo foxtrot golf hotel";
 const DEFAULT_TEXT = "Hello from the mock model.";
@@ -105,6 +105,34 @@ test.describe("AI chat streaming", () => {
     await page.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText("Approved and saved.")).toBeVisible();
     expect(await countMockExpenses(listPage)).toBe(before + 1);
+    await listPage.close();
+  });
+
+  test("a draft invoice is saved only after its card was approved", async ({
+    page,
+  }) => {
+    const client = "E2E Chat Client";
+    await createContact(page, { company: client });
+    const href = await page
+      .locator("a[href^='/contacts/']:visible")
+      .filter({ hasText: client })
+      .first()
+      .getAttribute("href");
+    const listPage = await page.context().newPage();
+    const invoiceRow = listPage
+      .locator(":is(tbody tr, .md\\:hidden a[href^='/invoices/']):visible")
+      .filter({ hasText: client });
+
+    await openChat(page);
+    await send(page, `[e2e:invoice:${href?.split("/").pop()}] bill them`);
+    await expect(page.getByText("Create a draft invoice")).toBeVisible();
+    await goReady(listPage, "/invoices");
+    await expect(invoiceRow).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("Approved and saved.")).toBeVisible();
+    await goReady(listPage, "/invoices");
+    await expect(invoiceRow).toHaveCount(1);
     await listPage.close();
   });
 });

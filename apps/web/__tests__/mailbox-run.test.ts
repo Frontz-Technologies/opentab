@@ -10,7 +10,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { UnrecoverableError } from "bullmq";
 import { ZodError } from "zod";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   documentFlags,
@@ -201,7 +201,7 @@ describe("mailbox poll job", () => {
     n++;
     const [org] = await db()
       .insert(organisations)
-      .values({ name: `Org ${n}`, slug: `run-org-${n}` })
+      .values(testOrg({ name: `Org ${n}`, slug: `run-org-${n}` }))
       .returning();
     orgId = org.id;
     const saved = await saveMailbox(dbHolder.current, orgId, base);
@@ -227,7 +227,7 @@ describe("mailbox poll job", () => {
 
       const [other] = await db()
         .insert(organisations)
-        .values({ name: `Org ${n} other`, slug: `run-org-other-${n}` })
+        .values(testOrg({ name: `Org ${n} other`, slug: `run-org-other-${n}` }))
         .returning();
       const saved = await saveMailbox(dbHolder.current, other.id, {
         ...base,

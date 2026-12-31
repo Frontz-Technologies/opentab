@@ -59,6 +59,7 @@ describe("list_expense_exceptions", () => {
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId: ORG_A,
         storageKey: `x/${documentId}.pdf`,
         sha256: String(fileNo).padStart(64, "0"),

@@ -26,6 +26,7 @@ vi.mock("@/lib/jobs/queues", () => ({
 
 import { db } from "@/lib/db";
 import { drainOutbox } from "@/lib/jobs/outbox";
+import { testOrg } from "@opentab/db/test-utils";
 
 const createdOrgs: string[] = [];
 
@@ -33,7 +34,7 @@ async function newOrg() {
   const slug = `outbox-race-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   createdOrgs.push(org.id);
   return org.id;

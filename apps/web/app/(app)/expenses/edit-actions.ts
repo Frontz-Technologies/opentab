@@ -9,8 +9,8 @@ import { contextForWeb, execute } from "@/lib/capabilities";
 import {
   addDocumentFile,
   removeDocumentFile,
-  type FileScope,
 } from "@/lib/expenses/document-files";
+import type { FileScope } from "@/lib/files";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { authorizeSession } from "@/lib/permissions";
 import { saleErrorKey } from "@/lib/invoicing/sale-error-key";
@@ -29,6 +29,7 @@ export type ExpenseFileError =
   | "waitsInInbox"
   | "creditNote"
   | "demoStorage"
+  | "fileGone"
   | "sourceFileLocked"
   | "periodClosed"
   | "failed";
@@ -99,11 +100,8 @@ export async function removeExpenseFile(
   if (!uuid.safeParse(documentId).success || !uuid.safeParse(fileId).success) {
     return failed("notFound");
   }
-  const result = await removeDocumentFile(
-    who.scope,
-    who.orgId,
-    documentId,
-    fileId,
+  const result = await who.scope((db) =>
+    removeDocumentFile(db, who.orgId, documentId, fileId),
   );
   if (result !== "removed") return failed(result);
   refresh(documentId);

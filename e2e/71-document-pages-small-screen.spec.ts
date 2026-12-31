@@ -21,7 +21,7 @@ test.describe("Document and import pages on a small screen", () => {
     await page.getByRole("button", { name: "Add item" }).click();
     // Whole numbers: the form reads "." as a thousands separator in the default format.
     await fillLineItem(page, { name: "Large job", qty: "1", price: "12345" });
-    // A fresh account has no country: the 0% default would need its reason.
+    // The rate is set, so the line does not depend on the default.
     await fillVat(page, "24");
     await page.getByRole("button", { name: /Save|Draft/i }).click();
     // The app opens the saved invoice, not the list.

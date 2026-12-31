@@ -36,14 +36,14 @@ export interface ContactTaxFields {
  */
 export function selectContactsWithVat<
   C extends SelectedFields = typeof ALL_COLUMNS,
->(db: Db, orgCountry: string | null, columns: C = ALL_COLUMNS as unknown as C) {
+>(db: Db, orgCountry: string, columns: C = ALL_COLUMNS as unknown as C) {
   return db
     .select({
       ...columns,
       vatValue: ci.value,
       vatCountry: ci.countryCode,
       contactCountry: contacts.countryCode,
-      orgCountry: sql<string | null>`cast(${orgCountry} as text)`,
+      orgCountry: sql<string>`cast(${orgCountry} as text)`,
     })
     .from(contacts)
     .leftJoin(
@@ -64,7 +64,7 @@ export function withVatNumber<
     vatValue: string | null;
     vatCountry: string | null;
     contactCountry: string | null;
-    orgCountry: string | null;
+    orgCountry: string;
   },
 >(
   row: T,
@@ -80,16 +80,17 @@ export function withVatNumber<
   };
 }
 
-/** The country of an organisation, null when it has none. */
+/** The country of an organisation. */
 export async function organisationCountry(
   db: Db,
   orgId: string,
-): Promise<string | null> {
+): Promise<string> {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  return org?.countryCode ?? null;
+  if (!org) throw new Error("Organisation not found");
+  return org.countryCode;
 }
 
 /**

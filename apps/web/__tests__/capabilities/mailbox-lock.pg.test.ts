@@ -11,6 +11,7 @@ import { createDb, type Db } from "@opentab/db";
 import { mailboxAccounts, organisations } from "@opentab/db/schema";
 import { saveMailboxAccount } from "@/lib/mailbox";
 import { inOrg } from "@/lib/tenancy";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -93,12 +94,14 @@ describe.skipIf(!enabled)("mailbox save lock on two connections", () => {
     url.password = PASSWORD;
     pool = createDb(url.toString(), { max: 4 });
     await owner.insert(organisations).values(
-      orgs.map((id) => ({
-        id,
-        name: id,
-        slug: `m-${id}`,
-        defaultCurrency: "EUR",
-      })),
+      orgs.map((id) =>
+        testOrg({
+          id,
+          name: id,
+          slug: `m-${id}`,
+          defaultCurrency: "EUR",
+        }),
+      ),
     );
   });
 

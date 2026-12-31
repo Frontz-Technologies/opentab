@@ -227,9 +227,9 @@ describe("search_expense_categories", () => {
 });
 
 describe("get_contact with fields", () => {
-  const web = (over: Parameters<typeof ctx>[1] = {}) =>
-    ctx(ORG_A, { channel: "web", ...over });
-  const get = (input: unknown, c = web()) => ok("get_contact", input, c);
+  const chat = (over: Parameters<typeof ctx>[1] = {}) =>
+    ctx(ORG_A, { channel: "agent", ...over });
+  const get = (input: unknown, c = chat()) => ok("get_contact", input, c);
 
   it("keeps the card's shape without fields", async () => {
     expect(await get({ id: ids.full })).toEqual({
@@ -337,7 +337,7 @@ describe("get_contact with fields", () => {
     const e = await fail(
       "get_contact",
       { id: ids.full, fields: ["password"] },
-      web(),
+      chat(),
     );
     expect(e.code).toBe("invalid_input");
     expect(e.issues?.[0].path).toBe("fields.0");
@@ -345,7 +345,7 @@ describe("get_contact with fields", () => {
     const top = await fail(
       "get_contact",
       { id: ids.full, field: ["email"] },
-      web(),
+      chat(),
     );
     expect(top.issues?.[0].message).toMatch(
       /^Unknown field field\. Allowed fields: id, fields\.$/,
@@ -354,10 +354,10 @@ describe("get_contact with fields", () => {
 
   it("does not show another organisation's contact or a deleted one", async () => {
     expect(
-      (await fail("get_contact", { id: ids.otherC, fields: ["notes"] }, web()))
+      (await fail("get_contact", { id: ids.otherC, fields: ["notes"] }, chat()))
         .code,
     ).toBe("not_found");
-    expect((await fail("get_contact", { id: ids.gone }, web())).code).toBe(
+    expect((await fail("get_contact", { id: ids.gone }, chat())).code).toBe(
       "not_found",
     );
   });
@@ -365,11 +365,11 @@ describe("get_contact with fields", () => {
   it("is open to an accountant, closed to no role, and hidden from MCP", async () => {
     const can = async (run: typeof open, c: ReturnType<typeof ctx>) =>
       (await run("get_contact", { id: ids.full }, c)).ok;
-    expect(await can(open, web({ role: "accountant" }))).toBe(true);
-    expect(await can(open, web({ role: "none" as Role }))).toBe(false);
+    expect(await can(open, chat({ role: "accountant" }))).toBe(true);
+    expect(await can(open, chat({ role: "none" as Role }))).toBe(false);
     expect(await can(real, ctx(ORG_A, { channel: "mcp" }))).toBe(false);
     expect(await can(real, ctx(ORG_A, { channel: "agent" }))).toBe(true);
-    expect(await can(real, web())).toBe(true);
+    expect(await can(real, ctx(ORG_A, { channel: "web" }))).toBe(false);
   });
 });
 
@@ -378,7 +378,7 @@ describe("what the reads clean, refuse and say", () => {
     ok(
       "get_contact",
       { id, fields: ["email"] },
-      ctx(ORG_A, { channel: "web" }),
+      ctx(ORG_A, { channel: "agent" }),
     );
   const addContact = async (over: Partial<typeof contacts.$inferInsert>) => {
     const [row] = await db
@@ -408,7 +408,7 @@ describe("what the reads clean, refuse and say", () => {
     const full = (await ok(
       "get_contact",
       { id, fields: ["phone", "vatNumber"] },
-      ctx(ORG_A, { channel: "web" }),
+      ctx(ORG_A, { channel: "agent" }),
     )) as Data;
     expect(full.phone).toHaveLength(50);
     expect(full.vatNumber).toHaveLength(50);

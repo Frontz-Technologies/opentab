@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import { users, organisations, orgMemberships } from "../schema/index";
 
 describe("Database Schema", () => {
@@ -50,7 +50,7 @@ describe("Database Schema", () => {
     it("creates an organisation with defaults", async () => {
       const [org] = await db
         .insert(organisations)
-        .values({ name: "Test Company", slug: "test-company" })
+        .values(testOrg({ name: "Test Company", slug: "test-company" }))
         .returning();
 
       expect(org.id).toBeDefined();
@@ -64,9 +64,11 @@ describe("Database Schema", () => {
     it("enforces unique slug", async () => {
       await db
         .insert(organisations)
-        .values({ name: "Org A", slug: "unique-slug" });
+        .values(testOrg({ name: "Org A", slug: "unique-slug" }));
       await expect(
-        db.insert(organisations).values({ name: "Org B", slug: "unique-slug" }),
+        db
+          .insert(organisations)
+          .values(testOrg({ name: "Org B", slug: "unique-slug" })),
       ).rejects.toThrow();
     });
   });
@@ -79,7 +81,7 @@ describe("Database Schema", () => {
         .returning();
       const [org] = await db
         .insert(organisations)
-        .values({ name: "Member Org", slug: "member-org" })
+        .values(testOrg({ name: "Member Org", slug: "member-org" }))
         .returning();
 
       const [membership] = await db
@@ -103,11 +105,11 @@ describe("Database Schema", () => {
         .returning();
       const [org1] = await db
         .insert(organisations)
-        .values({ name: "Org 1", slug: "org-one" })
+        .values(testOrg({ name: "Org 1", slug: "org-one" }))
         .returning();
       const [org2] = await db
         .insert(organisations)
-        .values({ name: "Org 2", slug: "org-two" })
+        .values(testOrg({ name: "Org 2", slug: "org-two" }))
         .returning();
 
       await db

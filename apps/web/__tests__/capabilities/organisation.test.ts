@@ -18,6 +18,7 @@ import { organisations } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";
 const execute = createExecutor(registry);
@@ -28,12 +29,14 @@ let teardown: () => Promise<void>;
 beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   setSharedDb(db);
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other",
+      defaultCurrency: "EUR",
+    }),
+  );
 });
 afterAll(() => teardown());
 beforeEach(async () => {
@@ -99,6 +102,25 @@ describe("update_organisation_settings", () => {
     const r = await tax(form({ phone: "66", efkaCategory: "9" }));
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(await row(ORG)).toEqual(before);
+  });
+
+  it("an empty country is refused", async () => {
+    await tax(form({ country: "GR" }));
+    const before = await row(ORG);
+    const r = await tax(form({ country: "" }));
+    expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    expect(await row(ORG)).toEqual(before);
+  });
+
+  it("a change of country leaves the currency", async () => {
+    await tax(form({ country: "GR", defaultCurrency: "USD" }));
+    expect((await row(ORG)).defaultCurrency).toBe("USD");
+    // A save without a currency field changes the country only.
+    const r = await tax({ name: "Acme", country: "DE" });
+    expect(r.ok).toBe(true);
+    const org = await row(ORG);
+    expect(org.defaultCurrency).toBe("USD");
+    expect(org.countryCode).toBe("DE");
   });
 
   it("leaves the VAT status alone when the field is missing", async () => {

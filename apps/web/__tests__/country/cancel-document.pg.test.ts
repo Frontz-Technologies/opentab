@@ -31,6 +31,7 @@ vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 import { cancelDocument } from "@/lib/country/cancel-document";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
+import { testOrg } from "@opentab/db/test-utils";
 
 describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
   let owner: ReturnType<typeof createDb>;
@@ -94,12 +95,14 @@ describe.skipIf(!enabled)("one cancel at a time per invoice", () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 6 });
     holder = createDb(process.env.DATABASE_URL!, { max: 2 });
     await owner.insert(organisations).values(
-      orgs.map((id) => ({
-        id,
-        name: "Race",
-        slug: `cancel-${id}`,
-        countryCode: "GR",
-      })),
+      orgs.map((id) =>
+        testOrg({
+          id,
+          name: "Race",
+          slug: `cancel-${id}`,
+          countryCode: "GR",
+        }),
+      ),
     );
     await owner.insert(countryIntegrationCredentials).values(
       orgs.map((orgId) => ({

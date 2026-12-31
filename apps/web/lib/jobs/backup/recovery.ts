@@ -159,7 +159,7 @@ async function verifyDatabase(
   const sourceRefs = `select file_path as path, coalesce(file_size, 0) as size, nullif(content_sha256, '') as sha256, 1 as priority
         from public.inbox_item
         where file_path is not null`;
-  const fileRefs = `select storage_key as path, size, sha256::text as sha256, 2 as priority from public.file`;
+  const fileRefs = `select storage_key as path, size, sha256::text as sha256, 2 as priority from public.file where stored_at is not null`;
   const references = [
     ...(sourceColumns.trim() === "t" ? [sourceRefs] : []),
     fileRefs,

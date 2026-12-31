@@ -20,6 +20,7 @@ import {
   ORG,
   setupDb,
 } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -272,7 +273,9 @@ describe("the proposal is claimed in the command's transaction", () => {
     const orgB = "66666666-6666-4666-8666-666666666666";
     await db
       .insert(organisations)
-      .values({ id: orgB, name: "B", slug: "b", defaultCurrency: "EUR" });
+      .values(
+        testOrg({ id: orgB, name: "B", slug: "b", defaultCurrency: "EUR" }),
+      );
     const execute = executorFor(createContactDef());
     const ctx = await approved(db, "create_contact", agent(), input);
     const r = await execute("create_contact", input, {

@@ -8,7 +8,7 @@ const log = createLogger("business-lookup");
 export async function lookupCompany(
   taxId: string,
   orgId: string,
-  orgCountryCode: string | null | undefined,
+  orgCountryCode: string,
 ): Promise<{
   result: CompanyLookupResult | null;
   sourceUsed: string | null;

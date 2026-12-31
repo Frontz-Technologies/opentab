@@ -9,4 +9,3 @@ export {
   CROSS_ORG_ACCESS_ERROR,
 } from "./assert-same-org";
 export { sanitizeUntrusted, untrustedText } from "./sanitize";
-export { ContactNotFoundError } from "./contact-not-found";

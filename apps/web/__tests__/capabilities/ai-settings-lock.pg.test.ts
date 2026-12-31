@@ -13,6 +13,7 @@ import { aiSettings, organisations } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { ctxFor } from "../helpers/capability-fixtures";
 import { recordingDb } from "../helpers/recording-db";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -68,12 +69,14 @@ describe.skipIf(!enabled)("AI settings save lock on two connections", () => {
     url.password = PASSWORD;
     pool = createDb(url.toString(), { max: 4 }) as unknown as Db;
     await owner.insert(organisations).values(
-      orgs.map((id) => ({
-        id,
-        name: id,
-        slug: `ai-${id}`,
-        defaultCurrency: "EUR",
-      })),
+      orgs.map((id) =>
+        testOrg({
+          id,
+          name: id,
+          slug: `ai-${id}`,
+          defaultCurrency: "EUR",
+        }),
+      ),
     );
   });
 

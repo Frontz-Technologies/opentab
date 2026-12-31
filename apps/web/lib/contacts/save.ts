@@ -37,7 +37,7 @@ export function taxIdentifierRows(
   orgId: string,
   contactId: string,
   fields: TaxFields,
-  orgCountryCode: string | null | undefined,
+  orgCountryCode: string,
   countryCode?: string | null,
 ): NewContactIdentifier[] {
   const vat = clean(fields.vatNumber);
@@ -108,7 +108,7 @@ export async function addTaxFields(
 export async function addImportedTaxFields(
   db: Db,
   orgId: string,
-  orgCountryCode: string | null,
+  orgCountryCode: string,
   landed: { id: string; key: string | null }[],
   values: Record<string, unknown>[],
 ): Promise<void> {

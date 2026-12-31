@@ -28,7 +28,7 @@ const state = (text: string) =>
   );
 const seedTwoOrgs = async () => {
   await raw(
-    "insert into organisation (name, slug) values ('One', 'one'), ('Two', 'two')",
+    "insert into organisation (name, slug, default_currency, country_code) values ('One', 'one', 'EUR', 'CH'), ('Two', 'two', 'EUR', 'CH')",
   );
   await raw(
     "insert into contact (org_id, display_name) select id, 'C ' || slug from organisation",

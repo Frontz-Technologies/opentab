@@ -7,7 +7,7 @@ import {
   afterEach,
   vi,
 } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, contacts, users } from "@opentab/db/schema";
 import { SALE, insertInvoices } from "./helpers/sale-rows";
 import { eq } from "drizzle-orm";
@@ -61,7 +61,9 @@ describe("report periods follow the user's calendar date", () => {
     dbHolder.current = db;
     await db
       .insert(organisations)
-      .values({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" });
+      .values(
+        testOrg({ id: ORG, name: "Org", slug: "org", defaultCurrency: "EUR" }),
+      );
     await db
       .insert(users)
       .values({ id: "u1", email: "u@example.test", name: "U" });

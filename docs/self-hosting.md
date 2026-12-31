@@ -77,8 +77,11 @@ With registration off, the login page does not offer a signup link and
 owner from the Docker host:
 
 ```sh
-docker compose exec web pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts owner@example.com "First Owner"
+docker compose exec web pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts owner@example.com "First Owner" DK DKK
 ```
+
+The last two arguments are the country of the business and the currency of its
+books. Both are chosen; the currency is not derived from the country.
 
 Use an inbox you control. The command creates a workspace with that user as
 owner and requests a password-reset email. Check that the link starts with

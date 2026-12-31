@@ -75,11 +75,7 @@ function sourceDiffers(
  * Returns what a new read changes on a stored row, or null when nothing. settle
  * is true when amount or review reason changed on an unlinked row.
  */
-function changesOf(
-  row: InboxItem,
-  record: RefreshRecord,
-  orgCountry: string | null,
-) {
+function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
   const unlinked = isUnlinked(row);
   const amountChanged = !sameMoney(row.amount, record.amount);
   const reason = record.reviewReason ?? null;
@@ -147,7 +143,8 @@ export async function refreshStoredRowLocked(
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
-    const changes = changesOf(row, record, org?.countryCode ?? null);
+    if (!org) throw new Error("Organisation not found");
+    const changes = changesOf(row, record, org.countryCode);
     if (!changes) return null;
     const [updated] = await tx
       .update(inboxItems)

@@ -16,12 +16,6 @@ const FAILURE: Record<MergeFailure, PreparedTurn & { ok: false }> = {
   bad_message: { ok: false, status: 400, message: "Invalid message" },
   bad_role: { ok: false, status: 400, message: "Invalid message" },
   duplicate_id: { ok: false, status: 400, message: "Duplicate message" },
-  approval_pending: { ok: false, status: 400, message: "Approval pending" },
-  no_matching_approval: {
-    ok: false,
-    status: 400,
-    message: "No matching approval",
-  },
   too_long: { ok: false, status: 413, message: "message_too_long" },
   thread_full: { ok: false, status: 413, message: "thread_full" },
 };
@@ -41,7 +35,7 @@ function firstUserText(message: UIMessage | undefined): string {
 /**
  * Turns a chat request body into the full, validated history to answer from.
  * The message is saved before the model runs, so a stream that dies half-way
- * still leaves the user's message and approval on record.
+ * still leaves the user's message on record.
  */
 export async function prepareTurn(
   orgId: string,
@@ -57,9 +51,6 @@ export async function prepareTurn(
   const existing = await loadThreadVersioned(orgId, userId, id);
   const merged = mergeIncomingMessage(existing?.messages ?? [], message);
   if (!merged.ok) {
-    // An approval for a thread this user does not have looks like any other
-    // unknown thread.
-    if (!existing && merged.code === "no_matching_approval") return NOT_FOUND;
     return FAILURE[merged.code];
   }
 
@@ -99,7 +90,7 @@ export async function prepareTurn(
   }
 
   // Only one request may build on the state it read: a double click or a
-  // second tab must not answer the same approval twice.
+  // second tab must not answer the same message twice.
   const saved = await saveThread(
     orgId,
     userId,

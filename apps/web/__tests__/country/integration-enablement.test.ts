@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   countryIntegrationCredentials,
@@ -20,10 +20,10 @@ describe("enabledIntegrations", () => {
     await ctx.teardown();
   });
 
-  async function makeOrg(slug: string, countryCode: string | null) {
+  async function makeOrg(slug: string, countryCode: string) {
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: slug, slug, countryCode })
+      .values(testOrg({ name: slug, slug, countryCode }))
       .returning();
     return org;
   }
@@ -41,7 +41,7 @@ describe("enabledIntegrations", () => {
     });
   }
 
-  async function kindsOf(org: { id: string; countryCode: string | null }) {
+  async function kindsOf(org: { id: string; countryCode: string }) {
     const result = await enabledIntegrations(ctx.db, {
       id: org.id,
       countryCode: org.countryCode,
@@ -78,16 +78,6 @@ describe("enabledIntegrations", () => {
     const org = await makeOrg("enablement-no-own", "GR");
     const other = await makeOrg("enablement-other-owner", "GR");
     await addCredential(other.id, {
-      countryCode: "GR",
-      kind: "mydata",
-      isActive: true,
-    });
-    expect(await kindsOf(org)).toEqual([]);
-  });
-
-  it("is empty for an org without a country even with a GR row", async () => {
-    const org = await makeOrg("enablement-null-country", null);
-    await addCredential(org.id, {
       countryCode: "GR",
       kind: "mydata",
       isActive: true,

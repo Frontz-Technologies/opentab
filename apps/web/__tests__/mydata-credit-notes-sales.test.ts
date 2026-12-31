@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
   countryIntegrationSubmissions,
@@ -372,11 +372,13 @@ describe("AC-2: the same credit note counts once", () => {
   it("another organisation's credit note is never matched", async () => {
     const [other] = await db()
       .insert(organisations)
-      .values({
-        name: "Other",
-        slug: `credit-other-${slug}`,
-        countryCode: "GR",
-      })
+      .values(
+        testOrg({
+          name: "Other",
+          slug: `credit-other-${slug}`,
+          countryCode: "GR",
+        }),
+      )
       .returning();
     await seedSaleDocument(db(), other.id, {
       kind: "credit_note",

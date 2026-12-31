@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   account,
   oauthClient,
@@ -94,7 +94,9 @@ async function plantAccount(
     password: await (await proc.auth.$context).password.hash(password),
   });
   const orgId = randomUUID();
-  await db.insert(organisations).values({ id: orgId, name: id, slug: orgId });
+  await db
+    .insert(organisations)
+    .values(testOrg({ id: orgId, name: id, slug: orgId }));
   await db.insert(orgMemberships).values({ orgId, userId: id, role: "owner" });
   await db.insert(session).values({
     id: `${id}-session`,

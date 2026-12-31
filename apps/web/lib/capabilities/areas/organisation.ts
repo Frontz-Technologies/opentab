@@ -66,9 +66,7 @@ function taxColumns(data: OrganisationFields) {
     fiscalYearStart: data.fiscalYearStart,
     taxId: orNull(data.taxId),
     taxAuthority: orNull(data.taxAuthority),
-    countryCode:
-      detected ??
-      (data.country === undefined ? undefined : data.country || null),
+    countryCode: detected ?? data.country,
     vatRegistered: data.vatStatus && VAT_STATUS_TO_REGISTERED[data.vatStatus],
     // Merged in SQL, so a concurrent save of other keys survives.
     ...(Object.keys(patch).length > 0 && {

@@ -547,7 +547,7 @@ describe("get_tax_set_aside", () => {
     });
 
     it("refuses a country without a tax estimate", async () => {
-      const out = await run(ORG_A, NOW, { countryCode: null });
+      const out = await run(ORG_A, NOW, { countryCode: "CH" });
       expect(out.status).toBe("unsupported_country");
       noAmounts(out);
     });

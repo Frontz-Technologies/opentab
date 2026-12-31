@@ -1,14 +1,17 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady, reloadHydrated } from "./fixtures";
+import type { Account } from "./fixtures";
+import { setTestOrgCountry } from "./seed";
 
 test.describe.configure({ mode: "serial" });
 
 test.describe("Settings", () => {
   let page: Page;
+  let account: Account;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    await signUp(page);
+    account = await signUp(page);
   });
 
   test.afterAll(async () => {
@@ -71,16 +74,11 @@ test.describe("Settings", () => {
   });
 
   test("myDATA integration redirects for non-GR orgs", async () => {
+    await setTestOrgCountry(account.email, "DK");
     await goReady(page, "/settings/integrations/mydata");
-    const url = page.url();
-    if (url.includes("/settings/integrations/mydata")) {
-      // GR org — myDATA settings page renders
-      // A settings page can nest a second <main>: take the first.
-      await expect(page.locator("main").first()).toBeVisible();
-    } else {
-      // Non-GR org — redirects to integrations list
-      expect(url).toMatch(/\/settings\/integrations/);
-    }
+    await expect(page).not.toHaveURL(/\/settings\/integrations\/mydata/);
+    await expect(page).toHaveURL(/\/settings\/integrations/);
+    await setTestOrgCountry(account.email, "GR");
   });
 
   test("settings nav is visible in sidebar", async () => {

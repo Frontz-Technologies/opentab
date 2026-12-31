@@ -20,6 +20,7 @@ import {
   defineEntity,
   defineRegistry,
 } from "@/lib/capabilities";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -82,8 +83,18 @@ describe.skipIf(!enabled)("tenant transaction on a pooled connection", () => {
       ),
     );
     await owner.insert(organisations).values([
-      { id: orgA, name: "A", slug: `a-${orgA}`, defaultCurrency: "EUR" },
-      { id: orgB, name: "B", slug: `b-${orgB}`, defaultCurrency: "EUR" },
+      testOrg({
+        id: orgA,
+        name: "A",
+        slug: `a-${orgA}`,
+        defaultCurrency: "EUR",
+      }),
+      testOrg({
+        id: orgB,
+        name: "B",
+        slug: `b-${orgB}`,
+        defaultCurrency: "EUR",
+      }),
     ]);
     await owner.insert(contacts).values([
       { orgId: orgA, displayName: "A contact" },

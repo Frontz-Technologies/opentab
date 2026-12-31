@@ -17,7 +17,7 @@ function makeCtx(overrides: Partial<InsightContext> = {}): InsightContext {
     },
     outstanding: { total: 0, overdueTotal: 0, overdueCount: 0 },
     revenueByClient: [],
-    countryCode: null,
+    countryCode: "CH",
     currency: "EUR",
     vatRegistered: true,
     period: "month",
@@ -450,7 +450,7 @@ describe("vatFilingInsight", () => {
 
   it("is absent without a VAT report", () => {
     expect(
-      vatFilingInsight(makeCtx({ countryCode: null, vat: vat(310, 1240) })),
+      vatFilingInsight(makeCtx({ countryCode: "CH", vat: vat(310, 1240) })),
     ).toBeNull();
   });
 });

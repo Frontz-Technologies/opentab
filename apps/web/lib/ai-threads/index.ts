@@ -1,7 +1,7 @@
 /**
  * Saved assistant conversations, private to one user in one organisation.
- * Server owns history: prepareTurn accepts only new user text or an approval
- * yes/no, so replayed history cannot fake an approval. Client code may import
+ * Server owns history: prepareTurn accepts only new user text, so
+ * the browser cannot fake history. Client code may import
  * types only.
  *
  * @example

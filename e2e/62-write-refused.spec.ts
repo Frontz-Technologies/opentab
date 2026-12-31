@@ -14,7 +14,7 @@ test("an accountant who deletes an invoice sees the permission message and the i
   await pickClient(page, "Refusal Client");
   await page.getByRole("button", { name: "Add item" }).click();
   await fillLineItem(page, { name: "Refusal work", qty: "1", price: "50" });
-  // A fresh account has no country: the 0% default would need its reason.
+  // The rate is set, so the line does not depend on the default.
   await fillVat(page, "24");
   await page.getByRole("button", { name: /Save|Draft/i }).click();
   // The app opens the saved invoice, not the list.

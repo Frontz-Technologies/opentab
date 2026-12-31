@@ -26,6 +26,8 @@ try {
       name: "Upload check",
       email: `upload-${randomUUID()}@example.test`,
       password: randomUUID(),
+      country: "GR",
+      currency: "EUR",
     },
     headers: { origin: new URL(base).origin },
   });

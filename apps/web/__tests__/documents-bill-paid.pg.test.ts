@@ -82,6 +82,7 @@ import { linkDocumentToBill } from "@/lib/inbox/link";
 import { stageSourceFile } from "@/lib/inbox";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import { writeBill } from "@/lib/import/bills/write";
+import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${mydata}/sync`);
@@ -93,7 +94,7 @@ async function newOrg(): Promise<string> {
   const slug = `bill-paid-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   orgs.push(org.id);
   await db.insert(mailboxAccounts).values({

@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
-import { asRole, createTestDb, resetRole } from "@opentab/db/test-utils";
+import {
+  asRole,
+  createTestDb,
+  resetRole,
+  testOrg,
+} from "@opentab/db/test-utils";
 import * as schema from "@opentab/db/schema";
 
 vi.mock("@/lib/db", () => ({ db: {} }));
@@ -202,7 +207,7 @@ describe("resetting the demo organisation, table by table", () => {
     });
     const [row] = await db
       .insert(schema.organisations)
-      .values({ name: "x", slug: "every-table", isDemo: true })
+      .values(testOrg({ name: "x", slug: "every-table", isDemo: true }))
       .returning();
     orgId = row!.id;
   });

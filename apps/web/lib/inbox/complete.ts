@@ -61,6 +61,7 @@ export async function completeSourceRecord(
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
+    if (!org) throw new Error("Organisation not found");
     const done = setReadStateSql(READ_STATE.DONE);
     const [updated] = await db
       .update(inboxItems)
@@ -71,7 +72,7 @@ export async function completeSourceRecord(
         issueDate: record.issueDate,
         counterpartyName: record.counterpartyName ?? null,
         counterpartyTaxId: record.counterpartyTaxId
-          ? documentTaxIdKey(record.counterpartyTaxId, null, org?.countryCode)
+          ? documentTaxIdKey(record.counterpartyTaxId, null, org.countryCode)
           : null,
         ...numberColumnsOf(record.documentNumber),
         // In one write with the amount: a crash between two would lose it.

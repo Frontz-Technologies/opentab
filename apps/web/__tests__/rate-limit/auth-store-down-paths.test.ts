@@ -66,7 +66,12 @@ describe("auth paths with the rate limit store down", () => {
     auth = makeAuth();
     // The in-process API is not rate limited, so signing in works here.
     const { headers } = await auth.api.signUpEmail({
-      body: { name: "A", email: "a@example.test", password: "password-1234" },
+      body: {
+        name: "A",
+        email: "a@example.test",
+        password: "password-1234",
+        ...{ country: "GR", currency: "EUR" },
+      },
       returnHeaders: true,
     });
     cookie = (headers.getSetCookie() ?? [])
