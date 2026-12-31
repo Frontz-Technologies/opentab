@@ -124,7 +124,10 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
     });
     expect(out).toMatchObject({
       ok: false,
-      error: { code: "invalid_input" },
+      error: {
+        code: "invalid_input",
+        issues: [{ path: "supplierVat", message: "text_too_long" }],
+      },
     });
   });
 });

@@ -227,6 +227,8 @@ describe("the texts of the sale errors", () => {
     "inboxGone",
     "inboxZeroTotal",
     "unreadableTaxId",
+    "entryTooLong",
+    "contactNameRequired",
     "noPermission",
     "voidPaymentFirst",
     "voidCreditFirst",

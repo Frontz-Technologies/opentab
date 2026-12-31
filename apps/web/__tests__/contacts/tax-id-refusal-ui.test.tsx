@@ -100,6 +100,35 @@ describe.each(LOCALES)(
       expect(create).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ["text_too_long", "entryTooLong"],
+      ["contact_name_required", "contactNameRequired"],
+    ] as const)("the quick-create dialog words %s", async (message, key) => {
+      const create = vi.fn().mockResolvedValue({
+        ok: false,
+        error: {
+          code: "invalid_input",
+          message: "English text",
+          issues: [{ path: "supplierVat", message }],
+        },
+      });
+      render(
+        wrap(
+          <ContactQuickCreateDialog
+            open
+            onOpenChange={vi.fn()}
+            prefill={{ supplierName: "Vendor", supplierVat: "" }}
+            createSupplierContact={create}
+            onSaved={vi.fn()}
+          />,
+        ),
+      );
+      fireEvent.submit(
+        screen.getByPlaceholderText(messages.contacts.contactName),
+      );
+      expect(await screen.findByText(messages.saleErrors[key])).toBeTruthy();
+    });
+
     it("the quick-create dialog bounds what can be typed", () => {
       render(
         wrap(

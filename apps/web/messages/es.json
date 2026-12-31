@@ -2689,6 +2689,8 @@
     "inboxFileGone": "El archivo ya no está guardado. Súbalo de nuevo.",
     "inboxBooked": "Ya existe un gasto con esta compra.",
     "unreadableTaxId": "No se puede leer este NIF. Revíselo o déjelo vacío.",
+    "entryTooLong": "Una de las entradas es demasiado larga. Acórtela e inténtelo de nuevo.",
+    "contactNameRequired": "Escriba el nombre del proveedor.",
     "inboxZeroTotal": "Introduzca un total mayor que 0.",
     "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
     "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento.",

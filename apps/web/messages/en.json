@@ -2689,6 +2689,8 @@
     "inboxFileGone": "The file is no longer stored. Upload it again.",
     "inboxBooked": "An expense with this purchase exists already.",
     "unreadableTaxId": "This tax ID can't be read. Check it, or leave it empty.",
+    "entryTooLong": "One of the entries is too long. Shorten it and try again.",
+    "contactNameRequired": "Enter the supplier's name.",
     "inboxZeroTotal": "Enter a total above 0.",
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
     "inboxBusy": "Another import is running. Try again in a moment.",

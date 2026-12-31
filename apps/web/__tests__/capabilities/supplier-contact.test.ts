@@ -78,7 +78,13 @@ describe("adding a supplier from an expense", () => {
         supplierName: "  ",
         supplierVat: "",
       }),
-    ).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_input",
+        issues: [{ path: "supplierName", message: "contact_name_required" }],
+      },
+    });
   });
 
   it("finds the contact by any spelling of its tax ID, else none", async () => {

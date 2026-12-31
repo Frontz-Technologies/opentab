@@ -90,6 +90,9 @@ function schemaKey(issues: Issues): string | undefined {
   if (issues?.some((i) => i.message === "text_invalid")) return "textInvalid";
   if (issues?.some((i) => i.message === "number_invalid"))
     return "invalidAmount";
+  if (issues?.some((i) => i.message === "text_too_long")) return "entryTooLong";
+  if (issues?.some((i) => i.message === "contact_name_required"))
+    return "contactNameRequired";
   if (issues?.some((i) => /^tax_id_(unreadable|too_long)$/.test(i.message)))
     return "unreadableTaxId";
   return undefined;
