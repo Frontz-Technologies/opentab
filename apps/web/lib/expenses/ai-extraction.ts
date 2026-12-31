@@ -11,8 +11,6 @@ import { createLogger } from "@/lib/logging";
 import { normalizeMoneyString } from "@/lib/validation/money";
 import { isFeatureEnabled } from "../ai/features";
 
-// Re-export for any external callers that imported this from
-// lib/expenses/ai-extraction (canonical home is lib/validation/money).
 const log = createLogger("ai-extraction");
 
 const loggedSchemaKeys = new Set<string>();

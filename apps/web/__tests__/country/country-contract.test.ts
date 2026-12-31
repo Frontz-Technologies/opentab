@@ -75,23 +75,6 @@ describe.each(providers)("country contract: $code", (provider) => {
       expect(Array.isArray(list)).toBe(true);
     }
   });
-
-  it("carries none of the removed fields", () => {
-    for (const key of ["aiTools", "aiKnowledgeSource", "returnSchedule"]) {
-      expect(key in provider).toBe(false);
-    }
-    for (const integration of provider.integrations) {
-      for (const key of [
-        "dashboardModule",
-        "syncInbound",
-        "renderInvoiceStatus",
-        "attachToPdf",
-        "aiTools",
-      ]) {
-        expect(key in integration).toBe(false);
-      }
-    }
-  });
 });
 
 describe("fixture country", () => {

@@ -32,16 +32,6 @@ const nextConfig: NextConfig = {
     // default, so a 10 MiB file would reach the action truncated.
     middlewareClientMaxBodySize: "11mb",
   },
-  async redirects() {
-    return [
-      // Not permanent: the page moves again if Documents returns as a list.
-      {
-        source: "/documents",
-        destination: "/inbox",
-        permanent: false,
-      },
-    ];
-  },
   webpack: (config) => {
     config.resolve.extensionAlias = {
       ".js": [".ts", ".js"],

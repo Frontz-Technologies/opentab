@@ -28,19 +28,6 @@ test.afterAll(async () => {
 const card = (number: string) =>
   page.locator("li").filter({ hasText: number }).first();
 
-test("/documents redirects to the Inbox and keeps the period", async () => {
-  await goReady(page, `/documents?tab=todo&${period}`);
-  await expect(page).toHaveURL(/\/inbox\?/);
-  await expect(page).toHaveURL(new RegExp(`from=${SEED_PERIOD.from}`));
-  await expect(page).toHaveURL(new RegExp(`to=${SEED_PERIOD.to}`));
-  await expect(page.getByRole("heading", { name: /^Inbox/ })).toBeVisible();
-});
-
-test("a bare /documents also lands on the Inbox", async () => {
-  await goReady(page, "/documents");
-  await expect(page).toHaveURL(/\/inbox$/);
-});
-
 test("lists flags and unmatched records only, and the heading counts them", async () => {
   await goReady(page, inbox);
   // A booked expense with no flag is not Inbox material, even without a receipt.
