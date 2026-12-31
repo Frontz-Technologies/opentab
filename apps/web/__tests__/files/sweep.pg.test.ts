@@ -103,18 +103,21 @@ async function held<T>(org: string, work: (tx: Db) => Promise<T>) {
 }
 
 /**
- * The sweep, stopped inside the transaction that takes the file: its first
- * transaction only lists, the second one locks and writes.
+ * The sweep, stopped inside the transaction that took the file, which is the
+ * first one that has queued a delete, before it commits.
  */
 async function heldSweep(org: string) {
   const gate = Promise.withResolvers<void>();
   const ready = Promise.withResolvers<number>();
-  let calls = 0;
   const done = sweepOrgFiles(
     <T>(fn: (tx: Db) => Promise<T>) =>
       asApp(db, org, async (tx) => {
         const result = await fn(tx);
-        if (++calls === 2) {
+        const queued = await tx
+          .select({ id: jobOutbox.id })
+          .from(jobOutbox)
+          .where(eq(jobOutbox.orgId, org));
+        if (queued.length > 0) {
           ready.resolve(await backendPid(tx as unknown as TestDatabase));
           await gate.promise;
         }
