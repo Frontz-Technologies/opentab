@@ -220,7 +220,8 @@ describe("documents: create bill and ignore from a source record", () => {
       (r) => r.id === bare.id,
     );
     expect(listed).toMatchObject({
-      date: null,
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      dateBasis: "fetched",
       amount: null,
       number: null,
       counterparty: null,

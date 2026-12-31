@@ -5,7 +5,6 @@ import {
   documentAttachments,
   documents,
   inboxItems,
-  INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -18,7 +17,7 @@ import {
   sourceConditions,
   type DocumentFilters,
 } from "./list-filters";
-import { effectiveSourceDate, sourceDateSql } from "./source-date";
+import { datedSource, sourceDateSql } from "./source-date";
 import { signedAmount } from "./signed-amount";
 import type { DocumentRow } from "./types";
 import { selectItemsWithFile } from "./item-file";
@@ -252,6 +251,7 @@ function documentRow(
     type,
     id: d.id,
     date: d.issueDate,
+    dateBasis: "document",
     number: d.number,
     // A document without a name of its own shows its contact's.
     counterparty: d.counterpartyName ?? contactName,
@@ -306,13 +306,12 @@ export async function documentsForKeys(
     byKey.set(`${row.type}:${d.doc.id}`, row);
   }
   for (const d of sourceRows) {
+    const day = datedSource(d);
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,
-      date:
-        d.source === INBOX_ITEM_SOURCE.MAILBOX
-          ? effectiveSourceDate(d)
-          : d.issueDate,
+      date: day.date,
+      dateBasis: day.basis,
       number: d.documentNumber,
       counterparty: d.counterpartyName,
       amount: signedAmount(d.kind, d.amount),

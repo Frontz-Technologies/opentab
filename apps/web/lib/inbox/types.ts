@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { DateBasis } from "./source-date";
 import {
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_SOURCE,
@@ -245,8 +246,9 @@ export type ExceptionRow = {
 export type DocumentRow = {
   type: "expense" | "invoice" | "source";
   id: string;
-  /** Null for a source row with no issue date yet. */
-  date: string | null;
+  /** The day the list counts the row in (`listDay`). */
+  date: string;
+  dateBasis: DateBasis;
   number: string | null;
   counterparty: string | null;
   /** Null for a source row with no amount yet. */

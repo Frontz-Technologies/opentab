@@ -31,18 +31,32 @@ function isRealDay(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
-/** The same day in code, for one row. */
-export function effectiveSourceDate(row: {
+/** What a record's day is: printed on the document, its mail's, or the fetch. */
+export type DateBasis = "document" | "mail" | "fetched";
+
+type DatedSource = {
   issueDate: string | null;
   rawPayloadJson: unknown;
   fetchedAt: Date | null;
-}): string {
-  if (row.issueDate) return row.issueDate;
+};
+
+/** The same day in code, for one row, with what it is. */
+export function datedSource(row: DatedSource): {
+  date: string;
+  basis: DateBasis;
+} {
+  if (row.issueDate) return { date: row.issueDate, basis: "document" };
   const mail = (row.rawPayloadJson as { mail?: { date?: unknown } } | null)
     ?.mail?.date;
-  if (typeof mail === "string" && isRealDay(mail)) return mail;
-  return (row.fetchedAt ?? new Date()).toISOString().slice(0, 10);
+  if (typeof mail === "string" && isRealDay(mail)) {
+    return { date: mail, basis: "mail" };
+  }
+  const fetched = (row.fetchedAt ?? new Date()).toISOString().slice(0, 10);
+  return { date: fetched, basis: "fetched" };
 }
+
+export const effectiveSourceDate = (row: DatedSource): string =>
+  datedSource(row).date;
 
 /**
  * True for a record whose day is only a guess: no document date and no valid

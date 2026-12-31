@@ -77,6 +77,13 @@ describe("search paging over records with and without a date", () => {
         rawPayloadJson: { mail: { date: "2025-06-15" } },
         fetchedAt: new Date("2026-03-09T10:00:00Z"),
       })),
+      // A tax office record without a date counts on its fetch day too.
+      ...numbered(10, "OFFICE").map((r) => ({
+        ...r,
+        source: "mydata_received",
+        issueDate: null,
+        fetchedAt: new Date("2019-05-05T10:00:00Z"),
+      })),
       // No document or mail date: these count on the day they were fetched.
       ...numbered(10, "FETCHED").map((r) => ({
         ...r,
@@ -93,7 +100,7 @@ describe("search paging over records with and without a date", () => {
 
   /** Every page to the end; a cursor that comes twice fails instead of looping. */
   async function all(options: SearchOptions) {
-    const rows: { key: string; number: string | null }[] = [];
+    const rows: { key: string; number: string | null; day: string }[] = [];
     let cursor: string | undefined;
     const seen = new Set<string>();
     for (;;) {
@@ -103,6 +110,7 @@ describe("search paging over records with and without a date", () => {
         ...page.documents.map((d) => ({
           key: `${d.type}:${d.id}`,
           number: d.number,
+          day: `${d.date} ${d.dateBasis}`,
         })),
       );
       if (!page.nextCursor) return rows;
@@ -118,8 +126,8 @@ describe("search paging over records with and without a date", () => {
   it("returns every document exactly once, then ends", async () => {
     const keys = (await all({ limit: 7 })).map((r) => r.key);
 
-    expect(keys).toHaveLength(170);
-    expect(new Set(keys).size).toBe(170);
+    expect(keys).toHaveLength(180);
+    expect(new Set(keys).size).toBe(180);
   });
 
   it("returns the same order whatever the page size", async () => {
@@ -134,7 +142,8 @@ describe("search paging over records with and without a date", () => {
     const rows = prefixes(await all({ limit: 200 }));
 
     expect(rows.slice(150, 160)).toEqual(Array(10).fill("MAILED"));
-    expect(rows.slice(160)).toEqual(Array(10).fill("FETCHED"));
+    expect(rows.slice(160, 170)).toEqual(Array(10).fill("FETCHED"));
+    expect(rows.slice(170)).toEqual(Array(10).fill("OFFICE"));
   });
 
   it("filters a record without a date on the same day it is ordered by", async () => {
@@ -148,6 +157,15 @@ describe("search paging over records with and without a date", () => {
       from: "2020-01-01",
       to: "2020-01-01",
     });
+    const office = await all({ limit: 3, to: "2019-05-05" });
+    expect(prefixes(office)).toEqual(Array(10).fill("OFFICE"));
+    // Each row says what its day is.
+    const days = (rows: { day: string }[]) => [
+      ...new Set(rows.map((r) => r.day)),
+    ];
+    expect(days(mailed)).toEqual(["2025-06-15 mail"]);
+    expect(days(fetched)).toEqual(["2020-01-01 fetched"]);
+    expect(days(office)).toEqual(["2019-05-05 fetched"]);
     // MAILED was fetched on the 9th, but its mail is from 2025.
     const march = await all({ limit: 7, from: "2026-03-08", to: "2026-03-10" });
 
