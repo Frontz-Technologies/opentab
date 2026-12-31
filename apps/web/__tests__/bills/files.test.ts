@@ -18,6 +18,7 @@ vi.mock("@/lib/storage", async (original) => ({
 }));
 
 const { giveCreditItsFile } = await import("@/lib/inbox");
+const { linkDocumentToBill } = await import("@/lib/inbox/link");
 const {
   addDocumentFile,
   attachReceiptFile,
@@ -343,5 +344,18 @@ describe("the file of a waiting credit note", () => {
     expect((await itemOf(mine.id)).documentId).toBe(id);
     expect((await itemOf(theirs.id)).documentId).toBeNull();
     expect(await list(id)).toHaveLength(1);
+  });
+
+  it("books an item whose file the bill form was refused", async () => {
+    const item = await waitingCredit(org, "note-refused");
+    // Refused, but the file row is claimed: it has no bytes of its own.
+    expect((await upload("note-refused", false)).kind).toBe("refused");
+    const id = await credit();
+
+    await expect(
+      scope(org)((tx) => linkDocumentToBill(tx, org, item, id, "manual")),
+    ).resolves.toBe(true);
+
+    expect(await list(id)).toMatchObject([{ storageKey: item.filePath }]);
   });
 });
