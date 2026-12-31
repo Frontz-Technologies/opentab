@@ -662,11 +662,11 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     await sync();
     // The sync built its own expense; drop it so the record is unlinked.
     const [built] = await expenseRows();
-    await db().delete(documents).where(eq(documents.id, built.id));
     await db()
       .update(inboxItems)
-      .set({ status: INBOX_ITEM_STATUS.UNMATCHED })
+      .set({ status: INBOX_ITEM_STATUS.UNMATCHED, documentId: null })
       .where(eq(inboxItems.orgId, orgId));
+    await db().delete(documents).where(eq(documents.id, built.id));
     const [row] = await sourceRows();
     expect(row.documentId).toBeNull();
     const mine = await seedBill(db(), orgId, {
