@@ -402,6 +402,33 @@ describe("the card says when the books may have this bill already", () => {
     expect(await duplicateOn(proposalId)).toBe("2026-12-01 · 62.00 EUR");
   });
 
+  const otherTotal = [{ ...ITEMS[0], unitPrice: 90 }];
+
+  it("same supplier and number with another total, no tax ID", async () => {
+    await booked({ contactName: "Acme", supplierInvoiceNumber: "A-7" });
+
+    const { proposalId } = await run({
+      contactName: " acme ",
+      supplierInvoiceNumber: "A 007",
+      expenseDate: "2026-12-05",
+      items: otherTotal,
+    });
+
+    expect(await duplicateOn(proposalId)).toBe("A-7 · 2026-12-01 · 62.00 EUR");
+  });
+
+  it("says nothing for the same number of another supplier, total or not", async () => {
+    await booked({ contactName: "Acme", supplierInvoiceNumber: "A-7" });
+
+    const { proposalId } = await run({
+      contactName: "Globex",
+      supplierInvoiceNumber: "A-7",
+      items: otherTotal,
+    });
+
+    expect(await duplicateOn(proposalId)).toBeUndefined();
+  });
+
   it("says nothing for another supplier", async () => {
     await booked({ contactName: "Acme", supplierInvoiceNumber: "A-7" });
 
