@@ -91,10 +91,12 @@ const clock = vi.hoisted(() => ({
   timeZone: "UTC",
 }));
 
+vi.mock("@/lib/capabilities/proposals/outcomes", () => ({
+  proposalOutcomes: outcomesMock,
+}));
 vi.mock("@/lib/capabilities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/capabilities")>()),
   propose: proposeMock,
-  proposalOutcomes: outcomesMock,
   withdrawOpen: withdrawOpenMock,
   contextForAgent: async () => ({
     channel: "agent",

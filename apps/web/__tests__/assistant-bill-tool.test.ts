@@ -22,7 +22,7 @@ import {
   withdrawOpen,
 } from "@/lib/capabilities";
 import type { UIMessage } from "ai";
-import { withProposalOutcomes } from "@/lib/ai/tool-outcomes";
+import { withProposalOutcomes } from "@/lib/capabilities/proposals/history";
 import { getExpenseTotal } from "@/lib/reports";
 import { ORG, USER, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";

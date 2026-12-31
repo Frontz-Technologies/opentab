@@ -1,8 +1,9 @@
 import type { UIMessage } from "ai";
-import { proposalOutcomes, type ExecutionContext } from "@/lib/capabilities";
+import type { ExecutionContext } from "../core/context";
+import { proposalOutcomes } from "./outcomes";
 import { createLogger } from "@/lib/logging";
 
-const log = createLogger("ai-tool-outcomes");
+const log = createLogger("proposal-history");
 
 /** The proposal a finished tool call stored, if it made one. */
 function proposalOf(part: UIMessage["parts"][number]): string | null {
