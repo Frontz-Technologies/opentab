@@ -632,7 +632,7 @@ describe("credit notes from the invoice form", () => {
     );
   });
 
-  it("25: an invoice that is not there refuses with notFound and stores nothing", async () => {
+  it("25: an invoice that is not there is refused by the books and stores nothing", async () => {
     const inv = await baseInvoice();
     const cn = await idOf(
       createCreditDraft(
@@ -640,10 +640,27 @@ describe("credit notes from the invoice form", () => {
       ),
     );
     const n = await added(async () => {
-      for (const invoiceId of [foreignInvoice, randomUUID(), cn]) {
-        expect(await createCreditDraft(creditForm(invoiceId))).toMatchObject({
+      // The page read the invoice: what the action gets is its id, which the books check again.
+      // A credit note is no target either; the page never offers one.
+      for (const [invoiceId, key] of [
+        [foreignInvoice, "notFound"],
+        [randomUUID(), "notFound"],
+        [cn, "generic"],
+      ]) {
+        const input = toCreditInput(
+          creditFormSchema.parse(creditForm(invoiceId)),
+          {
+            invoiceId,
+            contactId: contact,
+            currencyCode: "EUR",
+            exchangeRate: "1",
+            pricesIncludeTax: false,
+          },
+          "EUR",
+        );
+        expect(await said(createCreditNote(input))).toMatchObject({
           ok: false,
-          key: "notFound",
+          key,
         });
       }
       expect(await createCreditDraft(creditForm("not-a-uuid"))).toMatchObject({
