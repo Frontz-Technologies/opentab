@@ -2053,7 +2053,8 @@
       "openForm": "Abrir el formulario",
       "creditNote": "Este archivo es una factura rectificativa. Regístralo como abono de proveedor.",
       "noPreview": "No se pudo cargar la vista previa. Abre el archivo.",
-      "uploadAgain": "Subirlo de nuevo"
+      "uploadAgain": "Subirlo de nuevo",
+      "showFile": "Mostrar el archivo aquí"
     }
   },
   "reports": {

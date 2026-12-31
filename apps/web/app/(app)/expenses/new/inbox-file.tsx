@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Paperclip } from "lucide-react";
 import { CARD } from "@/app/(app)/documents/sale-detail-parts";
+import { Button } from "@/components/ui/button";
 
 /**
  * A PDF as a local copy: the server forbids framing its own pages. The type is
@@ -38,6 +39,50 @@ function usePdfCopy(href: string | null, failed: () => void) {
   return copy;
 }
 
+const focusOnMount = (box: HTMLElement | null) => box?.focus();
+
+/**
+ * A PDF is embedded only when the person asks: Chrome's viewer takes the focus
+ * when it loads, and what is being typed then would be lost.
+ */
+function PdfPreview({
+  name,
+  href,
+  failed,
+}: {
+  name: string;
+  href: string;
+  failed: () => void;
+}) {
+  const t = useTranslations("expenses.inbox");
+  const [asked, setAsked] = useState(false);
+  const copy = usePdfCopy(asked ? href : null, failed);
+  if (!asked) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setAsked(true)}
+      >
+        {t("showFile")}
+      </Button>
+    );
+  }
+  // The button is gone: the focus goes to where the file appears.
+  return (
+    <div ref={focusOnMount} role="group" aria-label={name} tabIndex={-1}>
+      {copy && (
+        <iframe
+          title={name}
+          src={copy}
+          className="h-[60vh] w-full rounded-lg"
+        />
+      )}
+    </div>
+  );
+}
+
 /** The file of the inbox item, beside the form that types its bill. */
 export function InboxFile({
   name,
@@ -53,7 +98,6 @@ export function InboxFile({
   const [broken, setBroken] = useState(false);
   const fail = useCallback(() => setBroken(true), []);
   const shown = href && `${href}?preview=1`;
-  const pdf = usePdfCopy(mimeType === "application/pdf" ? shown : null, fail);
   return (
     <section
       data-testid="inbox-file"
@@ -89,8 +133,8 @@ export function InboxFile({
           className="max-h-[70vh] w-full object-contain"
         />
       )}
-      {pdf && (
-        <iframe title={name} src={pdf} className="h-[60vh] w-full rounded-lg" />
+      {shown && !broken && mimeType === "application/pdf" && (
+        <PdfPreview name={name} href={shown} failed={fail} />
       )}
     </section>
   );

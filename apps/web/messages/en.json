@@ -2053,7 +2053,8 @@
       "openForm": "Open the form",
       "creditNote": "This file is a credit note. Record it as a supplier credit.",
       "noPreview": "The preview could not be loaded. Open the file instead.",
-      "uploadAgain": "Upload it again"
+      "uploadAgain": "Upload it again",
+      "showFile": "Show the file here"
     }
   },
   "reports": {
