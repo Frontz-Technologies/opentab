@@ -159,8 +159,15 @@
     {
       "idx": 22,
       "version": "7",
-      "when": 1798682921059,
-      "tag": "20261231020841_broken_scalphunter",
+      "when": 1798692427700,
+      "tag": "20261231044707_fine_warbound",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798692431286,
+      "tag": "20261231044711_tough_surge",
       "breakpoints": true
     }
   ]
