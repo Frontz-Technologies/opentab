@@ -9,10 +9,10 @@ type Words = {
 
 /** `taxLabel` of the server: head, an exemption, the base and the tax. */
 const TAX =
-  /^(.*?)(?: exempt (.*?): (.*?))? base (-?\d+(?:\.\d+)?) tax (-?\d+(?:\.\d+)?)$/s;
+  /^([\s\S]*?)(?: exempt ([\s\S]*?): ([\s\S]*?))? base (-?\d+(?:\.\d+)?) tax (-?\d+(?:\.\d+)?)$/;
 /** `paymentText` of the server. */
 const PAYMENT =
-  /^(\d{4}-\d{2}-\d{2}) (-?\d+(?:\.\d+)?) ([A-Z]{3})(?: (.*))? \((active|void)\)$/s;
+  /^(\d{4}-\d{2}-\d{2}) (-?\d+(?:\.\d+)?) ([A-Z]{3})(?: ([\s\S]*))? \((active|void)\)$/;
 
 /**
  * A value the server composed from several parts, or a list of codes, in the
