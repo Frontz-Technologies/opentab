@@ -13,8 +13,8 @@ import {
   countryIntegrationSubmissions,
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
   payments,
 } from "@opentab/db/schema";
@@ -41,7 +41,7 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import { db } from "@/lib/db";
 import { applyTransition, softDeleteDocument } from "@/lib/books";
-import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/documents";
+import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/inbox";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
@@ -113,7 +113,7 @@ const ingest = (orgId: string, s: ReturnType<typeof sale>) =>
     buildInvoice: built,
   });
 const rowsOf = (orgId: string) =>
-  db.select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db.select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 
 describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
   afterAll(async () => {
@@ -124,9 +124,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
     await db
       .delete(countryIntegrationSubmissions)
       .where(inArray(countryIntegrationSubmissions.orgId, createdOrgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, createdOrgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, createdOrgs));
     await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
     await db
@@ -155,7 +153,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       const [row] = await rowsOf(orgId);
       expect(row).toMatchObject({
         documentId: doc.id,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
       });
       const all = await db
         .select()
@@ -214,7 +212,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       const [row] = await rowsOf(orgId);
       expect(row).toMatchObject({
         documentId: null,
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
       });
       const flags = await db
         .select()

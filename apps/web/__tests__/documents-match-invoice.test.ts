@@ -12,8 +12,8 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedInvoice as seedSale, seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
@@ -28,15 +28,14 @@ const { dbHolder, afterMatch } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
 // Lets a test change the invoice between the decision and the link.
-vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
-  const real =
-    await importOriginal<typeof import("@/lib/documents/reconcile")>();
+vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
   return {
     ...real,
     reconcileDocument: async (
@@ -61,7 +60,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
 }));
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { ingestSourceRecord } = await import("../lib/documents");
+const { ingestSourceRecord } = await import("../lib/inbox");
 const { toSourceRecord } = await import(`${base}/mapper`);
 
 let teardown: () => Promise<void>;
@@ -121,8 +120,8 @@ describe("issued document matches an invoice that exists", () => {
     expect(await invoiceRows()).toHaveLength(1);
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     expect(row).toMatchObject({
       documentId: csv.id,
       linkMethod: "vat_number_amount",
@@ -226,8 +225,8 @@ describe("issued document matches an invoice that exists", () => {
     });
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     expect(row.documentId).toBeNull();
   });
 
@@ -248,8 +247,8 @@ describe("issued document matches an invoice that exists", () => {
     });
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, orgId));
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
     expect(row.documentId).toBeNull();
   });
 
@@ -374,10 +373,10 @@ describe("a sale is checked again under the invoice lock before it is linked", (
       }
       const [row] = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
+        .from(inboxItems)
+        .where(eq(inboxItems.orgId, orgId));
       expect(row.documentId).toBeNull();
-      expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      expect(row.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
       expect(await flagRows()).toMatchObject([
         { kind: "number_conflict", documentId: mine.id },
       ]);

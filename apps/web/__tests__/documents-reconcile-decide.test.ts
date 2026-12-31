@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decide } from "@/lib/documents/decide";
-import type {
-  Candidate,
-  DocumentIdentity,
-} from "@/lib/documents/reconcile-types";
+import { decide } from "@/lib/inbox/decide";
+import type { Candidate, DocumentIdentity } from "@/lib/inbox/reconcile-types";
 
 const idn = (o: Partial<DocumentIdentity> = {}): DocumentIdentity => ({
   direction: "purchase",

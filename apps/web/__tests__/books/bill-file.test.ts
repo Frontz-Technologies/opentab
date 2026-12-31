@@ -26,6 +26,7 @@ const storedFile = async (orgId: string) =>
     await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: randomUUID(),
         sha256: randomUUID().replace(/-/g, "").repeat(2),
@@ -87,7 +88,7 @@ describe("createBill with a file (D18)", () => {
     const fileId = await storedFile(other);
     const before = await count();
     await expect(make({ fileId })).rejects.toMatchObject({
-      code: "reference",
+      code: "file_gone",
     });
     expect(await count()).toBe(before);
   });

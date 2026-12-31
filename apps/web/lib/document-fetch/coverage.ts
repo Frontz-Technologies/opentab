@@ -1,12 +1,12 @@
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_PDF_STATE as STATE,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_PDF_STATE as STATE,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { isUuid } from "@/lib/documents";
+import { isUuid } from "@/lib/inbox";
 
 export interface PdfCoverage {
   /** Linked documents that have a provider link, not counting those where the user's own file won. */
@@ -21,10 +21,7 @@ export interface PdfCoverage {
   topHosts: { host: string; count: number }[];
 }
 
-const LINKED = [
-  INBOUND_DOCUMENT_STATUS.MATCHED,
-  INBOUND_DOCUMENT_STATUS.CONFIRMED,
-];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
 const HOST_REASONS = ["html_no_pdf_link", "login_required"];
 
 /**
@@ -43,26 +40,26 @@ export async function getPdfCoverage(orgId: string): Promise<PdfCoverage> {
   };
   if (!isUuid(orgId)) return empty;
 
-  const hasLink = sql`${inboundDocuments.rawPayloadJson}->>'downloadingInvoiceUrl' is not null`;
+  const hasLink = sql`${inboxItems.rawPayloadJson}->>'downloadingInvoiceUrl' is not null`;
   const scope = and(
-    eq(inboundDocuments.orgId, orgId),
-    inArray(inboundDocuments.status, LINKED),
-    inArray(inboundDocuments.source, [
-      INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-      INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+    eq(inboxItems.orgId, orgId),
+    inArray(inboxItems.status, LINKED),
+    inArray(inboxItems.source, [
+      INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+      INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
     ]),
     hasLink,
   );
 
   const rows = await db
     .select({
-      state: inboundDocuments.pdfState,
-      reason: inboundDocuments.pdfReason,
+      state: inboxItems.pdfState,
+      reason: inboxItems.pdfReason,
       n: count(),
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(scope)
-    .groupBy(inboundDocuments.pdfState, inboundDocuments.pdfReason);
+    .groupBy(inboxItems.pdfState, inboxItems.pdfReason);
 
   const out = { ...empty, unavailable: {}, blocked: {} } as PdfCoverage;
   for (const r of rows) {
@@ -79,10 +76,10 @@ export async function getPdfCoverage(orgId: string): Promise<PdfCoverage> {
   }
 
   out.topHosts = await db
-    .select({ host: inboundDocuments.pdfHost, count: count() })
-    .from(inboundDocuments)
-    .where(and(scope, inArray(inboundDocuments.pdfReason, HOST_REASONS)))
-    .groupBy(inboundDocuments.pdfHost)
+    .select({ host: inboxItems.pdfHost, count: count() })
+    .from(inboxItems)
+    .where(and(scope, inArray(inboxItems.pdfReason, HOST_REASONS)))
+    .groupBy(inboxItems.pdfHost)
     .orderBy(desc(count()))
     .limit(10)
     .then((hosts) =>

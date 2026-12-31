@@ -11,7 +11,7 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
-  inboundDocuments,
+  inboxItems,
   organisations,
   paymentAllocations,
   payments,
@@ -86,9 +86,7 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
       .where(inArray(paymentAllocations.orgId, createdOrgs));
     await db.delete(submissions).where(inArray(submissions.orgId, createdOrgs));
     await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, createdOrgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
     await db
       .delete(organisations)
@@ -160,10 +158,8 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
         .update(documents)
         .set({ issuer: "opentab", origin: "manual", integration: null })
         .where(eq(documents.id, doc.id));
-      await db
-        .delete(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
-      await db.insert(inboundDocuments).values({
+      await db.delete(inboxItems).where(eq(inboxItems.orgId, orgId));
+      await db.insert(inboxItems).values({
         orgId,
         countryCode: "GR",
         kind: "invoice",

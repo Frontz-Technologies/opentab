@@ -363,6 +363,7 @@ describe("attachFile and detachFile", () => {
       await db
         .insert(files)
         .values({
+          storedAt: new Date(),
           orgId,
           storageKey: `k-${crypto.randomUUID()}`,
           sha256: crypto.randomUUID().replaceAll("-", "").repeat(2),
@@ -487,7 +488,7 @@ describe("attachFile and detachFile", () => {
       DocumentNotFoundError,
     );
     await expect(attach(org, id, foreign)).rejects.toMatchObject({
-      code: "reference",
+      code: "file_gone",
     });
   });
 });

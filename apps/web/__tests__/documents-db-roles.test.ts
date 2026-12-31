@@ -41,28 +41,28 @@ import {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
-import { closeFlag } from "@/lib/documents/close-flag";
-import { createFlag } from "@/lib/documents/create-flag";
+import { closeFlag } from "@/lib/inbox/close-flag";
+import { createFlag } from "@/lib/inbox/create-flag";
 import {
   baseCurrency,
   canDraftWithRealRate,
   hasRealRate,
-} from "@/lib/documents/draft-expense";
+} from "@/lib/inbox/draft-expense";
 import {
   hasIgnoredSibling,
   ignoreStillUnmatched,
-} from "@/lib/documents/ignore-row";
-import { identityOfRow } from "@/lib/documents/identity";
-import { findSubmittedInvoice } from "@/lib/documents/match";
-import { openFlagId } from "@/lib/documents/open-flag";
-import { reconcileDocument } from "@/lib/documents/reconcile";
-import { raiseSourceReview } from "@/lib/documents/source-review";
-import { lockBill } from "@/lib/documents/link";
+} from "@/lib/inbox/ignore-row";
+import { identityOfRow } from "@/lib/inbox/identity";
+import { findSubmittedInvoice } from "@/lib/inbox/match";
+import { openFlagId } from "@/lib/inbox/open-flag";
+import { reconcileDocument } from "@/lib/inbox/reconcile";
+import { raiseSourceReview } from "@/lib/inbox/source-review";
+import { lockBill } from "@/lib/inbox/link";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import {
@@ -135,7 +135,7 @@ describe("document helpers take the db of the scope", () => {
             .values({
               orgId,
               kind: DOCUMENT_FLAG_KIND.SOURCE_REVIEW,
-              inboundDocumentId: rowId,
+              inboxItemId: rowId,
             })
             .returning()
         )[0];
@@ -145,9 +145,7 @@ describe("document helpers take the db of the scope", () => {
       false,
     );
     expect(
-      await inA((tx) =>
-        openFlagId(tx, a, flagA.inboundDocumentId!, flagA.kind),
-      ),
+      await inA((tx) => openFlagId(tx, a, flagA.inboxItemId!, flagA.kind)),
     ).toBe(flagA.id);
     expect(await inA((tx) => closeFlag(tx, a, flagA.id, "resolved"))).toBe(
       true,
@@ -165,10 +163,10 @@ describe("document helpers take the db of the scope", () => {
     ]);
     await inA((tx) => ignoreStillUnmatched(tx, a, rowB.id, "x"));
     await inA((tx) => ignoreStillUnmatched(tx, a, rowA.id, "by_person"));
-    const rows = await asOwner(() => raw.select().from(inboundDocuments));
+    const rows = await asOwner(() => raw.select().from(inboxItems));
     const status = (id: string) => rows.find((r) => r.id === id)?.status;
-    expect(status(rowA.id)).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
-    expect(status(rowB.id)).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+    expect(status(rowA.id)).toBe(INBOX_ITEM_STATUS.IGNORED);
+    expect(status(rowB.id)).toBe(INBOX_ITEM_STATUS.UNMATCHED);
 
     const rowA2 = await asOwner(() =>
       storedRow(raw, a, { sourceUid: "UID-ROLE" }),

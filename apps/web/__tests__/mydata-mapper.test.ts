@@ -5,7 +5,7 @@ import { toSourceRecord } from "../lib/country/providers/gr/integrations/mydata/
 import { fixture } from "../../../packages/country-gr/test/fixtures/mydata/builders";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
-// Same rules as `sourceRecordSchema` in the documents module (#419). When that
+// Same rules as `sourceRecordSchema` in the inbox module (#419). When that
 // module is on main, replace this copy with the real schema.
 const sourceRecordShape = z.object({
   source: z.enum(["mydata_received", "mydata_transmitted"]),

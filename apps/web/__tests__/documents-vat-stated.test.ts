@@ -9,11 +9,7 @@ import {
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
-import {
-  documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
-} from "@opentab/db/schema";
+import { documents, inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 /**
@@ -25,7 +21,7 @@ import { seedBill } from "./helpers/purchase-view";
 import {
   bookedPurchases,
   documentIssueConditions,
-} from "@/lib/documents/document-issues";
+} from "@/lib/inbox/document-issues";
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
     current: null as unknown as Awaited<
@@ -40,11 +36,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import {
-  confirmNoVat,
-  countExpenseIssues,
-  listExceptions,
-} from "@/lib/documents";
+import { confirmNoVat, countExpenseIssues, listExceptions } from "@/lib/inbox";
 
 describe("a record that states the VAT", () => {
   let teardown: () => Promise<void>;
@@ -72,7 +64,7 @@ describe("a record that states the VAT", () => {
       taxAmount: "0.00",
       taxRate: "0.00",
     });
-    await dbHolder.current.insert(inboundDocuments).values({
+    await dbHolder.current.insert(inboxItems).values({
       orgId,
       countryCode: "GR",
       kind: "invoice",
@@ -83,7 +75,7 @@ describe("a record that states the VAT", () => {
       currency: "EUR",
       issueDate: "2026-03-10",
       documentId: expense.id,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       bookedVat,
     });
     return expense;

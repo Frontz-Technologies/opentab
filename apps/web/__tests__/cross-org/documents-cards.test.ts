@@ -22,7 +22,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { describeExceptions, listExceptions } from "@/lib/documents";
+import { describeExceptions, listExceptions } from "@/lib/inbox";
 import { cardHref } from "@/app/(app)/documents/card-href";
 
 describe("cards: cross-org isolation", () => {
@@ -47,7 +47,7 @@ describe("cards: cross-org isolation", () => {
     const row = await saleRow(db, orgAId, { kind: "credit_note" });
     await expect(
       seedFlag(db, orgAId, {
-        inboundDocumentId: row.id,
+        inboxItemId: row.id,
         documentId: foreign.id,
       }),
     ).rejects.toThrow();
@@ -74,7 +74,7 @@ describe("cards: cross-org isolation", () => {
     const row = await storedRow(db, orgAId);
     await seedFlag(db, orgAId, {
       kind: "possible_duplicate",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       detailJson: {
         documentAmount: "124.00",
         reason: "several",

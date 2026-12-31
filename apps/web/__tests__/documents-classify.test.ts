@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyExtraction } from "@/lib/documents/classify-extraction";
+import { classifyExtraction } from "@/lib/inbox/classify-extraction";
 import type { ExtractedExpenseData } from "@/lib/expenses";
 
 const data = (o: Partial<ExtractedExpenseData> = {}): ExtractedExpenseData => ({

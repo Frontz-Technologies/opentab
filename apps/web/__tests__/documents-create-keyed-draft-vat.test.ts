@@ -6,9 +6,9 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   documentAttachments,
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
@@ -36,12 +36,12 @@ vi.mock("@/lib/fx", () => ({
 }));
 // PGlite has one connection, so the real advisory lock is not available.
 // One turn per organisation at a time; a nested call of the holder runs at once.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
-import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/documents";
+import { createExpenseFromSourceRecord, draftKeyFor } from "@/lib/inbox";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { normalizeDocumentNumber } from "@/lib/books";
 
@@ -62,7 +62,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
   async function seedDoc(overrides = {}, forOrg: string) {
     counter += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: forOrg,
@@ -107,7 +107,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
       status: DOCUMENT_FLAG_STATUS.OPEN,
       documentId: draft.id,
-      inboundDocumentId: doc.id,
+      inboxItemId: doc.id,
     });
     // The record shows both VATs, so the user can decide.
     expect(flag.detailJson).toMatchObject({
@@ -118,9 +118,9 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
     // The claim rolled back: the row is still unmatched and unlinked.
     const [after] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, doc.id));
-    expect(after.status).toBe(INBOUND_DOCUMENT_STATUS.UNMATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, doc.id));
+    expect(after.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     expect(after.documentId).toBeNull();
 
     // The draft was not touched, and no second bill exists.
@@ -163,8 +163,8 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       ]);
       const [after] = await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, doc.id));
+        .from(inboxItems)
+        .where(eq(inboxItems.id, doc.id));
       expect(after.documentId).toBe(edited ? null : draft.id);
       const flags = await dbHolder.current
         .select()
@@ -199,13 +199,13 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
           org,
           doc,
           bill.id,
-          INBOUND_DOCUMENT_LINK_METHOD.VAT_NUMBER_AMOUNT,
+          INBOX_ITEM_LINK_METHOD.VAT_NUMBER_AMOUNT,
         ),
       ).not.toBe("linked");
       const [after] = await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, doc.id));
+        .from(inboxItems)
+        .where(eq(inboxItems.id, doc.id));
       expect(after.documentId).toBeNull();
       expect(
         await dbHolder.current
@@ -228,7 +228,7 @@ describe("create expense from a document: the keyed draft's VAT disagrees", () =
       .values({
         orgId: org,
         kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         documentId: draft.id,
         detailJson: {},
       })

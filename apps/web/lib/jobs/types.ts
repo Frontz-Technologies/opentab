@@ -46,7 +46,7 @@ interface JobPayloadMap {
   };
   [QUEUE.INTEGRATION_RECONCILE]: Record<string, never>;
   [QUEUE.MYDATA_SYNC]: { orgId: string; trigger: IntegrationSyncTrigger };
-  [QUEUE.PROCESS_SOURCE_RECORD]: { orgId: string; inboundDocumentId: string };
+  [QUEUE.PROCESS_SOURCE_RECORD]: { orgId: string; inboxItemId: string };
   [QUEUE.MAILBOX_POLL_TICK]: Record<string, never>;
   [QUEUE.MAILBOX_POLL]: { orgId: string };
   [QUEUE.MYDATA_RECONCILE]: Record<string, never>;

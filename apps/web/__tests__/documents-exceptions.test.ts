@@ -6,7 +6,7 @@ import {
   documentFlags,
   documents,
   expenseCategories,
-  inboundDocuments,
+  inboxItems,
   files,
   documentAttachments,
 } from "@opentab/db/schema";
@@ -32,8 +32,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { confirmNoVat, listExceptions } from "@/lib/documents";
-import type { ExceptionKind } from "@/lib/documents";
+import { confirmNoVat, listExceptions } from "@/lib/inbox";
+import type { ExceptionKind } from "@/lib/inbox";
 
 describe("listExceptions", () => {
   let teardown: () => Promise<void>;
@@ -62,6 +62,7 @@ describe("listExceptions", () => {
     const [file] = await dbHolder.current
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: `${orgId}/bills/${n}.pdf`,
         originalName: "r.pdf",
@@ -98,7 +99,7 @@ describe("listExceptions", () => {
     match: {
       expenseId?: string;
       invoiceId?: string;
-      inboundDocumentId?: string;
+      inboxItemId?: string;
     },
     period?: { from?: string; to?: string },
   ): Promise<ExceptionKind[]> =>
@@ -107,8 +108,7 @@ describe("listExceptions", () => {
         (r) =>
           (match.expenseId && r.expenseId === match.expenseId) ||
           (match.invoiceId && r.invoiceId === match.invoiceId) ||
-          (match.inboundDocumentId &&
-            r.inboundDocumentId === match.inboundDocumentId),
+          (match.inboxItemId && r.inboxItemId === match.inboxItemId),
       )
       .map((r) => r.kind);
 
@@ -242,6 +242,7 @@ describe("listExceptions", () => {
     const [file] = await dbHolder.current
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: "z",
         sha256: "c".repeat(64),
@@ -297,7 +298,7 @@ describe("listExceptions", () => {
 
   it("unprocessed_source_record lists an UNMATCHED row until it is linked", async () => {
     const [doc] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -306,18 +307,16 @@ describe("listExceptions", () => {
         externalRef: "UNPROC-1",
       })
       .returning();
-    expect(await kindsFor({ inboundDocumentId: doc.id })).toEqual([
+    expect(await kindsFor({ inboxItemId: doc.id })).toEqual([
       "unprocessed_source_record",
     ]);
 
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ status: 3 })
-      .where(
-        and(eq(inboundDocuments.id, doc.id), eq(inboundDocuments.orgId, orgId)),
-      );
+      .where(and(eq(inboxItems.id, doc.id), eq(inboxItems.orgId, orgId)));
 
-    expect(await kindsFor({ inboundDocumentId: doc.id })).toEqual([]);
+    expect(await kindsFor({ inboxItemId: doc.id })).toEqual([]);
   });
 
   it("filters by period", async () => {

@@ -260,6 +260,7 @@ describe("K-9 get is enough for the detail page, the PDF, the tax mapping and th
       db
         .insert(files)
         .values({
+          storedAt: new Date(),
           orgId: ORG,
           storageKey: `k-${made.id}`,
           sha256: "a".repeat(64),

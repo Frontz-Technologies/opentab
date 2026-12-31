@@ -2,7 +2,7 @@ import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { countOpenMailFiles, listNotInvoiceSources } from "@/lib/documents";
+import { countOpenMailFiles, listNotInvoiceSources } from "@/lib/inbox";
 import {
   getMailboxAccountView,
   MAILBOX_PRESETS,

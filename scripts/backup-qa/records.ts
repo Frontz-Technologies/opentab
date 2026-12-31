@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -65,12 +65,15 @@ async function seed(uploads: string) {
     payableTotal: "24.80",
   });
   const sha256 = createHash("sha256").update(attachmentBytes).digest("hex");
-  const relativePath = `${orgId}/files/${sha256}.pdf`;
+  const fileId = randomUUID();
+  const relativePath = `${orgId}/files/${fileId}.pdf`;
   const localPath = join(uploads, relativePath);
   await mkdir(dirname(localPath), { recursive: true });
   await writeFile(localPath, attachmentBytes);
   await db.insert(files).values({
+    id: fileId,
     orgId,
+    storedAt: new Date(),
     storageKey: relativePath,
     originalName: "synthetic-receipt.pdf",
     mimeType: "application/pdf",

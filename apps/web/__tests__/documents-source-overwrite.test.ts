@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import type { Document, InboundDocument } from "@opentab/db/schema";
-import type { PreparedVatFill } from "@/lib/documents";
-import { billSourceChange } from "@/lib/documents/bill-source";
+import type { Document, InboxItem } from "@opentab/db/schema";
+import type { PreparedVatFill } from "@/lib/inbox";
+import { billSourceChange } from "@/lib/inbox/bill-source";
 
 /**
  * Guards "Use myDATA values": the record's lines may replace a bill's only when
@@ -23,7 +23,7 @@ const record = (over: Record<string, unknown> = {}) =>
     bookedVat: "24.00",
     reviewReason: null,
     ...over,
-  }) as unknown as InboundDocument;
+  }) as unknown as InboxItem;
 
 const bill = (over: Record<string, unknown> = {}) =>
   ({

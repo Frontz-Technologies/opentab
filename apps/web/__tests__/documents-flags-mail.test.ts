@@ -4,10 +4,10 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import {
   fillOf,
@@ -27,8 +27,8 @@ const { dbHolder, files } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -58,7 +58,7 @@ import {
   resolveFlag,
   stageSourceFile,
   type ReadRecord,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // A flag on a mail file: only the tax office may overwrite amounts, and
 // "duplicate" or "keep mine" attach the mail's file to the existing bill.
@@ -102,11 +102,11 @@ describe("flags on a mail file", () => {
     if (staged.kind !== "staged") throw new Error("expected staged");
     const outcome = await completeSourceRecord(
       orgId,
-      staged.inboundDocumentId,
+      staged.inboxItemId,
       read(over),
     );
     if (outcome.kind !== "flagged") throw new Error("expected a flag");
-    return { docId: staged.inboundDocumentId, flagId: outcome.flagIds[0], sha };
+    return { docId: staged.inboxItemId, flagId: outcome.flagIds[0], sha };
   }
 
   const attachments = (documentId: string) => purchaseFiles(db(), documentId);
@@ -168,10 +168,10 @@ describe("flags on a mail file", () => {
       expect(first.kind).toMatch(/resolved|dismissed/);
       const [row] = await db()
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, docId));
+        .from(inboxItems)
+        .where(eq(inboxItems.id, docId));
       expect(row).toMatchObject({
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
       });
       const [flag] = await db()
@@ -204,9 +204,9 @@ describe("flags on a mail file", () => {
     await resolveFlag(orgId, out.flagIds[0], "duplicate");
     const [row] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, out.inboundDocumentId));
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, out.inboxItemId));
+    expect(row.status).toBe(INBOX_ITEM_STATUS.MATCHED);
     expect(row.linkMethod).toBe("entered");
   });
 });

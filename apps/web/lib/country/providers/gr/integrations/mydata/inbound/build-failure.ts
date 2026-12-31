@@ -3,10 +3,10 @@
 
 import { and, eq } from "drizzle-orm";
 import {
-  INBOUND_BUILD_FAILURE_CODES,
-  INBOUND_DOCUMENT_STATUS,
-  inboundDocuments,
-  type InboundBuildFailure,
+  INBOX_BUILD_FAILURE_CODES,
+  INBOX_ITEM_STATUS,
+  inboxItems,
+  type InboxBuildFailure,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
@@ -14,8 +14,8 @@ import { BuildError } from "./received-builder";
 
 const log = createLogger("mydata-build-failure");
 
-const known = (code: string): code is InboundBuildFailure =>
-  (INBOUND_BUILD_FAILURE_CODES as readonly string[]).includes(code);
+const known = (code: string): code is InboxBuildFailure =>
+  (INBOX_BUILD_FAILURE_CODES as readonly string[]).includes(code);
 
 /**
  * Writes the code of `err` on the row of `source` and `mark` (null for a code
@@ -32,14 +32,14 @@ export async function noteBuildFailure(
   const code = err instanceof BuildError ? err.code : "";
   try {
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ buildFailure: known(code) ? code : null })
       .where(
         and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(inboundDocuments.source, source),
-          eq(inboundDocuments.externalRef, mark),
-          eq(inboundDocuments.status, INBOUND_DOCUMENT_STATUS.UNMATCHED),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.source, source),
+          eq(inboxItems.externalRef, mark),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
         ),
       );
   } catch {

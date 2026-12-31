@@ -4,10 +4,10 @@ import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
   documentAttachments,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
@@ -29,8 +29,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
@@ -41,7 +41,7 @@ import {
   listExceptions,
   resolveFlag,
   saveBillForInboxItem,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // "Create expense" on a mailbox file nobody could read, when the supplier
 // already has a bill with the same number.
@@ -59,11 +59,11 @@ describe("create expense from an unread file that may already be a bill", () => 
 
   async function unread(
     orgId: string,
-    over: Partial<typeof inboundDocuments.$inferInsert> = {},
+    over: Partial<typeof inboxItems.$inferInsert> = {},
   ) {
     n += 1;
     const [row] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId,
@@ -91,8 +91,8 @@ describe("create expense from an unread file that may already be a bill", () => 
     (
       await dbHolder.current
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id))
     )[0];
 
   it("raises a flag when the date is unreadable; Not a duplicate books nothing, the form does", async () => {
@@ -111,7 +111,7 @@ describe("create expense from an unread file that may already be a bill", () => 
     const [flag] = await dbHolder.current
       .select()
       .from(documentFlags)
-      .where(eq(documentFlags.inboundDocumentId, row.id));
+      .where(eq(documentFlags.inboxItemId, row.id));
     expect(flag).toMatchObject({
       kind: DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE,
       status: DOCUMENT_FLAG_STATUS.OPEN,
@@ -126,7 +126,7 @@ describe("create expense from an unread file that may already be a bill", () => 
       await dbHolder.current
         .select()
         .from(documentFlags)
-        .where(eq(documentFlags.inboundDocumentId, row.id)),
+        .where(eq(documentFlags.inboxItemId, row.id)),
     ).toHaveLength(1);
 
     // The to-do row of the flag knows the file was never read.
@@ -166,7 +166,7 @@ describe("create expense from an unread file that may already be a bill", () => 
     });
     expect(saved.kind).toBe("saved");
     expect(await billsOf(orgId)).toHaveLength(2);
-    expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.MATCHED);
     const [closed] = await dbHolder.current
       .select()
       .from(documentFlags)
@@ -196,7 +196,7 @@ describe("create expense from an unread file that may already be a bill", () => 
     expect(await billsOf(orgId)).toHaveLength(1);
     const linked = await rowOf(row.id);
     expect(linked).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: existing.id,
     });
     const files = await dbHolder.current
@@ -218,8 +218,6 @@ describe("create expense from an unread file that may already be a bill", () => 
 
     expect(result).toEqual({ kind: "unsupported", reason: "incomplete" });
     expect(await billsOf(orgId)).toHaveLength(1);
-    expect((await rowOf(row.id)).status).toBe(
-      INBOUND_DOCUMENT_STATUS.UNMATCHED,
-    );
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 });

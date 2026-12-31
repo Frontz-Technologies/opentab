@@ -24,7 +24,7 @@ import {
   openBalanceSql,
   paymentState,
 } from "@/lib/books";
-import { documentIssueConditions } from "@/lib/documents";
+import { documentIssueConditions } from "@/lib/inbox";
 import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 import {
   NEED_KINDS,

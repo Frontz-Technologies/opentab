@@ -32,7 +32,7 @@ vi.mock("@/lib/db", () => ({
 import { collectPackageDocuments } from "@/lib/accountant-package/collect-documents";
 import { getMonthChecklist } from "@/lib/accountant-package/checklist";
 import { countOpenFlagsInPeriod } from "@/lib/capabilities/areas/insights/count-open-flags";
-import type { ExceptionRow } from "@/lib/documents";
+import type { ExceptionRow } from "@/lib/inbox";
 
 const PERIOD = "2026-03";
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -53,6 +53,7 @@ async function attach(
   const [file] = await db
     .insert(files)
     .values({
+      storedAt: new Date(),
       orgId,
       storageKey: `${orgId}/sales/${key}`,
       sha256: String(++n).padStart(64, "0"),
@@ -309,7 +310,7 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
       relatedDocumentId: null,
       invoiceId: null,
       creditNoteId: null,
-      inboundDocumentId: null,
+      inboxItemId: null,
       flagId: "f",
       flagKind: "number_conflict",
       flagDetail: null,

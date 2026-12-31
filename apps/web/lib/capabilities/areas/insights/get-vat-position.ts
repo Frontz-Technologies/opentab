@@ -2,7 +2,7 @@ import type { Db } from "@opentab/db";
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
-import { listExceptions } from "@/lib/documents";
+import { listExceptions } from "@/lib/inbox";
 import {
   REVENUE_BASIS,
   describeBasis,
@@ -73,7 +73,7 @@ async function readDataGaps(db: Db, orgId: string, from: string, to: string) {
     new Set(
       exceptions
         .filter((e) => e.kind === kind)
-        .map((e) => e.expenseId ?? e.inboundDocumentId),
+        .map((e) => e.expenseId ?? e.inboxItemId),
     ).size;
   return {
     expensesMissingVat: count("expense_missing_vat"),

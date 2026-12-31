@@ -10,10 +10,10 @@ import {
   documentFlags,
   documents,
   DOCUMENT_FLAG_KIND,
-  inboundDocuments,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  inboxItems,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
@@ -22,7 +22,7 @@ import {
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { addIgnored, type SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
@@ -69,12 +69,12 @@ export function settleOptionsFor(
 > {
   return {
     afterLink: fillMissingVat,
-    prepare: (row: InboundDocument) => prepareReceived(orgId, row, invoice),
-    buildInvoice: async (row: InboundDocument) => ({
+    prepare: (row: InboxItem) => prepareReceived(orgId, row, invoice),
+    buildInvoice: async (row: InboxItem) => ({
       invoiceId: (await buildSaleDocument(db, orgId, row, invoice, "invoice"))
         .documentId,
     }),
-    buildCreditNote: async (row: InboundDocument) => ({
+    buildCreditNote: async (row: InboxItem) => ({
       creditNoteId: (
         await buildSaleDocument(db, orgId, row, invoice, "credit_note")
       ).documentId,
@@ -84,8 +84,8 @@ export function settleOptionsFor(
 
 export const sourceForDirection = (direction: MydataDirection) =>
   direction === "received"
-    ? INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED
-    : INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED;
+    ? INBOX_ITEM_SOURCE.MYDATA_RECEIVED
+    : INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED;
 
 /** A short code for a failed record; never an error message. */
 export function failureCode(err: unknown): string {
@@ -113,16 +113,16 @@ export async function findSourceRow(
 ) {
   const [row] = await db
     .select({
-      id: inboundDocuments.id,
-      status: inboundDocuments.status,
-      documentId: inboundDocuments.documentId,
+      id: inboxItems.id,
+      status: inboxItems.status,
+      documentId: inboxItems.documentId,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, source),
-        eq(inboundDocuments.externalRef, externalRef),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, source),
+        eq(inboxItems.externalRef, externalRef),
       ),
     );
   return row;
@@ -134,7 +134,7 @@ export async function findSourceRow(
  */
 export async function flagCancelled(
   orgId: string,
-  target: { inboundDocumentId: string; documentId?: string },
+  target: { inboxItemId: string; documentId?: string },
 ): Promise<void> {
   const [existing] = await db
     .select({ id: documentFlags.id })
@@ -142,7 +142,7 @@ export async function flagCancelled(
     .where(
       and(
         eq(documentFlags.orgId, orgId),
-        eq(documentFlags.inboundDocumentId, target.inboundDocumentId),
+        eq(documentFlags.inboxItemId, target.inboxItemId),
         eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
       ),
     )
@@ -153,7 +153,7 @@ export async function flagCancelled(
     .values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE,
-      inboundDocumentId: target.inboundDocumentId,
+      inboxItemId: target.inboxItemId,
       documentId: target.documentId ?? null,
     })
     .onConflictDoNothing();
@@ -167,7 +167,7 @@ export async function flagCancelled(
 export async function applyCancelledTarget(
   orgId: string,
   target: {
-    inboundDocumentId: string;
+    inboxItemId: string;
     /** A bill, as ingest names it. */
     expenseId?: string;
     /** A new or linked sale: ingest names its document by kind. */
@@ -177,7 +177,7 @@ export async function applyCancelledTarget(
     documentId?: string;
   },
 ): Promise<void> {
-  const { inboundDocumentId } = target;
+  const { inboxItemId } = target;
   const documentId =
     target.documentId ??
     target.invoiceId ??
@@ -188,30 +188,30 @@ export async function applyCancelledTarget(
       cancelSaleDocument(tx, orgId, documentId),
     );
     if (outcome === "waiting") {
-      return keepWaiting(db, orgId, inboundDocumentId, documentId);
+      return keepWaiting(db, orgId, inboxItemId, documentId);
     }
     if (outcome === "voided" || outcome === "already") {
-      await closeWaiting(db, orgId, inboundDocumentId);
+      await closeWaiting(db, orgId, inboxItemId);
     }
     if (outcome === "person" || outcome === "gone") {
-      return flagCancelled(orgId, { inboundDocumentId, documentId });
+      return flagCancelled(orgId, { inboxItemId, documentId });
     }
     return;
   }
-  await flagCancelled(orgId, { inboundDocumentId });
+  await flagCancelled(orgId, { inboxItemId });
 }
 
 /** The card for a record that contradicts our sent copy, or cancels one that is not void. */
 async function raiseSentCard(
   orgId: string,
   sent: Awaited<ReturnType<typeof confirmSentCopy>>,
-  inboundDocumentId: string,
+  inboxItemId: string,
 ): Promise<void> {
   if (sent.kind === "differs") {
-    await raiseStatedDiffers(db, orgId, inboundDocumentId, sent.documentId);
+    await raiseStatedDiffers(db, orgId, inboxItemId, sent.documentId);
   } else if (sent.kind === "cancelled" && !sent.voided) {
     await flagCancelled(orgId, {
-      inboundDocumentId,
+      inboxItemId,
       documentId: sent.documentId,
     });
   }
@@ -315,7 +315,7 @@ async function dispatchKnown(
   }
   if (known.documentId) {
     await applyCancelledTarget(orgId, {
-      inboundDocumentId: known.id,
+      inboxItemId: known.id,
       documentId: known.documentId,
     });
   }
@@ -394,7 +394,7 @@ export async function dispatchInvoice(
       ...settleOptions,
     },
   );
-  await raiseSentCard(orgId, sent, outcome.inboundDocumentId);
+  await raiseSentCard(orgId, sent, outcome.inboxItemId);
   tally(
     counts,
     outcome,
@@ -426,22 +426,20 @@ export async function applyCancellation(
   }
   if (row.documentId) {
     await applyCancelledTarget(orgId, {
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       documentId: row.documentId,
     });
     return;
   }
-  if (row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED) {
+  if (row.status === INBOX_ITEM_STATUS.UNMATCHED) {
     const [current] = await db
-      .select({ payload: inboundDocuments.rawPayloadJson })
-      .from(inboundDocuments)
-      .where(
-        and(eq(inboundDocuments.id, row.id), eq(inboundDocuments.orgId, orgId)),
-      );
+      .select({ payload: inboxItems.rawPayloadJson })
+      .from(inboxItems)
+      .where(and(eq(inboxItems.id, row.id), eq(inboxItems.orgId, orgId)));
     const payload = current?.payload;
     if (payload && typeof payload === "object" && !Array.isArray(payload)) {
       await db
-        .update(inboundDocuments)
+        .update(inboxItems)
         .set({
           rawPayloadJson: {
             ...payload,
@@ -449,12 +447,7 @@ export async function applyCancellation(
           },
           updatedAt: new Date(),
         })
-        .where(
-          and(
-            eq(inboundDocuments.id, row.id),
-            eq(inboundDocuments.orgId, orgId),
-          ),
-        );
+        .where(and(eq(inboxItems.id, row.id), eq(inboxItems.orgId, orgId)));
     }
     // Repair applies it when it builds the target, or ignores the row with no
     // flag. A row repair will never pick up (not a money type, already flagged,
@@ -463,7 +456,7 @@ export async function applyCancellation(
       current &&
       !(await willBeRepaired(orgId, ctx.direction, cursor, row.id))
     ) {
-      await flagCancelled(orgId, { inboundDocumentId: row.id });
+      await flagCancelled(orgId, { inboxItemId: row.id });
     }
   }
   counts.skipped++;

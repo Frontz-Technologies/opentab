@@ -13,10 +13,10 @@ import {
   documentFlags,
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   organisations,
   users,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { asApp } from "./books/writer-fixtures";
@@ -45,8 +45,8 @@ import {
   saveBillForInboxItem,
   setReadState,
   stageSourceFile,
-} from "@/lib/documents";
-import { takeOrgTurn } from "@/lib/documents/lock";
+} from "@/lib/inbox";
+import { takeOrgTurn } from "@/lib/inbox/lock";
 import { execute } from "@/lib/capabilities";
 
 const db = appDb as unknown as TestDatabase;
@@ -67,8 +67,8 @@ async function stageUnread() {
     mailDate: "2026-03-09",
   });
   if (out.kind !== "staged") throw new Error("expected staged");
-  await setReadState(org.id, out.inboundDocumentId, "incomplete");
-  return { orgId: org.id, id: out.inboundDocumentId };
+  await setReadState(org.id, out.inboxItemId, "incomplete");
+  return { orgId: org.id, id: out.inboxItemId };
 }
 
 const read = (orgId: string, id: string) =>
@@ -149,9 +149,7 @@ async function inOrder<A, B>(
 const billsOf = (orgId: string) =>
   db.select().from(documents).where(eq(documents.orgId, orgId));
 const rowOf = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
   afterAll(async () => {
@@ -160,9 +158,7 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
     await db
       .delete(documentAttachments)
       .where(inArray(documentAttachments.orgId, orgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, orgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, orgs));
     await db.delete(files).where(inArray(files.orgId, orgs));
     await db.delete(documents).where(inArray(documents.orgId, orgs));
     await db.delete(contacts).where(inArray(contacts.orgId, orgs));
@@ -196,7 +192,7 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
     expect(bills).toMatchObject([{ payableTotal: "99.00" }]);
     expect(saved).toEqual({ kind: "saved", id: bills[0].id });
     expect(await rowOf(id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: bills[0].id,
       linkMethod: "entered",
     });
@@ -209,7 +205,7 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       .onConflictDoNothing();
     const { orgId } = await stageUnread();
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         direction: "purchase",
@@ -232,7 +228,7 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       const ctx = ctxFor(db as never);
       return execute(
         "name_record_supplier",
-        { inboundDocumentId: row.id, name: "Acme" },
+        { inboxItemId: row.id, name: "Acme" },
         { ...ctx, principal: { ...ctx.principal, orgId } },
       );
     };

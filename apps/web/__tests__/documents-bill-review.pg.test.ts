@@ -12,7 +12,7 @@ import {
   documentFlags,
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   organisations,
   paymentAllocations,
   payments,
@@ -40,9 +40,9 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
-import { resolveFlag } from "@/lib/documents";
-import { saveBillForInboxItem } from "@/lib/documents/bill-inbox";
-import { claimAndFill } from "@/lib/documents/claim";
+import { resolveFlag } from "@/lib/inbox";
+import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
+import { claimAndFill } from "@/lib/inbox/claim";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -187,9 +187,7 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
     await db
       .delete(documentAttachments)
       .where(inArray(documentAttachments.orgId, orgs));
-    await db
-      .delete(inboundDocuments)
-      .where(inArray(inboundDocuments.orgId, orgs));
+    await db.delete(inboxItems).where(inArray(inboxItems.orgId, orgs));
     await db.delete(files).where(inArray(files.orgId, orgs));
     await db.delete(documents).where(inArray(documents.orgId, orgs));
     await db.delete(contacts).where(inArray(contacts.orgId, orgs));
@@ -296,7 +294,7 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
           orgId: org,
           kind: "possible_duplicate",
           documentId: billId,
-          inboundDocumentId: row.id,
+          inboxItemId: row.id,
           detailJson: { reason: "duplicate" },
         })
         .returning();
@@ -330,8 +328,8 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
       const holdItem = (tx: Db) =>
         tx
           .select()
-          .from(inboundDocuments)
-          .where(eq(inboundDocuments.id, row.id))
+          .from(inboxItems)
+          .where(eq(inboxItems.id, row.id))
           .for("update");
       // Each takes the first turn in half of the rounds.
       const saved =
@@ -345,8 +343,8 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
         .where(eq(documents.orgId, org));
       const [after] = await db
         .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, row.id));
+        .from(inboxItems)
+        .where(eq(inboxItems.id, row.id));
       // Whoever came first, the item is on the bill its answer named.
       expect(saved.kind === "saved" || saved.kind === "booked").toBe(true);
       expect(after.documentId).toBe("id" in saved ? saved.id : null);

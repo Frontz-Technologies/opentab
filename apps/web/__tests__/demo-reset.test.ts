@@ -210,6 +210,7 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
     const [receipt] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: billKey,
         sha256: "a".repeat(64),
@@ -233,6 +234,7 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey,
         sha256: "b".repeat(64),

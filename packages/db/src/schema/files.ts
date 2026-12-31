@@ -4,8 +4,6 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
-  numeric,
   pgTable,
   text,
   timestamp,
@@ -32,10 +30,13 @@ export const files = pgTable(
     mimeType: varchar("mime_type", { length: 100 }).notNull(),
     size: integer("size").notNull(),
     originalName: varchar("original_name", { length: 255 }).notNull(),
-    extractionState: varchar("extraction_state", { length: 20 }),
-    extractedData: jsonb("extracted_data"),
-    aiConfidence: numeric("ai_confidence", { precision: 3, scale: 2 }),
     createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    /** Set when the bytes are in storage; null: no bytes (upload under way, or removed). */
+    storedAt: timestamp("stored_at", { withTimezone: true }),
+    /** The last upload of these bytes or removal from a document. */
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
@@ -49,10 +50,6 @@ export const files = pgTable(
       sql`btrim(${t.storageKey}) <> '' AND btrim(${t.mimeType}) <> '' AND btrim(${t.originalName}) <> ''`,
     ),
     check("file_size_nonneg", sql`${t.size} >= 0`),
-    check(
-      "file_ai_confidence_range",
-      sql`${t.aiConfidence} IS NULL OR (${t.aiConfidence} >= 0 AND ${t.aiConfidence} <= 1)`,
-    ),
     orgIsolation(t.orgId),
   ],
 );

@@ -4,8 +4,8 @@ import {
   documentAttachments,
   files,
   fiscalPeriods,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { createBill, createDocument, voidBill } from "@/lib/books";
@@ -17,7 +17,8 @@ vi.mock("@/lib/storage", async (original) => ({
   putObject: async (key: string) => void stored.keys.push(key),
 }));
 
-const { giveCreditItsFile } = await import("@/lib/documents");
+const { giveCreditItsFile } = await import("@/lib/inbox");
+const { linkDocumentToBill } = await import("@/lib/inbox/link");
 const {
   addDocumentFile,
   attachReceiptFile,
@@ -130,15 +131,15 @@ describe("files of an expense", () => {
     const id = await bill();
     const { bytes } = pdf("waiting");
     const { createHash } = await import("node:crypto");
-    await db.insert(inboundDocuments).values({
+    await db.insert(inboxItems).values({
       orgId: org,
       source: "upload",
       countryCode: "GR",
       kind: "other",
       direction: "purchase",
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       contentSha256: createHash("sha256").update(bytes).digest("hex"),
-    } as typeof inboundDocuments.$inferInsert);
+    } as typeof inboxItems.$inferInsert);
     expect(await add(id, "waiting")).toEqual({
       kind: "refused",
       code: "usedElsewhere",
@@ -149,19 +150,21 @@ describe("files of an expense", () => {
     const id = await bill();
     await add(id, "gone");
     const [file] = await list(id);
-    expect(await removeDocumentFile(scope(org), org, id, file.fileId)).toBe(
-      "removed",
-    );
+    expect(
+      await scope(org)((tx) => removeDocumentFile(tx, org, id, file.fileId)),
+    ).toBe("removed");
     expect(await list(id)).toEqual([]);
     expect(
       await db.select().from(files).where(eq(files.id, file.fileId)),
     ).toHaveLength(1);
-    expect(await removeDocumentFile(scope(org), org, id, file.fileId)).toBe(
-      "notFound",
-    );
-    expect(await removeDocumentFile(scope(other), other, id, file.fileId)).toBe(
-      "notFound",
-    );
+    expect(
+      await scope(org)((tx) => removeDocumentFile(tx, org, id, file.fileId)),
+    ).toBe("notFound");
+    expect(
+      await scope(other)((tx) =>
+        removeDocumentFile(tx, other, id, file.fileId),
+      ),
+    ).toBe("notFound");
   });
 
   it("keeps the source file of a booked expense", async () => {
@@ -177,9 +180,9 @@ describe("files of an expense", () => {
           eq(documentAttachments.fileId, file.fileId),
         ),
       );
-    expect(await removeDocumentFile(scope(org), org, id, file.fileId)).toBe(
-      "sourceFileLocked",
-    );
+    expect(
+      await scope(org)((tx) => removeDocumentFile(tx, org, id, file.fileId)),
+    ).toBe("sourceFileLocked");
   });
 
   it("removes nothing in a closed period", async () => {
@@ -192,9 +195,9 @@ describe("files of an expense", () => {
       endsOn: "2025-12-31",
       closedAt: new Date(),
     });
-    expect(await removeDocumentFile(scope(org), org, id, file.fileId)).toBe(
-      "periodClosed",
-    );
+    expect(
+      await scope(org)((tx) => removeDocumentFile(tx, org, id, file.fileId)),
+    ).toBe("periodClosed");
   });
 });
 
@@ -202,6 +205,16 @@ const store = (text: string, orgId = org) =>
   storeReceiptFile(scope(orgId), orgId, pdf(text));
 
 describe("a receipt uploaded before its expense exists", () => {
+  it("marks the file as stored once the bytes are in", async () => {
+    const stored = await storeReceiptFile(scope(org), org, pdf("kept"));
+    if (stored.kind !== "stored") throw new Error(stored.kind);
+    const [row] = await db
+      .select({ storedAt: files.storedAt })
+      .from(files)
+      .where(eq(files.id, stored.fileId));
+    expect(row.storedAt).toBeInstanceOf(Date);
+  });
+
   it("stores it once and hands out the id the save takes", async () => {
     const first = await store("new-form");
     const again = await store("new-form");
@@ -227,14 +240,16 @@ describe("a receipt uploaded before its expense exists", () => {
     const id = await bill();
     const up = (await store("mine")) as { fileId: string };
     expect(
-      await attachReceiptFile(scope(other), other, id, up.fileId),
+      await scope(other)((tx) => attachReceiptFile(tx, other, id, up.fileId)),
     ).toMatchObject({ kind: "refused", code: "notFound" });
-    expect(await attachReceiptFile(scope(org), org, id, up.fileId)).toEqual({
+    expect(
+      await scope(org)((tx) => attachReceiptFile(tx, org, id, up.fileId)),
+    ).toEqual({
       kind: "added",
       fileId: up.fileId,
     });
     expect(
-      await attachReceiptFile(scope(org), org, id, up.fileId),
+      await scope(org)((tx) => attachReceiptFile(tx, org, id, up.fileId)),
     ).toMatchObject({ kind: "refused", code: "alreadyAttached" });
     expect((await list(id)).map((f) => f.fileId)).toEqual([up.fileId]);
   });
@@ -245,7 +260,7 @@ describe("the file of a waiting credit note", () => {
     const { createHash } = await import("node:crypto");
     const sha = createHash("sha256").update(pdf(text).bytes).digest("hex");
     const [row] = await db
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         orgId,
         source: "mailbox",
@@ -253,23 +268,18 @@ describe("the file of a waiting credit note", () => {
         countryCode: "GR",
         kind: "credit_note",
         direction: "purchase",
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
         fileName: `${text}.pdf`,
         mimeType: "application/pdf",
         fileSize: 62,
         filePath: `${orgId}/sources/${text}.pdf`,
         contentSha256: sha,
-      } as typeof inboundDocuments.$inferInsert)
+      } as typeof inboxItems.$inferInsert)
       .returning();
     return row;
   }
   const itemOf = async (id: string) =>
-    (
-      await db
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id))
-    )[0];
+    (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
   const credit = () =>
     scope(org)((tx) =>
       createDocument(tx, {
@@ -307,7 +317,7 @@ describe("the file of a waiting credit note", () => {
     expect((await add(id, "note-add")).kind).toBe("added");
 
     expect(await itemOf(mine.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: id,
     });
     expect((await itemOf(theirs.id)).documentId).toBeNull();
@@ -334,5 +344,18 @@ describe("the file of a waiting credit note", () => {
     expect((await itemOf(mine.id)).documentId).toBe(id);
     expect((await itemOf(theirs.id)).documentId).toBeNull();
     expect(await list(id)).toHaveLength(1);
+  });
+
+  it("books an item whose file the bill form was refused", async () => {
+    const item = await waitingCredit(org, "note-refused");
+    // Refused, but the file row is claimed: it has no bytes of its own.
+    expect((await upload("note-refused", false)).kind).toBe("refused");
+    const id = await credit();
+
+    await expect(
+      scope(org)((tx) => linkDocumentToBill(tx, org, item, id, "manual")),
+    ).resolves.toBe(true);
+
+    expect(await list(id)).toMatchObject([{ storageKey: item.filePath }]);
   });
 });

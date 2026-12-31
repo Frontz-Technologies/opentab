@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
-  inboundDocuments,
+  inboxItems,
   paymentAllocations,
   payments,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
@@ -13,7 +13,7 @@ import {
   getInboxDraft,
   waitingItemOfFile,
   NOT_INVOICE_REASON,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
@@ -54,12 +54,12 @@ let n = 0;
 
 /** A file of the mailbox; unmatched unless `over` says otherwise. */
 async function mail(
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
+  over: Partial<typeof inboxItems.$inferInsert> = {},
   read: Record<string, unknown> = { state: "failed" },
 ) {
   n += 1;
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId: ORG,
       direction: "purchase",
@@ -100,7 +100,7 @@ const receiptOf = (billId: string, read: Record<string, unknown> = {}) =>
     {
       kind: "receipt",
       documentId: billId,
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
     },
     { state: "done", ...read },
   );
@@ -162,7 +162,7 @@ describe("getInboxDraft", () => {
 
   it("opens a file set aside as no invoice, and another organisation's never", async () => {
     const row = await mail({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: NOT_INVOICE_REASON,
     });
     expect(await getInboxDraft(db, ORG, row.id)).toMatchObject({ id: row.id });

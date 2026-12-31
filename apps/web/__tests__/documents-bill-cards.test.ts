@@ -5,14 +5,14 @@ import {
   documentFlags,
   expenseCategories,
   documents,
-  inboundDocuments,
+  inboxItems,
   payments,
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_STATUS,
-  type InboundDocument,
+  INBOX_ITEM_STATUS,
+  type InboxItem,
 } from "@opentab/db/schema";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { identityFromFields } from "@/lib/documents/identity";
+import { identityFromFields } from "@/lib/inbox/identity";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
 import {
   ARRIVING,
@@ -34,18 +34,18 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
-import { reconcileDocument } from "@/lib/documents/reconcile";
+import { reconcileDocument } from "@/lib/inbox/reconcile";
 import {
   settlePurchase,
   settleSourceReview,
-} from "@/lib/documents/settle-purchase";
-import { claimAndFill } from "@/lib/documents/claim";
-import { applyReconciled } from "@/lib/documents/apply";
+} from "@/lib/inbox/settle-purchase";
+import { claimAndFill } from "@/lib/inbox/claim";
+import { applyReconciled } from "@/lib/inbox/apply";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -68,7 +68,7 @@ const bill = (orgId: string, over: Record<string, unknown> = {}) => {
 };
 
 /** Runs the settlement as opentab_app inside the organisation, like a request. */
-const settle = (orgId: string, row: InboundDocument) =>
+const settle = (orgId: string, row: InboxItem) =>
   asApp(db, orgId, async (tx) => {
     const prepare = async () =>
       planFor(tx as unknown as TestDatabase, orgId, "100.00", "0.00", {
@@ -85,9 +85,7 @@ const settle = (orgId: string, row: InboundDocument) =>
 const flagsOf = (orgId: string) =>
   db.select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 const rowOf = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 describe("N-1: a card on a bill names the document", () => {
   it("raises an amount_mismatch against the bill", async () => {
@@ -112,9 +110,9 @@ describe("N-1: a card on a bill names the document", () => {
     const id = await bill(org);
     const first = await storedRecord(db, org, { sourceUid: "UID-SIB" });
     await db
-      .update(inboundDocuments)
-      .set({ documentId: id, status: INBOUND_DOCUMENT_STATUS.MATCHED })
-      .where(eq(inboundDocuments.id, first.id));
+      .update(inboxItems)
+      .set({ documentId: id, status: INBOX_ITEM_STATUS.MATCHED })
+      .where(eq(inboxItems.id, first.id));
     const second = await storedRecord(db, org, {
       sourceUid: "UID-SIB",
       amount: "100.01",
@@ -317,12 +315,12 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
     const org = await seedOrg(db, "n7-ignored");
     const id = await bill(org, { payable: "100.00" });
     const row = await storedRecord(db, org, {
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
     });
     expect(
       await asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
     ).toBe("lost");
-    expect((await rowOf(row.id)).status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 
@@ -376,7 +374,7 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
 
 describe("N-8: the signed total of a bill exists once", () => {
   it("the list shows gross, signed, and never -0.00", async () => {
-    const { signedBillTotal } = await import("@/lib/documents/bill-total");
+    const { signedBillTotal } = await import("@/lib/inbox/bill-total");
     const gross = { payableTotal: "104.00", withholdingTotal: "20.00" };
     expect(signedBillTotal({ kind: "bill", ...gross })).toBe("124.00");
     expect(signedBillTotal({ kind: "supplier_credit", ...gross })).toBe(

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, inboundDocuments } from "@opentab/db/schema";
+import { documentFlags, inboxItems } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
 
@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { listExceptions, listInbox } from "@/lib/documents";
+import { listExceptions, listInbox } from "@/lib/inbox";
 
 describe("listInbox", () => {
   let teardown: () => Promise<void>;
@@ -40,10 +40,10 @@ describe("listInbox", () => {
   const record = async (
     org: string,
     externalRef: string,
-    extra: Partial<typeof inboundDocuments.$inferInsert> = {},
+    extra: Partial<typeof inboxItems.$inferInsert> = {},
   ) => {
     const [doc] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: org,
@@ -76,7 +76,7 @@ describe("listInbox", () => {
       orgId,
       kind: "possible_duplicate",
       documentId: expense.id,
-      inboundDocumentId: flagged.id,
+      inboxItemId: flagged.id,
     });
 
     const rows = await listInbox(orgId);
@@ -84,10 +84,10 @@ describe("listInbox", () => {
     expect(kinds.indexOf("open_flag")).toBeLessThan(
       kinds.indexOf("unprocessed_source_record"),
     );
-    const forFlagged = rows.filter((r) => r.inboundDocumentId === flagged.id);
+    const forFlagged = rows.filter((r) => r.inboxItemId === flagged.id);
     expect(forFlagged.map((r) => r.kind)).toEqual(["open_flag"]);
     expect(
-      rows.filter((r) => r.inboundDocumentId === plain.id).map((r) => r.kind),
+      rows.filter((r) => r.inboxItemId === plain.id).map((r) => r.kind),
     ).toEqual(["unprocessed_source_record"]);
   });
 
@@ -96,7 +96,7 @@ describe("listInbox", () => {
       issueDate: "2031-05-10",
     });
     const ids = async (period: { from?: string; to?: string }) =>
-      (await listInbox(orgId, { period })).map((r) => r.inboundDocumentId);
+      (await listInbox(orgId, { period })).map((r) => r.inboxItemId);
     expect(await ids({ from: "2031-05-01", to: "2031-05-31" })).toContain(
       doc.id,
     );
@@ -109,7 +109,7 @@ describe("listInbox", () => {
       fetchedAt: new Date("2020-01-15T10:00:00Z"),
     });
     const ids = async (period: { from?: string; to?: string }) =>
-      (await listInbox(orgId, { period })).map((r) => r.inboundDocumentId);
+      (await listInbox(orgId, { period })).map((r) => r.inboxItemId);
     expect(await ids({ from: "2031-05-01", to: "2031-05-31" })).toContain(
       undated.id,
     );
@@ -131,23 +131,21 @@ describe("listInbox", () => {
     const notLeap = await record(orgId, "INBOX-NOT-LEAP", mail("2027-02-29"));
     const leap = await record(orgId, "INBOX-LEAP", mail("2028-02-29"));
     const period = { from: "2031-05-01", to: "2031-05-31" };
-    const ids = (await listInbox(orgId, { period })).map(
-      (r) => r.inboundDocumentId,
-    );
+    const ids = (await listInbox(orgId, { period })).map((r) => r.inboxItemId);
     // Undated files stay listed in any period; the real leap day is dated.
     expect(ids).toContain(bad.id);
     expect(ids).toContain(notLeap.id);
     expect(ids).not.toContain(leap.id);
-    expect((await listInbox(orgId)).map((r) => r.inboundDocumentId)).toContain(
+    expect((await listInbox(orgId)).map((r) => r.inboxItemId)).toContain(
       bad.id,
     );
   });
 
   it("never shows another organisation's items", async () => {
     const theirs = await record(otherOrgId, "INBOX-THEIRS");
-    const mine = (await listInbox(orgId)).map((r) => r.inboundDocumentId);
+    const mine = (await listInbox(orgId)).map((r) => r.inboxItemId);
     expect(mine).not.toContain(theirs.id);
     const theirRows = await listInbox(otherOrgId);
-    expect(theirRows.map((r) => r.inboundDocumentId)).toEqual([theirs.id]);
+    expect(theirRows.map((r) => r.inboxItemId)).toEqual([theirs.id]);
   });
 });

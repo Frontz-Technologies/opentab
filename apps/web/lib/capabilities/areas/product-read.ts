@@ -6,7 +6,7 @@ import {
   escapeLike,
   foldSearchText,
   foldSql,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCapability } from "../core/define";
 import { CapabilityError } from "../core/errors";

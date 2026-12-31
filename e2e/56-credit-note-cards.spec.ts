@@ -47,7 +47,7 @@ async function seedCardRecords(
 
     const record = async (number: string, amount: string) => {
       const [row] = await sql`
-        INSERT INTO inbound_document (org_id, country_code, kind, source,
+        INSERT INTO inbox_item (org_id, country_code, kind, source,
           direction, external_ref, document_number, counterparty_name, amount,
           currency, issue_date, status)
         VALUES (${orgId}, 'GR', 'credit_note', 'mydata_transmitted', 'sale',
@@ -59,12 +59,12 @@ async function seedCardRecords(
     const conflict = await record(CARD_NUMBERS.creditNote, "50.00");
     await sql`
       INSERT INTO document_flag (org_id, kind, document_id,
-        inbound_document_id, detail_json)
+        inbox_item_id, detail_json)
       VALUES (${orgId}, 'number_conflict', ${creditNoteId}, ${conflict},
         ${sql.json({ documentAmount: "50.00", canonicalAmount: "60.00", reason: "values_differ" })})`;
     const cancelled = await record(CARD_NUMBERS.cancelledRecord, "10.00");
     await sql`
-      INSERT INTO document_flag (org_id, kind, inbound_document_id)
+      INSERT INTO document_flag (org_id, kind, inbox_item_id)
       VALUES (${orgId}, 'cancelled_in_source', ${cancelled})`;
   } finally {
     await sql.end();

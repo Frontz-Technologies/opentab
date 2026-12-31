@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { signedAmount } from "@/lib/documents/signed-amount";
+import { signedAmount } from "@/lib/inbox/signed-amount";
 
 describe("signedAmount", () => {
   it("negates positive credit note amounts", () => {

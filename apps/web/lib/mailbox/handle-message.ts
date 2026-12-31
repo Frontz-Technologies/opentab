@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { stageSourceFile } from "@/lib/documents";
+import { stageSourceFile } from "@/lib/inbox";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { ZodError } from "zod";
@@ -22,7 +22,7 @@ const log = createLogger("mailbox");
 
 export interface HandlerDeps {
   stage: typeof stageSourceFile;
-  enqueueRead: (orgId: string, inboundDocumentId: string) => Promise<unknown>;
+  enqueueRead: (orgId: string, inboxItemId: string) => Promise<unknown>;
   now: () => Date;
 }
 
@@ -163,7 +163,7 @@ export function createMessageHandler(
         }
         local.received = (local.received ?? 0) + 1;
         try {
-          await deps.enqueueRead(orgId, outcome.inboundDocumentId);
+          await deps.enqueueRead(orgId, outcome.inboxItemId);
         } catch {
           // The file is kept; the sweep of a later run queues it again.
           log.warn("could not queue a file for reading");

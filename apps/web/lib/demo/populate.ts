@@ -516,14 +516,12 @@ export async function clearOrgData(
   // what visitors did: the next visitor sees only the sample's own history
   await db.delete(schema.activities).where(eq(schema.activities.orgId, orgId));
 
-  // source records and their dependents (flags reference documents and inbound
-  // documents, so they go first)
+  // source records and their dependents (flags reference documents and inbox
+  // items, so they go first)
   await db
     .delete(schema.documentFlags)
     .where(eq(schema.documentFlags.orgId, orgId));
-  await db
-    .delete(schema.inboundDocuments)
-    .where(eq(schema.inboundDocuments.orgId, orgId));
+  await db.delete(schema.inboxItems).where(eq(schema.inboxItems.orgId, orgId));
   await db
     .delete(schema.connectorSyncStates)
     .where(eq(schema.connectorSyncStates.orgId, orgId));

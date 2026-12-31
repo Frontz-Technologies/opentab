@@ -28,10 +28,10 @@ import {
   listExceptions,
   countExpenseIssues,
   getScorecard,
-} from "@/lib/documents";
-import { branchFilters, documentKeys } from "@/lib/documents/list";
-import { documentIssueConditions } from "@/lib/documents/document-issues";
-import type { DocumentFilters } from "@/lib/documents/list-filters";
+} from "@/lib/inbox";
+import { branchFilters, documentKeys } from "@/lib/inbox/list";
+import { documentIssueConditions } from "@/lib/inbox/document-issues";
+import type { DocumentFilters } from "@/lib/inbox/list-filters";
 import { applyTransition, convertQuote } from "@/lib/books";
 
 let db: TestDatabase;
@@ -330,7 +330,7 @@ describe("the query plan", () => {
       "document_line_tax",
       "document_line",
       "document_flag",
-      "inbound_document",
+      "inbox_item",
     ]) {
       expect(q).toContain(`"${table}"."org_id" = `);
     }

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { classifyExtraction } from "@/lib/documents/classify-extraction";
-import { paidProofOf } from "@/lib/documents/paid-proof";
+import { classifyExtraction } from "@/lib/inbox/classify-extraction";
+import { paidProofOf } from "@/lib/inbox/paid-proof";
 import { extractReceiptData } from "@/lib/expenses/ai-extraction";
 import expected from "./expected.json";
 

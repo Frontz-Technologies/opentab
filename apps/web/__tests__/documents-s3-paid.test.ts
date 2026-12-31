@@ -11,7 +11,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  inboundDocuments,
+  inboxItems,
   documents,
   fiscalPeriods,
   mailboxAccounts,
@@ -47,8 +47,8 @@ const { dbHolder, files, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -109,10 +109,10 @@ const {
   resolveFlag,
   stageSourceFile,
   updateRecordsAfterAct,
-} = await import("@/lib/documents");
+} = await import("@/lib/inbox");
 const { voidBill, voidPayment } = await import("@/lib/books");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
-const { raisePaymentDoubt } = await import("@/lib/documents/payment-doubt");
+const { raisePaymentDoubt } = await import("@/lib/inbox/payment-doubt");
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -169,7 +169,7 @@ async function mail(over: Record<string, unknown> = {}, bytes?: string) {
   if (out.kind !== "staged") return out;
   m.extract.mockResolvedValueOnce(reading(over));
   await processSourceRecord(
-    { orgId, inboundDocumentId: out.inboundDocumentId },
+    { orgId, inboxItemId: out.inboxItemId },
     { finalAttempt: false },
   );
   return out;
@@ -425,7 +425,7 @@ describe("a mailed file with proof of payment", () => {
     await db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
     const [id] = await claimUnsettledSources(orgId, later);
     await processSourceRecord(
-      { orgId, inboundDocumentId: id },
+      { orgId, inboxItemId: id },
       { finalAttempt: false },
     );
     expect(await only()).toMatchObject({ paidTotal: "124.00" });
@@ -451,7 +451,7 @@ describe("a mailed file with proof of payment", () => {
       mailDate: DAY,
     });
     if (out.kind !== "staged") throw new Error("expected staged");
-    await completeSourceRecord(orgId, out.inboundDocumentId, {
+    await completeSourceRecord(orgId, out.inboxItemId, {
       kind: "invoice",
       amount: "124.00",
       currency: "EUR",
@@ -461,9 +461,7 @@ describe("a mailed file with proof of payment", () => {
       counterpartyTaxId: null,
     });
     expect(await billsOf()).toEqual([]);
-    expect(await isLegitimatelyUnmatched(orgId, out.inboundDocumentId)).toBe(
-      true,
-    );
+    expect(await isLegitimatelyUnmatched(orgId, out.inboxItemId)).toBe(true);
     expect(await reasons()).toEqual(["supplier_required"]);
   });
 
@@ -767,9 +765,9 @@ describe("a later copy that speaks against the proof", () => {
     await sync(bought(1, onCredit));
     expect(await doubts()).toEqual([]);
     const [row] = await db()
-      .select({ id: inboundDocuments.id })
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.orgId, first));
+      .select({ id: inboxItems.id })
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, first));
     await raisePaymentDoubt(db(), orgId, row.id, paid.id);
     expect(await flagStatuses()).toEqual([]);
     orgId = first;
@@ -788,9 +786,9 @@ describe("a later copy that speaks against the proof", () => {
       await (first ? file() : record());
       await (first ? record() : file());
       const rows = await db()
-        .select({ billId: inboundDocuments.documentId })
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.orgId, orgId));
+        .select({ billId: inboxItems.documentId })
+        .from(inboxItems)
+        .where(eq(inboxItems.orgId, orgId));
       expect(rows.filter((r) => r.billId === null)).toHaveLength(1);
       const reasons = (await listExceptions(orgId))
         .filter((r) => r.flagKind)

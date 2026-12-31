@@ -266,6 +266,7 @@ beforeEach(async () => {
     name: "Other",
   });
   await db.insert(files).values({
+    storedAt: new Date(),
     id: FILE,
     orgId: ORG,
     storageKey: "k/receipt.pdf",

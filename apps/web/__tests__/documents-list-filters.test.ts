@@ -4,8 +4,8 @@ import {
   contacts,
   documentAttachments,
   files,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { countDocuments, listDocuments } from "@/lib/documents";
+import { countDocuments, listDocuments } from "@/lib/inbox";
 
 describe("listDocuments filters, count and badges", () => {
   let teardown: () => Promise<void>;
@@ -58,6 +58,7 @@ describe("listDocuments filters, count and badges", () => {
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: "x/receipt.pdf",
         originalName: "receipt.pdf",
@@ -89,14 +90,14 @@ describe("listDocuments filters, count and badges", () => {
       },
     ]);
     const base = { countryCode: "GR", kind: "invoice", amount: "10.00" };
-    await db.insert(inboundDocuments).values([
+    await db.insert(inboxItems).values([
       {
         direction: "purchase",
         ...base,
         orgId,
         externalRef: "M1",
         source: "mydata_received",
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: linked.id,
         issueDate: "2026-02-10",
       },
@@ -123,7 +124,7 @@ describe("listDocuments filters, count and badges", () => {
         orgId,
         externalRef: "I1",
         source: "mailbox",
-        status: INBOUND_DOCUMENT_STATUS.IGNORED,
+        status: INBOX_ITEM_STATUS.IGNORED,
         issueDate: "2026-03-03",
       },
     ]);

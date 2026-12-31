@@ -5,8 +5,8 @@ import {
   documentAttachments,
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -21,8 +21,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 // PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
 }));
 
@@ -33,7 +33,7 @@ import {
   saveBillForInboxItem,
   waitingItemOfFile,
   type InboxBillInput,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -51,12 +51,12 @@ let n = 0;
 /** A file nobody could read, waiting in the inbox of a new organisation. */
 async function waiting(
   slug: string,
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
+  over: Partial<typeof inboxItems.$inferInsert> = {},
 ) {
   const org = await seedOrg(db, slug);
   n += 1;
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId: org,
       direction: "purchase",
@@ -104,9 +104,7 @@ const typed = (
 const billsOf = (orgId: string) =>
   db.select().from(documents).where(eq(documents.orgId, orgId));
 const rowOf = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 describe("a bill typed for a file in the inbox", () => {
   it("books the bill with the file and takes the item off (B77)", async () => {
@@ -122,7 +120,7 @@ describe("a bill typed for a file in the inbox", () => {
       { payableTotal: "124.00", paidTotal: "0.00", status: "booked" },
     ]);
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: bills[0].id,
       linkMethod: "entered",
     });
@@ -166,13 +164,13 @@ describe("a bill typed for a file in the inbox", () => {
 
   it("takes an item set aside as no invoice, on the person's word (B79)", async () => {
     const { org, row } = await waiting("in-notinvoice", {
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "not_invoice",
     });
     const out = await saveBillForInboxItem(db, org, row.id, typed(org));
     expect(out.kind).toBe("saved");
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       ignoreReason: null,
     });
   });
@@ -187,7 +185,7 @@ describe("a bill typed for a file in the inbox", () => {
     ).rejects.toMatchObject({ name: "InvalidContentError" });
     expect(await billsOf(org)).toHaveLength(0);
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
     });
     expect(
@@ -230,7 +228,7 @@ describe("a bill typed for a file in the inbox", () => {
     await db.insert(documentFlags).values({
       orgId: org,
       kind: "ambiguous",
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
     });
     await saveBillForInboxItem(db, org, row.id, typed(org));
     expect(
@@ -289,7 +287,7 @@ describe("a bill typed for a file in the inbox", () => {
       payableTotal: "62.00",
     });
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: made.id,
     });
     expect(
@@ -299,7 +297,7 @@ describe("a bill typed for a file in the inbox", () => {
         .where(eq(documentAttachments.documentId, made.id)),
     ).toHaveLength(1);
     expect(await rowOf(theirs.row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
     });
     expect(await billsOf(theirs.org)).toHaveLength(0);

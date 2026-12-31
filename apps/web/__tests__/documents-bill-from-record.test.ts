@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  billFromRecord,
-  type BillRecord,
-} from "@/lib/documents/bill-from-record";
+import { billFromRecord, type BillRecord } from "@/lib/inbox/bill-from-record";
 
 const record = (over: Partial<BillRecord> = {}): BillRecord => ({
   source: "mailbox",

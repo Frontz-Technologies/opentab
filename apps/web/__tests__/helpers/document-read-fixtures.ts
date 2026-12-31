@@ -8,10 +8,10 @@ import {
   documentLineTaxes,
   expenseCategories,
   files,
-  inboundDocuments,
+  inboxItems,
   organisations,
   DOCUMENT_FLAG_KIND,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
   documents,
 } from "@opentab/db/schema";
 import type { TestDatabase as TestDb } from "@opentab/db/test-utils";
@@ -143,12 +143,12 @@ async function inbound(
   db: TestDb,
   orgId: string,
   b: Biz,
-  link: Partial<typeof inboundDocuments.$inferInsert>,
+  link: Partial<typeof inboxItems.$inferInsert>,
   kind: "zero" | "vat" | "mailbox" | "ignored" | "file",
 ): Promise<string> {
   const n = next();
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId,
       direction: "purchase",
@@ -162,8 +162,8 @@ async function inbound(
       bookedVat: kind === "zero" ? "0.00" : "2.40",
       status:
         kind === "ignored"
-          ? INBOUND_DOCUMENT_STATUS.IGNORED
-          : INBOUND_DOCUMENT_STATUS.MATCHED,
+          ? INBOX_ITEM_STATUS.IGNORED
+          : INBOX_ITEM_STATUS.MATCHED,
       ...link,
     })
     .returning();
@@ -181,6 +181,7 @@ async function extras(db: TestDb, orgId: string, b: Biz): Promise<void> {
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: `k/${n}`,
         sha256: String(n).padStart(64, "0"),

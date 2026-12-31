@@ -13,15 +13,15 @@ import {
   activities,
   documentFlags,
   documents,
-  inboundDocuments,
+  inboxItems,
   DOCUMENT_FLAG_STATUS,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
   users,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
-import { refreshStoredRow } from "@/lib/documents";
+import { refreshStoredRow } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -42,8 +42,8 @@ vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 // The records seeded here carry no payload, so the country has no lines to offer.
@@ -109,7 +109,7 @@ describe("documents page actions", () => {
   async function seedMismatch(forOrg = orgId) {
     const expense = await seedBill(dbHolder.current, forOrg);
     const [doc] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: forOrg,
@@ -128,7 +128,7 @@ describe("documents page actions", () => {
         orgId: forOrg,
         kind: "amount_mismatch",
         documentId: expense.id,
-        inboundDocumentId: doc.id,
+        inboxItemId: doc.id,
         detailJson: { reason: "values_differ" },
       })
       .returning();
@@ -139,7 +139,7 @@ describe("documents page actions", () => {
     const org = await seedOrg(dbHolder.current, "pg-act-b44");
     asRole("owner", org);
     const [doc] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: org,
@@ -177,7 +177,7 @@ describe("documents page actions", () => {
     const org = await seedOrg(dbHolder.current, "pg-act-kept");
     asRole("owner", org);
     const [doc] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: org,
@@ -270,8 +270,8 @@ describe("documents page actions", () => {
     expect(still.status).toBe(DOCUMENT_FLAG_STATUS.OPEN);
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, doc.id));
+      .from(inboxItems)
+      .where(eq(inboxItems.id, doc.id));
     expect(row.status).not.toBe(3);
   });
 
@@ -303,12 +303,12 @@ describe("documents page actions", () => {
   it("refuses to use the source values of a linked row whose record needs a person", async () => {
     const { flag, doc, expense } = await seedMismatch();
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
+        status: INBOX_ITEM_STATUS.MATCHED,
         documentId: expense.id,
       })
-      .where(eq(inboundDocuments.id, doc.id));
+      .where(eq(inboxItems.id, doc.id));
     await refreshStoredRow(orgId, doc.id, {
       direction: doc.direction,
       sourceUid: doc.sourceUid,
@@ -423,9 +423,9 @@ describe("documents page actions", () => {
         expect(closed.status).toBe(DOCUMENT_FLAG_STATUS.DISMISSED);
         const [row] = await dbHolder.current
           .select()
-          .from(inboundDocuments)
-          .where(eq(inboundDocuments.id, doc.id));
-        expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+          .from(inboxItems)
+          .where(eq(inboxItems.id, doc.id));
+        expect(row.status).toBe(INBOX_ITEM_STATUS.IGNORED);
         expect(await markFlagDone(flag.id)).toMatchObject({
           reason: "already_settled",
         });
@@ -467,7 +467,7 @@ describe("documents page actions", () => {
       .where(eq(documentFlags.id, a.flag.id));
     // An unpaid bill has to name who is owed.
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         counterpartyName: "Supplier SA",
         rawPayloadJson: invoice("400000000000130", {
@@ -475,7 +475,7 @@ describe("documents page actions", () => {
           lines: [{ net: "100.00", vat: "30.00", cat: "1" }],
         }),
       })
-      .where(eq(inboundDocuments.id, a.doc.id));
+      .where(eq(inboxItems.id, a.doc.id));
     const result = await createExpenseFromRecord(a.doc.id);
     expect(result.success).toBe(true);
     const synced = (await purchasesOf(dbHolder.current, orgId)).filter(
@@ -492,9 +492,9 @@ describe("documents page actions", () => {
     expect(await ignoreRecord(b.doc.id)).toEqual({ success: true });
     const [row] = await dbHolder.current
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, b.doc.id));
-    expect(row.status).toBe(INBOUND_DOCUMENT_STATUS.IGNORED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, b.doc.id));
+    expect(row.status).toBe(INBOX_ITEM_STATUS.IGNORED);
   });
 
   it("says the expense already exists when the invoice is one the user typed in", async () => {
@@ -502,7 +502,7 @@ describe("documents page actions", () => {
     asRole("owner", org);
     const typed = await seedBill(dbHolder.current, org);
     const [doc] = await dbHolder.current
-      .insert(inboundDocuments)
+      .insert(inboxItems)
       .values({
         direction: "purchase",
         orgId: org,
@@ -532,10 +532,10 @@ describe("documents page actions", () => {
       .delete(documentFlags)
       .where(eq(documentFlags.id, flag.id));
     await dbHolder.current
-      .update(inboundDocuments)
+      .update(inboxItems)
       // A mailed credit note: nothing states its lines.
       .set({ kind: "credit_note", source: "mailbox" })
-      .where(eq(inboundDocuments.id, doc.id));
+      .where(eq(inboxItems.id, doc.id));
     expect(await createExpenseFromRecord(doc.id)).toEqual({
       success: false,
       error: "unsupported",

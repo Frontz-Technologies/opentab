@@ -12,10 +12,10 @@ import {
   documentLines,
   documentLinks,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
   organisations,
   type Document,
 } from "@opentab/db/schema";
@@ -349,23 +349,20 @@ export async function settleSentCopy(
       )
       .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)));
     await tx
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({
         documentId: doc.id,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.MARK,
+        status: INBOX_ITEM_STATUS.MATCHED,
+        linkMethod: INBOX_ITEM_LINK_METHOD.MARK,
         buildFailure: null,
         updatedAt: new Date(),
       })
       .where(
         and(
-          eq(inboundDocuments.orgId, orgId),
-          eq(
-            inboundDocuments.source,
-            INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
-          ),
-          eq(inboundDocuments.externalRef, invoice.mark),
-          isNull(inboundDocuments.documentId),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.source, INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED),
+          eq(inboxItems.externalRef, invoice.mark),
+          isNull(inboxItems.documentId),
         ),
       );
     await recordActivityInTx(tx, {
@@ -421,7 +418,7 @@ export async function confirmSentCopy(
 export async function raiseStatedDiffers(
   db: Db,
   orgId: string,
-  inboundDocumentId: string,
+  inboxItemId: string,
   documentId: string,
 ): Promise<void> {
   await db
@@ -429,7 +426,7 @@ export async function raiseStatedDiffers(
     .values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
-      inboundDocumentId,
+      inboxItemId,
       documentId,
     })
     .onConflictDoNothing();

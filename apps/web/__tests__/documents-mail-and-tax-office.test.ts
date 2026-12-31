@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboundDocuments, INBOUND_DOCUMENT_STATUS } from "@opentab/db/schema";
+import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 
 import { purchaseFiles, purchasesOf } from "./helpers/purchase-view";
@@ -16,8 +16,8 @@ const { dbHolder, files } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -48,7 +48,7 @@ import {
   saveIncompleteReading,
   stageSourceFile,
   type ReadRecord,
-} from "@/lib/documents";
+} from "@/lib/inbox";
 
 // A bill can arrive twice: tax office report and mail attachment. Either order
 // yields one expense, keeping the mail's file.
@@ -88,12 +88,8 @@ describe("the same bill from the tax office and by mail", () => {
     });
     if (staged.kind !== "staged") throw new Error("expected staged");
     return {
-      id: staged.inboundDocumentId,
-      outcome: await completeSourceRecord(
-        orgId,
-        staged.inboundDocumentId,
-        read,
-      ),
+      id: staged.inboxItemId,
+      outcome: await completeSourceRecord(orgId, staged.inboxItemId, read),
     };
   }
 
@@ -122,9 +118,9 @@ describe("the same bill from the tax office and by mail", () => {
     expect(attachments[0].sha256).toBe(sha);
     const [mailRow] = await db()
       .select()
-      .from(inboundDocuments)
-      .where(eq(inboundDocuments.id, id));
-    expect(mailRow.status).toBe(INBOUND_DOCUMENT_STATUS.MATCHED);
+      .from(inboxItems)
+      .where(eq(inboxItems.id, id));
+    expect(mailRow.status).toBe(INBOX_ITEM_STATUS.MATCHED);
   });
 
   it("the mail first: the tax office record links to its expense, the file stays", async () => {
@@ -156,7 +152,7 @@ describe("the same bill from the tax office and by mail", () => {
     if (staged.kind !== "staged") throw new Error("expected staged");
     const saved = await saveIncompleteReading(
       incompleteOrg,
-      staged.inboundDocumentId,
+      staged.inboxItemId,
       { documentNumber: "TPY 0012" },
       [READ_STATE.PENDING],
     );
@@ -165,16 +161,16 @@ describe("the same bill from the tax office and by mail", () => {
     const numbers = async (id: string) => {
       const [r] = await db()
         .select({
-          documentNumber: inboundDocuments.documentNumber,
-          documentNumberNormalized: inboundDocuments.documentNumberNormalized,
-          bareNumber: inboundDocuments.bareNumber,
+          documentNumber: inboxItems.documentNumber,
+          documentNumberNormalized: inboxItems.documentNumberNormalized,
+          bareNumber: inboxItems.bareNumber,
         })
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, id));
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id));
       return r;
     };
     const complete = await numbers(completeId);
     expect(complete.bareNumber).toBe("TPY 0012");
-    expect(await numbers(staged.inboundDocumentId)).toEqual(complete);
+    expect(await numbers(staged.inboxItemId)).toEqual(complete);
   });
 });

@@ -4,8 +4,8 @@ import { z } from "zod";
 import {
   attachReceiptFile,
   storeReceiptFile,
-  type FileScope,
 } from "@/lib/expenses/document-files";
+import type { FileScope } from "@/lib/files";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { readReceipt, type ReceiptRead } from "@/lib/expenses/read-receipt";
 import { authorizeSession } from "@/lib/permissions";
@@ -72,7 +72,7 @@ export async function uploadReceipt(
   }
   const read = await readReceipt(who.scope, who.orgId, {
     bytes,
-    mimeType: stored.row.mimeType,
+    mimeType: stored.mimeType,
   });
   return {
     ok: true,
@@ -94,11 +94,8 @@ export async function addReceiptToDocument(
     .safeParse(raw);
   if (!parsed.success) return refused("failed");
   const { documentId, fileId } = parsed.data;
-  const added = await attachReceiptFile(
-    who.scope,
-    who.orgId,
-    documentId,
-    fileId,
+  const added = await who.scope((db) =>
+    attachReceiptFile(db, who.orgId, documentId, fileId),
   );
   // Clicking again after a lost answer finds it there: that is what was asked.
   if (added.kind === "refused" && added.code !== "alreadyAttached") {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { diffIdentities } from "@/lib/documents/differences";
-import type { DocumentIdentity } from "@/lib/documents/reconcile-types";
+import { diffIdentities } from "@/lib/inbox/differences";
+import type { DocumentIdentity } from "@/lib/inbox/reconcile-types";
 
 const idn = (o: Partial<DocumentIdentity> = {}): DocumentIdentity => ({
   direction: "purchase",

@@ -9,8 +9,8 @@ import {
   countryIntegrationSubmissions,
   documentLinks,
   documents,
-  INBOUND_DOCUMENT_SOURCE,
-  inboundDocuments,
+  INBOX_ITEM_SOURCE,
+  inboxItems,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -47,19 +47,19 @@ export async function parentsOfMarks(
   const cols = { id: documents.id, payableTotal: documents.payableTotal };
   const read = await tx
     .select(cols)
-    .from(inboundDocuments)
+    .from(inboxItems)
     .innerJoin(
       documents,
       and(
-        eq(documents.orgId, inboundDocuments.orgId),
-        eq(documents.id, inboundDocuments.documentId),
+        eq(documents.orgId, inboxItems.orgId),
+        eq(documents.id, inboxItems.documentId),
       ),
     )
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, source),
-        inArray(inboundDocuments.externalRef, marks),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, source),
+        inArray(inboxItems.externalRef, marks),
         eq(documents.kind, PARENT_KIND[credit]),
       ),
     );
@@ -132,9 +132,9 @@ export async function linkCredit(
 
 /** Where credits come from: a sale credit note is one we issued, a supplier credit either. */
 const CREDIT_SOURCES: [CreditKind, string][] = [
-  ["credit_note", INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED],
-  ["supplier_credit", INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED],
-  ["supplier_credit", INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED],
+  ["credit_note", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
+  ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
+  ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_RECEIVED],
 ];
 
 async function linkStoredOfKind(
@@ -143,25 +143,25 @@ async function linkStoredOfKind(
   kind: CreditKind,
   source: string,
 ): Promise<void> {
-  const marksOf = sql`(${inboundDocuments.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
+  const marksOf = sql`(${inboxItems.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
   const open = await db
     .select({
       id: documents.id,
       payableTotal: documents.payableTotal,
       marks: sql<string[]>`${marksOf}`,
     })
-    .from(inboundDocuments)
+    .from(inboxItems)
     .innerJoin(
       documents,
       and(
-        eq(documents.orgId, inboundDocuments.orgId),
-        eq(documents.id, inboundDocuments.documentId),
+        eq(documents.orgId, inboxItems.orgId),
+        eq(documents.id, inboxItems.documentId),
       ),
     )
     .where(
       and(
-        eq(inboundDocuments.orgId, orgId),
-        eq(inboundDocuments.source, source),
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.source, source),
         eq(documents.kind, kind),
         ne(documents.status, "void"),
         sql`jsonb_typeof(${marksOf}) = 'array'`,

@@ -68,7 +68,7 @@ export async function seedSuggestion(
       UPDATE document SET updated_at = '2031-05-10T10:00:00.000Z'
       WHERE id = ${draftId}`;
     const [record] = await sql`
-      INSERT INTO inbound_document (org_id, country_code, kind, source,
+      INSERT INTO inbox_item (org_id, country_code, kind, source,
         direction, external_ref, counterparty_name, amount, currency,
         issue_date, status, document_id, link_method, file_path,
         file_name, mime_type, file_size, content_sha256)
@@ -80,7 +80,7 @@ export async function seedSuggestion(
       RETURNING id`;
     await sql`
       INSERT INTO document_flag (org_id, kind, document_id, related_document_id,
-        inbound_document_id, detail_json)
+        inbox_item_id, detail_json)
       VALUES (${orgId}, 'suggested_match', ${draftId}, ${olderId},
         ${record.id},
         ${sql.json({ documentAmount: draftTotal, canonicalAmount: "100.00", reason: "suggested", draftUpdatedAt: "2031-05-10T10:00:00.000Z" })})`;

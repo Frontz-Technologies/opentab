@@ -14,8 +14,8 @@ import {
   connectorSyncStates,
   documentFlags,
   documents,
-  inboundDocuments,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -41,8 +41,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -77,8 +77,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
 const { toSourceRecord } = await import(`${base}/mapper`);
-const { documentTaxIdKey, ingestSourceRecord } =
-  await import("@/lib/documents");
+const { documentTaxIdKey, ingestSourceRecord } = await import("@/lib/inbox");
 const { getRevenue } = await import("../lib/reports/queries");
 
 const production = {
@@ -112,7 +111,7 @@ async function park(
 }
 
 const sourceRows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const expenseRows = () => purchasesOf(db(), orgId);
 const creditRows = () =>
   db()
@@ -201,8 +200,7 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     ).toBe("990.00");
     expect((await expenseRows()).map((r) => r.total)).toEqual(["-1000.00"]);
 
-    const { describeExceptions, listExceptions } =
-      await import("@/lib/documents");
+    const { describeExceptions, listExceptions } = await import("@/lib/inbox");
     const cards = (
       await describeExceptions(orgId, await listExceptions(orgId))
     ).filter((c) => c.flagDetail);
@@ -258,7 +256,7 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     expect(await creditRows()).toHaveLength(0);
     expect(
       (await sourceRows()).every(
-        (r) => r.status === INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        (r) => r.status === INBOX_ITEM_STATUS.UNMATCHED,
       ),
     ).toBe(true);
   });
@@ -319,7 +317,7 @@ describe("a cancellation reaching a parked credit note", () => {
     expect(await expenseRows()).toHaveLength(0);
     const first = (await sourceRows()).find((r) => r.externalRef === mark(1));
     expect(first).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
   });
@@ -358,7 +356,7 @@ describe("a cancellation reaching a parked sales credit note", () => {
     expect(await creditRows()).toHaveLength(0);
     const first = (await sourceRows()).find((r) => r.externalRef === mark(1));
     expect(first).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.IGNORED,
+      status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "cancelled_in_source",
     });
   });

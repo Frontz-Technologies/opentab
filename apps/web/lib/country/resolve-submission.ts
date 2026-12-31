@@ -5,7 +5,7 @@ import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   documents,
-  inboundDocuments,
+  inboxItems,
   organisations,
 } from "@opentab/db/schema";
 import type { CountryProvider } from "@opentab/country-kit";
@@ -413,14 +413,14 @@ export async function assertMarkFree(
     .limit(1);
   if (other) throw new SubmissionRefusedError("mark_taken");
   const [source] = await tx
-    .select({ id: inboundDocuments.id })
-    .from(inboundDocuments)
+    .select({ id: inboxItems.id })
+    .from(inboxItems)
     .where(
       and(
-        eq(inboundDocuments.orgId, a.orgId),
-        eq(inboundDocuments.externalRef, mark),
-        isNotNull(inboundDocuments.documentId),
-        ne(inboundDocuments.documentId, a.documentId),
+        eq(inboxItems.orgId, a.orgId),
+        eq(inboxItems.externalRef, mark),
+        isNotNull(inboxItems.documentId),
+        ne(inboxItems.documentId, a.documentId),
       ),
     )
     .limit(1);

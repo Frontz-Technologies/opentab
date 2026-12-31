@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { contacts, inboundDocuments } from "@opentab/db/schema";
+import { contacts, inboxItems } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
@@ -19,7 +19,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { listDocuments } from "@/lib/documents";
+import { listDocuments } from "@/lib/inbox";
 
 describe("listDocuments paging", () => {
   let teardown: () => Promise<void>;
@@ -55,7 +55,7 @@ describe("listDocuments paging", () => {
         issueDate: dates[n % 3],
       })),
     );
-    await ctx.db.insert(inboundDocuments).values([
+    await ctx.db.insert(inboxItems).values([
       ...Array.from({ length: 40 }, (_, n) => ({
         direction: "purchase" as const,
         orgId,

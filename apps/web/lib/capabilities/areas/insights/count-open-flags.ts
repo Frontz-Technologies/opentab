@@ -1,8 +1,8 @@
 import type { Db } from "@opentab/db";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
-import { inboundDocuments } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
-import type { ExceptionRow } from "@/lib/documents";
+import type { ExceptionRow } from "@/lib/inbox";
 import type { ExecutionContext } from "../../core/context";
 
 /** Record ids per query, so one statement never carries thousands of binds. */
@@ -31,7 +31,7 @@ export async function countOpenFlagsInPeriod(
 ): Promise<number> {
   const flags = rows.filter((r) => r.kind === "open_flag" && r.flagId);
   const idsOf = (
-    key: "expenseId" | "invoiceId" | "creditNoteId" | "inboundDocumentId",
+    key: "expenseId" | "invoiceId" | "creditNoteId" | "inboxItemId",
   ) => [
     ...new Set(flags.map((f) => f[key]).filter((id): id is string => !!id)),
   ];
@@ -52,16 +52,16 @@ export async function countOpenFlagsInPeriod(
       .filter(([, d]) => d >= period.from && d <= period.to)
       .map(([id]) => id),
   );
-  const inboundIds = await foundIn(idsOf("inboundDocumentId"), (chunk) =>
+  const inboxItemIds = await foundIn(idsOf("inboxItemId"), (chunk) =>
     db
-      .select({ id: inboundDocuments.id })
-      .from(inboundDocuments)
+      .select({ id: inboxItems.id })
+      .from(inboxItems)
       .where(
         and(
-          eq(inboundDocuments.orgId, orgId),
-          inArray(inboundDocuments.id, chunk),
-          gte(inboundDocuments.issueDate, period.from),
-          lte(inboundDocuments.issueDate, period.to),
+          eq(inboxItems.orgId, orgId),
+          inArray(inboxItems.id, chunk),
+          gte(inboxItems.issueDate, period.from),
+          lte(inboxItems.issueDate, period.to),
         ),
       ),
   );
@@ -72,7 +72,7 @@ export async function countOpenFlagsInPeriod(
           (f.expenseId && documentIds.has(f.expenseId)) ||
           (f.invoiceId && documentIds.has(f.invoiceId)) ||
           (f.creditNoteId && documentIds.has(f.creditNoteId)) ||
-          (f.inboundDocumentId && inboundIds.has(f.inboundDocumentId)),
+          (f.inboxItemId && inboxItemIds.has(f.inboxItemId)),
       )
       .map((f) => f.flagId),
   ).size;

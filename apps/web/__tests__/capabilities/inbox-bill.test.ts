@@ -3,10 +3,10 @@ import { and, eq } from "drizzle-orm";
 import {
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   organisations,
   payments,
-  INBOUND_DOCUMENT_STATUS,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
@@ -55,11 +55,11 @@ let n = 0;
 /** A file nobody could read, waiting in the inbox. */
 async function waiting(
   orgId: string = ORG,
-  over: Partial<typeof inboundDocuments.$inferInsert> = {},
+  over: Partial<typeof inboxItems.$inferInsert> = {},
 ) {
   n += 1;
   const [row] = await db
-    .insert(inboundDocuments)
+    .insert(inboxItems)
     .values({
       orgId,
       direction: "purchase",
@@ -103,9 +103,7 @@ const billsOf = (orgId: string, name: string) =>
       and(eq(documents.orgId, orgId), eq(documents.counterpartyName, name)),
     );
 const rowOf = async (id: string) =>
-  (
-    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
-  )[0];
+  (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
 const create = (input: unknown, role?: "accountant") =>
   execute("create_bill_from_inbox", input, ctxFor(db, { role }));
@@ -113,7 +111,7 @@ const create = (input: unknown, role?: "accountant") =>
 describe("create_bill_from_inbox", () => {
   it("B77: books 124.00 with the file, and a repeat answers with the same bill", async () => {
     const row = await waiting();
-    const input = { inboundDocumentId: row.id, bill: bill("Cap Acme") };
+    const input = { inboxItemId: row.id, bill: bill("Cap Acme") };
 
     const first = await create(input);
     const again = await create(input);
@@ -126,7 +124,7 @@ describe("create_bill_from_inbox", () => {
     expect(again).toMatchObject({ ok: true, data: { id: made.id } });
     expect(made).toMatchObject({ payableTotal: "124.00", paidTotal: "0.00" });
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: made.id,
     });
   });
@@ -134,7 +132,7 @@ describe("create_bill_from_inbox", () => {
   it("B76: refuses a total of 0.00 and leaves the item", async () => {
     const row = await waiting();
     const out = await create({
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       bill: bill("Cap Zero", "0.00"),
     });
     expect(out.ok).toBe(false);
@@ -145,7 +143,7 @@ describe("create_bill_from_inbox", () => {
   it("is refused to a role without books.write", async () => {
     const row = await waiting();
     const out = await create(
-      { inboundDocumentId: row.id, bill: bill("Cap Role") },
+      { inboxItemId: row.id, bill: bill("Cap Role") },
       "accountant",
     );
     expect(out).toMatchObject({ ok: false, error: { code: "forbidden" } });
@@ -155,13 +153,13 @@ describe("create_bill_from_inbox", () => {
   it("B80: another organisation's item is not found and stays", async () => {
     const row = await waiting(other);
     const out = await create({
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       bill: bill("Cap Steal"),
     });
     expect(out).toMatchObject({ ok: true, data: { kind: "not_found" } });
     expect(await billsOf(ORG, "Cap Steal")).toHaveLength(0);
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
     });
   });
@@ -172,11 +170,12 @@ describe("create_bill_from_inbox with a supplier credit", () => {
     const row = await waiting(ORG, { kind: "credit_note" });
     const credit = bill("Cap Credit", "50.00");
 
-    expect(
-      await create({ inboundDocumentId: row.id, bill: credit }),
-    ).toMatchObject({ ok: true, data: { kind: "credit_note" } });
+    expect(await create({ inboxItemId: row.id, bill: credit })).toMatchObject({
+      ok: true,
+      data: { kind: "credit_note" },
+    });
     const out = await create({
-      inboundDocumentId: row.id,
+      inboxItemId: row.id,
       supplierCredit: credit,
     });
 
@@ -199,6 +198,7 @@ describe("create_supplier_credit with the file of a waiting credit note", () => 
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId: ORG,
         storageKey: `${ORG}/files/credit.pdf`,
         sha256: row.contentSha256!,
@@ -235,11 +235,11 @@ describe("link_inbox_file", () => {
     const id = await madeBill("Cap Linked");
     const row = await waiting();
 
-    const out = await link({ inboundDocumentId: row.id, billId: id });
+    const out = await link({ inboxItemId: row.id, billId: id });
 
     expect(out).toMatchObject({ ok: true, data: { kind: "saved", id } });
     expect(await rowOf(row.id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      status: INBOX_ITEM_STATUS.MATCHED,
       documentId: id,
     });
     expect(await billsOf(ORG, "Cap Linked")).toHaveLength(1);
@@ -263,12 +263,12 @@ describe("link_inbox_file", () => {
 
     for (const billId of [gone, foreign]) {
       const row = await waiting();
-      expect(await link({ inboundDocumentId: row.id, billId })).toMatchObject({
+      expect(await link({ inboxItemId: row.id, billId })).toMatchObject({
         ok: true,
         data: { kind: "not_found" },
       });
       expect(await rowOf(row.id)).toMatchObject({
-        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        status: INBOX_ITEM_STATUS.UNMATCHED,
         documentId: null,
       });
     }
@@ -277,12 +277,13 @@ describe("link_inbox_file", () => {
   it("links neither another organisation's item nor for an accountant", async () => {
     const id = await madeBill("Cap Foreign");
     const row = await waiting(other);
-    expect(await link({ inboundDocumentId: row.id, billId: id })).toMatchObject(
-      { ok: true, data: { kind: "not_found" } },
-    );
+    expect(await link({ inboxItemId: row.id, billId: id })).toMatchObject({
+      ok: true,
+      data: { kind: "not_found" },
+    });
     const mine = await waiting();
     expect(
-      await link({ inboundDocumentId: mine.id, billId: id }, "accountant"),
+      await link({ inboxItemId: mine.id, billId: id }, "accountant"),
     ).toMatchObject({ ok: false, error: { code: "forbidden" } });
     expect((await rowOf(row.id)).documentId).toBeNull();
     expect((await rowOf(mine.id)).documentId).toBeNull();

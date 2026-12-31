@@ -1,6 +1,6 @@
 import { isNotNull, sql } from "drizzle-orm";
 import { createDb, type Db } from "@opentab/db";
-import { files as storedFiles, inboundDocuments } from "@opentab/db/schema";
+import { files as storedFiles, inboxItems } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("backup");
@@ -76,21 +76,22 @@ export async function withBackupSnapshot(
         // Must match recovery.ts restore-drill query.
         sources = await tx
           .selectDistinct({
-            path: sql<string>`${inboundDocuments.filePath}`,
-            size: sql<number>`coalesce(${inboundDocuments.fileSize}, 0)`,
-            sha256: inboundDocuments.contentSha256,
+            path: sql<string>`${inboxItems.filePath}`,
+            size: sql<number>`coalesce(${inboxItems.fileSize}, 0)`,
+            sha256: inboxItems.contentSha256,
           })
-          .from(inboundDocuments)
-          .where(isNotNull(inboundDocuments.filePath));
+          .from(inboxItems)
+          .where(isNotNull(inboxItems.filePath));
         // The files of bills and sales; a key may repeat one above, and is
-        // listed once.
+        // listed once. A row without bytes has no object to copy.
         uploads = await tx
           .selectDistinct({
             path: storedFiles.storageKey,
             size: storedFiles.size,
             sha256: storedFiles.sha256,
           })
-          .from(storedFiles);
+          .from(storedFiles)
+          .where(isNotNull(storedFiles.storedAt));
       } catch (err) {
         // Without BYPASSRLS this is a row-level security error, which a bare "Failed query" hides.
         log.error("backup could not read the database", {

@@ -2,6 +2,7 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { documentAttachments, documents, files } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
+  FileGoneError,
   FileInUseError,
   InvalidContentError,
   translateDbError,
@@ -19,11 +20,25 @@ export async function assertFileFree(
   input: { orgId: string; documentId: string; fileId: string },
 ): Promise<void> {
   const { orgId, documentId, fileId } = input;
-  await db
-    .select({ id: files.id })
+  const [file] = await db
+    .select({ id: files.id, storedAt: files.storedAt })
     .from(files)
     .where(and(eq(files.orgId, orgId), eq(files.id, fileId)))
     .for("update");
+  if (!file?.storedAt) throw new FileGoneError();
+  await assertNoHolder(db, orgId, fileId, documentId);
+}
+
+/**
+ * Refuses a file that a standing document other than `except` holds. Asks
+ * nothing about the file itself: for bytes that are still to be stored.
+ */
+export async function assertNoHolder(
+  db: Db,
+  orgId: string,
+  fileId: string,
+  except?: string,
+): Promise<void> {
   const [other] = await db
     .select({ id: documents.id })
     .from(documentAttachments)
@@ -38,7 +53,7 @@ export async function assertFileFree(
       and(
         eq(documentAttachments.orgId, orgId),
         eq(documentAttachments.fileId, fileId),
-        ne(documents.id, documentId),
+        except ? ne(documents.id, except) : undefined,
         ne(documents.status, "void"),
         isNull(documents.deletedAt),
       ),
@@ -63,6 +78,12 @@ export async function attachFile(
   },
 ): Promise<void> {
   await lockDocument(db, input.orgId, input.documentId);
+  const [file] = await db
+    .select({ storedAt: files.storedAt })
+    .from(files)
+    .where(and(eq(files.orgId, input.orgId), eq(files.id, input.fileId)))
+    .for("key share");
+  if (!file?.storedAt) throw new FileGoneError();
   await translateDbError(() =>
     db
       .insert(documentAttachments)
@@ -108,4 +129,8 @@ export async function detachFile(
     );
   }
   await db.delete(documentAttachments).where(where);
+  await db
+    .update(files)
+    .set({ lastUsedAt: sql`now()` })
+    .where(and(eq(files.orgId, input.orgId), eq(files.id, input.fileId)));
 }

@@ -53,6 +53,7 @@ test.describe("AI chat threads", () => {
     await openChat(page);
     await send(page, `restore me ${tag}`);
     await expect(assistantBubbles(page)).toHaveCount(1);
+    await replyFinished(page);
 
     await reloadReady();
     await openChat(page);

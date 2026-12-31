@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { identityFromFields } from "@/lib/documents/identity";
-import { loadBills, identityOfBill } from "@/lib/documents/bill-candidates";
-import { documentTaxIdKey } from "@/lib/documents/tax-id-key";
-import { reconcileDocument } from "@/lib/documents/reconcile";
+import { identityFromFields } from "@/lib/inbox/identity";
+import { loadBills, identityOfBill } from "@/lib/inbox/bill-candidates";
+import { documentTaxIdKey } from "@/lib/inbox/tax-id-key";
+import { reconcileDocument } from "@/lib/inbox/reconcile";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { BASE_BILL } from "./helpers/bill-matching-fixtures";

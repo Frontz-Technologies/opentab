@@ -36,7 +36,7 @@ function checklist(
       kind: "expense_missing_category",
       expenseId: `e-${i}`,
       invoiceId: null,
-      inboundDocumentId: null,
+      inboxItemId: null,
       flagId: null,
       date: "2026-03-10",
     })) as unknown as MonthChecklist["exceptions"],
@@ -72,7 +72,7 @@ describe("ChecklistSection", () => {
       kind,
       expenseId: kind.startsWith("expense_") ? `e-${i}` : null,
       invoiceId: null,
-      inboundDocumentId: null,
+      inboxItemId: null,
       flagId: null,
       date: "2026-03-10",
     });
@@ -101,7 +101,7 @@ describe("ChecklistSection", () => {
       kind,
       expenseId: "e-both",
       invoiceId: null,
-      inboundDocumentId: null,
+      inboxItemId: null,
       flagId: null,
       date: "2026-03-10",
     });

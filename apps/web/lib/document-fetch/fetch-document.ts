@@ -1,17 +1,13 @@
 import { createHash } from "crypto";
 import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
-  inboundDocuments,
-  INBOUND_DOCUMENT_PDF_STATE as STATE,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_PDF_STATE as STATE,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import {
-  isUuid,
-  linkedTargetHasFile,
-  storeAndAttachFile,
-} from "@/lib/documents";
+import { isUuid, linkedTargetHasFile, storeAndAttachFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import type { safeFetch } from "@/lib/net-safety";
 import { fetchPdf } from "./fetch-pdf";
@@ -23,13 +19,10 @@ const log = createLogger("document-fetch");
 
 /** A claimed row is not picked again for this long, so a crash or a second run does not repeat at once. */
 const CLAIM_MS = 10 * 60 * 1000;
-const LINKED = [
-  INBOUND_DOCUMENT_STATUS.MATCHED,
-  INBOUND_DOCUMENT_STATUS.CONFIRMED,
-];
+const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
 const SOURCES = [
-  INBOUND_DOCUMENT_SOURCE.MYDATA_RECEIVED,
-  INBOUND_DOCUMENT_SOURCE.MYDATA_TRANSMITTED,
+  INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
+  INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
 ];
 
 export type FetchDocumentResult =
@@ -58,7 +51,7 @@ async function writeState(
   nextAt: Date | null,
 ): Promise<void> {
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
       pdfState: state,
       pdfReason: reason,
@@ -67,9 +60,9 @@ async function writeState(
     })
     .where(
       and(
-        eq(inboundDocuments.id, docId),
-        eq(inboundDocuments.orgId, orgId),
-        inArray(inboundDocuments.status, LINKED),
+        eq(inboxItems.id, docId),
+        eq(inboxItems.orgId, orgId),
+        inArray(inboxItems.status, LINKED),
       ),
     );
 }
@@ -88,35 +81,32 @@ export async function fetchDocumentPdf(
   if (!isUuid(docId) || !isUuid(orgId)) return "not_claimed";
   const now = new Date();
   const [claimed] = await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
       pdfState: STATE.PENDING,
-      pdfAttempts: sql`${inboundDocuments.pdfAttempts} + 1`,
+      pdfAttempts: sql`${inboxItems.pdfAttempts} + 1`,
       pdfNextAttemptAt: new Date(now.getTime() + CLAIM_MS),
       updatedAt: now,
     })
     .where(
       and(
-        eq(inboundDocuments.id, docId),
-        eq(inboundDocuments.orgId, orgId),
-        inArray(inboundDocuments.status, LINKED),
-        inArray(inboundDocuments.source, SOURCES),
-        isNull(inboundDocuments.filePath),
+        eq(inboxItems.id, docId),
+        eq(inboxItems.orgId, orgId),
+        inArray(inboxItems.status, LINKED),
+        inArray(inboxItems.source, SOURCES),
+        isNull(inboxItems.filePath),
+        or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),
         or(
-          isNull(inboundDocuments.pdfState),
-          eq(inboundDocuments.pdfState, STATE.PENDING),
-        ),
-        or(
-          isNull(inboundDocuments.pdfNextAttemptAt),
-          lte(inboundDocuments.pdfNextAttemptAt, now),
+          isNull(inboxItems.pdfNextAttemptAt),
+          lte(inboxItems.pdfNextAttemptAt, now),
         ),
       ),
     )
     .returning({
-      payload: inboundDocuments.rawPayloadJson,
-      mark: inboundDocuments.externalRef,
-      number: inboundDocuments.documentNumberNormalized,
-      attempts: inboundDocuments.pdfAttempts,
+      payload: inboxItems.rawPayloadJson,
+      mark: inboxItems.externalRef,
+      number: inboxItems.documentNumberNormalized,
+      attempts: inboxItems.pdfAttempts,
     });
   if (!claimed) return "not_claimed";
 
@@ -164,11 +154,9 @@ async function processClaimed(
   const link = linkFromPayload(claimed.payload);
   if (!link) {
     await db
-      .update(inboundDocuments)
+      .update(inboxItems)
       .set({ pdfState: null, pdfAttempts: 0, pdfNextAttemptAt: null })
-      .where(
-        and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
-      );
+      .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
     return "no_link";
   }
   if (await linkedTargetHasFile(orgId, docId)) {
@@ -178,14 +166,12 @@ async function processClaimed(
 
   const checked = checkPdfUrl(link);
   await db
-    .update(inboundDocuments)
+    .update(inboxItems)
     .set({
       pdfUrlHash: createHash("sha256").update(link).digest("hex"),
       pdfHost: checked.ok ? checked.host.slice(0, 255) : null,
     })
-    .where(
-      and(eq(inboundDocuments.id, docId), eq(inboundDocuments.orgId, orgId)),
-    );
+    .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
 
   const out = await fetchPdf(link, fetchImpl, orgId, {
     mark: claimed.mark,

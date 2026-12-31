@@ -16,7 +16,7 @@ import {
   documentLinks,
   documents,
   fiscalPeriods,
-  inboundDocuments,
+  inboxItems,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -32,8 +32,8 @@ const { dbHolder } = vi.hoisted(() => ({
     >["db"],
   },
 }));
-vi.mock("@/lib/documents/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/documents/lock")>()),
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -84,7 +84,7 @@ const sale = (n: number, spec: InvoiceSpec = {}) =>
 const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 const rows = () =>
-  db().select().from(inboundDocuments).where(eq(inboundDocuments.orgId, orgId));
+  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const credits = () =>
   db()
     .select()

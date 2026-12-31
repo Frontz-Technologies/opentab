@@ -60,10 +60,10 @@ import {
   documents,
   expenseCategories,
   fiscalPeriods,
-  inboundDocuments,
-  INBOUND_DOCUMENT_LINK_METHOD,
-  INBOUND_DOCUMENT_SOURCE,
-  INBOUND_DOCUMENT_STATUS,
+  inboxItems,
+  INBOX_ITEM_LINK_METHOD,
+  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
   organisations,
   payments,
 } from "@opentab/db/schema";
@@ -777,14 +777,14 @@ describe("update_bill", () => {
     const made = await ok("create_bill", bill());
     const link = await asOwner(async () => {
       const [row] = await db
-        .insert(inboundDocuments)
+        .insert(inboxItems)
         .values({
           orgId: ORG,
           countryCode: "GR",
           kind: "invoice",
           direction: "purchase",
           documentId: made.id,
-          status: INBOUND_DOCUMENT_STATUS.MATCHED,
+          status: INBOX_ITEM_STATUS.MATCHED,
         })
         .returning();
       return row;
@@ -825,9 +825,9 @@ describe("update_bill", () => {
     // The same link typed by hand does not lock.
     await asOwner(() =>
       db
-        .update(inboundDocuments)
-        .set({ linkMethod: INBOUND_DOCUMENT_LINK_METHOD.ENTERED })
-        .where(eq(inboundDocuments.id, link.id)),
+        .update(inboxItems)
+        .set({ linkMethod: INBOX_ITEM_LINK_METHOD.ENTERED })
+        .where(eq(inboxItems.id, link.id)),
     );
     const free = await ok("update_bill", {
       id: made.id,
@@ -839,15 +839,15 @@ describe("update_bill", () => {
   it("B65 the total of a bill read from a mailed file can be corrected", async () => {
     const made = await ok("create_bill", bill());
     await asOwner(() =>
-      db.insert(inboundDocuments).values({
+      db.insert(inboxItems).values({
         orgId: ORG,
         countryCode: "GR",
         kind: "invoice",
         direction: "purchase",
-        source: INBOUND_DOCUMENT_SOURCE.MAILBOX,
+        source: INBOX_ITEM_SOURCE.MAILBOX,
         documentId: made.id,
-        status: INBOUND_DOCUMENT_STATUS.MATCHED,
-        linkMethod: INBOUND_DOCUMENT_LINK_METHOD.NEW,
+        status: INBOX_ITEM_STATUS.MATCHED,
+        linkMethod: INBOX_ITEM_LINK_METHOD.NEW,
       }),
     );
     const out = await ok("update_bill", {
@@ -861,14 +861,14 @@ describe("update_bill", () => {
     const made = await ok("create_bill", bill());
     await asOwner(() =>
       db
-        .insert(inboundDocuments)
+        .insert(inboxItems)
         .values({
           orgId: ORG,
           countryCode: "GR",
           kind: "invoice",
           direction: "purchase",
           documentId: made.id,
-          status: INBOUND_DOCUMENT_STATUS.MATCHED,
+          status: INBOX_ITEM_STATUS.MATCHED,
         })
         .then(() => undefined),
     );
@@ -934,14 +934,14 @@ describe("void_bill", () => {
   const linkedSource = (documentId: string) =>
     asOwner(async () => {
       const [row] = await db
-        .insert(inboundDocuments)
+        .insert(inboxItems)
         .values({
           orgId: ORG,
           countryCode: "GR",
           kind: "invoice",
           direction: "purchase",
           documentId,
-          status: INBOUND_DOCUMENT_STATUS.MATCHED,
+          status: INBOX_ITEM_STATUS.MATCHED,
         })
         .returning();
       return row;
@@ -962,13 +962,10 @@ describe("void_bill", () => {
     expect(voided.voidReason).toBe("Entered twice");
     expect((await activePayments(made.id)).every((p) => p.voidedAt)).toBe(true);
     const [after] = await asOwner(() =>
-      db
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, link.id)),
+      db.select().from(inboxItems).where(eq(inboxItems.id, link.id)),
     );
     expect([after.status, after.ignoreReason]).toEqual([
-      INBOUND_DOCUMENT_STATUS.IGNORED,
+      INBOX_ITEM_STATUS.IGNORED,
       "user_deleted",
     ]);
   });
@@ -1115,14 +1112,14 @@ describe("supplier_credit", () => {
     const made = await ok("create_supplier_credit", credit("20", []));
     const link = await asOwner(async () => {
       const [row] = await db
-        .insert(inboundDocuments)
+        .insert(inboxItems)
         .values({
           orgId: ORG,
           countryCode: "GR",
           kind: "credit_note",
           direction: "purchase",
           documentId: made.id,
-          status: INBOUND_DOCUMENT_STATUS.MATCHED,
+          status: INBOX_ITEM_STATUS.MATCHED,
         })
         .returning();
       return row;
@@ -1134,10 +1131,7 @@ describe("supplier_credit", () => {
     expect(why(e)).toBe("amount_locked");
     await ok("void_supplier_credit", { id: made.id });
     const [after] = await asOwner(() =>
-      db
-        .select()
-        .from(inboundDocuments)
-        .where(eq(inboundDocuments.id, link.id)),
+      db.select().from(inboxItems).where(eq(inboxItems.id, link.id)),
     );
     expect(after.ignoreReason).toBe("user_deleted");
   });

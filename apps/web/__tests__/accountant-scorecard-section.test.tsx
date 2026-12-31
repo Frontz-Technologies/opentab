@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import type { Scorecard } from "@/lib/documents";
+import type { Scorecard } from "@/lib/inbox";
 
 vi.mock("next-intl/server", () => ({
   getTranslations:

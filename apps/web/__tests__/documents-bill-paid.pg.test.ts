@@ -13,7 +13,7 @@ import {
   documentFlags,
   documents,
   files,
-  inboundDocuments,
+  inboxItems,
   mailboxAccounts,
   organisations,
   paymentAllocations,
@@ -78,8 +78,8 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 }));
 
 import { db as appDb } from "@/lib/db";
-import { linkDocumentToBill } from "@/lib/documents/link";
-import { stageSourceFile } from "@/lib/documents";
+import { linkDocumentToBill } from "@/lib/inbox/link";
+import { stageSourceFile } from "@/lib/inbox";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import { writeBill } from "@/lib/import/bills/write";
 
@@ -132,10 +132,10 @@ async function stagedReceipt(org: string): Promise<string> {
     mailDate: FIXTURE_DAY,
   });
   if (out.kind !== "staged") throw new Error(`not staged: ${out.kind}`);
-  return out.inboundDocumentId;
+  return out.inboxItemId;
 }
-const read = (orgId: string, inboundDocumentId: string) =>
-  processSourceRecord({ orgId, inboundDocumentId }, { finalAttempt: false });
+const read = (orgId: string, inboxItemId: string) =>
+  processSourceRecord({ orgId, inboxItemId }, { finalAttempt: false });
 /** The tax record of the same purchase, paid by card. */
 function syncCardRecord(org: string) {
   const record = invoice(`4${String(Date.now()).slice(-14)}`, {
@@ -162,7 +162,7 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
       paymentAllocations,
       payments,
       documentAttachments,
-      inboundDocuments,
+      inboxItems,
       files,
       documents,
       contacts,

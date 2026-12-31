@@ -6,8 +6,8 @@ import {
   foldSearchText,
 } from "@/lib/text-search/search-fold";
 import { escapeLike } from "@/lib/text-search";
-import { encodeCursor, decodeCursor } from "@/lib/documents/search-cursor";
-import { cleanSearchQuery } from "@/lib/documents/search";
+import { encodeCursor, decodeCursor } from "@/lib/inbox/search-cursor";
+import { cleanSearchQuery } from "@/lib/inbox/search";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const b64 = (s: string) => Buffer.from(s).toString("base64url");

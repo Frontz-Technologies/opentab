@@ -10,8 +10,8 @@ import {
 } from "@opentab/db/schema";
 import type { createTestDb } from "@opentab/db/test-utils";
 import { createBill, createDocument, Money, voidBill } from "@/lib/books";
-import { updateRecordsAfterAct } from "@/lib/documents/delete-hook";
-import { writeBillContent } from "@/lib/documents/bill-fill";
+import { updateRecordsAfterAct } from "@/lib/inbox/delete-hook";
+import { writeBillContent } from "@/lib/inbox/bill-fill";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];

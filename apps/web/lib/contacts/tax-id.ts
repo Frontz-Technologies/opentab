@@ -53,7 +53,7 @@ const PREFIXED = new Set([...EU_COUNTRY_CODES, "GB", "XI"]);
  * null when it is not a tax ID: something else is left (a letter that is not a
  * look-alike, a symbol) or there is no digit. Such text is never shortened to
  * what could be read. Everything that matches tax IDs reads through this one
- * rule: `normalizeTaxId` and its SQL version in `lib/documents` mirror it.
+ * rule: `normalizeTaxId` and its SQL version in `lib/inbox` mirror it.
  */
 export function readableTaxText(raw: string): string | null {
   if (raw.length > TAX_ID_MAX_LENGTH) return null;
