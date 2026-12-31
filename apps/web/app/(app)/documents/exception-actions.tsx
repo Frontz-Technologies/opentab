@@ -183,6 +183,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         toast.error(tCommon("noPermission"));
       } else if (outcome.error === "changed") {
         toast.error(t("result.changed"));
+      } else if (outcome.error === "payments_changed") {
+        toast.error(t("result.paymentsChanged"));
       } else if (outcome.error === "unsupported") {
         toast.error(t("result.unsupported"));
       } else if (outcome.error === "invalid") {

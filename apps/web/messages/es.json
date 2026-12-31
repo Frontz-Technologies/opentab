@@ -1785,7 +1785,8 @@
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada.",
       "sameDocument": "Vinculado al gasto anterior. Se eliminó el nuevo.",
-      "periodClosed": "El periodo de este gasto está cerrado."
+      "periodClosed": "El periodo de este gasto está cerrado.",
+      "paymentsChanged": "Los pagos han cambiado. Vuelve a revisar la tarjeta."
     },
     "readState": {
       "waiting_ai": "El archivo espera a que la IA lo lea. Aún puedes crear el gasto a mano.",

@@ -259,7 +259,7 @@ export async function mergeSuggestedBills(
         err instanceof InvalidContentError &&
         err.code === "unconfirmed_payment"
       ) {
-        return { kind: "changed" };
+        return { kind: "payments_changed" };
       }
       if (
         err instanceof InvalidContentError ||

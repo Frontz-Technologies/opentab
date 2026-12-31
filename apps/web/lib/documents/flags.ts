@@ -64,6 +64,8 @@ export type ResolveFlagResult =
   | { kind: "not_found" }
   /** "Use myDATA values": the amounts differ from the dialog's. */
   | { kind: "changed" }
+  /** "Same document": the payments are not the ones the person confirmed. */
+  | { kind: "payments_changed" }
   /** "Use myDATA values" without a user or the dialog's amounts. */
   | { kind: "invalid" }
   | { kind: "unsupported"; reason?: NotDraftableReason };

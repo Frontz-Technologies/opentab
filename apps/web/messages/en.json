@@ -1785,7 +1785,8 @@
       "error": "Something went wrong. Try again.",
       "categorySaved": "Category saved.",
       "sameDocument": "Linked to the earlier expense. The new one was removed.",
-      "periodClosed": "The period of this expense is closed."
+      "periodClosed": "The period of this expense is closed.",
+      "paymentsChanged": "The payments changed. Check the card again."
     },
     "readState": {
       "waiting_ai": "This file is waiting for AI to read it. You can still create the expense by hand.",

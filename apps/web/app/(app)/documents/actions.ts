@@ -26,7 +26,13 @@ type ActionResult =
   | { success: true; expenseId?: string; existing?: true }
   | {
       success: false;
-      error: "invalid" | "forbidden" | "not_found" | "unsupported" | "changed";
+      error:
+        | "invalid"
+        | "forbidden"
+        | "not_found"
+        | "unsupported"
+        | "changed"
+        | "payments_changed";
       reason?: NotDraftableReason;
     };
 
@@ -67,7 +73,8 @@ async function settleFlag(
     case "unsupported":
       return { success: false, error: "unsupported", reason: result.reason };
     case "changed":
-      return { success: false, error: "changed" };
+    case "payments_changed":
+      return { success: false, error: result.kind };
     case "invalid":
       return { success: false, error: "invalid" };
     default:

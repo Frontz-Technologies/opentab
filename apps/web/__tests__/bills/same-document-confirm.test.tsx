@@ -10,13 +10,18 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 
-const h = vi.hoisted(() => ({ same: vi.fn(async () => ({ success: true })) }));
+const h = vi.hoisted(() => ({
+  same: vi.fn(async (): Promise<{ success: boolean; error?: string }> => ({
+    success: true,
+  })),
+  error: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  toast: { error: h.error, success: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/app/(app)/documents/actions", () => ({ sameDocument: h.same }));
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
@@ -61,7 +66,10 @@ const click = (element: HTMLElement) =>
     fireEvent.click(element);
   });
 
-beforeEach(() => h.same.mockClear());
+beforeEach(() => {
+  h.same.mockClear();
+  h.error.mockClear();
+});
 afterEach(cleanup);
 
 describe("Same document on a card", () => {
@@ -91,5 +99,16 @@ describe("Same document on a card", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(h.same).toHaveBeenCalledWith("f1");
+  });
+
+  it("says the payments changed, not the amounts", async () => {
+    h.same.mockResolvedValueOnce({ success: false, error: "payments_changed" });
+    show();
+
+    await click(screen.getByRole("button", { name: action.sameDocument }));
+
+    expect(h.error).toHaveBeenCalledWith(
+      "The payments changed. Check the card again.",
+    );
   });
 });

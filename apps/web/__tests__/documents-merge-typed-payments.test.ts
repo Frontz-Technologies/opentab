@@ -173,7 +173,7 @@ describe("Same document on two bills with a payment typed by hand each", () => {
     const { flagId } = await card();
 
     expect(await resolveFlag(ORG, flagId!, "same_document")).toEqual({
-      kind: "changed",
+      kind: "payments_changed",
     });
     expect(await live()).toHaveLength(2);
   });
@@ -207,7 +207,7 @@ describe("Same document on two bills with a payment typed by hand each", () => {
       await resolveFlag(ORG, view.flagId!, "same_document", undefined, {
         confirmed: confirmedOf(view),
       }),
-    ).toEqual({ kind: "changed" });
+    ).toEqual({ kind: "payments_changed" });
     expect((await live()).map((p) => p.paidOn).sort()).toEqual([
       "2026-03-15",
       "2026-04-01",
