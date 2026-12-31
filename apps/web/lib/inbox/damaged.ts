@@ -1,9 +1,12 @@
 import { and, eq, isNull } from "drizzle-orm";
 import {
+  documentFlags,
+  DOCUMENT_FLAG_STATUS,
   inboxItems,
   INBOX_ITEM_STATUS,
   type InboxItemDirection,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import type { InboxItem } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 import { SOURCE_REVIEW_REASON, type SourceRecord } from "./types";
@@ -57,3 +60,20 @@ export const damagedRows = () =>
     eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
     isNull(inboxItems.documentId),
   );
+
+/** Removes the open cards of a damaged row that is being written over. */
+export async function dropOpenFlags(
+  tx: Db,
+  orgId: string,
+  inboxItemId: string,
+): Promise<void> {
+  await tx
+    .delete(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboxItemId, inboxItemId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    );
+}

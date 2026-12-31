@@ -26,7 +26,7 @@ import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
 import { settlePurchase, settleSourceReview } from "./settle-purchase";
 import { settleSale } from "./settle-sale";
-import { damagedRows, isDamagedRow } from "./damaged";
+import { damagedRows, dropOpenFlags, isDamagedRow } from "./damaged";
 import {
   SOURCE_RECORD_KIND,
   sourceRecordSchema,
@@ -70,6 +70,7 @@ async function insertRow(
   orgId: string,
   record: SourceRecord,
   ignoreReason?: string,
+  damagedId?: string,
 ) {
   const [org] = await db
     .select({ countryCode: organisations.countryCode })
@@ -101,17 +102,22 @@ async function insertRow(
       : {}),
     ...file,
   };
-  // In one statement, so a damaged row is gone only once the record stands.
-  const [inserted] = await db
-    .insert(inboxItems)
-    .values(values)
-    .onConflictDoUpdate({
-      target: [inboxItems.orgId, inboxItems.source, inboxItems.externalRef],
-      set: values,
-      setWhere: damagedRows(),
-    })
-    .returning();
-  return inserted;
+  // In one transaction, so a damaged row is gone only once the record stands.
+  return db.transaction(async (tx) => {
+    // Its cards were about a record nobody had read, and would keep this one
+    // from being linked. The read raises its own.
+    if (damagedId) await dropOpenFlags(tx, orgId, damagedId);
+    const [inserted] = await tx
+      .insert(inboxItems)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [inboxItems.orgId, inboxItems.source, inboxItems.externalRef],
+        set: values,
+        setWhere: damagedRows(),
+      })
+      .returning();
+    return inserted;
+  });
 }
 
 export type StoredRow = NonNullable<Awaited<ReturnType<typeof insertRow>>>;
@@ -283,7 +289,12 @@ async function ingestLocked(
     return { kind: "duplicate", inboxItemId: existing.id };
   }
 
-  const inserted = await insertRow(orgId, record, options.ignoreReason);
+  const inserted = await insertRow(
+    orgId,
+    record,
+    options.ignoreReason,
+    existing?.id,
+  );
   if (!inserted) {
     // Lost a race with a parallel ingest of the same record.
     const raced = await findExisting(orgId, record);

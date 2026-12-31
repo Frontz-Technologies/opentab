@@ -9,7 +9,11 @@ import {
 } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
+import {
+  documentFlags,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+} from "@opentab/db/schema";
 import {
   createBillFromRecord,
   describeExceptions,
@@ -18,12 +22,13 @@ import {
 } from "@/lib/inbox";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
+  FIXTURE_DAY,
   invoice,
   page,
   refuseStoring,
   token,
 } from "./helpers/mydata-sync-fixtures";
-import { purchasesOf } from "./helpers/purchase-view";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
 // A record that arrives in a form that cannot be read is shown, and a later
 // good read books it once. Fictional data only.
@@ -124,6 +129,16 @@ const rowOf = async (n: number) =>
       )
   )[0];
 const bills = () => purchasesOf(db(), orgId);
+const openCards = (rowId: string) =>
+  db()
+    .select()
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.inboxItemId, rowId),
+        eq(documentFlags.status, "open"),
+      ),
+    );
 const replayFrom = async () =>
   (
     (await readSyncState(db(), orgId, MYDATA_CONNECTOR.received))
@@ -232,6 +247,44 @@ describe.each([
     await goodRead();
     expect(await rowOf(2)).toMatchObject({ id: row.id, reviewReason: null });
     expect(await bills()).toHaveLength(2);
+  });
+
+  it.each([
+    ["with a bill that matches", true],
+    ["with no bill to match", false],
+  ])("drops the card of a cancellation it got unread, %s", async (_, has) => {
+    const row = await rowOf(2);
+    m.received.mockResolvedValueOnce(
+      page([], {
+        cancelledInvoices: [
+          { invoiceMark: mark(2), cancellationMark: mark(90) },
+        ],
+      }),
+    );
+    await sync();
+    expect(await openCards(row.id)).toHaveLength(1);
+    if (has) {
+      await seedBill(db() as never, orgId, {
+        contactVatNumber: "123456789",
+        expenseDate: FIXTURE_DAY,
+        supplierInvoiceNumber: "A-0002",
+      });
+    }
+
+    const cancelled = invoice(mark(2), { cancelledByMark: mark(90) });
+    m.received.mockResolvedValueOnce(page([good(1), cancelled]));
+    await sync("manual");
+
+    const now = await rowOf(2);
+    expect(now).toMatchObject({
+      id: row.id,
+      reviewReason: null,
+      status: has ? INBOX_ITEM_STATUS.MATCHED : INBOX_ITEM_STATUS.IGNORED,
+    });
+    // Only the card the good read raised: on the bill, when there is one.
+    expect((await openCards(row.id)).map((c) => c.documentId)).toEqual(
+      has ? [now.documentId] : [],
+    );
   });
 
   it("is refused a bill", async () => {
