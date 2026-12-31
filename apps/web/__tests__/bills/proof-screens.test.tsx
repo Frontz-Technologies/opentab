@@ -345,6 +345,10 @@ describe("the bill form of an inbox file", () => {
     expect(
       screen.queryByRole("button", { name: en.expenses.match.separate }),
     ).toBeNull();
+    // The item is booked: its file is on that expense already.
+    expect(
+      screen.queryByRole("button", { name: en.expenses.match.addFile }),
+    ).toBeNull();
 
     await act(async () =>
       fireEvent.change(price(), { target: { value: "130.00" } }),
