@@ -1,4 +1,4 @@
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import {
   documentFlags,
   documents,
@@ -338,6 +338,8 @@ export async function waitingItemOfFile(
         eq(inboundDocuments.orgId, orgId),
         eq(inboundDocuments.contentSha256, sha256),
         eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        // Without its file the form cannot save: then an upload is the way.
+        isNotNull(inboundDocuments.filePath),
         openItem(),
       ),
     )

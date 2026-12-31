@@ -24,7 +24,7 @@ import { fill, fillOfLines, mail, sync } from "./helpers/bill-engine-fixtures";
 
 const { dbHolder, onMatching } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
-  onMatching: { run: null as null | (() => Promise<void>) },
+  onMatching: { run: null as null | ((tx: Db) => Promise<void>) },
 }));
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -49,7 +49,8 @@ vi.mock("@/lib/documents/reconcile", async (importOriginal) => {
     ) => {
       const run = onMatching.run;
       onMatching.run = null;
-      await run?.();
+      // On the connection of the check: PGlite has only one.
+      await run?.(args[0]);
       return real.reconcileDocument(...args);
     },
   };
@@ -654,8 +655,8 @@ describe("a form and a card at once", () => {
   it("does not take an item another call linked meanwhile", async () => {
     const { org, bill } = await booked("rv-inbox", mail({ amount: "50.00" }));
     const row = await waitingFile(org);
-    onMatching.run = async () => {
-      await db
+    onMatching.run = async (tx) => {
+      await tx
         .update(inboundDocuments)
         .set({
           documentId: bill.id,

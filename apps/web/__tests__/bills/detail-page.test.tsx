@@ -25,6 +25,7 @@ vi.mock("next-intl/server", async () => {
   const { createTranslator } = await import("next-intl");
   const messages = (await import("../../messages/en.json")).default;
   return {
+    getFormatter: async () => ({ dateTime: (d: Date) => d.toISOString() }),
     getTranslations: async (namespace: string) =>
       createTranslator({
         locale: "en",

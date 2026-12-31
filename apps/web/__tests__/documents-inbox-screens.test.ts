@@ -182,5 +182,7 @@ describe("waitingItemOfFile (D35)", () => {
     const sha = row.contentSha256!;
     expect(await waitingItemOfFile(db, ORG, sha)).toBe(row.id);
     expect(await waitingItemOfFile(db, other, sha)).toBeNull();
+    const gone = await mail({ filePath: null });
+    expect(await waitingItemOfFile(db, ORG, gone.contentSha256!)).toBeNull();
   });
 });

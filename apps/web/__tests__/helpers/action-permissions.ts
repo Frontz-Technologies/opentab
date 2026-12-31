@@ -148,16 +148,24 @@ export const ACTIONS: Record<string, ActionEntry> = {
     demo: "allowed",
   },
   "app/(app)/expenses/bill-actions.ts#payBillOnDate": {
-    capability: "update_bill",
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
   },
   "app/(app)/expenses/bill-actions.ts#createInboxBillAction": {
-    capability: "create_bill_from_inbox",
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
   },
   "app/(app)/expenses/bill-actions.ts#linkInboxFileAction": {
-    capability: "link_inbox_file",
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
   },
   "app/(app)/expenses/bill-actions.ts#nameRecordSupplierAction": {
-    capability: "name_record_supplier",
+    permission: "books.write",
+    kind: "write",
+    demo: "allowed",
   },
   "app/(app)/expenses/bill-actions.ts#checkBillMatch": {
     permission: "books.write",
