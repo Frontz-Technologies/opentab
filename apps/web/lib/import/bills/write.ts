@@ -103,7 +103,8 @@ async function countryRates(tx: Db, orgId: string): Promise<number[]> {
     .select({ country: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  const { vatRates } = getCountryProvider(org?.country ?? null);
+  if (!org) throw new Error("Organisation not found");
+  const { vatRates } = getCountryProvider(org.country);
   return vatRates.map((v) => Number(v.rate));
 }
 

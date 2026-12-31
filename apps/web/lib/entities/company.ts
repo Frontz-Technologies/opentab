@@ -12,6 +12,3 @@ export const companyChoiceSchema = z.object({
 export const createCompanySchema = companyChoiceSchema.extend({
   name: z.string().trim().min(1).max(255),
 });
-
-export type CompanyChoice = z.infer<typeof companyChoiceSchema>;
-export type CreateCompanyInput = z.infer<typeof createCompanySchema>;

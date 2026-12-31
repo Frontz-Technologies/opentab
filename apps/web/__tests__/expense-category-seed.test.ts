@@ -52,13 +52,13 @@ describe("seedExpenseCategories race safety", () => {
       .returning();
     const [orgC] = await db
       .insert(organisations)
-      .values(testOrg({ name: "Race C", slug: "race-c", countryCode: null }))
+      .values(testOrg({ name: "Race C", slug: "race-c", countryCode: "CH" }))
       .returning();
 
     await expect(
       Promise.all([
         seedExpenseCategories(orgB.id, "GR", db),
-        seedExpenseCategories(orgC.id, null, db),
+        seedExpenseCategories(orgC.id, "CH", db),
       ]),
     ).resolves.not.toThrow();
 

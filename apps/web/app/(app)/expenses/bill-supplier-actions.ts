@@ -93,7 +93,7 @@ export async function findContactByVat(vatNumber: string) {
 }
 
 /** The bounded input of a quick create with its tax ID read once, or the reason it is refused. */
-function readSupplierInput(raw: unknown, orgCountry: string | null) {
+function readSupplierInput(raw: unknown, orgCountry: string) {
   const parsed = quickCreateSupplierSchema.safeParse(raw);
   if (!parsed.success || !parsed.data.supplierName.trim()) {
     if (parsed.success) return { error: "Name is required" };

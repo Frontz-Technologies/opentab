@@ -12,6 +12,7 @@ import {
 import type { createTestDb } from "@opentab/db/test-utils";
 import { seedBill, type TypedPurchase } from "./purchase-view";
 import { seedSaleDocument } from "./sale-document-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -21,7 +22,7 @@ const next = () => ++counter;
 export async function seedOrgWithUser(db: TestDb, slug: string) {
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning();
   const [user] = await db
     .insert(users)

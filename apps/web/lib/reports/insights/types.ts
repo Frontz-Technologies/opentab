@@ -60,7 +60,7 @@ export interface InsightContext {
   };
   /** Every client of the period, largest first (not only the ones the chart shows). */
   revenueByClient: RevenueByCientRow[];
-  countryCode: string | null;
+  countryCode: string;
   /** The organisation's currency, for the amounts the insights name. */
   currency: string;
   /** Not registered for VAT: no VAT reminders. */

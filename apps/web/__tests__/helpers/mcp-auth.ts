@@ -102,8 +102,7 @@ export async function signUp(
       email,
       password: "correct-horse-battery",
       name: "Test User",
-      country: "GR",
-      currency: "EUR",
+      ...{ country: "GR", currency: "EUR" },
     },
     asResponse: true,
   });

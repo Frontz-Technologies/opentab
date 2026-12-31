@@ -11,7 +11,7 @@ import {
 import { simulateReadableStream, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   aiChatThreads,
   contacts,
@@ -313,11 +313,11 @@ describe("POST /api/ai/chat", () => {
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "Chat Org", slug: "chat-route-org" })
+      .values(testOrg({ name: "Chat Org", slug: "chat-route-org" }))
       .returning();
     const [other] = await ctx.db
       .insert(organisations)
-      .values({ name: "Other Org", slug: "chat-route-other" })
+      .values(testOrg({ name: "Other Org", slug: "chat-route-other" }))
       .returning();
     ids.org = org.id;
     ids.otherOrg = other.id;

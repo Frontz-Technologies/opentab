@@ -2,12 +2,6 @@ import { describe, it, expect } from "vitest";
 import { getCountryProvider } from "../lib/country";
 
 describe("getCountryProvider", () => {
-  it("returns international provider for null country code", () => {
-    const provider = getCountryProvider(null);
-    expect(provider.code).toBe("INTL");
-    expect(provider.name).toBe("International");
-  });
-
   it("returns international provider for unknown country code", () => {
     const provider = getCountryProvider("XX");
     expect(provider.code).toBe("INTL");
@@ -25,7 +19,7 @@ describe("getCountryProvider", () => {
   });
 
   it("international provider has no special capabilities", () => {
-    const provider = getCountryProvider(null);
+    const provider = getCountryProvider("XX");
     expect(provider.capabilities.taxOfficeList).toBe(false);
     expect(provider.capabilities.eInvoicing).toBe(false);
   });
@@ -61,12 +55,12 @@ describe("getCountryProvider", () => {
   });
 
   it("international provider returns default VAT rate of 0", () => {
-    const provider = getCountryProvider(null);
+    const provider = getCountryProvider("XX");
     expect(provider.getDefaultVatRate()).toBe(0);
   });
 
   it("GR and international providers expose the plugin surface", () => {
-    for (const code of [null, "GR"] as const) {
+    for (const code of ["XX", "GR"] as const) {
       const provider = getCountryProvider(code);
       expect(Array.isArray(provider.integrations)).toBe(true);
       expect(Array.isArray(provider.documentTypes)).toBe(true);
@@ -111,6 +105,6 @@ describe("getCountryProvider", () => {
       year: 2026,
       reviewedOn: null,
     });
-    expect(getCountryProvider(null).taxRules).toBeUndefined();
+    expect(getCountryProvider("XX").taxRules).toBeUndefined();
   });
 });

@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
 import { insertContact } from "../helpers/contact-tax";
 import { setSharedDb } from "../helpers/shared-db-mock";
@@ -84,7 +88,7 @@ describe("pages hand their forms the tax ID of the identifier row", () => {
     setSharedDb(db);
     const [org] = await db
       .insert(organisations)
-      .values({ name: "P", slug: "readers-pages", countryCode: "GR" })
+      .values(testOrg({ name: "P", slug: "readers-pages", countryCode: "GR" }))
       .returning();
     orgId = org.id;
     const c = await insertContact(

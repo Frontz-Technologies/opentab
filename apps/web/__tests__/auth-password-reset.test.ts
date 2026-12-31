@@ -53,8 +53,7 @@ describe("password reset", { timeout: 60_000 }, () => {
         name: "Reset User",
         email: EMAIL,
         password: OLD_PASSWORD,
-        country: "GR",
-        currency: "EUR",
+        ...{ country: "GR", currency: "EUR" },
       },
     });
     const signIn = await auth.api.signInEmail({

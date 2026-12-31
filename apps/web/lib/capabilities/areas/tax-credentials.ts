@@ -54,7 +54,7 @@ const DELETED = z.object({ deleted: z.literal(true) });
 const WEB = ["web"] as const;
 
 function findIntegrationBySlug(
-  countryCode: string | null,
+  countryCode: string,
   slug: string,
 ): { integration: Integration; countryCode: string } | null {
   const provider = getCountryProvider(countryCode);

@@ -346,7 +346,7 @@ const COUNTRY_SEED_MAP: Record<string, SeedCategoryData[]> = {
 
 export async function seedExpenseCategories(
   orgId: string,
-  countryCode: string | null,
+  countryCode: string,
   db: Db = defaultDb,
 ): Promise<void> {
   const [result] = await db
@@ -358,7 +358,7 @@ export async function seedExpenseCategories(
 
   // The expense groups these categories point at are system rows owned by the
   // baseline migration; they exist before any organisation does.
-  const seed = COUNTRY_SEED_MAP[countryCode ?? ""] ?? INTL_CATEGORIES;
+  const seed = COUNTRY_SEED_MAP[countryCode] ?? INTL_CATEGORIES;
 
   await db
     .insert(expenseCategories)
@@ -379,7 +379,7 @@ export async function seedExpenseCategories(
 
 export async function ensureCategoriesSeeded(
   orgId: string,
-  countryCode: string | null,
+  countryCode: string,
   db: Db = defaultDb,
 ): Promise<void> {
   await seedExpenseCategories(orgId, countryCode, db);

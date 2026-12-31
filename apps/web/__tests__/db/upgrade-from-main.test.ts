@@ -42,7 +42,7 @@ async function seedOrg(label: string): Promise<SeededOrg> {
     sql`insert into "user" (id, email, name) values (${userId}, ${`user-${label}@example.test`}, ${`User ${label}`})`,
   );
   await db.execute(
-    sql`insert into organisation (id, name, slug) values (${orgId}, ${`Org ${label}`}, ${`org-${label}`})`,
+    sql`insert into organisation (id, name, slug, country_code, default_currency) values (${orgId}, ${`Org ${label}`}, ${`org-${label}`}, 'CH', 'EUR')`,
   );
   await db.execute(
     sql`insert into org_membership (user_id, org_id) values (${userId}, ${orgId})`,

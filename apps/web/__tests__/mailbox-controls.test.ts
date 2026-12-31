@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   mailboxAccounts,
@@ -110,7 +110,7 @@ describe("mailbox controls", () => {
     n++;
     const [org] = await dbHolder.current
       .insert(organisations)
-      .values({ name: `Org ${n}`, slug: `mbx-ctl-${n}` })
+      .values(testOrg({ name: `Org ${n}`, slug: `mbx-ctl-${n}` }))
       .returning();
     await saveMailbox(dbHolder.current, org.id, form);
     return org.id;
@@ -228,7 +228,7 @@ describe("mailbox controls", () => {
     n++;
     const [org] = await dbHolder.current
       .insert(organisations)
-      .values({ name: `Org ${n}`, slug: `mbx-ctl-${n}` })
+      .values(testOrg({ name: `Org ${n}`, slug: `mbx-ctl-${n}` }))
       .returning();
     asRole("owner", org.id);
     expect(await out(rereadMailboxFolder())).toBe("not_configured");

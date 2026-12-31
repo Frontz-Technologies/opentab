@@ -133,7 +133,7 @@ const TAX_ID_TOO_LONG_TEXT =
 function assertReadableTaxId(
   vatNumber: string | undefined,
   country: string | null,
-  orgCountry: string | null,
+  orgCountry: string,
 ) {
   if (!vatNumber) return;
   const taxId = canonicalTaxId(vatNumber, country, orgCountry);
@@ -154,7 +154,7 @@ function assertReadableTaxId(
 const orNull = (v: string | undefined) => v || null;
 
 /** The columns a form edits, from the checked fields. */
-function columnsFor(data: ContactFields, orgCountry: string | null) {
+function columnsFor(data: ContactFields, orgCountry: string) {
   const detectedCountry = data.vatNumber
     ? canonicalTaxId(data.vatNumber, data.countryCode || null, orgCountry)
         ?.country
@@ -195,7 +195,7 @@ const patchText = (v: string | undefined) =>
 function patchFor(
   data: ContactPatch,
   displayName: string,
-  orgCountry: string | null,
+  orgCountry: string,
   storedCountry: string | null,
 ) {
   // A patch without a country keeps the stored one: a German contact stays German.

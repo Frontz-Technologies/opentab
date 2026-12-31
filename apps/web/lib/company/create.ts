@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { organisations, orgMemberships } from "@opentab/db/schema";
-import {
-  createCompanySchema,
-  type CreateCompanyInput,
-} from "@/lib/entities/company";
+import { createCompanySchema } from "@/lib/entities/company";
 import { inOrg } from "@/lib/tenancy";
 import { generateUniqueSlug } from "@/lib/utils";
 
-export type NewCompany = CreateCompanyInput & {
+/** What a caller hands over; `createCompanySchema` checks it. */
+export type NewCompany = {
   userId: string;
+  name: string;
+  country: string;
+  currency: string;
   isDemo?: boolean;
 };
 

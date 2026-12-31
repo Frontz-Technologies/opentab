@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { documents, organisations, payments } from "../schema";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -22,7 +22,9 @@ async function newOrg() {
   const id = randomUUID();
   await db
     .insert(organisations)
-    .values({ id, name: "Org", slug: `o-${id}`, defaultCurrency: "EUR" });
+    .values(
+      testOrg({ id, name: "Org", slug: `o-${id}`, defaultCurrency: "EUR" }),
+    );
   return id;
 }
 

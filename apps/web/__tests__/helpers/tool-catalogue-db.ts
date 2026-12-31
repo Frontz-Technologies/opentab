@@ -48,7 +48,7 @@ export function buildToolContext(input: {
   userId: string;
   locale: string;
   orgId: string;
-  countryCode: string | null;
+  countryCode: string;
   baseCurrency: string;
   role: Role;
   timeZone?: string | null;

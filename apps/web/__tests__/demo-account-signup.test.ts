@@ -66,8 +66,7 @@ async function signUp(email: string, password: string, extra = {}) {
       email,
       password,
       name: "Someone",
-      country: "GR",
-      currency: "EUR",
+      ...{ country: "GR", currency: "EUR" },
       ...extra,
     },
   });

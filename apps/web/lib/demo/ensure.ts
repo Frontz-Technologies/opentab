@@ -74,8 +74,11 @@ async function createDemoAccount(): Promise<{ orgId: string }> {
         email: DEMO_USER.email,
         password: DEMO_USER.password,
         name: DEMO_USER.name,
-        country: DEMO_ORG.countryCode,
-        currency: DEMO_ORG.defaultCurrency,
+        // Spread: Better Auth types its own body fields only.
+        ...{
+          country: DEMO_ORG.countryCode,
+          currency: DEMO_ORG.defaultCurrency,
+        },
       },
     });
     userId = res.user.id;

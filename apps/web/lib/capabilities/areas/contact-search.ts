@@ -42,7 +42,7 @@ export type ContactQuery = {
  */
 export function parseContactQuery(
   raw: string,
-  orgCountryCode: string | null,
+  orgCountryCode: string,
 ): ContactQuery {
   const text = cleanSearchQuery(raw);
   const folded = foldSearchText(text);
@@ -62,7 +62,7 @@ export function parseContactQuery(
 /** Last characters of a tax number that is long enough to hide the rest. */
 export function taxIdEnd(
   vatNumber: string | null,
-  orgCountryCode: string | null,
+  orgCountryCode: string,
 ): string | null {
   if (!vatNumber) return null;
   const id = normalizeTaxId(vatNumber, orgCountryCode);

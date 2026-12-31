@@ -109,8 +109,7 @@ describe("the demo account works only while the demo is on", () => {
         email: DEMO_USER.email,
         name: "Demo",
         password: DEMO_USER.password,
-        country: "GR",
-        currency: "EUR",
+        ...{ country: "GR", currency: "EUR" },
       },
     });
     await auth.api.signUpEmail({
@@ -118,8 +117,7 @@ describe("the demo account works only while the demo is on", () => {
         email: "real@example.com",
         name: "Real",
         password: PASSWORD,
-        country: "GR",
-        currency: "EUR",
+        ...{ country: "GR", currency: "EUR" },
       },
     });
     demoId = await userId(DEMO_USER.email);

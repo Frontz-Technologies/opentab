@@ -88,8 +88,7 @@ describe("public registration", { timeout: 30_000 }, () => {
         email: "owner@example.com",
         name: "Operator Provisioned",
         password: "example-password",
-        country: "GR",
-        currency: "EUR",
+        ...{ country: "GR", currency: "EUR" },
       },
     });
     const [membership] = await testDb.db

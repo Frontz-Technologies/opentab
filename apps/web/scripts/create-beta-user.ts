@@ -51,8 +51,8 @@ async function main() {
       email,
       name,
       password: tempPassword,
-      country,
-      currency,
+      // Spread: Better Auth types its own body fields only.
+      ...{ country, currency },
     },
   });
   console.log(`✅ User created`);

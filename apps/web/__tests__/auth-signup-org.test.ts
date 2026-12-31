@@ -42,8 +42,7 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
           email: "tenant-signup@example.com",
           name: "New Person",
           password: "example-password",
-          country: "GR",
-          currency: "USD",
+          ...{ country: "GR", currency: "USD" },
         },
       });
     } finally {

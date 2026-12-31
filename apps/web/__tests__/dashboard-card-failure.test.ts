@@ -32,7 +32,7 @@ vi.mock("@/lib/session", () => ({
     user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
     org: {
       id: "11111111-1111-4111-8111-111111111111",
-      countryCode: null,
+      countryCode: "CH",
       defaultCurrency: "EUR",
       vatRegistered: true,
     },

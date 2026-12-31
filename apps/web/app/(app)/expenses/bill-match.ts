@@ -9,7 +9,7 @@ import { identityOfTyped } from "./typed-expense";
 
 type Session = {
   user: { id: string };
-  org: { id: string; countryCode: string | null };
+  org: { id: string; countryCode: string };
 };
 
 /** What the typed lines add up to; null where they do not say. */

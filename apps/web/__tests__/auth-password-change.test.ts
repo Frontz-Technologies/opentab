@@ -48,8 +48,7 @@ describe("password change and sign-out", { timeout: 60_000 }, () => {
         name: "Test User",
         email,
         password: OLD_PASSWORD,
-        country: "GR",
-        currency: "EUR",
+        ...{ country: "GR", currency: "EUR" },
       },
     });
     const signIn = async () => {

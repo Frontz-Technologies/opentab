@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
 import {
   documentLineTaxes,
@@ -99,7 +99,9 @@ describe("commitImport: re-import, category and exchange rate", () => {
 
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "Test", slug: "t-import-reimport", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Test", slug: "t-import-reimport", countryCode: "GR" }),
+      )
       .returning();
     orgId = org.id;
     await ctx.db.insert(contacts).values({ orgId, displayName: "Acme Co" });

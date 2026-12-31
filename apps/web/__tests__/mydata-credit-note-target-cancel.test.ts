@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   documentFlags,
   inboundDocuments,
@@ -46,7 +46,9 @@ describe("a source row linked to a credit note", () => {
     const db = dbHolder.current;
     const [org] = await db
       .insert(organisations)
-      .values({ name: "O", slug: "cn-target-cancel", countryCode: "GR" })
+      .values(
+        testOrg({ name: "O", slug: "cn-target-cancel", countryCode: "GR" }),
+      )
       .returning();
     const cn = await seedSaleDocument(db, org.id, { kind: "credit_note" });
     const [doc] = await db

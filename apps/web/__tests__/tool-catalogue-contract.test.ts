@@ -39,6 +39,7 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 import { ingestSourceRecord } from "@/lib/documents";
 import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import type { z } from "zod";
+import { testOrg } from "@opentab/db/test-utils";
 
 const ORG_EMPTY = "44444444-4444-4444-8444-444444444444";
 const SYNCED_AT = "2026-07-14T12:00:00.000Z";
@@ -170,7 +171,7 @@ describe("tool catalogue contract", () => {
     setSharedDb(db);
     await db
       .insert(organisations)
-      .values({ id: ORG_EMPTY, name: "Empty", slug: "empty" });
+      .values(testOrg({ id: ORG_EMPTY, name: "Empty", slug: "empty" }));
     await seed(ORG_A, "a", "MARKER-ALPHA", true);
     await seed(ORG_B, "b", "MARKER-BRAVO", false);
   });

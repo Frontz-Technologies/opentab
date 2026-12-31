@@ -12,7 +12,7 @@ import type { Integration, IntegrationSync } from "@opentab/country-kit";
  */
 export async function enabledIntegrations(
   db: Db,
-  org: { id: string; countryCode: string | null },
+  org: { id: string; countryCode: string },
 ): Promise<Integration[]> {
   const provider = getCountryProvider(org.countryCode);
   if (provider.integrations.length === 0) return [];

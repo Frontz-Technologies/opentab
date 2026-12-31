@@ -70,8 +70,7 @@ describe("auth paths with the rate limit store down", () => {
         name: "A",
         email: "a@example.test",
         password: "password-1234",
-        country: "GR",
-        currency: "EUR",
+        ...{ country: "GR", currency: "EUR" },
       },
       returnHeaders: true,
     });
