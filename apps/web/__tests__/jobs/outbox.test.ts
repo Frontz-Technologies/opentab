@@ -270,4 +270,27 @@ describe("outbox", () => {
     expect(await rowById(id)).toBeUndefined();
     expect([...h.jobs.keys()]).toEqual([id]);
   });
+
+  it("keeps a row back until its notBefore time", async () => {
+    const notBefore = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const id = await dbHolder.current.transaction((tx) =>
+      enqueueInTx(
+        tx as never,
+        orgA,
+        "delete-stored-files",
+        {
+          orgId: orgA,
+          ownerId: "e1",
+          filePaths: [`${orgA}/expenses/a.pdf`],
+        },
+        { notBefore },
+      ),
+    );
+
+    expect(await drainOutbox()).toEqual({ sent: 0, failed: 0, dead: 0 });
+
+    const row = await rowById(id);
+    expect(row.nextAttemptAt.getTime()).toBe(notBefore.getTime());
+    expect(h.jobs.size).toBe(0);
+  });
 });
