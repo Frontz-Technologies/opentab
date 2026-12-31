@@ -344,7 +344,8 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       kind: "dismissed",
     });
     expect(await resolveFlag(a.orgId, flag.id, "dismiss")).toEqual({
-      kind: "not_found",
+      kind: "unsupported",
+      reason: "already_settled",
     });
   });
 
