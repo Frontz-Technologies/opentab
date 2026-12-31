@@ -23,6 +23,7 @@ import {
 import { enabledIntegrations, sendDestinations } from "@/lib/country";
 import type { HandlerContext } from "../../core/context";
 import type { Facts } from "../../core/diff";
+import { writesNothing } from "./make";
 import { sameBills, type NewBill } from "./same-bill";
 import { waiting } from "./send-queue";
 import { viewOf } from "./view";
@@ -408,15 +409,7 @@ const kindFacts =
     output?: object,
     before?: Facts,
   ): Promise<Facts> => {
-    // A create that found its attemptId used writes nothing and shows only
-    // that, unless the resend rewrites an open sale draft.
-    const made = output as { replayed?: boolean; status?: string } | undefined;
-    if (
-      made?.replayed &&
-      (PURCHASE_KINDS.includes(kind) || made.status !== "draft")
-    ) {
-      return { replayed: true };
-    }
+    if (writesNothing(kind, output)) return { replayed: true };
     const id = (output as Ids | undefined)?.id ?? (input as Ids).id;
     const facts = await documentFacts(
       ctx,

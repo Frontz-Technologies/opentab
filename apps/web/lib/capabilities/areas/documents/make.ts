@@ -16,6 +16,15 @@ import { viewOf } from "./view";
 type NewContent = Parameters<typeof createBill>[1]["document"];
 type Credits = { documentId: string; amount?: string }[];
 
+/** A sale draft sent again takes the new content; a bill keeps its first. */
+const takesResend = (kind: Kind) => !PURCHASE_KINDS.includes(kind);
+
+/** Whether a create found its attemptId used and therefore writes nothing. */
+export function writesNothing(kind: Kind, output?: object) {
+  const made = output as { replayed?: boolean; status?: string } | undefined;
+  return !!made?.replayed && !(takesResend(kind) && made.status === "draft");
+}
+
 /** A document without what every write renews, to tell whether one changed it. */
 const contentShown = (view: object) =>
   JSON.stringify(view, (key, value) =>
@@ -125,8 +134,7 @@ export async function makeDocument(
           now: ctx.now(),
         });
   if (!made.created) {
-    // A bill keeps its first content.
-    if (!issue && !PURCHASE_KINDS.includes(kind)) {
+    if (!issue && takesResend(kind)) {
       await bringDraftTo(ctx, kind, made.id, document, credits);
     }
     return made;
