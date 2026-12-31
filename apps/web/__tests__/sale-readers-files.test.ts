@@ -62,8 +62,8 @@ vi.mock("@/lib/documents/link", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/documents/lock", () => ({
-  withOrgLock: serialReentrantLock(),
+vi.mock("@/lib/documents/lock", async () => ({
+  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
 import {

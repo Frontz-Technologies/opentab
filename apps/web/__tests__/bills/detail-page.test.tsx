@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   locked: false,
   mismatch: false,
   role: "owner",
+  asks: null as null | { quote: string | null },
   remove: vi.fn(),
 }));
 
@@ -25,6 +26,7 @@ vi.mock("next-intl/server", async () => {
   const { createTranslator } = await import("next-intl");
   const messages = (await import("../../messages/en.json")).default;
   return {
+    getFormatter: async () => ({ dateTime: (d: Date) => d.toISOString() }),
     getTranslations: async (namespace: string) =>
       createTranslator({
         locale: "en",
@@ -57,6 +59,7 @@ vi.mock("@/lib/tenancy", () => ({
     ],
     locked: h.locked,
     mismatch: h.mismatch,
+    asks: h.asks,
   }),
 }));
 vi.mock("@/app/(app)/expenses/active-categories", () => ({
@@ -224,6 +227,7 @@ describe("the expense page", () => {
   beforeEach(() => {
     h.role = "owner";
     h.locked = false;
+    h.asks = null;
     h.bill = stored();
   });
 
@@ -254,6 +258,18 @@ describe("the expense page", () => {
     const out = (await page()).textContent;
     expect(out).toContain(en.expenses.state.credited);
     expect(out).not.toContain(en.saleActions.recordPayment);
+  });
+
+  it.each([
+    ["owner", 1],
+    ["accountant", 0],
+  ])("asks an %s about a receipt without proof: %i", async (role, asked) => {
+    h.role = role;
+    h.asks = { quote: null };
+    const box = await page();
+    expect(box.querySelectorAll('[data-testid="paid-question"]')).toHaveLength(
+      asked,
+    );
   });
 
   it("changes nothing on a deleted one", async () => {

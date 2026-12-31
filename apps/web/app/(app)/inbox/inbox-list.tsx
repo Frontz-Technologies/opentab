@@ -8,6 +8,7 @@ import { cardHref } from "../documents/card-href";
 import { Inbox } from "lucide-react";
 import { groupKey, type ExceptionView } from "@/lib/documents";
 import { cn } from "@/lib/utils";
+import type { SupplierOption } from "../documents/supplier-options";
 import { ExceptionActions } from "../documents/exception-actions";
 
 /** Flags use the warning chip, source records the neutral secondary one. */
@@ -24,7 +25,9 @@ export async function InboxList({
   rows,
   canEdit,
   numberFormat,
+  suppliers = [],
 }: {
+  suppliers?: SupplierOption[];
   rows: ExceptionView[];
   canEdit: boolean;
   numberFormat: FormatMoneyOptions["numberFormat"];
@@ -141,6 +144,8 @@ export async function InboxList({
                 inboundDocumentId={row.inboundDocumentId}
                 draftBlockedBy={row.draftBlockedBy}
                 readState={row.readState}
+                undo={row.undo}
+                suppliers={suppliers}
               />
             ) : null}
           </li>

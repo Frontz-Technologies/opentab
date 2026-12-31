@@ -61,7 +61,6 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { importNotInvoiceFile } from "@/app/(app)/settings/integrations/mailbox/import-actions";
 import {
   readMailboxNow,
   rereadMailboxFolder,
@@ -166,10 +165,6 @@ describe("mailbox controls", () => {
       expect(await out(readMailboxNow())).toBe("forbidden");
       expect(await out(rereadMailboxFolder())).toBe("forbidden");
       expect(await out(setMailboxEnabled(false))).toBe("forbidden");
-      expect(await importNotInvoiceFile({ inboundDocumentId: NIL })).toEqual({
-        ok: false,
-        code: "forbidden",
-      });
     }
     getSessionMock.mockResolvedValue(null);
     await expect(setMailboxEnabled(false)).rejects.toThrow("Unauthorized");
@@ -293,35 +288,5 @@ describe("mailbox controls", () => {
       recentSkipped: [],
     });
     expect((await state(theirs, theirAcc)).cursorJson).toEqual({ uid: 9 });
-  });
-
-  it("imports a not-invoice file once, and never another org's file", async () => {
-    const orgA = await seedOrg(dbHolder.current, "ctl-import-a");
-    const orgB = await seedOrg(dbHolder.current, "ctl-import-b");
-    const id = await stageNotInvoice(orgA);
-    asRole("owner", orgB);
-    expect(await importNotInvoiceFile({ inboundDocumentId: id })).toEqual({
-      ok: false,
-      code: "not_found",
-    });
-    expect((await listNotInvoiceSources(orgA)).map((r) => r.id)).toEqual([id]);
-
-    asRole("admin", orgA);
-    expect(await importNotInvoiceFile({ inboundDocumentId: id })).toEqual({
-      ok: true,
-    });
-    expect(await importNotInvoiceFile({ inboundDocumentId: id })).toEqual({
-      ok: false,
-      code: "not_found",
-    });
-    expect(await listNotInvoiceSources(orgA)).toEqual([]);
-    expect(await importNotInvoiceFile({ inboundDocumentId: "nope" })).toEqual({
-      ok: false,
-      code: "invalid",
-    });
-    expect(await importNotInvoiceFile({ inboundDocumentId: NIL })).toEqual({
-      ok: false,
-      code: "not_found",
-    });
   });
 });

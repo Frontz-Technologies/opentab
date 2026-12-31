@@ -5,6 +5,11 @@ import { dashboardArea } from "./areas/dashboard";
 import { reportArea } from "./areas/report";
 import { contactArea } from "./areas/contact";
 import { keepExpenseSupplier } from "./areas/keep-supplier";
+import {
+  createBillFromInbox,
+  linkInboxFile,
+  nameRecordSupplier,
+} from "./areas/inbox-bill";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { aiSettingsArea } from "./areas/ai-settings";
 import { aiThreadArea } from "./areas/ai-thread";
@@ -34,6 +39,9 @@ const capabilities = [
   ...insightCapabilities,
   ...contactArea.capabilities,
   keepExpenseSupplier,
+  createBillFromInbox,
+  linkInboxFile,
+  nameRecordSupplier,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
   ...invoiceNumberingArea.capabilities,

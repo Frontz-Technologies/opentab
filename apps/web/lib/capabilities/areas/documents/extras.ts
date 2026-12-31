@@ -58,6 +58,10 @@ export const extras = z.object({
       meansCode: nullableText,
       reference: nullableText,
       voidedAt: isoDate.nullable(),
+      /** manual: a person; record: a tax authority's record; file: the words of a file. */
+      origin: z.string(),
+      /** With `file`: the quoted words, third-party text. */
+      proof: nullableText,
     }),
   ),
   /** One entry per attempt at an integration, newest first. Codes and ids only: no stored message or payload. */
@@ -101,6 +105,8 @@ async function paymentsOf(db: Db, orgId: string, id: string) {
       meansCode: payments.meansCode,
       reference: payments.reference,
       voidedAt: payments.voidedAt,
+      origin: payments.origin,
+      proof: payments.proof,
     })
     .from(paymentAllocations)
     .innerJoin(

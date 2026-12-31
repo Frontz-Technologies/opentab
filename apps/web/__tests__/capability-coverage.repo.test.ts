@@ -53,7 +53,6 @@ const PENDING_DOCUMENT_KIND = [
   "app/(app)/settings/integrations/mydata/sync-actions.ts",
   // A write route reaches the database like an action does.
   ...WRITE_ROUTES.map((r) => r.file),
-  "app/(app)/settings/integrations/mailbox/import-actions.ts",
 ];
 
 /** Files that are not capabilities yet and are not document kinds. Empty. */

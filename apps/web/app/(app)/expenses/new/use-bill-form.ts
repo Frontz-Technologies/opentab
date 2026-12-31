@@ -18,7 +18,7 @@ import { useBillSave } from "./use-bill-save";
 function useProblems(props: BillFormProps, fields: BillFields) {
   const t = useTranslations("expenses");
   const te = useTranslations("saleErrors");
-  const { edit, credit, stored, baseCurrency, initial } = props;
+  const { edit, credit, stored, baseCurrency, initial, inbox } = props;
   const figures = saleFormFigures(
     fields.items,
     fields.usesInclusiveTax,
@@ -31,7 +31,10 @@ function useProblems(props: BillFormProps, fields: BillFields) {
     !named(fields) &&
     (credit
       ? true
-      : !fields.paidOn && (!edit || named(initial)) && !edit?.locked);
+      : // A file from the inbox always needs one, also when paid.
+        (!!inbox || !fields.paidOn) &&
+        (!edit || named(initial)) &&
+        !edit?.locked);
   const rate =
     saleRateMissing(fields.exchangeRate, fields.currencyCode, baseCurrency) &&
     !edit?.locked;
@@ -55,7 +58,7 @@ export function useBillForm(
   props: BillFormProps,
   root: RefObject<HTMLDivElement | null>,
 ) {
-  const { initial, stored, baseCurrency, edit, credit } = props;
+  const { initial, stored, baseCurrency, edit, credit, inbox } = props;
   const tLine = useTranslations("lineItems");
   const [fields, setFields] = useState(initial);
   // One id per open form: saving again, also after a lost answer, never makes
@@ -99,6 +102,7 @@ export function useBillForm(
       opened: initial,
     },
     credit: credit && { billId },
+    inboxId: inbox?.id,
   });
   const problems = useProblems(props, fields);
   const dirty = useMemo(

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { createLockClient } from "@opentab/db";
+import { sql } from "drizzle-orm";
+import { createLockClient, type Db } from "@opentab/db";
 
 /** Thrown when an ingest cannot get its organisation's turn in time. */
 export class OrgLockTimeoutError extends Error {
@@ -44,6 +45,32 @@ function getClient(): LockClient {
 function isTimeout(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return code === "QUEUE_TIMEOUT" || code === "55P03";
+}
+
+const lockKey = (orgId: string) =>
+  sql`hashtextextended(${"documents:" + orgId}::text, 0)`;
+
+/**
+ * The organisation's turn, taken in the caller's own transaction and held
+ * until it ends: for a write that must be one transaction, such as a
+ * capability's. The same lock as `withOrgLock`; take it before any row lock.
+ * `OrgLockTimeoutError` after 10 s, with the transaction still usable.
+ */
+export async function takeOrgTurn(tx: Db, orgId: string): Promise<void> {
+  try {
+    // A savepoint: a wait given up leaves the caller's transaction alive, and
+    // a lock taken in it is held until the outer one ends.
+    await tx.transaction(async (sp) => {
+      await sp.execute(sql`set local lock_timeout = '10s'`);
+      await sp.execute(sql`select pg_advisory_xact_lock(${lockKey(orgId)})`);
+      await sp.execute(sql`set local lock_timeout to default`);
+    });
+  } catch (e) {
+    if (isTimeout(e) || isTimeout((e as { cause?: unknown }).cause)) {
+      throw new OrgLockTimeoutError();
+    }
+    throw e;
+  }
 }
 
 /**

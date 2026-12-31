@@ -13,7 +13,12 @@ import { inOrg } from "@/lib/tenancy";
 import { revalidatePath } from "next/cache";
 
 /** A refusal is a code of `expenses.fileError`; `documentId` names the expense that has the file. */
-type Refusal = { ok: false; code: string; documentId?: string };
+type Refusal = {
+  ok: false;
+  code: string;
+  documentId?: string;
+  inboxId?: string;
+};
 
 export type UploadedReceipt = ReceiptRead & {
   ok: true;
@@ -22,10 +27,15 @@ export type UploadedReceipt = ReceiptRead & {
   fileSize: number;
 };
 
-const refused = (code: string, documentId?: string): Refusal => ({
+const refused = (
+  code: string,
+  documentId?: string,
+  inboxId?: string,
+): Refusal => ({
   ok: false,
   code,
   ...(documentId && { documentId }),
+  ...(inboxId && { inboxId }),
 });
 
 async function writer() {
@@ -55,8 +65,9 @@ export async function uploadReceipt(
     bytes,
     name: file.name,
   });
-  if (stored.kind === "refused") return refused(stored.code, stored.documentId);
-  // SP4: a file that waits in the inbox is refused here with a link to its form (D35).
+  if (stored.kind === "refused") {
+    return refused(stored.code, stored.documentId, stored.inboxId);
+  }
   const read = await readReceipt(who.scope, who.orgId, {
     bytes,
     mimeType: stored.row.mimeType,

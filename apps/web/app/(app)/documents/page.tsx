@@ -30,6 +30,7 @@ import { DocumentList } from "./document-list";
 import { DocumentsFilters } from "./documents-filters";
 import { DocumentsTabs } from "./documents-tabs";
 import { TodoList } from "./todo-list";
+import { supplierOptions } from "./supplier-options";
 
 /** Active categories of the org, for the "missing category" rows. */
 async function activeCategories(orgId: string) {
@@ -84,13 +85,22 @@ export default async function DocumentsPage({
     if (canEdit) {
       await ensureCategoriesSeeded(orgId, session.org.countryCode);
     }
+    const groups = await describeGroups(
+      orgId,
+      groupExceptions(exceptions),
+      fillMissingVat,
+    );
+    const suppliers = canEdit
+      ? await supplierOptions(
+          orgId,
+          session.user.id,
+          groups.flatMap((g) => g.rows),
+        )
+      : [];
     body = (
       <TodoList
-        groups={await describeGroups(
-          orgId,
-          groupExceptions(exceptions),
-          fillMissingVat,
-        )}
+        suppliers={suppliers}
+        groups={groups}
         canEdit={canEdit}
         numberFormat={numberFormat}
         categories={await activeCategories(orgId)}

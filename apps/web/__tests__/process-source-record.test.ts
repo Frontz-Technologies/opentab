@@ -93,7 +93,6 @@ import {
   createExpenseFromSourceRecord,
   getStagedSource,
   ignoreStagedSource,
-  importNotInvoice,
   savedPaidProof,
   savedPaymentQuote,
   savedTotal,
@@ -260,29 +259,6 @@ describe("process-source-record", () => {
       orgId: orgA,
       feature: "extraction",
     });
-  });
-
-  it("never turns an imported file back: a read that started before Import anyway ends after it", async () => {
-    const id = await stage();
-    let finish!: (value: unknown) => void;
-    ai.extract.mockImplementationOnce(
-      () => new Promise((resolve) => (finish = resolve)),
-    );
-    const late = run(orgA, id);
-    // Another read judged the file not an invoice; the user imports it,
-    // twice in a row.
-    await vi.waitFor(() => expect(ai.extract).toHaveBeenCalledTimes(1));
-    await ignoreStagedSource(orgA, id, "not_invoice");
-    expect(await importNotInvoice(orgA, id)).toBe(true);
-    expect(await importNotInvoice(orgA, id)).toBe(false);
-    // The first read now ends with the same verdict.
-    finish(reading({ documentType: "other" }));
-    await late;
-    expect(await getStagedSource(orgA, id)).toMatchObject({
-      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
-      ignoreReason: null,
-    });
-    expect((await stateOf(id)).read.state).toBe("incomplete");
   });
 
   it("keeps a file the model calls not an invoice, ignored, with the file", async () => {

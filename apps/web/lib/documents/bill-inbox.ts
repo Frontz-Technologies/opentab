@@ -1,10 +1,11 @@
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   documentFlags,
   documents,
   inboundDocuments,
   DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
+  INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
   type InboundDocument,
 } from "@opentab/db/schema";
@@ -16,14 +17,17 @@ import {
   InvalidContentError,
   Money,
   type NewDocument,
+  withContactCountry,
 } from "@/lib/books";
 import { billHeldBy } from "./bill-draft";
 import { identityFromFields } from "./identity";
 import { isUuid } from "./ids";
-import { linkDocumentToBill, storedFileId } from "./link";
-import { withOrgLock } from "./lock";
+import { linkDocumentToBill, lockBill, storedFileId } from "./link";
+import { takeOrgTurn } from "./lock";
+import { savedPaidProof, savedPaymentQuote, savedTotal } from "./incomplete";
 import { reconcileDocument } from "./reconcile";
 import { NOT_INVOICE_REASON } from "./staged";
+import { SOURCE_RECORD_KIND } from "./types";
 
 export interface InboxBillInput {
   /** The bill as the person typed it. */
@@ -39,20 +43,22 @@ export interface InboxBillInput {
 
 export type InboxBillResult =
   | { kind: "saved"; id: string }
-  /** A bill already stands on this item, or looks like this purchase. */
-  | { kind: "booked"; id: string }
+  /** A bill looks like this purchase, or (`own`) already stands on this item. */
+  | { kind: "booked"; id: string; own?: true }
   | { kind: "not_found" }
+  /** A credit note: it is recorded in the supplier credit form. */
+  | { kind: "credit_note" }
+  /** The record changed while its bill was being planned. */
+  | { kind: "changed" }
   /** The stored file is gone: it has to be uploaded again. */
   | { kind: "file_gone" };
 
 /** The item was taken while its bill was being written. */
 class ItemTaken extends Error {}
 
-/** `isOpen` with no document yet, as the write's own condition. */
-const stillOpen = (orgId: string, rowId: string) =>
+/** `isOpen` with no document yet, as a condition. */
+const openItem = () =>
   and(
-    eq(inboundDocuments.orgId, orgId),
-    eq(inboundDocuments.id, rowId),
     isNull(inboundDocuments.documentId),
     isNull(inboundDocuments.matchedExpenseId),
     or(
@@ -64,26 +70,57 @@ const stillOpen = (orgId: string, rowId: string) =>
     ),
   );
 
+/** Takes the item for a write: still open, and unmatched from now on. */
+async function takeItem(tx: Db, orgId: string, rowId: string): Promise<void> {
+  const taken = await tx
+    .update(inboundDocuments)
+    .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED, ignoreReason: null })
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.id, rowId),
+        openItem(),
+      ),
+    )
+    .returning({ id: inboundDocuments.id });
+  if (taken.length === 0) throw new ItemTaken();
+  await tx
+    .update(documentFlags)
+    .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED })
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, rowId),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    );
+}
+
 /** Waiting for a person: unmatched, or set aside as no invoice. */
 const isOpen = (row: InboundDocument) =>
   row.status === INBOUND_DOCUMENT_STATUS.UNMATCHED ||
   (row.status === INBOUND_DOCUMENT_STATUS.IGNORED &&
     row.ignoreReason === NOT_INVOICE_REASON);
 
-async function matchingBill(
+export async function matchingBill(
   db: Db,
   orgId: string,
   rowId: string,
-  input: InboxBillInput,
+  input: Pick<InboxBillInput, "document" | "total">,
 ) {
   const { document, total } = input;
+  // A contact's country, where the document states none.
+  const party = await withContactCountry(db, orgId, document.kind, document);
   const decision = await reconcileDocument(db, orgId, {
     // The item itself is not a waiting record of this purchase.
     rowId,
     ...identityFromFields(
       {
         direction: "purchase",
+        docType:
+          document.kind === "supplier_credit" ? "credit_note" : "invoice",
         partyTaxId: document.counterpartyTaxId,
+        partyCountry: party.counterpartyCountry,
         partyName: document.counterpartyName,
         number: document.number,
         issueDate: document.issueDate,
@@ -128,28 +165,23 @@ async function write(
         "A bill from a file needs a total above 0",
       );
     }
-    const taken = await tx
-      .update(inboundDocuments)
-      .set({ status: INBOUND_DOCUMENT_STATUS.UNMATCHED, ignoreReason: null })
-      .where(stillOpen(orgId, row.id))
-      .returning({ id: inboundDocuments.id });
-    if (taken.length === 0) throw new ItemTaken();
-    await tx
-      .update(documentFlags)
-      .set({ status: DOCUMENT_FLAG_STATUS.RESOLVED })
-      .where(
-        and(
-          eq(documentFlags.orgId, orgId),
-          eq(documentFlags.inboundDocumentId, row.id),
-          eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-        ),
-      );
+    await takeItem(tx, orgId, row.id);
     const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
     if (!(await linkDocumentToBill(tx, orgId, row, made.id, method))) {
       throw new ItemTaken();
     }
     return { kind: "saved", id: made.id };
   });
+}
+
+async function rowOfItem(db: Db, orgId: string, rowId: string) {
+  const [row] = await db
+    .select()
+    .from(inboundDocuments)
+    .where(
+      and(eq(inboundDocuments.id, rowId), eq(inboundDocuments.orgId, orgId)),
+    );
+  return row;
 }
 
 async function saveLocked(
@@ -164,22 +196,14 @@ async function saveLocked(
   if (held) {
     return held.gone ? { kind: "not_found" } : { kind: "saved", id: held.id };
   }
-  const read = async () =>
-    (
-      await db
-        .select()
-        .from(inboundDocuments)
-        .where(
-          and(
-            eq(inboundDocuments.id, rowId),
-            eq(inboundDocuments.orgId, orgId),
-          ),
-        )
-    )[0];
+  const read = () => rowOfItem(db, orgId, rowId);
   const row = await read();
   if (!row) return { kind: "not_found" };
-  if (row.documentId) return { kind: "booked", id: row.documentId };
+  if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
   if (!isOpen(row)) return { kind: "not_found" };
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+    return { kind: "credit_note" };
+  }
   if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
   const match = input.isNew
     ? null
@@ -193,7 +217,7 @@ async function saveLocked(
       if (!(e instanceof ItemTaken)) throw e;
       const now = await read();
       return now?.documentId
-        ? { kind: "booked", id: now.documentId }
+        ? { kind: "booked", id: now.documentId, own: true }
         : { kind: "not_found" };
     },
   );
@@ -204,19 +228,140 @@ async function saveLocked(
  * (also when paid) and a total above 0; books, links and attaches at once, in
  * the organisation's turn.
  */
-export function saveBillForInboxItem(
+export async function saveBillForInboxItem(
   db: Db,
   orgId: string,
   inboundDocumentId: string,
   input: InboxBillInput,
 ): Promise<InboxBillResult> {
-  if (!isUuid(inboundDocumentId)) return Promise.resolve({ kind: "not_found" });
+  if (!isUuid(inboundDocumentId)) return { kind: "not_found" };
   if (!hasSupplier(input.document)) {
-    return Promise.reject(
-      new InvalidContentError("supplier_required", "A bill needs a supplier"),
+    throw new InvalidContentError(
+      "supplier_required",
+      "A bill needs a supplier",
     );
   }
-  return withOrgLock(orgId, () =>
-    saveLocked(db, orgId, inboundDocumentId, input),
-  );
+  return db.transaction(async (tx) => {
+    await takeOrgTurn(tx, orgId);
+    return saveLocked(tx, orgId, inboundDocumentId, input);
+  });
+}
+
+/**
+ * "Add my file to it": the file of an inbox item goes to a bill that has the
+ * purchase already. Nothing is booked or paid.
+ */
+export async function linkInboxItemToBill(
+  db: Db,
+  orgId: string,
+  inboundDocumentId: string,
+  billId: string,
+): Promise<InboxBillResult> {
+  if (!isUuid(inboundDocumentId) || !isUuid(billId)) {
+    return { kind: "not_found" };
+  }
+  return db
+    .transaction(async (tx): Promise<InboxBillResult> => {
+      await takeOrgTurn(tx, orgId);
+      const row = await rowOfItem(tx, orgId, inboundDocumentId);
+      if (!row) return { kind: "not_found" };
+      if (row.documentId) {
+        return { kind: "booked", id: row.documentId, own: true };
+      }
+      if (!isOpen(row)) return { kind: "not_found" };
+      if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
+      // The bill first, then the item: the order of every other writer.
+      if (!(await lockBill(tx, orgId, billId))) return { kind: "not_found" };
+      await takeItem(tx, orgId, row.id);
+      const method = INBOUND_DOCUMENT_LINK_METHOD.ENTERED;
+      if (!(await linkDocumentToBill(tx, orgId, row, billId, method))) {
+        throw new ItemTaken();
+      }
+      return { kind: "saved", id: billId };
+    })
+    .catch((e: unknown): InboxBillResult => {
+      // The bill is not there, void, or another organisation's.
+      if (e instanceof ItemTaken) return { kind: "not_found" };
+      throw e;
+    });
+}
+
+/** What the bill form of an inbox item opens with; unread fields are null. */
+export interface InboxDraft {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  /** Null: the stored file is gone and has to be uploaded again. */
+  storageKey: string | null;
+  issueDate: string | null;
+  number: string | null;
+  supplierName: string | null;
+  supplierTaxId: string | null;
+  currency: string | null;
+  total: string | null;
+  /** The total of a half-read file: the person checks it. */
+  totalUnchecked: boolean;
+  /** The words of the file about a payment. */
+  quote: string | null;
+  isReceipt: boolean;
+}
+
+/**
+ * An item of the inbox a person may type a bill for, or the bill that already
+ * stands on it. Null when it is not there, or not one of this organisation.
+ */
+export async function getInboxDraft(
+  db: Db,
+  orgId: string,
+  inboundDocumentId: string,
+): Promise<InboxDraft | { booked: string } | { creditNote: true } | null> {
+  if (!isUuid(inboundDocumentId)) return null;
+  const row = await rowOfItem(db, orgId, inboundDocumentId);
+  if (!row) return null;
+  if (row.documentId) return { booked: row.documentId };
+  const mail = row.source === INBOUND_DOCUMENT_SOURCE.MAILBOX;
+  if (!mail || !isOpen(row) || !row.fileName) return null;
+  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) return { creditNote: true };
+  const half = savedTotal(row.rawPayloadJson);
+  return {
+    id: row.id,
+    fileName: row.fileName,
+    mimeType: row.mimeType ?? "application/pdf",
+    storageKey: row.contentSha256 ? row.filePath : null,
+    issueDate: row.issueDate,
+    number: row.documentNumber,
+    supplierName: row.counterpartyName,
+    supplierTaxId: row.counterpartyTaxId,
+    currency: row.currency,
+    total: row.amount ?? half,
+    totalUnchecked: !row.amount && !!half,
+    quote:
+      savedPaidProof(row.rawPayloadJson) ??
+      savedPaymentQuote(row.rawPayloadJson),
+    isReceipt: row.kind === SOURCE_RECORD_KIND.RECEIPT,
+  };
+}
+
+/** The item of the inbox that waits with this file for a bill, or null. */
+export async function waitingItemOfFile(
+  db: Db,
+  orgId: string,
+  sha256: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: inboundDocuments.id })
+    .from(inboundDocuments)
+    .where(
+      and(
+        eq(inboundDocuments.orgId, orgId),
+        eq(inboundDocuments.contentSha256, sha256),
+        eq(inboundDocuments.source, INBOUND_DOCUMENT_SOURCE.MAILBOX),
+        sql`${inboundDocuments.kind} is distinct from ${SOURCE_RECORD_KIND.CREDIT_NOTE}`,
+        // Without its file the form cannot save: then an upload is the way.
+        isNotNull(inboundDocuments.filePath),
+        openItem(),
+      ),
+    )
+    .limit(1);
+  return row?.id ?? null;
 }

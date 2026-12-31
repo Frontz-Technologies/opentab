@@ -668,6 +668,7 @@ describe("documents: create expense and ignore from a source record", () => {
         currency: eur.currencyCode,
         documentCurrency: "USD",
         sourceChange: null,
+        undo: null,
       });
       expect(byDoc(eurDoc.id).sourceChange).not.toBeNull();
       expect(byDoc(noExpenseDoc.id).sourceChange).toBeNull();

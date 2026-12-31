@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { canBePaidOn } from "@/lib/books/client";
 import { notFound, redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
 import {
   CARD,
@@ -9,7 +10,11 @@ import {
 } from "@/app/(app)/documents/sale-detail-parts";
 import { Badge } from "@/components/ui/badge";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
-import { hasOpenAmountMismatch, isAmountLocked } from "@/lib/documents";
+import {
+  asksPaidOnDocumentDate,
+  hasOpenAmountMismatch,
+  isAmountLocked,
+} from "@/lib/documents";
 import { listDocumentFiles } from "@/lib/expenses/document-files";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
@@ -22,6 +27,8 @@ import { BillFiles } from "./bill-files";
 import { loadBill, type BillDetail } from "./bill-load";
 import { ExpenseActions } from "./expense-actions";
 import { ExpensePdfStatus } from "./expense-pdf-status";
+import { PaidQuestion } from "./paid-question";
+import { formatDay } from "@/app/(app)/documents/format-day";
 import { SaveSupplierBanner } from "./save-supplier-banner";
 import { billState } from "@/lib/expenses/bill-list";
 
@@ -60,14 +67,23 @@ export default async function ExpenseDetailPage({
   if (!bill) notFound();
 
   const t = await getTranslations("expenses");
+  const format = await getFormatter();
+  const today = todayFor(await contextForWeb());
   const orgId = session.org.id;
   const tenant = { orgId, userId: session.user.id };
-  const { files, locked, mismatch } = await inOrg(tenant, async (db) => ({
+  const open = bill.kind === "bill" && Number(bill.openBalance) > 0;
+  const { files, locked, mismatch, asks } = await inOrg(tenant, async (db) => ({
+    // A payment is never offered for a date in the future.
+    asks:
+      open && canBePaidOn(bill.issueDate, today)
+        ? await asksPaidOnDocumentDate(db, orgId, id)
+        : null,
     files: await listDocumentFiles(db, orgId, id),
     locked: await isAmountLocked(orgId, { expenseId: id }, db),
     mismatch: await hasOpenAmountMismatch(orgId, id, db),
   }));
   const canEdit = can(session.role, "books.write") && bill.status !== "void";
+  const ask = canEdit ? asks : null;
   const categories = canEdit
     ? await activeCategories(orgId, session.org.countryCode)
     : undefined;
@@ -103,13 +119,21 @@ export default async function ExpenseDetailPage({
             openBalance={bill.openBalance}
             currencyCode={bill.currencyCode}
             baseCurrency={session.org.defaultCurrency}
-            today={todayFor(await contextForWeb())}
+            today={today}
           />
         )}
       </div>
 
       <BillNotices bill={bill} locked={locked} mismatch={mismatch} />
-      {/* SP4: the proof of an automatic payment with Undo, and "Paid on ...?", go here. */}
+      {ask && (
+        <PaidQuestion
+          id={bill.id}
+          version={bill.version}
+          date={bill.issueDate}
+          day={formatDay(bill.issueDate, format) ?? bill.issueDate}
+          quote={ask.quote}
+        />
+      )}
 
       {canEdit && !bill.contactId && bill.counterpartyName && (
         <SaveSupplierBanner

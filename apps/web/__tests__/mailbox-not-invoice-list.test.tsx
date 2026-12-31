@@ -1,25 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
-
-const { importNotInvoiceFile } = vi.hoisted(() => ({
-  importNotInvoiceFile: vi.fn(),
-}));
-vi.mock("@/app/(app)/settings/integrations/mailbox/import-actions", () => ({
-  importNotInvoiceFile,
-  readMailboxNow: vi.fn(),
-  rereadMailboxFolder: vi.fn(),
-  setMailboxEnabled: vi.fn(),
-}));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { NotInvoiceList } from "../app/(app)/settings/integrations/mailbox/not-invoice-list";
 
@@ -60,23 +43,11 @@ describe("NotInvoiceList", () => {
     expect(empty.container.textContent).toBe("");
   });
 
-  it("imports one file and drops it from the list, also when it was already gone", async () => {
-    importNotInvoiceFile
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: false, code: "not_found" });
+  it("opens the bill form of the file it imports anyway", () => {
     show();
-    const buttons = screen.getAllByRole("button", { name: "Import anyway" });
-    fireEvent.click(buttons[0]);
-    await waitFor(() => expect(screen.queryByText(/offer/)).toBeNull());
-    expect(importNotInvoiceFile).toHaveBeenCalledWith({
-      inboundDocumentId: files[0].id,
-    });
-    // The remaining button is disabled until the first import settles.
-    const next = await screen.findByRole("button", { name: "Import anyway" });
-    await waitFor(() =>
-      expect((next as HTMLButtonElement).disabled).toBe(false),
+    const links = screen.getAllByRole("link", { name: "Import anyway" });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(
+      files.map((f) => `/expenses/new?inbox=${f.id}`),
     );
-    fireEvent.click(next);
-    await waitFor(() => expect(screen.queryByText("Unnamed file")).toBeNull());
   });
 });

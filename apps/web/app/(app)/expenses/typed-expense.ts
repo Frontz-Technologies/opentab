@@ -11,7 +11,11 @@ export interface TypedFields {
   contactName: string;
   contactVatNumber: string;
   /** The saved contact the form named, when there is one. */
-  contact: { displayName: string | null; vatNumber: string | null } | null;
+  contact: {
+    displayName: string | null;
+    vatNumber: string | null;
+    countryCode?: string | null;
+  } | null;
   supplierInvoiceNumber: string;
   expenseDate: string | null;
   currencyCode: string;
@@ -33,6 +37,7 @@ export function identityOfTyped(
       direction: "purchase",
       docType: Number(f.total) < 0 ? "credit_note" : "invoice",
       partyTaxId: f.contactVatNumber || f.contact?.vatNumber,
+      partyCountry: f.contact?.countryCode,
       partyName: f.contactName || f.contact?.displayName,
       number: f.supplierInvoiceNumber,
       issueDate: f.expenseDate,

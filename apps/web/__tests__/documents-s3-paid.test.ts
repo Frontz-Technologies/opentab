@@ -690,6 +690,22 @@ describe("a later copy that speaks against the proof", () => {
       .filter((f) => f.kind === "payment_doubted")
       .map((f) => f.status);
 
+  it("the doubted card names the payment its Undo takes back", async () => {
+    await mail();
+    await mail(asksToPay);
+    const [card] = await describeExceptions(
+      orgId,
+      await doubts(),
+      fillMissingVat,
+    );
+    expect(card.undo).toEqual({
+      paymentId: (await live())[0].id,
+      documentId: (await only()).id,
+    });
+    await undo();
+    expect(await doubts()).toEqual([]);
+  });
+
   it("Undo closes the doubt with the payment", async () => {
     await mail();
     await mail(asksToPay);

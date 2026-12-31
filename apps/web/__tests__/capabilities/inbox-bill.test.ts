@@ -1,0 +1,236 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import {
+  documents,
+  inboundDocuments,
+  organisations,
+  payments,
+  INBOUND_DOCUMENT_STATUS,
+} from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
+import { execute } from "@/lib/capabilities";
+import { seedOrg } from "../helpers/documents-fixtures";
+import { setSharedDb } from "../helpers/shared-db-mock";
+import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// The rate look-up opens its own scope: give it the test db.
+const { held } = vi.hoisted(() => ({ held: { db: undefined as unknown } }));
+vi.mock("@/lib/tenancy", async (original) => {
+  const real = await original<typeof import("@/lib/tenancy")>();
+  return {
+    ...real,
+    inOrg: (
+      who: Parameters<typeof real.inOrg>[0],
+      fn: never,
+      options?: object,
+    ) => real.inOrg(who, fn, { ...options, base: held.db as never }),
+  };
+});
+
+let db: Db;
+let teardown: () => Promise<void>;
+let other: ReturnType<typeof crypto.randomUUID>;
+
+beforeAll(async () => {
+  ({ db, teardown } = await setupDb());
+  setSharedDb(db);
+  held.db = db;
+  await db
+    .update(organisations)
+    .set({ countryCode: "GR" })
+    .where(eq(organisations.id, ORG));
+  other = (await seedOrg(db as never, "inbox-other")) as typeof other;
+});
+afterAll(async () => {
+  await teardown();
+});
+
+let n = 0;
+
+/** A file nobody could read, waiting in the inbox. */
+async function waiting(
+  orgId: string = ORG,
+  over: Partial<typeof inboundDocuments.$inferInsert> = {},
+) {
+  n += 1;
+  const [row] = await db
+    .insert(inboundDocuments)
+    .values({
+      orgId,
+      direction: "purchase",
+      countryCode: "GR",
+      kind: "invoice",
+      source: "mailbox",
+      externalRef: `inbox-cap-${n}`,
+      fileName: `scan-${n}.pdf`,
+      mimeType: "application/pdf",
+      fileSize: 10,
+      filePath: `${orgId}/sources/${n}.pdf`,
+      contentSha256: String(n).padStart(64, "b"),
+      rawPayloadJson: { read: { state: "failed" } },
+      ...over,
+    })
+    .returning();
+  return row;
+}
+
+const bill = (name: string, price = "100.00", paidOn?: string) => ({
+  counterpartyName: name,
+  issueDate: "2026-07-14",
+  currencyCode: "EUR",
+  attemptId: crypto.randomUUID(),
+  lines: [
+    {
+      name: "Paper",
+      quantity: "1",
+      unitPrice: price,
+      taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+    },
+  ],
+  ...(paidOn && { paidOn }),
+});
+
+const billsOf = (orgId: string, name: string) =>
+  db
+    .select()
+    .from(documents)
+    .where(
+      and(eq(documents.orgId, orgId), eq(documents.counterpartyName, name)),
+    );
+const rowOf = async (id: string) =>
+  (
+    await db.select().from(inboundDocuments).where(eq(inboundDocuments.id, id))
+  )[0];
+
+const create = (input: unknown, role?: "accountant") =>
+  execute("create_bill_from_inbox", input, ctxFor(db, { role }));
+
+describe("create_bill_from_inbox", () => {
+  it("B77: books 124.00 with the file, and a repeat answers with the same bill", async () => {
+    const row = await waiting();
+    const input = { inboundDocumentId: row.id, bill: bill("Cap Acme") };
+
+    const first = await create(input);
+    const again = await create(input);
+
+    const [made] = await billsOf(ORG, "Cap Acme");
+    expect(first).toMatchObject({
+      ok: true,
+      data: { kind: "saved", id: made.id },
+    });
+    expect(again).toMatchObject({ ok: true, data: { id: made.id } });
+    expect(made).toMatchObject({ payableTotal: "124.00", paidTotal: "0.00" });
+    expect(await rowOf(row.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      documentId: made.id,
+    });
+  });
+
+  it("B76: refuses a total of 0.00 and leaves the item", async () => {
+    const row = await waiting();
+    const out = await create({
+      inboundDocumentId: row.id,
+      bill: bill("Cap Zero", "0.00"),
+    });
+    expect(out.ok).toBe(false);
+    expect(await billsOf(ORG, "Cap Zero")).toHaveLength(0);
+    expect((await rowOf(row.id)).documentId).toBeNull();
+  });
+
+  it("is refused to a role without books.write", async () => {
+    const row = await waiting();
+    const out = await create(
+      { inboundDocumentId: row.id, bill: bill("Cap Role") },
+      "accountant",
+    );
+    expect(out).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect(await billsOf(ORG, "Cap Role")).toHaveLength(0);
+  });
+
+  it("B80: another organisation's item is not found and stays", async () => {
+    const row = await waiting(other);
+    const out = await create({
+      inboundDocumentId: row.id,
+      bill: bill("Cap Steal"),
+    });
+    expect(out).toMatchObject({ ok: true, data: { kind: "not_found" } });
+    expect(await billsOf(ORG, "Cap Steal")).toHaveLength(0);
+    expect(await rowOf(row.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+      documentId: null,
+    });
+  });
+});
+
+describe("link_inbox_file", () => {
+  const link = (input: unknown, role?: "accountant") =>
+    execute("link_inbox_file", input, ctxFor(db, { role }));
+  const madeBill = async (
+    name: string,
+  ): Promise<ReturnType<typeof crypto.randomUUID>> => {
+    const made = await execute("create_bill", bill(name), ctxFor(db));
+    if (!made.ok) throw new Error(made.error.message);
+    return (made.data as { id: ReturnType<typeof crypto.randomUUID> }).id;
+  };
+
+  it("B93: puts the file on the bill that has the purchase, and pays nothing", async () => {
+    const id = await madeBill("Cap Linked");
+    const row = await waiting();
+
+    const out = await link({ inboundDocumentId: row.id, billId: id });
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "saved", id } });
+    expect(await rowOf(row.id)).toMatchObject({
+      status: INBOUND_DOCUMENT_STATUS.MATCHED,
+      documentId: id,
+    });
+    expect(await billsOf(ORG, "Cap Linked")).toHaveLength(1);
+    expect(
+      await db.select().from(payments).where(eq(payments.orgId, ORG)),
+    ).toHaveLength(0);
+  });
+
+  it("links to neither a void bill nor another organisation's", async () => {
+    const gone = await madeBill("Cap Void");
+    await db
+      .update(documents)
+      .set({ status: "void", voidedAt: new Date() })
+      .where(eq(documents.id, gone));
+    const theirs = await execute("create_bill", bill("Cap Theirs"), {
+      ...ctxFor(db),
+      principal: { ...ctxFor(db).principal, orgId: other },
+    });
+    if (!theirs.ok) throw new Error(theirs.error.message);
+    const foreign = (theirs.data as { id: string }).id;
+
+    for (const billId of [gone, foreign]) {
+      const row = await waiting();
+      expect(await link({ inboundDocumentId: row.id, billId })).toMatchObject({
+        ok: true,
+        data: { kind: "not_found" },
+      });
+      expect(await rowOf(row.id)).toMatchObject({
+        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        documentId: null,
+      });
+    }
+  });
+
+  it("links neither another organisation's item nor for an accountant", async () => {
+    const id = await madeBill("Cap Foreign");
+    const row = await waiting(other);
+    expect(await link({ inboundDocumentId: row.id, billId: id })).toMatchObject(
+      { ok: true, data: { kind: "not_found" } },
+    );
+    const mine = await waiting();
+    expect(
+      await link({ inboundDocumentId: mine.id, billId: id }, "accountant"),
+    ).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    expect((await rowOf(row.id)).documentId).toBeNull();
+    expect((await rowOf(mine.id)).documentId).toBeNull();
+  });
+});

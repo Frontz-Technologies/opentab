@@ -56,6 +56,7 @@ export async function findBillMatch(
     const [contact] = f.contactId
       ? await selectContactsWithVat(db, org.countryCode, {
           displayName: contacts.displayName,
+          countryCode: contacts.countryCode,
         })
           .where(and(eq(contacts.id, f.contactId), eq(contacts.orgId, org.id)))
           .then((rows) => rows.map(withVatNumber))

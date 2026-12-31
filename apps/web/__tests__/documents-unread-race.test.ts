@@ -190,18 +190,18 @@ describe("settling an unread file", () => {
     expect(await billsOf(orgId)).toHaveLength(1);
   });
 
-  it("answers with the reader's bill when it settles the file while the person saves (B79)", async () => {
+  // The person's save and the reading take the organisation's turn, so the
+  // reading cannot fall between the check of the item and the write.
+  it("answers with the reader's bill when the reader had the turn first (B79)", async () => {
     const { orgId, id } = await stageUnread();
-    hook.after = async () => {
-      expect((await read(orgId, id)).kind).toBe("created");
-    };
+    expect((await read(orgId, id)).kind).toBe("created");
 
     const result = await save(orgId, id);
 
     const [bill, ...others] = await billsOf(orgId);
     expect(others).toHaveLength(0);
     expect(bill.total).toBe("123.00");
-    expect(result).toEqual({ kind: "booked", id: bill.id });
+    expect(result).toEqual({ kind: "booked", id: bill.id, own: true });
     expect(await rowOf(id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       documentId: bill.id,
