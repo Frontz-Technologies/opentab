@@ -77,7 +77,7 @@ import {
 const answer = (flagId: string, action: string, extra: object = {}) =>
   resolveInboxFlag({ flagId, action, ...extra });
 const keepMine = (id: string) => answer(id, "keep");
-const useSource = (id: string, amounts: unknown) =>
+const sourceValues = (id: string, amounts: unknown) =>
   answer(id, "use_source", { shown: amounts });
 const noVat = (documentId: string) => confirmNoVat({ documentId });
 const create = (inboxItemId: string) => createBillFromRecord({ inboxItemId });
@@ -227,7 +227,7 @@ describe("documents page actions", () => {
     getSessionMock.mockResolvedValue(null);
     await expect(keepMine(NIL_UUID)).rejects.toThrow("Unauthorized");
     await expect(ignore(NIL_UUID)).rejects.toThrow("Unauthorized");
-    await expect(useSource("not-a-uuid", {} as never)).rejects.toThrow(
+    await expect(sourceValues("not-a-uuid", {} as never)).rejects.toThrow(
       "Unauthorized",
     );
   });
@@ -254,7 +254,9 @@ describe("documents page actions", () => {
     const { flag, doc, expense } = await seedMismatch();
     asRole("accountant");
     expect(await keepMine(flag.id)).toMatchObject(failed("forbidden"));
-    expect(await useSource(flag.id, shown)).toMatchObject(failed("forbidden"));
+    expect(await sourceValues(flag.id, shown)).toMatchObject(
+      failed("forbidden"),
+    );
     expect(await noVat(expense.id)).toMatchObject(failed("forbidden"));
     expect(await create(doc.id)).toMatchObject(failed("forbidden"));
     expect(await ignore(doc.id)).toMatchObject(failed("forbidden"));
@@ -290,7 +292,7 @@ describe("documents page actions", () => {
     const { flag } = await seedMismatch();
     asRole("accountant");
     for (const token of [undefined, {}, { ...shown, recordVat: "30,00" }]) {
-      expect(await useSource(flag.id, token as never)).toMatchObject(
+      expect(await sourceValues(flag.id, token as never)).toMatchObject(
         failed("forbidden"),
       );
     }
@@ -299,7 +301,7 @@ describe("documents page actions", () => {
   it("rejects ids that are not UUIDs", async () => {
     for (const call of [
       () => keepMine("nope"),
-      () => useSource("nope", shown),
+      () => sourceValues("nope", shown),
       () => answer("nope", "duplicate"),
       () => answer("nope", "not_duplicate"),
       () => noVat("nope"),
@@ -331,7 +333,7 @@ describe("documents page actions", () => {
       reviewReason: "supplier_vat_charged",
     });
 
-    expect(await useSource(flag.id, shown)).toMatchObject({
+    expect(await sourceValues(flag.id, shown)).toMatchObject({
       ok: false,
     });
     const [still] = await dbHolder.current
@@ -343,8 +345,8 @@ describe("documents page actions", () => {
 
   it("settles a flag once; the second click says already settled", async () => {
     const { flag, expense } = await seedMismatch();
-    expect(await useSource(flag.id, shown)).toMatchObject(done("resolved"));
-    expect(await useSource(flag.id, shown)).toMatchObject(
+    expect(await sourceValues(flag.id, shown)).toMatchObject(done("resolved"));
+    expect(await sourceValues(flag.id, shown)).toMatchObject(
       failed("invalid_state", "already_settled"),
     );
     // One audit row, by the person who clicked.
@@ -365,7 +367,7 @@ describe("documents page actions", () => {
       { ...shown, recordVat: "30,00" },
       { ...shown, expenseTotal: "abc" },
     ]) {
-      expect(await useSource(flag.id, token as never)).toMatchObject(
+      expect(await sourceValues(flag.id, token as never)).toMatchObject(
         failed("invalid_input"),
       );
     }
@@ -379,7 +381,7 @@ describe("documents page actions", () => {
   it("returns changed when the amounts are not the ones shown", async () => {
     const { flag, expense } = await seedMismatch();
     expect(
-      await useSource(flag.id, { ...shown, expenseTotal: "125.00" }),
+      await sourceValues(flag.id, { ...shown, expenseTotal: "125.00" }),
     ).toMatchObject(done("changed"));
     const trace = await dbHolder.current
       .select()

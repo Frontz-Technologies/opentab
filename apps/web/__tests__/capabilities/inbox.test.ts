@@ -8,18 +8,15 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { execute } from "@/lib/capabilities";
+import { createBillFromRecord, planBillFromRecord } from "@/lib/inbox";
+import { prepareBillOfRow } from "@/lib/inbox/settle-purchase";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 
-vi.mock("@/lib/tenancy/pool", async () => {
-  const shared = await import("@/lib/db");
-  return {
-    get appDb() {
-      return shared.db;
-    },
-  };
-});
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
@@ -162,5 +159,27 @@ describe("confirm_no_vat", () => {
         ctxFor(db),
       ),
     ).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+});
+
+describe("create_bill_from_record", () => {
+  it("books nothing when the record changed after it was planned", async () => {
+    const { id } = await waiting();
+    await db
+      .update(inboxItems)
+      .set({ amount: "124.00", issueDate: "2026-03-10" })
+      .where(eq(inboxItems.id, id));
+    const plan = await planBillFromRecord(ORG, id, prepareBillOfRow);
+    await db
+      .update(inboxItems)
+      .set({ updatedAt: new Date(Date.now() + 1000) })
+      .where(eq(inboxItems.id, id));
+
+    const out = await db.transaction((tx) =>
+      createBillFromRecord(tx, ORG, id, { plan }),
+    );
+
+    expect(out).toEqual({ kind: "changed" });
+    expect((await rowOf(id)).documentId).toBeNull();
   });
 });
