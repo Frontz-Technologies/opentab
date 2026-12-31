@@ -71,6 +71,8 @@ describe("result card contract", () => {
       .returning();
     await seedBill(db, ORG_A, { categoryId: category.id });
     await seedBill(db, ORG_A, {});
+    // A bill whose paper has no number: the outputs carry null.
+    await seedBill(db, ORG_A, { supplierInvoiceNumber: "" });
     await seedMailboxSync(db, ORG_A, {
       lastSuccessAt: new Date("2026-07-14T12:00:00Z"),
     });
