@@ -464,7 +464,9 @@
         "taxes": "Impuestos",
         "file": "Archivo adjunto",
         "product": "Producto",
-        "possibleDuplicate": "Quizá ya está registrada"
+        "possibleDuplicate": "Quizá ya está registrada",
+        "credited": "Importe abonado",
+        "notices": "Aviso"
       },
       "recordFailed": "Este registro ya no existe o no se pudo verificar.",
       "tooLarge": "Este cambio era demasiado grande para mostrarlo.",
@@ -502,11 +504,26 @@
         "paid": "Pagado",
         "unpaid": "Sin pagar",
         "computed": "Calculados a partir de las líneas",
-        "recorded": "Como figuran"
+        "recorded": "Como figuran",
+        "vat": "IVA",
+        "exempt": "exento ({reason})",
+        "active": "Vigente",
+        "void": "Anulado",
+        "in": "Cobro",
+        "out": "Pago"
       },
       "lineField": "Línea {line}: {field}",
       "paymentsItem": "Pago {number}",
-      "linksItem": "Vínculo {number}"
+      "linksItem": "Vínculo {number}",
+      "notices": {
+        "credit_amount_unknown": "No se conoce el importe de un abono.",
+        "credit_partly_unlinked": "Parte del abono no está vinculada a un documento.",
+        "counterparty_tax_id_missing": "Falta el NIF de la otra parte.",
+        "supplier_missing": "No se indica ningún proveedor.",
+        "valid_at_tax_authority": "La autoridad fiscal todavía lo da por válido.",
+        "maybe_valid_at_tax_authority": "Puede que la autoridad fiscal todavía lo dé por válido."
+      },
+      "taxText": "{tax} sobre {base} = {amount}"
     }
   },
   "auth": {

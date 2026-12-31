@@ -464,7 +464,9 @@
         "taxes": "Φόροι",
         "file": "Συνημμένο αρχείο",
         "product": "Προϊόν",
-        "possibleDuplicate": "Ίσως είναι ήδη καταχωρημένο"
+        "possibleDuplicate": "Ίσως είναι ήδη καταχωρημένο",
+        "credited": "Πιστωμένο ποσό",
+        "notices": "Σημείωση"
       },
       "recordFailed": "Η εγγραφή δεν υπάρχει πια ή δεν ήταν δυνατός ο έλεγχός της.",
       "tooLarge": "Αυτή η αλλαγή ήταν πολύ μεγάλη για να εμφανιστεί.",
@@ -502,11 +504,26 @@
         "paid": "Πληρωμένο",
         "unpaid": "Απλήρωτο",
         "computed": "Υπολογισμένα από τις γραμμές",
-        "recorded": "Όπως αναγράφονται"
+        "recorded": "Όπως αναγράφονται",
+        "vat": "ΦΠΑ",
+        "exempt": "με απαλλαγή ({reason})",
+        "active": "Ενεργή",
+        "void": "Ακυρωμένη",
+        "in": "Είσπραξη",
+        "out": "Πληρωμή"
       },
       "lineField": "Γραμμή {line}: {field}",
       "paymentsItem": "Πληρωμή {number}",
-      "linksItem": "Σύνδεση {number}"
+      "linksItem": "Σύνδεση {number}",
+      "notices": {
+        "credit_amount_unknown": "Το ποσό μιας πίστωσης δεν είναι γνωστό.",
+        "credit_partly_unlinked": "Μέρος της πίστωσης δεν συνδέεται με παραστατικό.",
+        "counterparty_tax_id_missing": "Λείπει ο ΑΦΜ του αντισυμβαλλομένου.",
+        "supplier_missing": "Δεν έχει δηλωθεί προμηθευτής.",
+        "valid_at_tax_authority": "Η φορολογική αρχή το θεωρεί ακόμη έγκυρο.",
+        "maybe_valid_at_tax_authority": "Η φορολογική αρχή ίσως το θεωρεί ακόμη έγκυρο."
+      },
+      "taxText": "{tax} επί {base} = {amount}"
     }
   },
   "auth": {
