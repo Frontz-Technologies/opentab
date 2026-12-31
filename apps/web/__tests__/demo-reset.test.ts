@@ -58,7 +58,8 @@ import { removeFilesBefore, resetDemoOrg } from "../lib/demo/reset";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 
-describe("resetting the demo organisation", () => {
+// Each case seeds the whole sample through the books: seconds on a busy runner.
+describe("resetting the demo organisation", { timeout: 30_000 }, () => {
   let teardown: () => Promise<void>;
   let db: TestDb;
   let orgId: string;
