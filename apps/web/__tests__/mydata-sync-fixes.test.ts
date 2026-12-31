@@ -48,10 +48,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: m.fx }));
 vi.mock(
   "@/lib/country/providers/gr/integrations/mydata/inbound/credentials",
@@ -99,7 +101,8 @@ const rows = () =>
 const expenseRows = () => purchasesOf(db(), orgId);
 const flagRows = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
-const cursor = async () => (await readSyncState(orgId, R))?.cursor ?? null;
+const cursor = async () =>
+  (await readSyncState(db(), orgId, R))?.cursor ?? null;
 const sync = (trigger: "schedule" | "manual" | "continue" = "schedule") =>
   runMydataSync(orgId, { trigger });
 
@@ -472,8 +475,8 @@ describe("repair is not starved by rows that stay unmatched on purpose", () => {
     const filler = Array.from({ length: 501 }, (_, i) => ({
       direction: "purchase" as const,
       orgId,
-      countryCode: "GR",
-      kind: "receipt",
+      kind: "bill" as const,
+      isReceipt: true,
       source: target!.source,
       externalRef: mark(5000 + i),
       amount: "10.00",
@@ -560,8 +563,7 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
     const filler = Array.from({ length: 501 }, (_, i) => ({
       direction: "purchase" as const,
       orgId,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill" as const,
       source: target!.source,
       externalRef: mark(6000 + i),
       amount: "10.00",

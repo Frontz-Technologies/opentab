@@ -58,6 +58,8 @@ const SYSTEM_RIGHTS = [
   // Sweep: daily purge of decided or expired proposals. Dates and status only: never a payload.
   { table: "proposal", privs: "DELETE" },
   { table: "proposal", columns: ["status", "decided_at", "expires_at"] },
+  // Sweep: daily file clean-up (which organisations have files).
+  { table: "file", columns: ["org_id"] },
   // Sweep: outbox drain (claims due rows of every org, then deletes or retries them).
   { table: "job_outbox", privs: "SELECT, UPDATE, DELETE" },
   // Sweep: expire packages (which ready packages are past their end date).
@@ -65,18 +67,16 @@ const SYSTEM_RIGHTS = [
     table: "accountant_package",
     columns: ["id", "org_id", "status", "expires_at", "file_path"],
   },
-  // Sweeps: document PDF fetch, and removal of old files of mail that was not an invoice.
+  // Sweep: document PDF fetch.
   {
     table: "inbox_item",
     columns: [
       "org_id",
       "source",
       "status",
-      "file_path",
+      "file_id",
       "pdf_state",
       "pdf_next_attempt_at",
-      "ignore_reason",
-      "amount",
       "created_at",
       "updated_at",
     ],

@@ -17,7 +17,7 @@ import {
   users,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, seedFile } from "./helpers/documents-fixtures";
 import {
   FIXTURE_DAY,
   invoice,
@@ -69,10 +69,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -448,15 +450,16 @@ describe("name_record_supplier", () => {
       .values({
         orgId,
         direction: "purchase",
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `mail-nameless-${slug}`,
-        fileName: "scan.pdf",
-        mimeType: "application/pdf",
-        fileSize: 10,
-        filePath: `${orgId}/sources/scan.pdf`,
-        contentSha256: "c".repeat(64),
+        fileId: (
+          await seedFile(db(), orgId, {
+            sha256: "c".repeat(64),
+            originalName: "scan.pdf",
+            storageKey: `${orgId}/sources/scan.pdf`,
+          })
+        ).id,
         amount: "80.00",
         currency: "EUR",
         issueDate: FIXTURE_DAY,

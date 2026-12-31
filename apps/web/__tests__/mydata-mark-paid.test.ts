@@ -132,7 +132,7 @@ describe("mark imported invoices as paid", () => {
   const activityRows = () =>
     db().select().from(activities).where(eq(activities.orgId, orgId));
   const fingerprint = async () =>
-    (await lib.previewMarkPaid(orgId, CUTOFF)).fingerprint;
+    (await lib.previewMarkPaid(db(), orgId, CUTOFF)).fingerprint;
 
   beforeAll(async () => {
     const ctx = await createTestDb();
@@ -179,7 +179,7 @@ describe("mark imported invoices as paid", () => {
       await seed({ issueDate: CUTOFF });
       await seed({ issueDate: "2026-04-01" });
       await seed({}, otherOrgId);
-      expect(await lib.previewMarkPaid(orgId, CUTOFF)).toEqual({
+      expect(await lib.previewMarkPaid(db(), orgId, CUTOFF)).toEqual({
         count: 3,
         total: "220.00",
         oldest: "2026-01-05",
@@ -227,11 +227,12 @@ describe("mark imported invoices as paid", () => {
         balance: "1250.00",
       });
       await credit(fullyCredited.id, "1249.99", 124999);
-      expect(await lib.previewMarkPaid(orgId, CUTOFF)).toMatchObject({
+      expect(await lib.previewMarkPaid(db(), orgId, CUTOFF)).toMatchObject({
         count: 1,
         total: "60.00",
       });
       const result = await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -257,7 +258,9 @@ describe("mark imported invoices as paid", () => {
         exchangeRate: "0.500000",
         balance: "100.00",
       });
-      expect((await lib.previewMarkPaid(orgId, CUTOFF)).total).toBe("50.00");
+      expect((await lib.previewMarkPaid(db(), orgId, CUTOFF)).total).toBe(
+        "50.00",
+      );
     });
   });
 
@@ -270,6 +273,7 @@ describe("mark imported invoices as paid", () => {
         balance: "60.00",
       });
       const result = await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -296,6 +300,7 @@ describe("mark imported invoices as paid", () => {
       });
       const untouched = await seed({ origin: "opentab" });
       const result = await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -358,6 +363,7 @@ describe("mark imported invoices as paid", () => {
         .where(eq(organisations.id, orgId));
       await seed();
       await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -387,6 +393,7 @@ describe("mark imported invoices as paid", () => {
       });
       expect(single.paymentId).toBeTruthy();
       await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -426,14 +433,14 @@ describe("mark imported invoices as paid", () => {
       };
       expect(
         (
-          await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+          await lib.confirmMarkPaid(db(), orgId, "u1", CUTOFF, expected, {
             today: TODAY,
           })
         ).status,
       ).toBe("done");
       const before = (await activityRows()).length;
       expect(
-        await lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+        await lib.confirmMarkPaid(db(), orgId, "u1", CUTOFF, expected, {
           today: TODAY,
         }),
       ).toEqual({
@@ -452,10 +459,10 @@ describe("mark imported invoices as paid", () => {
         fingerprint: await fingerprint(),
       };
       const results = await Promise.all([
-        lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+        lib.confirmMarkPaid(db(), orgId, "u1", CUTOFF, expected, {
           today: TODAY,
         }),
-        lib.confirmMarkPaid(orgId, "u1", CUTOFF, expected, {
+        lib.confirmMarkPaid(db(), orgId, "u1", CUTOFF, expected, {
           today: TODAY,
         }),
       ]);
@@ -470,6 +477,7 @@ describe("mark imported invoices as paid", () => {
       const first = await seed();
       await seed();
       const result = await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -496,6 +504,7 @@ describe("mark imported invoices as paid", () => {
     it("writes nothing when only the total changed", async () => {
       await seed({ balance: "100.00" });
       const result = await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -513,6 +522,7 @@ describe("mark imported invoices as paid", () => {
       await seed();
       await expect(
         lib.confirmMarkPaid(
+          db(),
           orgId,
           "missing-user",
           CUTOFF,
@@ -532,6 +542,7 @@ describe("mark imported invoices as paid", () => {
       const foreign = await seed({}, otherOrgId);
       await seed();
       await lib.confirmMarkPaid(
+        db(),
         orgId,
         "u1",
         CUTOFF,
@@ -596,8 +607,8 @@ describe("mark imported invoices as paid", () => {
         vat: await queries.getOutputVat(orgId, ...range),
       });
       const before = await snapshot();
-      const preview = await lib.previewMarkPaid(orgId, CUTOFF);
-      await lib.confirmMarkPaid(orgId, "u1", CUTOFF, preview, {
+      const preview = await lib.previewMarkPaid(db(), orgId, CUTOFF);
+      await lib.confirmMarkPaid(db(), orgId, "u1", CUTOFF, preview, {
         today: TODAY,
       });
       const after = await snapshot();
@@ -623,9 +634,9 @@ describe("mark imported invoices as paid", () => {
         org: { id: orgId, countryCode: "GR" },
         user: { id: "u1" },
       });
-      expect(await bulk.previewMarkImportedPaid(CUTOFF)).toEqual({
+      expect(await bulk.previewMarkImportedPaid(CUTOFF)).toMatchObject({
         ok: false,
-        error: "forbidden",
+        error: { code: "forbidden" },
       });
       expect(
         await bulk.confirmMarkImportedPaid({
@@ -633,7 +644,7 @@ describe("mark imported invoices as paid", () => {
           count: 1,
           total: "100.00",
         }),
-      ).toEqual({ ok: false, error: "forbidden" });
+      ).toMatchObject({ ok: false, error: { code: "forbidden" } });
       expect(
         (
           await db().select().from(documents).where(eq(documents.orgId, orgId))
@@ -644,9 +655,12 @@ describe("mark imported invoices as paid", () => {
     it.each(["2999-01-01", "2026-02-30", "2026-13-01", "yesterday", ""])(
       "refuses the date %j",
       async (date) => {
-        expect(await bulk.previewMarkImportedPaid(date)).toEqual({
+        expect(await bulk.previewMarkImportedPaid(date)).toMatchObject({
           ok: false,
-          error: "invalidDate",
+          error: {
+            code: "invalid_input",
+            issues: [{ path: "reason", message: "invalid_date" }],
+          },
         });
         const result = await bulk.confirmMarkImportedPaid({
           date,
@@ -665,9 +679,9 @@ describe("mark imported invoices as paid", () => {
         { date: CUTOFF, count: 1, total: "100" },
         null,
       ]) {
-        expect(await bulk.confirmMarkImportedPaid(input)).toEqual({
+        expect(await bulk.confirmMarkImportedPaid(input)).toMatchObject({
           ok: false,
-          error: "invalidInput",
+          error: { code: "invalid_input" },
         });
       }
     });
@@ -677,7 +691,7 @@ describe("mark imported invoices as paid", () => {
       const first = await bulk.previewMarkImportedPaid(CUTOFF);
       expect(first).toEqual({
         ok: true,
-        preview: {
+        data: {
           count: 1,
           total: "100.00",
           oldest: "2026-02-10",
@@ -689,15 +703,15 @@ describe("mark imported invoices as paid", () => {
         date: CUTOFF,
         count: 1,
         total: "100.00",
-        fingerprint: first.ok ? first.preview.fingerprint : undefined,
+        fingerprint: first.ok ? first.data.fingerprint : undefined,
       };
-      expect(await bulk.confirmMarkImportedPaid(input)).toEqual({
+      expect(await bulk.confirmMarkImportedPaid(input)).toMatchObject({
         ok: true,
-        count: 1,
+        data: { kind: "done", count: 1 },
       });
       expect(await bulk.confirmMarkImportedPaid(input)).toEqual({
-        ok: false,
-        error: "nothing",
+        ok: true,
+        data: { kind: "nothing" },
       });
     });
 
@@ -725,9 +739,12 @@ describe("mark imported invoices as paid", () => {
       await db()
         .delete(countryIntegrationCredentials)
         .where(eq(countryIntegrationCredentials.orgId, orgId));
-      expect(await bulk.previewMarkImportedPaid(CUTOFF)).toEqual({
+      expect(await bulk.previewMarkImportedPaid(CUTOFF)).toMatchObject({
         ok: false,
-        error: "noCredentials",
+        error: {
+          code: "invalid_state",
+          issues: [{ path: "reason", message: "no_credentials" }],
+        },
       });
     });
 

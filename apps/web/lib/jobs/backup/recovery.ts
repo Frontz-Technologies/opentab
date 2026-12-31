@@ -139,31 +139,8 @@ async function verifyDatabase(
   if (drill && !invoice.trim())
     throw new Error("Restore drill found no invoices");
 
-  // Snapshots taken before source files existed lack inbox_item file
-  // columns, and nothing migrates a restored dump. Read sources only when the
-  // restored schema has them.
-  const sourceColumns = await runBackupTool(
-    "Checking restored source file columns",
-    "psql",
-    [
-      ...args,
-      "-c",
-      `select count(*) = 3 from information_schema.columns
-      where table_schema = 'public' and table_name = 'inbox_item'
-      and column_name in ('file_path', 'file_size', 'content_sha256')`,
-    ],
-    options,
-  );
-  // Mirrors the manifest query in combined.ts: source documents and the files
-  // of bills and sales, one row per file key, in that order.
-  const sourceRefs = `select file_path as path, coalesce(file_size, 0) as size, nullif(content_sha256, '') as sha256, 1 as priority
-        from public.inbox_item
-        where file_path is not null`;
-  const fileRefs = `select storage_key as path, size, sha256::text as sha256, 2 as priority from public.file where stored_at is not null`;
-  const references = [
-    ...(sourceColumns.trim() === "t" ? [sourceRefs] : []),
-    fileRefs,
-  ].join(" union all ");
+  // Mirrors the manifest query in combined.ts: the files that have bytes.
+  const references = `select storage_key as path, size, sha256::text as sha256 from public.file where stored_at is not null`;
 
   const rows = join(directory, "restored-attachments.jsonl");
   await runBackupTool(
@@ -175,10 +152,7 @@ async function verifyDatabase(
       rows,
       "-c",
       `select row_to_json(files) from (
-      select distinct on (path) path, size, sha256 from (
-        ${references}
-      ) refs
-      order by path, priority
+      ${references} order by path
     ) files`,
     ],
     options,

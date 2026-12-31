@@ -55,10 +55,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -543,7 +545,7 @@ describe("other issued documents", () => {
     nextIssued(issued(44, { net: "99.00" }), issued(45));
     await sync();
     expect(await invoiceRows()).toHaveLength(1);
-    const state = await readSyncState(orgId, T);
+    const state = await readSyncState(db(), orgId, T);
     expect(await counts()).toMatchObject({ created: 1 });
     expect(state?.cursor?.baselineMark).toBe(mark(45));
   });

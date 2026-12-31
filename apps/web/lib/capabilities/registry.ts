@@ -18,6 +18,8 @@ import { connectedAppArea } from "./areas/connected-app";
 import { fiscalPeriodArea } from "./areas/fiscal-period";
 import { invoiceNumberingArea } from "./areas/invoice-numbering";
 import { mailboxArea } from "./areas/mailbox";
+import { documentPdfArea } from "./areas/document-pdf";
+import { mydataSyncArea } from "./areas/mydata-sync";
 import { organisationArea } from "./areas/organisation";
 import { productArea } from "./areas/product";
 import { proposalArea } from "./areas/proposal";
@@ -60,6 +62,8 @@ const capabilities = [
   ...dashboardArea.capabilities,
   ...taxCredentialsArea.capabilities,
   ...recordNameArea.capabilities,
+  ...mydataSyncArea.capabilities,
+  ...documentPdfArea.capabilities,
 ] as const;
 
 export const registry = defineRegistry(
@@ -84,6 +88,8 @@ export const registry = defineRegistry(
     ...dashboardArea.entities,
     ...taxCredentialsArea.entities,
     ...documentArea.entities,
+    ...mydataSyncArea.entities,
+    ...documentPdfArea.entities,
   ],
   [
     ...capabilities,

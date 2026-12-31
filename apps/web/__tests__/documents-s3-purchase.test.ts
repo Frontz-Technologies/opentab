@@ -56,8 +56,8 @@ describe("an arriving purchase", () => {
       .insert(inboxItems)
       .values({
         orgId: org,
-        countryCode: "GR",
-        kind: "receipt",
+        kind: "bill",
+        isReceipt: true,
         source: "mailbox",
         direction: "purchase",
         externalRef: "unread-1",

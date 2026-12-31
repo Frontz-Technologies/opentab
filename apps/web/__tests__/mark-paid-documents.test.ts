@@ -50,10 +50,12 @@ vi.mock("@/lib/books", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -90,13 +92,14 @@ const docs = () =>
   db().select().from(documents).where(eq(documents.orgId, orgId));
 const pays = () =>
   db().select().from(payments).where(eq(payments.orgId, orgId));
-const preview = (cutoff = CUTOFF) => previewMarkPaid(orgId, cutoff);
+const preview = (cutoff = CUTOFF) => previewMarkPaid(db(), orgId, cutoff);
 /** Confirms what the user saw: the fingerprint is the one of a fresh preview unless the test brings its own. */
 const confirm = async (
   expected: { count: number; total: string; fingerprint?: string },
   cutoff = CUTOFF,
 ) =>
   confirmMarkPaid(
+    db(),
     orgId,
     userId,
     cutoff,

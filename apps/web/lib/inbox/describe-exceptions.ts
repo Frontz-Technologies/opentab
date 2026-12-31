@@ -28,11 +28,12 @@ import { describeDocuments, loadDocumentRows } from "./describe-documents";
 import { readStateOf, type ReadState } from "./read-state";
 import { signedAmount } from "./signed-amount";
 import {
-  SOURCE_RECORD_KIND,
   type ExceptionRow,
   type FlagDetail,
   type SourceReviewReason,
 } from "./types";
+import { isCredit } from "./document-kind";
+import { selectItemsWithFile } from "./item-file";
 
 /**
  * What the cards say about an amount mismatch. A stored review reason wins;
@@ -116,7 +117,7 @@ function blockedBy(
   parkReason: ParkReason,
   isPurchase: boolean,
 ): NotDraftableReason | null {
-  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+  if (isCredit(doc.kind)) {
     const why = parkReason(doc);
     return why ? `credit_${why}` : (failedBuildReason(doc) ?? "credit_note");
   }
@@ -145,10 +146,9 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
     );
   const docIds = ids((r) => r.inboxItemId);
   const docRows = docIds.length
-    ? await db
-        .select()
-        .from(inboxItems)
-        .where(and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, docIds)))
+    ? await selectItemsWithFile(db).where(
+        and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, docIds)),
+      )
     : [];
   // A source row's own links are loaded too, so a card shows them only when they are in this org.
   const documentRows = await loadDocumentRows(
@@ -184,9 +184,7 @@ export async function describeExceptions(
   const byCreditNote = new Map<string, Described>();
   describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
   // Loaded on demand: lib/country imports this module back.
-  const parkReason: ParkReason = docRows.some(
-    (d) => d.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
-  )
+  const parkReason: ParkReason = docRows.some((d) => isCredit(d.kind))
     ? (await import("@/lib/country")).creditParkReason
     : () => null;
   const suppliers = new Set(

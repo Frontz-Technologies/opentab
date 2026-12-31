@@ -202,8 +202,7 @@ describe("get_accountant_checklist", () => {
       await db.insert(inboxItems).values({
         direction: "purchase",
         orgId: ORG_A,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: `ref-wide-${i}`,
         status: INBOX_ITEM_STATUS.UNMATCHED,
@@ -226,8 +225,7 @@ describe("get_accountant_checklist", () => {
     await db.insert(inboxItems).values({
       direction: "purchase",
       orgId: ORG_A,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: "ref-unmatched-1",
       status: INBOX_ITEM_STATUS.UNMATCHED,

@@ -299,9 +299,9 @@ describe("the second half of the day: an imported sale", () => {
   });
 
   it("7. mark all as paid over the synced sale only", async () => {
-    const preview = await previewMarkPaid(ORG, "2026-12-31");
+    const preview = await previewMarkPaid(db, ORG, "2026-12-31");
     expect(preview).toMatchObject({ count: 1, total: "1040.00" });
-    const result = await confirmMarkPaid(ORG, USER, "2026-12-31", preview, {
+    const result = await confirmMarkPaid(db, ORG, USER, "2026-12-31", preview, {
       today: TODAY,
     });
     expect(result).toMatchObject({

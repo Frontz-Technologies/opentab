@@ -4,6 +4,7 @@
 // each MARK lands once. Read-only: GETs of the two RequestDocs operations,
 // never submits, cancels or issues.
 
+import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import type { IntegrationSyncTrigger } from "@opentab/country-kit";
 import type { MyDataConfig } from "@opentab/country-gr/mydata";
@@ -89,7 +90,7 @@ const defaultStartDate = (now: Date) => `${now.getUTCFullYear()}-01-01`;
 
 async function configOrNull(orgId: string): Promise<MyDataConfig | null> {
   try {
-    return await loadMydataConfig(orgId);
+    return await loadMydataConfig(db, orgId);
   } catch (err) {
     if (err instanceof MydataInboundError && err.code === "no_credentials") {
       return null;
@@ -185,6 +186,7 @@ async function runPages(run: RunState): Promise<MydataSyncResult> {
       nowMs: Date.now(),
     });
     const saved = await saveCursor(
+      db,
       run.orgId,
       run.dir.connector,
       next.cursor,
@@ -214,7 +216,7 @@ async function runDirection(
   dir: Direction,
   trigger: IntegrationSyncTrigger,
 ): Promise<MydataSyncResult> {
-  const state = await readSyncState(orgId, dir.connector);
+  const state = await readSyncState(db, orgId, dir.connector);
   if (isAuthBlocked(state, trigger, new Date())) {
     return { status: "auth_blocked", more: false };
   }

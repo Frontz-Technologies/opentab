@@ -610,9 +610,9 @@ async function queueAttachmentFiles(db: Db, orgId: string): Promise<void> {
     add(row.owner, row.path);
   }
   for (const [owner, filePaths] of byOwner) {
-    await enqueueInTx(db, orgId, "delete-expense-files", {
+    await enqueueInTx(db, orgId, "delete-stored-files", {
       orgId,
-      expenseId: owner,
+      ownerId: owner,
       filePaths,
     });
   }

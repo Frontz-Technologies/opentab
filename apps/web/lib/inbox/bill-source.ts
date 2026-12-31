@@ -18,7 +18,7 @@ import type { ResolveFlagResult } from "./flags";
 import { linkDocumentToBill, lockBill, type Tx } from "./link";
 import type { AfterLink, PreparedVatFill } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
-import { SOURCE_RECORD_KIND } from "./types";
+import { isCredit } from "./document-kind";
 
 /** What the confirm dialog shows: the expense now, and the record's amounts as they will be written. */
 export interface SourceChange {
@@ -54,8 +54,7 @@ function fits(
     fromTaxOffice &&
     !!row.amount &&
     row.reviewReason === null &&
-    (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) ===
-      (bill.kind === "supplier_credit") &&
+    isCredit(row.kind) === (bill.kind === "supplier_credit") &&
     (!row.currency || row.currency.toUpperCase() === bill.currencyCode) &&
     same(fill.total, row.amount) &&
     bookedVatAgrees(row, { taxAmount: fill.taxAmount })

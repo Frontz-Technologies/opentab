@@ -71,8 +71,8 @@ export function BulkHistory({
         setFailed(false);
         setLoaded({
           batchId,
-          rows: result.invoices,
-          total: result.total,
+          rows: result.data.invoices,
+          total: result.data.total,
           page,
         });
       } else {

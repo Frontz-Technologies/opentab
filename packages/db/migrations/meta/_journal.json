@@ -204,6 +204,20 @@
       "when": 1798715511562,
       "tag": "20261231111151_many_mercury",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798723202784,
+      "tag": "20261231132002_inbox_item_shape",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798723219230,
+      "tag": "20261231132019_document_flag_inbox_item_fk",
+      "breakpoints": true
     }
   ]
 }

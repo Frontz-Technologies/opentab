@@ -25,18 +25,15 @@ vi.mock("@opentab/db", () => ({
           }
           return [{ snapshot: "00000003-1" }];
         },
-        selectDistinct: () => ({
+        select: () => ({
           from: (table: unknown) => {
             const rows = refuse.listing
               ? Promise.reject(
-                  new Error(
-                    'Failed query: select distinct "file_path" from ...',
-                    {
-                      cause: new Error(
-                        "query would be affected by row-level security policy",
-                      ),
-                    },
-                  ),
+                  new Error('Failed query: select "storage_key" from ...', {
+                    cause: new Error(
+                      "query would be affected by row-level security policy",
+                    ),
+                  }),
                 )
               : Promise.resolve(rowsOf(table));
             // A query that only some callers narrow with `where`.

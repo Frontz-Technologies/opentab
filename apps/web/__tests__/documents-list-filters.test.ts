@@ -89,7 +89,7 @@ describe("listDocuments filters, count and badges", () => {
         external: true,
       },
     ]);
-    const base = { countryCode: "GR", kind: "invoice", amount: "10.00" };
+    const base = { kind: "bill" as const, amount: "10.00" };
     await db.insert(inboxItems).values([
       {
         direction: "purchase",

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { documentKindOf } from "@/lib/inbox/document-kind";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -92,8 +93,10 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       .insert(inboxItems)
       .values({
         orgId,
-        countryCode: "GR",
-        kind: invoiceType.endsWith(".31") ? "credit_note" : "invoice",
+        kind: documentKindOf(
+          purchase ? "purchase" : "sale",
+          invoiceType.endsWith(".31") ? "credit_note" : "invoice",
+        ),
         source: "mydata_transmitted",
         direction: purchase ? "purchase" : "sale",
         externalRef: `PUR-${counter}`,
