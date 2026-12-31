@@ -75,7 +75,7 @@ test.describe("Multi-currency expense happy path", () => {
     //    matches the org default.
     const currencyTrigger = page
       .locator('button[aria-haspopup="listbox"]')
-      .filter({ hasText: /^EUR\s*—|Select currency/ })
+      .filter({ hasText: /^(EUR\s*—|Select currency)/ })
       .first();
     await expect(currencyTrigger).toBeVisible();
     await currencyTrigger.click();
