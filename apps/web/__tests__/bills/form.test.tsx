@@ -25,12 +25,16 @@ const h = vi.hoisted(() => ({
   check: vi.fn(),
   upload: vi.fn(),
   add: vi.fn(),
+  book: vi.fn(),
+  link: vi.fn(),
   push: vi.fn(),
   toastError: vi.fn(),
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
   addDocumentFile: h.add,
+  createBillFromInbox: h.book,
+  linkInboxFile: h.link,
   createBill: h.create,
   updateBill: h.update,
   createSupplierCredit: h.credit,
@@ -533,5 +537,55 @@ describe("a supplier credit", () => {
     await click(en.expenses.match.separate);
     expect(h.credit).toHaveBeenCalledTimes(1);
     expect(h.check).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an inbox file whose purchase is booked meanwhile", () => {
+  const bill = "44444444-4444-4444-8444-444444444444";
+  const booked = (own: boolean) => ({
+    ok: true,
+    data: { kind: "booked", id: bill, own },
+  });
+  /** The typed form, saved once; the panel is what the answer shows. */
+  async function saved() {
+    show({ inbox: { id: "item-1", checkTotal: null } });
+    await type(supplier(), "Acme");
+    await addLine("Rent", "100");
+    await save();
+  }
+  const staysWithTheLink = () => {
+    const panel = screen.getByTestId("inbox-booked");
+    expect(panel.textContent).toContain(en.expenses.inbox.booked);
+    expect(panel.querySelector("a")?.getAttribute("href")).toBe(
+      `/expenses/${bill}`,
+    );
+    expect(screen.getByDisplayValue("Rent")).toBeTruthy();
+    expect(h.push).not.toHaveBeenCalled();
+  };
+
+  it("Save says so with the link and keeps what was typed", async () => {
+    h.book.mockResolvedValue(booked(true));
+    await saved();
+    staysWithTheLink();
+  });
+
+  it("Add my file to it says the same, not that something changed", async () => {
+    h.book.mockResolvedValue(booked(false));
+    h.link.mockResolvedValue(booked(true));
+    await saved();
+    await click(en.expenses.match.addFile);
+    staysWithTheLink();
+    expect(screen.queryByText(en.saleErrors.changedElsewhere)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: en.expenses.match.addFile }),
+    ).toBeNull();
+  });
+
+  it("Save as separate expense says the same", async () => {
+    h.book.mockResolvedValueOnce(booked(false)).mockResolvedValue(booked(true));
+    await saved();
+    await click(en.expenses.match.separate);
+    expect(h.book.mock.lastCall?.[0].isNew).toBe(true);
+    staysWithTheLink();
   });
 });

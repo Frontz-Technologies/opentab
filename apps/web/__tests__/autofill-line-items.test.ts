@@ -31,8 +31,9 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
     expect(items).toHaveLength(3);
     expect(items[0].taxAmount).toBe("5.08");
     expect(items[0].lineTotal).toBe("26.24");
-    expect(items[1].taxAmount).toBe("2.34");
-    expect(items[1].lineTotal).toBe("12.07");
+    // 36.29 x 24% = 8.71 in all: the rows share it.
+    expect(items[1].taxAmount).toBe("2.33");
+    expect(items[1].lineTotal).toBe("12.06");
     expect(items[2].taxAmount).toBe("1.30");
     expect(items[2].lineTotal).toBe("6.70");
   });

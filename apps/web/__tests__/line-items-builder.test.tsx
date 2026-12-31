@@ -306,3 +306,57 @@ describe("LineItemsBuilder price error", () => {
     cleanup();
   });
 });
+
+describe("LineItemsBuilder row amounts", () => {
+  const row = (id: string, unitPrice: string) => ({
+    id,
+    productId: "",
+    sortOrder: 0,
+    name: "Widget",
+    description: "",
+    quantity: "1",
+    unitPrice,
+    unit: "",
+    taxCategory: "standard",
+    taxRate: "21",
+    taxAmount: "0.00",
+    lineTotal: "0.00",
+  });
+  const builder = (
+    items: ReturnType<typeof row>[],
+    onChange: (items: unknown) => void,
+    currencyCode: string,
+  ) =>
+    wrap(
+      <LineItemsBuilder
+        items={items}
+        onChange={onChange}
+        defaultTaxRate="21"
+        usesInclusiveTax={false}
+        currencyCode={currencyCode}
+        recalcOnMount={false}
+      />,
+    );
+
+  it("computes the rows again when the currency changes, adding up to the footer", () => {
+    cleanup();
+    const items = [row("1", "42.50"), row("2", "42.50"), row("3", "42.50")];
+    const onChange = vi.fn();
+    const view = render(builder(items, onChange, "EUR"));
+    expect(onChange).not.toHaveBeenCalled();
+    view.rerender(builder(items, onChange, "USD"));
+    const rows = onChange.mock.lastCall![0] as ReturnType<typeof row>[];
+    // 127.50 x 21% = 26.78 in all, not 3 x 8.93.
+    expect(rows.map((r) => r.taxAmount).sort()).toEqual([
+      "8.92",
+      "8.93",
+      "8.93",
+    ]);
+    onChange.mockClear();
+    view.rerender(builder([row("1", "10.50")], onChange, "JPY"));
+    expect(onChange.mock.lastCall![0][0]).toMatchObject({
+      taxAmount: "2.00",
+      lineTotal: "13.00",
+    });
+  });
+});

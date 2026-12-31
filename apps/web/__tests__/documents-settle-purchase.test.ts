@@ -49,6 +49,7 @@ import {
   raiseAmountMismatch,
   type IngestOptions,
 } from "@/lib/inbox";
+import { isLegitimatelyUnmatched } from "@/lib/inbox/ingest";
 import * as reconcileModule from "@/lib/inbox/reconcile";
 import {
   settlePurchase,
@@ -631,6 +632,8 @@ describe("settlePurchase", () => {
     });
     expect((await settle(org, r, { prepare })).kind).toBe("unmatched");
     expect((await reread(r.id)).buildFailure).toBe("too_many_decimals");
+    // A person has to act: the job does not try again.
+    expect(await isLegitimatelyUnmatched(org, r.id)).toBe(true);
     expect((await counts(org)).expenses).toBe(0);
   });
 

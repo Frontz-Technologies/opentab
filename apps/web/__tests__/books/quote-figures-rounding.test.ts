@@ -41,6 +41,23 @@ describe("what a form shows", () => {
     );
   });
 
+  it("rounds the gross of a price that includes VAT before splitting", () => {
+    // 0.5 x 0.15 = 0.075, a gross of 0.08.
+    expect(totals([line("0.15", "24", "0.5")], true)).toEqual({
+      subtotal: "0.06",
+      taxAmount: "0.02",
+      total: "0.08",
+    });
+  });
+
+  it("keeps two decimals for a currency with three, as the books do", () => {
+    expect(quoteFigures([line("1.235", "5")], false, "KWD").totals).toEqual({
+      subtotal: "1.24",
+      taxAmount: "0.06",
+      total: "1.30",
+    });
+  });
+
   it("keeps two decimals for a currency it does not know", () => {
     expect(quoteFigures([line("10", "24")], false, "XBT").totals.total).toBe(
       "12.40",

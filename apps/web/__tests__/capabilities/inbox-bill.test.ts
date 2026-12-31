@@ -151,13 +151,17 @@ describe("create_bill_from_inbox", () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it.each(["create_bill_from_inbox", "link_inbox_file"] as const)(
-    "%s keeps the page for an item that has a document already",
-    async (name) => {
+  it.each([
+    { name: "create_bill_from_inbox", isNew: false },
+    { name: "create_bill_from_inbox", isNew: true },
+    { name: "link_inbox_file", isNew: false },
+  ] as const)(
+    "$name (isNew $isNew) keeps the page for an item that has a document already",
+    async ({ name, isNew }) => {
       const row = await waiting();
       const made = await create({
         inboxItemId: row.id,
-        bill: bill(`Cap Booked ${name}`),
+        bill: bill(`Cap Booked ${name} ${isNew}`),
       });
       const id = (made as { data: { id: string } }).data.id;
       vi.mocked(revalidatePath).mockClear();
@@ -166,7 +170,7 @@ describe("create_bill_from_inbox", () => {
         name,
         name === "link_inbox_file"
           ? { inboxItemId: row.id, billId: id }
-          : { inboxItemId: row.id, bill: bill("Cap Again") },
+          : { inboxItemId: row.id, bill: bill("Cap Again"), isNew },
         ctxFor(db),
       );
 

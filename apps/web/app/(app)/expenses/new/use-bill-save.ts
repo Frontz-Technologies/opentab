@@ -161,6 +161,12 @@ export function useBillSave(options: Options) {
           );
         } else if (result.data.kind === "saved") {
           router.push(`/expenses/${result.data.id}`);
+        } else if (result.data.kind === "booked" && result.data.id) {
+          // The item was booked meanwhile: the panel names its expense.
+          const { id, own } = result.data;
+          setBooked(
+            (b) => b && { ...(b.id === id ? b : { form: b.form }), id, own },
+          );
         } else {
           setAddError(tErrors(inboxRefusalKey(result.data.kind) as "generic"));
         }

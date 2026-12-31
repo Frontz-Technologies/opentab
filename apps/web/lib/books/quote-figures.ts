@@ -60,3 +60,19 @@ export function quoteFigures(
     },
   };
 }
+
+/**
+ * The rows with their VAT and total, from one calculation over all of them, so
+ * they add up to the footer. A row that keeps its amounts is the same object.
+ */
+export function withFigures<
+  T extends QuoteFigureInput & QuoteFigures["lines"][number],
+>(items: T[], pricesIncludeTax: boolean, currency: string): T[] {
+  const { lines } = quoteFigures(items, pricesIncludeTax, currency);
+  return items.map((item, i) => {
+    const { taxAmount, lineTotal } = lines[i];
+    return taxAmount === item.taxAmount && lineTotal === item.lineTotal
+      ? item
+      : { ...item, taxAmount, lineTotal };
+  });
+}

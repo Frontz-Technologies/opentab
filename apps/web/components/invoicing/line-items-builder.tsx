@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyDisplay } from "@/components/ui/money-display";
-import { quoteFigures } from "@/lib/books/quote-figures";
+import { quoteFigures, withFigures } from "@/lib/books/quote-figures";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
 import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
@@ -111,19 +111,6 @@ function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   };
 }
 
-function recalcItem(
-  item: LineItem,
-  usesInclusiveTax: boolean,
-  currency: string,
-): LineItem {
-  const [{ taxAmount, lineTotal }] = quoteFigures(
-    [item],
-    usesInclusiveTax,
-    currency,
-  ).lines;
-  return { ...item, taxAmount, lineTotal };
-}
-
 export function LineItemsBuilder({
   items,
   onChange,
@@ -160,14 +147,9 @@ export function LineItemsBuilder({
         onItemEdit?.(target.id);
       }
       updated[index] = { ...target, [field]: value };
-      updated[index] = recalcItem(
-        updated[index],
-        usesInclusiveTax,
-        currencyCode,
-      );
-      onChange(updated);
+      onChange(withFigures(updated, usesInclusiveTax, currencyCode));
     },
-    [items, onChange, usesInclusiveTax, previewIds, onItemEdit],
+    [items, onChange, usesInclusiveTax, currencyCode, previewIds, onItemEdit],
   );
 
   const fillRate = (index: number, rate: string) => {
@@ -204,19 +186,20 @@ export function LineItemsBuilder({
         taxAmount: "0.00",
         lineTotal: "0.00",
       };
-      const recalced = recalcItem(newItem, usesInclusiveTax, currencyCode);
-      onChange([...items, recalced]);
+      onChange(
+        withFigures([...items, newItem], usesInclusiveTax, currencyCode),
+      );
     },
-    [items, onChange, defaultTaxRate, usesInclusiveTax],
+    [items, onChange, defaultTaxRate, usesInclusiveTax, currencyCode],
   );
 
   const removeItem = useCallback(
     (index: number) => {
       const updated = items.filter((_, i) => i !== index);
       updated.forEach((item, i) => (item.sortOrder = i));
-      onChange(updated);
+      onChange(withFigures(updated, usesInclusiveTax, currencyCode));
     },
-    [items, onChange],
+    [items, onChange, usesInclusiveTax, currencyCode],
   );
 
   const moveItem = useCallback(
@@ -226,38 +209,26 @@ export function LineItemsBuilder({
       const [moved] = updated.splice(from, 1);
       updated.splice(to, 0, moved);
       updated.forEach((item, i) => (item.sortOrder = i));
-      onChange(updated);
+      onChange(withFigures(updated, usesInclusiveTax, currencyCode));
     },
-    [items, onChange],
+    [items, onChange, usesInclusiveTax, currencyCode],
   );
 
   const [showProductPicker, setShowProductPicker] = useState(false);
 
-  // An inclusive-tax flip must recompute every row; rows added before the flip
-  // keep stale taxAmount/lineTotal otherwise.
-  const lastToggle = useRef(usesInclusiveTax);
+  // A flip of inclusive tax or another currency changes every row.
+  const basis = `${usesInclusiveTax}|${currencyCode}`;
+  const lastBasis = useRef(basis);
   useEffect(() => {
-    const flipped = lastToggle.current !== usesInclusiveTax;
-    lastToggle.current = usesInclusiveTax;
-    if (!flipped && !recalcOnMount) return;
-    let dirty = false;
-    const updated = items.map((item) => {
-      const recalced = recalcItem(item, usesInclusiveTax, currencyCode);
-      if (
-        recalced.taxAmount !== item.taxAmount ||
-        recalced.lineTotal !== item.lineTotal
-      ) {
-        dirty = true;
-        return recalced;
-      }
-      return item;
-    });
-    if (dirty) onChange(updated);
-    // We intentionally only depend on the toggle. Including `items` would
-    // make every normal edit re-trigger this effect (and recalcItem already
-    // runs inside updateItem/addFromProduct for the row being edited).
+    const changed = lastBasis.current !== basis;
+    lastBasis.current = basis;
+    if (!changed && !recalcOnMount) return;
+    const updated = withFigures(items, usesInclusiveTax, currencyCode);
+    if (updated.some((item, i) => item !== items[i])) onChange(updated);
+    // Only the basis: with `items` every edit would run this again, and the
+    // handlers above recompute by themselves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usesInclusiveTax]);
+  }, [basis]);
 
   // The calculation a save uses, so the footer matches what is stored,
   // unless the caller passes its own footer totals.
