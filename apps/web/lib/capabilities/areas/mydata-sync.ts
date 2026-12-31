@@ -10,7 +10,6 @@ import {
   setStartDate,
 } from "@/lib/country";
 import { enqueueIntegrationSync, QueueUnavailableError } from "@/lib/jobs";
-import { createLogger } from "@/lib/logging";
 import { todayFor, type HandlerContext } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
@@ -19,8 +18,6 @@ import { reasonError } from "../core/errors";
 // The controls of the inbound myDATA sync. None of them submits, cancels or
 // issues an invoice.
 
-const log = createLogger("mydata-sync-controls");
-
 const entity = defineEntity({
   name: "mydata_sync",
   title: "myDATA sync",
@@ -28,13 +25,12 @@ const entity = defineEntity({
   singleton: true,
 });
 
-const base = {
+const shared = {
   entity: entity.name,
-  operation: "act",
-  target: "entity",
   permission: "settings.manage",
   surfaces: ["web"],
 } as const;
+const base = { ...shared, operation: "act", target: "entity" } as const;
 const write = { ...base, effect: "write", risk: "R1" } as const;
 const read = { ...base, effect: "read", risk: "R0" } as const;
 
@@ -84,7 +80,6 @@ function queueSync(ctx: HandlerContext) {
       await enqueueIntegrationSync("mydata", orgId, "manual");
     } catch (err) {
       if (!(err instanceof QueueUnavailableError)) throw err;
-      log.warn("sync not queued: job queue unavailable", { orgId });
       throw reasonError(
         "unavailable",
         "The job queue is not reachable.",
@@ -194,10 +189,8 @@ const markPaid = defineCapability({
     z.object({ kind: z.literal("nothing") }),
     z.object({ kind: z.literal("period_closed") }),
   ]),
-  auditId: (_input, output) => {
-    const result = output as { kind: string; batchId?: string } | undefined;
-    return result?.batchId ?? null;
-  },
+  auditId: (_input, output) =>
+    (output as { batchId?: string } | undefined)?.batchId ?? null,
   revalidate: (_input, output) =>
     output.kind === "done" ? ["/invoices", "/dashboard", SETTINGS_PAGE] : [],
   handler: async (ctx, { date, ...expected }) => {
@@ -212,18 +205,13 @@ const markPaid = defineCapability({
       expected,
       { today: todayFor(ctx) },
     );
-    switch (result.status) {
-      case "done":
-        return {
-          kind: "done" as const,
-          batchId: result.batchId,
-          count: result.count,
-        };
-      case "changed":
-        return { kind: "changed" as const, preview: result.preview };
-      default:
-        return { kind: result.status };
+    if (result.status === "done") {
+      const { batchId, count } = result;
+      return { kind: "done" as const, batchId, count };
     }
+    return result.status === "changed"
+      ? { kind: "changed" as const, preview: result.preview }
+      : { kind: result.status };
   },
 });
 
@@ -256,12 +244,10 @@ const batchInvoices = defineCapability({
 });
 
 const bulkBatches = defineCapability({
-  entity: entity.name,
+  ...shared,
   operation: "search",
   effect: "read",
   risk: "R0",
-  permission: "settings.manage",
-  surfaces: ["web"],
   name: "search_mydata_bulk_batches",
   title: "Latest bulk payments",
   description: "The latest batches of imported invoices marked as paid.",
