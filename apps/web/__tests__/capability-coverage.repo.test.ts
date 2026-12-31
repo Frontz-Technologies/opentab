@@ -47,9 +47,6 @@ const PENDING_DOCUMENT_KIND = [
   "app/(app)/expenses/bill-receipt-actions.ts",
   "app/(app)/expenses/edit-actions.ts",
   "app/(app)/documents/actions.ts",
-  "app/(app)/import/[entity]/actions.ts",
-  // A write route reaches the database like an action does.
-  ...WRITE_ROUTES.map((r) => r.file),
 ];
 
 /** Files that are not capabilities yet and are not document kinds. Empty. */
@@ -57,6 +54,10 @@ const NOT_YET_MOVED: string[] = [];
 
 /** Never capabilities, with the reason. */
 const EXEMPT: Record<string, string> = {
+  "app/(app)/import/[entity]/temp-file-actions.ts":
+    "temporary upload of the import wizard, no record is written",
+  "app/api/import/cleanup/route.ts":
+    "temporary upload of the import wizard, no record is written; a beacon cannot call an action",
   "app/(auth)/login/actions.ts": "public demo login, no principal",
   "app/(app)/proposals/actions.ts":
     "approving runs the proposals service: a command cannot run inside a command",
@@ -96,7 +97,9 @@ const PENDING_EXPORTS = [
   ...Object.entries(ACTIONS)
     .filter(([, e]) => !("capability" in e))
     .map(([k]) => k),
-  ...WRITE_ROUTES.map((r) => `${r.file}#${r.method}`),
+  ...WRITE_ROUTES.filter((r) => !(r.file in EXEMPT)).map(
+    (r) => `${r.file}#${r.method}`,
+  ),
 ];
 const LISTS: CoverageLists = {
   pending: [...PENDING_DOCUMENT_KIND, ...NOT_YET_MOVED],

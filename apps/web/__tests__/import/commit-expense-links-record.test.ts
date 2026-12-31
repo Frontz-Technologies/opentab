@@ -17,9 +17,6 @@ const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
   fakeFileBuffer: { current: Buffer.from("") },
 }));
 
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-}));
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -31,9 +28,6 @@ vi.mock("@/lib/tenancy/pool", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("@/lib/activities/record", () => ({
-  recordActivity: vi.fn().mockResolvedValue(undefined),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
   getImportTempFile: async () => fakeFileBuffer.current,
@@ -51,7 +45,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { commitImport } from "../../app/(app)/import/[entity]/actions";
+import { commitImport, signIn } from "../helpers/import-run";
 import { autoMap } from "@/lib/import/core/mapper";
 import { expensesImporter } from "@/lib/import/importers/expenses";
 import { ingestSourceRecord } from "@/lib/inbox";
@@ -65,11 +59,7 @@ describe("an imported expense and a later tax-office record", () => {
     dbHolder.current = ctx.db;
     teardown = ctx.teardown;
     orgId = await seedOrg(ctx.db, "import-links-record");
-    getSessionMock.mockResolvedValue({
-      org: { id: orgId },
-      user: { id: "user-1" },
-      role: "owner",
-    });
+    await signIn(ctx.db, getSessionMock, orgId);
   });
   afterAll(async () => teardown());
 
@@ -92,10 +82,7 @@ describe("an imported expense and a later tax-office record", () => {
 
     const result = await commitImport({
       entityKey: "expenses",
-      importId: "tmp_00000000-0000-4000-8000-000000000000",
       mapping,
-      skippedByUser: [],
-      autoCreateToggles: {},
     });
     expect(result).toMatchObject({ created: 1, failed: 0 });
 

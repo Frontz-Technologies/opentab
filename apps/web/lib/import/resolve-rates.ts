@@ -1,5 +1,3 @@
-import { db } from "@/lib/db";
-import { orgCurrencyOf } from "@/lib/inbox";
 import { isSupportedCurrency } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
 import type { RowResult } from "./core/types";
@@ -9,17 +7,17 @@ type Row = RowResult<Record<string, unknown>>;
 /**
  * Adds currencyCode and __exchangeRate to import rows. Rate is 1 for the org
  * currency; no usable rate blocks the row. __rateBase is the organisation
- * currency the rate was taken against.
+ * currency the rate was taken against. Calls the rate service: never inside a
+ * transaction.
  */
 export async function resolveRates(
-  orgId: string,
+  orgCurrency: string,
   rows: Row[],
   // The file's own rows, so a refused row goes to the error file as uploaded.
   fileRows: Record<string, string>[],
   dateField: string,
-  noRateText: (currency: string, base: string, date: string) => string,
 ): Promise<Row[]> {
-  const base = (await orgCurrencyOf(db, orgId)).toUpperCase();
+  const base = orgCurrency.toUpperCase();
 
   // One lookup at a time: a big file must not hit the rate service in parallel.
   const rates = new Map<string, string | null>();
@@ -45,7 +43,12 @@ export async function resolveRates(
         kind: "blocked",
         rowNumber: r.rowNumber,
         raw: fileRows[r.rowNumber - 2] ?? {},
-        messages: [noRateText(currency, base, dateOf(r))],
+        messages: [
+          {
+            key: "errorNoRate",
+            values: { currency, base, date: dateOf(r) },
+          },
+        ],
       };
     }
     return {

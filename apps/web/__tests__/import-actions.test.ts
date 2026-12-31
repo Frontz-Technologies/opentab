@@ -23,12 +23,12 @@ vi.mock("@/lib/db", () => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/activities/record", () => ({ recordActivity: vi.fn() }));
 
+import { uploadImportCsv } from "@/app/(app)/import/[entity]/temp-file-actions";
 import {
-  uploadImportCsv,
-  commitImport,
-} from "@/app/(app)/import/[entity]/actions";
+  getImportTempFile,
+  isMissingFileError,
+} from "@/lib/expenses/file-storage";
 
 function ownerSession() {
   return {
@@ -119,23 +119,12 @@ describe("uploadImportCsv", () => {
   });
 });
 
-// Happy paths need a DB binding; runner.test.ts covers the insert pipeline.
-// This file covers only the storage read and the missing-file branch.
-
-describe("commitImport — missing storage object", () => {
-  it("returns ok=false 'Import session expired' when the file isn't in storage", async () => {
-    // No upload happened; the id still matches the importId regex so the
-    // storage check runs instead of the input validator.
-    const result = await commitImport({
-      entityKey: "contacts",
-      importId: "tmp_00000000-0000-4000-8000-000000000000",
-      mapping: {},
-      skippedByUser: [],
-      autoCreateToggles: {},
-    });
-    expect("ok" in result && result.ok).toBe(false);
-    if ("error" in result) {
-      expect(result.error).toMatch(/expired|re-upload/i);
-    }
+// What the import capability reads as "expired" (capabilities/import.test.ts).
+describe("a temporary import file that is not there", () => {
+  it("is told apart from a storage failure", async () => {
+    const missing = getImportTempFile(
+      "org-1/imports/tmp/tmp_00000000-0000-4000-8000-000000000000.csv",
+    );
+    await expect(missing).rejects.toSatisfy(isMissingFileError);
   });
 });

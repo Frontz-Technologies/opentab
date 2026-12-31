@@ -19,9 +19,6 @@ const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
   fakeFileBuffer: { current: Buffer.from("") },
 }));
 
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-}));
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -33,9 +30,6 @@ vi.mock("@/lib/tenancy/pool", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("@/lib/activities/record", () => ({
-  recordActivity: vi.fn().mockResolvedValue(undefined),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
   getImportTempFile: async () => fakeFileBuffer.current,
@@ -43,7 +37,7 @@ vi.mock("@/lib/expenses/file-storage", () => ({
   storeImportTempFile: async () => "test-key",
 }));
 
-import { commitImport } from "../../app/(app)/import/[entity]/actions";
+import { commitImport, signIn } from "../helpers/import-run";
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -52,10 +46,7 @@ function importContacts(csv: string) {
   fakeFileBuffer.current = Buffer.from(csv);
   return commitImport({
     entityKey: "contacts",
-    importId: "tmp_00000000-0000-4000-8000-000000000000",
     mapping: { name: "company", vat: "vatNumber", country: "countryCode" },
-    skippedByUser: [],
-    autoCreateToggles: {},
   });
 }
 
@@ -77,11 +68,7 @@ describe("contact import stores tax IDs as identifiers", () => {
       )
       .returning();
     orgId = org.id;
-    getSessionMock.mockResolvedValue({
-      org: { id: orgId },
-      user: { id: "user-1" },
-      role: "owner",
-    });
+    await signIn(ctx.db, getSessionMock, orgId);
   });
   afterAll(async () => {
     await teardown();
@@ -163,10 +150,7 @@ describe("contact import stores tax IDs as identifiers", () => {
     );
     const result = (await commitImport({
       entityKey: "invoices",
-      importId: "tmp_00000000-0000-4000-8000-000000000000",
       mapping: Object.fromEntries(keys.map((k) => [k, k])),
-      skippedByUser: [],
-      autoCreateToggles: {},
     })) as { created: number; failed: number; errorCsv: string | null };
     expect(result).toMatchObject({ created: 1, failed: 1 });
     expect(result.errorCsv).toContain("errorContactTaxIdUnreadable");

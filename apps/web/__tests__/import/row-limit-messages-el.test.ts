@@ -1,38 +1,18 @@
 import { describe, it, expect } from "vitest";
 import el from "@/messages/el.json";
 import es from "@/messages/es.json";
-import { validateRows } from "@/lib/import/core/validator";
+import type { validateRows } from "@/lib/import/core/validator";
+import { validateWorded } from "../helpers/import-messages";
 import { expensesImporter } from "@/lib/import/importers/expenses";
 import { contactsImporter } from "@/lib/import/importers/contacts";
-import type { AmountMessages } from "@/lib/import/core/amount";
-
-// Builds the texts the way commitImport does, from a locale's message file.
-function textsFor(messages: Record<string, string>): AmountMessages {
-  const t = (key: string, values: Record<string, unknown> = {}) =>
-    messages[key].replace(/\{(\w+)\}/g, (_m, name) => String(values[name]));
-  return {
-    missing: (field) => t("errorAmountMissing", { field }),
-    unreadable: (field, value, decimals) =>
-      t("errorAmountUnreadable", { field, value, decimals }),
-    ambiguous: (field, value) => t("errorAmountAmbiguous", { field, value }),
-    tooHigh: (field, value, max) =>
-      t("errorAmountTooHigh", { field, value, max }),
-    lineTotalTooHigh: (value, max) =>
-      t("errorLineTotalTooHigh", { value, max }),
-    nameTooLong: (max) => t("errorNameTooLong", { max }),
-    invalidDate: () => t("errorInvalidDate"),
-    textTooLong: (max) => t("errorTextTooLong", { max }),
-    taxExceedsTotal: () => t("errorTaxExceedsTotal"),
-  };
-}
 
 function messagesOf(
   importer: Parameters<typeof validateRows>[2],
   row: Record<string, string>,
-  texts: AmountMessages,
+  texts: Record<string, unknown>,
 ): string[] {
   const mapping = Object.fromEntries(Object.keys(row).map((k) => [k, k]));
-  const r = validateRows([row], mapping, importer, "org-1", "us", texts)[0];
+  const r = validateWorded([[row], mapping, importer, "org-1", "us"], texts)[0];
   return r.kind === "blocked" ? r.messages : [];
 }
 
@@ -40,7 +20,7 @@ describe.each([
   ["el", el.import],
   ["es", es.import],
 ] as const)("%s: row limit messages", (locale, messages) => {
-  const texts = textsFor(messages as unknown as Record<string, string>);
+  const texts: Record<string, unknown> = messages;
 
   it("an impossible date", () => {
     const out = messagesOf(

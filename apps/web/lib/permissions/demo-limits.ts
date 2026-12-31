@@ -129,6 +129,7 @@ export const DEMO_LIMITS = {
       "set_mydata_start_date",
       "preview_mydata_mark_paid",
       "mark_mydata_imported_paid",
+      "import_records",
       "get_mydata_batch_invoices",
       "search_mydata_bulk_batches",
       "retry_document_pdf",

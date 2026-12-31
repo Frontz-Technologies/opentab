@@ -18,79 +18,54 @@ vi.mock("@/lib/db", () => ({
   ),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/activities/record", () => ({ recordActivity: vi.fn() }));
 
+import { importRecords } from "../../app/(app)/import/[entity]/actions";
 import {
-  commitImport,
-  getSampleCsv,
-} from "../../app/(app)/import/[entity]/actions";
+  cleanupImport,
+  getAiSuggestions,
+  uploadImportCsv,
+} from "../../app/(app)/import/[entity]/temp-file-actions";
 
-describe("commitImport / getSampleCsv role guard", () => {
+const input = { unmappedHeaders: ["x"], samplesByHeader: { x: ["1"] } };
+
+// The import itself is refused by its capability (capabilities/import.test.ts).
+describe("import actions role guard", () => {
   beforeEach(() => {
     getSessionMock.mockReset();
     dbSpy.mockReset();
   });
 
-  it("commitImport throws Unauthorized when no session", async () => {
+  it("every action throws Unauthorized when no session", async () => {
     getSessionMock.mockResolvedValue(null);
-    await expect(
-      commitImport({
-        entityKey: "contacts",
-        importId: "tmp_x",
-        mapping: {},
-        skippedByUser: [],
-        autoCreateToggles: {},
-      }),
-    ).rejects.toThrow(/Unauthorized/);
+    for (const call of [
+      () => importRecords({}),
+      () => uploadImportCsv(new FormData()),
+      () => cleanupImport({ importId: "tmp_x" }),
+      () => getAiSuggestions("contacts", input),
+    ]) {
+      await expect(call()).rejects.toThrow(/Unauthorized/);
+    }
     expect(dbSpy).not.toHaveBeenCalled();
   });
 
-  it("commitImport is refused for member sessions", async () => {
-    getSessionMock.mockResolvedValue({
-      org: { id: "o" },
-      user: { id: "u" },
-      role: "member",
-    });
-    const result = await commitImport({
-      entityKey: "contacts",
-      importId: "tmp_x",
-      mapping: {},
-      skippedByUser: [],
-      autoCreateToggles: {},
-    });
-    expect(result).toMatchObject({ ok: false, error: "forbidden" });
-    expect(dbSpy).not.toHaveBeenCalled();
-  });
-
-  it("commitImport is refused for accountant sessions", async () => {
-    getSessionMock.mockResolvedValue({
-      org: { id: "o" },
-      user: { id: "u" },
-      role: "accountant",
-    });
-    const result = await commitImport({
-      entityKey: "contacts",
-      importId: "tmp_x",
-      mapping: {},
-      skippedByUser: [],
-      autoCreateToggles: {},
-    });
-    expect(result).toMatchObject({ ok: false, error: "forbidden" });
-  });
-
-  it("getSampleCsv throws Unauthorized when no session", async () => {
-    getSessionMock.mockResolvedValue(null);
-    await expect(getSampleCsv("contacts")).rejects.toThrow(/Unauthorized/);
-  });
-
-  it("getSampleCsv returns forbidden for member sessions", async () => {
-    getSessionMock.mockResolvedValue({
-      org: { id: "o" },
-      user: { id: "u" },
-      role: "member",
-    });
-    await expect(getSampleCsv("contacts")).resolves.toMatchObject({
-      error: "forbidden",
-    });
-  });
+  it.each(["member", "accountant"])(
+    "a %s session is refused every upload action",
+    async (role) => {
+      getSessionMock.mockResolvedValue({
+        org: { id: "o" },
+        user: { id: "u" },
+        role,
+      });
+      expect(await uploadImportCsv(new FormData())).toEqual({
+        ok: false,
+        error: "forbidden",
+      });
+      expect(await cleanupImport({ importId: "tmp_x" })).toEqual({
+        ok: false,
+        error: "forbidden",
+      });
+      expect(await getAiSuggestions("contacts", input)).toEqual([]);
+      expect(dbSpy).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -2394,6 +2394,8 @@
     "failedRows": "Filas rechazadas",
     "goToEntity": "Ir a {entity}",
     "committing": "Importando…",
+    "committingCount": "Importando… {count} guardados hasta ahora.",
+    "errorSchema": "{message}",
     "reviewSampleHint": "Mostrando las primeras {shown} de {total} filas. Se importarán todas.",
     "notRun": "No se importó nada. Sube el archivo otra vez.",
     "ai": {

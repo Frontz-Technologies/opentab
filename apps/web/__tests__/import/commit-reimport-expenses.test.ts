@@ -27,10 +27,6 @@ const { dbHolder, getSessionMock, fakeFileBuffer } = vi.hoisted(() => ({
   fakeFileBuffer: { current: Buffer.from("") },
 }));
 
-vi.mock("next-intl/server", () => ({
-  getTranslations: async () => (key: string) => key,
-}));
-
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -42,9 +38,6 @@ vi.mock("@/lib/tenancy/pool", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
-vi.mock("@/lib/activities/record", () => ({
-  recordActivity: vi.fn().mockResolvedValue(undefined),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/expenses/file-storage", () => ({
   getImportTempFile: async () => fakeFileBuffer.current,
@@ -60,7 +53,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { applyTransition } from "@/lib/books";
-import { commitImport } from "../../app/(app)/import/[entity]/actions";
+import { commitImport, signIn } from "../helpers/import-run";
 
 function rowsToCsv(rows: Record<string, string>[]): string {
   const headers = Object.keys(rows[0]);
@@ -72,7 +65,7 @@ function rowsToCsv(rows: Record<string, string>[]): string {
 async function commit(
   entityKey: string,
   rows: Record<string, string>[],
-  autoCreateToggles: Record<string, boolean> = {},
+  autoCreateToggles: { contact?: boolean } = {},
 ) {
   fakeFileBuffer.current = Buffer.from(rowsToCsv(rows));
   const mapping = Object.fromEntries(
@@ -80,14 +73,12 @@ async function commit(
   ) as Record<string, string>;
   return commitImport({
     entityKey,
-    importId: "tmp_00000000-0000-4000-8000-000000000000",
     mapping,
-    skippedByUser: [],
-    autoCreateToggles,
+    createContacts: autoCreateToggles.contact !== false,
   });
 }
 
-describe("commitImport: re-import, category and exchange rate", () => {
+describe("import: re-import, category and exchange rate", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
   let categoryId: string;
@@ -111,11 +102,7 @@ describe("commitImport: re-import, category and exchange rate", () => {
       .returning();
     categoryId = category.id;
 
-    getSessionMock.mockResolvedValue({
-      org: { id: orgId },
-      user: { id: "user-1" },
-      role: "owner",
-    });
+    await signIn(ctx.db, getSessionMock, orgId);
   });
   afterAll(async () => teardown());
 
@@ -547,11 +534,7 @@ describe("commitImport: re-import, category and exchange rate", () => {
         defaultCurrency: "USD",
       })
       .returning();
-    getSessionMock.mockResolvedValue({
-      org: { id: usdOrg.id },
-      user: { id: "user-2" },
-      role: "owner",
-    });
+    await signIn(dbHolder.current, getSessionMock, usdOrg.id);
     await commit("expenses", [
       expenseRow({
         supplierInvoiceNumber: "X-USD-1",

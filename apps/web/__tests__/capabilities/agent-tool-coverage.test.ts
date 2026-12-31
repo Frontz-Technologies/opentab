@@ -61,6 +61,7 @@ const WEB_ONLY: Record<string, string> = {
   delete_ai_api_key: "secret: an API key",
   test_ai_connection: "secret: uses the API key",
   check_model_capabilities: "secret: uses the API key",
+  import_records: "screen: the import wizard",
   lookup_contact_vat: "screen: a form helper",
   preview_invoice_numbering: "screen: the numbering form's live preview",
   test_mailbox_connection: "screen: a form helper",
@@ -175,7 +176,7 @@ describe("agent tool coverage (AC-1)", () => {
     for (const reason of Object.values(WEB_ONLY)) {
       expect(reason).toMatch(/^(never|secret|screen|later #\d+): /);
     }
-    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(53);
+    expect(Object.keys(WEB_ONLY).length).toBeLessThanOrEqual(54);
   });
 
   it("answering a proposal is never offered to the agent", () => {

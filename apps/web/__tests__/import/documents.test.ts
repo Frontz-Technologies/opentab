@@ -16,7 +16,9 @@ import {
   creditNotesImporter,
 } from "@/lib/import/importers/credit-notes";
 
-const refused = (n: string, r: number) => `${n} refused by row ${r}`;
+const refused = (n: string, r: number) => ({
+  key: `${n} refused by row ${r}`,
+});
 const ok = (rowNumber: number) => ({
   kind: "ok" as const,
   rowNumber,
@@ -27,7 +29,7 @@ const blocked = (rowNumber: number) => ({
   kind: "blocked" as const,
   rowNumber,
   raw: {},
-  messages: ["bad"],
+  messages: [{ key: "bad" }],
 });
 
 describe("documentNumbers", () => {
@@ -91,13 +93,17 @@ describe("documentSettler", () => {
       fileRows,
       { n: "invoiceNumber" },
       new Set(),
-      (n, row) => `${n} refused by ${row}`,
-      (n) => n,
-      (n) => n,
     );
     const rows = [ok(2), { ...blocked(3) }];
     const out = settle(rows);
-    expect(out[0]).toMatchObject({ messages: ["INV-1 refused by 3"] });
+    expect(out[0]).toMatchObject({
+      messages: [
+        {
+          key: "errorDocumentRefused",
+          values: { number: "INV-1", row: 3 },
+        },
+      ],
+    });
   });
 });
 
@@ -130,9 +136,6 @@ describe("a number of only blanks", () => {
       blankRows,
       { invoiceNumber: "invoiceNumber" },
       new Set(),
-      refused,
-      (n, rows) => `${n} mixed ${rows}`,
-      (n, max) => `${n} tax over ${max}`,
     );
     const out = settle([ok(2), blocked(3)]);
     expect(out.map((r) => r.kind)).toEqual(["ok", "blocked"]);
@@ -197,9 +200,6 @@ describe("documentSettler tax limit", () => {
       fileRows,
       { n: "invoiceNumber" },
       new Set(),
-      refused,
-      (n) => n,
-      (n, max) => `${n} tax over ${max}`,
     );
     const line = (rowNumber: number) => ({
       ...ok(rowNumber),
@@ -208,7 +208,12 @@ describe("documentSettler tax limit", () => {
     const out = settle([line(2), line(3)]);
     expect(out.map((r) => r.kind)).toEqual(["blocked", "blocked"]);
     expect(out[1]).toMatchObject({
-      messages: ["INV-1 tax over 9999999999.99"],
+      messages: [
+        {
+          key: "errorDocumentTaxTooHigh",
+          values: { number: "INV-1", max: 9999999999.99 },
+        },
+      ],
     });
   });
 });
@@ -218,7 +223,9 @@ describe("blockMixedCurrencies", () => {
     ...ok(rowNumber),
     data: { currencyCode },
   });
-  const mixedText = (n: string, rows: string) => `${n} mixed ${rows}`;
+  const mixedText = (n: string, rows: string) => ({
+    key: `${n} mixed ${rows}`,
+  });
 
   it("refuses every row of a document with two currencies, naming the rows", () => {
     const numbers = new Map([
@@ -234,11 +241,11 @@ describe("blockMixedCurrencies", () => {
     );
     expect(out[0]).toMatchObject({
       kind: "blocked",
-      messages: ["a mixed 2, 3"],
+      messages: [{ key: "a mixed 2, 3" }],
     });
     expect(out[1]).toMatchObject({
       kind: "blocked",
-      messages: ["a mixed 2, 3"],
+      messages: [{ key: "a mixed 2, 3" }],
     });
     expect(out[2].kind).toBe("ok");
   });
@@ -364,14 +371,14 @@ describe("blockOverflowingTax", () => {
     [5, "b"],
     [6, undefined],
   ]);
-  const text = (n: string, max: number) => `${n} over ${max}`;
+  const text = (n: string, max: number) => ({ key: `${n} over ${max}` });
 
   it("blocks every row of a document whose tax adds up past the limit, and no other", () => {
     const rows = [line(2), line(3), line(4, "100"), line(5, "100"), line(6)];
     const out = blockOverflowingTax(rows, numbers, [], text);
     expect(out[0]).toMatchObject({
       kind: "blocked",
-      messages: ["a over 9999999999.99"],
+      messages: [{ key: "a over 9999999999.99" }],
     });
     expect(out[1].kind).toBe("blocked");
     expect(out[2].kind).toBe("ok");

@@ -45,7 +45,8 @@ function numberFields(s: z.ZodType, path = ""): [string, z.ZodType][] {
     return Object.entries(d.shape as Record<string, z.ZodType>).flatMap(
       ([k, f]) =>
         numberArm(f)
-          ? [[path + k, f] as [string, z.ZodType]]
+          ? // A list of numbers: each entry is the number that is read.
+            [[path + k, (def(f).element ?? f) as z.ZodType]]
           : numberFields(f, `${path}${k}.`),
     );
   const sub = d.type === "array" ? `${path.replace(/\.$/, "")}[].` : path;
@@ -197,6 +198,15 @@ const BASES: Record<string, unknown> = {
   ...Object.fromEntries(KINDS.map((k) => [`get_${k}`, { id: UUID }])),
   save_mailbox: MAILBOX,
   mark_mydata_imported_paid: { date: "2026-01-02", count: 1, total: "1.00" },
+  import_records: {
+    entityKey: "contacts",
+    importId: "tmp_00000000-0000-4000-8000-000000000000",
+    mapping: {},
+    skippedByUser: [],
+    createContacts: false,
+    pricesIncludeTax: false,
+    numberFormat: "us",
+  },
   get_mydata_batch_invoices: { batchId: UUID, page: 1 },
   test_mailbox_connection: {
     host: "imap.example.com",
@@ -365,6 +375,9 @@ describe("a missing number key stays missing", () => {
  * allow-list. A new number field has to be added here.
  */
 const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
+  // Row numbers of a file: the first data row is 2.
+  afterRow: 2,
+  skippedByUser: 2,
   defaultPaymentTerms: "ok",
   unitPrice: "ok",
   vatRate: "ok",

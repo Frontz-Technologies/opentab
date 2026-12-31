@@ -7,13 +7,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
-import {
-  importSales,
-  type OrgWork,
-  type SalesImport,
-} from "@/lib/import/sales/run";
+import type { OrgWork } from "@/lib/import/sales/run";
 import type { RowResult } from "@/lib/import/core/types";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
+import { importSalesFile, type SalesFile } from "../helpers/import-sales";
 import { createDb, type Db } from "@opentab/db";
 
 const enabled = process.env.TENANCY_PG === "1";
@@ -47,9 +44,6 @@ function rows(
 function fileRows(data: Record<string, string>[]): Record<string, string>[] {
   return data.map((d) => ({ ...DEFAULTS, ...d }));
 }
-
-const t = (key: string, values?: Record<string, string>) =>
-  `${key} ${Object.values(values ?? {}).join(" ")}`;
 
 /** 3 numbered invoices and 1 row without a number, all of 2 new clients. */
 function fileData(): Record<string, string>[] {
@@ -89,7 +83,7 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
   }
 
   /**
-   * The work function importSales takes: reads and transactions both run as
+   * The work function an import takes: reads and transactions both run as
    * opentab_app inside the organisation on `handle`. With a `gate`, the
    * second call (the first document, the first call reads the lists) stays
    * open after its writeSale, holding its locks.
@@ -110,7 +104,7 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
       });
   }
 
-  function input(data: Record<string, string>[]): SalesImport {
+  function input(data: Record<string, string>[]): SalesFile {
     return {
       orgId: org,
       kind: "invoice",
@@ -118,7 +112,6 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
       fileRows: fileRows(data),
       createContacts: true,
       pricesIncludeTax: false,
-      t,
     };
   }
 
@@ -164,9 +157,9 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
     });
     const dbB = appWork(handleB);
     const data = fileData();
-    const runA = importSales(dbA, input(data));
+    const runA = importSalesFile(dbA, input(data));
     await held;
-    const runB = importSales(dbB, input(data));
+    const runB = importSalesFile(dbB, input(data));
     // The second run must be waiting on the first one's locks before it commits.
     await vi.waitFor(
       async () => expect(await waitingBehind(owner, pid)).toBeGreaterThan(0),
@@ -175,9 +168,7 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
     release();
     const [a, b] = await Promise.all([runA, runB]);
     expect(a.failed).toBe(0);
-    expect(a.stoppedAtRow).toBeNull();
     expect(b.failed).toBe(0);
-    expect(b.stoppedAtRow).toBeNull();
     expect(a.created + b.created).toBe(4);
     const docs = await owner.$client.unsafe(
       `select id from document where org_id = '${org}'`,
@@ -190,10 +181,9 @@ describe.skipIf(!enabled)("sales import race (PostgreSQL)", () => {
   });
 
   it("a third run of the same file afterwards creates nothing and skips all four", async () => {
-    const res = await importSales(appWork(handleB), input(fileData()));
+    const res = await importSalesFile(appWork(handleB), input(fileData()));
     expect(res.created).toBe(0);
     expect(res.skippedDup).toBe(4);
     expect(res.failed).toBe(0);
-    expect(res.stoppedAtRow).toBeNull();
   });
 });
