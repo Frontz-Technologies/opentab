@@ -26,12 +26,19 @@ export {
 } from "./test-connection-throttle";
 export {
   MydataIntegration,
+  clearAuthError,
+  confirmMarkPaid,
   encrypt as encryptMydataKey,
   fillMissingVat,
+  isSyncRunning,
   isValidStartDate,
+  listBatchInvoices,
+  listBulkBatches,
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
   prepareReceivedFromRow,
+  previewMarkPaid,
+  rescanHistory,
   setStartDate,
 } from "./providers/gr/integrations/mydata";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";

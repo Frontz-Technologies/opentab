@@ -104,7 +104,7 @@ export async function processSourceRecord(
     }
     return { status: "skipped" };
   }
-  if (!WAITING.includes(state) || !row.filePath) return { status: "skipped" };
+  if (!WAITING.includes(state) || !row.storageKey) return { status: "skipped" };
 
   const allowed = await gate(orgId);
   if ("state" in allowed) {
@@ -140,7 +140,7 @@ async function readAndSettle(
     await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
     return { status: "incomplete" };
   }
-  const buffer = await getFile(row.filePath!);
+  const buffer = await getFile(row.storageKey!);
   // Storage can be slow: Pause, Disconnect or AI off may have happened since
   // the first check. Look again right before the file leaves.
   const now = await gate(orgId);

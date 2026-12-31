@@ -24,7 +24,8 @@ import { documentTaxIdKey } from "./tax-id-key";
 import { withOrgLock } from "./lock";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, DocumentIdentity } from "./reconcile-types";
-import { SOURCE_RECORD_KIND, type IngestOutcome } from "./types";
+import { type IngestOutcome } from "./types";
+import { isCredit } from "./document-kind";
 
 type Link = Extract<Decision, { kind: "link" }>;
 type Review = Extract<Decision, { kind: "review" }>;
@@ -148,7 +149,7 @@ async function buildSale(
     return { kind: "ignored", inboxItemId: row.id };
   }
   if (options.manualOnly) return unmatched;
-  if (row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+  if (isCredit(row.kind)) {
     if (!options.buildCreditNote) return unmatched;
     const { creditNoteId } = await options.buildCreditNote(row);
     return {

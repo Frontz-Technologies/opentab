@@ -40,10 +40,12 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(async () => "key"),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
@@ -114,7 +116,7 @@ const finalRows = async (dir: Dir) =>
     : (await db().select().from(documents).where(eq(documents.orgId, orgId)))
         .length;
 const cursorOf = async (dir: Dir) =>
-  (await readSyncState(orgId, connector(dir)))?.rawCursor as Record<
+  (await readSyncState(db(), orgId, connector(dir)))?.rawCursor as Record<
     string,
     unknown
   >;
@@ -349,7 +351,7 @@ describe("replay point details", () => {
     );
     await sync();
     expect((await cursorOf("received")).replayFrom).toBe(mark(2));
-    expect(await rescanHistory(orgId)).toEqual({ ok: true });
+    expect(await rescanHistory(db(), orgId)).toEqual({ ok: true });
     const cursor = await cursorOf("received");
     expect(cursor.replayFrom).toBeNull();
     expect(cursor.baselineMark).toBe("0");

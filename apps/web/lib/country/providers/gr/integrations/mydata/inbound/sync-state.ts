@@ -4,6 +4,7 @@
 
 import { and, eq, like, or, sql } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { parseCursor, type MydataCursor } from "./cursor";
 import type { SyncCounts } from "./counts";
@@ -56,6 +57,7 @@ function storedRev(raw: unknown): number | null {
 }
 
 export async function readSyncState(
+  db: Db,
   orgId: string,
   connector: MydataConnector,
 ): Promise<SyncState | null> {
@@ -79,6 +81,7 @@ export async function readSyncState(
 
 /** Makes sure the row exists, without marking a run. */
 export async function ensureSyncState(
+  db: Db,
   orgId: string,
   connector: MydataConnector,
 ): Promise<void> {
@@ -112,6 +115,7 @@ export async function markRunStarted(
  * false when another run moved the cursor.
  */
 export async function saveCursor(
+  db: Db,
   orgId: string,
   connector: MydataConnector,
   cursor: MydataCursor,
@@ -197,7 +201,7 @@ export async function recordSyncError(
 }
 
 /** After valid credentials are saved: forget a stored `auth` error. */
-export async function clearAuthError(orgId: string): Promise<number> {
+export async function clearAuthError(db: Db, orgId: string): Promise<number> {
   const cleared = await db
     .update(connectorSyncStates)
     .set({ lastError: null, updatedAt: new Date() })

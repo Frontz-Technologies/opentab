@@ -113,8 +113,7 @@ describe("documents page actions", () => {
       .values({
         direction: "purchase",
         orgId: forOrg,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: `PG-${Math.random()}`,
         amount: "130.00",
@@ -143,8 +142,7 @@ describe("documents page actions", () => {
       .values({
         direction: "purchase",
         orgId: org,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: "400000000000044",
         amount: "119.00",
@@ -181,8 +179,7 @@ describe("documents page actions", () => {
       .values({
         direction: "purchase",
         orgId: org,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: "400000000000045",
         amount: "124.00",
@@ -506,8 +503,7 @@ describe("documents page actions", () => {
       .values({
         direction: "purchase",
         orgId: org,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: "PG-EXISTS",
         counterpartyTaxId: "EL123456789",
@@ -534,7 +530,7 @@ describe("documents page actions", () => {
     await dbHolder.current
       .update(inboxItems)
       // A mailed credit note: nothing states its lines.
-      .set({ kind: "credit_note", source: "mailbox" })
+      .set({ kind: "supplier_credit", source: "mailbox" })
       .where(eq(inboxItems.id, doc.id));
     expect(await createExpenseFromRecord(doc.id)).toEqual({
       success: false,

@@ -128,9 +128,9 @@ export async function seedMydataStatus(
     for (let i = 0; i < seed.unmatchedDocuments; i++) {
       await sql`
         insert into inbox_item
-          (org_id, country_code, kind, direction, external_ref, status,
+          (org_id, kind, direction, external_ref, status,
            raw_payload_json, issue_date)
-        values (${orgId}, 'GR', 'invoice', 'purchase', ${`e2e-sync-${i}`}, 1, '{}'::jsonb,
+        values (${orgId}, 'bill', 'purchase', ${`e2e-sync-${i}`}, 1, '{}'::jsonb,
           '2026-02-01')`;
     }
   } finally {
@@ -169,10 +169,10 @@ export async function seedSyncedCreditNotes(
     ]);
     await sql`
       insert into inbox_item
-        (org_id, country_code, kind, source, direction, external_ref,
+        (org_id, kind, source, direction, external_ref,
          document_number, counterparty_name, amount, currency, issue_date,
          status, document_id)
-      values (${orgId}, 'GR', 'credit_note', 'mydata_received', 'purchase',
+      values (${orgId}, 'supplier_credit', 'mydata_received', 'purchase',
         ${`E2E-CN-MARK-${tag}`}, ${`E2E-CN-${tag}`}, 'E2E credit supplier', '1000.00', 'EUR',
         ${today}, 2, ${creditId})`;
     return { expenseId: creditId };

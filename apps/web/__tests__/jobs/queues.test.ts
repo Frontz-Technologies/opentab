@@ -72,7 +72,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const payload = { orgId: "o", expenseId: "e", filePaths: [] };
+const payload = { orgId: "o", ownerId: "e", filePaths: [] };
 
 /** Tracks a promise without awaiting it, so timing can be asserted. */
 function track<T>(p: Promise<T>) {
@@ -95,19 +95,19 @@ function track<T>(p: Promise<T>) {
 describe("enqueue", () => {
   it("creates a Queue only after the connection is ready and calls .add with the payload + retry opts", async () => {
     const { enqueue } = await import("../../lib/jobs/queues");
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     await Promise.resolve();
     expect(QueueMock).not.toHaveBeenCalled();
 
     FakeRedis.last!.goReady();
     await expect(pending).resolves.toEqual({ id: "job-1" });
 
-    expect(QueueMock).toHaveBeenCalledWith("delete-expense-files", {
+    expect(QueueMock).toHaveBeenCalledWith("delete-stored-files", {
       connection: FakeRedis.last,
       skipVersionCheck: true,
     });
     expect(addMock).toHaveBeenCalledWith(
-      "delete-expense-files",
+      "delete-stored-files",
       payload,
       expect.objectContaining({
         attempts: expect.any(Number),
@@ -118,7 +118,7 @@ describe("enqueue", () => {
 
   it("attaches an error listener to a producer Queue", async () => {
     const { enqueue } = await import("../../lib/jobs/queues");
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     await pending;
     expect(QueueMock.mock.results[0].value.on).toHaveBeenCalledWith(
@@ -129,24 +129,24 @@ describe("enqueue", () => {
 
   it("creates producer Queues with skipVersionCheck so the lazy JobScheduler runs no start-up command", async () => {
     const { enqueue } = await import("../../lib/jobs/queues");
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     await pending;
     expect(QueueMock).toHaveBeenCalledWith(
-      "delete-expense-files",
+      "delete-stored-files",
       expect.objectContaining({ skipVersionCheck: true }),
     );
   });
 
   it("passes jobId through to add options", async () => {
     const { enqueue } = await import("../../lib/jobs/queues");
-    const pending = enqueue("delete-expense-files", payload, {
+    const pending = enqueue("delete-stored-files", payload, {
       jobId: "job-abc",
     });
     FakeRedis.last!.goReady();
     await pending;
     expect(addMock).toHaveBeenCalledWith(
-      "delete-expense-files",
+      "delete-stored-files",
       payload,
       expect.objectContaining({ jobId: "job-abc" }),
     );
@@ -154,17 +154,17 @@ describe("enqueue", () => {
 
   it("reuses the same Queue instance across calls", async () => {
     const { enqueue } = await import("../../lib/jobs/queues");
-    const first = enqueue("delete-expense-files", payload);
+    const first = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     await first;
-    await enqueue("delete-expense-files", { ...payload, expenseId: "e2" });
+    await enqueue("delete-stored-files", { ...payload, ownerId: "e2" });
     expect(QueueMock).toHaveBeenCalledTimes(1);
   });
 
   it("creates only one Queue for two concurrent first calls", async () => {
     const { enqueue } = await import("../../lib/jobs/queues");
-    const a = enqueue("delete-expense-files", payload);
-    const b = enqueue("delete-expense-files", { ...payload, expenseId: "e2" });
+    const a = enqueue("delete-stored-files", payload);
+    const b = enqueue("delete-stored-files", { ...payload, ownerId: "e2" });
     FakeRedis.last!.goReady();
     await Promise.all([a, b]);
     expect(QueueMock).toHaveBeenCalledTimes(1);
@@ -189,7 +189,7 @@ describe("enqueue", () => {
     const { QueueUnavailableError, ENQUEUE_DEADLINE_MS } =
       await import("../../lib/jobs/deadline");
 
-    const down = enqueue("delete-expense-files", payload);
+    const down = enqueue("delete-stored-files", payload);
     const assertion = expect(down).rejects.toBeInstanceOf(
       QueueUnavailableError,
     );
@@ -198,7 +198,7 @@ describe("enqueue", () => {
     expect(QueueMock).not.toHaveBeenCalled();
 
     FakeRedis.last!.goReady();
-    await expect(enqueue("delete-expense-files", payload)).resolves.toEqual({
+    await expect(enqueue("delete-stored-files", payload)).resolves.toEqual({
       id: "job-1",
     });
     expect(addMock).toHaveBeenCalledTimes(1);
@@ -211,7 +211,7 @@ describe("enqueue", () => {
       await import("../../lib/jobs/deadline");
     waitMock.mockReturnValue(new Promise(() => {}));
 
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     const state = track(pending);
 
@@ -230,7 +230,7 @@ describe("enqueue", () => {
       await import("../../lib/jobs/deadline");
     addMock.mockReturnValue(new Promise(() => {}));
 
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     const state = track(pending);
 
@@ -250,7 +250,7 @@ describe("enqueue", () => {
     const boom = new Error("Connection is closed");
     waitMock.mockRejectedValueOnce(boom);
 
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     const failure = await pending.then(
       () => null,
@@ -261,7 +261,7 @@ describe("enqueue", () => {
     expect(closeMock).toHaveBeenCalledTimes(1);
     expect(getRegisteredQueues()).toEqual([]);
 
-    await expect(enqueue("delete-expense-files", payload)).resolves.toEqual({
+    await expect(enqueue("delete-stored-files", payload)).resolves.toEqual({
       id: "job-1",
     });
     expect(QueueMock).toHaveBeenCalledTimes(2);
@@ -272,11 +272,11 @@ describe("enqueue", () => {
     const { enqueue } = await import("../../lib/jobs/queues");
     const { QueueUnavailableError } = await import("../../lib/jobs/deadline");
     addMock.mockRejectedValueOnce(new Error("Stream isn't writeable"));
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     await expect(pending).rejects.toBeInstanceOf(QueueUnavailableError);
 
-    await expect(enqueue("delete-expense-files", payload)).resolves.toEqual({
+    await expect(enqueue("delete-stored-files", payload)).resolves.toEqual({
       id: "job-1",
     });
     expect(QueueMock).toHaveBeenCalledTimes(1);
@@ -295,7 +295,7 @@ describe("enqueue", () => {
       }),
     );
 
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     const assertion = expect(pending).rejects.toBeInstanceOf(
       QueueUnavailableError,
@@ -398,7 +398,7 @@ describe("worker mode", () => {
       }),
     );
 
-    const state = track(enqueue("delete-expense-files", payload));
+    const state = track(enqueue("delete-stored-files", payload));
 
     await vi.advanceTimersByTimeAsync(30_000);
     expect(state.settled).toBe(false);
@@ -415,7 +415,7 @@ describe("worker mode", () => {
   it("attaches an error listener to a worker Queue", async () => {
     const { enqueue, runAsWorker } = await import("../../lib/jobs/queues");
     runAsWorker();
-    await enqueue("delete-expense-files", payload);
+    await enqueue("delete-stored-files", payload);
     expect(QueueMock.mock.results[0].value.on).toHaveBeenCalledWith(
       "error",
       expect.any(Function),
@@ -424,7 +424,7 @@ describe("worker mode", () => {
 
   it("runAsWorker throws once a producer Queue exists", async () => {
     const { enqueue, runAsWorker } = await import("../../lib/jobs/queues");
-    const pending = enqueue("delete-expense-files", payload);
+    const pending = enqueue("delete-stored-files", payload);
     FakeRedis.last!.goReady();
     await pending;
     expect(() => runAsWorker()).toThrow(/before any queue/);
@@ -440,7 +440,7 @@ describe("enqueue against a port nobody listens on", () => {
       await import("../../lib/jobs/deadline");
     const started = Date.now();
     await expect(
-      enqueue("delete-expense-files", payload),
+      enqueue("delete-stored-files", payload),
     ).rejects.toBeInstanceOf(QueueUnavailableError);
     expect(Date.now() - started).toBeLessThan(ENQUEUE_DEADLINE_MS + 2000);
     expect(QueueMock).not.toHaveBeenCalled();

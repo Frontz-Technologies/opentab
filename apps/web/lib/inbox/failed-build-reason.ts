@@ -1,6 +1,6 @@
 import type { InboxBuildFailure, InboxItem } from "@opentab/db/schema";
-import { SOURCE_RECORD_KIND } from "./types";
 import type { NotDraftableReason } from "./draft-source-record";
+import { isCredit } from "./document-kind";
 
 /** The card text for the code a failed build left on the row. */
 const BUILD_FAILURE_REASON: Record<InboxBuildFailure, NotDraftableReason> = {
@@ -19,7 +19,7 @@ const BUILD_FAILURE_REASON: Record<InboxBuildFailure, NotDraftableReason> = {
 export function failedBuildReason(doc: InboxItem): NotDraftableReason | null {
   const code = doc.buildFailure;
   if (!code) return null;
-  if (doc.kind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
+  if (isCredit(doc.kind)) {
     if (code === "currency_not_eur") return "credit_currency";
     if (code === "totals_mismatch") return "credit_totals";
   }

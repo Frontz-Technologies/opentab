@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboxItems } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, seedFile } from "./helpers/documents-fixtures";
 
 import { seedBill } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
@@ -53,15 +53,15 @@ describe("documents: mailbox read counts", () => {
     await dbHolder.current.insert(inboxItems).values({
       direction: "purchase",
       orgId: forOrg,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `count-${n}`,
-      fileName: `scan-${n}.pdf`,
-      mimeType: "application/pdf",
-      fileSize: 10,
-      filePath: `${forOrg}/sources/${n}.pdf`,
-      contentSha256: `sha-${n}`.padEnd(64, "0"),
+      fileId: (
+        await seedFile(dbHolder.current, forOrg, {
+          originalName: `scan-${n}.pdf`,
+          sha256: String(n).padStart(64, "d"),
+        })
+      ).id,
       fetchedAt: new Date(),
       rawPayloadJson: { read: { state: "pending" } },
       ...over,
@@ -102,7 +102,7 @@ describe("documents: mailbox read counts", () => {
     await mailFile({ rawPayloadJson: { read: { state: "done" } } });
     await mailFile({
       amount: "12.00",
-      kind: "credit_note",
+      kind: "supplier_credit",
       rawPayloadJson: { read: { state: "done" } },
     });
     await mailFile({ rawPayloadJson: null });
@@ -111,8 +111,7 @@ describe("documents: mailbox read counts", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mailbox",
         externalRef: "count-flagged",
         amount: "9.00",

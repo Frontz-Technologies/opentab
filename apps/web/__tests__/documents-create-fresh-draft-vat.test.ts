@@ -68,8 +68,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
       .values({
         direction: "purchase",
         orgId: forOrg,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: `FRESH-VAT-${counter}`,
         counterpartyTaxId: "EL123456789",

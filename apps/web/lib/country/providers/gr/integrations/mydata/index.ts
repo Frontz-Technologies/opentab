@@ -51,16 +51,15 @@ import { MYDATA_SYNC_EVERY_MS } from "./inbound/sync-interval";
 
 export { onMydataCredentialsRemoved, onMydataCredentialsSaved };
 export { setStartDate } from "./inbound/sync";
+export { clearAuthError } from "./inbound/sync-state";
 export { isValidStartDate } from "./inbound/cursor";
 export { encrypt } from "./encryption";
 export { rescanHistory } from "./inbound/start-date";
 export { getSyncStatus, isSyncRunning } from "./inbound/status";
 export { confirmMarkPaid, previewMarkPaid } from "./inbound/mark-paid";
-export type { MarkPaidPreview } from "./inbound/mark-paid";
 export { fillMissingVat } from "./inbound/fill-vat";
 export { prepareReceivedFromRow } from "./inbound/received-builder";
 export { listBatchInvoices, listBulkBatches } from "./inbound/bulk-history";
-export type { BatchInvoice } from "./inbound/bulk-history";
 
 const log = createLogger("mydata");
 
@@ -684,6 +683,4 @@ export const MydataIntegration: Integration = {
   },
 
   sync: { everyMs: MYDATA_SYNC_EVERY_MS, run: runMydataIntegrationSync },
-  onCredentialsSaved: onMydataCredentialsSaved,
-  onCredentialsRemoved: onMydataCredentialsRemoved,
 };

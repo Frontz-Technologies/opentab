@@ -27,10 +27,13 @@ vi.mock("@/lib/jobs", async (orig) => ({
 }));
 
 import type { Db } from "@opentab/db";
+import { sql, eq } from "drizzle-orm";
 import {
   auditEvents,
   countryIntegrationCredentials,
   idempotencyKeys,
+  organisations,
+  connectorSyncStates,
 } from "@opentab/db/schema";
 import {
   buildContext,
@@ -340,5 +343,63 @@ describe("myDATA web only, and the roles", () => {
       ["save_mydata_credentials", "forbidden"],
     ]);
     expect(m.schedule).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the chosen start date", () => {
+  // The stored login is read back for the organisation's own country.
+  beforeAll(async () => {
+    await db.update(organisations).set({ countryCode: "GR" });
+  });
+
+  const save = () =>
+    execute(
+      "save_mydata_credentials",
+      { ...form(), startDate: "2026-07-01" },
+      ctxFor(db),
+    );
+
+  it("clears a stored auth error and queues a run at once", async () => {
+    await db
+      .insert(connectorSyncStates)
+      .values({ orgId: ORG, connector: "mydata:test", lastError: "auth" });
+    expect(code(await save())).toBeUndefined();
+    const [state] = await db
+      .select()
+      .from(connectorSyncStates)
+      .where(eq(connectorSyncStates.connector, "mydata:test"));
+    expect(state.lastError).toBeNull();
+    await vi.waitFor(() =>
+      expect(m.enqueue).toHaveBeenCalledWith("mydata", ORG, "manual"),
+    );
+  });
+
+  /** Every write of a sync cursor does `what` instead. */
+  async function onCursorWrite(what: string, run: () => Promise<void>) {
+    await db.execute(
+      sql.raw(`create or replace function on_cursor() returns trigger as $$
+        begin ${what}; end $$ language plpgsql`),
+    );
+    await db.execute(
+      sql`create trigger on_cursor before update on connector_sync_state for each row execute function on_cursor()`,
+    );
+    try {
+      await run();
+    } finally {
+      await db.execute(sql`drop trigger on_cursor on connector_sync_state`);
+    }
+  }
+
+  it.each([
+    ["cannot be written", "raise exception 'no write'", "internal"],
+    ["is being changed by another run", "return null", "conflict"],
+  ])("refuses the save when the date %s", async (_, what, expected) => {
+    await onCursorWrite(what, async () => {
+      await logged(async () => {
+        expect(code(await save())).toBe(expected);
+      });
+    });
+    expect(await credentials()).toEqual([]);
+    expect(m.schedule).not.toHaveBeenCalled();
   });
 });

@@ -56,8 +56,7 @@ describe("create expense from a document: one expense per invoice", () => {
       .values({
         direction: "purchase",
         orgId: forOrg,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         source: "mydata_received",
         externalRef: `ONCE-${counter}`,
         counterpartyTaxId: "EL123456789",

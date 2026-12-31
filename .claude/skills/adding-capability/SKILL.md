@@ -13,7 +13,7 @@ Rules and layout: `apps/web/lib/capabilities/AGENTS.md`. Overview: `docs/ARCHITE
 2. Write the definition in `areas/<entity>.ts` with `defineCapability`: snake_case `verb_noun` name, entity, operation, effect, risk, a `permission` from `@/lib/permissions`, `surfaces`, zod `input` (from `lib/entities/` when a form shares it) and `output` (JSON-representable, no `z.date()`). Org and user come from `ctx.principal`, never from input.
 3. Register the area in `registry.ts` (one line for capabilities, one for entities).
 4. Make the server action a wrapper: `runAction("name", input)`. The form reads `result.ok` and shows `capabilityErrorMessage`. Add the export to `__tests__/helpers/action-permissions.ts` as `{ capability: "name" }`.
-5. Outside calls: a lookup before the transaction goes in `prepare`; mail and queue calls go in `ctx.afterCommit`; a job that must not be lost goes through `enqueueInTx(ctx.db, ...)`.
+5. Outside calls: a lookup before the transaction goes in `prepare`; a database write goes in the handler on `ctx.db`; a job that must follow from a write goes through `enqueueInTx(ctx.db, ...)`; mail and "run now" queue calls go in `ctx.afterCommit`. A hook's failure is the answer: do not catch it. `{ optional: true }` only when the person loses nothing.
 6. Secrets: `secretInput: true` when the input holds one, `secretOutput: true` when the answer does (web only, a keyed call is refused).
 7. Tests: PGlite with `__tests__/helpers/capability-fixtures.ts`. Cover the refused role, a second organisation, and what is written. Run `registry-contract.test.ts`, `capability-coverage.repo.test.ts` and `server-action-roles.repo.test.ts`.
 

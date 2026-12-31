@@ -11,12 +11,10 @@ export type { Permission, Role } from "./permissions";
 export { FORBIDDEN } from "./errors";
 export type { Principal } from "./principal";
 export {
-  DEMO_LIMIT,
   DEMO_LIMITS,
   DEMO_REASON,
   demoRefusal,
   isDemoRefusedAuthPath,
-  isRefusedInDemo,
 } from "./demo-limits";
 export type { DemoRefusal } from "./demo-limits";
 export {

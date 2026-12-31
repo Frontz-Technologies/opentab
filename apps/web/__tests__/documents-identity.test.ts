@@ -6,8 +6,7 @@ const row = (o: Partial<InboxItem> = {}) =>
   ({
     id: "r1",
     orgId: "o1",
-    countryCode: "GR",
-    kind: "invoice",
+    kind: "bill",
     source: "mydata_received",
     direction: "purchase",
     externalRef: "400001",

@@ -5,6 +5,7 @@ import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { credentialCheckCode, type Integration } from "@opentab/country-kit";
 import {
   MydataIntegration,
+  clearAuthError,
   decryptConfig,
   enabledIntegrations,
   encryptConfig,
@@ -22,9 +23,11 @@ import {
   saveMyDataCredentialsSchema,
 } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { todayFor } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError, issuesFromZod, reasonError } from "../core/errors";
+import { requireSaved } from "./mydata-sync";
 import type { HandlerContext } from "../core/context";
 
 const log = createLogger("country-integration-credentials");
@@ -333,10 +336,8 @@ const saveMyData = defineCapability({
   handler: async (ctx, input) => {
     const orgId = ctx.principal.orgId;
     const { aadeUserId, subscriptionKey, environment, startDate } = input;
-    if (
-      startDate &&
-      !isValidStartDate(startDate, ctx.now().toISOString().slice(0, 10))
-    ) {
+    const today = todayFor(ctx);
+    if (startDate && !isValidStartDate(startDate, today)) {
       throw reasonError(
         "invalid_input",
         "The start date is not valid.",
@@ -356,22 +357,15 @@ const saveMyData = defineCapability({
     // The first run, or a reconnect, uses the chosen date: written before scheduling.
     const chosenDate =
       (!existing || !existing.isActive) && startDate ? startDate : null;
+    if (chosenDate) {
+      requireSaved(await setStartDate(ctx.db, orgId, chosenDate, today));
+    }
+    // A good login again: the sync stops waiting, and runs now.
+    const cleared = await clearAuthError(ctx.db, orgId);
     // Optional: the login is saved, and the reconcile schedules the sync.
-    ctx.afterCommit(
-      async () => {
-        if (chosenDate) {
-          await setStartDate(orgId, chosenDate).catch((err) =>
-            log.warn("could not set the start date", {
-              orgId,
-              errorMessage: err instanceof Error ? err.message : String(err),
-            }),
-          );
-        }
-        // Never throws: Redis down must not fail the save.
-        await onMydataCredentialsSaved(orgId);
-      },
-      { optional: true },
-    );
+    ctx.afterCommit(() => onMydataCredentialsSaved(orgId, cleared > 0), {
+      optional: true,
+    });
     return { ok: true as const };
   },
 });
