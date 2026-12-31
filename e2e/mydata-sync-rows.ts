@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { encryptField } from "../apps/web/lib/country/crypto";
 import { seedBills } from "./bills";
 
-// Seeds for the myDATA sync status spec. Nothing here can reach AADE: the key
-// is not decryptable, and nothing enqueues a job.
+// Seeds for the myDATA sync status spec. Nothing here reaches AADE: the login is
+// made up, and no job worker runs beside the e2e server.
 
 function loadPostgres() {
   const mod = createRequire(
@@ -85,8 +86,8 @@ export interface MydataSeed {
 }
 
 /**
- * Makes the user's organisation Greek, gives it a credential that cannot be
- * decrypted, and writes the sync state of the received direction.
+ * Makes the user's organisation Greek, gives it a made-up login encrypted with
+ * the server's key, and writes the sync state of the received direction.
  */
 export async function seedMydataStatus(
   email: string,
@@ -111,7 +112,7 @@ export async function seedMydataStatus(
         (org_id, country_code, kind, is_active, config_json)
       values (${orgId}, 'GR', 'mydata', ${!seed.inactive}, ${sql.json({
         aadeUserId: "e2e-user",
-        subscriptionKey: "not-a-valid-ciphertext",
+        subscriptionKey: encryptField("e2e-made-up-key"),
         environment: seed.environment,
       })})`;
     if (seed.neverSynced) return;
