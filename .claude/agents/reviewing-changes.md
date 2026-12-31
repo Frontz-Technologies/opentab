@@ -40,6 +40,12 @@ Answer each of these first, in writing, whatever the caller asks you to focus on
 - **One owner.** Which other component or tab holds its own copy of a value this change saves? Can it save the old one back?
 - **Numbers.** Count the days in each date range. Do currency and language come from the organisation and the user? A date the user types or a document gives is checked as a real day (`z.iso.date()`): `Date.parse("2026-02-30")` gives 2 March.
 
+When the change replaces or rebuilds other code, answer these three too:
+
+- **Lost.** What could the old code do (refusals, messages, refresh of the page, edge cases) that the new one can not? Name the old and the new `path:line`.
+- **Old tests.** Compare the old and new test files case by case. Which case is gone? Which test sets a column or name that no longer exists, mocks the very thing it tests, or bans a name nobody uses any more?
+- **Left over.** Which old names, exports, types, comments or docs remain?
+
 ### Conventions
 
 Cross-module imports through `index.ts` (the `boundaries/dependencies` rule). Entity Zod schemas in `apps/web/lib/entities/`. User-facing strings through next-intl in en, el and es. Design tokens, not hardcoded colours. shadcn components, not native form controls. Nothing copied from a legacy pattern listed in AGENTS.md "Migrations in progress".
@@ -78,7 +84,7 @@ Run the reviewing-readability skill on the changed lines.
 ## Output
 
 - First line: `Verdict: ready` or `Verdict: changes needed (N blocking)`.
-- `## Answers`: one line for each of the six questions.
+- `## Answers`: one line for each of the six questions, and for the three on replaced code when they apply.
 - `## Blocking` (bugs, convention or security breaks, missing tests): each item gives `path:line`, the problem and the concrete fix.
 - `## Suggestions` (non-blocking): same shape.
 - `## Readability`: the reviewing-readability findings, grouped by file.

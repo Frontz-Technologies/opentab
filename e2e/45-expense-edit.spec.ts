@@ -123,7 +123,6 @@ const scrollsSideways = (page: Page) =>
   );
 
 test("the edit and detail pages do not scroll sideways", async ({ page }) => {
-  const original = page.viewportSize();
   await openExpense(page, SEEDED.mismatch);
   const detailUrl = page.url();
   for (const width of [375, 768, 1280]) {
@@ -136,11 +135,9 @@ test("the edit and detail pages do not scroll sideways", async ({ page }) => {
     ).toBeVisible();
     expect(await scrollsSideways(page), `edit at ${width}`).toBe(false);
   }
-  if (original) await page.setViewportSize(original);
 });
 
 test("edits and saves an expense on a phone", async ({ page }) => {
-  const original = page.viewportSize();
   await page.setViewportSize({ width: 375, height: 812 });
   await openExpense(page, SEEDED.mismatch);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
@@ -172,7 +169,6 @@ test("edits and saves an expense on a phone", async ({ page }) => {
   await page.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Edited at 375")).toBeVisible();
   await expect(page.getByText("Phone-edited line")).toBeVisible();
-  if (original) await page.setViewportSize(original);
 });
 
 test("an accountant sees no Edit button and cannot open the form", async ({

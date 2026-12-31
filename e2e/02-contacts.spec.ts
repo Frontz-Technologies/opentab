@@ -91,10 +91,6 @@ test.describe("Contacts", () => {
   });
 
   test("created contact appears in list", async () => {
-    // Wait for redirect after save — may need explicit navigation
-    if (!page.url().endsWith("/contacts")) {
-      await goReady(page, "/contacts");
-    }
     await expect(page.getByRole("link", { name: "Acme Corp" })).toBeVisible({
       timeout: 10000,
     });

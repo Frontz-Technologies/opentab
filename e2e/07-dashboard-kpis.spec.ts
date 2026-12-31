@@ -35,34 +35,14 @@ test.describe("Dashboard KPIs", () => {
     await page.screenshot({ path: "e2e/screenshots/dashboard-kpis.png" });
   });
 
-  test("dashboard shows quick setup widget", async () => {
-    // Quick setup is shown for new orgs
+  test("dashboard of a new account shows the setup widget", async () => {
     await expect(
-      page
-        .locator("text=Quick Setup")
-        .or(page.locator("[class*='quick-setup']"))
-        .first(),
-    )
-      .toBeVisible({
-        timeout: 5000,
-      })
-      .catch(() => {
-        // Quick setup may not render if steps are already complete — that's OK
-      });
+      page.getByRole("heading", { name: "Get Started" }),
+    ).toBeVisible();
   });
 
-  test("dashboard has period selector when data exists", async () => {
-    // For a fresh account without data, we verify the empty-state chart placeholder renders
-    await expect(
-      page
-        .locator("text=bar_chart")
-        .or(page.locator("[class*='chart']"))
-        .first(),
-    )
-      .toBeVisible({ timeout: 5000 })
-      .catch(() => {
-        // Chart area may not be visible in empty state — acceptable
-      });
+  test("dashboard of an empty account shows no data in place of the chart", async () => {
+    await expect(page.getByText("No data yet")).toBeVisible();
     await page.screenshot({ path: "e2e/screenshots/dashboard-full.png" });
   });
 });
