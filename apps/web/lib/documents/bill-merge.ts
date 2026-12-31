@@ -1,3 +1,4 @@
+import { raiseDoubtsAfterMerge } from "./payment-doubt";
 import { and, asc, eq, ne, TransactionRollbackError } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -229,6 +230,7 @@ export async function mergeSuggestedBills(
         if (edited) tx.rollback();
         await moveWithin(tx, orgId, ids, afterLink);
       });
+      await raiseDoubtsAfterMerge(tx, orgId, ids.keepId);
       const closed = await closeFlag(
         tx,
         orgId,

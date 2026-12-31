@@ -424,6 +424,23 @@ describe("commitImport: re-import, category and exchange rate", () => {
     );
   });
 
+  it("skips a row whose number is written with other spaces", async () => {
+    const synced = {
+      supplierInvoiceNumber: "A 12",
+      supplierName: "Spaced SA",
+      total: "124.00",
+    };
+    await commit("expenses", [expenseRow(synced)]);
+    const again = await commit("expenses", [
+      expenseRow({
+        ...synced,
+        supplierInvoiceNumber: "A12",
+        expenseDate: "2026-04-26",
+      }),
+    ]);
+    expect(again).toMatchObject({ created: 0, failed: 1 });
+  });
+
   it("skips a row whose supplier and number already have a bill", async () => {
     const synced = {
       supplierInvoiceNumber: "DUP-1",

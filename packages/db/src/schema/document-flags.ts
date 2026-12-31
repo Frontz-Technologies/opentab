@@ -27,6 +27,8 @@ export const DOCUMENT_FLAG_KIND = {
   SUGGESTED_MATCH: "suggested_match",
   // A bill paid by a file's proof got a later copy that speaks against it (documentId = the bill).
   PAYMENT_DOUBTED: "payment_doubted",
+  // A bill like one a person cancelled came in again (documentId = the new bill).
+  LIKE_CANCELLED: "like_cancelled",
 } as const;
 
 export const DOCUMENT_FLAG_STATUS = {

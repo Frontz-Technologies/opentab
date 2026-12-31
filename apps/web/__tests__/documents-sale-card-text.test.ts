@@ -306,7 +306,9 @@ describe("every flag kind, reason and target has a card text", () => {
       k !== DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED &&
       k !== DOCUMENT_FLAG_KIND.SUGGESTED_MATCH &&
       // Shown only for a bill a file paid: documents-s3-paid covers it.
-      k !== DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED,
+      k !== DOCUMENT_FLAG_KIND.PAYMENT_DOUBTED &&
+      // Its group says all of it: no line of its own.
+      k !== DOCUMENT_FLAG_KIND.LIKE_CANCELLED,
   );
   const targets = ["none", "invoice", "expense", "credit_note"] as const;
   const withDiffs = [false, true];

@@ -24,6 +24,7 @@ import {
 import { seedOrg } from "./helpers/documents-fixtures";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import {
+  FIXTURE_DAY,
   invoice,
   page,
   type InvoiceSpec,
@@ -597,7 +598,7 @@ describe("organisations stay apart", () => {
         contactId: theirContact.id,
         counterpartyName: "Theirs",
         counterpartyTaxId: "987654321",
-        issueDate: `${year}-03-10`,
+        issueDate: FIXTURE_DAY,
         currencyCode: "EUR",
         exchangeRate: "1",
         amountsMode: "recorded",

@@ -1,5 +1,5 @@
-import { and, eq, ne, sql } from "drizzle-orm";
-import { documents, organisations } from "@opentab/db/schema";
+import { and, eq, ne } from "drizzle-orm";
+import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   createBill,
@@ -8,7 +8,7 @@ import {
   ReplayedDocumentError,
   type NewDocument,
 } from "@/lib/books";
-import { contactNameKey, documentTaxIdKey } from "@/lib/documents";
+import { billsOfSupplier, sameNumber } from "@/lib/documents";
 import { matchSupplier } from "@/lib/expenses";
 import { lockOrgWork } from "@/lib/tenancy";
 import { cellText } from "../core/cell-text";
@@ -94,43 +94,21 @@ async function documentOf(
   };
 }
 
-/**
- * Whether a bill of the same supplier already carries this number, however it
- * came in. The tax ID decides where both have one, else the name.
- */
+/** Whether a bill of the same supplier already carries this number, however it came in. */
 async function billIsThere(
   tx: Db,
   orgId: string,
   document: NewDocument,
 ): Promise<boolean> {
-  const { number, counterpartyName, counterpartyTaxId } = document;
-  if (!number || !counterpartyName) return false;
-  const [org] = await tx
-    .select({ country: organisations.countryCode })
-    .from(organisations)
-    .where(eq(organisations.id, orgId));
-  const taxKey = (id: string, country?: string | null) =>
-    documentTaxIdKey(id, country, org?.country);
-  const same = await tx
-    .select({
-      name: documents.counterpartyName,
-      taxId: documents.counterpartyTaxId,
-      country: documents.counterpartyCountry,
-    })
-    .from(documents)
-    .where(
-      and(
-        eq(documents.orgId, orgId),
-        eq(documents.kind, "bill"),
-        ne(documents.status, "void"),
-        sql`lower(${documents.number}) = ${number.toLowerCase()}`,
-      ),
-    );
-  return same.some((bill) =>
-    bill.taxId && counterpartyTaxId
-      ? taxKey(bill.taxId, bill.country) === taxKey(counterpartyTaxId)
-      : contactNameKey(bill.name ?? "") === contactNameKey(counterpartyName),
+  const { number } = document;
+  if (!number || !document.counterpartyName) return false;
+  const live = await billsOfSupplier(
+    tx,
+    orgId,
+    document,
+    ne(documents.status, "void"),
   );
+  return live.some((bill) => !!bill.number && sameNumber(bill.number, number));
 }
 
 /** A replay of this very row is answered by the books, not refused here. */

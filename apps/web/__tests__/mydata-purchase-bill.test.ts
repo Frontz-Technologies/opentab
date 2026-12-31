@@ -20,6 +20,7 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
+  FIXTURE_DAY,
   invoice,
   page,
   type InvoiceSpec,
@@ -272,7 +273,7 @@ describe("a received record becomes a bill", () => {
   );
 
   it("B32: a record of a closed period stays in the inbox and says so", async () => {
-    await closePeriod(db(), orgId, `${year}-03-01`, `${year}-03-31`);
+    await closePeriod(db(), orgId, `${year}-01-01`, `${year}-03-31`);
     received(bought(1));
     await sync();
     expect(await billsOf()).toHaveLength(0);
@@ -313,7 +314,7 @@ describe("a received record becomes a bill", () => {
         source: "mailbox",
         counterpartyTaxId: "123456789",
         documentNumber: "A-1",
-        issueDate: `${year}-03-10`,
+        issueDate: FIXTURE_DAY,
       }),
     );
     const bill = await only();

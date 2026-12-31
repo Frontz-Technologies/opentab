@@ -1619,7 +1619,8 @@
         "number_conflict": "Number used twice",
         "cancelled_in_source": "Cancelled at the source",
         "suggested_match": "Possibly the same document",
-        "payment_doubted": "Paid, but a later copy disagrees"
+        "payment_doubted": "Paid, but a later copy disagrees",
+        "like_cancelled": "Cancelled before"
       },
       "hint": {
         "expense_missing_receipt": "Attach the receipt to this expense.",
@@ -1635,7 +1636,8 @@
         "number_conflict": "Two documents carry the same number.",
         "cancelled_in_source": "This document was cancelled at the source. The linked expense or invoice is still there.",
         "suggested_match": "A new expense looks like one you already have. Keep both, or say they are the same document.",
-        "payment_doubted": "A file paid this bill. A later copy asks for payment, or names another way of paying. Check the bill: undo the payment there, or mark this done to keep it."
+        "payment_doubted": "A file paid this bill. A later copy asks for payment, or names another way of paying. Check the bill: undo the payment there, or mark this done to keep it.",
+        "like_cancelled": "A bill like this one was cancelled earlier, so it was not paid by itself. Check it: void it again, or mark this done to keep it."
       },
       "paymentQuote": "The file said: \"{quote}\"",
       "sourceAmount": "Source: {amount}",

@@ -18,7 +18,10 @@ import {
   organisations,
   payments,
 } from "@opentab/db/schema";
-import { invoice as parsedInvoice } from "./helpers/mydata-sync-fixtures";
+import {
+  FIXTURE_DAY,
+  invoice as parsedInvoice,
+} from "./helpers/mydata-sync-fixtures";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 
 const enabled = process.env.TENANCY_PG === "1";
@@ -78,7 +81,7 @@ async function sentDocument(orgId: string, status = "issued") {
       contactId: contact.id,
       counterpartyName: "Race client",
       counterpartyTaxId: "987654321",
-      issueDate: new Date().getUTCFullYear() + "-03-10",
+      issueDate: FIXTURE_DAY,
       currencyCode: "EUR",
       exchangeRate: "1",
       amountsMode: "recorded",

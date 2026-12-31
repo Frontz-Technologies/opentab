@@ -67,7 +67,7 @@ export async function canFillBillVat(
 }
 
 /** What stated lines leave owed: VAT and charges added, withholding off. */
-function owedBy({
+export function owedBy({
   lines,
 }: PreparedVatFill["content"]): InstanceType<typeof Money> {
   return lines.reduce(

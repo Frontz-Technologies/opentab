@@ -73,6 +73,7 @@ export {
   contactNameKey,
 } from "./normalize-number";
 export { documentTaxIdKey } from "./tax-id-key";
+export { billsOfSupplier, sameNumber } from "./same-bill";
 export { listExceptions, listInbox } from "./exceptions";
 export { countExpenseIssues, expenseIssueCondition } from "./expense-issues";
 export type { ExpenseIssueFilter, ExpenseIssueKind } from "./expense-issues";
@@ -159,7 +160,7 @@ export {
   savedPaymentQuote,
   savedTotal,
 } from "./incomplete";
-export { paidProofOf, proofQuoteOf } from "./paid-proof";
+export { paidProofOf, proofQuoteOf, saysStillOwed } from "./paid-proof";
 export { readStateOf, storedReadState, READ_STATE } from "./read-state";
 export type { ReadState, StoredReadState } from "./read-state";
 export type {
