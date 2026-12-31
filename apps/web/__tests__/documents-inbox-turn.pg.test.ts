@@ -212,7 +212,10 @@ describe.skipIf(!enabled)("a save beside a reading of the same file", () => {
       })
       .onConflictDoNothing();
     const { orgId } = await stageUnread();
-    const run = (name: string, input: unknown) => {
+    const run = (
+      name: "create_bill" | "create_supplier_credit",
+      input: unknown,
+    ) => {
       const ctx = ctxFor(db as never);
       return execute(name, input, {
         ...ctx,

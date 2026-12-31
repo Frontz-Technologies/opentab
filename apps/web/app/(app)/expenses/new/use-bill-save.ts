@@ -114,7 +114,10 @@ export function useBillSave(options: Options) {
         // An edit is of a document already; an inbox booking checks by itself.
         if (edit || inboxId || asNew) return;
         const kind = credit ? "supplier_credit" : "bill";
-        const view = await findMatch(read.form, kind);
+        const found = await findMatch(read.form, kind);
+        // Nothing is saved while it is not known whether the user has it.
+        if (!found.ok) return purchaseErrorKey(found.error);
+        const view = found.data.match;
         if (!view) return;
         setFound({ view, form: sentForm.current });
         return true;

@@ -5,6 +5,7 @@ import { createBill } from "@/lib/books";
 import type { Db } from "@opentab/db";
 import { asApp } from "../books/writer-fixtures";
 import { execute, getCapability } from "@/lib/capabilities";
+import { reconcileDocument } from "@/lib/inbox";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
@@ -19,6 +20,11 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// The matching rules as they are; a test states a decision to see its words.
+vi.mock("@/lib/inbox", async (original) => {
+  const actual = await original<typeof import("@/lib/inbox")>();
+  return { ...actual, reconcileDocument: vi.fn(actual.reconcileDocument) };
+});
 
 let db: Db;
 let teardown: () => Promise<void>;
@@ -122,6 +128,56 @@ describe("check_bill_match", () => {
     });
   });
 
+  describe("with several candidates", () => {
+    const made = async (number: string) => {
+      const out = await execute(
+        "create_bill",
+        bill("Match Several", "100.00", { number }),
+        ctxFor(db),
+      );
+      if (!out.ok) throw new Error(out.error.message);
+      return { type: "expense" as const, id: (out.data as { id: string }).id };
+    };
+    const differs = { field: "number", ours: "TPY12", theirs: "TPY13" };
+    /** What the check answers for a decision of the matching rules. */
+    const differencesOf = async (decision: object) => {
+      vi.mocked(reconcileDocument).mockResolvedValueOnce(decision as never);
+      const out = await run(check("Match Several", "S-9"));
+      if (!out.ok) throw new Error(out.error.message);
+      return (
+        out.data as { match: { items: { differences: unknown[] }[] } }
+      ).match.items.map((i) => i.differences);
+    };
+
+    it("gives each candidate its own differences", async () => {
+      const [first, second] = [await made("S-1"), await made("S-2")];
+      expect(
+        await differencesOf({
+          kind: "review",
+          reason: "several",
+          candidates: [first, second],
+          differences: [],
+          each: [
+            { target: first, differences: [] },
+            { target: second, differences: [differs] },
+          ],
+        }),
+      ).toEqual([[], [differs]]);
+    });
+
+    it("puts the differences of a review with no list per candidate on the first only", async () => {
+      const [first, second] = [await made("S-3"), await made("S-4")];
+      expect(
+        await differencesOf({
+          kind: "review",
+          reason: "series",
+          candidates: [first, second],
+          differences: [differs],
+        }),
+      ).toEqual([[differs], []]);
+    });
+  });
+
   it("does not compare an open form with the expense it saved", async () => {
     const attemptId = crypto.randomUUID();
     await execute(
@@ -155,6 +211,18 @@ describe("check_bill_match", () => {
         },
       }),
     );
+    // Its owner finds it: the empty answer below is not for want of a match.
+    const owner = ctxFor(db);
+    const theirs = await execute(
+      "check_bill_match",
+      check("Match Theirs", "T-1"),
+      { ...owner, principal: { ...owner.principal, orgId: other } },
+    );
+    expect(theirs).toMatchObject({
+      ok: true,
+      data: { match: { items: [{ number: "T-1" }] } },
+    });
+
     expect(await run(check("Match Theirs", "T-1"))).toMatchObject({
       ok: true,
       data: { match: null },
