@@ -16,6 +16,7 @@ import {
   attachFile,
   createBill,
   createSale,
+  FileGoneError,
   FileInUseError,
   hasSupplier,
   InvalidContentError,
@@ -26,12 +27,18 @@ import {
 import { billHeldBy } from "./bill-draft";
 import { identityFromFields } from "./identity";
 import { isUuid } from "./ids";
-import { linkDocumentToBill, lockBill, storedFileId } from "./link";
+import { linkDocumentToBill, lockBill } from "./link";
+import {
+  itemFileJoin,
+  selectItemsWithFile,
+  type InboxItemWithFile,
+} from "./item-file";
 import { takeOrgTurn } from "./lock";
 import { savedPaidProof, savedPaymentQuote, savedTotal } from "./incomplete";
 import { reconcileDocument } from "./reconcile";
 import { NOT_INVOICE_REASON } from "./staged";
-import { SOURCE_RECORD_KIND } from "./types";
+
+import { isCredit } from "./document-kind";
 
 export interface InboxBillInput {
   /** The bill as the person typed it. */
@@ -145,12 +152,12 @@ export async function matchingBill(
 async function write(
   db: Db,
   orgId: string,
-  row: InboxItem,
+  row: InboxItemWithFile,
   input: InboxBillInput,
   key: string,
 ): Promise<InboxBillResult> {
   return db.transaction(async (tx) => {
-    const fileId = await storedFileId(tx, orgId, row);
+    const fileId = row.fileId!;
     const made =
       input.document.kind === "supplier_credit"
         ? await createSale(tx, {
@@ -186,11 +193,17 @@ async function write(
 }
 
 async function rowOfItem(db: Db, orgId: string, rowId: string) {
-  const [row] = await db
-    .select()
-    .from(inboxItems)
-    .where(and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)));
+  const [row] = await selectItemsWithFile(db).where(
+    and(eq(inboxItems.id, rowId), eq(inboxItems.orgId, orgId)),
+  );
   return row;
+}
+
+/** The answer when the file was removed or taken between the check and the write. */
+function fileRefusal(e: unknown): InboxBillResult | null {
+  if (e instanceof FileGoneError) return { kind: "file_gone" };
+  if (e instanceof FileInUseError) return { kind: "booked", id: e.documentId };
+  return null;
 }
 
 async function saveLocked(
@@ -211,20 +224,19 @@ async function saveLocked(
   if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
   if (!isOpen(row)) return { kind: "not_found" };
   // The kinds agree: a credit note is never a cost, and nothing else a credit.
-  const note = row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE;
+  const note = isCredit(row.kind);
   if (note !== (input.document.kind === "supplier_credit")) {
     return { kind: note ? "credit_note" : "not_found" };
   }
-  if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
+  if (!row.storageKey) return { kind: "file_gone" };
   const match = input.isNew
     ? null
     : await matchingBill(db, orgId, row.id, input);
   if (match) return { kind: "booked", id: match };
   return write(db, orgId, row, input, key).catch(
     async (e: unknown): Promise<InboxBillResult> => {
-      if (e instanceof FileInUseError) {
-        return { kind: "booked", id: e.documentId };
-      }
+      const refused = fileRefusal(e);
+      if (refused) return refused;
       if (!(e instanceof ItemTaken)) throw e;
       const now = await read();
       return now?.documentId
@@ -280,9 +292,15 @@ export async function linkInboxItemToBill(
         return { kind: "booked", id: row.documentId, own: true };
       }
       if (!isOpen(row)) return { kind: "not_found" };
-      if (!row.filePath || !row.contentSha256) return { kind: "file_gone" };
+      if (!row.storageKey) return { kind: "file_gone" };
       // The bill first, then the item: the order of every other writer.
       if (!(await lockBill(tx, orgId, billId))) return { kind: "not_found" };
+      // Locks the file: its bytes stay, and no other bill takes it.
+      await assertFileFree(tx, {
+        orgId,
+        documentId: billId,
+        fileId: row.fileId!,
+      });
       await takeItem(tx, orgId, row.id);
       const method = INBOX_ITEM_LINK_METHOD.ENTERED;
       if (!(await linkDocumentToBill(tx, orgId, row, billId, method))) {
@@ -291,6 +309,8 @@ export async function linkInboxItemToBill(
       return { kind: "saved", id: billId };
     })
     .catch((e: unknown): InboxBillResult => {
+      const refused = fileRefusal(e);
+      if (refused) return refused;
       // The bill is not there, void, or another organisation's.
       if (e instanceof ItemTaken) return { kind: "not_found" };
       throw e;
@@ -339,7 +359,7 @@ export async function getInboxDraft(
     id: row.id,
     fileName: row.fileName,
     mimeType: row.mimeType ?? "application/pdf",
-    storageKey: row.contentSha256 ? row.filePath : null,
+    storageKey: row.storageKey,
     issueDate: row.issueDate,
     number: row.documentNumber,
     supplierName: row.counterpartyName,
@@ -350,8 +370,8 @@ export async function getInboxDraft(
     quote:
       savedPaidProof(row.rawPayloadJson) ??
       savedPaymentQuote(row.rawPayloadJson),
-    isReceipt: row.kind === SOURCE_RECORD_KIND.RECEIPT,
-    creditNote: row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE,
+    isReceipt: row.isReceipt,
+    creditNote: isCredit(row.kind),
   };
 }
 
@@ -362,22 +382,21 @@ export async function waitingItemOfFile(
   sha256: string,
 ): Promise<{ id: string; creditNote: boolean } | null> {
   const [row] = await db
-    .select()
+    .select({ id: inboxItems.id, kind: inboxItems.kind })
     .from(inboxItems)
+    .innerJoin(files, itemFileJoin)
     .where(
       and(
         eq(inboxItems.orgId, orgId),
-        eq(inboxItems.contentSha256, sha256),
+        eq(files.sha256, sha256),
         eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
-        // Without its file the form cannot save: then an upload is the way.
-        isNotNull(inboxItems.filePath),
+        // Without its bytes the form cannot save: then an upload is the way.
+        isNotNull(files.storedAt),
         openItem(),
       ),
     )
     .limit(1);
-  return row
-    ? { id: row.id, creditNote: row.kind === SOURCE_RECORD_KIND.CREDIT_NOTE }
-    : null;
+  return row ? { id: row.id, creditNote: isCredit(row.kind) } : null;
 }
 
 /**

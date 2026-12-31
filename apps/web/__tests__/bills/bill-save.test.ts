@@ -182,7 +182,10 @@ describe("the check for one the user has already (B21)", () => {
     "asks for a %s and answers the match",
     async (kind) => {
       h.checkBillMatch.mockResolvedValue({ ok: true, data: { match: view } });
-      expect(await findMatch(form(), kind)).toEqual(view);
+      expect(await findMatch(form(), kind)).toEqual({
+        ok: true,
+        data: { match: view },
+      });
       expect(h.checkBillMatch.mock.calls[0][0]).toMatchObject({
         kind,
         supplierName: "Acme",
@@ -191,9 +194,10 @@ describe("the check for one the user has already (B21)", () => {
     },
   );
 
-  it("does not stop the save when the check itself is refused", async () => {
-    h.checkBillMatch.mockResolvedValue({ ok: false, error: {} });
-    expect(await findMatch(form(), "bill")).toBeNull();
+  it("answers a refused check as it is: nothing is known about a match", async () => {
+    const refused = { ok: false, error: { code: "internal", message: "" } };
+    h.checkBillMatch.mockResolvedValue(refused);
+    expect(await findMatch(form(), "bill")).toEqual(refused);
   });
 });
 

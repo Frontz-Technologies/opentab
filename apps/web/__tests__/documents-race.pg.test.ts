@@ -43,12 +43,12 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
 });
 
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha: string) => `${orgId}/sources/${sha}`,
-  ),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
 }));
+vi.mock("@/lib/storage", async (importOriginal) =>
+  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+);
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
@@ -64,7 +64,9 @@ import {
   resumeSourceRecord,
   storeAndAttachFile,
 } from "@/lib/inbox";
-import { NestedOrgLockError, withOrgLock } from "@/lib/inbox/lock";
+import { NestedOrgLockError, takeOrgTurn, withOrgLock } from "@/lib/inbox/lock";
+import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
+import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 import { createFlag } from "@/lib/inbox/create-flag";
 import { lockDocuments } from "@/lib/books";
 import {
@@ -97,7 +99,7 @@ const record = (overrides: Record<string, unknown> = {}) => {
     source: "mydata_received",
     direction: "purchase" as const,
     externalRef: `RACE-${randomUUID()}-${n}`,
-    kind: "invoice",
+    kind: "invoice" as const,
     counterpartyTaxId: "EL123456789",
     counterpartyName: "Supplier SA",
     amount: "124.00",
@@ -1037,6 +1039,38 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       }
     }, 120_000);
 
+    it("RACE-27: a file that arrives while its two bills are merged goes to the bill that stays", async () => {
+      const orgId = await newOrg();
+      const suggested = await suggestion(orgId);
+      const merged = Promise.withResolvers<number>();
+      const commit = Promise.withResolvers<void>();
+      // "Same document", stopped just before it commits.
+      const merge = db.transaction(async (tx) => {
+        await takeOrgTurn(tx as never, orgId);
+        const result = await mergeSuggestedBills(tx as never, orgId, {
+          id: suggested.id,
+          documentId: suggested.documentId!,
+          relatedDocumentId: suggested.relatedDocumentId!,
+        });
+        expect(result).toEqual({ kind: "resolved" });
+        merged.resolve(await backendPid(tx as never));
+        await commit.promise;
+      });
+      const holder = await merged.promise;
+
+      const attached = attach(orgId, suggested.inboxItemId!);
+      await waitUntilBlockedBy(db as never, holder);
+      commit.resolve();
+      await merge;
+
+      expect(await attached).toBe("attached");
+      const held = await db
+        .select({ documentId: documentAttachments.documentId })
+        .from(documentAttachments)
+        .where(eq(documentAttachments.orgId, orgId));
+      expect(held).toEqual([{ documentId: suggested.relatedDocumentId }]);
+    }, 30_000);
+
     it("RACE-29: a sibling record ingested next to Same document on its expense: no deadlock, rows add up (10 rounds)", async () => {
       for (let i = 0; i < 10; i += 1) {
         const orgId = await newOrg();
@@ -1067,8 +1101,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           .insert(inboxItems)
           .values({
             orgId,
-            countryCode: "GR",
-            kind: "invoice",
+            kind: "bill",
             source: "mydata_received",
             direction: "purchase",
             externalRef: `RACE-${randomUUID()}`,

@@ -67,13 +67,9 @@ import {
   orgStorageBytes,
   putFileStream,
 } from "@/lib/storage";
-import { forgetDemoFlags } from "@/lib/storage/put";
+import { forgetDemoFlags, putObject } from "@/lib/storage/put";
 import { Readable } from "node:stream";
-import {
-  storeImportTempFile,
-  storeSourceFile,
-} from "@/lib/expenses/file-storage";
-import { createHash } from "node:crypto";
+import { storeImportTempFile } from "@/lib/expenses/file-storage";
 import { storeReceiptFile } from "@/lib/document-files";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -243,9 +239,11 @@ describe("what a demo organisation may store", () => {
   });
 
   describe("every function that stores a file asks", () => {
-    const sha = createHash("sha256").update(small).digest("hex");
     const stores: [string, (org: string) => Promise<unknown>][] = [
-      ["storeSourceFile", (o) => storeSourceFile(o, sha, small, "a.pdf")],
+      [
+        "putObject",
+        (o) => putObject(`${o}/files/a.pdf`, small).then(() => true),
+      ],
       [
         "storeImportTempFile",
         (o) => storeImportTempFile(o, "i1", small, "a.csv"),

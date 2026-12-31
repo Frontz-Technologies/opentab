@@ -66,8 +66,7 @@ describe("a record that states the VAT", () => {
     });
     await dbHolder.current.insert(inboxItems).values({
       orgId,
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source,
       direction: "purchase",
       externalRef: `VS-${counter}`,

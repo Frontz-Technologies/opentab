@@ -26,21 +26,19 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/expenses/file-storage", () => ({
-  storeSourceFile: vi.fn(
-    async (orgId: string, sha256: string, buffer: Buffer, name: string) => {
-      const key = `${orgId}/sources/${sha256}.${name.split(".").pop()}`;
-      files.set(key, buffer);
-      return key;
-    },
-  ),
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
+}));
+vi.mock("@/lib/storage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/storage")>()),
+  putObject: vi.fn(async (key: string, bytes: Buffer) => {
+    files.set(key, bytes);
+  }),
 }));
 
 import { fetchDocumentPdf } from "@/lib/document-fetch";
 import { storeAndAttachFile } from "@/lib/inbox";
-import { storeSourceFile } from "@/lib/expenses/file-storage";
-import { StorageLimitError } from "@/lib/storage";
+import { putObject, StorageLimitError } from "@/lib/storage";
 import type { safeFetch } from "@/lib/net-safety";
 
 const LINK = "https://provider.example/inv/1";
@@ -87,8 +85,7 @@ describe("fetchDocumentPdf", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         externalRef: `4000${n}`,
         status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
@@ -153,7 +150,7 @@ describe("fetchDocumentPdf", () => {
       pdfState: "fetched",
       pdfHost: "provider.example",
       pdfAttempts: 1,
-      filePath: att.filePath,
+      fileId: expect.any(String),
     });
     expect((await reload(doc.id)).pdfUrlHash).toHaveLength(64);
   });
@@ -184,7 +181,7 @@ describe("fetchDocumentPdf", () => {
     expect(await attachments(bill.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
       pdfReason: "login_required",
-      filePath: null,
+      fileId: null,
     });
   });
 
@@ -221,7 +218,7 @@ describe("fetchDocumentPdf", () => {
     expect(await attachments(bill.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
       status: INBOX_ITEM_STATUS.IGNORED,
-      filePath: null,
+      fileId: null,
       pdfState: "pending",
     });
   });
@@ -301,7 +298,7 @@ describe("fetchDocumentPdf", () => {
 
   it("a storage error after the claim counts as an attempt and ends in failed", async () => {
     const { doc, bill } = await linkedDoc();
-    vi.mocked(storeSourceFile).mockRejectedValue(new Error("disk full"));
+    vi.mocked(putObject).mockRejectedValue(new Error("disk full"));
     try {
       const f = answer(PDF);
       for (let i = 1; i <= 5; i++) {
@@ -313,11 +310,10 @@ describe("fetchDocumentPdf", () => {
         expect(result).toBe(i < 5 ? "pending" : "failed");
       }
     } finally {
-      vi.mocked(storeSourceFile).mockReset();
-      vi.mocked(storeSourceFile).mockImplementation(
-        async (o: string, sha: string, _b: Buffer, name: string) =>
-          `${o}/sources/${sha}.${name.split(".").pop()}`,
-      );
+      vi.mocked(putObject).mockReset();
+      vi.mocked(putObject).mockImplementation(async (key, bytes) => {
+        files.set(key, bytes as Buffer);
+      });
     }
     expect((await reload(doc.id)).pdfState).toBe("failed");
     expect(await attachments(bill.id)).toHaveLength(0);
@@ -325,15 +321,14 @@ describe("fetchDocumentPdf", () => {
 
   it("a demo organisation with no room fails the fetch at once, without retries", async () => {
     const { doc, bill } = await linkedDoc();
-    vi.mocked(storeSourceFile).mockRejectedValue(new StorageLimitError());
+    vi.mocked(putObject).mockRejectedValue(new StorageLimitError());
     try {
       expect(await fetchDocumentPdf(orgId, doc.id, answer(PDF))).toBe("failed");
     } finally {
-      vi.mocked(storeSourceFile).mockReset();
-      vi.mocked(storeSourceFile).mockImplementation(
-        async (o: string, sha: string, _b: Buffer, name: string) =>
-          `${o}/sources/${sha}.${name.split(".").pop()}`,
-      );
+      vi.mocked(putObject).mockReset();
+      vi.mocked(putObject).mockImplementation(async (key, bytes) => {
+        files.set(key, bytes as Buffer);
+      });
     }
     expect((await reload(doc.id)).pdfReason).toBe("storage_limit");
     expect(await attachments(bill.id)).toHaveLength(0);
@@ -373,6 +368,7 @@ describe("fetchDocumentPdf", () => {
     const f = answer(PDF);
     const unlinked = await linkedDoc({
       status: INBOX_ITEM_STATUS.UNMATCHED,
+      documentId: null,
     });
     const mailbox = await linkedDoc({ source: "mailbox" });
     const mine = await linkedDoc();

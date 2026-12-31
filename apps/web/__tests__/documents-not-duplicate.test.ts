@@ -14,7 +14,12 @@ import {
 } from "@opentab/db/schema";
 // Before anything that reaches lib/inbox: the lock mock below needs it.
 import { serialReentrantLock } from "./helpers/org-lock-stub";
-import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
+import {
+  planFor,
+  seedOrg,
+  storedRow,
+  seedFile,
+} from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
 
@@ -354,7 +359,7 @@ describe("not a duplicate, create expense (engine)", () => {
     );
     await check(
       await row(org, {
-        kind: "credit_note",
+        kind: "supplier_credit",
         source: "mailbox",
         externalRef: "D7-MAIL",
       }),
@@ -365,12 +370,12 @@ describe("not a duplicate, create expense (engine)", () => {
       "currency",
     );
     await check(
-      await row(org, { kind: "credit_note", externalRef: "D7-INC" }),
+      await row(org, { kind: "supplier_credit", externalRef: "D7-INC" }),
       "incomplete",
       async () => ({ refused: "incomplete" }),
     );
     await check(
-      await row(org, { kind: "credit_note", externalRef: "D7-TOT" }),
+      await row(org, { kind: "supplier_credit", externalRef: "D7-TOT" }),
       "credit_totals",
       async () => ({ refused: "credit_totals" }),
     );
@@ -443,11 +448,13 @@ describe("not a duplicate, create expense (engine)", () => {
       externalRef: "D10B-MAIL",
       amount: null,
       issueDate: "2026-03-12",
-      fileName: "scan.pdf",
-      mimeType: "application/pdf",
-      fileSize: 10,
-      filePath: `${org}/sources/d10b.pdf`,
-      contentSha256: "d10b".padEnd(64, "0"),
+      fileId: (
+        await seedFile(db(), org, {
+          sha256: "d10b".padEnd(64, "0"),
+          originalName: "scan.pdf",
+          storageKey: `${org}/sources/d10b.pdf`,
+        })
+      ).id,
       fetchedAt: new Date(Date.now() - 2 * 3_600_000),
       rawPayloadJson: { read: { state: "incomplete" } },
     });
@@ -469,7 +476,7 @@ describe("not a duplicate, create expense (engine)", () => {
       supplierInvoiceNumber: "CN-1",
     });
     const r = await row(org, {
-      kind: "credit_note",
+      kind: "supplier_credit",
       amount: "50.00",
       documentNumber: "CN-9",
       documentNumberNormalized: "CN9",

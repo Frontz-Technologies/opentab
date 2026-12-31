@@ -38,7 +38,8 @@ import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
 import { processPurgeIdempotencyKeys } from "./lib/jobs/processors/purge-idempotency-keys";
 import { processPurgeProposals } from "./lib/jobs/processors/purge-proposals";
 import { runAllSteps } from "./lib/jobs/run-steps";
-import { processDeleteExpenseFiles } from "./lib/jobs/processors/delete-expense-files";
+import { processDeleteStoredFiles } from "./lib/jobs/processors/delete-stored-files";
+import { processSweepFiles } from "./lib/jobs/processors/sweep-files";
 import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
 import { processBackup } from "./lib/jobs/processors/backup";
 import {
@@ -153,7 +154,7 @@ async function registerRepeatables(
   await scheduleIntegrationReconcile();
   log.info("registered repeatable integration-reconcile (every 15 minutes)");
 
-  // The only way saved outbox rows (expense file cleanup) reach the queue.
+  // The only way saved outbox rows (stored file cleanup) reach the queue.
   await scheduleOutboxDrain();
   log.info("registered repeatable outbox-drain (every minute)");
 
@@ -172,6 +173,19 @@ async function registerRepeatables(
     },
   );
   log.info("registered repeatable document-fetch (every 5 minutes)");
+
+  const sweepFiles = new Queue(QUEUE.SWEEP_FILES, {
+    connection: getRedisConnection(),
+  });
+  await sweepFiles.add(
+    QUEUE.SWEEP_FILES,
+    {},
+    {
+      repeat: { pattern: "0 2 * * *", tz: "UTC" }, // after the nightly backup
+      jobId: SCHEDULER_JOB_IDS[5],
+    },
+  );
+  log.info("registered repeatable sweep-files (daily 02:00 UTC)");
 }
 
 async function main() {
@@ -211,12 +225,21 @@ async function main() {
           { connection: getRedisConnection() },
         ),
         new Worker(
-          QUEUE.DELETE_EXPENSE_FILES,
+          QUEUE.DELETE_STORED_FILES,
           defineOrgJob(
-            QUEUE.DELETE_EXPENSE_FILES,
+            QUEUE.DELETE_STORED_FILES,
             orgPayloadSchema,
-            async (data) => processDeleteExpenseFiles(data),
+            async (data, { job }) =>
+              processDeleteStoredFiles(data, {
+                jobId: job.id,
+                finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+              }),
           ),
+          { connection: getRedisConnection() },
+        ),
+        new Worker(
+          QUEUE.SWEEP_FILES,
+          defineSystemJob(QUEUE.SWEEP_FILES, processSweepFiles),
           { connection: getRedisConnection() },
         ),
         new Worker(

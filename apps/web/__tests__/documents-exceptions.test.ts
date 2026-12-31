@@ -302,8 +302,7 @@ describe("listExceptions", () => {
       .values({
         direction: "purchase",
         orgId,
-        countryCode: "GR",
-        kind: "invoice",
+        kind: "bill",
         externalRef: "UNPROC-1",
       })
       .returning();

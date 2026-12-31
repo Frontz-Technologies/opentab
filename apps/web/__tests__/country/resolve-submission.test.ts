@@ -502,11 +502,11 @@ describe("It is not there", () => {
 const storeRecord = (documentId: string | null) =>
   db.insert(inboxItems).values({
     orgId: ORG,
-    countryCode: "GR",
-    kind: "mydata",
+    kind: "invoice",
     externalRef: MARK,
     direction: "sale",
     documentId,
+    status: documentId ? 2 : 1,
   } as never);
 
 describe("It is there", () => {

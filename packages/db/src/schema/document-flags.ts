@@ -44,9 +44,7 @@ export const documentFlags = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
     kind: varchar("kind", { length: 50 }).notNull(),
-    inboxItemId: uuid("inbox_item_id").references(() => inboxItems.id, {
-      onDelete: "cascade",
-    }),
+    inboxItemId: uuid("inbox_item_id"),
     documentId: uuid("document_id"),
     /** `suggested_match` only: the older bill the draft may be. */
     relatedDocumentId: uuid("related_document_id"),
@@ -58,6 +56,12 @@ export const documentFlags = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
+    foreignKey({
+      name: "document_flag_inbox_item_fk",
+      columns: [table.orgId, table.inboxItemId],
+      foreignColumns: [inboxItems.orgId, inboxItems.id],
+    }).onDelete("cascade"),
+    index("document_flag_inbox_item_idx").on(table.orgId, table.inboxItemId),
     foreignKey({
       name: "document_flag_document_fk",
       columns: [table.orgId, table.documentId],

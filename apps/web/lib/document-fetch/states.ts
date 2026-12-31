@@ -1,9 +1,10 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   inboxItems,
   INBOX_ITEM_PDF_STATE as STATE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { isUuid } from "@/lib/inbox";
 
@@ -13,8 +14,6 @@ export interface PdfState {
   reason: string | null;
   host: string | null;
 }
-
-const LINKED = [INBOX_ITEM_STATUS.MATCHED, INBOX_ITEM_STATUS.CONFIRMED];
 
 /** The PDF state of the record linked to an expense, or null when none was looked at. */
 export async function getPdfStateForExpense(
@@ -34,7 +33,7 @@ export async function getPdfStateForExpense(
       and(
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.documentId, documentId),
-        inArray(inboxItems.status, LINKED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
       ),
     )
     .limit(1);
@@ -46,6 +45,7 @@ export async function getPdfStateForExpense(
  * document counts as success. Returns false for any other state.
  */
 export async function retryPdfFetch(
+  db: Db,
   orgId: string,
   docId: string,
 ): Promise<boolean> {
@@ -64,7 +64,7 @@ export async function retryPdfFetch(
         eq(inboxItems.id, docId),
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.pdfState, STATE.FAILED),
-        inArray(inboxItems.status, LINKED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
       ),
     )
     .returning({ id: inboxItems.id });
@@ -78,7 +78,7 @@ export async function retryPdfFetch(
         eq(inboxItems.id, docId),
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.pdfState, STATE.PENDING),
-        inArray(inboxItems.status, LINKED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
       ),
     );
   return !!waiting;

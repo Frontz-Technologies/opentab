@@ -1,20 +1,46 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+  afterEach,
+} from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentAttachments,
   documentFlags,
   documents,
+  files,
   inboxItems,
   INBOX_ITEM_STATUS,
   payments,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import type { Db } from "@opentab/db";
+import { seedOrg, seedFile, fileOfItem } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
 }));
+// Runs before the file of an item is checked: what another writer does then.
+const { beforeFileCheck } = vi.hoisted(() => ({
+  beforeFileCheck: { run: null as null | ((db: Db) => Promise<unknown>) },
+}));
+vi.mock("@/lib/books", async (importOriginal) => {
+  const books = await importOriginal<typeof import("@/lib/books")>();
+  return {
+    ...books,
+    assertFileFree: async (
+      ...args: Parameters<typeof books.assertFileFree>
+    ) => {
+      await beforeFileCheck.run?.(args[0]);
+      return books.assertFileFree(...args);
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -29,6 +55,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 import { createBill, createDocument } from "@/lib/books";
 import {
   getInboxDraft,
+  linkInboxItemToBill,
   matchingBill,
   saveBillForInboxItem,
   waitingItemOfFile,
@@ -52,6 +79,7 @@ let n = 0;
 async function waiting(
   slug: string,
   over: Partial<typeof inboxItems.$inferInsert> = {},
+  sha256?: string,
 ) {
   const org = await seedOrg(db, slug);
   n += 1;
@@ -60,15 +88,15 @@ async function waiting(
     .values({
       orgId: org,
       direction: "purchase",
-      countryCode: "GR",
-      kind: "invoice",
+      kind: "bill",
       source: "mailbox",
       externalRef: `inbox-${n}`,
-      fileName: `scan-${n}.pdf`,
-      mimeType: "application/pdf",
-      fileSize: 10,
-      filePath: `${org}/sources/${n}.pdf`,
-      contentSha256: String(n).padStart(64, "a"),
+      fileId: (
+        await seedFile(db, org, {
+          originalName: `scan-${n}.pdf`,
+          sha256: sha256 ?? String(n).padStart(64, "a"),
+        })
+      ).id,
       rawPayloadJson: { read: { state: "failed" } },
       ...over,
     })
@@ -194,7 +222,8 @@ describe("a bill typed for a file in the inbox", () => {
   });
 
   it("asks for the file again when it is gone (B92)", async () => {
-    const { org, row } = await waiting("in-gone", { filePath: null });
+    const { org, row } = await waiting("in-gone");
+    await db.update(files).set({ storedAt: null }).where(eq(files.orgId, org));
     expect(await saveBillForInboxItem(db, org, row.id, typed(org))).toEqual({
       kind: "file_gone",
     });
@@ -238,7 +267,7 @@ describe("a bill typed for a file in the inbox", () => {
 
   it("never books a half-read credit note of 62.00 as a bill", async () => {
     const { org, row } = await waiting("in-credit", {
-      kind: "credit_note",
+      kind: "supplier_credit",
       rawPayloadJson: { read: { state: "incomplete", total: "62.00" } },
     });
 
@@ -256,7 +285,9 @@ describe("a bill typed for a file in the inbox", () => {
     ).toEqual({ kind: "credit_note" });
     expect(await billsOf(org)).toHaveLength(0);
     // Its file waits for the supplier credit form.
-    expect(await waitingItemOfFile(db, org, row.contentSha256!)).toEqual({
+    expect(
+      await waitingItemOfFile(db, org, (await fileOfItem(db, row)).sha256),
+    ).toEqual({
       id: row.id,
       creditNote: true,
     });
@@ -264,12 +295,13 @@ describe("a bill typed for a file in the inbox", () => {
 
   it("books a 62.00 credit note as a supplier credit with its file", async () => {
     const half = {
-      kind: "credit_note" as const,
-      contentSha256: "d".repeat(64),
+      kind: "supplier_credit" as const,
       rawPayloadJson: { read: { state: "incomplete", total: "62.00" } },
-    };
-    const { org, row } = await waiting("in-credit-save", half);
-    const theirs = await waiting("in-credit-theirs", half);
+    } satisfies Partial<typeof inboxItems.$inferInsert>;
+    // Both organisations hold the same bytes.
+    const bytes = "d".repeat(64);
+    const { org, row } = await waiting("in-credit-save", half, bytes);
+    const theirs = await waiting("in-credit-theirs", half, bytes);
     const input = typed(org, { price: "62.00" });
     const credit: InboxBillInput = {
       ...input,
@@ -353,5 +385,97 @@ describe("a bill typed for a file in the inbox", () => {
     expect(await saveBillForInboxItem(db, org, row.id, typed(org))).toEqual({
       kind: "not_found",
     });
+  });
+});
+
+describe("adding the file of an inbox item to a bill", () => {
+  afterEach(() => {
+    beforeFileCheck.run = null;
+  });
+  const removeBytes = (orgId: string) => (tx: Db) =>
+    tx.update(files).set({ storedAt: null }).where(eq(files.orgId, orgId));
+
+  /** A bill of the organisation that has no file, and a waiting item. */
+  async function billAndItem(slug: string) {
+    const { org, row } = await waiting(slug);
+    const made = await saveBillForInboxItem(db, org, row.id, typed(org));
+    if (made.kind !== "saved") throw new Error("expected saved");
+    return { org, billA: made.id, fileA: row.fileId! };
+  }
+
+  it("answers with the bill that holds the file already", async () => {
+    const { org, billA, fileA } = await billAndItem("add-held");
+    const [bare] = await db
+      .insert(inboxItems)
+      .values({
+        orgId: org,
+        direction: "purchase",
+        kind: "bill",
+        source: "mailbox",
+        externalRef: "add-held-again",
+        fileId: fileA,
+      })
+      .returning();
+    const [billB] = await db
+      .insert(documents)
+      .values({
+        ...(
+          await db.select().from(documents).where(eq(documents.id, billA))
+        )[0],
+        id: undefined,
+        number: "B-2",
+        importIdempotencyKey: null,
+      })
+      .returning();
+
+    expect(await linkInboxItemToBill(db, org, bare.id, billB.id)).toEqual({
+      kind: "booked",
+      id: billA,
+    });
+    expect((await rowOf(bare.id)).documentId).toBeNull();
+  });
+
+  it("is file_gone, and changes nothing, when the bytes go in between", async () => {
+    const { org, row } = await waiting("add-gone");
+    const source = await waiting("add-gone-src");
+    const made = await saveBillForInboxItem(
+      db,
+      source.org,
+      source.row.id,
+      typed(source.org),
+    );
+    expect(made.kind).toBe("saved");
+    const [bill] = await db
+      .insert(documents)
+      .values({
+        ...(
+          await db
+            .select()
+            .from(documents)
+            .where(eq(documents.orgId, source.org))
+        )[0],
+        id: undefined,
+        orgId: org,
+        contactId: null,
+        categoryId: null,
+        importIdempotencyKey: null,
+      })
+      .returning();
+    beforeFileCheck.run = removeBytes(org);
+
+    expect(await linkInboxItemToBill(db, org, row.id, bill.id)).toEqual({
+      kind: "file_gone",
+    });
+    expect((await rowOf(row.id)).documentId).toBeNull();
+  });
+
+  it("is file_gone from the bill form too, and books nothing", async () => {
+    const { org, row } = await waiting("form-gone");
+    beforeFileCheck.run = removeBytes(org);
+
+    expect(await saveBillForInboxItem(db, org, row.id, typed(org))).toEqual({
+      kind: "file_gone",
+    });
+    expect(await billsOf(org)).toEqual([]);
   });
 });

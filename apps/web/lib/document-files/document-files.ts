@@ -130,10 +130,14 @@ async function waitsInInbox(
   const [row] = await db
     .select({ id: inboxItems.id })
     .from(inboxItems)
+    .innerJoin(
+      files,
+      and(eq(files.orgId, inboxItems.orgId), eq(files.id, inboxItems.fileId)),
+    )
     .where(
       and(
         eq(inboxItems.orgId, orgId),
-        eq(inboxItems.contentSha256, sha),
+        eq(files.sha256, sha),
         ne(inboxItems.status, INBOX_ITEM_STATUS.IGNORED),
         or(
           isNull(inboxItems.documentId),
@@ -299,7 +303,10 @@ export async function addDocumentFile(
 export type RemoveDocumentFileResult =
   "removed" | "notFound" | "sourceFileLocked" | "periodClosed";
 
-/** Takes a file off an expense. The stored object stays. */
+/**
+ * Takes a file off an expense. The daily sweep removes it when nothing else
+ * uses it.
+ */
 export async function removeDocumentFile(
   db: Db,
   orgId: string,
