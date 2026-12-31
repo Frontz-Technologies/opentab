@@ -25,6 +25,7 @@ import {
 import { NameSupplier } from "./name-supplier";
 import type { SupplierOption } from "./supplier-options";
 import { voidBillPayment } from "../expenses/bill-actions";
+import { useSaleRun } from "./sale-run";
 
 type Outcome = Awaited<ReturnType<typeof markNoVat>>;
 
@@ -60,24 +61,12 @@ const isUnread = (props: ExceptionActionsProps) =>
   props.readState !== "reading" &&
   !!props.inboundDocumentId;
 
-/** Voiding the payment closes its question in the same step. */
-async function undoPayment(paid: { paymentId: string; documentId: string }) {
-  const result = await voidBillPayment({
-    id: paid.paymentId,
-    documentId: paid.documentId,
-  });
-  if (result.ok) return { success: true as const };
-  const error = result.key === "noPermission" ? "forbidden" : "unsupported";
-  return { success: false as const, error: error as "forbidden" };
-}
-
 /** The write a confirmed decision makes, or null when the row cannot make it. */
 function confirmedCall(
   kind: ConfirmKind,
-  { flagId, inboundDocumentId, undo }: ExceptionActionsProps,
+  { flagId, inboundDocumentId }: ExceptionActionsProps,
   change: SourceChange | undefined,
 ): (() => Promise<Outcome>) | null {
-  if (kind === "undo") return undo ? () => undoPayment(undo) : null;
   if (kind === "ignore") {
     return inboundDocumentId ? () => ignoreRecord(inboundDocumentId) : null;
   }
@@ -98,7 +87,10 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   const t = useTranslations("documents");
   const tCommon = useTranslations("common");
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [running, startTransition] = useTransition();
+  // Its refusals are the books' own, with their dates.
+  const sale = useSaleRun();
+  const pending = running || sale.pending;
   // One confirm dialog serves the ways of leaving the list without a decision
   // and the one that replaces the user's lines.
   const [confirm, setConfirmKind] = useState<ConfirmKind>("ignore");
@@ -239,7 +231,23 @@ export function ExceptionActions(props: ExceptionActionsProps) {
     }
   }
 
+  /** Voiding the payment closes its question in the same step. */
+  function undoPayment() {
+    if (!undo) return;
+    const close = () => setConfirmOpen(false);
+    sale.run(
+      () =>
+        voidBillPayment({ id: undo.paymentId, documentId: undo.documentId }),
+      () => {
+        toast.success(t("result.done"));
+        close();
+      },
+      close,
+    );
+  }
+
   function confirmAction() {
+    if (confirm === "undo") return undoPayment();
     const call = confirmedCall(confirm, props, snapshot?.change);
     const done = confirm === "ignore" ? "result.ignored" : "result.done";
     if (call) run(call, t(done));

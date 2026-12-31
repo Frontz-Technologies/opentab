@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   nameSupplier: vi.fn(),
   payOnDate: vi.fn(),
   voidPayment: vi.fn(),
+  toastError: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -49,7 +50,7 @@ vi.mock("next-intl/server", async () => {
   };
 });
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  toast: { error: h.toastError, success: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
   createBillAction: vi.fn(),
@@ -386,6 +387,25 @@ describe("the inbox cards", () => {
     expect(
       screen.queryByRole("button", { name: en.documents.action.markDone }),
     ).toBeTruthy();
+  });
+
+  it("says why an Undo was refused, with the closed month", async () => {
+    h.voidPayment.mockResolvedValue({
+      ok: false,
+      key: "periodClosed",
+      start: "1 Dec",
+      end: "31 Dec",
+    });
+    render(wrap(await list([doubted], true)));
+
+    await click(screen.getByTestId("card-undo-payment"));
+    await click(
+      screen.getAllByRole("button", { name: en.documents.action.undo }).at(-1)!,
+    );
+
+    expect(h.toastError).toHaveBeenCalledWith(
+      expect.stringContaining("31 Dec"),
+    );
   });
 
   it("opens the form for a file nobody read", async () => {
