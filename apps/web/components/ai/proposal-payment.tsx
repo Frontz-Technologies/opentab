@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { formatted, type Ctx } from "./proposal-fields";
+import { showInvisible } from "./show-invisible";
 import type { CardModel, Prim } from "./proposal-model";
 
 /**
@@ -19,11 +20,14 @@ export function ProposalPayment({ card, ctx }: { card: CardModel; ctx: Ctx }) {
     <p className="mt-3 text-sm font-medium text-on-surface">
       {day === null
         ? t("none")
-        : t("recorded", {
-            amount: shown("paidTotal", after("paidTotal")),
-            currency: String(after("currency")),
-            date: shown("paidOn", day),
-          })}
+        : // The whole sentence: an amount or currency no one could format is in it.
+          showInvisible(
+            t("recorded", {
+              amount: shown("paidTotal", after("paidTotal")),
+              currency: String(after("currency")),
+              date: shown("paidOn", day),
+            }),
+          )}
     </p>
   );
 }

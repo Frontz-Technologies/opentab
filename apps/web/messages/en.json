@@ -128,7 +128,7 @@
       "contactFailed": "The contact could not be checked. Reject this and ask again.",
       "issueDate": "Issue date: {date}",
       "linesLabel": "Lines",
-      "line": "<n>{name}</n>: {quantity} × {price}, VAT {rate}%",
+      "line": "<n>{name}</n>: <q>{quantity}</q><u>{unit}</u> × <p>{price}</p>, VAT <r>{rate}</r>%",
       "pricesInclude": "Prices include VAT",
       "pricesExclude": "Prices exclude VAT",
       "dueDate": "Due date: {date}",
