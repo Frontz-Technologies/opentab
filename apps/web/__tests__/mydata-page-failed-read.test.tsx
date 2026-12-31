@@ -79,4 +79,13 @@ describe("the myDATA settings page", () => {
     renderToStaticMarkup(await Page());
     expect(m.form).toHaveBeenCalledWith(null);
   });
+
+  it("says that a saved login cannot be read, in place of the sync status", async () => {
+    m.status.mockResolvedValue({
+      ok: true,
+      data: { enabled: true, readable: false, environment: "sandbox" },
+    });
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("unreadableLogin");
+  });
 });
