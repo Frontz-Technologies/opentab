@@ -8,6 +8,7 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { MOST_AMOUNT } from "@/lib/entities";
 import { committedAmount, creditedAmount, isFromSource, room } from "./credits";
 import {
   InvalidContentError,
@@ -105,6 +106,23 @@ function assertDecimals(content: ContentInput, currency: string): void {
   }
 }
 
+/** Computed amounts stay within what forms and imports take, so none reaches the database too large. */
+function assertFits(lines: ComputedLine[], totals: Totals): void {
+  const tooLarge = (amount: string) => new Money(amount).abs().gt(MOST_AMOUNT);
+  const at = lines.findIndex((l) => tooLarge(l.netAmount));
+  if (at >= 0) {
+    throw new InvalidContentError(
+      "line_too_large",
+      `Line ${at + 1} is too large`,
+      undefined,
+      at + 1,
+    );
+  }
+  if ([totals.taxInclusiveTotal, totals.payableTotal].some(tooLarge)) {
+    throw new InvalidContentError("total_too_large", "The total is too large");
+  }
+}
+
 /**
  * Replaces all lines and line taxes of a document and sets its total columns:
  * the one place these are written (the header, status and rights are checked by
@@ -148,6 +166,7 @@ export async function writeContent(
           taxes: l.taxes,
         }));
   const totals = totalsFromRows(lines);
+  assertFits(lines, totals);
   // A document that exists keeps covering what is paid and credited, whoever calls.
   if (existing) await assertTotalCovers(db, existing, totals.payableTotal);
 

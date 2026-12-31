@@ -151,6 +151,31 @@ describe("create_bill_from_inbox", () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
+  it.each(["create_bill_from_inbox", "link_inbox_file"])(
+    "%s keeps the page for an item that has a document already",
+    async (name) => {
+      const row = await waiting();
+      const made = await create({
+        inboxItemId: row.id,
+        bill: bill(`Cap Booked ${name}`),
+      });
+      const id = (made as { data: { id: string } }).data.id;
+      vi.mocked(revalidatePath).mockClear();
+
+      const out = await execute(
+        name,
+        name === "link_inbox_file"
+          ? { inboxItemId: row.id, billId: id }
+          : { inboxItemId: row.id, bill: bill("Cap Again") },
+        ctxFor(db),
+      );
+
+      expect(out).toMatchObject({ ok: true, data: { kind: "booked", id } });
+      // A refresh would redirect and drop the typed form with its panel.
+      expect(revalidatePath).not.toHaveBeenCalled();
+    },
+  );
+
   it("B76: refuses a total of 0.00 and leaves the item", async () => {
     const row = await waiting();
     const out = await create({

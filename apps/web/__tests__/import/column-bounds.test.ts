@@ -7,7 +7,8 @@ import {
   contacts,
   contactIdentifiers,
 } from "@opentab/db";
-import { MONEY_MAX, QUANTITY_MAX } from "@/lib/validation";
+import { MOST_AMOUNT } from "@/lib/entities";
+import { QUANTITY_MAX } from "@/lib/validation";
 import { expenseRowSchema } from "@/lib/import/importers/expenses";
 import { invoiceRowSchema } from "@/lib/import/importers/invoices";
 import { creditNoteRowSchema } from "@/lib/import/importers/credit-notes";
@@ -34,9 +35,9 @@ const vatCol = getTableColumns(contactIdentifiers).value;
 
 describe("numeric bounds follow the columns", () => {
   it("an imported document fits the document columns", () => {
-    expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(documentCols.payableTotal));
-    expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(lineCols.unitPrice));
-    expect(MONEY_MAX).toBeLessThanOrEqual(maxOf(lineCols.netAmount));
+    expect(MOST_AMOUNT).toBeLessThanOrEqual(maxOf(documentCols.payableTotal));
+    expect(MOST_AMOUNT).toBeLessThanOrEqual(maxOf(lineCols.unitPrice));
+    expect(MOST_AMOUNT).toBeLessThanOrEqual(maxOf(lineCols.netAmount));
     expect(QUANTITY_MAX).toBeLessThanOrEqual(maxOf(lineCols.quantity));
   });
 });

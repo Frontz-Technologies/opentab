@@ -8,10 +8,14 @@ export const Money = Decimal.clone({
 
 const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
-/** ISO minor units of a currency, capped at 2 (EN 16931 BR-DEC). */
+export const isKnownCurrency = (currency: string): boolean =>
+  CURRENCIES.has(currency.toUpperCase());
+
+/** ISO minor units of a currency, capped at 2 (EN 16931 BR-DEC); "" is a preview that has no currency yet: two. */
 export function minorUnits(currency: string): number {
   const code = currency.toUpperCase();
-  if (!CURRENCIES.has(code)) {
+  if (code === "") return 2;
+  if (!isKnownCurrency(code)) {
     throw new RangeError(`Unknown currency: ${currency}`);
   }
   const digits = new Intl.NumberFormat("en", {

@@ -15,10 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyDisplay } from "@/components/ui/money-display";
-import {
-  calculateInvoiceTotals,
-  calculateLineTotal,
-} from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books/quote-figures";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
 import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
@@ -114,14 +111,17 @@ function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   };
 }
 
-function recalcItem(item: LineItem, usesInclusiveTax: boolean): LineItem {
-  const result = calculateLineTotal({
-    quantity: item.quantity || "0",
-    unitPrice: item.unitPrice || "0",
-    taxRate: item.taxRate || "0",
+function recalcItem(
+  item: LineItem,
+  usesInclusiveTax: boolean,
+  currency: string,
+): LineItem {
+  const [{ taxAmount, lineTotal }] = quoteFigures(
+    [item],
     usesInclusiveTax,
-  });
-  return { ...item, taxAmount: result.taxAmount, lineTotal: result.lineTotal };
+    currency,
+  ).lines;
+  return { ...item, taxAmount, lineTotal };
 }
 
 export function LineItemsBuilder({
@@ -160,7 +160,11 @@ export function LineItemsBuilder({
         onItemEdit?.(target.id);
       }
       updated[index] = { ...target, [field]: value };
-      updated[index] = recalcItem(updated[index], usesInclusiveTax);
+      updated[index] = recalcItem(
+        updated[index],
+        usesInclusiveTax,
+        currencyCode,
+      );
       onChange(updated);
     },
     [items, onChange, usesInclusiveTax, previewIds, onItemEdit],
@@ -200,7 +204,7 @@ export function LineItemsBuilder({
         taxAmount: "0.00",
         lineTotal: "0.00",
       };
-      const recalced = recalcItem(newItem, usesInclusiveTax);
+      const recalced = recalcItem(newItem, usesInclusiveTax, currencyCode);
       onChange([...items, recalced]);
     },
     [items, onChange, defaultTaxRate, usesInclusiveTax],
@@ -238,7 +242,7 @@ export function LineItemsBuilder({
     if (!flipped && !recalcOnMount) return;
     let dirty = false;
     const updated = items.map((item) => {
-      const recalced = recalcItem(item, usesInclusiveTax);
+      const recalced = recalcItem(item, usesInclusiveTax, currencyCode);
       if (
         recalced.taxAmount !== item.taxAmount ||
         recalced.lineTotal !== item.lineTotal
@@ -255,16 +259,9 @@ export function LineItemsBuilder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usesInclusiveTax]);
 
-  // Uses the server's totals function so the footer matches what is saved,
+  // The calculation a save uses, so the footer matches what is stored,
   // unless the caller passes its own footer totals.
-  const totals = calculateInvoiceTotals(
-    items.map((item) => ({
-      quantity: item.quantity || "0",
-      unitPrice: item.unitPrice || "0",
-      taxRate: item.taxRate || "0",
-    })),
-    usesInclusiveTax,
-  );
+  const { totals } = quoteFigures(items, usesInclusiveTax, currencyCode);
   const subtotal = footerTotals?.subtotal ?? Number(totals.subtotal);
   const totalTax = footerTotals?.tax ?? Number(totals.taxAmount);
   const total = footerTotals?.total ?? Number(totals.total);

@@ -1,4 +1,4 @@
-import { Money } from "./money";
+import { isKnownCurrency, Money } from "./money";
 import { computeDocument } from "./totals";
 
 export type QuoteFigureInput = {
@@ -11,7 +11,7 @@ export type QuoteFigures = {
   totals: { subtotal: string; taxAmount: string; total: string };
 };
 
-const PLAIN = /^\d+(\.\d+)?$/;
+const PLAIN = /^(\d+(\.\d*)?|\.\d+)$/;
 /** A number being typed ("", "abc") counts as 0 so a preview never throws. */
 const plain = (s: string) => (PLAIN.test(s) ? s : "0");
 
@@ -26,7 +26,8 @@ export function quoteFigures(
   currency: string,
 ): QuoteFigures {
   const { lines, totals } = computeDocument({
-    currency,
+    // A code read from a receipt may be none we know: no currency then.
+    currency: isKnownCurrency(currency) ? currency : "",
     pricesIncludeTax,
     lines: items.map((item, i) => {
       const rate = plain(item.taxRate);

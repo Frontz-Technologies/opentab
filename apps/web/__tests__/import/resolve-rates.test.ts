@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 
 // 1 USD = 0.92 EUR; any other currency has no rate. Never a live call.
-vi.mock("@/lib/fx", () => ({
+vi.mock("@/lib/fx", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/fx")>()),
   getFxRateWithFallback: vi.fn(async (_d: Date, from: string) => {
     if (from === "USD") return { rate: 0.92 };
+    if (from === "IDR") return { rate: 0.00005234 };
     throw new Error("no rate");
   }),
 }));
@@ -22,8 +24,13 @@ describe("resolveRates", () => {
     const [r] = await resolveRates("EUR", [ok(2, "USD")], [{}], "issueDate");
     expect(r).toMatchObject({
       kind: "ok",
-      data: { currencyCode: "USD", __exchangeRate: "0.920000" },
+      data: { currencyCode: "USD", __exchangeRate: "0.92000000" },
     });
+  });
+
+  it("keeps every digit of a small rate", async () => {
+    const [r] = await resolveRates("EUR", [ok(2, "IDR")], [{}], "issueDate");
+    expect(r).toMatchObject({ data: { __exchangeRate: "0.00005234" } });
   });
 
   it("gives an empty currency the organisation's, rate 1", async () => {

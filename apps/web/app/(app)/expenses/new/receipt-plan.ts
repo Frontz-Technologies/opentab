@@ -57,6 +57,7 @@ export function planAutofill(
         totalAmount: data.totalAmount,
         description: data.description,
         usesInclusiveTax: inclusive,
+        currency: data.currency ?? cur.currencyCode,
       })
     : [];
   return acceptExtractionPreview({

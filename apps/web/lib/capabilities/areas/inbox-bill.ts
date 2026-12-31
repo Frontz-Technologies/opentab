@@ -73,6 +73,13 @@ const base = {
   ],
 } as const;
 
+/**
+ * The two writes of the expense form: a refresh after an answer that wrote
+ * nothing would redirect away from the typed form of a closed item.
+ */
+const whenSaved = (input: unknown, output: unknown) =>
+  (output as { kind: string }).kind === "saved" ? base.revalidate() : [];
+
 async function created(
   ctx: HandlerContext,
   result: InboxBillResult,
@@ -145,6 +152,7 @@ function grossOf(
 
 export const createBillFromInbox = defineCapability({
   ...base,
+  revalidate: whenSaved,
   name: "create_bill_from_inbox",
   action: "create_from_inbox",
   title: "Create a bill from a file in the inbox",
@@ -244,6 +252,7 @@ interface BillInput {
 
 export const linkInboxFile = defineCapability({
   ...base,
+  revalidate: whenSaved,
   name: "link_inbox_file",
   action: "link_inbox_file",
   title: "Add an inbox file to a bill",

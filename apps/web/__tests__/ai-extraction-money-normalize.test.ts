@@ -104,6 +104,7 @@ describe("ai extraction money normalization", () => {
     const lines = buildAutofilledLineItems({
       lineItems: out.lineItems,
       usesInclusiveTax: false,
+      currency: "EUR",
     });
     expect(lineErrorsOf(lines)).toEqual([[], [], ["taxRate"]]);
   });

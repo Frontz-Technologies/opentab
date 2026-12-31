@@ -41,10 +41,7 @@ vi.mock("../lib/country/providers/gr/integrations/mydata/transport", () => ({
 }));
 
 import { MydataIntegration } from "../lib/country/providers/gr/integrations/mydata";
-import {
-  calculateInvoiceTotals,
-  calculateLineTotal,
-} from "@/lib/invoicing/calculations";
+import { quoteFigures } from "@/lib/books/quote-figures";
 
 interface Line {
   quantity: string;
@@ -62,13 +59,11 @@ const line = (
 
 /** The amounts as the forms, the assistant drafts and the demo data store them. */
 function stored(lines: Line[], usesInclusiveTax: boolean) {
+  const figures = quoteFigures(lines, usesInclusiveTax, "EUR");
   return {
-    totals: calculateInvoiceTotals(lines, usesInclusiveTax),
+    totals: figures.totals,
     items: lines.map((l, i) => {
-      const { taxAmount, lineTotal } = calculateLineTotal({
-        ...l,
-        usesInclusiveTax,
-      });
+      const { taxAmount, lineTotal } = figures.lines[i];
       return {
         id: `i${i}`,
         sortOrder: i,

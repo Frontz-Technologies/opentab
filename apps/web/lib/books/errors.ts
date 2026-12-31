@@ -106,6 +106,8 @@ export class PaymentRefusedError extends Error {
 export type ContentErrorCode =
   | "total_below_committed"
   | "too_many_decimals"
+  | "line_too_large"
+  | "total_too_large"
   | "unknown_currency"
   | "unknown_series"
   | "unknown_field"

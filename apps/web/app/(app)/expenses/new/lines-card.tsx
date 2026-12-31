@@ -34,6 +34,7 @@ function Notice({ fields, receipt }: Pick<Props, "fields" | "receipt">) {
     p.currency.toUpperCase() === fields.currencyCode.toUpperCase();
   if (!p || !sameCurrency) return null;
   const notice = receiptNoticeOf({
+    currency: fields.currencyCode,
     items: fields.items,
     usesInclusiveTax: fields.usesInclusiveTax,
     totalAmount: p.totalAmount,
