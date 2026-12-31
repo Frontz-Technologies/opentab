@@ -194,6 +194,32 @@ describe("link_inbox_file", () => {
     ).toHaveLength(0);
   });
 
+  it("links to neither a void bill nor another organisation's", async () => {
+    const gone = await madeBill("Cap Void");
+    await db
+      .update(documents)
+      .set({ status: "void", voidedAt: new Date() })
+      .where(eq(documents.id, gone));
+    const theirs = await execute("create_bill", bill("Cap Theirs"), {
+      ...ctxFor(db),
+      principal: { ...ctxFor(db).principal, orgId: other },
+    });
+    if (!theirs.ok) throw new Error(theirs.error.message);
+    const foreign = (theirs.data as { id: string }).id;
+
+    for (const billId of [gone, foreign]) {
+      const row = await waiting();
+      expect(await link({ inboundDocumentId: row.id, billId })).toMatchObject({
+        ok: true,
+        data: { kind: "not_found" },
+      });
+      expect(await rowOf(row.id)).toMatchObject({
+        status: INBOUND_DOCUMENT_STATUS.UNMATCHED,
+        documentId: null,
+      });
+    }
+  });
+
   it("links neither another organisation's item nor for an accountant", async () => {
     const id = await madeBill("Cap Foreign");
     const row = await waiting(other);

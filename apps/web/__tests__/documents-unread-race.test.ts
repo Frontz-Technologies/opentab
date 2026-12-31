@@ -201,7 +201,7 @@ describe("settling an unread file", () => {
     const [bill, ...others] = await billsOf(orgId);
     expect(others).toHaveLength(0);
     expect(bill.total).toBe("123.00");
-    expect(result).toEqual({ kind: "booked", id: bill.id });
+    expect(result).toEqual({ kind: "booked", id: bill.id, own: true });
     expect(await rowOf(id)).toMatchObject({
       status: INBOUND_DOCUMENT_STATUS.MATCHED,
       documentId: bill.id,

@@ -361,4 +361,56 @@ describe("name_record_supplier", () => {
     expect(out).toEqual({ kind: "changed" });
     expect(await billsOf()).toHaveLength(0);
   });
+
+  it("owes no contact of another organisation", async () => {
+    const theirs = await seedOrg(db(), `record-supplier-theirs-${slug}`);
+    const [foreign] = await db()
+      .insert(contacts)
+      .values({
+        orgId: theirs,
+        type: "supplier",
+        classification: "business",
+        displayName: "Theirs",
+      })
+      .returning();
+    const row = await parked(26);
+
+    const out = await name({
+      inboundDocumentId: row.id,
+      contactId: foreign.id,
+    });
+
+    expect(out).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(await billsOf()).toHaveLength(0);
+  });
+
+  it("answers the second tab with the bill the first one made", async () => {
+    const row = await parked(27);
+    await name({ inboundDocumentId: row.id, name: "Acme" });
+
+    const second = await name({ inboundDocumentId: row.id, name: "Acme" });
+
+    const [bill, ...more] = await billsOf();
+    expect(more).toHaveLength(0);
+    expect(second).toMatchObject({
+      ok: true,
+      data: { kind: "booked", id: bill.id, own: true },
+    });
+  });
+
+  it("keeps the country of a tax ID outside the EU", async () => {
+    const row = await parked(28);
+
+    await name({
+      inboundDocumentId: row.id,
+      name: "Acme Inc",
+      taxId: "123456789",
+      country: "US",
+    });
+
+    expect(await contactsOf()).toMatchObject([{ countryCode: "US" }]);
+    expect(await billsOf()).toMatchObject([
+      { counterpartyTaxId: "123456789", counterpartyCountry: "US" },
+    ]);
+  });
 });
