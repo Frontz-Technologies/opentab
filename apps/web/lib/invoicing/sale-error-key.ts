@@ -20,7 +20,7 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["external_document", "issuedElsewhere"],
   ["contact_mismatch", "creditOtherClient"],
   ["exchange_rate_required", "rateRequired"],
-  ["exchange_rate_invalid", "rateRequired"],
+  ["exchange_rate_invalid", "rateInvalid"],
   ["due_before_issue", "dueBeforeIssue"],
   ["valid_until_before_issue", "validBeforeIssue"],
   ["empty_document", "noLines"],

@@ -53,6 +53,18 @@ describe("useSaleRun", () => {
     );
   });
 
+  it("says after a lost answer that the outcome is not known, and reloads", async () => {
+    h.act.mockRejectedValue(new Error("no answer"));
+    const { result } = renderHook(() => useSaleRun(), { wrapper });
+
+    await act(async () => {
+      result.current.run(h.act);
+    });
+
+    expect(h.toastError).toHaveBeenCalledWith(en.saleErrors.outcomeUnknown);
+    expect(h.refresh).toHaveBeenCalled();
+  });
+
   it("toasts a refusal without a line without the line prefix", async () => {
     h.act.mockResolvedValue(refused("exemption_reason_required"));
     const { result } = renderHook(() => useSaleRun(), { wrapper });

@@ -76,3 +76,17 @@ export async function loadMydataConfig(
     throw new MydataInboundError("no_credentials");
   }
 }
+
+/** Whether the stored login can be used: active, well formed and it decrypts. */
+export async function isMydataLoginReadable(
+  db: Db,
+  orgId: string,
+): Promise<boolean> {
+  try {
+    await loadMydataConfig(db, orgId);
+    return true;
+  } catch (err) {
+    if (err instanceof MydataInboundError) return false;
+    throw err;
+  }
+}

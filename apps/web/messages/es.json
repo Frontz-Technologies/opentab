@@ -1141,7 +1141,8 @@
     "notConfigured": "No configurado",
     "noCredentialsDescription": "Esta integración funciona automáticamente. No se requieren credenciales.",
     "connectedAppsName": "Aplicaciones conectadas",
-    "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros"
+    "connectedAppsDescription": "Aplicaciones externas con acceso de solo lectura a tus libros",
+    "loginAgain": "Vuelva a introducir el acceso"
   },
   "settingsConnectedApps": {
     "title": "Aplicaciones conectadas",
@@ -2230,7 +2231,8 @@
         "actionNoCredentials": "Conecta myDATA primero.",
         "actionBusy": "Había otro cambio en curso. Inténtalo de nuevo.",
         "actionRunning": "Ya hay una sincronización en curso. Inténtalo de nuevo cuando termine.",
-        "actionUnavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos."
+        "actionUnavailable": "La cola de trabajos no está disponible ahora. No se inició nada. Inténtalo de nuevo en unos minutos.",
+        "actionLoginUnreadable": "El acceso guardado no se puede leer. Vuelva a introducirlo."
       },
       "markPaid": {
         "title": "Marcar facturas importadas como pagadas",
@@ -2265,7 +2267,8 @@
           "previous": "Anterior",
           "next": "Siguiente"
         }
-      }
+      },
+      "unreadableLogin": "El acceso guardado no se puede leer. Vuelva a introducirlo abajo."
     },
     "common": {
       "decryptNotice": "opentab descifra sus credenciales solo cuando contacta con la autoridad fiscal en su nombre. Las instalaciones autoalojadas mantienen todo en el proceso.",
@@ -2711,7 +2714,10 @@
     "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
     "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento.",
     "lineTooLarge": "Esta línea es demasiado grande para guardar: sus importes pueden ser como máximo 9.999.999.999,99.",
-    "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99."
+    "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99.",
+    "inboxIgnored": "Este elemento se ignoró en la bandeja de entrada, así que no se registró nada.",
+    "outcomeUnknown": "No llegó respuesta, así que no se sabe si se hizo. Recargue la página y compruébelo antes de volver a intentarlo.",
+    "rateInvalid": "Introduzca el tipo de cambio como un número mayor que 0, por ejemplo 1,08 o 1.08."
   },
   "saleActions": {
     "sendConfirm": "¿Marcar esta factura como enviada? OpenTab no la envía por correo electrónico.",

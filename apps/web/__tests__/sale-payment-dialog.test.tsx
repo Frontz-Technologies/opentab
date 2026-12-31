@@ -138,6 +138,33 @@ describe("an amount with a decimal comma", () => {
   });
 });
 
+describe("an exchange rate with a decimal comma", () => {
+  const typeRate = async (value: string) => {
+    h.rate.mockResolvedValue({ ok: true, data: { rate: "1.08000000" } });
+    dialog("USD");
+    await vi.waitFor(() =>
+      expect(input("Exchange rate").value).toBe("1.08000000"),
+    );
+    fireEvent.change(input("Exchange rate"), { target: { value } });
+    save();
+  };
+
+  it("is sent with a point", async () => {
+    h.pay.mockResolvedValue({ ok: true });
+    await typeRate("0,8");
+    await vi.waitFor(() => expect(h.pay).toHaveBeenCalled());
+    expect(h.pay.mock.calls[0][0].exchangeRate).toBe("0.8");
+  });
+
+  it("says that the rate is not a number, and does not save", async () => {
+    await typeRate("0,8,1");
+    expect(screen.getByRole("alert").textContent).toBe(
+      en.saleErrors.rateInvalid,
+    );
+    expect(h.pay).not.toHaveBeenCalled();
+  });
+});
+
 describe("a change elsewhere", () => {
   it("reloads the page and says that it shows the current state", async () => {
     h.pay.mockResolvedValue(refused("changed_elsewhere"));

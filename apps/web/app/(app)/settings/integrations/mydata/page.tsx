@@ -36,6 +36,8 @@ export default async function MyDataIntegrationPage() {
   const stored = result.data;
   const enabled = stored?.enabled ?? false;
   const credentials = enabled ? stored : null;
+  // A login that cannot be read is not a connection that works.
+  const unreadable = credentials?.readable === false;
   const status = await getSyncStatus(session.org.id);
   const sendingOn = isDirectSubmissionEnabled();
   const canManage = can(session.role, "settings.manage");
@@ -62,7 +64,15 @@ export default async function MyDataIntegrationPage() {
             {t("sendingOff")}
           </p>
         )}
-        {credentials && (
+        {unreadable && (
+          <p
+            role="alert"
+            className="rounded-2xl bg-error/10 p-4 text-sm text-error mb-6"
+          >
+            {t("unreadableLogin")}
+          </p>
+        )}
+        {credentials && !unreadable && (
           <div className="mb-6">
             <SyncStatusCard
               status={status}

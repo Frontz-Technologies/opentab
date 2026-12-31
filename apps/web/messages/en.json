@@ -1141,7 +1141,8 @@
     "notConfigured": "Not configured",
     "noCredentialsDescription": "This integration works automatically. No credentials required.",
     "connectedAppsName": "Connected apps",
-    "connectedAppsDescription": "Outside apps with read-only access to your books"
+    "connectedAppsDescription": "Outside apps with read-only access to your books",
+    "loginAgain": "Enter the login again"
   },
   "settingsConnectedApps": {
     "title": "Connected apps",
@@ -2230,7 +2231,8 @@
         "actionNoCredentials": "Connect myDATA first.",
         "actionBusy": "Another change was in progress. Try again.",
         "actionRunning": "A sync is already running. Try again when it has finished.",
-        "actionUnavailable": "The job queue is not reachable right now. Nothing was started. Try again in a few minutes."
+        "actionUnavailable": "The job queue is not reachable right now. Nothing was started. Try again in a few minutes.",
+        "actionLoginUnreadable": "The saved login cannot be read. Enter it again."
       },
       "markPaid": {
         "title": "Mark imported invoices as paid",
@@ -2265,7 +2267,8 @@
           "previous": "Previous",
           "next": "Next"
         }
-      }
+      },
+      "unreadableLogin": "The saved login cannot be read. Enter it again below."
     },
     "common": {
       "decryptNotice": "opentab decrypts your credentials only when it calls the tax authority on your behalf. Self-hosted installs keep everything in-process.",
@@ -2711,7 +2714,10 @@
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
     "inboxBusy": "Another import is running. Try again in a moment.",
     "lineTooLarge": "This line is too large to save: its amounts can be at most 9,999,999,999.99.",
-    "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99."
+    "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99.",
+    "inboxIgnored": "This item was ignored in the inbox, so nothing was booked.",
+    "outcomeUnknown": "No answer came back, so it is not known whether this was done. Reload the page and check before you try again.",
+    "rateInvalid": "Enter the exchange rate as a number above 0, for example 1,08 or 1.08."
   },
   "saleActions": {
     "sendConfirm": "Mark this invoice as sent? OpenTab does not email it.",

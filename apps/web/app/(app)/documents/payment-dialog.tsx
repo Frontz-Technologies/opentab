@@ -98,8 +98,9 @@ export function PaymentDialog(p: Props) {
       );
       return;
     }
-    if (foreign && !/^\d{1,6}(\.\d{1,8})?$/.test(rate)) {
-      setProblem(te("rateRequired"));
+    const fx = rate.trim().replace(",", ".");
+    if (foreign && !/^\d{1,6}(\.\d{1,8})?$/.test(fx)) {
+      setProblem(te(fx ? "rateInvalid" : "rateRequired"));
       return;
     }
     setBusy(true);
@@ -108,7 +109,7 @@ export function PaymentDialog(p: Props) {
         id: p.id,
         paidOn: date,
         amount: paid,
-        ...(foreign && { exchangeRate: rate }),
+        ...(foreign && { exchangeRate: fx }),
       };
       const record =
         p.kind === "bill" ? recordBillPayment : recordInvoicePayment;

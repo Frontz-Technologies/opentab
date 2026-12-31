@@ -18,6 +18,7 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+import { revalidatePath } from "next/cache";
 // The rate look-up opens its own scope: give it the test db.
 const { held } = vi.hoisted(() => ({ held: { db: undefined as unknown } }));
 vi.mock("@/lib/tenancy", async (original) => {
@@ -127,6 +128,24 @@ describe("create_bill_from_inbox", () => {
       status: INBOX_ITEM_STATUS.MATCHED,
       documentId: made.id,
     });
+  });
+
+  it("says that an item was ignored meanwhile, books nothing and keeps the page", async () => {
+    const row = await waiting(ORG, {
+      status: INBOX_ITEM_STATUS.IGNORED,
+      ignoreReason: "user_ignored",
+    });
+    vi.mocked(revalidatePath).mockClear();
+
+    const out = await create({
+      inboxItemId: row.id,
+      bill: bill("Cap Ignored"),
+    });
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "ignored" } });
+    expect(await billsOf(ORG, "Cap Ignored")).toHaveLength(0);
+    // A refresh would answer "page not found" and drop what was typed.
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("B76: refuses a total of 0.00 and leaves the item", async () => {

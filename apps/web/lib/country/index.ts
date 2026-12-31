@@ -30,6 +30,7 @@ export {
   confirmMarkPaid,
   encrypt as encryptMydataKey,
   fillMissingVat,
+  isMydataLoginReadable,
   isSyncRunning,
   isValidStartDate,
   listBatchInvoices,

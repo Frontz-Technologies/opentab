@@ -2,6 +2,7 @@
 export function inboxRefusalKey(kind: string): string {
   const keys: Record<string, string> = {
     busy: "inboxBusy",
+    ignored: "inboxIgnored",
     changed: "changedElsewhere",
     file_gone: "inboxFileGone",
     credit_note: "inboxCreditNote",

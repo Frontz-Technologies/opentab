@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   confirmMarkPaid,
   enabledIntegrations,
+  isMydataLoginReadable,
   isSyncRunning,
   listBatchInvoices,
   listBulkBatches,
@@ -56,6 +57,18 @@ async function requireConnected(ctx: HandlerContext) {
   }
 }
 
+/** For the controls that need the login itself: it is stored and can be used. */
+async function requireLogin(ctx: HandlerContext) {
+  await requireConnected(ctx);
+  if (!(await isMydataLoginReadable(ctx.db, ctx.principal.orgId))) {
+    throw reasonError(
+      "invalid_state",
+      "The stored myDATA login cannot be read. It must be entered again.",
+      "login_unreadable",
+    );
+  }
+}
+
 const notConnected = () =>
   reasonError("invalid_state", "myDATA is not connected.", "no_credentials");
 
@@ -95,7 +108,7 @@ const syncNow = defineCapability({
   output: OK,
   revalidate: settingsPage,
   handler: async (ctx) => {
-    await requireConnected(ctx);
+    await requireLogin(ctx);
     queueSync(ctx);
     return { ok: true as const };
   },
@@ -112,7 +125,7 @@ const rescan = defineCapability({
   output: OK,
   revalidate: settingsPage,
   handler: async (ctx) => {
-    await requireConnected(ctx);
+    await requireLogin(ctx);
     const { orgId } = ctx.principal;
     // The queue would drop the new run, and the reset would stop the old one.
     if (await isSyncRunning(ctx.db, orgId)) {
@@ -135,7 +148,7 @@ const saveStartDate = defineCapability({
   output: OK,
   revalidate: settingsPage,
   handler: async (ctx, { date }) => {
-    await requireConnected(ctx);
+    await requireLogin(ctx);
     const { orgId } = ctx.principal;
     requireSaved(await setStartDate(ctx.db, orgId, date, todayFor(ctx)));
     return { ok: true as const };

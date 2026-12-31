@@ -29,7 +29,8 @@ export function useSaleRun(keyOf?: typeof saleErrorKey) {
       try {
         result = await act();
       } catch {
-        toast.error(t("generic"));
+        // It may have been done: the answer is what got lost.
+        toast.error(t("outcomeUnknown"));
         router.refresh();
         return;
       }

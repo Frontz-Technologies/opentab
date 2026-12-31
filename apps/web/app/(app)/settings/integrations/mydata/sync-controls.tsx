@@ -150,6 +150,7 @@ export function SyncControls({ startDate, today }: Props) {
 
 const ERROR_KEY = {
   no_credentials: "actionNoCredentials",
+  login_unreadable: "actionLoginUnreadable",
   invalid_date: "startDateInvalid",
   busy: "actionBusy",
   running: "actionRunning",

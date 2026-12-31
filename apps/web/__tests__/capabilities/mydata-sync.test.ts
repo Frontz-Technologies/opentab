@@ -184,16 +184,30 @@ describe("who may use the controls", () => {
   });
 
   it.each([
+    ["sync_mydata_now", {}],
     ["rescan_mydata", {}],
     ["set_mydata_start_date", { date: "2025-05-01" }],
   ] as const)(
-    "%s asks to connect again for an unreadable login",
+    "%s says that a stored login cannot be read",
     async (name, input) => {
       await db.update(countryIntegrationCredentials).set({ configJson: {} });
-      expect(reason(await run(name, input))).toBe("no_credentials");
+      expect(reason(await run(name, input))).toBe("login_unreadable");
       expect(m.enqueue).not.toHaveBeenCalled();
     },
   );
+
+  it("the login status says whether it can be read", async () => {
+    const status = () => run("get_mydata_credentials_status");
+    expect(await status()).toMatchObject({ data: { readable: true } });
+    await db.update(countryIntegrationCredentials).set({
+      configJson: {
+        aadeUserId: "user1",
+        subscriptionKey: "not-encrypted",
+        environment: "sandbox",
+      },
+    });
+    expect(await status()).toMatchObject({ data: { readable: false } });
+  });
 
   it("does not let the demo account queue a run", async () => {
     const ctx = ctxFor(db);
