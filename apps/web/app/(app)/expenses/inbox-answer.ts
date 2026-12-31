@@ -5,6 +5,7 @@ export function inboxRefusalKey(kind: string): string {
     changed: "changedElsewhere",
     file_gone: "inboxFileGone",
     credit_note: "inboxCreditNote",
+    refused: "refused",
   };
   return keys[kind] ?? "inboxGone";
 }

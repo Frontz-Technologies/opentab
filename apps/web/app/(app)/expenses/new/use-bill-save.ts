@@ -3,23 +3,20 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  useDocumentSubmit,
-  type DocumentSaveResult,
-} from "@/components/documents/use-document-submit";
+import { useDocumentSubmit } from "@/components/documents/use-document-submit";
 import { useRefusal } from "@/components/forms/use-refusal";
 import { purchaseErrorKey } from "@/lib/invoicing/client";
+import { linkInboxFile } from "../bill-actions";
 import { inboxRefusalKey } from "../inbox-answer";
-import {
-  createBillAction,
-  createInboxBillAction,
-  createSupplierCreditAction,
-  linkInboxFile,
-  updateBillAction,
-  type BillSaveResult,
-  type BookedBill,
-} from "../bill-actions";
 import { addReceiptToDocument } from "../bill-receipt-actions";
+import {
+  findMatch,
+  readBill,
+  sendBill,
+  type BillRead,
+  type BillSaved,
+  type BookedBill,
+} from "./bill-save";
 import type { BillMatch } from "./expense-match-panel";
 import {
   identityOfFields,
@@ -75,41 +72,22 @@ export function useBillSave(options: Options) {
   const [booked, setBooked] = useState<
     ({ id: string; form: string } & BookedBill) | null
   >(null);
-  const submit = useDocumentSubmit<BillSaveResult>("/expenses", (result) => {
-    if (result.ok) return false;
-    if (result.key === "inboxBooked" && result.documentId) {
-      const id = result.documentId;
-      setBooked({ ...result.booked, id, form: sentForm.current });
+  const submit = useDocumentSubmit<BillSaved>("/expenses", stopOf);
+
+  /** What an inbox booking answered when it saved nothing. */
+  function stopOf(result: BillSaved) {
+    if (!result.ok || !("kind" in result.data)) return;
+    const { kind, id, own, bill } = result.data;
+    if (kind === "saved") return;
+    if (kind === "booked" && id) {
+      setBooked({ ...bill, own, id, form: sentForm.current });
       return true;
     }
-    if (!result.match) return false;
-    setFound({ view: result.match, form: sentForm.current });
-    return true;
-  });
+    return { key: inboxRefusalKey(kind) };
+  }
 
   const values = (fields: BillFields) =>
     toValues(fields, stored, { attemptId, fileId }, baseCurrency);
-
-  function send(fields: BillFields, separate: boolean) {
-    const next = values(fields);
-    if (edit) {
-      const { opened, ...target } = edit;
-      return () =>
-        updateBillAction(next, { ...target, opened: values(opened) });
-    }
-    if (inboxId) {
-      return () =>
-        createInboxBillAction(next, inboxId, {
-          isNew: separate,
-          ...(credit && { credit: { billId: credit.billId } }),
-        });
-    }
-    if (credit) {
-      return () =>
-        createSupplierCreditAction(next, credit.billId ?? null, { separate });
-    }
-    return () => createBillAction(next, { separate });
-  }
 
   function save(fields: BillFields, separate = false) {
     setAddError(null);
@@ -118,7 +96,30 @@ export function useBillSave(options: Options) {
     sentForm.current = identityOfFields(fields);
     const asNew =
       separate || (!!separateFor && isChosenForm(separateFor, fields));
-    submit.save(values(fields), send(fields, asNew));
+    const next = values(fields);
+    const target = {
+      baseCurrency,
+      edit: edit && { ...edit, opened: values(edit.opened) },
+      credit,
+      inboxId,
+    };
+    let read: BillRead;
+    submit.save(
+      next,
+      () => sendBill(read, target, asNew),
+      async () => {
+        const checked = readBill(next, target);
+        if ("stop" in checked) return checked.stop;
+        read = checked;
+        // An edit is of a document already; an inbox booking checks by itself.
+        if (edit || inboxId || asNew) return;
+        const kind = credit ? "supplier_credit" : "bill";
+        const view = await findMatch(read.form, kind);
+        if (!view) return;
+        setFound({ view, form: sentForm.current });
+        return true;
+      },
+    );
   }
 
   /** "Add my file to it": the uploaded receipt goes to the expense the panel named. */
@@ -173,7 +174,7 @@ export function useBillSave(options: Options) {
     addError,
     busy: submit.pending || adding,
     pending: submit.pending,
-    outcome: submit.outcome as DocumentSaveResult | "lost" | null,
+    outcome: submit.outcome,
     /** The panel, only while the form is still the one it was found for. */
     matchFor: (fields: BillFields) =>
       found && found.form === identityOfFields(fields) ? found.view : null,

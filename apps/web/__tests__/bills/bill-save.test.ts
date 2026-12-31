@@ -15,7 +15,9 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => h);
 
-const { sendBill } = await import("@/app/(app)/expenses/new/bill-save");
+const { findMatch, readBill, sendBill } =
+  await import("@/app/(app)/expenses/new/bill-save");
+const { inboxRefusalKey } = await import("@/app/(app)/expenses/inbox-answer");
 
 const ID = "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11";
 const INBOX = "7c4a1d2e-9b60-4f77-8d21-0e3a5c7b9d44";
@@ -46,8 +48,20 @@ const form = (over: Partial<BillFormValues> = {}): BillFormValues => ({
   ],
   ...over,
 });
-const target = { baseCurrency: "EUR", separate: false };
+const target = { baseCurrency: "EUR" };
 const edit = { id: ID, kind: "bill" as const, version: "1", opened: form() };
+
+/** Read, then send, as the form hook does; a stop is answered without a call. */
+const save = async (
+  values: BillFormValues,
+  to: Parameters<typeof sendBill>[1],
+  isNew = false,
+) => {
+  const read = readBill(values, to);
+  return "stop" in read
+    ? { ok: false, ...read.stop }
+    : sendBill(read, to, isNew);
+};
 
 const noCall = () => {
   for (const fn of Object.values(h)) expect(fn).not.toHaveBeenCalled();
@@ -64,51 +78,38 @@ describe("saving an expense", () => {
   it("refuses a printed total the lines do not add up to, new and edited", async () => {
     const wrong = form({ totalAsPrinted: "130.00" });
     const answer = { ok: false, key: "statedTotal", field: "totalAsPrinted" };
-    expect(await sendBill(wrong, target)).toEqual(answer);
-    expect(await sendBill(wrong, { ...target, edit })).toEqual(answer);
+    expect(await save(wrong, target)).toEqual(answer);
+    expect(await save(wrong, { ...target, edit })).toEqual(answer);
     noCall();
   });
 
   it("creates with a fitting total and passes on that an earlier save stands", async () => {
     const stood = { ok: true, data: { id: ID, replayed: true } };
     h.createBill.mockResolvedValue(stood);
-    expect(await sendBill(form({ totalAsPrinted: "124.00" }), target)).toEqual(
+    expect(await save(form({ totalAsPrinted: "124.00" }), target)).toEqual(
       stood,
     );
   });
 
   it("sends only what changed, and nothing when nothing changed", async () => {
-    expect(await sendBill(form(), { ...target, edit })).toEqual({
+    expect(await save(form(), { ...target, edit })).toEqual({
       ok: true,
       data: { id: ID },
     });
     noCall();
-    await sendBill(form({ internalNotes: "seen" }), { ...target, edit });
+    await save(form({ internalNotes: "seen" }), { ...target, edit });
     expect(h.updateBill.mock.calls).toEqual([
       [{ internalNotes: "seen", id: ID, version: "1" }],
     ]);
   });
 
   it("edits a supplier credit with its own call", async () => {
-    await sendBill(form({ internalNotes: "seen" }), {
+    await save(form({ internalNotes: "seen" }), {
       ...target,
       edit: { ...edit, kind: "supplier_credit" },
     });
     expect(h.updateSupplierCredit).toHaveBeenCalledTimes(1);
     expect(h.updateBill).not.toHaveBeenCalled();
-  });
-
-  it("shows an expense the user has already, unless saved as new (B21)", async () => {
-    const view = { kind: "same", intro: "introSame", items: [], more: 0 };
-    h.checkBillMatch.mockResolvedValue({ ok: true, data: { match: view } });
-    expect(await sendBill(form(), target)).toEqual({
-      ok: false,
-      key: "alreadyRecorded",
-      match: view,
-    });
-    expect(h.createBill).not.toHaveBeenCalled();
-    await sendBill(form(), { ...target, separate: true });
-    expect(h.createBill).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -154,12 +155,12 @@ describe("numbers of the stored tax rows", () => {
     ["a long code", { other: { categoryCode: "ABCDEFGHIJK" } }],
   ])("refuses %s, new and edited", async (_name, over) => {
     const bad = withRows(over);
-    expect(await sendBill(bad, target)).toMatchObject({ ok: false });
-    expect(await sendBill(bad, { ...target, edit })).toMatchObject({
+    expect(await save(bad, target)).toMatchObject({ ok: false });
+    expect(await save(bad, { ...target, edit })).toMatchObject({
       ok: false,
     });
     expect(
-      await sendBill(form(), { ...target, edit: { ...edit, opened: bad } }),
+      await save(form(), { ...target, edit: { ...edit, opened: bad } }),
     ).toMatchObject({ ok: false });
     noCall();
   });
@@ -174,31 +175,25 @@ describe("numbers of the stored tax rows", () => {
   });
 });
 
-describe("a typed supplier credit the user has already", () => {
-  const typed = () => form({ amountsMode: undefined });
-  const credit = { ...target, credit: {} };
-  const view = { kind: "same" };
+describe("the check for one the user has already (B21)", () => {
+  const view = { kind: "same", intro: "introSame", items: [], more: 0 };
 
-  beforeEach(() => {
-    h.checkBillMatch.mockResolvedValue({ ok: true, data: { match: view } });
-  });
+  it.each(["bill", "supplier_credit"] as const)(
+    "asks for a %s and answers the match",
+    async (kind) => {
+      h.checkBillMatch.mockResolvedValue({ ok: true, data: { match: view } });
+      expect(await findMatch(form(), kind)).toEqual(view);
+      expect(h.checkBillMatch.mock.calls[0][0]).toMatchObject({
+        kind,
+        supplierName: "Acme",
+        lines: [{ quantity: "1", unitPrice: "100", taxRate: "24" }],
+      });
+    },
+  );
 
-  it("is answered with the panel and books nothing", async () => {
-    expect(await sendBill(typed(), credit)).toEqual({
-      ok: false,
-      key: "alreadyRecorded",
-      match: view,
-    });
-    expect(h.checkBillMatch.mock.calls[0][0]).toMatchObject({
-      kind: "supplier_credit",
-    });
-    expect(h.createSupplierCredit).not.toHaveBeenCalled();
-  });
-
-  it("is saved when the user says it is another one", async () => {
-    const made = await sendBill(typed(), { ...credit, separate: true });
-    expect(made).toEqual({ ok: true, data: { id: ID } });
-    expect(h.createSupplierCredit).toHaveBeenCalledTimes(1);
+  it("does not stop the save when the check itself is refused", async () => {
+    h.checkBillMatch.mockResolvedValue({ ok: false, error: {} });
+    expect(await findMatch(form(), "bill")).toBeNull();
   });
 });
 
@@ -206,16 +201,18 @@ describe("booking a file waiting in the inbox", () => {
   const inbox = { ...target, inboxId: INBOX };
 
   it("sends the bill for the item, new only when told", async () => {
-    await sendBill(form(), inbox);
+    await save(form(), inbox);
     expect(h.createBillFromInbox).toHaveBeenCalledWith({
       inboxItemId: INBOX,
       bill: expect.objectContaining({ counterpartyName: "Acme" }),
       isNew: false,
     });
+    await save(form(), inbox, true);
+    expect(h.createBillFromInbox.mock.lastCall?.[0].isNew).toBe(true);
   });
 
   it("sends a credit without the file, payment or mode, lowering the bill", async () => {
-    await sendBill(form({ fileId: ID, paidOn: "2026-12-14" }), {
+    await save(form({ fileId: ID, paidOn: "2026-12-14" }), {
       ...inbox,
       credit: { billId: "bill-1" },
     });
@@ -227,36 +224,6 @@ describe("booking a file waiting in the inbox", () => {
     expect(sent).not.toHaveProperty("bill");
   });
 
-  it("answers a booking with the id of the new document", async () => {
-    h.createBillFromInbox.mockResolvedValue({
-      ok: true,
-      data: { kind: "saved", id: "b1" },
-    });
-    expect(await sendBill(form(), inbox)).toEqual({
-      ok: true,
-      data: { id: "b1" },
-    });
-  });
-
-  it("names the bill that already has the purchase", async () => {
-    const bill = {
-      number: "B 7",
-      date: "2026-12-14",
-      total: "124.00",
-      currency: "EUR",
-    };
-    h.createBillFromInbox.mockResolvedValue({
-      ok: true,
-      data: { kind: "booked", id: "b9", own: false, bill },
-    });
-    expect(await sendBill(form(), inbox)).toEqual({
-      ok: false,
-      key: "inboxBooked",
-      documentId: "b9",
-      booked: { ...bill, own: false },
-    });
-  });
-
   it.each([
     ["busy", "inboxBusy"],
     ["changed", "changedElsewhere"],
@@ -264,8 +231,7 @@ describe("booking a file waiting in the inbox", () => {
     ["credit_note", "inboxCreditNote"],
     ["not_found", "inboxGone"],
     ["refused", "refused"],
-  ])("answers %s with %s", async (kind, key) => {
-    h.createBillFromInbox.mockResolvedValue({ ok: true, data: { kind } });
-    expect(await sendBill(form(), inbox)).toEqual({ ok: false, key });
+  ])("words %s as %s", (kind, key) => {
+    expect(inboxRefusalKey(kind)).toBe(key);
   });
 });

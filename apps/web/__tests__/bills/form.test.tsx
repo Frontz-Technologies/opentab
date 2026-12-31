@@ -30,9 +30,9 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  createBillAction: h.create,
-  updateBillAction: h.update,
-  createSupplierCreditAction: h.credit,
+  createBill: h.create,
+  updateBill: h.update,
+  createSupplierCredit: h.credit,
   checkBillMatch: h.check,
 }));
 vi.mock("@/app/(app)/expenses/bill-receipt-actions", () => ({
@@ -54,6 +54,18 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({
   toast: { error: h.toastError, success: vi.fn(), warning: vi.fn() },
 }));
+
+const refused = (
+  reason: string,
+  ...issues: { path: string; message: string }[]
+) => ({
+  ok: false,
+  error: {
+    code: "invalid_state",
+    message: "",
+    issues: [{ path: "reason", message: reason }, ...issues],
+  },
+});
 
 const props = (over: Partial<BillFormProps> = {}): BillFormProps => ({
   contacts: [],
@@ -147,8 +159,8 @@ const unread = {
 
 beforeEach(() => {
   localStorage.setItem("receiptAutofillPreference", "always");
-  h.create.mockResolvedValue({ ok: true, id: "new-id" });
-  h.update.mockResolvedValue({ ok: true, id: "e1" });
+  h.create.mockResolvedValue({ ok: true, data: { id: "new-id" } });
+  h.update.mockResolvedValue({ ok: true, data: { id: "e1" } });
   h.check.mockResolvedValue({ ok: true, data: { match: null } });
   h.add.mockResolvedValue({ ok: true });
 });
@@ -172,10 +184,10 @@ describe("a new expense", () => {
     await addLine("Rent", "100");
     await save();
     expect(h.create.mock.calls[0][0]).toMatchObject({
-      supplierName: "Acme",
-      paidOn: null,
-      lines: [{ name: "Rent", unitPrice: "100", taxRate: "24" }],
+      counterpartyName: "Acme",
+      lines: [{ name: "Rent", unitPrice: "100", taxes: [{ rate: "24" }] }],
     });
+    expect(h.create.mock.calls[0][0]).not.toHaveProperty("paidOn");
     expect(h.push).toHaveBeenCalledWith("/expenses/new-id");
   });
 
@@ -209,18 +221,15 @@ describe("a new expense", () => {
       ],
       more: 0,
     };
-    h.create.mockResolvedValueOnce({
-      ok: false,
-      key: "alreadyRecorded",
-      match,
-    });
+    h.check.mockResolvedValueOnce({ ok: true, data: { match } });
     show();
     await type(supplier(), "Acme");
     await addLine("Rent", "100");
     await save();
     expect(screen.getByTestId("expense-match-panel")).toBeTruthy();
     await click(en.expenses.match.separate);
-    expect(h.create.mock.calls[1][1]).toEqual({ separate: true });
+    expect(h.create).toHaveBeenCalledTimes(1);
+    expect(h.check).toHaveBeenCalledTimes(1);
   });
 
   it("links to the expense that has the uploaded file (B22)", async () => {
@@ -253,16 +262,16 @@ describe("editing an expense", () => {
     show(editOf(storedBill()));
     await type(screen.getByLabelText(en.expenses.notes), "for the office");
     await save();
-    const [values, target] = h.update.mock.calls[0];
-    expect(values.internalNotes).toBe("for the office");
-    expect(target).toMatchObject({
+    // Only what differs from the opened form is sent.
+    expect(h.update.mock.calls[0][0]).toEqual({
+      id: storedBill().id,
       version: "3",
-      opened: { internalNotes: "" },
+      internalNotes: "for the office",
     });
   });
 
   it("keeps what was typed when it was saved elsewhere meanwhile (B24)", async () => {
-    h.update.mockResolvedValue({ ok: false, key: "changedElsewhere" });
+    h.update.mockResolvedValue(refused("changed_elsewhere"));
     show(editOf(storedBill()));
     await type(screen.getByLabelText(en.expenses.notes), "kept");
     await save();
@@ -280,7 +289,7 @@ describe("editing an expense", () => {
     await save();
     expect(h.update.mock.calls[0][0].lines[0]).toMatchObject({
       netAmount: "91.94",
-      vatAmount: "22.06",
+      taxes: [{ amount: "22.06" }],
     });
   });
 
@@ -323,7 +332,8 @@ describe("a price with more than 2 decimals", () => {
     expect((price as HTMLInputElement).value).toBe("0.1234");
     await type(screen.getByLabelText(en.expenses.notes), "kept price");
     await save();
-    expect(h.update.mock.calls[0][0].lines[0].unitPrice).toBe("0.1234");
+    // The lines did not change, so the stored price is not sent again.
+    expect(h.update.mock.calls[0][0]).not.toHaveProperty("lines");
   });
 
   it("can be typed", async () => {
@@ -356,11 +366,9 @@ describe("a supplier credit", () => {
   };
 
   it("names the bill, what it can still take, and takes no payment date (B13)", async () => {
-    h.credit.mockResolvedValue({
-      ok: false,
-      key: "overCredit",
-      amount: "124.00",
-    });
+    h.credit.mockResolvedValue(
+      refused("over_credit", { path: "remaining", message: "124.00" }),
+    );
     show({ initial, credit: { bills, billId: bills[0].id } });
     expect(
       screen.getByText("This expense can still be credited €124.00."),
@@ -368,20 +376,22 @@ describe("a supplier credit", () => {
     expect(screen.queryByText(en.expenses.paymentDate)).toBeNull();
     await addLine("Return", "200");
     await save();
-    expect(h.credit.mock.calls[0][1]).toBe(bills[0].id);
+    expect(h.credit.mock.calls[0][0].credits).toEqual([
+      { documentId: bills[0].id },
+    ]);
     expect(screen.getByRole("alert").textContent).toContain("124");
   });
 
   it("takes a file, uploaded as a credit's", async () => {
     h.upload.mockResolvedValue({
       ok: true,
-      fileId: "f1",
+      fileId: "66666666-6666-4666-8666-666666666666",
       fileName: "r.pdf",
       fileSize: 1,
       extractedData: null,
       supplierMatch: null,
     });
-    h.credit.mockResolvedValue({ ok: true, id: "c1" });
+    h.credit.mockResolvedValue({ ok: true, data: { id: "c1" } });
     show({ initial, credit: { bills } });
 
     await upload();
@@ -389,7 +399,9 @@ describe("a supplier credit", () => {
     await save();
 
     expect(h.upload.mock.calls[0][0].get("for")).toBe("supplier_credit");
-    expect(h.credit.mock.calls[0][0].fileId).toBe("f1");
+    expect(h.credit.mock.calls[0][0].fileId).toBe(
+      "66666666-6666-4666-8666-666666666666",
+    );
   });
 
   it("is where a credit note's file is sent from the bill form", async () => {
@@ -410,7 +422,7 @@ describe("a supplier credit", () => {
 
   const readAsCredit = {
     ok: true,
-    fileId: "f62",
+    fileId: "77777777-7777-4777-8777-777777777777",
     fileName: "r.pdf",
     fileSize: 1,
     creditNote: true,
@@ -473,16 +485,13 @@ describe("a supplier credit", () => {
       ],
       more: 0,
     };
-    h.credit.mockResolvedValueOnce({
-      ok: false,
-      key: "alreadyRecorded",
-      match,
-    });
-    h.credit.mockResolvedValueOnce({ ok: true, id: "c2" });
+    h.check.mockResolvedValueOnce({ ok: true, data: { match } });
+    h.credit.mockResolvedValueOnce({ ok: true, data: { id: "c2" } });
     show({ initial, credit: { bills } });
     await addLine("Return", "50");
     await save();
     await click(en.expenses.match.separate);
-    expect(h.credit.mock.calls[1][2]).toEqual({ separate: true });
+    expect(h.credit).toHaveBeenCalledTimes(1);
+    expect(h.check).toHaveBeenCalledTimes(1);
   });
 });

@@ -53,13 +53,12 @@ vi.mock("sonner", () => ({
   toast: { error: h.toastError, success: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  createBillAction: vi.fn(),
-  createInboxBillAction: h.create,
+  createBill: vi.fn(),
+  createBillFromInbox: h.create,
   linkInboxFile: h.link,
   nameRecordSupplier: h.nameSupplier,
   updateBill: h.payOnDate,
-  updateBillAction: vi.fn(),
-  createSupplierCreditAction: vi.fn(),
+  createSupplierCredit: vi.fn(),
   checkBillMatch: vi.fn(async () => ({ ok: true, data: { match: null } })),
 }));
 vi.mock("@/app/(app)/documents/actions", () => ({}));
@@ -306,7 +305,10 @@ describe("the bill form of an inbox file", () => {
   });
 
   it("opens the credit form with the file for a credit note", async () => {
-    h.create.mockResolvedValue({ ok: true, id: "c1" });
+    h.create.mockResolvedValue({
+      ok: true,
+      data: { kind: "saved", id: "c1" },
+    });
     await open(draft({ creditNote: true, total: "62.00" }));
     expect(screen.getByText(en.expenses.inbox.creditNote)).toBeTruthy();
     expect(screen.getByRole("img", { name: "scan.jpg" })).toBeTruthy();
@@ -314,11 +316,12 @@ describe("the bill form of an inbox file", () => {
     await click(screen.getByRole("button", { name: "No VAT" }));
     await click(screen.getByTestId("expense-save"));
 
-    expect(h.create).toHaveBeenCalledWith(
-      expect.anything(),
-      "11111111-1111-4111-8111-111111111111",
-      { isNew: false, credit: { billId: undefined } },
-    );
+    expect(h.create).toHaveBeenCalledWith({
+      inboxItemId: "11111111-1111-4111-8111-111111111111",
+      supplierCredit: expect.anything(),
+      isNew: false,
+    });
+    expect(h.push).toHaveBeenCalledWith("/expenses/c1");
   });
 
   it("sends a reader back to the inbox", async () => {
@@ -328,12 +331,21 @@ describe("the bill form of an inbox file", () => {
     expect(h.draft).not.toHaveBeenCalled();
   });
 
+  it("says why nothing was booked and stays on the form", async () => {
+    h.create.mockResolvedValue({ ok: true, data: { kind: "busy" } });
+    await open(draft());
+    await click(screen.getByRole("button", { name: "No VAT" }));
+    await click(screen.getByTestId("expense-save"));
+    expect(screen.getByRole("alert").textContent).toContain(
+      en.saleErrors.inboxBusy,
+    );
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
   it("drops the panel when the form changes, and offers no second bill of one item", async () => {
     h.create.mockResolvedValue({
-      ok: false,
-      key: "inboxBooked",
-      documentId: "b9",
-      booked: { own: true },
+      ok: true,
+      data: { kind: "booked", id: "b9", own: true },
     });
     await open(draft());
     await click(screen.getByRole("button", { name: "No VAT" }));
@@ -354,14 +366,16 @@ describe("the bill form of an inbox file", () => {
 
   it("names the expense that has the purchase, and adds the file to it", async () => {
     h.create.mockResolvedValue({
-      ok: false,
-      key: "inboxBooked",
-      documentId: "b9",
-      booked: {
-        number: "B 7",
-        date: "2026-12-14",
-        total: "124.00",
-        currency: "EUR",
+      ok: true,
+      data: {
+        kind: "booked",
+        id: "b9",
+        bill: {
+          number: "B 7",
+          date: "2026-12-14",
+          total: "124.00",
+          currency: "EUR",
+        },
       },
     });
     h.link.mockResolvedValue({ ok: true, data: { kind: "saved", id: "b9" } });

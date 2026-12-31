@@ -64,7 +64,10 @@ export function SaleForm({
     reasonMissing,
   } = useSaleLines(currencyCode);
 
-  const { save, pending, outcome } = useSaleSubmit();
+  const { save, pending, outcome } = useSaleSubmit({
+    kind: "invoice",
+    baseCurrency,
+  });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 

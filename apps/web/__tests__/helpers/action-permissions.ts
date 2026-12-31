@@ -144,13 +144,20 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "write",
     demo: "allowed",
   },
+  "app/(app)/expenses/bill-actions.ts#createBill": {
+    capability: "create_bill",
+  },
+  "app/(app)/expenses/bill-actions.ts#createSupplierCredit": {
+    capability: "create_supplier_credit",
+  },
   "app/(app)/expenses/bill-actions.ts#updateBill": {
     capability: "update_bill",
   },
-  "app/(app)/expenses/bill-actions.ts#createInboxBillAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/expenses/bill-actions.ts#updateSupplierCredit": {
+    capability: "update_supplier_credit",
+  },
+  "app/(app)/expenses/bill-actions.ts#createBillFromInbox": {
+    capability: "create_bill_from_inbox",
   },
   "app/(app)/expenses/bill-actions.ts#linkInboxFile": {
     capability: "link_inbox_file",
@@ -161,29 +168,14 @@ export const ACTIONS: Record<string, ActionEntry> = {
   "app/(app)/expenses/bill-actions.ts#checkBillMatch": {
     capability: "check_bill_match",
   },
-  "app/(app)/expenses/bill-actions.ts#createSupplierCreditAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-actions.ts#createBillAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-actions.ts#updateBillAction": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
-    capability: "record_payment_bill",
-  },
   "app/(app)/expenses/bill-actions.ts#voidBill": {
     capability: "void_bill",
   },
   "app/(app)/expenses/bill-actions.ts#voidSupplierCredit": {
     capability: "void_supplier_credit",
+  },
+  "app/(app)/expenses/bill-actions.ts#recordBillPayment": {
+    capability: "record_payment_bill",
   },
   "app/(app)/expenses/bill-receipt-actions.ts#uploadReceipt": {
     permission: "books.write",
@@ -261,30 +253,20 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
     demo: "allowed",
   },
-  "app/(app)/invoices/sale-form-actions.ts#createSaleDraft": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-form-actions.ts#createInvoice": {
+    capability: "create_invoice",
   },
-  "app/(app)/invoices/sale-form-actions.ts#createAndPublishSale": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+  "app/(app)/invoices/sale-form-actions.ts#createIssuedInvoice": {
+    capability: "create_issued_invoice",
+  },
+  "app/(app)/invoices/sale-form-actions.ts#createCreditNote": {
+    capability: "create_credit_note",
+  },
+  "app/(app)/invoices/sale-form-actions.ts#createIssuedCreditNote": {
+    capability: "create_issued_credit_note",
   },
   "app/(app)/invoices/sale-form-actions.ts#createQuote": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/sale-form-actions.ts#createCreditDraft": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
-  },
-  "app/(app)/invoices/sale-form-actions.ts#createAndPublishCredit": {
-    permission: "books.write",
-    kind: "write",
-    demo: "allowed",
+    capability: "create_quote",
   },
   "app/(app)/invoices/sale-actions.ts#issueInvoice": {
     capability: "issue_invoice",
