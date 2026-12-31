@@ -368,7 +368,6 @@ describe("a missing number key stays missing", () => {
  * allow-list. A new number field has to be added here.
  */
 const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
-  "items[].sortOrder": "ok",
   // Read as text, so 0 and "0" are kept as the text "0".
   "items[].quantity": "decimal",
   "items[].unitPrice": "decimal",
