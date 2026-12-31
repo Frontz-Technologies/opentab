@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test, signUp, goReady, reloadHydrated } from "./fixtures";
-import { chooseSelectOption } from "./helpers";
+import { businessToday, chooseSelectOption } from "./helpers";
 
 let page: Page;
 
@@ -28,11 +28,10 @@ test.afterAll(async () => {
 const iso = (y: number, m: number, d: number) =>
   `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
-/** First and last day of the calendar month or quarter holding today (UTC). */
+/** First and last day of the calendar month or quarter holding today. */
 function currentPeriod(length: 1 | 3) {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const first = Math.floor(now.getUTCMonth() / length) * length;
+  const [y, month] = businessToday().split("-").map(Number);
+  const first = Math.floor((month - 1) / length) * length;
   const last = new Date(Date.UTC(y, first + length, 0)).getUTCDate();
   return {
     start: iso(y, first + 1, 1),

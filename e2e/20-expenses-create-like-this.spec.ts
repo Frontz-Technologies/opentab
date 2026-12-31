@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
 import {
+  businessToday,
   createContact,
   pickSupplier,
   pickFirstCategory,
@@ -60,7 +61,7 @@ test.describe("Expenses — Create like this", () => {
     await page.waitForURL(/\/expenses\/new\?from=/, { timeout: 5000 });
 
     // 4. Form pre-seeded; expenseDate is today (NOT the source's date).
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessToday();
     // The expenseDate input is rendered via DatePicker which mirrors via a
     // hidden <input name="expenseDate"> for FormData round-trip.
     await expect(

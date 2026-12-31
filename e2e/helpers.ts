@@ -16,6 +16,10 @@ export const TEST_USER = {
   password: "E2eTestPass123!",
 };
 
+/** Today (YYYY-MM-DD) for the accounts in ./fixtures, which are Greek: the app dates their records in Athens time. */
+export const businessToday = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Athens" }).format();
+
 /**
  * POST to a Better Auth endpoint, waiting out its built-in rate limit.
  * The production build throttles sign-in/sign-up (about 3 calls per 10 s per
