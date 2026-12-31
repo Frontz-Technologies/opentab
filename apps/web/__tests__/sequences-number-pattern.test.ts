@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { renderInvoiceNumberPattern } from "../lib/sequences";
+import { renderInvoiceNumberPattern } from "../lib/books";
 
 describe("renderInvoiceNumberPattern", () => {
   const baseOpts = {

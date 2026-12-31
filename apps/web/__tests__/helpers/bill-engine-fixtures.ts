@@ -2,7 +2,6 @@
 import type { InboundDocument } from "@opentab/db/schema";
 import { withWithholding } from "@/lib/documents/bill-from-record";
 import { statedContent } from "./documents-fixtures";
-import { prepareLineReplacement } from "@/lib/expenses";
 import type { AfterLink, SourceRecordInput } from "@/lib/documents";
 
 let seq = 0;
@@ -39,32 +38,17 @@ export const fillOfLines = (
   net: string,
   vat: string,
   rate = "24.00",
-): AfterLink => {
-  const replacement = prepareLineReplacement([
-    {
-      sortOrder: 0,
-      name: "Acme",
-      description: "",
-      quantity: "1",
-      unitPrice: net,
-      taxRate: rate,
-      taxAmount: vat,
-    },
-  ]);
-  return Object.assign(async () => {}, {
-    // As a provider does: what the record says is withheld is a row of its own.
-    prepare: (row: InboundDocument) => ({
-      total: replacement.total,
-      taxAmount: replacement.taxAmount,
-      replacement,
-      content: withWithholding(
-        statedContent("Acme", net, vat, rate),
-        row.withheldAmount,
-      ),
-      apply: async () => false,
-    }),
-  });
-};
+): AfterLink => ({
+  // As a provider does: what the record says is withheld is a row of its own.
+  prepare: (row: InboundDocument) => ({
+    total: (Number(net) + Number(vat)).toFixed(2),
+    taxAmount: Number(vat).toFixed(2),
+    content: withWithholding(
+      statedContent("Acme", net, vat, rate),
+      row.withheldAmount,
+    ),
+  }),
+});
 
 /** The fill of `sync()`. */
 export const fill = fillOfLines("100.00", "24.00");

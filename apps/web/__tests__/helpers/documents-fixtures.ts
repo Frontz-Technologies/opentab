@@ -4,14 +4,11 @@ import { eq } from "drizzle-orm";
 import {
   documentFlags,
   documents,
-  expenses,
-  expenseItems,
   inboundDocuments,
   organisations,
   users,
   type InboundDocument,
 } from "@opentab/db/schema";
-import { prepareLineReplacement } from "@/lib/expenses";
 import { billFromRecord } from "@/lib/documents/bill-from-record";
 import { seedSaleDocument } from "./sale-document-fixtures";
 import type { createTestDb } from "@opentab/db/test-utils";
@@ -73,19 +70,8 @@ export function fillOf(total: string, taxAmount: string) {
     total,
     taxAmount,
     content: statedContent("Item", net, taxAmount, rate),
-    replacement: prepareLineReplacement([
-      {
-        sortOrder: 0,
-        name: "Item",
-        quantity: "1",
-        unitPrice: net,
-        taxRate: rate,
-        taxAmount,
-      },
-    ]),
-    apply: vi.fn(),
   };
-  return Object.assign(vi.fn(), { prepare: () => fill });
+  return { prepare: vi.fn(() => fill) };
 }
 
 /** A valid received record; override only what a test cares about. */
@@ -106,39 +92,6 @@ export function sourceRecord(
     documentNumber: "TPY 0012",
     ...overrides,
   };
-}
-
-/** An expense with one item, as a user would have entered it. */
-export async function seedExpense(
-  db: TestDb,
-  orgId: string,
-  overrides: Partial<typeof expenses.$inferInsert> & { taxRate?: string } = {},
-) {
-  const { taxRate = "24.00", ...rest } = overrides;
-  counter += 1;
-  const [expense] = await db
-    .insert(expenses)
-    .values({
-      orgId,
-      expenseNumber: `EXP-T${counter}`,
-      expenseDate: "2026-03-10",
-      total: "124.00",
-      subtotal: "100.00",
-      taxAmount: "24.00",
-      contactVatNumber: "123456789",
-      supplierInvoiceNumber: "TPY12",
-      ...rest,
-    })
-    .returning();
-  await db.insert(expenseItems).values({
-    expenseId: expense.id,
-    name: "Item",
-    unitPrice: "100.00",
-    taxRate,
-    taxAmount: "24.00",
-    lineTotal: "124.00",
-  });
-  return expense;
 }
 
 /**
@@ -171,16 +124,11 @@ export async function resolveWithShownAmounts(
       .select({ total: documents.payableTotal, vat: documents.vatTotal })
       .from(documents)
       .where(eq(documents.id, billId));
-    const [expense] = await db
-      .select({ total: expenses.total, vat: expenses.taxAmount })
-      .from(expenses)
-      .where(eq(expenses.id, billId));
-    const mine = bill ?? expense;
     expected = {
-      expenseTotal: mine.total,
-      expenseVat: mine.vat,
-      recordTotal: mine.total,
-      recordVat: mine.vat,
+      expenseTotal: bill.total,
+      expenseVat: bill.vat,
+      recordTotal: bill.total,
+      recordVat: bill.vat,
     };
   }
   return resolveFlag(orgId, flagId, "use_source", afterLink, {
