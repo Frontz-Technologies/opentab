@@ -95,6 +95,16 @@ describe("SyncControls", () => {
 
 const PREVIEW = { count: 1, total: "10.00", oldest: null, newest: null };
 
+/**
+ * A result renders while its transition is still pending, with the buttons
+ * disabled: a click then does nothing. So wait until the button takes one.
+ */
+async function pressWhenReady(name: string | RegExp) {
+  const button = await screen.findByRole("button", { name });
+  await waitFor(() => expect(button).toHaveProperty("disabled", false));
+  fireEvent.click(button);
+}
+
 function showPaid() {
   show(<MarkPaidPanel today="2026-07-15" currency="EUR" />);
   fireEvent.change(screen.getByLabelText(paid.dateLabel), {
@@ -146,8 +156,8 @@ describe("MarkPaidPanel", () => {
     m.preview.mockResolvedValue({ ok: true, data: PREVIEW });
     m.confirm.mockResolvedValue({ ok: true, data });
     showPaid();
-    fireEvent.click(await screen.findByRole("button", { name: /^Mark / }));
-    press(paid.confirmAction);
+    await pressWhenReady(/^Mark /);
+    await pressWhenReady(paid.confirmAction);
     await says(text);
   });
 });
