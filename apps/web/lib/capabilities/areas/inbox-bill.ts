@@ -71,7 +71,13 @@ const base = {
   permission: "books.write",
   surfaces: ["web"],
   output: answer,
-  revalidate: () => ["/inbox", "/documents", "/expenses", "/dashboard"],
+  revalidate: () => [
+    "/inbox",
+    "/documents",
+    // Also the page of the bill a file goes to.
+    { path: "/expenses", layout: true as const },
+    "/dashboard",
+  ],
 } as const;
 
 async function created(
@@ -170,6 +176,14 @@ export const createBillFromInbox = defineCapability({
     // A typed bill is always computed: nothing is taken as recorded.
     const content = contentOf("computed", lines as never);
     try {
+      const total = grossOf(header, content);
+      if (!(Number(total) > 0)) {
+        throw reasonError(
+          "invalid_input",
+          "The total is not above zero",
+          "inbox_zero_total",
+        );
+      }
       const out = await saveBillForInboxItem(ctx.db, orgId, input.inboxItemId, {
         document: {
           ...header,
@@ -185,7 +199,7 @@ export const createBillFromInbox = defineCapability({
           toDocumentId: c.documentId,
           amount: c.amount,
         })),
-        total: grossOf(header, content),
+        total,
         attemptId,
         isNew: input.isNew,
       });

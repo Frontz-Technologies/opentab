@@ -24,9 +24,7 @@ vi.mock("sonner", () => ({
   toast: { error: h.error, success: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/app/(app)/documents/actions", () => ({ sameDocument: h.same }));
-vi.mock("@/app/(app)/expenses/bill-actions", () => ({
-  voidBillPayment: vi.fn(),
-}));
+vi.mock("@/app/(app)/expenses/bill-actions", () => ({}));
 vi.mock("@/app/(app)/documents/name-supplier", () => ({
   NameSupplier: () => null,
 }));

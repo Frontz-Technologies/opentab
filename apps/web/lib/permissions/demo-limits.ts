@@ -79,6 +79,7 @@ export const DEMO_LIMITS = {
       "link_inbox_file",
       "name_record_supplier",
       "get_sale_rate",
+      "check_bill_match",
       "get_revenue_summary",
       "list_top_clients",
       "list_unpaid_invoices",
