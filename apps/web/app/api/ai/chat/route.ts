@@ -177,7 +177,7 @@ export async function POST(req: Request): Promise<Response> {
     }
   }
   const tools = createTools(threadContext, { role: session.role });
-  // Saved threads can hold results of tools this version no longer offers.
+  // Saved threads can hold results of tools this turn does not offer.
   // Reasoning from before the last question may come from another provider.
   const history = await withProposalOutcomes(
     dropStaleReasoning(

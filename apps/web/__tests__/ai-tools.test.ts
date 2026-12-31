@@ -33,10 +33,6 @@ describe("AI tools", () => {
     );
 
     expect(shared.sort()).toEqual(["describe", "get", "report", "search"]);
-    // The named tools of earlier versions are gone.
-    for (const old of agentTools.map((t) => t.name))
-      expect(names).not.toContain(old);
-    expect(names).not.toContain("search_contacts");
   });
 
   it("offers search and get to every role, accountant included", async () => {

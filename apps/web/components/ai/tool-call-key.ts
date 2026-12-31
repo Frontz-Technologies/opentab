@@ -1,4 +1,4 @@
-/** The tools that take an `entity`. Any other tool name is kept as it is, so saved threads still show. */
+/** The tools that take an `entity`. Any other tool name is kept as it is. */
 const SHARED_TOOLS = new Set([
   "describe",
   "search",
@@ -14,8 +14,7 @@ const SAFE_KEY = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
  * What names a call and picks its card. A call of a shared tool is named by
- * its action (`report`, `act`) or by tool and entity (`search_contact`); a tool of an
- * older version keeps its own name, so saved threads still show.
+ * its action (`report`, `act`) or by tool and entity (`search_contact`).
  */
 export function callKey(toolName: string, input: unknown): string {
   if (!SHARED_TOOLS.has(toolName)) return toolName;

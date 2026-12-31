@@ -7,8 +7,9 @@ function toolNameOf(part: UIMessage["parts"][number]): string | null {
 }
 
 /**
- * Older app versions saved tool parts for tools no longer offered; sending them
- * makes the provider reject the result. Returns a copy; text is kept.
+ * A saved thread can hold tool parts for tools this turn does not offer (the
+ * user's role changed); sending them makes the provider reject the result.
+ * Returns a copy; text is kept.
  */
 export function dropUnknownToolParts(
   messages: UIMessage[],
