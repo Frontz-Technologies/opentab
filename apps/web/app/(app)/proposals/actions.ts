@@ -8,7 +8,13 @@ import {
   runProposal,
 } from "@/lib/capabilities";
 import type { Prim, Reply } from "@/components/ai/proposal-model";
-import { errorView, invalid, loadCard, replyOf } from "./card-data";
+import {
+  entityOfProposal,
+  errorView,
+  invalid,
+  loadCard,
+  replyOf,
+} from "./card-data";
 import { withFields } from "./flat-input";
 
 const id = z.uuid();
@@ -31,7 +37,17 @@ export async function approveProposal(
 ): Promise<Reply> {
   const p = z.object({ id, revision }).safeParse({ id: raw, revision: rev });
   if (!p.success) return bad;
-  return replyOf(await runProposal(await contextForWeb(), p.data));
+  return answer(p.data.id, await runProposal(await contextForWeb(), p.data));
+}
+
+/** A refusal is worded for the kind of record, so that kind is read then. */
+async function answer(
+  id: string,
+  outcome: Parameters<typeof replyOf>[0],
+): Promise<Reply> {
+  const entity =
+    outcome.status === "failed" ? await entityOfProposal(id) : undefined;
+  return replyOf(outcome, entity);
 }
 
 export async function editProposalFields(
@@ -45,7 +61,8 @@ export async function editProposalFields(
   if (!p.success) return bad;
   const edited = await editedInput(p.data.id, p.data.input);
   if (!edited.ok) return edited;
-  return replyOf(
+  return answer(
+    p.data.id,
     await editProposal(await contextForWeb(), {
       ...p.data,
       input: edited.input,

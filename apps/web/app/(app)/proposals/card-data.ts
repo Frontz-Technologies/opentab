@@ -7,7 +7,7 @@ import {
   type CapabilityErrorDto,
   type Outcome,
 } from "@/lib/capabilities";
-import { saleErrorKey } from "@/lib/invoicing";
+import { purchaseErrorKey, saleErrorKey } from "@/lib/invoicing";
 import type {
   CardModel,
   ErrorView,
@@ -26,7 +26,7 @@ const NOT_A_FIELD = new Set(
 );
 
 /** The code, the field and why, as keys; the English message never leaves. */
-export function errorView(e: CapabilityErrorDto): ErrorView {
+export function errorView(e: CapabilityErrorDto, entity?: string): ErrorView {
   const code = (CAPABILITY_ERROR_CODES as readonly string[]).includes(e.code)
     ? e.code
     : "internal";
@@ -35,13 +35,20 @@ export function errorView(e: CapabilityErrorDto): ErrorView {
   const field = e.issues?.find(
     (i) => !NOT_A_FIELD.has(i.path) && /^[A-Za-z][\w.]{0,63}$/.test(i.path),
   )?.path;
-  const refusal = why === undefined ? undefined : refusalOf(e);
+  const refusal = why === undefined ? undefined : refusalOf(e, entity);
   return { code, ...(field && { field }), ...(refusal && { refusal }) };
 }
 
-/** The words the sale screens use for a refusal of the books, when they have some. */
-function refusalOf(e: CapabilityErrorDto): ErrorView["refusal"] {
-  const { key, amount, line, start, end } = saleErrorKey(e);
+/** A refusal of these is worded as an expense's. */
+const PURCHASES = new Set(["bill", "supplier_credit"]);
+
+/** The words the document screens use for a refusal of the books, when they have some. */
+function refusalOf(
+  e: CapabilityErrorDto,
+  entity?: string,
+): ErrorView["refusal"] {
+  const keyOf = PURCHASES.has(entity ?? "") ? purchaseErrorKey : saleErrorKey;
+  const { key, amount, line, start, end } = keyOf(e);
   if (key === "generic") return undefined;
   return {
     key,
@@ -52,7 +59,7 @@ function refusalOf(e: CapabilityErrorDto): ErrorView["refusal"] {
 }
 
 /** How an answer of the proposals service reads on the card. */
-export function replyOf(o: Outcome): Reply {
+export function replyOf(o: Outcome, entity?: string): Reply {
   if (o.status === "done") return { ok: true, result: "done" };
   if (o.status === "closed") return { ok: true, result: "reload" };
   if (o.status === "edited") return { ok: true, result: "saved" };
@@ -65,7 +72,7 @@ export function replyOf(o: Outcome): Reply {
         : "internal";
   return {
     ok: false,
-    error: o.status === "failed" ? errorView(o.error) : { code },
+    error: o.status === "failed" ? errorView(o.error, entity) : { code },
   };
 }
 
@@ -105,6 +112,13 @@ function sourceOf(v: {
         name: v.clientName,
       }
     : { kind: "assistant" };
+}
+
+/** The kind of record a proposal writes, "" when it cannot be read. */
+export async function entityOfProposal(id: string): Promise<string> {
+  const r = await runAction("get_proposal", { id });
+  if (!r.ok) return "";
+  return registry.get(r.data.capability)?.entity ?? "";
 }
 
 /** The card of one proposal of this user: the row, and the record's name from the database. */
