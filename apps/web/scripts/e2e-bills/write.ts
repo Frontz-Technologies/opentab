@@ -84,6 +84,7 @@ async function storeFile(
   const [row] = await db
     .insert(files)
     .values({
+      storedAt: new Date(),
       orgId,
       storageKey: file.storageKey,
       sha256: file.sha256.repeat(64),

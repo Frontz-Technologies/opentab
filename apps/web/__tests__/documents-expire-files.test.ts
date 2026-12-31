@@ -48,6 +48,7 @@ async function attach(org: string, path: string, sha: string) {
   const [file] = await db
     .insert(files)
     .values({
+      storedAt: new Date(),
       orgId: org,
       storageKey: path,
       sha256: sha,

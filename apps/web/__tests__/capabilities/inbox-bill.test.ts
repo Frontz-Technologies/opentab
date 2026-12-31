@@ -198,6 +198,7 @@ describe("create_supplier_credit with the file of a waiting credit note", () => 
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId: ORG,
         storageKey: `${ORG}/files/credit.pdf`,
         sha256: row.contentSha256!,

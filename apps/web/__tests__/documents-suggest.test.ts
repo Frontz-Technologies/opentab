@@ -438,6 +438,7 @@ describe("suggested_match card", () => {
     const [own] = await db()
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId: org,
         storageKey: `${org}/own.pdf`,
         originalName: "own.pdf",
@@ -499,6 +500,7 @@ describe("suggested_match card", () => {
       const [row] = await db()
         .insert(files)
         .values({
+          storedAt: new Date(),
           orgId: org,
           storageKey: `${org}/${hash}.pdf`,
           originalName: `${hash}.pdf`,
@@ -536,6 +538,7 @@ describe("suggested_match card", () => {
       .values(
         Array.from({ length: 12 }, (_, i) => ({
           orgId: org,
+          storedAt: new Date(),
           storageKey: `${org}/${i}.pdf`,
           originalName: `${i}.pdf`,
           mimeType: "application/pdf",

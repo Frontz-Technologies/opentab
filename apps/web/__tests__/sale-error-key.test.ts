@@ -61,6 +61,7 @@ const REASONS: [string, string][] = [
   ["source_file_locked", "sourceFileLocked"],
   ["recorded_amounts", "recordedAmounts"],
   ["file_in_use", "fileInUse"],
+  ["file_gone", "fileGone"],
 ];
 
 describe("saleErrorKey", () => {

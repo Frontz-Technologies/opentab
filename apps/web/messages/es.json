@@ -2691,6 +2691,7 @@
     "sourceFileLocked": "Este archivo viene de un documento de origen y no se puede quitar.",
     "voidSupplierCreditFirst": "Cancele primero el abono del proveedor y luego el gasto.",
     "fileInUse": "Este archivo ya está en otro gasto.",
+    "fileGone": "El archivo ya no está guardado. Vuelve a subirlo.",
     "notFound": "No se encontró este documento.",
     "generic": "Algo no funcionó. Inténtelo de nuevo.",
     "demo": "La cuenta de demostración no permite hacer esto.",

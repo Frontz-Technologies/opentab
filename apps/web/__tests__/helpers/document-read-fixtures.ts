@@ -181,6 +181,7 @@ async function extras(db: TestDb, orgId: string, b: Biz): Promise<void> {
     const [file] = await db
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: `k/${n}`,
         sha256: String(n).padStart(64, "0"),

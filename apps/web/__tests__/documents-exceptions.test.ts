@@ -62,6 +62,7 @@ describe("listExceptions", () => {
     const [file] = await dbHolder.current
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: `${orgId}/bills/${n}.pdf`,
         originalName: "r.pdf",
@@ -241,6 +242,7 @@ describe("listExceptions", () => {
     const [file] = await dbHolder.current
       .insert(files)
       .values({
+        storedAt: new Date(),
         orgId,
         storageKey: "z",
         sha256: "c".repeat(64),

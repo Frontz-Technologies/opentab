@@ -42,7 +42,7 @@ vi.mock("@opentab/db", () => ({
             // A query that only some callers narrow with `where`.
             rows.catch(() => {});
             return Object.assign(rows, {
-              where: () => (refuse.listing ? rows : Promise.resolve([])),
+              where: () => rows,
             });
           },
         }),

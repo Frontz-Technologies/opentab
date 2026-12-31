@@ -75,6 +75,7 @@ export async function attachToDocument(
   const [file] = await db
     .insert(files)
     .values({
+      storedAt: new Date(),
       orgId,
       storageKey: filePath,
       sha256: String(next()).padStart(64, "0"),

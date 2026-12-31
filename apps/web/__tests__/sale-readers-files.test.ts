@@ -132,6 +132,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       const [f] = await db
         .insert(files)
         .values({
+          storedAt: new Date(),
           orgId,
           storageKey: `${orgId}/sales/${++n}.pdf`,
           sha256: String(++n).padStart(64, "0"),
@@ -298,6 +299,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       const [file] = await db
         .insert(files)
         .values({
+          storedAt: new Date(),
           orgId: a.orgId,
           storageKey: `${a.orgId}/sales/held.pdf`,
           sha256: createHash("sha256").update(held).digest("hex"),
