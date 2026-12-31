@@ -26,9 +26,10 @@ vi.mock("@/lib/documents/lock", async (importOriginal) => ({
   withOrgLock: serialReentrantLock(),
 }));
 
-import { createBill } from "@/lib/books";
+import { createBill, createDocument } from "@/lib/books";
 import {
   getInboxDraft,
+  matchingBill,
   saveBillForInboxItem,
   waitingItemOfFile,
   type InboxBillInput,
@@ -254,6 +255,50 @@ describe("a bill typed for a file in the inbox", () => {
     expect(await billsOf(org)).toHaveLength(0);
     // Its file uploads as usual: the supplier credit form is the way out.
     expect(await waitingItemOfFile(db, org, row.contentSha256!)).toBeNull();
+  });
+
+  it("tells a US supplier's number from the same digits without a country", async () => {
+    const { org, row } = await waiting("in-us");
+    const from = (over: object) =>
+      typed(org, {
+        price: "200.00",
+        document: {
+          number: "A7",
+          counterpartyTaxId: "123456789",
+          ...over,
+        } as never,
+      });
+    const held = await db.transaction((tx) =>
+      createBill(tx, {
+        document: from({ counterpartyCountry: "US" }).document,
+      }),
+    );
+
+    expect(
+      await saveBillForInboxItem(
+        db,
+        org,
+        row.id,
+        from({ counterpartyCountry: "US" }),
+      ),
+    ).toMatchObject({ kind: "booked", id: held.id });
+  });
+
+  it("compares a supplier credit with credits, not with bills", async () => {
+    const { org } = await waiting("in-credit-match");
+    const credit = {
+      ...typed(org, { price: "62.00" }).document,
+      kind: "supplier_credit",
+      number: "CN1",
+    } as InboxBillInput["document"];
+    const held = await createDocument(db, { ...credit, status: "booked" });
+
+    expect(
+      await matchingBill(db, org, crypto.randomUUID(), {
+        document: credit,
+        total: "62.00",
+      }),
+    ).toBe(held.id);
   });
 
   it("does not see the item of another organisation", async () => {

@@ -17,6 +17,7 @@ import {
   InvalidContentError,
   Money,
   type NewDocument,
+  withContactCountry,
 } from "@/lib/books";
 import { billHeldBy } from "./bill-draft";
 import { identityFromFields } from "./identity";
@@ -106,13 +107,18 @@ export async function matchingBill(
   input: Pick<InboxBillInput, "document" | "total">,
 ) {
   const { document, total } = input;
+  // A contact's country, where the document states none.
+  const party = await withContactCountry(db, orgId, document.kind, document);
   const decision = await reconcileDocument(db, orgId, {
     // The item itself is not a waiting record of this purchase.
     rowId,
     ...identityFromFields(
       {
         direction: "purchase",
+        docType:
+          document.kind === "supplier_credit" ? "credit_note" : "invoice",
         partyTaxId: document.counterpartyTaxId,
+        partyCountry: party.counterpartyCountry,
         partyName: document.counterpartyName,
         number: document.number,
         issueDate: document.issueDate,

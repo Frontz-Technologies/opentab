@@ -14,6 +14,8 @@ export interface IdentityFields {
   direction: DocumentIdentity["direction"];
   docType?: DocumentIdentity["docType"];
   partyTaxId?: string | null;
+  /** The country the party's tax ID belongs to, where one is stated. */
+  partyCountry?: string | null;
   partyName?: string | null;
   number?: string | null;
   issueDate?: string | null;
@@ -106,7 +108,11 @@ export function identityFromFields(
   return {
     direction: f.direction,
     docType: f.docType ?? "invoice",
-    partyTaxId: documentTaxIdKey(f.partyTaxId ?? "", null, orgCountryCode),
+    partyTaxId: documentTaxIdKey(
+      f.partyTaxId ?? "",
+      f.partyCountry,
+      orgCountryCode,
+    ),
     partyName: f.partyName ?? "",
     number,
     numberText: f.number ?? "",

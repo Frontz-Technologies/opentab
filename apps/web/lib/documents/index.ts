@@ -32,6 +32,7 @@ export {
   getInboxDraft,
   linkInboxItemToBill,
   saveBillForInboxItem,
+  matchingBill,
   waitingItemOfFile,
   type InboxBillInput,
   type InboxBillResult,
