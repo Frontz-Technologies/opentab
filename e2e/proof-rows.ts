@@ -26,8 +26,8 @@ export type MailRow = {
   file: string;
   amount: string;
   kind?: "invoice" | "receipt";
-  /** A supplier contact with this tax ID is made; without one nobody is named. */
-  supplier?: { name: string; taxId: string };
+  /** Who the file says is owed; without it nobody is named. */
+  supplier?: string;
   /** What the reader kept from the file. */
   read?: { paidProof?: string; quote?: string };
 };
@@ -44,22 +44,13 @@ export async function seedMail(email: string, rows: MailRow[]): Promise<void> {
     const orgId: string = member.orgId;
 
     for (const row of rows) {
-      if (row.supplier) {
-        await sql`
-          INSERT INTO contact (org_id, type, display_name, vat_number)
-          SELECT ${orgId}, 'supplier', ${row.supplier.name}, ${row.supplier.taxId}
-          WHERE NOT EXISTS (
-            SELECT 1 FROM contact
-            WHERE org_id = ${orgId} AND vat_number = ${row.supplier.taxId})`;
-      }
       await sql`
         INSERT INTO inbound_document (org_id, country_code, kind, source,
-          direction, external_ref, counterparty_name, counterparty_tax_id,
-          amount, currency, issue_date, status, build_failure, fetched_at,
+          direction, external_ref, counterparty_name, amount, currency, issue_date, status, build_failure, fetched_at,
           file_name, mime_type, raw_payload_json)
         VALUES (${orgId}, 'GR', ${row.kind ?? "invoice"}, 'mailbox', 'purchase',
-          ${`SEED-PROOF-${row.file}`}, ${row.supplier?.name ?? null},
-          ${row.supplier?.taxId ?? null}, ${row.amount}, 'EUR', '2025-06-12', 1,
+          ${`SEED-PROOF-${row.file}`}, ${row.supplier ?? null},
+          ${row.amount}, 'EUR', '2025-06-12', 1,
           ${row.supplier ? null : "supplier_required"}, now(), ${row.file},
           'application/pdf',
           ${sql.json({ read: { state: "done", ...row.read }, mail: { date: "2025-06-12" } })})`;

@@ -9,7 +9,7 @@ import { MAIL_PERIOD, seedMail } from "./proof-rows";
 
 const EXPENSE_PAGE = /\/expenses\/[0-9a-f-]{36}$/;
 const INBOX = `/inbox?from=${MAIL_PERIOD.from}&to=${MAIL_PERIOD.to}`;
-const SUPPLIER = { name: "Proof Supplier", taxId: "094019245" };
+const SUPPLIER = "Proof Supplier";
 
 const card = (page: Page, file: string) =>
   page.locator("li").filter({ hasText: file });
