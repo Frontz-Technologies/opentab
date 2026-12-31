@@ -38,6 +38,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -60,8 +68,6 @@ vi.mock("@/lib/fx", () => ({
 
 import {
   completeSourceRecord,
-  createExpenseFromSourceRecord,
-  resolveFlag,
   stageSourceFile,
   type ReadRecord,
   describeExceptions,
@@ -71,6 +77,10 @@ import type { Tx } from "@/lib/inbox/link";
 import type { InboxItem } from "@opentab/db/schema";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { getInputVat } from "@/lib/reports/queries";
+import {
+  createExpenseFromSourceRecord,
+  resolveFlag,
+} from "./helpers/inbox-writers";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);

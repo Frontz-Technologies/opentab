@@ -44,6 +44,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -220,7 +228,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     const [flag] = await flagRows();
     await asDuplicate(flag.id);
 
-    const { resolveFlag } = await import("@/lib/inbox");
+    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -256,7 +264,8 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(flag.kind).toBe("amount_mismatch");
     await asDuplicate(flag.id);
 
-    const { resolveFlag, draftKeyFor } = await import("@/lib/inbox");
+    const { draftKeyFor } = await import("@/lib/inbox");
+    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -322,7 +331,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     });
     const [typedBefore] = await expenseRows();
 
-    const { resolveFlag } = await import("@/lib/inbox");
+    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
     const result = await resolveFlag(
       orgId,
@@ -363,7 +372,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
       flagId: string,
       wrap: (real: PrepareFromRow) => PrepareFromRow = (real) => real,
     ) => {
-      const { resolveFlag } = await import("@/lib/inbox");
+      const { resolveFlag } = await import("./helpers/inbox-writers");
       const { prepareReceivedFromRow } = await import(
         `${base}/received-builder`
       );

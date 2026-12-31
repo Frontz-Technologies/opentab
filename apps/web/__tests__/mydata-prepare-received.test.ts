@@ -29,6 +29,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -44,12 +52,10 @@ const { prepareReceived, payloadAsInvoice } = await import(
   `${base}/received-builder`
 );
 const { toSourceRecord } = await import(`${base}/mapper`);
-const {
-  ingestSourceRecord,
-  resumeSourceRecord,
-  createExpenseFromSourceRecord,
-  draftKeyFor,
-} = await import("@/lib/inbox");
+const { ingestSourceRecord, resumeSourceRecord, draftKeyFor } =
+  await import("@/lib/inbox");
+const { createExpenseFromSourceRecord } =
+  await import("./helpers/inbox-writers");
 
 describe("prepareReceived through the documents engine", () => {
   let teardown: () => Promise<void>;

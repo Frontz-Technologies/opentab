@@ -50,6 +50,14 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -89,7 +97,6 @@ import { getFxRateWithFallback } from "@/lib/fx";
 import { ExtractionDeclined } from "@/lib/expenses/ai-extraction";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import {
-  createExpenseFromSourceRecord,
   getStagedSource,
   ignoreStagedSource,
   savedPaidProof,
@@ -98,6 +105,7 @@ import {
   stageSourceFile,
   setReadState,
 } from "@/lib/inbox";
+import { createExpenseFromSourceRecord } from "./helpers/inbox-writers";
 
 let n = 0;
 const reading = (over: Record<string, unknown> = {}) => ({
