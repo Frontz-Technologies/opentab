@@ -24,6 +24,7 @@ import {
   ORG,
   USER,
 } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -125,12 +126,14 @@ describe.skipIf(!enabled)("one proposal on real connections", () => {
     url.username = ROLE;
     url.password = PASSWORD;
     pool = createDb(url.toString(), { max: 6 });
-    await owner.insert(organisations).values({
-      id: ORG,
-      name: "Org",
-      slug: "once-pg",
-      defaultCurrency: "EUR",
-    });
+    await owner.insert(organisations).values(
+      testOrg({
+        id: ORG,
+        name: "Org",
+        slug: "once-pg",
+        defaultCurrency: "EUR",
+      }),
+    );
     await owner
       .insert(users)
       .values({ id: USER, email: "once-pg@example.test", name: "User" });

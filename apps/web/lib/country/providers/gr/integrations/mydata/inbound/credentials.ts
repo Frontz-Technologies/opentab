@@ -50,7 +50,7 @@ export async function loadMydataConfig(orgId: string): Promise<MyDataConfig> {
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  if (!org?.countryCode) throw new MydataInboundError("no_credentials");
+  if (!org) throw new MydataInboundError("no_credentials");
 
   const [row] = await db
     .select({ configJson: countryIntegrationCredentials.configJson })

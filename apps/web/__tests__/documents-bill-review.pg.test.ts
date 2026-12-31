@@ -44,6 +44,7 @@ import { resolveFlag } from "@/lib/inbox";
 import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { seedFile } from "./helpers/documents-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -53,7 +54,7 @@ async function newOrg(): Promise<string> {
   const slug = `bill-answers-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   orgs.push(org.id);
   return org.id;

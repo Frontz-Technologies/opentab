@@ -450,7 +450,7 @@ describe("applyReconciled", () => {
         if (typeof id !== "string") return id;
         await tx
           .update(inboxItems)
-          .set({ status: INBOX_ITEM_STATUS.MATCHED })
+          .set({ status: INBOX_ITEM_STATUS.MATCHED, documentId: id })
           .where(eq(inboxItems.id, w.id));
         return id;
       },

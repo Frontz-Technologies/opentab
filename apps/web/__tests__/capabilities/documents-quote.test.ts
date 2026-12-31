@@ -46,7 +46,12 @@ vi.mock("@/lib/fx", () => ({
   ),
 }));
 
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   activities,
@@ -95,12 +100,14 @@ beforeAll(async () => {
       .values({ orgId: ORG, displayName: "Client A" })
       .returning()
   ).map((r) => r.id);
-  await db.insert(organisations).values({
-    id: OTHER,
-    name: "Other",
-    slug: "other-quote",
-    defaultCurrency: "EUR",
-  });
+  await db.insert(organisations).values(
+    testOrg({
+      id: OTHER,
+      name: "Other",
+      slug: "other-quote",
+      defaultCurrency: "EUR",
+    }),
+  );
   [otherContact] = (
     await db
       .insert(contacts)

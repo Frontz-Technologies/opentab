@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
-import { asRole, createTestDb, resetRole } from "@opentab/db/test-utils";
+import {
+  asRole,
+  createTestDb,
+  resetRole,
+  testOrg,
+} from "@opentab/db/test-utils";
 import * as schema from "@opentab/db/schema";
 
 vi.mock("@/lib/db", () => ({ db: {} }));
@@ -51,7 +56,7 @@ const ROW_VALUES: Record<string, Record<string, unknown>> = {
   // A contact identifier: a known scheme.
   contact_identifier: { scheme: "vat" },
   // An inbox item: a kind that agrees with its direction.
-  inbox_item: { kind: "bill", direction: "purchase" },
+  inbox_item: { kind: "bill", direction: "purchase", status: 3 },
   // A stored file: a lower-case hash.
   file: { sha256: "a".repeat(64) },
   // A payment in the base currency, saved by itself for one document: its link
@@ -204,7 +209,7 @@ describe("resetting the demo organisation, table by table", () => {
     });
     const [row] = await db
       .insert(schema.organisations)
-      .values({ name: "x", slug: "every-table", isDemo: true })
+      .values(testOrg({ name: "x", slug: "every-table", isDemo: true }))
       .returning();
     orgId = row!.id;
   });

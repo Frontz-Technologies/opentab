@@ -15,12 +15,12 @@ import { applyReconciled, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
 import { createFlag } from "./create-flag";
 import {
-  baseCurrency,
   canDraftWithRealRate,
   draftKeyFor,
   plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
+import { orgCurrencyOf } from "./org-currency";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
 import { savedPaidProof } from "./incomplete";
@@ -279,7 +279,7 @@ export async function prepareBillOfRow(
   row: InboxItem,
 ): Promise<{ bill: BillPlan }> {
   const record = { ...row, issueDate: row.issueDate ?? today() };
-  const base = await baseCurrency(db, row.orgId);
+  const base = await orgCurrencyOf(db, row.orgId);
   const plan = await prepareBillFromRecord(db, row.orgId, record, base);
   return { bill: { ...plan, paid: fileProofOf(row) } };
 }

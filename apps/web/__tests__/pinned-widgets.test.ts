@@ -224,24 +224,13 @@ describe("loadPinnedWidgets", () => {
     }
   });
 
-  it("no saved country asks for it; a country without rules says unsupported", async () => {
+  it("a country without rules says unsupported", async () => {
     state.country = "DE";
     try {
       const noRules = await loadPinnedWidgets({
         org: { id: ORG_A, countryCode: "DE" },
       } as unknown as SessionContext);
       expect(noRules.filter((w) => w.state === "unavailable")).toHaveLength(2);
-
-      const none = await loadPinnedWidgets({
-        org: { id: ORG_A, countryCode: null },
-      } as unknown as SessionContext);
-      for (const id of ["tax", "vat"]) {
-        expect(none.find((w) => w.id === id)).toMatchObject({
-          state: "needs_setup",
-          reason: "country_missing",
-          href: "/settings/organisation",
-        });
-      }
     } finally {
       state.country = undefined;
     }

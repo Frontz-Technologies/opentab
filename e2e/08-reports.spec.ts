@@ -1,14 +1,17 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signUp, goReady } from "./fixtures";
+import type { Account } from "./fixtures";
+import { setTestOrgCountry } from "./seed";
 
 test.describe.configure({ mode: "serial" });
 
 test.describe("Reports", () => {
   let page: Page;
+  let account: Account;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
-    await signUp(page);
+    account = await signUp(page);
     await goReady(page, "/dashboard");
     // Expand the sidebar so nav-link labels enter the accessible-name
     // tree; the first test clicks the Reports link via `getByRole`.
@@ -68,40 +71,44 @@ test.describe("Reports", () => {
     ).toBeVisible();
   });
 
-  test("VAT report page loads (or redirects if not GR org)", async () => {
+  test("a Greek company sees its VAT report", async () => {
     await goReady(page, "/reports/vat");
-    // For non-GR orgs, this will redirect back to /reports
-    // For GR orgs, it shows the VAT report with date inputs
-    const url = page.url();
-    if (url.includes("/reports/vat")) {
-      // GR org — verify the DateRangePicker trigger renders
-      await expect(
-        page.getByRole("button", { name: /date range/i }).first(),
-      ).toBeVisible();
-      // Quarter buttons Q1-Q4
-      await expect(
-        page.locator("button").filter({ hasText: "Q1" }),
-      ).toBeVisible();
-      await page.screenshot({ path: "e2e/screenshots/reports-vat.png" });
-    } else {
-      // Non-GR org — redirected back to /reports, which lands on /reports/pnl
-      expect(url).toMatch(/\/reports(\/pnl)?$/);
-    }
+    await expect(
+      page.getByRole("heading", { name: "VAT", exact: true, level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /date range/i }).first(),
+    ).toBeVisible();
+    // Nothing is booked: the tables are there and the net figure is zero.
+    await expect(
+      page.getByRole("heading", { name: "Output VAT (Sales)" }),
+    ).toBeVisible();
+    await expect(page.getByText("VAT Refund Due").locator("..")).toContainText(
+      /0[.,]00/,
+    );
+    await page.screenshot({ path: "e2e/screenshots/reports-vat.png" });
   });
 
-  test("tax projection page loads (or redirects if not GR org)", async () => {
+  test("a Greek company sees the tax projection page", async () => {
     await goReady(page, "/reports/tax-projection");
-    const url = page.url();
-    if (url.includes("/reports/tax-projection")) {
-      // GR org — page renders
-      await expect(page.locator("h2").first()).toBeVisible();
-      await page.screenshot({
-        path: "e2e/screenshots/reports-tax-projection.png",
-      });
-    } else {
-      // Non-GR org — should redirect to /reports
-      expect(url).toMatch(/\/reports(\/pnl)?$/);
+    await expect(
+      page.getByRole("heading", { name: "Tax Projection", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Coming soon" }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: "e2e/screenshots/reports-tax-projection.png",
+    });
+  });
+
+  test("a company without a country package is sent to the P&L report", async () => {
+    await setTestOrgCountry(account.email, "DK");
+    for (const report of ["vat", "tax-projection"]) {
+      await goReady(page, `/reports/${report}`);
+      await expect(page).toHaveURL(/\/reports\/pnl$/);
     }
+    await setTestOrgCountry(account.email, "GR");
   });
 
   test("Reports tab strip does not wrap labels on a 360px viewport", async () => {

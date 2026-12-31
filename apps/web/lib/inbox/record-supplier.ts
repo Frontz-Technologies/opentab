@@ -15,12 +15,12 @@ import { billHeldBy } from "./bill-draft";
 import { matchingBill } from "./bill-inbox";
 import { insertKeyedDraft } from "./claim";
 import {
-  baseCurrency,
   draftKeyFor,
   hasRealRate,
   plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
+import { orgCurrencyOf } from "./org-currency";
 import type { PrepareFromRow } from "./draft-source-record";
 import type { InboxBillResult } from "./bill-inbox";
 import { isUuid } from "./ids";
@@ -69,7 +69,7 @@ export async function planRecordWithoutSupplier(
     const row = await rowOfRecord(db, orgId, inboxItemId);
     if (!row || !waitsForSupplier(row) || !row.issueDate) return null;
     const record = { ...row, issueDate: row.issueDate };
-    return { row, record, base: await baseCurrency(db, orgId) };
+    return { row, record, base: await orgCurrencyOf(db, orgId) };
   });
   if (!found) return null;
   // A network call: after the scope closed.

@@ -51,7 +51,11 @@ describe("accountant package: unmatched source records", () => {
   let withFileId: string;
   const previousUploads = process.env.UPLOADS_DIR;
 
-  const record = (orgId: string, n: string, fields = {}) => ({
+  const record = (
+    orgId: string,
+    n: string,
+    fields: Partial<typeof inboxItems.$inferInsert> = {},
+  ) => ({
     direction: "purchase" as const,
     orgId,
     kind: "bill" as const,

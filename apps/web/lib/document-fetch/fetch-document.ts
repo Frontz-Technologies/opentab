@@ -19,7 +19,6 @@ const log = createLogger("document-fetch");
 
 /** A claimed row is not picked again for this long, so a crash or a second run does not repeat at once. */
 const CLAIM_MS = 10 * 60 * 1000;
-const LINKED = [INBOX_ITEM_STATUS.MATCHED];
 const SOURCES = [
   INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
   INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
@@ -62,7 +61,7 @@ async function writeState(
       and(
         eq(inboxItems.id, docId),
         eq(inboxItems.orgId, orgId),
-        inArray(inboxItems.status, LINKED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
       ),
     );
 }
@@ -92,7 +91,7 @@ export async function fetchDocumentPdf(
       and(
         eq(inboxItems.id, docId),
         eq(inboxItems.orgId, orgId),
-        inArray(inboxItems.status, LINKED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
         inArray(inboxItems.source, SOURCES),
         isNull(inboxItems.fileId),
         or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),

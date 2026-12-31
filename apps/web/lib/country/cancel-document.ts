@@ -65,9 +65,10 @@ async function load(db: Db, orgId: string, documentId: string) {
     })
     .from(documents)
     .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
-  const provider = getCountryProvider(org?.countryCode ?? null);
+  if (!org) throw new Error("Organisation not found");
+  const provider = getCountryProvider(org.countryCode);
   const copies = new Map<string, Copy>();
-  if (!org || !doc) return { provider, doc: null, copies, external: null };
+  if (!doc) return { provider, doc: null, copies, external: null };
   const external = await refuseExternalCancel(db, { documentId }, orgId);
   const rows = await db
     .select({

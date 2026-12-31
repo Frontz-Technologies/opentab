@@ -62,7 +62,13 @@ const demoRow = async () =>
 
 async function signUp(email: string, password: string, extra = {}) {
   return auth.api.signUpEmail({
-    body: { email, password, name: "Someone", ...extra },
+    body: {
+      email,
+      password,
+      name: "Someone",
+      ...{ country: "GR", currency: "EUR" },
+      ...extra,
+    },
   });
 }
 

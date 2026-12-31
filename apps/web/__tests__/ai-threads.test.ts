@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import type { UIMessage } from "ai";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   aiChatThreads,
   organisations,
@@ -90,11 +90,11 @@ describe("ai threads store", () => {
 
     const [a] = await db
       .insert(organisations)
-      .values({ name: "Org A", slug: "threads-org-a" })
+      .values(testOrg({ name: "Org A", slug: "threads-org-a" }))
       .returning();
     const [b] = await db
       .insert(organisations)
-      .values({ name: "Org B", slug: "threads-org-b" })
+      .values(testOrg({ name: "Org B", slug: "threads-org-b" }))
       .returning();
     orgA = a.id;
     orgB = b.id;
@@ -273,51 +273,7 @@ describe("ai threads store", () => {
     ]);
   });
 
-  it("keeps a reply with a pending approval card as the last message", () => {
-    const card: UIMessage = {
-      id: "a1",
-      role: "assistant",
-      parts: [
-        {
-          type: "tool-createDraftExpense",
-          toolCallId: "c1",
-          state: "approval-requested",
-          input: {},
-          approval: { id: "ap", signature: "sig" },
-        } as never,
-      ],
-    };
-
-    expect(
-      placeReply([msg("u1", "q1"), msg("u2", "q2")], card, "u1").map(
-        (m) => m.id,
-      ),
-    ).toEqual(["u1", "u2", "a1"]);
-  });
-
-  it("moves an already stored reply with a pending card to the end", () => {
-    const card: UIMessage = {
-      id: "a1",
-      role: "assistant",
-      parts: [
-        {
-          type: "tool-createDraftExpense",
-          toolCallId: "c1",
-          state: "approval-requested",
-          input: {},
-          approval: { id: "ap", signature: "sig" },
-        } as never,
-      ],
-    };
-
-    expect(
-      placeReply([msg("u1", "q1"), card, msg("u2", "q2")], card, "u1").map(
-        (m) => m.id,
-      ),
-    ).toEqual(["u1", "u2", "a1"]);
-  });
-
-  it("shortens a runaway reply but keeps its approval card", () => {
+  it("shortens a runaway reply but keeps the card of a proposal", () => {
     const reply: UIMessage = {
       id: "a1",
       role: "assistant",
@@ -331,11 +287,11 @@ describe("ai threads store", () => {
           output: { rows: "r".repeat(50_000) },
         } as never,
         {
-          type: "tool-createDraftExpense",
+          type: "tool-bookExpense",
           toolCallId: "c2",
-          state: "approval-requested",
+          state: "output-available",
           input: { a: 1 },
-          approval: { id: "ap", signature: "sig" },
+          output: { proposalId: "p-1", status: "waiting_for_approval" },
         } as never,
       ],
     };
@@ -391,7 +347,7 @@ describe("ai threads store", () => {
   it("removes threads with the organisation and with the user", async () => {
     const [temp] = await db
       .insert(organisations)
-      .values({ name: "Temp", slug: "threads-org-temp" })
+      .values(testOrg({ name: "Temp", slug: "threads-org-temp" }))
       .returning();
     await db.insert(users).values({
       id: "user-temp",

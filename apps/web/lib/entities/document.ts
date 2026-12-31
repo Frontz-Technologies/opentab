@@ -66,6 +66,10 @@ const categoryCode = code(/^[A-Z]{1,2}$/)
   .nullable()
   .default(null);
 
+/** The category of VAT at a plain rate, one with no exemption: S above 0, Z at 0. */
+export const plainVatCategory = (rate: string | null): "S" | "Z" =>
+  Number(rate) > 0 ? "S" : "Z";
+
 export const documentTaxSchema = z.strictObject({
   taxType,
   categoryCode,
@@ -75,6 +79,15 @@ export const documentTaxSchema = z.strictObject({
   amount: statedAmount.optional(),
   baseAmount: statedAmount.optional(),
 });
+
+/** S and Z say only whether the rate is above 0, so a changed rate takes the category along. */
+const lineTaxSchema = documentTaxSchema.transform((tax) =>
+  tax.taxType === "vat" &&
+  tax.rate !== null &&
+  (tax.categoryCode === "S" || tax.categoryCode === "Z")
+    ? { ...tax, categoryCode: plainVatCategory(tax.rate) }
+    : tax,
+);
 
 const documentLineSchema = z.strictObject({
   name: z
@@ -89,7 +102,7 @@ const documentLineSchema = z.strictObject({
   quantity: decimal(8, 4),
   unitPrice: decimal(10, 6),
   /** Required: `[]` says the line carries no tax. */
-  taxes: z.array(documentTaxSchema).max(MAX.taxes),
+  taxes: z.array(lineTaxSchema).max(MAX.taxes),
   // Echoed by `get`, ignored.
   id: z.uuid().optional(),
   position: z.unknown().optional(),

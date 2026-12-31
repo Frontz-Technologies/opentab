@@ -35,7 +35,7 @@ async function startSale(page: Page, input: SaleInput): Promise<void> {
   await pickClient(page, input.client);
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await fillLineItem(page, { name: input.name, qty: "1", price: input.price });
-  // A fresh account has no country, so the line defaults to 0% VAT, which cannot be published without a reason.
+  // The rate is set, so the line does not depend on the default.
   await fillVat(page, input.vat ?? "24");
 }
 

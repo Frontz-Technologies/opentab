@@ -25,6 +25,7 @@ import {
 } from "@/lib/capabilities/areas/documents/factory";
 import { ctxFor, ORG, USER } from "../helpers/capability-fixtures";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -144,12 +145,14 @@ describe.skipIf(!enabled)("bill capabilities on several connections", () => {
     url.username = ROLE;
     url.password = PASSWORD;
     pool = createDb(url.toString(), { max: 8 });
-    await owner.insert(organisations).values({
-      id: ORG,
-      name: "Org",
-      slug: "bill-pg",
-      defaultCurrency: "EUR",
-    });
+    await owner.insert(organisations).values(
+      testOrg({
+        id: ORG,
+        name: "Org",
+        slug: "bill-pg",
+        defaultCurrency: "EUR",
+      }),
+    );
     await owner
       .insert(users)
       .values({ id: USER, email: "bill-pg@example.test", name: "User" });

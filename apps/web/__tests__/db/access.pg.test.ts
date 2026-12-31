@@ -185,8 +185,9 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
   });
 
   it("keeps audit_event append-only for a login of opentab_app", async () => {
-    const [org] = await owner`insert into organisation (name, slug)
-      values ('Audit', ${`audit-${id}`}) returning id`;
+    const [org] =
+      await owner`insert into organisation (name, slug, default_currency, country_code)
+      values ('Audit', ${`audit-${id}`}, 'EUR', 'CH') returning id`;
     const orgId = org.id as string;
     const app = login(APP_LOGIN);
     const inOrg = <T>(fn: (tx: Sql) => Promise<T>) =>
@@ -213,8 +214,9 @@ describe.skipIf(!enabled)("access.mjs on PostgreSQL", () => {
   });
 
   it("lets opentab_system purge idempotency keys by age and never read an answer", async () => {
-    const [org] = await owner`insert into organisation (name, slug)
-      values ('Keys', ${`keys-${id}`}) returning id`;
+    const [org] =
+      await owner`insert into organisation (name, slug, default_currency, country_code)
+      values ('Keys', ${`keys-${id}`}, 'EUR', 'CH') returning id`;
     const [user] = await owner`insert into "user" (id, email, name)
       values (${`u-${id}`}, ${`u-${id}@example.test`}, 'U') returning id`;
     await owner`insert into idempotency_key (org_id, user_id, key, capability, input_hash, response, created_at)

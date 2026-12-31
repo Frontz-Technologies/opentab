@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { z } from "zod";
 import { organisations, contacts } from "@opentab/db/schema";
 import { runImport } from "../../lib/import/core/runner";
@@ -41,7 +41,7 @@ describe("runImport", () => {
     teardown = ctx.teardown;
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Test", slug: "t-runner", countryCode: "GR" })
+      .values(testOrg({ name: "Test", slug: "t-runner", countryCode: "GR" }))
       .returning();
     orgId = org.id;
   });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { ImapFlow } from "imapflow";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, mailboxAccounts } from "@opentab/db/schema";
 
 // Mailbox module tests against a real IMAP server. Skipped unless MAILBOX_IT_HOST
@@ -82,7 +82,7 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
     n++;
     const [org] = await dbHolder.current
       .insert(organisations)
-      .values({ name: `IT ${n}`, slug: `it-${n}` })
+      .values(testOrg({ name: `IT ${n}`, slug: `it-${n}` }))
       .returning();
     return org.id;
   }

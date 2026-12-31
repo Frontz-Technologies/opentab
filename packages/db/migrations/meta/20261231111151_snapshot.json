@@ -1,6 +1,6 @@
 {
-  "id": "a2b09962-a3fc-4835-857e-1aaedb5dc1cd",
-  "prevId": "2c1425fa-c200-4b0e-a326-1ef81473c691",
+  "id": "97e029c3-7f94-470d-bc37-ed1780462404",
+  "prevId": "c4ba7be9-d4bb-42d9-9f49-0e1472ec3173",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2190,27 +2190,6 @@
         }
       },
       "indexes": {
-        "document_flag_inbox_item_idx": {
-          "name": "document_flag_inbox_item_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "inbox_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_flag_document_idx": {
           "name": "document_flag_document_idx",
           "columns": [
@@ -2313,12 +2292,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "document_flag_inbox_item_fk": {
-          "name": "document_flag_inbox_item_fk",
+        "document_flag_inbox_item_id_inbox_item_id_fk": {
+          "name": "document_flag_inbox_item_id_inbox_item_id_fk",
           "tableFrom": "document_flag",
           "tableTo": "inbox_item",
-          "columnsFrom": ["org_id", "inbox_item_id"],
-          "columnsTo": ["org_id", "id"],
+          "columnsFrom": ["inbox_item_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4474,18 +4453,17 @@
           "primaryKey": false,
           "notNull": true
         },
-        "kind": {
-          "name": "kind",
-          "type": "varchar(20)",
+        "country_code": {
+          "name": "country_code",
+          "type": "varchar(2)",
           "primaryKey": false,
           "notNull": true
         },
-        "is_receipt": {
-          "name": "is_receipt",
-          "type": "boolean",
+        "kind": {
+          "name": "kind",
+          "type": "varchar(50)",
           "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": true
         },
         "counterparty_tax_id": {
           "name": "counterparty_tax_id",
@@ -4602,9 +4580,33 @@
           "notNull": true,
           "default": "'mydata_received'"
         },
-        "file_id": {
-          "name": "file_id",
-          "type": "uuid",
+        "content_sha256": {
+          "name": "content_sha256",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "file_path": {
+          "name": "file_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mime_type": {
+          "name": "mime_type",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "file_size": {
+          "name": "file_size",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -4782,8 +4784,8 @@
           "method": "btree",
           "with": {}
         },
-        "inbox_item_file_idx": {
-          "name": "inbox_item_file_idx",
+        "inbox_item_org_sha256_idx": {
+          "name": "inbox_item_org_sha256_idx",
           "columns": [
             {
               "expression": "org_id",
@@ -4792,7 +4794,7 @@
               "nulls": "last"
             },
             {
-              "expression": "file_id",
+              "expression": "content_sha256",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4843,25 +4845,10 @@
           "columnsTo": ["org_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "inbox_item_file_fk": {
-          "name": "inbox_item_file_fk",
-          "tableFrom": "inbox_item",
-          "tableTo": "file",
-          "columnsFrom": ["org_id", "file_id"],
-          "columnsTo": ["org_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "inbox_item_org_id_id_unique": {
-          "name": "inbox_item_org_id_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["org_id", "id"]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {
         "org_isolation": {
           "name": "org_isolation",
@@ -4876,14 +4863,6 @@
         "inbox_item_direction_check": {
           "name": "inbox_item_direction_check",
           "value": "\"inbox_item\".\"direction\" IN ('purchase', 'sale')"
-        },
-        "inbox_item_kind_check": {
-          "name": "inbox_item_kind_check",
-          "value": "(\"inbox_item\".\"direction\" = 'purchase' AND \"inbox_item\".\"kind\" IN ('bill', 'supplier_credit')) OR (\"inbox_item\".\"direction\" = 'sale' AND \"inbox_item\".\"kind\" IN ('invoice', 'credit_note'))"
-        },
-        "inbox_item_status_check": {
-          "name": "inbox_item_status_check",
-          "value": "\"inbox_item\".\"status\" IN (1, 2, 3)"
         }
       },
       "isRLSEnabled": false
@@ -6401,14 +6380,13 @@
           "name": "country_code",
           "type": "varchar(2)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "default_currency": {
           "name": "default_currency",
           "type": "varchar(3)",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'EUR'"
+          "notNull": true
         },
         "fiscal_year_start": {
           "name": "fiscal_year_start",

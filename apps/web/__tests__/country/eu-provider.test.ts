@@ -32,7 +32,7 @@ describe("Greece provider", () => {
 });
 
 describe("INTL fallback", () => {
-  it.each<[string | null]>([["CH"], [null]])("falls back for %s", (code) => {
+  it.each<[string]>([["CH"]])("falls back for %s", (code) => {
     const provider = getCountryProvider(code);
     expect(provider.code).toBe("INTL");
     expect(provider.getDefaultVatRate()).toBe(0);

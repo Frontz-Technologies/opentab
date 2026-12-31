@@ -52,7 +52,7 @@ describe("dropStaleReasoning", () => {
       msg("u1", "user", [text]),
       msg("a1", "assistant", [
         reasoning,
-        { ...tool, state: "approval-responded" },
+        { ...tool, state: "input-available" },
       ]),
     ];
 

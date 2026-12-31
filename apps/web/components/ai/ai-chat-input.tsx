@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { isToolUIPart } from "ai";
 import { Send, Square } from "lucide-react";
 import { useAiChat } from "@/components/ai/ai-chat-provider";
 import { useAiChatStore } from "@/hooks/use-ai-chat-store";
@@ -20,22 +19,14 @@ export function AiChatInput() {
     status,
     stop,
     clearError,
-    messages,
     ready,
     restoredText,
     clearRestoredText,
     focusRequest,
   } = useAiChat();
   const isStreaming = status === "submitted" || status === "streaming";
-  // A new message while an approval card is open would leave that tool call
-  // unanswered in the history the server receives.
-  const awaitsApproval = messages
-    .at(-1)
-    ?.parts.some(
-      (part) => isToolUIPart(part) && part.state === "approval-requested",
-    );
   // Until the saved thread is looked up, a message would go to the wrong one.
-  const isBusy = isStreaming || Boolean(awaitsApproval) || !ready;
+  const isBusy = isStreaming || !ready;
 
   // Restores an unaccepted server message only if the input is still empty.
   // Taken once, so reopening the panel does not bring it back.

@@ -8,7 +8,11 @@ import {
   vi,
 } from "vitest";
 import { count, eq } from "drizzle-orm";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
   contacts,
@@ -74,11 +78,11 @@ describe("finders read the identifier rows", () => {
     setSharedDb(db);
     const [a] = await db
       .insert(organisations)
-      .values({ name: "A", slug: "finders-a", countryCode: "GR" })
+      .values(testOrg({ name: "A", slug: "finders-a", countryCode: "GR" }))
       .returning();
     const [b] = await db
       .insert(organisations)
-      .values({ name: "B", slug: "finders-b", countryCode: "GR" })
+      .values(testOrg({ name: "B", slug: "finders-b", countryCode: "GR" }))
       .returning();
     orgA = a.id;
     orgB = b.id;
@@ -215,7 +219,9 @@ describe("finders read the identifier rows", () => {
     // contact is stored in the organisation's country and found there.
     const [orgDe] = await db
       .insert(organisations)
-      .values({ name: "DE org", slug: "finders-de", countryCode: "DE" })
+      .values(
+        testOrg({ name: "DE org", slug: "finders-de", countryCode: "DE" }),
+      )
       .returning();
     sessionMock.mockResolvedValue({
       user: { id: "u1" },

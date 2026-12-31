@@ -80,8 +80,7 @@ test.describe("Phone and tablet layout", () => {
     await pickClient(page, CLIENT);
     await page.getByRole("button", { name: "Add item" }).click();
     await fillLineItem(page, { name: LONG_ITEM, qty: "1", price: "100" });
-    // A fresh account has no country, so the line defaults to 0% VAT, which
-    // cannot be published without a reason.
+    // The rate is set, so the line does not depend on the default.
     await fillVat(page, "24");
     // Saving a draft opens the saved invoice, /invoices/<id>, not the list.
     await page.getByRole("button", { name: "Save draft", exact: true }).click();

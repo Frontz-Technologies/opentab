@@ -38,6 +38,7 @@ vi.mock("@/lib/fx", () => ({
 
 import { createSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
 import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";
+import { testOrg } from "@opentab/db/test-utils";
 
 const base = "../../lib/country/providers/gr/integrations/mydata/inbound";
 const { prepareReceived } = await import(`${base}/received-builder`);
@@ -54,12 +55,14 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
   beforeAll(async () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 4 });
     holder.db = owner;
-    await owner.insert(organisations).values({
-      id: ORG,
-      name: "Quick",
-      slug: `quick-${ORG.slice(0, 8)}`,
-      countryCode: "GR",
-    });
+    await owner.insert(organisations).values(
+      testOrg({
+        id: ORG,
+        name: "Quick",
+        slug: `quick-${ORG.slice(0, 8)}`,
+        countryCode: "GR",
+      }),
+    );
     sessionMock.mockResolvedValue({
       user: { id: "u1" },
       role: "owner",

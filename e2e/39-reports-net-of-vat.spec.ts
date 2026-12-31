@@ -19,9 +19,7 @@ test.afterAll(async () => {
 });
 
 test("a published invoice counts and the dashboard says amounts exclude VAT", async () => {
-  // A line with VAT, so a fresh organisation counts as VAT registered. A
-  // fresh account has no country, so the line defaults to 0%, and a 0% line
-  // cannot be published without a reason.
+  // A line with VAT, so a fresh organisation counts as VAT registered.
   await publishSale(page, {
     client: "Net Basis Client",
     name: "Consulting",

@@ -62,6 +62,7 @@ export async function saveIncompleteReading(
       .select({ countryCode: organisations.countryCode })
       .from(organisations)
       .where(eq(organisations.id, orgId));
+    if (!org) throw new Error("Organisation not found");
     let read = setReadStateSql(READ_STATE.INCOMPLETE);
     for (const [key, value] of [
       ["total", fields.amount],
@@ -89,7 +90,7 @@ export async function saveIncompleteReading(
               counterpartyTaxId: documentTaxIdKey(
                 fields.counterpartyTaxId,
                 null,
-                org?.countryCode,
+                org.countryCode,
               ),
             }
           : {}),

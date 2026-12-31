@@ -7,8 +7,7 @@ import en from "@/messages/en.json";
 import el from "@/messages/el.json";
 import es from "@/messages/es.json";
 import { AiToolResult } from "@/components/ai/ai-tool-result";
-import { AI_CONTACT_GONE_TEXT, AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
-import { UNKNOWN_OUTCOME_TEXT } from "@/lib/ai-unknown-outcome";
+import { AI_INPUT_REFUSED_TEXT } from "@/lib/ai-shared";
 
 const getProposalCard = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/proposals/actions", () => ({
@@ -28,7 +27,7 @@ function show(errorText: string) {
   } as ToolUIPart;
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <AiToolResult part={part} disabled={false} onRespond={vi.fn()} />
+      <AiToolResult part={part} />
     </NextIntlClientProvider>,
   );
 }
@@ -36,7 +35,7 @@ function show(errorText: string) {
 function renderPart(part: Record<string, unknown>) {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <AiToolResult part={part as never} disabled={false} onRespond={vi.fn()} />
+      <AiToolResult part={part as never} />
     </NextIntlClientProvider>,
   );
 }
@@ -66,55 +65,11 @@ describe("AiToolResult", () => {
     expect(screen.queryByText("Created")).toBeNull();
   });
 
-  it("does not call a lost result failed", () => {
-    show(UNKNOWN_OUTCOME_TEXT);
-    expect(screen.getByText("Not confirmed")).toBeTruthy();
-    expect(screen.queryByText("Failed")).toBeNull();
-  });
-
   it("shows nothing for an input the model was told to correct", () => {
     show(AI_INPUT_REFUSED_TEXT);
     expect(screen.queryByText("Failed")).toBeNull();
     expect(screen.queryByText("Tool")).toBeNull();
     expect(document.body.textContent).toBe("");
-  });
-
-  it("says in words that the contact is gone, and not that the action failed", () => {
-    show(AI_CONTACT_GONE_TEXT);
-    expect(
-      screen.getByText(/no longer exists or is not in your organisation/),
-    ).toBeTruthy();
-    expect(screen.getByText("Not created")).toBeTruthy();
-    expect(screen.queryByText("Failed")).toBeNull();
-    expect(screen.queryByText("This action failed.")).toBeNull();
-    expect(screen.getByText("Create draft invoice")).toBeTruthy();
-  });
-
-  it("says it in Greek and Spanish too", () => {
-    for (const [locale, messages, word] of [
-      ["el", el, "δεν υπάρχει πλέον"],
-      ["es", es, "ya no existe"],
-    ] as const) {
-      const { unmount } = render(
-        <NextIntlClientProvider locale={locale} messages={messages}>
-          <AiToolResult
-            part={
-              {
-                type: "tool-createDraftInvoice",
-                toolCallId: "c1",
-                state: "output-error",
-                input: {},
-                errorText: AI_CONTACT_GONE_TEXT,
-              } as ToolUIPart
-            }
-            disabled={false}
-            onRespond={vi.fn()}
-          />
-        </NextIntlClientProvider>,
-      );
-      expect(document.body.textContent).toContain(word);
-      unmount();
-    }
   });
 
   it("calls an error failed", () => {
@@ -166,8 +121,6 @@ describe("AiToolResult", () => {
               output: {},
             } as never
           }
-          disabled={false}
-          onRespond={vi.fn()}
         />
       </NextIntlClientProvider>,
     );
@@ -218,8 +171,6 @@ describe("AiToolResult", () => {
         <NextIntlClientProvider locale={locale} messages={messages}>
           <AiToolResult
             part={search({ contacts: [{ name: "Hidden Co" }] }) as never}
-            disabled={false}
-            onRespond={vi.fn()}
           />
         </NextIntlClientProvider>,
       );

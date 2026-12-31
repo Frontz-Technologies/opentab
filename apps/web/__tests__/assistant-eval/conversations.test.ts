@@ -85,7 +85,7 @@ describe("live cases, with stub models", () => {
     );
     const run = await runCase(model, byId("L1"));
     expect(run.failures).toEqual([]);
-    expect(run.turns[0].approval?.name).toBe("createDraftInvoice");
+    expect(run.turns[0].card?.name).toBe("createDraftInvoice");
   });
 
   it("fails L1 when the card carries an invented id", async () => {

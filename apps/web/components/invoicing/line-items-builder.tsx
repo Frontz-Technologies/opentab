@@ -47,7 +47,7 @@ interface LineItemsBuilderProps {
   defaultTaxRate: string;
   usesInclusiveTax: boolean;
   /** ISO currency code for formatting taxAmount / lineTotal cells. */
-  currencyCode?: string;
+  currencyCode: string;
   /** Decimals a unit price takes: 6 on a supplier's bill. */
   priceDecimals?: 2 | 6;
   /** Line-item IDs currently in receipt-extraction preview state. */
@@ -130,7 +130,7 @@ export function LineItemsBuilder({
   products,
   defaultTaxRate,
   usesInclusiveTax,
-  currencyCode = "EUR",
+  currencyCode,
   priceDecimals = 2,
   previewIds,
   onItemEdit,

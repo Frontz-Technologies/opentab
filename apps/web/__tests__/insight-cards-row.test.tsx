@@ -16,7 +16,7 @@ const ctx: InsightContext = {
   expenses: { total: 0, previousTotal: null, byCategory: [] },
   outstanding: { total: 2000, overdueTotal: 1234.5, overdueCount: 2 },
   revenueByClient: [],
-  countryCode: null,
+  countryCode: "CH",
   currency: "USD",
   vatRegistered: true,
   period: "month",

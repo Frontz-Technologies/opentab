@@ -5,7 +5,7 @@ import type { UIMessage } from "ai";
  * provider that wrote them can read. A thread that moved to another provider
  * would send them as foreign data (and the SDK prints the part as a warning).
  * Only the turn in progress keeps its reasoning: from the last user message
- * on, tool calls and approvals still continue on the provider that began them.
+ * on, tool calls still continue on the provider that began them.
  * Returns a copy; text and tool parts are kept.
  */
 export function dropStaleReasoning(messages: UIMessage[]): UIMessage[] {

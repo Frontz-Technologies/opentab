@@ -31,7 +31,7 @@ import {
   organisations,
   users,
 } from "@opentab/db/schema";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { createBill } from "@/lib/books";
 import { addContactTaxFields } from "@/lib/contacts";
 import { asApp } from "../books/writer-fixtures";
@@ -81,10 +81,14 @@ beforeAll(async () => {
   h.session = { org: { id: ORG, countryCode: "GR" }, user: { id: USER } };
   await db
     .insert(organisations)
-    .values({ id: ORG, name: "O", slug: "supplier", defaultCurrency: "EUR" });
+    .values(
+      testOrg({ id: ORG, name: "O", slug: "supplier", defaultCurrency: "EUR" }),
+    );
   await db
     .insert(organisations)
-    .values({ id: OTHER, name: "P", slug: "other", defaultCurrency: "EUR" });
+    .values(
+      testOrg({ id: OTHER, name: "P", slug: "other", defaultCurrency: "EUR" }),
+    );
   await db
     .insert(users)
     .values({ id: USER, name: "U", email: "u@example.test" } as never);

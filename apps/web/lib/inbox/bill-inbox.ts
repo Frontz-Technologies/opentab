@@ -200,6 +200,13 @@ async function rowOfItem(db: Db, orgId: string, rowId: string) {
   return row;
 }
 
+/** The answer when the file was removed or taken between the check and the write. */
+function fileRefusal(e: unknown): InboxBillResult | null {
+  if (e instanceof FileGoneError) return { kind: "file_gone" };
+  if (e instanceof FileInUseError) return { kind: "booked", id: e.documentId };
+  return null;
+}
+
 async function saveLocked(
   db: Db,
   orgId: string,
@@ -229,11 +236,8 @@ async function saveLocked(
   if (match) return { kind: "booked", id: match };
   return write(db, orgId, row, input, key).catch(
     async (e: unknown): Promise<InboxBillResult> => {
-      // Removed between the check and the write.
-      if (e instanceof FileGoneError) return { kind: "file_gone" };
-      if (e instanceof FileInUseError) {
-        return { kind: "booked", id: e.documentId };
-      }
+      const refused = fileRefusal(e);
+      if (refused) return refused;
       if (!(e instanceof ItemTaken)) throw e;
       const now = await read();
       return now?.documentId
@@ -292,6 +296,12 @@ export async function linkInboxItemToBill(
       if (!row.storageKey) return { kind: "file_gone" };
       // The bill first, then the item: the order of every other writer.
       if (!(await lockBill(tx, orgId, billId))) return { kind: "not_found" };
+      // Locks the file: its bytes stay, and no other bill takes it.
+      await assertFileFree(tx, {
+        orgId,
+        documentId: billId,
+        fileId: row.fileId!,
+      });
       await takeItem(tx, orgId, row.id);
       // The item is taken now; the file sweep may have run just before.
       if (!(await isFileStored(tx, orgId, row.fileId))) {
@@ -304,6 +314,8 @@ export async function linkInboxItemToBill(
       return { kind: "saved", id: billId };
     })
     .catch((e: unknown): InboxBillResult => {
+      const refused = fileRefusal(e);
+      if (refused) return refused;
       // The bill is not there, void, or another organisation's.
       if (e instanceof ItemTaken) return { kind: "not_found" };
       if (e instanceof FileGoneError) return { kind: "file_gone" };

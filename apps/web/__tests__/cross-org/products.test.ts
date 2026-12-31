@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, products } from "@opentab/db/schema";
 
 // Freezes the orgId scoping contract for updateProduct and deleteProduct: WHERE
@@ -49,11 +49,23 @@ describe("products actions — cross-org isolation", () => {
 
     const [a] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a-products-274", countryCode: "GR" })
+      .values(
+        testOrg({
+          name: "Org A",
+          slug: "org-a-products-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     const [b] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b-products-274", countryCode: "GR" })
+      .values(
+        testOrg({
+          name: "Org B",
+          slug: "org-b-products-274",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;

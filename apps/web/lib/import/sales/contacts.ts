@@ -26,7 +26,7 @@ export interface SavedContact {
 }
 
 export interface ContactIndex {
-  orgCountry: string | null;
+  orgCountry: string;
   byKey: Map<string, SavedContact[]>;
   byTax: Map<string, SavedContact[]>;
   /** Name keys the file uses with different tax IDs. */
@@ -121,7 +121,7 @@ export function indexContact(index: ContactIndex, contact: SavedContact): void {
 async function savedContacts(
   db: Db,
   orgId: string,
-  orgCountry: string | null,
+  orgCountry: string,
   id?: string,
 ): Promise<SavedContact[]> {
   const saved = await db
@@ -173,7 +173,8 @@ export async function loadContactIndex(
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
-  const orgCountry = org?.countryCode ?? null;
+  if (!org) throw new Error("Organisation not found");
+  const orgCountry = org.countryCode;
   const index: ContactIndex = {
     orgCountry,
     byKey: new Map(),
@@ -213,7 +214,7 @@ export function noteSeveralTaxIds(
 async function insertClient(
   tx: Db,
   orgId: string,
-  orgCountry: string | null,
+  orgCountry: string,
   client: { name: string; taxId?: string },
   stated: string,
   taxId: TaxId | null,

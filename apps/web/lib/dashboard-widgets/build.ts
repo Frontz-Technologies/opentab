@@ -59,7 +59,7 @@ export type PinnedWidget =
   | {
       id: "vat" | "tax";
       state: "needs_setup";
-      reason: "not_vat_registered" | "tax_profile_missing" | "country_missing";
+      reason: "not_vat_registered" | "tax_profile_missing";
       href: string;
     }
   /** The tool has no rules for this country, business type or currency yet. */
@@ -72,7 +72,7 @@ export type PinnedWidget =
 
 export type PinnedWidgetId = "revenue" | "unpaid" | "vat" | "tax";
 
-export const SETTINGS_HREF = "/settings/organisation";
+const SETTINGS_HREF = "/settings/organisation";
 
 const meta = z.object({
   currency: z.string().length(3),

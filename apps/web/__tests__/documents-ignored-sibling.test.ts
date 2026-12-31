@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
 import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -106,6 +107,7 @@ describe("hasIgnoredSibling", () => {
     const org = await seedOrg(dbHolder.current, "ign-matched");
     await seedSibling(org, {
       status: INBOX_ITEM_STATUS.MATCHED,
+      documentId: (await seedBill(dbHolder.current, org)).id,
       ignoreReason: null,
     });
     expect(await hasIgnoredSibling(dbHolder.current, org, arriving())).toBe(

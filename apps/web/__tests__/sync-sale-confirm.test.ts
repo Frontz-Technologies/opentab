@@ -359,6 +359,7 @@ describe("a MARK stated by a person", () => {
       direction: "sale",
       source: "mydata_transmitted",
       externalRef: MARK,
+      status: 2,
       documentId: other.id,
     });
     await dispatchInvoice(ctx(), record());

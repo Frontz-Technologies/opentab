@@ -35,6 +35,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import { db } from "@/lib/db";
+import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
@@ -65,7 +66,7 @@ describe.skipIf(!enabled)("mark all as paid races (real PostgreSQL)", () => {
       const slug = `mark-paid-race-${randomUUID()}`;
       const [org] = await db
         .insert(organisations)
-        .values({ name: slug, slug, countryCode: "GR" })
+        .values(testOrg({ name: slug, slug, countryCode: "GR" }))
         .returning({ id: organisations.id });
       createdOrgs.push(org.id);
       for (const aa of ["1", "2"]) {

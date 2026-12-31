@@ -64,7 +64,7 @@ describe("mapGroupToTaxCode", () => {
   });
 
   describe("International provider", () => {
-    const provider = getCountryProvider(null);
+    const provider = getCountryProvider("CH");
 
     it("returns null for all group codes", () => {
       for (const code of ALL_GROUP_CODES) {

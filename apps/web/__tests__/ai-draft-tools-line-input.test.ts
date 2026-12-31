@@ -4,16 +4,15 @@ import { MockLanguageModelV4 } from "ai/test";
 import { buildToolContext } from "./helpers/tool-catalogue-db";
 
 // A wrong line in a draft tool call stops at the tool's input check, before the
-// approval step, with an error that names the line and the field.
+// tool runs, with an error that names the line and the field.
 
-const { createDraftInvoiceMock, proposeMock } = vi.hoisted(() => ({
-  createDraftInvoiceMock: vi.fn(),
-  proposeMock: vi.fn(),
-}));
+const { proposeMock } = vi.hoisted(() => ({ proposeMock: vi.fn() }));
 
 vi.mock("@/lib/reports/queries", () => ({}));
-vi.mock("@/lib/invoicing/draft-invoices", () => ({
-  createDraftInvoice: createDraftInvoiceMock,
+// No database here: the client's payment terms give no due date.
+vi.mock("@/lib/tenancy", async (original) => ({
+  ...(await original<typeof import("@/lib/tenancy")>()),
+  inOrg: vi.fn(),
 }));
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
@@ -85,9 +84,6 @@ async function modelSees(name: string, input: unknown) {
     model,
     prompt: "go",
     tools: createTools(ctx, { role: "owner" }),
-    toolApproval: {
-      createDraftInvoice: "user-approval",
-    },
   } as never);
   return result.content as Array<{
     type: string;
@@ -188,24 +184,20 @@ describe.each([
     });
   });
 
-  it("stops before the approval step: no approval asked, nothing created", async () => {
+  it("stops before the tool runs: nothing is proposed", async () => {
     const seen = await modelSees(
       name,
       build([{ ...good, taxRate: undefined }]),
     );
-    expect(seen.map((p) => p.type)).not.toContain("tool-approval-request");
     const failed = seen.find((p) => p.type === "tool-error");
     expect(failed).toBeTruthy();
     expect(text(failed?.error)).toMatch(/Line 1[^\n]*taxRate/);
-    expect(createDraftInvoiceMock).not.toHaveBeenCalled();
     expect(proposeMock).not.toHaveBeenCalled();
   });
 
-  it("asks the person when every line is fine", async () => {
-    const seen = await modelSees(name, build([good]));
-    // The invoice pauses for approval; the expense stores a proposal.
-    if (name === "bookExpense") expect(proposeMock).toHaveBeenCalledTimes(1);
-    else expect(seen.map((p) => p.type)).toContain("tool-approval-request");
+  it("proposes when every line is fine", async () => {
+    await modelSees(name, build([good]));
+    expect(proposeMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -296,7 +288,7 @@ describe("an expense linked to a contact", () => {
   });
 });
 
-it("an empty items list is refused before the approval card", async () => {
+it("an empty items list is refused before a card", async () => {
   const t = await tools();
   for (const name of ["createDraftInvoice", "bookExpense"] as const) {
     const build = name === "createDraftInvoice" ? invoice : expense;

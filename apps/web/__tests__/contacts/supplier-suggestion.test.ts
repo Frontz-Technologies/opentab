@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 import { matchSupplier } from "@/lib/expenses/supplier-matching";
 import { insertContact } from "../helpers/contact-tax";
@@ -34,7 +38,7 @@ describe("matchSupplier by name", () => {
       (
         await db
           .insert(organisations)
-          .values({ name: slug, slug, countryCode: "GR" })
+          .values(testOrg({ name: slug, slug, countryCode: "GR" }))
           .returning()
       )[0].id;
     orgA = await mk("suggest-a");

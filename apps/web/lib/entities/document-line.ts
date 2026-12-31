@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MOST_UNIT_PRICE } from "./limits";
 import { decimalInput, numberInput } from "./number-input";
 
 /**
@@ -13,7 +14,7 @@ export const NAME_INVALID_MESSAGE = "name_invalid";
 /** The most each amount holds: the database columns (12,4), (12,2) and (5,2), a rate at most 100. */
 const MOST = {
   quantity: 99999999.9999,
-  unitPrice: 9999999999.99,
+  unitPrice: MOST_UNIT_PRICE,
   taxRate: 100,
 };
 

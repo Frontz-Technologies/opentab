@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import { auth } from "@/lib/auth-server";
 import { inOrg, inUser } from "@/lib/tenancy";
-import { generateUniqueSlug } from "@/lib/utils";
+import { createCompany } from "@/lib/company";
 import { DEMO_USER, DEMO_ORG } from "./data-pool";
 import { checkDemoAddress } from "./account";
 import { populateOrgDemo } from "./populate";
@@ -39,22 +38,13 @@ async function findOrCreateOrg(userId: string): Promise<string> {
       .limit(1),
   );
   if (membership.length > 0) return membership[0].orgId;
-  const orgId = randomUUID();
-  await inOrg({ orgId, userId }, async (tx) => {
-    await tx.insert(schema.organisations).values({
-      id: orgId,
-      name: DEMO_ORG.name,
-      slug: generateUniqueSlug(DEMO_ORG.name),
-      isDemo: true,
-    });
-    await tx.insert(schema.orgMemberships).values({
-      userId,
-      orgId,
-      role: "owner",
-      acceptedAt: new Date(),
-    });
+  return createCompany({
+    userId,
+    name: DEMO_ORG.name,
+    country: DEMO_ORG.countryCode,
+    currency: DEMO_ORG.defaultCurrency,
+    isDemo: true,
   });
-  return orgId;
 }
 
 async function createDemoAccount(): Promise<{ orgId: string }> {
@@ -84,6 +74,11 @@ async function createDemoAccount(): Promise<{ orgId: string }> {
         email: DEMO_USER.email,
         password: DEMO_USER.password,
         name: DEMO_USER.name,
+        // Spread: Better Auth types its own body fields only.
+        ...{
+          country: DEMO_ORG.countryCode,
+          currency: DEMO_ORG.defaultCurrency,
+        },
       },
     });
     userId = res.user.id;

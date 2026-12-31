@@ -65,7 +65,7 @@ const attachmentSql = (org: string, document: string, file: string) =>
 const identifierSql = (org: string, contact: string, scheme = "vat") =>
   `insert into contact_identifier (org_id, contact_id, scheme, value) values ('${org}', '${contact}', '${scheme}', '${randomUUID().slice(0, 8)}')`;
 const inboxSql = (org: string, document: string) =>
-  `insert into inbox_item (org_id, kind, direction, document_id) values ('${org}', 'invoice', 'sale', '${document}')`;
+  `insert into inbox_item (org_id, kind, direction, status, document_id) values ('${org}', 'invoice', 'sale', 2, '${document}')`;
 const flagSql = (org: string, document: string, related: string) =>
   `insert into document_flag (org_id, kind, document_id, related_document_id) values ('${org}', 'test', '${document}', '${related}')`;
 const submissionSql = (org: string, document: string) =>
@@ -224,7 +224,7 @@ async function seed(
   await db.run(
     "owner",
     org,
-    `insert into organisation (id, name, slug) values ('${org}', '${label}', 'x-${org}')`,
+    `insert into organisation (id, name, slug, country_code, default_currency) values ('${org}', '${label}', 'x-${org}', 'CH', 'EUR')`,
   );
   await db.run(
     "owner",

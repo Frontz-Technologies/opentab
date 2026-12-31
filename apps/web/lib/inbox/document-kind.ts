@@ -1,15 +1,9 @@
 import {
   INBOX_ITEM_DIRECTION,
   type InboxItemDirection,
+  type InboxItemKind,
 } from "@opentab/db/schema";
 import { SOURCE_RECORD_KIND, type SourceRecordKind } from "./types";
-
-/**
- * The document kind an inbox item becomes, derived from its direction and
- * source record kind.
- */
-export type InboxDocumentKind =
-  "invoice" | "credit_note" | "bill" | "supplier_credit";
 
 /**
  * Maps a direction and source record kind to the document kind it becomes:
@@ -19,7 +13,7 @@ export type InboxDocumentKind =
 export function documentKindOf(
   direction: InboxItemDirection,
   sourceKind: SourceRecordKind,
-): InboxDocumentKind {
+): InboxItemKind {
   if (sourceKind === SOURCE_RECORD_KIND.CREDIT_NOTE) {
     return direction === INBOX_ITEM_DIRECTION.PURCHASE
       ? "supplier_credit"

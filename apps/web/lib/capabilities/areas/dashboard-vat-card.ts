@@ -35,7 +35,7 @@ function periodParts(start: string, net: number, locale: string) {
  */
 export async function loadVatCardData(
   ctx: ExecutionContext,
-  org: { vatRegistered: boolean | null; countryCode: string | null },
+  org: { vatRegistered: boolean | null; countryCode: string },
   reclaimsVat?: boolean,
 ): Promise<VatCardData | null> {
   if (org.vatRegistered === false) return null;

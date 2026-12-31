@@ -12,7 +12,7 @@ async function idOf(query: ReturnType<typeof sql>): Promise<string> {
 /** An organisation with a file on a document, and an inbox item pointing at that document. */
 async function seed(slug: string) {
   const orgId = await idOf(
-    sql`insert into organisation (name, slug) values (${slug}, ${slug}) returning id`,
+    sql`insert into organisation (name, slug, country_code, default_currency) values (${slug}, ${slug}, 'CH', 'EUR') returning id`,
   );
   const contactId = await idOf(
     sql`insert into contact (org_id, display_name) values (${orgId}, 'C') returning id`,
@@ -27,7 +27,7 @@ async function seed(slug: string) {
     sql`insert into document_attachment (org_id, document_id, file_id, provenance) values (${orgId}, ${documentId}, ${fileId}, 'manual')`,
   );
   const itemId = await idOf(
-    sql`insert into inbox_item (org_id, kind, direction, document_id, file_id) values (${orgId}, 'invoice', 'sale', ${documentId}, ${fileId}) returning id`,
+    sql`insert into inbox_item (org_id, kind, direction, status, document_id, file_id) values (${orgId}, 'invoice', 'sale', 2, ${documentId}, ${fileId}) returning id`,
   );
   return { orgId, documentId, itemId, fileId };
 }
@@ -84,5 +84,53 @@ describe("an inbox item and its file", () => {
     ).rejects.toMatchObject({
       cause: { message: expect.stringContaining("inbox_item_file_fk") },
     });
+  });
+});
+
+describe("an inbox item's kind and status", () => {
+  let orgId: string;
+  let documentId: string;
+  beforeAll(async () => {
+    ({ orgId, documentId } = await seed("checks"));
+  });
+
+  const insert = (row: {
+    kind?: string;
+    direction?: string;
+    status?: number;
+    onDocument?: boolean;
+    isReceipt?: boolean;
+  }) =>
+    db.execute(
+      sql`insert into inbox_item (org_id, kind, direction, status, document_id, is_receipt) values (${orgId}, ${row.kind ?? "bill"}, ${row.direction ?? "purchase"}, ${row.status ?? 1}, ${row.onDocument ? documentId : null}, ${row.isReceipt ?? false})`,
+    );
+
+  it.each([
+    ["kind", { kind: "invoice" }],
+    ["kind", { kind: "credit_note" }],
+    ["kind", { kind: "bill", direction: "sale" }],
+    ["kind", { kind: "supplier_credit", direction: "sale" }],
+    ["kind", { kind: "receipt" }],
+    ["status", { status: 4 }],
+    ["status", { status: 1, onDocument: true }],
+    ["status", { status: 2 }],
+    ["receipt", { kind: "supplier_credit", isReceipt: true }],
+    ["receipt", { kind: "credit_note", direction: "sale", isReceipt: true }],
+  ])("is refused by the %s check: %j", async (check, row) => {
+    await expect(insert(row)).rejects.toMatchObject({
+      cause: {
+        message: expect.stringContaining(`inbox_item_${check}_check`),
+      },
+    });
+  });
+
+  it.each([
+    { status: 2, onDocument: true },
+    { status: 3, onDocument: true },
+    { status: 3 },
+    { isReceipt: true },
+    { kind: "invoice", direction: "sale", isReceipt: true },
+  ])("is accepted: %j", async (row) => {
+    await expect(insert(row)).resolves.toBeDefined();
   });
 });

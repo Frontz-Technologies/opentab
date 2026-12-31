@@ -17,6 +17,9 @@
     "pickRange": "Selecciona rango",
     "pickDate": "Selecciona fecha",
     "clearDate": "Borrar fecha",
+    "countryPlaceholder": "Seleccionar país…",
+    "countrySearchPlaceholder": "Buscar país…",
+    "countryEmpty": "Ningún país coincide",
     "currencyPlaceholder": "Seleccionar moneda",
     "currencySearchPlaceholder": "Buscar monedas…",
     "currencyEmpty": "Ninguna moneda coincide",
@@ -112,44 +115,10 @@
         "tooLong": "Respuesta demasiado larga para guardarla."
       }
     },
-    "approval": {
-      "title": "Se requiere confirmación",
-      "approve": "Aprobar",
-      "reject": "Rechazar",
-      "createDraftInvoice": "Crear borrador de factura",
-      "runTool": "Ejecutar {tool}",
-      "contactEmpty": "Este contacto no tiene nombre, ciudad ni número fiscal que comprobar. Recházalo y vuelve a pedirlo.",
-      "retry": "Reintentar",
-      "contact": "Contacto: <n>{name}</n>",
-      "contactUnknown": "Contacto: no cargado",
-      "contactUnnamed": "Contacto sin nombre",
-      "taxIdEnd": "número fiscal que termina en {end}",
-      "contactLoading": "Comprobando el contacto...",
-      "contactMissing": "Este contacto ya no existe o no pertenece a tu organización. Recházalo y vuelve a pedirlo.",
-      "contactFailed": "No se pudo comprobar el contacto. Recházalo y vuelve a pedirlo.",
-      "issueDate": "Fecha de emisión: {date}",
-      "linesLabel": "Líneas",
-      "line": "<n>{name}</n>: <q>{quantity}</q><u>{unit}</u> × <p>{price}</p>, IVA <r>{rate}</r>%",
-      "pricesInclude": "Los precios incluyen IVA",
-      "pricesExclude": "Los precios no incluyen IVA",
-      "dueDate": "Fecha de vencimiento: {date}",
-      "notes": "Notas: <n>{value}</n>",
-      "terms": "Condiciones: <n>{value}</n>",
-      "exchangeRate": "Tipo de cambio: 1 {currency} = {rate} {base}",
-      "netTotal": "Base: {amount}",
-      "vatTotal": "IVA: {amount}",
-      "total": "Total: {amount}",
-      "totalsLoading": "Calculando los totales…",
-      "totalsFailed": "No se pudieron calcular los totales."
-    },
     "tool": {
       "label": "Herramienta",
-      "created": "Borrador creado. Puede encontrarlo en la lista.",
-      "denied": "Ha rechazado esta acción. No se ha creado nada.",
       "failed": "Esta acción ha fallado.",
-      "contactGone": "Este contacto ya no existe o no está en tu organización, así que no se creó nada. Pídelo de nuevo con otro contacto.",
       "resultLoaded": "Datos cargados de sus libros para esta respuesta.",
-      "unknownOutcome": "No pudimos confirmar si se creó. Revise sus borradores antes de pedirlo de nuevo.",
       "names": {
         "createDraftInvoice": "Crear borrador de factura",
         "get_revenue_summary": "Resumen de ingresos",
@@ -336,13 +305,8 @@
       "state": {
         "input-streaming": "Preparando",
         "input-available": "Ejecutando",
-        "approval-requested": "Esperando aprobación",
-        "approval-responded": "Respuesta enviada",
         "output-available": "Completado",
-        "output-error": "Fallido",
-        "output-denied": "Rechazado",
-        "refused": "No creado",
-        "unknown-outcome": "Sin confirmar"
+        "output-error": "Fallido"
       }
     },
     "proposal": {
@@ -368,7 +332,8 @@
         "create": {
           "contact": "Crear contacto",
           "product": "Crear producto",
-          "bill": "Registrar un gasto"
+          "bill": "Registrar un gasto",
+          "invoice": "Crear borrador de factura"
         },
         "update": {
           "contact": "Cambiar contacto",
@@ -407,6 +372,7 @@
         "unconfirmed": "No pudimos confirmarlo. Recarga la página."
       },
       "fields": {
+        "series": "Serie",
         "type": "Tipo",
         "classification": "Clasificación",
         "company": "Empresa",
@@ -441,7 +407,7 @@
         "number": "Número de factura del proveedor",
         "contact": "Contacto",
         "counterpartyName": "Proveedor",
-        "taxId": "NIF del proveedor",
+        "taxId": "NIF",
         "country": "País",
         "category": "Categoría",
         "issueDate": "Fecha",
@@ -469,7 +435,15 @@
         "product": "Producto",
         "possibleDuplicate": "Quizá ya está registrada",
         "credited": "Importe abonado",
-        "notices": "Aviso"
+        "notices": "Aviso",
+        "currencyCode": "Moneda",
+        "unitCode": "Unidad",
+        "rate": "Tipo de IVA",
+        "categoryCode": "Categoría de IVA",
+        "counterpartyTaxId": "NIF",
+        "exemptionReasonCode": "Código de exención",
+        "exemptionReasonText": "Motivo de exención",
+        "terms": "Condiciones"
       },
       "recordFailed": "Este registro ya no existe o no se pudo verificar.",
       "tooLarge": "Este cambio era demasiado grande para mostrarlo.",
@@ -501,6 +475,8 @@
         "recorded": "Al aprobar, también se registra el importe completo, {amount} {currency}, como pagado el {date}."
       },
       "values": {
+        "invoice": "Factura",
+        "draft": "Borrador",
         "bill": "Gasto",
         "supplierCredit": "Abono de proveedor",
         "booked": "Registrado",
@@ -585,7 +561,11 @@
     "rateLimited": "Demasiados intentos. Inténtelo de nuevo en {seconds, plural, one {# segundo} other {# segundos}}.",
     "rateLimitedNoWait": "Demasiados intentos. Espere un momento e inténtelo de nuevo.",
     "invalidEmail": "Introduzca una dirección de correo electrónico válida.",
-    "passwordTooLong": "La contraseña es demasiado larga."
+    "passwordTooLong": "La contraseña es demasiado larga.",
+    "businessCountry": "País de su negocio",
+    "booksCurrency": "Moneda de sus libros",
+    "booksCurrencyHint": "Sus informes usan esta moneda. Puede cambiarla hasta su primer documento.",
+    "companyRequired": "Elija el país de su negocio y la moneda de sus libros."
   },
   "dashboard": {
     "title": "Panel",
@@ -639,7 +619,6 @@
       "setup": {
         "not_vat_registered": "No figuras como registrado en el IVA. Indica tu estado de IVA para ver tu posición.",
         "tax_profile_missing": "Añade tu perfil fiscal para ver una estimación.",
-        "country_missing": "Indica tu país para ver esta estimación.",
         "action": "Abrir ajustes"
       },
       "vat": {
@@ -883,8 +862,6 @@
     "taxId": "Número de IVA / ID fiscal",
     "taxAuthority": "Autoridad fiscal",
     "country": "País",
-    "selectCountry": "Seleccionar país…",
-    "searchCountry": "Buscar país…",
     "addressLine1": "Dirección línea 1",
     "addressLine2": "Dirección línea 2",
     "city": "Ciudad",

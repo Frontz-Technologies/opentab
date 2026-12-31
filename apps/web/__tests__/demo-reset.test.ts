@@ -20,7 +20,7 @@ import {
   vi,
 } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   activities,
   aiSettings,
@@ -112,7 +112,7 @@ describe("resetting the demo organisation", { timeout: 30_000 }, () => {
     });
     const [row] = await db
       .insert(organisations)
-      .values({ name: "x", slug: "demo-reset", isDemo: true })
+      .values(testOrg({ name: "x", slug: "demo-reset", isDemo: true }))
       .returning();
     orgId = row!.id;
     await db.insert(orgMemberships).values({ userId, orgId, role: "owner" });

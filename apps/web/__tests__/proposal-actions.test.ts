@@ -166,7 +166,7 @@ describe("approve and reject actions", () => {
     );
   });
 
-  it("edit takes 40 fields and refuses 41", async () => {
+  it("edit takes 500 fields and refuses 501", async () => {
     const many = (n: number) =>
       Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, "v"]));
     m.editProposal.mockResolvedValue({
@@ -174,10 +174,10 @@ describe("approve and reject actions", () => {
       revision: 2,
       diff: {},
     });
-    expect(await editProposalFields(ID, 1, many(40))).toMatchObject({
+    expect(await editProposalFields(ID, 1, many(500))).toMatchObject({
       ok: true,
     });
-    expect(await editProposalFields(ID, 1, many(41))).toEqual({
+    expect(await editProposalFields(ID, 1, many(501))).toEqual({
       ok: false,
       error: { code: "invalid_input" },
     });
@@ -232,19 +232,71 @@ describe("approve and reject actions", () => {
     });
   });
 
-  it("an input that is not flat, or too large, is not offered for edit", async () => {
-    m.runAction.mockImplementation(async (name: string) =>
-      name === "get_proposal"
-        ? {
-            ok: true,
-            data: view({
-              input: { id: CONTACT, lines: [{ a: 1 }] },
-              capability: "create_contact",
-            }),
-          }
-        : { ok: true, data: { name: "N" } },
-    );
-    expect(await getProposalCard(ID)).toMatchObject({ card: { fields: null } });
+  const invoice = {
+    contactId: CONTACT,
+    issueDate: "2026-12-01",
+    lines: [
+      {
+        name: "Design",
+        quantity: "2",
+        taxes: [{ taxType: "vat", categoryCode: "S", rate: "24" }],
+      },
+    ],
+    credits: [],
+  };
+  const invoiceView = () =>
+    m.runAction.mockImplementation(async () => ({
+      ok: true,
+      data: view({ input: invoice, capability: "create_invoice" }),
+    }));
+
+  it("offers the lines of a record as fields named by their path", async () => {
+    invoiceView();
+    expect(await getProposalCard(ID)).toMatchObject({
+      card: {
+        fields: {
+          contactId: CONTACT,
+          "lines.0.quantity": "2",
+          "lines.0.taxes.0.rate": "24",
+        },
+      },
+    });
+  });
+
+  it("puts edited line fields back into the stored input", async () => {
+    invoiceView();
+    m.editProposal.mockResolvedValue({
+      status: "edited",
+      revision: 2,
+      diff: {},
+    });
+    expect(
+      await editProposalFields(ID, 1, {
+        issueDate: "2026-12-02",
+        "lines.0.quantity": "3",
+      }),
+    ).toMatchObject({ ok: true });
+    const [line] = invoice.lines;
+    expect(m.editProposal.mock.calls[0][1].input).toEqual({
+      ...invoice,
+      issueDate: "2026-12-02",
+      lines: [{ ...line, quantity: "3" }],
+    });
+  });
+
+  it.each(["lines.1.quantity", "lines.0.extra", "__proto__.polluted"])(
+    "edit refuses the path %s, which the input does not have",
+    async (path) => {
+      invoiceView();
+      expect(await editProposalFields(ID, 1, { [path]: "3" })).toEqual({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+      expect(m.editProposal).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a change that is too large is not offered for edit", async () => {
     m.runAction.mockImplementation(async () => ({
       ok: true,
       data: view({

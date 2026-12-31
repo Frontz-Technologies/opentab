@@ -48,7 +48,7 @@ export async function signUp(page: Page): Promise<Account> {
     password: PASSWORD,
   };
   const response = await page.request.post("/api/auth/sign-up/email", {
-    data: account,
+    data: { ...account, country: "GR", currency: "EUR" },
     headers: { origin: appOrigin(), "x-forwarded-for": testAddress() },
   });
   if (!response.ok()) {

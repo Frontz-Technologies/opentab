@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { products } from "@opentab/db/schema";
 import { numberInput } from "./number-input";
+import { MOST_UNIT_PRICE } from "./limits";
 
 export { products };
 
@@ -8,7 +9,7 @@ export { products };
 const productFields = {
   name: z.string().min(1, "Name is required").max(255),
   description: z.string().optional(),
-  unitPrice: numberInput({ min: 0 }),
+  unitPrice: numberInput({ min: 0, max: MOST_UNIT_PRICE }),
   unit: z.enum(["item", "hour", "day", "service", "kg", "unit"]),
   taxCategory: z.enum([
     "standard",

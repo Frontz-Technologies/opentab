@@ -3,6 +3,7 @@ import { INBOX_ITEM_SOURCE } from "@opentab/db/schema";
 import { buildableCreditTypes, purchaseCreditTypes } from "./document-policy";
 import { checkLineTotals } from "./vat-groups";
 import { payloadAsInvoice } from "./received-builder";
+import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
 
 /**
  * Row-only reason a stored credit note cannot be built: currency (a sales
@@ -23,7 +24,7 @@ export function creditParkReason(
       !purchase &&
       row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
       row.currency &&
-      row.currency.toUpperCase() !== "EUR"
+      row.currency.toUpperCase() !== MYDATA_CURRENCY
     ) {
       return "currency";
     }

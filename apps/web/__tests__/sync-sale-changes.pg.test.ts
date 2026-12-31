@@ -38,6 +38,7 @@ vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
 import { db } from "@/lib/db";
 import { lockDocument, recordPayment } from "@/lib/books";
+import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
@@ -53,7 +54,7 @@ async function storedSale() {
   const slug = `sale-changes-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   createdOrgs.push(org.id);
   const mark = `4000000${String(++n).padStart(8, "0")}`;

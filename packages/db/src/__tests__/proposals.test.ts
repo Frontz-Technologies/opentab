@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import {
   aiChatThreads,
   organisations,
@@ -38,10 +38,12 @@ beforeAll(async () => {
   await db
     .insert(users)
     .values({ id: "u1", email: "u1@example.test", name: "U" });
-  await db.insert(organisations).values([
-    { id: ORG_A, name: "A", slug: "a", defaultCurrency: "EUR" },
-    { id: ORG_B, name: "B", slug: "b", defaultCurrency: "EUR" },
-  ]);
+  await db
+    .insert(organisations)
+    .values([
+      testOrg({ id: ORG_A, name: "A", slug: "a", defaultCurrency: "EUR" }),
+      testOrg({ id: ORG_B, name: "B", slug: "b", defaultCurrency: "EUR" }),
+    ]);
   await db.insert(aiChatThreads).values({
     id: THREAD_A,
     orgId: ORG_A,

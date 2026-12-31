@@ -267,7 +267,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
         beforeLock.run = null;
         await (tx as typeof db)
           .update(inboxItems)
-          .set({ documentId: other })
+          .set({ documentId: other, status: 2 })
           .where(eq(inboxItems.id, row.id));
       };
       expect(await store(row.id)).toBe("gone");
@@ -502,7 +502,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     await seed(() =>
       db
         .update(inboxItems)
-        .set({ documentId: doc })
+        .set({ documentId: doc, status: 2 })
         .where(eq(inboxItems.id, row.id)),
     );
     expect(await ids()).not.toContain(row.id);

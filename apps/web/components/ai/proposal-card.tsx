@@ -14,6 +14,7 @@ import { ProposalEdit } from "./proposal-edit";
 import { Btn, RejectForm } from "./proposal-reject";
 import {
   FieldLabel,
+  formattedDate,
   ProposalFields,
   ProposalValue,
   type Ctx,
@@ -54,13 +55,22 @@ function useArmed(key: string) {
 }
 
 /** The text of an error; the English message never reaches the screen. */
-function Alert({ error }: { error: ErrorView }) {
+function Alert({
+  error,
+  dateFormat,
+}: {
+  error: ErrorView;
+  dateFormat: DateFormat;
+}) {
   const t = useTranslations("ai.proposal.errors");
+  const refused = useTranslations("saleErrors");
   const ref = useRef<HTMLParagraphElement>(null);
   useEffect(() => ref.current?.focus(), [error]);
   const known = /^\w+$/.test(error.code) && t.has(error.code);
   const key =
     error.reason === "demo" ? "demo" : known ? error.code : "internal";
+  const why = error.refusal;
+  const date = (on = "") => formattedDate(on, dateFormat) ?? on;
   return (
     <p
       ref={ref}
@@ -68,7 +78,14 @@ function Alert({ error }: { error: ErrorView }) {
       role="alert"
       className="mt-2 text-sm text-tertiary outline-none"
     >
-      {t(key as "internal")}
+      {why && refused.has(why.key as "generic")
+        ? refused(why.key as "generic", {
+            amount: why.amount ?? "",
+            line: why.line ?? 0,
+            start: date(why.start),
+            end: date(why.end),
+          })
+        : t(key as "internal")}
       {error.field && (
         <>
           {" ("}
@@ -285,7 +302,7 @@ function Body({
         focusKey={v}
         quiet={mode !== "view" || Boolean(v.error)}
       />
-      {v.error && <Alert error={v.error} />}
+      {v.error && <Alert error={v.error} dateFormat={ctx.dateFormat} />}
       {mode === "edit" && c.fields ? (
         <ProposalEdit
           fields={c.fields}
@@ -347,7 +364,7 @@ function Card({
   if (v.phase === "error") {
     return (
       <div role="group" aria-label={t("label")} className={FRAME}>
-        <Alert error={v.error} />
+        <Alert error={v.error} dateFormat={dateFormat} />
         {v.error.code !== "not_found" && (
           <Btn k="retry" className="mt-3" onClick={p.retry} />
         )}

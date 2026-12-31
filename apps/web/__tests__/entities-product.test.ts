@@ -29,6 +29,27 @@ describe("product entity schemas", () => {
     expect(updateProductSchema.safeParse(validProduct).success).toBe(true);
   });
 
+  it("refuses a unit price above 9999999999.99", () => {
+    for (const schema of [createProductSchema, updateProductSchema]) {
+      const parsed = schema.safeParse({
+        ...validProduct,
+        unitPrice: "10000000000",
+      });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]?.message).toBe("number_out_of_range");
+    }
+  });
+
+  it("accepts exactly the maximum", () => {
+    for (const schema of [createProductSchema, updateProductSchema]) {
+      const parsed = schema.safeParse({
+        ...validProduct,
+        unitPrice: "9999999999.99",
+      });
+      expect(parsed.success).toBe(true);
+    }
+  });
+
   it("rejects an unknown tax category enum", () => {
     const parsed = createProductSchema.safeParse({
       ...validProduct,

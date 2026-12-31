@@ -9,7 +9,8 @@ import {
 } from "@/lib/currency";
 
 interface CurrencyComboboxProps {
-  value: SupportedCurrencyCode;
+  /** Omit (or pass "") until the person has chosen one. */
+  value?: SupportedCurrencyCode;
   onChange: (next: SupportedCurrencyCode) => void;
   /** Optional name to mirror via a hidden <input> for FormData round-trip. */
   name?: string;
@@ -18,6 +19,7 @@ interface CurrencyComboboxProps {
   defaultCurrency?: SupportedCurrencyCode;
   disabled?: boolean;
   className?: string;
+  ariaLabel?: string;
   ariaDescribedBy?: string;
 }
 
@@ -28,6 +30,7 @@ export function CurrencyCombobox({
   defaultCurrency,
   disabled,
   className,
+  ariaLabel,
   ariaDescribedBy,
 }: CurrencyComboboxProps) {
   const t = useTranslations("common");
@@ -51,7 +54,7 @@ export function CurrencyCombobox({
   }, [defaultCurrency]);
   return (
     <>
-      {name ? <input type="hidden" name={name} value={value} /> : null}
+      {name ? <input type="hidden" name={name} value={value ?? ""} /> : null}
       <Combobox<SupportedCurrencyCode>
         options={items}
         value={value}
@@ -61,6 +64,7 @@ export function CurrencyCombobox({
         emptyText={t("currencyEmpty")}
         disabled={disabled}
         triggerClassName={className}
+        ariaLabel={ariaLabel}
         ariaDescribedBy={ariaDescribedBy}
       />
     </>

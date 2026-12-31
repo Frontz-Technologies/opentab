@@ -36,7 +36,8 @@ test.describe("Supplier combobox", () => {
     await option.click();
 
     await expect(page.getByText(SEED_NAME)).toBeVisible();
-    await expect(page.getByText(SEED_VAT)).toBeVisible();
+    // The number of the company's own country may show without its prefix.
+    await expect(page.getByText(SEED_VAT.slice(2))).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Clear", exact: true }),
     ).toBeVisible();

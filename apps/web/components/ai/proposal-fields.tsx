@@ -1,7 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { formatDecimal, formatNumber, formatRate } from "@/lib/currency";
+import {
+  formatDecimal,
+  formatNumber,
+  formatRate,
+  formatUnitPrice,
+} from "@/lib/currency";
 import type { NumberFormat } from "@/lib/validation/money";
 import type { Prim } from "./proposal-model";
 import { showInvisible } from "./show-invisible";
@@ -15,8 +20,9 @@ export type Ctx = { numberFormat: NumberFormat; dateFormat: DateFormat };
 const DATE_FIELD = /(^|[a-z])Date$|^date$|^paidOn$/;
 export const MONEY_FIELD = /(price|amount|total|balance|fee|cost|credited)$/i;
 export const RATE_FIELD = /rate$/i;
+export const UNIT_PRICE_FIELD = /unitPrice$/i;
 
-function formattedDate(v: string, format: DateFormat) {
+export function formattedDate(v: string, format: DateFormat) {
   const m = DATE.exec(v);
   if (!m) return null;
   const [, y, mo, d] = m;
@@ -32,6 +38,8 @@ export function formatted(field: string, v: string | number, ctx: Ctx) {
   if (typeof v === "number") return formatDecimal(v, ctx.numberFormat);
   const n = Number(v);
   const numeric = v.trim() !== "" && Number.isFinite(n);
+  if (numeric && UNIT_PRICE_FIELD.test(field))
+    return formatUnitPrice(n, ctx.numberFormat);
   if (numeric && MONEY_FIELD.test(field))
     return formatNumber(n, ctx.numberFormat);
   if (numeric && RATE_FIELD.test(field)) return formatRate(v, ctx.numberFormat);
@@ -62,9 +70,13 @@ export const CHOICES: Record<string, Record<string, string>> = {
   },
   kind: {
     bill: "ai.proposal.values.bill",
+    invoice: "ai.proposal.values.invoice",
     supplier_credit: "ai.proposal.values.supplierCredit",
   },
-  status: { booked: "ai.proposal.values.booked" },
+  status: {
+    booked: "ai.proposal.values.booked",
+    draft: "ai.proposal.values.draft",
+  },
   paymentState: {
     paid: "ai.proposal.values.paid",
     unpaid: "ai.proposal.values.unpaid",
@@ -133,7 +145,7 @@ export function FieldLabel({ field }: { field: string }) {
   const t = useTranslations("ai.proposal");
   const known = (key: string) => t.has(`fields.${key}`);
   const nth = (index: string) => Number(index) + 1;
-  const line = /^lines\.(\d+)\.([A-Za-z]+)$/.exec(field);
+  const line = /^lines\.(\d+)\.(?:taxes\.\d+\.)?([A-Za-z]+)$/.exec(field);
   if (line && known(line[2])) {
     const name = t(`fields.${line[2] as "city"}`);
     return <>{t("lineField", { line: nth(line[1]), field: name })}</>;
@@ -143,9 +155,11 @@ export function FieldLabel({ field }: { field: string }) {
     const key = `${item[1] as "payments" | "links"}Item` as const;
     return <>{t(key, { number: nth(item[2]) })}</>;
   }
+  // A refusal names the input's `contactId`; the diff shows it as `contact`.
+  const plain = field === "contactId" ? "contact" : field;
   // Only plain words are looked up: a key with dots would walk the messages.
-  if (/^[A-Za-z]+$/.test(field) && known(field))
-    return <>{t(`fields.${field as "city"}`)}</>;
+  if (/^[A-Za-z]+$/.test(plain) && known(plain))
+    return <>{t(`fields.${plain as "city"}`)}</>;
   return (
     <code className="font-mono text-xs" title={t("unlabelled")}>
       <bdi>{showInvisible(field)}</bdi>

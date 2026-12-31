@@ -87,7 +87,13 @@ const WARMUP_ROUTES: Array<{
   {
     method: "POST",
     path: "/api/auth/sign-up/email",
-    data: { email: "warmup@invalid", password: "warmup-noop", name: "Warmup" },
+    data: {
+      email: "warmup@invalid",
+      password: "warmup-noop",
+      name: "Warmup",
+      country: "GR",
+      currency: "EUR",
+    },
   },
   {
     method: "POST",

@@ -49,7 +49,12 @@ describe("password reset", { timeout: 60_000 }, () => {
     const { auth } = await import("../lib/auth-server");
 
     await auth.api.signUpEmail({
-      body: { name: "Reset User", email: EMAIL, password: OLD_PASSWORD },
+      body: {
+        name: "Reset User",
+        email: EMAIL,
+        password: OLD_PASSWORD,
+        ...{ country: "GR", currency: "EUR" },
+      },
     });
     const signIn = await auth.api.signInEmail({
       body: { email: EMAIL, password: OLD_PASSWORD },

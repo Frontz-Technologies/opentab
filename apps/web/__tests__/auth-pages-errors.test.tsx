@@ -103,12 +103,23 @@ function fillDemo(locale: string) {
   );
 }
 
-function fillRegister(locale: string) {
+// The country list of the sign-up form needs what jsdom does not have.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+Element.prototype.scrollIntoView ??= () => {};
+
+async function fillRegister(locale: string) {
   const t = locales[locale].messages.auth;
   type(t.name, "Some One");
   type(t.email, "someone@example.test");
   type(t.password, "long-enough-1");
   type(t.confirmPassword, "long-enough-1");
+  fireEvent.click(screen.getByRole("button", { name: t.businessCountry }));
+  const greece = new Intl.DisplayNames([locale], { type: "region" }).of("GR");
+  fireEvent.click(await screen.findByRole("option", { name: greece }));
   fireEvent.click(screen.getByRole("button", { name: t.register }));
 }
 
@@ -159,7 +170,7 @@ describe.each(Object.keys(pages) as (keyof typeof pages)[])("%s", (name) => {
     async (locale) => {
       reply.current = limited;
       renderIn(locale, pages[name].show());
-      pages[name].fill(locale);
+      await pages[name].fill(locale);
 
       expect(await alertText()).toBe(locales[locale].text);
     },
@@ -169,7 +180,7 @@ describe.each(Object.keys(pages) as (keyof typeof pages)[])("%s", (name) => {
     reply.current = limited;
     waitHeader.current = null;
     renderIn("el", pages[name].show());
-    pages[name].fill("el");
+    await pages[name].fill("el");
 
     expect(await alertText()).toBe(el.auth.rateLimitedNoWait);
   });
@@ -216,7 +227,7 @@ describe("register errors", () => {
       },
     };
     renderIn("el", <RegisterClient termsUrl={null} privacyUrl={null} />);
-    fillRegister("el");
+    await fillRegister("el");
 
     expect(await alertText()).toBe(el.auth.signUpFailed);
   });

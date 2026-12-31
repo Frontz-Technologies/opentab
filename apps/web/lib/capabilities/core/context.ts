@@ -29,7 +29,7 @@ export type ExecutionContext = {
   approvalBy: "user" | "auto" | null;
   idempotencyKey: string | null;
   org: {
-    countryCode: string | null;
+    countryCode: string;
     baseCurrency: string;
     timeZone: string;
     locale: string;
@@ -76,7 +76,7 @@ export type BuildContextInput = {
   approvalRevision?: number | null;
   approvalBy?: "user" | "auto" | null;
   idempotencyKey?: string | null;
-  countryCode: string | null;
+  countryCode: string;
   baseCurrency: string;
   locale: string;
   timeZone?: string | null;
@@ -212,7 +212,7 @@ export async function contextForMcp(
     },
     actor: { kind: "mcp_client", clientId },
     channel: "mcp",
-    countryCode: org.countryCode ?? null,
+    countryCode: org.countryCode,
     baseCurrency: org.defaultCurrency,
     locale: user.locale,
     timeZone: user.timezone,

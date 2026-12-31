@@ -215,7 +215,15 @@ export const inboxItems = pgTable(
       "inbox_item_kind_check",
       sql`(${table.direction} = 'purchase' AND ${table.kind} IN ('bill', 'supplier_credit')) OR (${table.direction} = 'sale' AND ${table.kind} IN ('invoice', 'credit_note'))`,
     ),
-    check("inbox_item_status_check", sql`${table.status} IN (1, 2, 3)`),
+    // Unmatched has no document and matched has one; ignored may keep it.
+    check(
+      "inbox_item_status_check",
+      sql`(${table.status} = 1 AND ${table.documentId} IS NULL) OR (${table.status} = 2 AND ${table.documentId} IS NOT NULL) OR ${table.status} = 3`,
+    ),
+    check(
+      "inbox_item_receipt_check",
+      sql`NOT ${table.isReceipt} OR ${table.kind} IN ('bill', 'invoice')`,
+    ),
     orgIsolation(table.orgId),
   ],
 );

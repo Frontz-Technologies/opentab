@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations, aiSettings } from "@opentab/db/schema";
 
 // Defence-in-depth for aiSettings: updateAiSettings selects existing by orgId
@@ -50,11 +50,15 @@ describe("aiSettings — cross-org isolation", () => {
 
     const [a] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a-ai-274", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org A", slug: "org-a-ai-274", countryCode: "GR" }),
+      )
       .returning();
     const [b] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b-ai-274", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org B", slug: "org-b-ai-274", countryCode: "GR" }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;

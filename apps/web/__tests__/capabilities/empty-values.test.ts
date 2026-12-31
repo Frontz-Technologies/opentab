@@ -196,11 +196,6 @@ const MAILBOX = {
 const BASES: Record<string, unknown> = {
   ...Object.fromEntries(KINDS.map((k) => [`get_${k}`, { id: UUID }])),
   save_mailbox: MAILBOX,
-  preview_draft_invoice: {
-    contactId: UUID,
-    issueDate: "2026-01-01",
-    items: [{ name: "Work", quantity: "1", unitPrice: "1", taxRate: "24" }],
-  },
   test_mailbox_connection: {
     host: "imap.example.com",
     port: 993,
@@ -368,10 +363,6 @@ describe("a missing number key stays missing", () => {
  * allow-list. A new number field has to be added here.
  */
 const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
-  // Read as text, so 0 and "0" are kept as the text "0".
-  "items[].quantity": "decimal",
-  "items[].unitPrice": "decimal",
-  "items[].taxRate": "decimal",
   defaultPaymentTerms: "ok",
   unitPrice: "ok",
   vatRate: "ok",

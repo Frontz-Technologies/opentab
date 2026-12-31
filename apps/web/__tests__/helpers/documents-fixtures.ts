@@ -7,13 +7,14 @@ import {
   documents,
   files,
   inboxItems,
+  INBOX_ITEM_STATUS,
   organisations,
   users,
   type InboxItem,
 } from "@opentab/db/schema";
 import { billFromRecord } from "@/lib/inbox/bill-from-record";
 import { seedSaleDocument } from "./sale-document-fixtures";
-import type { createTestDb } from "@opentab/db/test-utils";
+import { testOrg, type createTestDb } from "@opentab/db/test-utils";
 import type {
   AfterLink,
   DraftPlan,
@@ -27,7 +28,7 @@ type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 export async function seedOrg(db: TestDb, slug: string, countryCode = "GR") {
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode })
+    .values(testOrg({ name: slug, slug, countryCode }))
     .returning();
   return org.id;
 }
@@ -197,6 +198,10 @@ export async function storedRow(
       source: "mydata_received",
       direction: "purchase",
       externalRef: `ROW-${counter}`,
+      // A row on a document is matched, unless the caller says otherwise.
+      status: over.documentId
+        ? INBOX_ITEM_STATUS.MATCHED
+        : INBOX_ITEM_STATUS.UNMATCHED,
       counterpartyTaxId: "123456789",
       counterpartyName: "Supplier SA",
       amount: "124.00",
