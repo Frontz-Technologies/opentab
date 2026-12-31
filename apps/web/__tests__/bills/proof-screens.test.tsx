@@ -416,6 +416,18 @@ describe("the inbox cards", () => {
     expect(h.push).toHaveBeenCalledWith("/expenses/new?inbox=i1");
   });
 
+  it("offers naming the supplier on a flagged record too", async () => {
+    const flagged = row({
+      kind: "open_flag",
+      flagKind: "possible_duplicate",
+      flagId: "f2",
+      draftBlockedBy: "supplier_required",
+      buttons: ["not_duplicate"],
+    });
+    render(wrap(await list([flagged], true)));
+    expect(screen.getByTestId("name-supplier")).toBeTruthy();
+  });
+
   it("names the supplier, and shows a refusal in words", async () => {
     const words = en.documents.supplier;
     h.nameSupplier.mockResolvedValue({

@@ -1,6 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import {
+  documentFlags,
   inboundDocuments,
+  DOCUMENT_FLAG_KIND,
+  DOCUMENT_FLAG_STATUS,
   INBOUND_DOCUMENT_LINK_METHOD,
   INBOUND_DOCUMENT_SOURCE,
   INBOUND_DOCUMENT_STATUS,
@@ -99,7 +102,19 @@ export async function bookRecordForSupplier(
   if (row.documentId) return { kind: "booked", id: row.documentId };
   const { plan } = input;
   if (!plan || !waitsForSupplier(row)) return { kind: "not_found" };
-  const key = draftKeyFor(row);
+  // "Possibly a duplicate" is answered by naming who is owed.
+  const [card] = await tx
+    .select({ id: documentFlags.id })
+    .from(documentFlags)
+    .where(
+      and(
+        eq(documentFlags.orgId, orgId),
+        eq(documentFlags.inboundDocumentId, row.id),
+        eq(documentFlags.kind, DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE),
+        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+      ),
+    );
+  const key = draftKeyFor(row, { own: !!card });
   if ((await billHeldBy(tx, orgId, key))?.gone) return { kind: "not_found" };
 
   const supplier = await input.supplier();
@@ -123,6 +138,7 @@ export async function bookRecordForSupplier(
     named,
     key,
     INBOUND_DOCUMENT_LINK_METHOD.NEW,
+    { closeFlagId: card?.id },
   );
   if (typeof made !== "string") {
     throw new Error(`The record could not be booked: ${made.failed}`);

@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   contacts,
+  documentFlags,
   documents,
   inboundDocuments,
   users,
@@ -255,5 +256,31 @@ describe("name_record_supplier", () => {
     });
     expect(await billsOf()).toHaveLength(0);
     expect(await contactsOf()).toHaveLength(0);
+  });
+
+  it("is offered on a possible duplicate, and books the record with its card closed", async () => {
+    const row = await parked(12);
+    await db().insert(documentFlags).values({
+      orgId,
+      kind: "possible_duplicate",
+      inboundDocumentId: row.id,
+    });
+    const { describeExceptions, listInbox } = await import("@/lib/documents");
+    const [card] = await describeExceptions(orgId, await listInbox(orgId));
+    expect(card).toMatchObject({
+      kind: "open_flag",
+      draftBlockedBy: "supplier_required",
+    });
+
+    const out = await name({ inboundDocumentId: row.id, name: "Acme" });
+
+    expect(out).toMatchObject({ ok: true, data: { kind: "saved" } });
+    expect(await billsOf()).toMatchObject([{ payableTotal: "124.00" }]);
+    expect(
+      await db()
+        .select()
+        .from(documentFlags)
+        .where(eq(documentFlags.orgId, orgId)),
+    ).toMatchObject([{ status: "resolved" }]);
   });
 });

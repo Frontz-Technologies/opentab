@@ -77,7 +77,7 @@ function confirmedCall(
 
 /** The record that waits for a person to name who is owed, or null. */
 const nameableRecord = (props: ExceptionActionsProps) =>
-  props.kind === "unprocessed_source_record" &&
+  (props.kind === "unprocessed_source_record" || props.kind === "open_flag") &&
   props.draftBlockedBy === "supplier_required"
     ? props.inboundDocumentId
     : null;

@@ -7,6 +7,7 @@ import {
   type Document,
   type Expense,
   type InboundDocument,
+  DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
 import { isSupportedCurrency } from "@/lib/currency";
@@ -412,6 +413,12 @@ function withDetails(
       canUseSource: sourceChange !== null,
     }),
     ...own,
+    // A possible duplicate that names nobody is named on its card too: the
+    // card may describe the older expense, so the record is asked.
+    ...(row.flagKind === DOCUMENT_FLAG_KIND.POSSIBLE_DUPLICATE &&
+      doc?.draftBlockedBy === "supplier_required" && {
+        draftBlockedBy: doc.draftBlockedBy,
+      }),
     flagDetail: withSourceSign(
       withCurrentExpense(row.flagDetail, ctx.currentExpense(row.expenseId)),
       doc?.recordKind,
