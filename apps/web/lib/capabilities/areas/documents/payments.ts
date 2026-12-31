@@ -200,6 +200,15 @@ export function paymentCapabilities(spec: { surfaces: readonly Surface[] }) {
       "Voids a payment and opens again every document it paid. A void payment cannot be voided twice.",
     input: paymentIdSchema,
     output: paymentView,
+    // The payment can be on documents of either side.
+    revalidate: () => [
+      { path: "/invoices", layout: true },
+      { path: "/credit-notes", layout: true },
+      { path: "/expenses", layout: true },
+      "/inbox",
+      "/dashboard",
+      "/reports",
+    ],
     facts: (ctx, { id }, _output, before) => voidPaymentFacts(ctx, id, before),
     shown: ALWAYS_SHOWN,
     handler: async (ctx, { id }) => {

@@ -12,18 +12,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { resolveSend } from "../sale-actions";
-import type { SaleKind } from "../sale-screen";
+import type { IssuedSaleKind } from "../sale-screen";
+import { resolveSendCreditNote, resolveSendInvoice } from "../sale-actions";
+import { useRefusal } from "@/components/forms/use-refusal";
 
 /** "It is not there" lets the send run again; "It is there" needs the MARK the authority gave. */
 export function ResolveSendDialog(p: {
   id: string;
-  kind: SaleKind;
+  kind: IssuedSaleKind;
   onClose: () => void;
 }) {
   const t = useTranslations("saleActions");
   const te = useTranslations("saleErrors");
   const router = useRouter();
+  const refusal = useRefusal();
   const [present, setPresent] = useState(false);
   const [mark, setMark] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -34,21 +36,16 @@ export function ResolveSendDialog(p: {
     if (!absent && !mark.trim()) return setProblem(te("markInvalid"));
     setBusy(true);
     try {
-      const r = await resolveSend({
+      const resolve =
+        p.kind === "credit_note" ? resolveSendCreditNote : resolveSendInvoice;
+      const r = await resolve({
         id: p.id,
-        kind: p.kind,
+        integration: "mydata",
         answer: absent ? "absent" : "present",
         ...(!absent && { externalId: mark }),
       });
       if (r.ok) p.onClose();
-      else
-        setProblem(
-          te(r.key, {
-            amount: r.amount ?? "",
-            start: r.start ?? "",
-            end: r.end ?? "",
-          }),
-        );
+      else setProblem(refusal(r.error).text);
     } catch {
       setProblem(te("generic"));
       router.refresh();

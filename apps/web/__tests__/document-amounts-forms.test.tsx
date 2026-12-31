@@ -18,7 +18,7 @@ vi.mock("@/app/(app)/invoices/sale-form-actions", () => ({
   createSaleDraft: createSaleMock,
   createAndPublishSale: vi.fn(),
 }));
-vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: vi.fn() }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: vi.fn() }));
 vi.mock("../app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),

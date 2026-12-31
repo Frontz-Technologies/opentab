@@ -12,7 +12,7 @@ import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
 
 const h = vi.hoisted(() => ({ rate: vi.fn() }));
-vi.mock("@/app/(app)/invoices/sale-actions", () => ({ saleRate: h.rate }));
+vi.mock("@/app/(app)/invoices/sale-actions", () => ({ getSaleRate: h.rate }));
 
 import { SaleRateField } from "@/app/(app)/documents/sale-rate-field";
 
@@ -51,7 +51,7 @@ describe("the exchange rate field of the sale form", () => {
   });
 
   it("fills the looked-up rate and shows the label", async () => {
-    h.rate.mockResolvedValue({ ok: true, rate: "0.92000000" });
+    h.rate.mockResolvedValue({ ok: true, data: { rate: "0.92000000" } });
     const { onFill } = field();
     await vi.waitFor(() => expect(onFill).toHaveBeenCalledWith("0.92000000"), {
       timeout: 1000,
@@ -69,7 +69,14 @@ describe("the exchange rate field of the sale form", () => {
   });
 
   it("reports a missing rate with an alert", async () => {
-    h.rate.mockResolvedValue({ ok: false, key: "rateRequired" });
+    h.rate.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_state",
+        message: "",
+        issues: [{ path: "reason", message: "exchange_rate_required" }],
+      },
+    });
     const { onFill } = field();
     await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy(), {
       timeout: 1000,
@@ -81,15 +88,18 @@ describe("the exchange rate field of the sale form", () => {
   });
 
   it("ignores a slow answer for another currency", async () => {
-    let resolveSlow: (r: { ok: true; rate: string }) => void = () => {};
+    let resolveSlow: (r: {
+      ok: true;
+      data: { rate: string };
+    }) => void = () => {};
     h.rate
       .mockImplementationOnce(
         () =>
-          new Promise<{ ok: true; rate: string }>((resolve) => {
+          new Promise<{ ok: true; data: { rate: string } }>((resolve) => {
             resolveSlow = resolve;
           }),
       )
-      .mockResolvedValue({ ok: true, rate: "1.17000000" });
+      .mockResolvedValue({ ok: true, data: { rate: "1.17000000" } });
     const onFill = vi.fn();
     const { view, onType } = field({}, onFill);
     view.rerender(
@@ -108,7 +118,7 @@ describe("the exchange rate field of the sale form", () => {
     await vi.waitFor(() => expect(onFill).toHaveBeenCalledWith("1.17000000"), {
       timeout: 1000,
     });
-    resolveSlow({ ok: true, rate: "0.92000000" });
+    resolveSlow({ ok: true, data: { rate: "0.92000000" } });
     await vi.waitFor(() => expect(onFill).toHaveBeenCalledTimes(3), {
       timeout: 1000,
     });
@@ -143,7 +153,14 @@ describe("the exchange rate field of the sale form", () => {
   });
 
   it("drops its error once the user types", async () => {
-    h.rate.mockResolvedValue({ ok: false, key: "rateRequired" });
+    h.rate.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "invalid_state",
+        message: "",
+        issues: [{ path: "reason", message: "exchange_rate_required" }],
+      },
+    });
     const { onType } = field();
     await vi.waitFor(() => expect(screen.getByRole("alert")).toBeTruthy(), {
       timeout: 1000,
@@ -213,7 +230,7 @@ it("keeps a rate typed before the looked-up one arrives", async () => {
     "Exchange rate (1 USD in EUR)",
   ) as HTMLInputElement;
   fireEvent.change(field, { target: { value: "0.95" } });
-  await act(async () => answer({ ok: true, rate: "0.94366" }));
+  await act(async () => answer({ ok: true, data: { rate: "0.94366" } }));
 
   expect(field.value).toBe("0.95");
 });

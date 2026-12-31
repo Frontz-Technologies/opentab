@@ -28,6 +28,10 @@ function convertQuoteCapability(surfaces: Capability["surfaces"]) {
       "Makes a draft invoice from an accepted quote and marks the quote converted. A second call answers the same invoice.",
     input: documentActSchema,
     output: z.object({ invoiceId: z.uuid(), created: z.boolean() }),
+    revalidate: () => [
+      { path: "/quotes", layout: true },
+      { path: "/invoices", layout: true },
+    ],
     handler: async (ctx, input) => {
       try {
         const { invoiceId, created } = await convertQuote(ctx.db, {

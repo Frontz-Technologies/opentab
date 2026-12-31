@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
   role: "owner" as string,
   run: undefined as
     undefined | ((n: string, i: unknown, c: unknown) => unknown),
-  calls: 0,
 }));
 
 vi.mock("@/lib/db", async () =>
@@ -42,24 +41,15 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-// The server action's own pieces: the role of the session, and the web context with the real capabilities behind it.
-vi.mock("@/lib/permissions", async (original) => {
-  const real = await original<typeof import("@/lib/permissions")>();
-  return {
-    ...real,
-    authorizeSession: async (p: Parameters<typeof real.can>[1]) =>
-      real.can(h.role as never, p) ? { org: { defaultCurrency: "EUR" } } : null,
-  };
-});
+// The action runs on the test database, with the role of the test.
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
-  contextForWeb: async () =>
-    (await import("./helpers/capability-fixtures")).ctxFor(h.db as never, {
-      role: h.role as never,
-    }),
-  execute: (n: string, i: unknown, c: unknown) => {
-    h.calls++;
-    return h.run!(n, i, c);
+  runAction: async (n: string, i: unknown, o?: { idempotencyKey?: string }) => {
+    const { ctxFor } = await import("./helpers/capability-fixtures");
+    return h.run!(n, i, {
+      ...ctxFor(h.db as never, { role: h.role as never }),
+      idempotencyKey: o?.idempotencyKey ?? null,
+    });
   },
 }));
 
@@ -80,19 +70,50 @@ import {
 } from "@/lib/capabilities/areas/documents/factory";
 import { submissionCapabilities } from "@/lib/capabilities/areas/documents/submissions";
 import { paymentCapabilities } from "@/lib/capabilities/areas/documents/payments";
-import {
-  cancelCopyAgain,
-  cancelSale,
-  deleteSale,
-  issueSale,
-  recordSalePayment,
-  resolveSend,
-  restoreSale,
-  sendSale,
-  voidSalePayment,
-} from "@/app/(app)/invoices/sale-actions";
+import * as actions from "@/app/(app)/invoices/sale-actions";
+import type { CapabilityResult } from "@/lib/capabilities";
+import { saleErrorKey } from "@/lib/invoicing/client";
 import { ctxFor, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
+
+/** A result as the screen reads it: done, or the key of the text. */
+const said = async (result: Promise<CapabilityResult<unknown>>) => {
+  const r = await result;
+  return r.ok ? { ok: true } : { ok: false, ...saleErrorKey(r.error) };
+};
+type Act = { id: string; version: string; kind?: "credit_note" };
+const byKind =
+  (
+    invoice: (i: unknown) => Promise<CapabilityResult<unknown>>,
+    credit: (i: unknown) => Promise<CapabilityResult<unknown>>,
+  ) =>
+  ({ kind, ...input }: Act) =>
+    said((kind ? credit : invoice)(input));
+const issueSale = byKind(actions.issueInvoice, actions.issueCreditNote);
+const sendSale = byKind(actions.sendInvoice, actions.sendCreditNote);
+const cancelSale = byKind(actions.voidInvoice, actions.voidCreditNote);
+const deleteSale = byKind(actions.deleteInvoice, actions.deleteCreditNote);
+const restoreSale = ({
+  kind,
+  ...input
+}: {
+  id: string;
+  kind?: "credit_note";
+}) => said((kind ? actions.restoreCreditNote : actions.restoreInvoice)(input));
+const recordSalePayment = ({
+  attemptKey,
+  ...input
+}: {
+  id: string;
+  amount: string;
+  paidOn: string;
+  attemptKey: string;
+}) => said(actions.recordInvoicePayment(input, attemptKey));
+const voidPayment = (id: string) => said(actions.voidPayment({ id }));
+const resolveSend = (input: { id: string; answer: "absent" }) =>
+  said(actions.resolveSendInvoice({ ...input, integration: "mydata" }));
+const cancelCopyAgain = (input: { id: string }) =>
+  said(actions.cancelCopyInvoice(input));
 
 const caps = [
   ...["invoice", "credit_note"].flatMap((k) =>
@@ -166,7 +187,6 @@ afterAll(async () => {
 });
 beforeEach(() => {
   h.role = "owner";
-  h.calls = 0;
   h.run = (n, i, c) => run(n, i, c as never);
 });
 
@@ -207,16 +227,13 @@ describe("recording a payment", () => {
     expect((await read(id)).openBalance).toBe("74.00");
   });
 
-  it("is refused for a reader before the capability runs", async () => {
+  it("is refused for a reader", async () => {
     const id = await invoice(true);
     h.role = "viewer";
-    h.calls = 0;
     expect(await pay(id, "50.00", randomUUID())).toEqual({
       ok: false,
       key: "noPermission",
-      code: "forbidden",
     });
-    expect(h.calls).toBe(0);
     h.role = "owner";
     expect((await read(id)).openBalance).toBe("124.00");
   });
@@ -251,9 +268,11 @@ describe("cancel, take back, delete", () => {
       ok: false,
       key: "voidPaymentFirst",
     });
-    expect(
-      await voidSalePayment({ id: paid.payments[0].paymentId, invoiceId: id }),
-    ).toEqual({ ok: true });
+    vi.mocked(revalidatePath).mockClear();
+    expect(await voidPayment(paid.payments[0].paymentId)).toEqual({ ok: true });
+    // A payment can be on an invoice or a bill: both sides are read again.
+    expect(revalidatePath).toHaveBeenCalledWith("/invoices", "layout");
+    expect(revalidatePath).toHaveBeenCalledWith("/expenses", "layout");
     const open = await read(id);
     expect(open.openBalance).toBe("124.00");
     expect(await cancelSale({ id, version: open.version })).toEqual({
@@ -295,14 +314,12 @@ describe("the tax authority copy", () => {
     expect((await cancelCopyAgain({ id })).ok).toBe(false);
   });
 
-  it("is refused for a reader before the capability runs", async () => {
+  it("is refused for a reader", async () => {
     const id = await invoice(true);
     h.role = "viewer";
-    h.calls = 0;
     expect(await resolveSend({ id, answer: "absent" })).toMatchObject({
       key: "noPermission",
     });
-    expect(h.calls).toBe(0);
   });
 });
 
@@ -403,19 +420,17 @@ describe("credit notes", () => {
     ).toEqual({ ok: false, key: "changedElsewhere" });
   });
 
-  it("is refused for a reader before the capability runs", async () => {
+  it("is refused for a reader", async () => {
     const inv = await bigInvoice();
     const cn = await credit62(inv, false);
     h.role = "viewer";
-    h.calls = 0;
     expect(
       await issueSale({
         id: cn,
         version: (await readCN(cn)).version,
         kind: "credit_note",
       }),
-    ).toEqual({ ok: false, key: "noPermission", code: "forbidden" });
-    expect(h.calls).toBe(0);
+    ).toEqual({ ok: false, key: "noPermission" });
     h.role = "owner";
   });
 
