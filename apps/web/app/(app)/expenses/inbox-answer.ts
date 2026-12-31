@@ -2,6 +2,7 @@ import type { CapabilityErrorDto } from "@/lib/capabilities";
 
 /** The text key of an inbox write that booked nothing and names no document. */
 export function inboxRefusalKey(kind: string): string {
+  if (kind === "booked") return "inboxBooked";
   return kind === "busy" ? "inboxBusy" : "changedElsewhere";
 }
 

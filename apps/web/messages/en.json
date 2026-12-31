@@ -2656,6 +2656,7 @@
     "contactNameRequired": "Enter the supplier's name.",
     "inboxZeroTotal": "Enter a total above 0.",
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
+    "inboxBooked": "This document is booked already.",
     "inboxBusy": "Another import is running. Try again in a moment.",
     "lineTooLarge": "This line is too large to save: its amounts can be at most 9,999,999,999.99.",
     "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99.",

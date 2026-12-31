@@ -2656,6 +2656,7 @@
     "contactNameRequired": "Escriba el nombre del proveedor.",
     "inboxZeroTotal": "Introduzca un total mayor que 0.",
     "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
+    "inboxBooked": "Este documento ya está contabilizado.",
     "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento.",
     "lineTooLarge": "Esta línea es demasiado grande para guardar: sus importes pueden ser como máximo 9.999.999.999,99.",
     "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99.",

@@ -3,7 +3,10 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useDocumentSubmit } from "@/components/documents/use-document-submit";
+import {
+  useDocumentSubmit,
+  type Stop,
+} from "@/components/documents/use-document-submit";
 import { useRefusal } from "@/components/forms/use-refusal";
 import { purchaseErrorKey } from "@/lib/invoicing/client";
 import { addDocumentFile, linkInboxFile } from "../bill-actions";
@@ -46,6 +49,31 @@ interface Options {
   inboxId?: string;
 }
 
+/** The bill that has the purchase of an inbox file, with the form it was found for. */
+type BookedPanel = ({ id: string; form: string } & BookedBill) | null;
+
+/** The panel of an item booked since: it names that expense now. */
+const bookedMeanwhile =
+  (id: string, own?: boolean) =>
+  (shown: BookedPanel): BookedPanel =>
+    shown && { ...(shown.id === id ? shown : { form: shown.form }), id, own };
+
+/** What an inbox booking answered when it saved nothing. */
+function bookingStop(
+  result: BillSaved,
+  show: (booked: { id: string } & BookedBill) => void,
+): Stop {
+  if (!result.ok) return inboxStop(result.error);
+  if (!("kind" in result.data)) return;
+  const { kind, id, own, bill } = result.data;
+  if (kind === "saved") return;
+  if (kind === "booked" && id) {
+    show({ ...bill, own, id });
+    return true;
+  }
+  return { key: inboxRefusalKey(kind) };
+}
+
 /** Saving the expense form: new, edit or supplier credit, and the panel for one the user has already. */
 export function useBillSave(options: Options) {
   const { stored, baseCurrency, attemptId, fileId, edit, credit, inboxId } =
@@ -65,26 +93,15 @@ export function useBillSave(options: Options) {
   const [adding, startAdding] = useTransition();
   // What identified the form of the running save.
   const sentForm = useRef("");
-  // The bill that has the purchase of an inbox file already, with the form it
-  // was found for.
-  const [booked, setBooked] = useState<
-    ({ id: string; form: string } & BookedBill) | null
-  >(null);
+  const [booked, setBooked] = useState<BookedPanel>(null);
   const submit = useDocumentSubmit<BillSaved>("/expenses", stopOf);
 
-  /** What an inbox booking answered when it saved nothing. */
   function stopOf(result: BillSaved) {
     // A saved document has a `kind` too: only the answer of a booking is read here.
     if (!inboxId) return;
-    if (!result.ok) return inboxStop(result.error);
-    if (!("kind" in result.data)) return;
-    const { kind, id, own, bill } = result.data;
-    if (kind === "saved") return;
-    if (kind === "booked" && id) {
-      setBooked({ ...bill, own, id, form: sentForm.current });
-      return true;
-    }
-    return { key: inboxRefusalKey(kind) };
+    return bookingStop(result, (b) =>
+      setBooked({ ...b, form: sentForm.current }),
+    );
   }
 
   const values = (fields: BillFields) =>
@@ -162,11 +179,7 @@ export function useBillSave(options: Options) {
         } else if (result.data.kind === "saved") {
           router.push(`/expenses/${result.data.id}`);
         } else if (result.data.kind === "booked" && result.data.id) {
-          // The item was booked meanwhile: the panel names its expense.
-          const { id, own } = result.data;
-          setBooked(
-            (b) => b && { ...(b.id === id ? b : { form: b.form }), id, own },
-          );
+          setBooked(bookedMeanwhile(result.data.id, result.data.own));
         } else {
           setAddError(tErrors(inboxRefusalKey(result.data.kind) as "generic"));
         }

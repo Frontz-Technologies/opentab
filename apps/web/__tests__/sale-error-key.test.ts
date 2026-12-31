@@ -247,6 +247,7 @@ describe("the texts of the sale errors", () => {
     "inboxCreditNote",
     "inboxBusy",
     // said by the inbox bill form and by useSaleRun after a lost answer
+    "inboxBooked",
     "inboxIgnored",
     "outcomeUnknown",
     // said by useSaleRun, which has reloaded the page by then

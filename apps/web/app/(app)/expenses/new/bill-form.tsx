@@ -122,6 +122,7 @@ function Texts({ form }: { form: BillFormState }) {
 /** The expense that has the purchase of an inbox file already. */
 function Booked({ form }: { form: BillFormState }) {
   const t = useTranslations("expenses");
+  const tErrors = useTranslations("saleErrors");
   const { bookedFor, busy, addError, linkFile } = form.saving;
   const booked = bookedFor(form.fields);
   if (!booked) return null;
@@ -136,7 +137,9 @@ function Booked({ form }: { form: BillFormState }) {
       data-testid="inbox-booked"
       className="bg-surface-container rounded-xl p-6 space-y-3"
     >
-      <p className="text-sm font-medium text-on-surface">{t("inbox.booked")}</p>
+      <p className="text-sm font-medium text-on-surface">
+        {booked.own ? tErrors("inboxBooked") : t("inbox.booked")}
+      </p>
       {which.length > 0 && (
         <p className="text-sm text-on-surface-variant">{which.join(" · ")}</p>
       )}

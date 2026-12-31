@@ -555,7 +555,7 @@ describe("an inbox file whose purchase is booked meanwhile", () => {
   }
   const staysWithTheLink = () => {
     const panel = screen.getByTestId("inbox-booked");
-    expect(panel.textContent).toContain(en.expenses.inbox.booked);
+    expect(panel.textContent).toContain(en.saleErrors.inboxBooked);
     expect(panel.querySelector("a")?.getAttribute("href")).toBe(
       `/expenses/${bill}`,
     );
