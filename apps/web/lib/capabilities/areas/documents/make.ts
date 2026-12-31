@@ -7,7 +7,11 @@ import {
   type HeaderChanges,
   type Kind,
 } from "@/lib/books";
-import { giveCreditItsFile, raiseTypedSuggestion } from "@/lib/inbox";
+import {
+  giveCreditItsFile,
+  raiseTypedSuggestion,
+  takeOrgTurn,
+} from "@/lib/inbox";
 import { ACTIVITY_TYPE } from "@/lib/entities";
 import type { ExecutionContext } from "../../core/context";
 import { recordDocumentActivity } from "./activity";
@@ -92,6 +96,11 @@ export async function makeDocument(
   const { kind, document, credits, issue } = input;
   const { orgId } = ctx.principal;
   const key = input.attemptId ? `form:${input.attemptId}` : undefined;
+  // A credit's file is given under the organisation's turn, which comes before
+  // the row lock on the credited bill that `createSale` takes.
+  if (input.fileId && kind === "supplier_credit") {
+    await takeOrgTurn(ctx.db, orgId);
+  }
   const made =
     kind === "bill"
       ? await createBill(ctx.db, {
