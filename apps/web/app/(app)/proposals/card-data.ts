@@ -7,7 +7,7 @@ import {
   type CapabilityErrorDto,
   type Outcome,
 } from "@/lib/capabilities";
-import { purchaseErrorKey, saleErrorKey } from "@/lib/invoicing";
+import { purchaseErrorKey, saleErrorKey } from "@/lib/invoicing/client";
 import type {
   CardModel,
   ErrorView,

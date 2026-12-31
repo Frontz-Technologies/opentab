@@ -1,22 +1,13 @@
 /**
- * Public surface of the invoicing module's PDF rendering. Other invoicing
- * helpers are still imported by deep path (legacy).
+ * Public surface of the invoicing module's PDF rendering. Form inputs and
+ * refusal keys are in `client.ts`; other helpers are still imported by deep
+ * path (legacy).
  */
 export { renderInvoicePdf } from "./render-invoice-pdf";
 export type { RenderedPdf } from "./render-invoice-pdf";
 export { renderCreditNotePdf } from "./render-credit-note-pdf";
 export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";
-export { purchaseErrorKey, saleErrorKey } from "./sale-error-key";
-export { saleFormRefusal, toSaleInput, toQuoteInput } from "./sale-form-input";
-export {
-  billFormAmounts,
-  statedTotalFits,
-  toBillChanges,
-  toBillInput,
-} from "./bill-form-input";
-export { toCreditInput, creditFormStart } from "./credit-form";
-export type { CreditSource, CreditFormStart } from "./credit-form";
 export { saleState, toSaleRow } from "./sale-row";
 export type { SaleRow, SaleState } from "./sale-row";
 export type { SalePdfData } from "./sale-pdf-data";

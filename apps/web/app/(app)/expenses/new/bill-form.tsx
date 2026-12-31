@@ -1,10 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import {
-  otherTaxFigures,
-  recordedTotal,
-} from "@/lib/invoicing/bill-form-input";
+import { otherTaxFigures, recordedTotal } from "@/lib/invoicing/client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { ExpenseCategory, ExpenseGroup } from "@opentab/db/schema";

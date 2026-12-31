@@ -80,7 +80,7 @@ import {
   type NewDocument,
 } from "@/lib/books";
 import { billFormSchema, type BillFormValues } from "@/lib/entities";
-import { billFormAmounts, toBillChanges } from "@/lib/invoicing";
+import { billFormAmounts, toBillChanges } from "@/lib/invoicing/client";
 import { createExecutor, defineRegistry } from "@/lib/capabilities";
 import {
   documentArea,

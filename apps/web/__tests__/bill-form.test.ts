@@ -10,7 +10,7 @@ import {
   statedTotalFits,
   toBillChanges,
   toBillInput,
-} from "@/lib/invoicing";
+} from "@/lib/invoicing/client";
 
 const CONTACT = "6f1c2c3e-8f1b-4c55-9c36-1b9d9f0c2a11";
 const form = (over: Partial<BillFormValues> = {}): BillFormValues => ({
