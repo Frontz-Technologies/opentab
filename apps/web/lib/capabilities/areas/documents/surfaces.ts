@@ -16,4 +16,4 @@ export const PAYMENT_SURFACES: readonly Surface[] = ["web"];
  * Creates the chat assistant may run for the person, after its card was
  * approved; the other capabilities of the kind stay closed to it.
  */
-export const AGENT_CREATES: readonly Kind[] = ["bill"];
+export const AGENT_CREATES: readonly Kind[] = ["bill", "invoice"];

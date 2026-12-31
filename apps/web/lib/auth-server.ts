@@ -3,15 +3,14 @@ import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { isIP } from "node:net";
 import * as schema from "@opentab/db/schema";
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { generateUniqueSlug } from "./utils";
 import { db } from "./db";
 import { deriveTrustedOrigins } from "./auth-trusted-origins";
 import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
-import { inOrg } from "./tenancy";
+import { createCompany } from "./company";
+import { companyChoiceSchema } from "./entities/company";
 import {
   demoClosedPlugin,
   demoLimitsPlugin,
@@ -167,34 +166,30 @@ If you didn't request this, you can safely ignore this email.`,
     },
     user: {
       create: {
-        before: async (user) => {
-          if (!isDemoAddress(user.email)) return;
+        before: async (user, ctx) => {
+          const demo = isDemoAddress(user.email);
           // The address belongs to the demo account, and to nobody else.
-          if (!isDemoModeEnabled()) {
+          if (demo && !isDemoModeEnabled()) {
             throw new APIError("FORBIDDEN", {
               message: "The demo account works only while the demo is on.",
             });
           }
-          return { data: { ...user, isDemo: true } };
+          // Refused before the user row exists.
+          if (!companyChoiceSchema.safeParse(ctx?.body).success) {
+            throw new APIError("BAD_REQUEST", {
+              code: "COMPANY_REQUIRED",
+              message:
+                "Choose the country of your business and the currency of your books.",
+            });
+          }
+          if (demo) return { data: { ...user, isDemo: true } };
         },
-        after: async (user) => {
-          const orgName = `${user.name}'s Company`;
-          const slug = generateUniqueSlug(orgName);
-
-          // The new organisation's id is chosen here so that both inserts run
-          // in a scope for it: row-level security allows nothing else.
-          const orgId = randomUUID();
+        after: async (user, ctx) => {
           try {
-            await inOrg({ orgId, userId: user.id }, async (tx) => {
-              await tx
-                .insert(schema.organisations)
-                .values({ id: orgId, name: orgName, slug });
-              await tx.insert(schema.orgMemberships).values({
-                userId: user.id,
-                orgId,
-                role: "owner",
-                acceptedAt: new Date(),
-              });
+            await createCompany({
+              userId: user.id,
+              name: `${user.name}'s Company`,
+              ...companyChoiceSchema.parse(ctx?.body),
             });
           } catch (error) {
             // This hook runs after the user row is committed. Without an

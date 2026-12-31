@@ -2,6 +2,7 @@ import { canonicalTaxId, taxIdText } from "@/lib/contacts";
 import { documentTaxIdKey, type SourceReviewReason } from "@/lib/inbox";
 import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
+import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
 
 export type { MydataDirection };
 
@@ -134,7 +135,7 @@ export function toSourceRecord(
       ? party!.country
       : null,
     ...readAmounts(invoice, direction),
-    currency: header.currency ?? "EUR",
+    currency: header.currency ?? MYDATA_CURRENCY,
     issueDate: header.issueDate,
     documentNumber: documentNumber === "" ? null : documentNumber,
     rawPayload: invoice,

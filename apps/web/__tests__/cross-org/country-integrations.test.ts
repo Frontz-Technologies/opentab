@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   countryIntegrationCredentials,
@@ -51,11 +51,15 @@ describe("country_integration_credential — cross-org defence-in-depth", () => 
 
     const [a] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a-cic-274", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org A", slug: "org-a-cic-274", countryCode: "GR" }),
+      )
       .returning();
     const [b] = await ctx.db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b-cic-274", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org B", slug: "org-b-cic-274", countryCode: "GR" }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;

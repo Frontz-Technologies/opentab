@@ -29,7 +29,7 @@ vi.mock("@/lib/jobs/backup/tools", async (original) => ({
 const run = vi.mocked(runBackupTool);
 const id = "a".repeat(64);
 const file = {
-  path: "11111111-1111-1111-1111-111111111111/expenses/22222222-2222-2222-2222-222222222222.pdf",
+  path: "11111111-1111-1111-1111-111111111111/files/22222222-2222-2222-2222-222222222222.pdf",
   size: 3,
   sha256: null,
 };

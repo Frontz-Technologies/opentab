@@ -7,6 +7,7 @@ export type MockScriptKind =
   | "slow"
   | "error"
   | "expense"
+  | "invoice"
   | "code"
   | "tool"
   | "tool-fail"
@@ -15,6 +16,9 @@ export type MockScriptKind =
   | "after-tool";
 /** `[e2e:tool:report:insight:get_revenue_summary]`: tool, then entity and action. */
 const TOOL_MARKER = /\[e2e:tool:([a-z_]+)(?::([a-z_]+))?(?::([a-z_]+))?\]/;
+
+/** `[e2e:invoice:<contact id>]`: the client the draft invoice is for. */
+const INVOICE_MARKER = /\[e2e:invoice:([0-9a-f-]{36})\]/;
 
 export type MockChunk = Record<string, unknown> & { type: string };
 
@@ -38,6 +42,7 @@ export function pickMockScriptKind(prompt: Prompt): MockScriptKind {
   if (text.includes("[e2e:slow]")) return "slow";
   if (text.includes("[e2e:error]")) return "error";
   if (text.includes("[e2e:expense]")) return "expense";
+  if (INVOICE_MARKER.test(text)) return "invoice";
   if (text.includes("[e2e:code]")) return "code";
   if (text.includes("[e2e:tool-fail]")) return "tool-fail";
   if (text.includes("[e2e:tool-extra]")) return "tool-extra";
@@ -205,6 +210,14 @@ export function buildMockScript(
         },
         finish("tool-calls"),
       ];
+    case "invoice":
+      return toolCall("createDraftInvoice", {
+        contactId: INVOICE_MARKER.exec(getLastUserText(prompt))?.[1],
+        issueDate: "2026-01-15",
+        items: [
+          { name: "E2E mock service", quantity: 1, unitPrice: 10, taxRate: 24 },
+        ],
+      });
     case "after-tool":
       return [
         ...textBlock("t1", [afterToolText(prompt) || "Done."]),

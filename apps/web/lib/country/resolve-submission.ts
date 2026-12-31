@@ -101,7 +101,7 @@ export async function prepareResolution(
   deps: {
     inOrg: typeof inOrg;
     /** `getCountryProvider`, passed in: this file cannot import its own index. */
-    providerOf: (countryCode: string | null) => CountryProvider;
+    providerOf: (countryCode: string) => CountryProvider;
   },
 ): Promise<Prepared> {
   const run = <T>(fn: (db: Db) => Promise<T>) =>
@@ -121,7 +121,8 @@ export async function prepareResolution(
       .from(documents)
       .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)));
     const attempt = doc ? await newestAttempt(db, a) : undefined;
-    const provider = deps.providerOf(org?.countryCode ?? null);
+    if (!org) throw new Error("Organisation not found");
+    const provider = deps.providerOf(org.countryCode);
     const integration = provider.integrations.find(
       (i) => i.kind === a.integration,
     );

@@ -72,7 +72,7 @@ async function main() {
       role: member.role as Principal["role"],
       demo: user.isDemo,
     },
-    countryCode: org.countryCode ?? null,
+    countryCode: org.countryCode,
     baseCurrency: org.defaultCurrency,
     locale: user.locale,
     timeZone: user.timezone,

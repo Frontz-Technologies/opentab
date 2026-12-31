@@ -10,6 +10,7 @@ import type { Db } from "@opentab/db";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { eq, sql } from "drizzle-orm";
 import { updateBill, updateDocument } from "@/lib/books";
+import { testOrg } from "@opentab/db/test-utils";
 
 /** Runs `fn` in one transaction as opentab_app inside the organisation, like a request does. */
 export function asApp<T>(
@@ -30,7 +31,9 @@ export async function createOrg(db: TestDatabase): Promise<string> {
   const id = randomUUID();
   await db
     .insert(organisations)
-    .values({ id, name: "Org", slug: `o-${id}`, defaultCurrency: "EUR" });
+    .values(
+      testOrg({ id, name: "Org", slug: `o-${id}`, defaultCurrency: "EUR" }),
+    );
   return id;
 }
 

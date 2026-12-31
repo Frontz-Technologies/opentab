@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -31,13 +31,15 @@ const ok = (rowNumber: number, currencyCode?: string) => ({
 describe("resolveRates", () => {
   let teardown: () => Promise<void>;
   let orgId: string;
+  let db: Awaited<ReturnType<typeof createTestDb>>["db"];
   beforeAll(async () => {
     const ctx = await createTestDb();
     dbHolder.current = ctx.db;
+    db = ctx.db;
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "T", slug: "t-rates", countryCode: "GR" })
+      .values(testOrg({ name: "T", slug: "t-rates", countryCode: "GR" }))
       .returning();
     orgId = org.id;
   });
@@ -80,6 +82,33 @@ describe("resolveRates", () => {
     );
     expect(out[0].kind).toBe("ok");
     expect(out[1]).toMatchObject({ kind: "blocked", raw: { c: "b" } });
+  });
+
+  it("gives a CHF company's import row without a currency the CHF", async () => {
+    const [chf] = await db
+      .insert(organisations)
+      .values(testOrg({ name: "T", slug: "t-chf", defaultCurrency: "CHF" }))
+      .returning();
+    const [r] = await resolveRates(chf.id, [ok(2)], [{}], "issueDate", noRate);
+    expect(r).toMatchObject({
+      data: {
+        currencyCode: "CHF",
+        __exchangeRate: "1.000000",
+        __rateBase: "CHF",
+      },
+    });
+  });
+
+  it("errors when there is no company, not EUR", async () => {
+    await expect(
+      resolveRates(
+        "00000000-0000-0000-0000-000000000000",
+        [ok(2)],
+        [{}],
+        "issueDate",
+        noRate,
+      ),
+    ).rejects.toThrow("Organisation not found");
   });
 
   it("gives every row the organisation's currency as its rate base", async () => {

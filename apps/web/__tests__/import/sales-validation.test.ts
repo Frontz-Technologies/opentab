@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 import { validateRows } from "@/lib/import/core/validator";
 import { invoicesImporter } from "@/lib/import/importers/invoices";
@@ -106,7 +106,7 @@ describe("resolveRates refuses an unknown currency", () => {
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "T", slug: "t-validation", countryCode: "GR" })
+      .values(testOrg({ name: "T", slug: "t-validation", countryCode: "GR" }))
       .returning();
     orgId = org.id;
   });
@@ -149,7 +149,9 @@ describe("saleRefusal names the bad date or quantity the writer found", () => {
     teardown = ctx.teardown;
     const [org] = await db
       .insert(organisations)
-      .values({ name: "T", slug: "t-sales-refusal", countryCode: "GR" })
+      .values(
+        testOrg({ name: "T", slug: "t-sales-refusal", countryCode: "GR" }),
+      )
       .returning();
     orgId = org.id;
     const [contact] = await db

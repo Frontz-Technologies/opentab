@@ -16,6 +16,4 @@ export const AI_THREAD_LIMITS = {
   maxTitleChars: 60,
   /** Text of one user message, in characters. */
   maxUserTextChars: 4000,
-  /** Reason text kept from an approval response. */
-  maxApprovalReasonChars: 500,
 } as const;

@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { insertContact } from "../helpers/contact-tax";
@@ -32,7 +36,7 @@ describe("two contacts with one tax ID", () => {
     setSharedDb(db);
     const [org] = await db
       .insert(organisations)
-      .values({ name: "O", slug: "oldest-first", countryCode: "GR" })
+      .values(testOrg({ name: "O", slug: "oldest-first", countryCode: "GR" }))
       .returning();
     orgId = org.id;
     const add = (name: string, createdAt: string) =>

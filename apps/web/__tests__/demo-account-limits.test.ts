@@ -94,10 +94,16 @@ describe("what the demo account cannot do", () => {
         email: DEMO_USER.email,
         name: "Demo",
         password: DEMO_USER.password,
+        ...{ country: "GR", currency: "EUR" },
       },
     });
     await auth.api.signUpEmail({
-      body: { email: "real@example.com", name: "Real", password: PASSWORD },
+      body: {
+        email: "real@example.com",
+        name: "Real",
+        password: PASSWORD,
+        ...{ country: "GR", currency: "EUR" },
+      },
     });
     demoHeaders = await signIn(DEMO_USER.email, DEMO_USER.password);
     realHeaders = await signIn("real@example.com", PASSWORD);

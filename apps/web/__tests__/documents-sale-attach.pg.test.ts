@@ -37,6 +37,7 @@ vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
 import { storeAndAttachFile } from "@/lib/inbox";
+import { testOrg } from "@opentab/db/test-utils";
 
 const db = appDb as unknown as TestDatabase;
 const BYTES = Buffer.from("%PDF-1.4 a sale, twice");
@@ -46,7 +47,7 @@ async function newOrg(): Promise<string> {
   const slug = `sale-attach-${randomUUID()}`;
   const [org] = await db
     .insert(organisations)
-    .values({ name: slug, slug, countryCode: "GR" })
+    .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   orgs.push(org.id);
   return org.id;

@@ -131,10 +131,10 @@ describe("migrations", () => {
           ('u-demo', 'demo@opentab.dev', 'Demo'),
           ('u-real', 'Demo@OpenTab.dev', 'Real'),
           ('u-other', 'other@example.com', 'Other');
-        INSERT INTO "organisation" (id, name, slug, is_demo) VALUES
-          ('00000000-0000-0000-0000-000000000001', 'Demo Co', 'demo-co', true),
-          ('00000000-0000-0000-0000-000000000002', 'Real Co', 'real-co', false),
-          ('00000000-0000-0000-0000-000000000003', 'Other Co', 'other-co', false);
+        INSERT INTO "organisation" (id, name, slug, is_demo, default_currency, country_code) VALUES
+          ('00000000-0000-0000-0000-000000000001', 'Demo Co', 'demo-co', true, 'EUR', 'CH'),
+          ('00000000-0000-0000-0000-000000000002', 'Real Co', 'real-co', false, 'EUR', 'CH'),
+          ('00000000-0000-0000-0000-000000000003', 'Other Co', 'other-co', false, 'EUR', 'CH');
         INSERT INTO org_membership (user_id, org_id) VALUES
           ('u-demo', '00000000-0000-0000-0000-000000000001'),
           ('u-real', '00000000-0000-0000-0000-000000000002'),
@@ -229,8 +229,8 @@ describe("migrations", () => {
       // No rights script here: it names tables the head does not have yet.
 
       await client.query(
-        "insert into organisation (id, name, slug) values " +
-          `('${orgA}', 'Alpha', 'alpha'), ('${orgB}', 'Beta', 'beta')`,
+        "insert into organisation (id, name, slug, default_currency, country_code) values " +
+          `('${orgA}', 'Alpha', 'alpha', 'EUR', 'CH'), ('${orgB}', 'Beta', 'beta', 'EUR', 'CH')`,
       );
       await client.query(
         "insert into contact (id, org_id, display_name) values " +
@@ -314,7 +314,7 @@ describe("migrations", () => {
       await migrate(drizzle(client), { migrationsFolder: headFolder });
       // No rights script here: it names tables the head does not have yet.
       await client.query(
-        `insert into organisation (id, name, slug) values ('${org}', 'Alpha', 'alpha')`,
+        `insert into organisation (id, name, slug, default_currency, country_code) values ('${org}', 'Alpha', 'alpha', 'EUR', 'CH')`,
       );
       await client.query(
         `insert into contact (org_id, display_name) values ('${org}', 'Ann')`,

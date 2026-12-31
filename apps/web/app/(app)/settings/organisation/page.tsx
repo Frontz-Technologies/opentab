@@ -58,7 +58,7 @@ export default async function OrganisationSettingsPage() {
               fiscalYearStart: session.org.fiscalYearStart,
               taxId: session.org.taxId ?? "",
               taxAuthority: session.org.taxAuthority ?? "",
-              country: session.org.countryCode ?? "",
+              country: session.org.countryCode,
               addressLine1: session.org.addressLine1 ?? "",
               addressLine2: session.org.addressLine2 ?? "",
               city: session.org.city ?? "",

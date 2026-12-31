@@ -27,6 +27,7 @@ import { documentSeries, documents, organisations } from "@opentab/db/schema";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 const execute = createExecutor(registry);
 
@@ -155,12 +156,14 @@ describe("preview_invoice_numbering", () => {
 
   it("does not count another organisation's numbers", async () => {
     const other = randomUUID();
-    await db.insert(organisations).values({
-      id: other,
-      name: "Other",
-      slug: `other-${other}`,
-      defaultCurrency: "EUR",
-    });
+    await db.insert(organisations).values(
+      testOrg({
+        id: other,
+        name: "Other",
+        slug: `other-${other}`,
+        defaultCurrency: "EUR",
+      }),
+    );
     await db.insert(documents).values({
       orgId: other,
       kind: "invoice",

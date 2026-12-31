@@ -342,6 +342,14 @@ describe("settleSale: invoices", () => {
     });
   });
 
+  it("SS-9b an issued record without a currency waits for review", async () => {
+    const row = await saleRow(db(), orgId, { currency: null });
+    await expect(settleSale(orgId, row, builders)).resolves.toMatchObject({
+      kind: "unmatched",
+    });
+    expect(buildInvoice).not.toHaveBeenCalled();
+  });
+
   it("SS-11 several invoices of one number flag with no value compare; one equal links", async () => {
     await seedInvoice(db(), orgId, { total: "130.00" });
     await seedInvoice(db(), orgId, {

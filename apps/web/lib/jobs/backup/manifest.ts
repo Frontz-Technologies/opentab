@@ -5,16 +5,8 @@ import { join } from "node:path";
 import { z } from "zod";
 
 const uuid = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
-// The storage layer uses the original filename's extension. Allow safe
-// spaces and Unicode in it, but never a path separator or an rclone delimiter.
-const attachmentKey = new RegExp(
-  `^${uuid}/expenses/(?:${uuid}/)?${uuid}(?:\\.[^/\\\\\\u0000-\\u001f]+)?$(?![\\s\\S])`,
-  "i",
-);
-
-// Source keys are a lowercase sha256, upload keys the id of their `file` row, each with an
-// optional 1-10 char extension. Org id is lowercase (Postgres uuids); attachment key is
-// case-insensitive.
+// A file's key: the organisation, then the id of its `file` row, with an
+// optional 1-10 char extension. Both ids are lowercase (Postgres uuids).
 const storedKey = new RegExp(
   `^${uuid}/files/${uuid}(?:\\.[a-z0-9]{1,10})?$(?![\\s\\S])`,
 );
@@ -24,9 +16,7 @@ const manifestSchema = z
     version: z.literal(1),
     files: z.array(
       z.object({
-        path: z
-          .string()
-          .refine((p) => attachmentKey.test(p) || storedKey.test(p)),
+        path: z.string().regex(storedKey),
         size: z.number().int().nonnegative(),
         sha256: z
           .string()
@@ -36,10 +26,8 @@ const manifestSchema = z
     ),
   })
   .refine(
-    ({ files }) =>
-      new Set(files.map(({ path }) => path.toLowerCase())).size ===
-      files.length,
-    "Duplicate attachment keys in backup manifest",
+    ({ files }) => new Set(files.map(({ path }) => path)).size === files.length,
+    "Duplicate file keys in backup manifest",
   );
 
 export type BackupManifest = z.infer<typeof manifestSchema>;

@@ -1,16 +1,10 @@
-// AC-7: no column default of the new core tables names a currency or a country.
+// AC-7: no column default names a currency or a country.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
-
-// expense leaves this list when #817 drops its tables.
-// organisation stays a table: removing its EUR currency default is a separate change that
-// takes it off this list. Shrink only: a table that is gone or has no such default must leave
-// this list, and a table that is not listed may not carry one.
-const LEGACY_TABLES = ["organisation"];
 
 const DEFAULTS_SQL = `select distinct table_name from information_schema.columns
   where table_schema = 'public' and (column_default ilike '%EUR%' or column_default ilike '%''GR''%')`;
@@ -29,17 +23,8 @@ afterAll(async () => {
 });
 
 describe("no EUR or GR column default", () => {
-  it("only legacy tables carry one", async () => {
-    const outside = (await tablesWithDefault()).filter(
-      (t) => !LEGACY_TABLES.includes(t),
-    );
-    expect(outside).toEqual([]);
-  });
-
-  it("every legacy table still exists and still has one", async () => {
-    const withDefault = await tablesWithDefault();
-    const stale = LEGACY_TABLES.filter((t) => !withDefault.includes(t));
-    expect(stale, "remove it from LEGACY_TABLES").toEqual([]);
+  it("no table carries one", async () => {
+    expect(await tablesWithDefault()).toEqual([]);
   });
 
   it("the check sees a default on a new table", async () => {

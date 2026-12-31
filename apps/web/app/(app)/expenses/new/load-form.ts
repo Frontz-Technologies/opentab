@@ -7,7 +7,7 @@ import { inOrg } from "@/lib/tenancy";
 
 /** What the expense form offers to choose from, new or edit. */
 export async function loadFormLists(
-  org: { id: string; countryCode: string | null; defaultCurrency: string },
+  org: { id: string; countryCode: string; defaultCurrency: string },
   userId: string,
 ) {
   await ensureCategoriesSeeded(org.id, org.countryCode);
@@ -36,7 +36,7 @@ export async function loadFormLists(
       return { suppliers, groups, categories };
     },
   );
-  const provider = getCountryProvider(org.countryCode ?? null);
+  const provider = getCountryProvider(org.countryCode);
   return {
     contacts: suppliers,
     groups,

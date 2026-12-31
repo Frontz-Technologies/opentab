@@ -7,16 +7,18 @@ import {
   runAction,
   runProposal,
 } from "@/lib/capabilities";
-import type { Reply } from "@/components/ai/proposal-model";
+import type { Prim, Reply } from "@/components/ai/proposal-model";
 import { errorView, invalid, loadCard, replyOf } from "./card-data";
+import { withFields } from "./flat-input";
 
 const id = z.uuid();
 const revision = z.number().int().min(0);
 // A text is as long as the proposal service allows (32 KB in all); it checks.
 const value = z.union([z.string(), z.number().finite(), z.boolean(), z.null()]);
+// One field per value of the input: a record of 50 lines has a few hundred.
 const fields = z
   .record(z.string().max(64), value)
-  .refine((o) => Object.keys(o).length <= 40);
+  .refine((o) => Object.keys(o).length <= 500);
 const bad = { ok: false, error: invalid } as const;
 
 export async function getProposalCard(raw: string) {
@@ -41,7 +43,30 @@ export async function editProposalFields(
     .object({ id, revision, input: fields })
     .safeParse({ id: raw, revision: rev, input });
   if (!p.success) return bad;
-  return replyOf(await editProposal(await contextForWeb(), p.data));
+  const edited = await editedInput(p.data.id, p.data.input);
+  if (!edited.ok) return edited;
+  return replyOf(
+    await editProposal(await contextForWeb(), {
+      ...p.data,
+      input: edited.input,
+    }),
+  );
+}
+
+/** The fields of a record with lines are paths into the proposal as stored. */
+async function editedInput(
+  id: string,
+  fields: Record<string, Prim>,
+): Promise<
+  { ok: true; input: Record<string, unknown> } | Extract<Reply, { ok: false }>
+> {
+  if (!Object.keys(fields).some((k) => k.includes("."))) {
+    return { ok: true, input: fields };
+  }
+  const r = await runAction("get_proposal", { id });
+  if (!r.ok) return { ok: false, error: errorView(r.error) };
+  const input = withFields((r.data.input ?? {}) as object, fields);
+  return input ? { ok: true, input } : bad;
 }
 
 export async function rejectProposalCard(

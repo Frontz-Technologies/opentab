@@ -27,7 +27,7 @@ export function identityOfBill(
     | "withholdingTotal"
     | "vatTotal"
   >,
-  orgCountryCode: string | null | undefined,
+  orgCountryCode: string,
 ): DocumentIdentity {
   const number = normalizeDocumentNumber(d.number ?? "");
   return {
@@ -54,7 +54,7 @@ export async function loadBills(
   db: Db,
   orgId: string,
   id: DocumentIdentity,
-  countryCode: string | null,
+  countryCode: string,
 ): Promise<Document[]> {
   const wanted: Kind =
     id.docType === "credit_note" ? "supplier_credit" : "bill";

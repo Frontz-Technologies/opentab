@@ -57,6 +57,8 @@ async function registration(flag: "off" | "on") {
             email,
             name: "Public Signup",
             password: "example-password",
+            country: "GR",
+            currency: "EUR",
           }),
         }),
       ),
@@ -86,6 +88,7 @@ describe("public registration", { timeout: 30_000 }, () => {
         email: "owner@example.com",
         name: "Operator Provisioned",
         password: "example-password",
+        ...{ country: "GR", currency: "EUR" },
       },
     });
     const [membership] = await testDb.db

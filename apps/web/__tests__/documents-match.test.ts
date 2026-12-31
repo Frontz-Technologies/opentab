@@ -323,31 +323,6 @@ describe("stored rows against the books", () => {
     }
   });
 
-  it("strips nothing for an organisation without a country", async () => {
-    const orgNoCountry = await seedOrg(dbHolder.current, "match-nocountry");
-    await dbHolder.current
-      .update(organisations)
-      .set({ countryCode: null })
-      .where(eq(organisations.id, orgNoCountry));
-    await seedBill(dbHolder.current, orgNoCountry, {
-      supplierInvoiceNumber: "NC1",
-      contactVatNumber: "EL246813579",
-    });
-    const same = await stored(orgNoCountry, {
-      counterpartyTaxId: "EL246813579",
-      documentNumberNormalized: "NC1",
-    });
-    const bare = await stored(orgNoCountry, {
-      counterpartyTaxId: "246813579",
-      documentNumberNormalized: "NC1",
-    });
-
-    expect(await decisionOf(orgNoCountry, same.id)).toMatchObject({
-      kind: "link",
-    });
-    expect(await decisionOf(orgNoCountry, bare.id)).toEqual({ kind: "new" });
-  });
-
   it("never matches another org's expense", async () => {
     await seedBill(dbHolder.current, otherOrgId, {
       supplierInvoiceNumber: "OO1",

@@ -9,12 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useChat, type UseChatHelpers } from "@ai-sdk/react";
-import {
-  DefaultChatTransport,
-  isToolUIPart,
-  lastAssistantMessageIsCompleteWithApprovalResponses,
-  type UIMessage,
-} from "ai";
+import { DefaultChatTransport, type UIMessage } from "ai";
 import { useAiChatStore } from "@/hooks/use-ai-chat-store";
 import { useAiThreads, type AiThreadControls } from "@/hooks/use-ai-threads";
 
@@ -28,30 +23,13 @@ type AiChat = UseChatHelpers<UIMessage> &
 
 const AiChatContext = createContext<AiChat | null>(null);
 
-// Server keeps history; browser sends only the thread id and newest message.
-// That is the question, or the assistant message with the answered approval.
+// Server keeps history; browser sends only the thread id and the new question.
 const transport = new DefaultChatTransport({
   api: "/api/ai/chat",
   prepareSendMessagesRequest: ({ id, messages }) => ({
     body: { id, message: messages.at(-1) },
   }),
 });
-
-/** The message with every answered approval card open again. */
-function reopenApprovals(message: UIMessage): UIMessage {
-  return {
-    ...message,
-    parts: message.parts.map((part) =>
-      isToolUIPart(part) && part.state === "approval-responded"
-        ? ({
-            ...part,
-            state: "approval-requested",
-            approval: { id: part.approval.id },
-          } as unknown as typeof part)
-        : part,
-    ),
-  };
-}
 
 /**
  * Holds the useChat instance of the active thread above the sheet, so closing
@@ -70,7 +48,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   // Counts restores, so the input can tell a new one from one it has seen.
   const restoreCount = useRef(0);
 
-  // The server refused the last message or approval. Show the stored thread
+  // The server refused the last message. Show the stored thread
   // again and give typed text back; nothing is resent by itself.
   async function restoreFromServer(threadId: string) {
     const current = chatRef.current;
@@ -83,12 +61,6 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     if (current && saved) current.setMessages(saved);
     else if (current && last?.role === "user")
       current.setMessages(current.messages.slice(0, -1));
-    else if (current && last?.role === "assistant")
-      // Offline too: show the card as unanswered, so it can be answered again.
-      current.setMessages([
-        ...current.messages.slice(0, -1),
-        reopenApprovals(last),
-      ]);
     if (text) setRestoredText({ text, n: ++restoreCount.current });
   }
 
@@ -96,24 +68,9 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     id: active.id,
     messages: active.messages,
     transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: () => void controls.refreshThreads(),
     onError: (error) => {
-      const last = chatRef.current?.messages.at(-1);
-      // After a failed approval the card says "Answer sent", but the server
-      // may not have taken it (429, 409, no network) or another tab answered.
-      const approvalFailed =
-        last?.role === "assistant" &&
-        last.parts.some(
-          (part) => isToolUIPart(part) && part.state === "approval-responded",
-        );
-      // The thread was deleted: there is no card left to answer.
-      if (error.message === "Not Found") return;
-      if (
-        error.message === "Conflict" ||
-        error.message === "message_too_long" ||
-        approvalFailed
-      )
+      if (error.message === "Conflict" || error.message === "message_too_long")
         void restoreFromServer(active.id);
     },
   });

@@ -39,6 +39,7 @@ const STRICT_LIB_MODULES = [
   "redis",
   "contacts",
   "text-search",
+  "company",
   "files",
 ];
 

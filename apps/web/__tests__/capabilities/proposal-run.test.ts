@@ -36,6 +36,7 @@ import {
   setupDb,
   USER,
 } from "../helpers/capability-fixtures";
+import { testOrg } from "@opentab/db/test-utils";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -926,9 +927,14 @@ describe("a web call with an agent actor never decides", () => {
 describe("another user or organisation", () => {
   it("gets not_found for run, edit, reject and get", async () => {
     const r = await open();
-    await db
-      .insert(organisations)
-      .values({ id: OTHER_ORG, name: "B", slug: "b", defaultCurrency: "EUR" });
+    await db.insert(organisations).values(
+      testOrg({
+        id: OTHER_ORG,
+        name: "B",
+        slug: "b",
+        defaultCurrency: "EUR",
+      }),
+    );
     await db
       .insert(users)
       .values({ id: OTHER_USER, email: "b@example.test", name: "B" });

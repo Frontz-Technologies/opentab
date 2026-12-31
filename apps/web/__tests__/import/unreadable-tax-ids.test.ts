@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // The old sale tables: deleted with their code right after the switch (#817).
 import { eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 
 const { dbHolder, getSessionMock, fakeFileBuffer, logMock } = vi.hoisted(
@@ -82,7 +82,9 @@ describe("tax IDs that cannot be read are refused with their row", () => {
     teardown = ctx.teardown;
     const [org] = await ctx.db
       .insert(organisations)
-      .values({ name: "T", slug: "t-unreadable-ids", countryCode: "GR" })
+      .values(
+        testOrg({ name: "T", slug: "t-unreadable-ids", countryCode: "GR" }),
+      )
       .returning();
     orgId = org.id;
     getSessionMock.mockResolvedValue({
@@ -98,7 +100,13 @@ describe("tax IDs that cannot be read are refused with their row", () => {
   it("a contact row is refused with the reason, the rest is saved", async () => {
     const [other] = await dbHolder.current
       .insert(organisations)
-      .values({ name: "Other", slug: "t-unreadable-ids-b", countryCode: "GR" })
+      .values(
+        testOrg({
+          name: "Other",
+          slug: "t-unreadable-ids-b",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     const result = (await importContacts(
       ["name,vat,country", "Gamma,EL 111222333,GR", "Delta,n/a,GR"].join("\n"),

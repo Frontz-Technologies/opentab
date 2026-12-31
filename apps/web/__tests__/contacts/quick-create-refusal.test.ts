@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { eq, inArray } from "drizzle-orm";
 import {
   contactIdentifiers,
@@ -34,7 +38,7 @@ describe("quick create of a supplier with a tax ID that cannot be read", () => {
     setSharedDb(db);
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Q", slug: "quick-refusal", countryCode: "GR" })
+      .values(testOrg({ name: "Q", slug: "quick-refusal", countryCode: "GR" }))
       .returning();
     sessionMock.mockResolvedValue({
       user: { id: "u1" },

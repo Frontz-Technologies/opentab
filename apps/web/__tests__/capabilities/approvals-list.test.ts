@@ -12,7 +12,12 @@ import {
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { eq } from "drizzle-orm";
-import { asRole, resetRole, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  asRole,
+  resetRole,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import {
   oauthClient,
   organisations,
@@ -64,7 +69,9 @@ beforeAll(async () => {
   ({ db, teardown } = await setupDb());
   await db
     .insert(organisations)
-    .values({ id: ORG2, name: "Two", slug: "two", defaultCurrency: "EUR" });
+    .values(
+      testOrg({ id: ORG2, name: "Two", slug: "two", defaultCurrency: "EUR" }),
+    );
   for (const [id, n] of [
     [USER2, "u2"],
     [USER3, "u3"],

@@ -3,7 +3,7 @@
  * reset URL is emailed, not returned by the API; printed if SMTP is unset.
  *
  * Usage from apps/web (DATABASE_URL and APP_URL set):
- *   pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> "<full name>" ["<org name>"]
+ *   pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> "<full name>" <country code> <currency> ["<org name>"]
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -11,12 +11,20 @@ config(); // .env
 
 import { auth } from "../lib/auth-server";
 import { randomBytes } from "node:crypto";
+import { companyChoiceSchema } from "../lib/entities/company";
 
 async function main() {
-  const [, , email, name, orgNameArg] = process.argv;
-  if (!email || !name) {
+  const [, , email, name, country, currency, orgNameArg] = process.argv;
+  if (!email || !name || !country || !currency) {
     console.error(
-      "Usage: pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> '<name>' [orgName]",
+      "Usage: pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> '<name>' <country code> <currency> [orgName]",
+    );
+    process.exit(1);
+  }
+  if (!companyChoiceSchema.safeParse({ country, currency }).success) {
+    console.error(`Invalid country "${country}" or currency "${currency}".`);
+    console.error(
+      "Usage: pnpm exec tsx --conditions=react-server scripts/create-beta-user.ts <email> '<name>' <country code> <currency> [orgName]",
     );
     process.exit(1);
   }
@@ -43,6 +51,8 @@ async function main() {
       email,
       name,
       password: tempPassword,
+      // Spread: Better Auth types its own body fields only.
+      ...{ country, currency },
     },
   });
   console.log(`✅ User created`);

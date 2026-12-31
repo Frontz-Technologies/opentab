@@ -48,11 +48,8 @@ import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import { closeFlag } from "@/lib/inbox/close-flag";
 import { createFlag } from "@/lib/inbox/create-flag";
-import {
-  baseCurrency,
-  canDraftWithRealRate,
-  hasRealRate,
-} from "@/lib/inbox/draft-expense";
+import { canDraftWithRealRate, hasRealRate } from "@/lib/inbox/draft-expense";
+import { orgCurrencyOf } from "@/lib/inbox/org-currency";
 import {
   hasIgnoredSibling,
   ignoreStillUnmatched,
@@ -297,7 +294,7 @@ describe("document helpers take the db of the scope", () => {
 
 describe("no exchange rate call runs inside a scope", () => {
   it("reads the base currency in the scope and asks for the rate after", async () => {
-    const base = await inA((tx) => baseCurrency(tx, a));
+    const base = await inA((tx) => orgCurrencyOf(tx, a));
     expect(rateSeen).toEqual([]);
     expect(
       await hasRealRate(base, { currency: "USD", issueDate: "2026-03-10" }),

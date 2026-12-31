@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   mailboxAccounts,
@@ -112,7 +112,7 @@ describe("mailbox poll: files groundwork", () => {
     n++;
     const [org] = await dbHolder.current
       .insert(organisations)
-      .values({ name: `Org ${n}`, slug: `files-org-${n}` })
+      .values(testOrg({ name: `Org ${n}`, slug: `files-org-${n}` }))
       .returning();
     orgId = org.id;
     const saved = await saveMailbox(dbHolder.current, orgId, base);
@@ -248,7 +248,7 @@ describe("mailbox poll: files groundwork", () => {
   it("resetMailboxCursor answers false for an org with no mailbox", async () => {
     const [other] = await dbHolder.current
       .insert(organisations)
-      .values({ name: "Bare", slug: "files-bare" })
+      .values(testOrg({ name: "Bare", slug: "files-bare" }))
       .returning();
     expect(await resetMailboxCursor(other.id)).toBe(false);
   });

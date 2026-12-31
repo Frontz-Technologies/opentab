@@ -29,6 +29,7 @@ describe("mock chat model scripts", () => {
     ["[e2e:slow] go", "slow"],
     ["[e2e:error] go", "error"],
     ["[e2e:expense] go", "expense"],
+    ["[e2e:invoice:11111111-1111-4111-8111-111111111111]", "invoice"],
   ])("picks the script for %j", (text, kind) => {
     expect(pickMockScriptKind(userPrompt(text))).toBe(kind);
   });

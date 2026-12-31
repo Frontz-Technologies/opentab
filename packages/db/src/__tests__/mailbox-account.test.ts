@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { and, eq, getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import { organisations, mailboxAccounts } from "../schema/index";
 
 const account = (orgId: string) => ({
@@ -26,11 +26,11 @@ describe("mailbox_account schema", () => {
     teardown = result.teardown;
     const [orgA] = await db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a" })
+      .values(testOrg({ name: "Org A", slug: "org-a" }))
       .returning();
     const [orgB] = await db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b" })
+      .values(testOrg({ name: "Org B", slug: "org-b" }))
       .returning();
     orgAId = orgA.id;
     orgBId = orgB.id;

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import { organisations, aiSettings } from "../schema/index";
 
 describe("AiSettings", () => {
@@ -20,7 +20,7 @@ describe("AiSettings", () => {
   it("stores one row per organisation with defaults", async () => {
     const [org] = await db
       .insert(organisations)
-      .values({ name: "OpenTab", slug: "opentab-ai-settings" })
+      .values(testOrg({ name: "OpenTab", slug: "opentab-ai-settings" }))
       .returning();
 
     await db.insert(aiSettings).values({ orgId: org.id });
@@ -43,7 +43,7 @@ describe("AiSettings", () => {
   it("stores a custom base URL", async () => {
     const [org] = await db
       .insert(organisations)
-      .values({ name: "OpenTab", slug: "opentab-ai-base-url" })
+      .values(testOrg({ name: "OpenTab", slug: "opentab-ai-base-url" }))
       .returning();
 
     await db

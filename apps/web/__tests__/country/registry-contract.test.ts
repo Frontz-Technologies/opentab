@@ -81,9 +81,8 @@ describe("createCountryRegistry contract", () => {
 });
 
 describe("getCountryProvider", () => {
-  it("falls back to INTL for an unknown or absent code", () => {
+  it("falls back to INTL for an unknown code", () => {
     expect(getCountryProvider("XX")).toBe(internationalProvider);
-    expect(getCountryProvider(null)).toBe(internationalProvider);
   });
 
   it("resolves a registered code", () => {

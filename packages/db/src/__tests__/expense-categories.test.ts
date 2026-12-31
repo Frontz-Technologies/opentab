@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import {
   expenseCategories,
   expenseGroups,
@@ -26,7 +26,7 @@ describe("expense_category schema", () => {
 
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Test Org", slug: "test-org-ec" })
+      .values(testOrg({ name: "Test Org", slug: "test-org-ec" }))
       .returning();
     orgId = org.id;
   });
@@ -86,7 +86,7 @@ describe("expense_category schema", () => {
   it("cascades delete when org is deleted", async () => {
     const [tempOrg] = await db
       .insert(organisations)
-      .values({ name: "Temp Org", slug: "temp-org-ec" })
+      .values(testOrg({ name: "Temp Org", slug: "temp-org-ec" }))
       .returning();
 
     await db.insert(expenseCategories).values({

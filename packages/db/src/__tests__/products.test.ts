@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb, type TestDatabase } from "../test-utils";
+import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
 import { products, organisations, users } from "../schema/index";
 import { eq } from "drizzle-orm";
 
@@ -21,7 +21,7 @@ describe("products schema", () => {
 
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Test Org", slug: "test-org" })
+      .values(testOrg({ name: "Test Org", slug: "test-org" }))
       .returning();
     orgId = org.id;
   });
@@ -108,7 +108,7 @@ describe("products schema", () => {
   it("cascades delete when org is deleted", async () => {
     const [tempOrg] = await db
       .insert(organisations)
-      .values({ name: "Temp Org", slug: "temp-product-org" })
+      .values(testOrg({ name: "Temp Org", slug: "temp-product-org" }))
       .returning();
 
     await db.insert(products).values({

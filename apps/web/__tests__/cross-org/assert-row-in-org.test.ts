@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   organisations,
   contacts,
@@ -39,11 +39,15 @@ describe("assert-same-org helpers", () => {
 
     const [a] = await db
       .insert(organisations)
-      .values({ name: "Org A", slug: "org-a-helper-274", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org A", slug: "org-a-helper-274", countryCode: "GR" }),
+      )
       .returning();
     const [b] = await db
       .insert(organisations)
-      .values({ name: "Org B", slug: "org-b-helper-274", countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org B", slug: "org-b-helper-274", countryCode: "GR" }),
+      )
       .returning();
     orgAId = a.id;
     orgBId = b.id;

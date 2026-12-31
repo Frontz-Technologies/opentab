@@ -3,7 +3,11 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
+import {
+  createTestDb,
+  type TestDatabase,
+  testOrg,
+} from "@opentab/db/test-utils";
 import { buildMcpAuthOptions } from "@/lib/mcp/auth-plugins";
 import { getMcpConfig, type McpConfig } from "@/lib/mcp/config";
 
@@ -94,7 +98,12 @@ export async function signUp(
   role: "owner" | "admin" | "accountant" | "member" = "owner",
 ): Promise<{ cookie: string; userId: string }> {
   const res = await h.auth.api.signUpEmail({
-    body: { email, password: "correct-horse-battery", name: "Test User" },
+    body: {
+      email,
+      password: "correct-horse-battery",
+      name: "Test User",
+      ...{ country: "GR", currency: "EUR" },
+    },
     asResponse: true,
   });
   const cookie = res.headers
@@ -104,7 +113,7 @@ export async function signUp(
   const body = (await res.json()) as { user: { id: string } };
   const [org] = await h.db
     .insert(schema.organisations)
-    .values({ name: `Org of ${email}`, slug: `org-${body.user.id}` })
+    .values(testOrg({ name: `Org of ${email}`, slug: `org-${body.user.id}` }))
     .returning();
   await h.db
     .insert(schema.orgMemberships)

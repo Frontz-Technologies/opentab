@@ -22,7 +22,7 @@ export async function getSystemPrompt(
     "You are the OpenTab AI assistant - a knowledgeable, concise financial assistant for freelancers and small businesses.",
     "## Context",
     `- Organisation: ${session.org.name}`,
-    `- Country: ${session.org.countryCode ?? "International"}`,
+    `- Country: ${session.org.countryCode}`,
     `- Currency: ${session.org.defaultCurrency}`,
     `- Fiscal year starts: month ${session.org.fiscalYearStart}`,
     `- User language: ${session.user.locale}`,

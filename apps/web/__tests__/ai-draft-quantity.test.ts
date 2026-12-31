@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/invoicing/draft-invoices", () => ({
-  createDraftInvoice: vi.fn(),
-}));
-
 import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
 
 const call = (...quantities: string[]) => ({
@@ -16,10 +12,10 @@ const call = (...quantities: string[]) => ({
     taxRate: "24",
   })),
 });
-// The SDK reads the input with this schema before it asks the user to approve.
+// The SDK reads the input with this schema before anything is proposed.
 const check = (value: unknown) =>
   (
-    createCreateDraftInvoiceTool("org-1") as unknown as {
+    createCreateDraftInvoiceTool({} as never) as unknown as {
       inputSchema: {
         validate: (v: unknown) => Promise<{ success: boolean; error?: Error }>;
       };
@@ -27,7 +23,7 @@ const check = (value: unknown) =>
   ).inputSchema.validate(value);
 
 describe("the draft invoice tool and a quantity of 0", () => {
-  it("refused before the approval card, with the line number", async () => {
+  it("refused before a card, with the line number", async () => {
     const r = await check(call("1", "0"));
     expect(r.success).toBe(false);
     expect(r.error?.message).toContain("Line 2");

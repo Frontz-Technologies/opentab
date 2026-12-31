@@ -18,10 +18,7 @@ type IdentityRecord = Pick<
  * The tax ID is normalised with the record's country, else the organisation's,
  * so a re-read of the same record stores what the insert stored.
  */
-export function storedIdentityOf(
-  record: IdentityRecord,
-  orgCountry: string | null | undefined,
-) {
+export function storedIdentityOf(record: IdentityRecord, orgCountry: string) {
   return {
     direction: record.direction,
     sourceUid: record.sourceUid ?? null,

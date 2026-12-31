@@ -21,6 +21,7 @@ import {
   createTestDb,
   resetRole,
   type TestDatabase,
+  testOrg,
 } from "@opentab/db/test-utils";
 import { contacts, organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -86,10 +87,12 @@ beforeAll(async () => {
   raw = test.db;
   db = test.db as unknown as Db;
   teardown = test.teardown;
-  await db.insert(organisations).values([
-    { id: ORG, name: "a", slug: "a", defaultCurrency: "EUR" },
-    { id: ORG_B, name: "b", slug: "b", defaultCurrency: "EUR" },
-  ]);
+  await db
+    .insert(organisations)
+    .values([
+      testOrg({ id: ORG, name: "a", slug: "a", defaultCurrency: "EUR" }),
+      testOrg({ id: ORG_B, name: "b", slug: "b", defaultCurrency: "EUR" }),
+    ]);
   await db.insert(contacts).values([
     { orgId: ORG, displayName: "A contact" },
     { orgId: ORG_B, displayName: "B contact" },

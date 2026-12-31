@@ -144,6 +144,7 @@ export {
   NOT_INVOICE_REASON,
 } from "./staged";
 export { completeSourceRecord, fileCurrencyOf } from "./complete";
+export { orgCurrencyOf } from "./org-currency";
 export type { CompleteOutcome } from "./complete";
 export { classifyExtraction, usableFields } from "./classify-extraction";
 export type {

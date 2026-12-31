@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import type { Db } from "@opentab/db";
 import {
   organisations,
@@ -97,7 +97,9 @@ describe("document numbers by numbering setup", () => {
     n += 1;
     const [org] = await db
       .insert(organisations)
-      .values({ name: "Org", slug: `pin-${type}-${n}`, countryCode: "GR" })
+      .values(
+        testOrg({ name: "Org", slug: `pin-${type}-${n}`, countryCode: "GR" }),
+      )
       .returning();
     const [contact] = await db
       .insert(contacts)

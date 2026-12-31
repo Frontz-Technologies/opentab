@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import { createTestDb } from "@opentab/db/test-utils";
+import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
   contacts,
@@ -47,16 +47,20 @@ describe("contactFor gives the saved contact, or a new one", () => {
     teardown = ctx.teardown;
     const [org] = await db
       .insert(organisations)
-      .values({ name: "A", slug: "t-sales-contact-for", countryCode: "GR" })
+      .values(
+        testOrg({ name: "A", slug: "t-sales-contact-for", countryCode: "GR" }),
+      )
       .returning();
     orgId = org.id;
     const [other] = await db
       .insert(organisations)
-      .values({
-        name: "B",
-        slug: "t-sales-contact-for-b",
-        countryCode: "GR",
-      })
+      .values(
+        testOrg({
+          name: "B",
+          slug: "t-sales-contact-for-b",
+          countryCode: "GR",
+        }),
+      )
       .returning();
     otherOrgId = other.id;
   });
