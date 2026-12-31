@@ -1799,7 +1799,7 @@
       "newContact": "Un proveedor nuevo",
       "name": "Nombre",
       "taxId": "NIF",
-      "country": "Código de país (dos letras)",
+      "country": "País",
       "required": "Elija un contacto o escriba un nombre.",
       "saved": "Gasto guardado.",
       "booked": "Ya existe un gasto con esta compra.",
