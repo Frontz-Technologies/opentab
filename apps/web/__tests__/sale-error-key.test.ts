@@ -21,7 +21,7 @@ const REASONS: [string, string][] = [
   ["external_document", "issuedElsewhere"],
   ["contact_mismatch", "creditOtherClient"],
   ["exchange_rate_required", "rateRequired"],
-  ["exchange_rate_invalid", "rateRequired"],
+  ["exchange_rate_invalid", "rateInvalid"],
   ["due_before_issue", "dueBeforeIssue"],
   ["valid_until_before_issue", "validBeforeIssue"],
   ["empty_document", "noLines"],
@@ -235,6 +235,9 @@ describe("the texts of the sale errors", () => {
     "inboxZeroTotal",
     "inboxCreditNote",
     "inboxBusy",
+    // said by the inbox bill form and by useSaleRun after a lost answer
+    "inboxIgnored",
+    "outcomeUnknown",
     // said by useSaleRun, which has reloaded the page by then
     "changedElsewhereShown",
   ]);
