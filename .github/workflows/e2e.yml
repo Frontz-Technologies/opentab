@@ -116,6 +116,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Shift the clock to 2027
+        run: |
+          sudo timedatectl set-ntp false
+          sudo date -u -s "2027-01-02 12:00:00"
+          node -e "console.log('node', new Date().toISOString())"
+
       - name: Apply migrations
         run: pnpm --filter @opentab/db db:migrate
 
@@ -143,6 +149,10 @@ jobs:
 
       - name: Run Playwright
         run: pnpm e2e
+
+      - name: Restore the clock
+        if: always()
+        run: sudo timedatectl set-ntp true
 
       - name: Flaky test report
         # Report-only: lists tests that passed only on retry. Never fails the job.
