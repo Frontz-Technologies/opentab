@@ -11,6 +11,7 @@ import {
   readTree,
   writeMethodsOf,
   type CoverageLists,
+  type Exemption,
 } from "./helpers/capability-scan";
 
 const state = vi.hoisted(() => ({
@@ -35,27 +36,65 @@ vi.mock("@/lib/db", () => ({
   ),
 }));
 
-/** Never capabilities, with the reason. */
-const EXEMPT: Record<string, string> = {
-  "app/(app)/import/[entity]/temp-file-actions.ts":
-    "temporary upload of the import wizard, no record is written",
-  "app/api/import/cleanup/route.ts":
-    "temporary upload of the import wizard, no record is written; a beacon cannot call an action",
-  "app/(auth)/login/actions.ts": "public demo login, no principal",
-  "app/(app)/expenses/upload-actions.ts":
-    "takes a file's bytes, which no capability input holds; its writes are claim_file and confirm_file",
-  "app/(app)/proposals/actions.ts":
-    "approving runs the proposals service: a command cannot run inside a command",
-  "app/api/ai/chat/route.ts":
-    "streams the assistant; its tool calls run capabilities",
-  "app/api/mcp/route.ts": "the MCP transport; its tools run capabilities",
-  "app/api/auth/[...all]/route.ts": "Better Auth, before any principal exists",
-  "app/share/package/[token]/unlock/route.ts":
-    "the accountant's link and password, no principal",
-  "app/.well-known/oauth-authorization-server/api/auth/route.ts":
-    "OAuth discovery, answers the same on every method",
-  "app/.well-known/oauth-protected-resource/[[...path]]/route.ts":
-    "OAuth discovery, answers the same on every method",
+/**
+ * Never capabilities, with the reason and all each may export: a route's write
+ * methods, or every value of an action file. A GET route and a page are not
+ * checked here, though nothing stops one from writing.
+ */
+const EXEMPT: Record<string, Exemption> = {
+  "app/(app)/import/[entity]/temp-file-actions.ts": {
+    reason:
+      "temporary upload of the import wizard and the AI column match, no record is written",
+    exports: ["uploadImportCsv", "cleanupImport", "getAiSuggestions"],
+  },
+  "app/api/import/cleanup/route.ts": {
+    reason:
+      "temporary upload of the import wizard, no record is written; a beacon cannot call an action",
+    exports: ["POST"],
+  },
+  "app/(auth)/login/actions.ts": {
+    reason: "public demo login, no principal",
+    exports: ["getDemoCredentialsAction"],
+  },
+  "app/(app)/expenses/upload-actions.ts": {
+    reason:
+      "takes a file's bytes, which no capability input holds; its writes are claim_file and confirm_file",
+    exports: ["uploadFile", "uploadReceipt"],
+  },
+  "app/(app)/proposals/actions.ts": {
+    reason:
+      "approving runs the proposals service: a command cannot run inside a command",
+    exports: [
+      "getProposalCard",
+      "approveProposal",
+      "editProposalFields",
+      "rejectProposalCard",
+    ],
+  },
+  "app/api/ai/chat/route.ts": {
+    reason: "streams the assistant; its tool calls run capabilities",
+    exports: ["POST"],
+  },
+  "app/api/mcp/route.ts": {
+    reason: "the MCP transport; its tools run capabilities",
+    exports: ["POST", "PUT", "PATCH", "DELETE"],
+  },
+  "app/api/auth/[...all]/route.ts": {
+    reason: "Better Auth, before any principal exists",
+    exports: ["POST"],
+  },
+  "app/share/package/[token]/unlock/route.ts": {
+    reason: "the accountant's link and password, no principal",
+    exports: ["POST"],
+  },
+  "app/.well-known/oauth-authorization-server/api/auth/route.ts": {
+    reason: "OAuth discovery, answers the same on every method",
+    exports: ["POST", "PUT", "PATCH", "DELETE"],
+  },
+  "app/.well-known/oauth-protected-resource/[[...path]]/route.ts": {
+    reason: "OAuth discovery, answers the same on every method",
+    exports: ["POST", "PUT", "PATCH", "DELETE"],
+  },
 };
 
 const entriesOf = (file: string) =>
@@ -162,7 +201,12 @@ import { runAction } from "@/lib/capabilities";
 export async function a() { return runAction("x", {}); }
 `;
   const lists: CoverageLists = {
-    exempt: { "app/(app)/upload/actions.ts": "takes bytes" },
+    exempt: {
+      "app/(app)/upload/actions.ts": {
+        reason: "takes bytes",
+        exports: ["upload"],
+      },
+    },
     allowedImports: ALLOWED_IMPORTS,
     noSharedDb: ["app/(app)/upload/actions.ts"],
   };
@@ -234,6 +278,38 @@ export async function a() { return runAction("x", {}); }
       "lib/ai/tools/add.ts: imports the shared db",
       "lib/ai/tools/add.ts: imports createSale of @/lib/books",
       "lib/ai/tools/all.ts: imports * of @/lib/books",
+    ]);
+  });
+
+  it("7. a new action in an exempt file", () => {
+    const src = `"use server";
+import { inOrg } from "@/lib/tenancy";
+export async function upload() { return inOrg; }
+export async function book() { return inOrg; }
+`;
+    expect(problems({ "app/(app)/upload/actions.ts": src })).toEqual([
+      "app/(app)/upload/actions.ts#book: not among its exempt exports",
+    ]);
+  });
+
+  it("8. an assistant tool that re-exports, loads or deep-imports the books", () => {
+    expect(
+      problems({
+        "lib/ai/tools/again.ts": `export { createSale } from "@/lib/books";\n`,
+        "lib/ai/tools/late.ts": `export const f = () => import("@/lib/books");\n`,
+        "lib/ai/tools/deep.ts": `import { createSale } from "@/lib/books/create-sale";\n`,
+      }),
+    ).toEqual([
+      "lib/ai/tools/again.ts: re-exports @/lib/books",
+      "lib/ai/tools/late.ts: dynamic import of @/lib/books",
+      "lib/ai/tools/deep.ts: imports inside @/lib/books/create-sale",
+    ]);
+  });
+
+  it("9. a route that exports everything of another module", () => {
+    const src = `export * from "@/lib/books";\n`;
+    expect(problems({ "app/api/all/route.ts": src })).toEqual([
+      "app/api/all/route.ts: export * (name what it exports)",
     ]);
   });
 
