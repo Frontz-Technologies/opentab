@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import type { MydataLoginState } from "@/lib/country";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { MyDataSettingsForm } from "./mydata-settings-form";
@@ -14,22 +15,32 @@ import { isDirectSubmissionEnabled } from "@/lib/config";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
 
+type LoginProblem =
+  "unreadableLogin" | "undecryptableLogin" | "unreadableLoginMember";
+
 /** The sync status, or why the stored login does not work: never both. */
 function SyncSection({
-  problem,
+  login,
+  say,
   ...card
-}: ComponentProps<typeof SyncStatusCard> & { problem: string | null }) {
-  return problem ? (
+}: ComponentProps<typeof SyncStatusCard> & {
+  login: MydataLoginState;
+  say: (key: LoginProblem) => string;
+}) {
+  if (login === "readable") {
+    return (
+      <div className="mb-6">
+        <SyncStatusCard {...card} />
+      </div>
+    );
+  }
+  return (
     <p
       role="alert"
       className="rounded-2xl bg-error/10 p-4 text-sm text-error mb-6"
     >
-      {problem}
+      {say(card.canManage ? `${login}Login` : "unreadableLoginMember")}
     </p>
-  ) : (
-    <div className="mb-6">
-      <SyncStatusCard {...card} />
-    </div>
   );
 }
 
@@ -84,15 +95,8 @@ export default async function MyDataIntegrationPage() {
         )}
         {credentials && (
           <SyncSection
-            problem={
-              credentials.login === "readable"
-                ? null
-                : t(
-                    !canManage
-                      ? "unreadableLoginMember"
-                      : `${credentials.login}Login`,
-                  )
-            }
+            login={credentials.login}
+            say={(key) => t(key)}
             status={status}
             environment={credentials.environment}
             canManage={canManage}
