@@ -11,7 +11,9 @@ import {
   type NotDraftableReason,
   type SourceChange,
 } from "@/lib/documents";
+import type { ConfirmedPayments } from "@/lib/books";
 import {
+  confirmedPaymentsSchema,
   flagIdSchema,
   markNoVatSchema,
   sourceChangeSchema,
@@ -38,7 +40,7 @@ async function settleFlag(
   action: FlagAction,
   expected?: SourceChange,
   signedIn?: Principal,
-  voidsPaymentId?: string,
+  confirmed?: ConfirmedPayments,
 ): Promise<ActionResult> {
   const auth = signedIn ?? (await authorize("books.write"));
   if (!auth) return { success: false, error: "forbidden" };
@@ -50,7 +52,7 @@ async function settleFlag(
     parsed.data.flagId,
     action,
     fillMissingVat,
-    { userId: auth.userId, expected, voidsPaymentId },
+    { userId: auth.userId, expected, confirmed },
     prepareReceivedFromRow,
   );
   refresh();
@@ -106,16 +108,16 @@ export async function notDuplicate(flagId: string): Promise<ActionResult> {
 /** "Same document": the record joins the older expense and the new draft is removed. */
 export async function sameDocument(
   flagId: string,
-  voidsPaymentId?: string,
+  confirmed?: ConfirmedPayments,
 ): Promise<ActionResult> {
-  const confirmed = z.uuid().optional().safeParse(voidsPaymentId);
-  if (!confirmed.success) return { success: false, error: "invalid" };
+  const shown = confirmedPaymentsSchema.safeParse(confirmed);
+  if (!shown.success) return { success: false, error: "invalid" };
   const result = await settleFlag(
     { flagId },
     "same_document",
     undefined,
     undefined,
-    confirmed.data,
+    shown.data,
   );
   // An expense was deleted, so the totals move.
   revalidatePath("/reports");

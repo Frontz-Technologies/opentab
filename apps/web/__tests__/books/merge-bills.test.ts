@@ -4,6 +4,7 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents, paymentAllocations, payments } from "@opentab/db/schema";
 import {
   createBill,
+  type ConfirmedPayments,
   createDocumentLink,
   creditedAmount,
   mergeBills,
@@ -87,8 +88,8 @@ async function bill(how: How, price = "124.00", orgId = org) {
   return id;
 }
 
-const merge = (keepId: string, dropId: string, voidsPaymentId?: string) =>
-  run((tx) => mergeBills(tx, { orgId: org, keepId, dropId, voidsPaymentId }));
+const merge = (keepId: string, dropId: string, confirmed?: ConfirmedPayments) =>
+  run((tx) => mergeBills(tx, { orgId: org, keepId, dropId, confirmed }));
 
 const paymentOn = async (documentId: string) =>
   (
@@ -142,7 +143,13 @@ describe("same document: which payment stays (B71, B94)", () => {
         code: "unconfirmed_payment",
       });
     }
-    await merge(keep, drop, bothTyped ? await paymentOn(drop) : undefined);
+    await merge(
+      keep,
+      drop,
+      bothTyped
+        ? { staysId: await paymentOn(keep), goesId: await paymentOn(drop) }
+        : undefined,
+    );
 
     expect(await stored(drop)).toMatchObject({
       status: "void",

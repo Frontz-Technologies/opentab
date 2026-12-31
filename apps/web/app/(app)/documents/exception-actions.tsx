@@ -51,8 +51,8 @@ export interface ExceptionActionsProps {
   suppliers?: SupplierOption[];
   /** A doubted payment: what "Undo" takes back. */
   undo?: { paymentId: string; documentId: string } | null;
-  /** A typed payment "Same document" would void, with the sentence that says so. */
-  voids?: { paymentId: string; text: string } | null;
+  /** The typed payments "Same document" keeps and voids, with the sentence that says so. */
+  voids?: { staysId: string; goesId: string; text: string } | null;
 }
 
 type RowButton = { label: string; onClick: () => void; testId?: string };
@@ -88,7 +88,9 @@ function confirmedCall(
   if (!flagId) return null;
   if (kind === "done") return () => markFlagDone(flagId);
   if (kind === "sameDocument") {
-    return voids ? () => sameDocument(flagId, voids.paymentId) : null;
+    if (!voids) return null;
+    const { staysId, goesId } = voids;
+    return () => sameDocument(flagId, { staysId, goesId });
   }
   return change ? () => applySourceValues(flagId, change) : null;
 }

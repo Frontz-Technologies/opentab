@@ -1,3 +1,4 @@
+import type { ConfirmedPayments } from "@/lib/books";
 import {
   and,
   eq,
@@ -351,19 +352,12 @@ function decideSuggestion(
   action: "same_document" | "different",
   afterLink?: AfterLink,
   userId?: string,
-  voidsPaymentId?: string,
+  confirmed?: ConfirmedPayments,
 ): Promise<ResolveFlagResult> {
   const { documentId, relatedDocumentId } = flag;
   if (action === "same_document" && documentId && relatedDocumentId) {
     const pair = { id: flag.id, documentId, relatedDocumentId };
-    return mergeSuggestedBills(
-      db,
-      orgId,
-      pair,
-      afterLink,
-      userId,
-      voidsPaymentId,
-    );
+    return mergeSuggestedBills(db, orgId, pair, afterLink, userId, confirmed);
   }
   return resolveSuggested(orgId, flag, action, afterLink);
 }
@@ -394,8 +388,8 @@ async function takeSource(
 
 /** Who pressed the button and what the card had shown them. */
 type CardContext = Partial<OverwriteContext> & {
-  /** "Same document": the typed payment the person confirmed it voids. */
-  voidsPaymentId?: string;
+  /** "Same document": the typed payments the person confirmed. */
+  confirmed?: ConfirmedPayments;
 };
 
 /**
@@ -446,15 +440,8 @@ async function resolveLocked(
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
   if (action === "same_document" || action === "different") {
-    const { userId, voidsPaymentId } = context ?? {};
-    return decideSuggestion(
-      orgId,
-      flag,
-      action,
-      afterLink,
-      userId,
-      voidsPaymentId,
-    );
+    const { userId, confirmed } = context ?? {};
+    return decideSuggestion(orgId, flag, action, afterLink, userId, confirmed);
   }
   if (action === "not_duplicate") {
     const rejected = { ...flag, expenseId: card.own };

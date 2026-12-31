@@ -12,7 +12,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { documentFlags, documents, payments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import enMessages from "../messages/en.json";
@@ -124,6 +124,11 @@ const paidBill = async (
   expect(made).toMatchObject({ ok: true });
 };
 
+const confirmedOf = (view: Awaited<ReturnType<typeof card>>) => ({
+  staysId: view.related!.payments!.stays.id,
+  goesId: view.related!.payments!.goes.id,
+});
+
 const card = async () => {
   const views = await describeExceptions(ORG, await listExceptions(ORG));
   return views.find((v) => v.flagKind === "suggested_match")!;
@@ -178,10 +183,35 @@ describe("Same document on two bills with a payment typed by hand each", () => {
 
     expect(
       await resolveFlag(ORG, view.flagId!, "same_document", undefined, {
-        voidsPaymentId: view.related!.payments!.goes.id,
+        confirmed: confirmedOf(view),
       }),
     ).toEqual({ kind: "resolved" });
     expect((await live()).map((p) => p.paidOn)).toEqual(["2026-03-10"]);
+  });
+
+  it("refuses when the payment that stays moved after the card was read", async () => {
+    const view = await card();
+    const [older] = await db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.orgId, ORG), isNull(documents.number)));
+    expect(
+      await execute(
+        "update_bill",
+        { id: older.id, paidOn: "2026-04-01" },
+        ctxFor(db),
+      ),
+    ).toMatchObject({ ok: true });
+
+    expect(
+      await resolveFlag(ORG, view.flagId!, "same_document", undefined, {
+        confirmed: confirmedOf(view),
+      }),
+    ).toEqual({ kind: "changed" });
+    expect((await live()).map((p) => p.paidOn).sort()).toEqual([
+      "2026-03-15",
+      "2026-04-01",
+    ]);
   });
 });
 

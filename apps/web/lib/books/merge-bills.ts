@@ -382,14 +382,17 @@ async function payAgain(db: Db, keep: Document, payment: Payment) {
   });
 }
 
+/** The two payments a person was shown and confirmed: one stays, one is voided. */
+export type ConfirmedPayments = { staysId: string; goesId: string };
+
 /**
  * "Same document" on two bills: `dropId` (the newer) is voided as a duplicate
  * and everything on it goes to `keepId`, or nothing moves. A payment that would
  * not fit, part payments, another currency or a closed period are refused.
  * `between` runs once the pair is checked and before the newer is voided, for
  * what lives outside the books (records, cards). A payment a person typed is
- * voided only when `voidsPaymentId` names it. Runs in the caller's
- * transaction.
+ * voided only when `confirmed` names it and the one that stays. Runs in the
+ * caller's transaction.
  */
 export async function mergeBills(
   db: Db,
@@ -397,7 +400,7 @@ export async function mergeBills(
     orgId: string;
     keepId: string;
     dropId: string;
-    voidsPaymentId?: string;
+    confirmed?: ConfirmedPayments;
   },
   between?: () => Promise<void>,
 ): Promise<void> {
@@ -414,7 +417,11 @@ export async function mergeBills(
   const stays = paymentToKeep(keep, drop);
   const moving = stays === "drop" ? drop.live : null;
   const lost = typedPaymentLost(keep, drop, stays);
-  if (lost && lost.goes.id !== input.voidsPaymentId) {
+  const { confirmed } = input;
+  if (
+    lost &&
+    (lost.goes.id !== confirmed?.goesId || lost.stays.id !== confirmed.staysId)
+  ) {
     throw new InvalidContentError(
       "unconfirmed_payment",
       "The merge voids a payment a person typed",

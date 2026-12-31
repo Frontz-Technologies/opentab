@@ -254,9 +254,11 @@ export function voidsProp(
   t: Translate,
   row: ExceptionView,
   fmt: CardFormat,
-): { paymentId: string; text: string } | null {
+): { staysId: string; goesId: string; text: string } | null {
   const text = mergedPaymentsText(t, row, fmt);
-  return text ? { paymentId: row.related!.payments!.goes.id, text } : null;
+  if (!text) return null;
+  const { stays, goes } = row.related!.payments!;
+  return { staysId: stays.id, goesId: goes.id, text };
 }
 
 export function cardLines(

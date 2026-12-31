@@ -39,7 +39,9 @@ const { ExceptionActions } =
 const TEXT = "Keeps the payment of 10 March and voids the one of 15 March.";
 const action = en.documents.action;
 
-const show = (voids?: { paymentId: string; text: string }) =>
+const VOIDS = { staysId: "p10", goesId: "p15", text: TEXT };
+
+const show = (voids?: typeof VOIDS) =>
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <ExceptionActions
@@ -64,7 +66,7 @@ afterEach(cleanup);
 
 describe("Same document on a card", () => {
   it("asks before it voids a payment a person typed", async () => {
-    show({ paymentId: "p15", text: TEXT });
+    show(VOIDS);
 
     await click(screen.getByRole("button", { name: action.sameDocument }));
 
@@ -76,7 +78,10 @@ describe("Same document on a card", () => {
     });
     await click(buttons[buttons.length - 1]);
 
-    expect(h.same).toHaveBeenCalledWith("f1", "p15");
+    expect(h.same).toHaveBeenCalledWith("f1", {
+      staysId: "p10",
+      goesId: "p15",
+    });
   });
 
   it("merges in one click when no typed payment goes", async () => {

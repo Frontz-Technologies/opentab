@@ -19,6 +19,7 @@ import {
   mergeBills,
   Money,
   PeriodClosedError,
+  type ConfirmedPayments,
   type ContentInput,
   type TaxType,
 } from "@/lib/books";
@@ -215,8 +216,8 @@ export async function mergeSuggestedBills(
   flag: { id: string; documentId: string; relatedDocumentId: string },
   afterLink?: AfterLink,
   userId: string | null = null,
-  /** The typed payment the person confirmed the merge may void. */
-  voidsPaymentId?: string,
+  /** The typed payments the person confirmed: the one that stays and the one that goes. */
+  confirmed?: ConfirmedPayments,
 ): Promise<ResolveFlagResult> {
   const ids = {
     keepId: flag.relatedDocumentId,
@@ -226,7 +227,7 @@ export async function mergeSuggestedBills(
   let edited = false;
   return db
     .transaction(async (tx): Promise<ResolveFlagResult> => {
-      await mergeBills(tx, { orgId, ...ids, voidsPaymentId }, async () => {
+      await mergeBills(tx, { orgId, ...ids, confirmed }, async () => {
         // Read under the locks: an edit saved just now is seen.
         edited = await amountsEditedByPerson(tx, orgId, ids.dropId);
         if (edited) tx.rollback();

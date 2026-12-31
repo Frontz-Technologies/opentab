@@ -140,6 +140,7 @@ export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
 export { hasSupplier } from "./input";
 export { createBill } from "./create-bill";
 export { mergeBills, typedPaymentAMergeVoids } from "./merge-bills";
+export type { ConfirmedPayments } from "./merge-bills";
 export { recordAutomaticPayment } from "./automatic-payment";
 export type { AutoProof, PaymentChange } from "./automatic-payment";
 export { FileInUseError } from "./errors";
