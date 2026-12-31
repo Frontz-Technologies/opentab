@@ -122,18 +122,21 @@ export async function raiseDoubtsAfterMerge(
   for (const { id } of rows) await raisePaymentDoubt(db, orgId, id, billId);
 }
 
+type Pair = { newerId: string; olderId: string };
+
 /**
- * For each "Same document?" pair, the words that paid the newer bill, when the
- * merge would move that payment: the older bill never had one. Keyed by the
- * newer bill.
+ * What the "Same document?" pairs' payments say, in one read. `quotes`, keyed
+ * by the newer bill: the words that paid it, when the merge would move that
+ * payment (the older bill never had one). `bothTyped`: the pairs where each
+ * bill has a live payment a person typed, so a merge would void one.
  */
-export async function movingQuotes(
+export async function mergePayments(
   db: Db,
   orgId: string,
-  pairs: { newerId: string; olderId: string }[],
-): Promise<Map<string, string>> {
+  pairs: Pair[],
+): Promise<{ quotes: Map<string, string>; bothTyped: Pair[] }> {
   const quotes = new Map<string, string>();
-  if (pairs.length === 0) return quotes;
+  if (pairs.length === 0) return { quotes, bothTyped: [] };
   const paid = await db
     .select({
       billId: paymentAllocations.documentId,
@@ -165,7 +168,15 @@ export async function movingQuotes(
     );
     if (moving?.proof) quotes.set(newerId, moving.proof);
   }
-  return quotes;
+  const typed = new Set(
+    paid
+      .filter((p) => p.origin === "manual" && !p.voidedAt)
+      .map((p) => p.billId),
+  );
+  const bothTyped = pairs.filter(
+    (p) => typed.has(p.newerId) && typed.has(p.olderId),
+  );
+  return { quotes, bothTyped };
 }
 
 /** For each bill, the payment a file's words made: what "Undo" on a card takes back. */

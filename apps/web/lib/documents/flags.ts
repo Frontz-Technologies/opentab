@@ -1,3 +1,4 @@
+import type { ConfirmedPayments } from "@/lib/books";
 import { and, eq, notExists, TransactionRollbackError } from "drizzle-orm";
 import {
   contacts,
@@ -51,6 +52,8 @@ export type ResolveFlagResult =
   | { kind: "not_found" }
   /** "Use myDATA values": the amounts differ from the dialog's. */
   | { kind: "changed" }
+  /** "Same document": the payments are not the ones the person confirmed. */
+  | { kind: "payments_changed" }
   /** "Use myDATA values" without a user or the dialog's amounts. */
   | { kind: "invalid" }
   | { kind: "unsupported"; reason?: NotDraftableReason };
@@ -315,7 +318,7 @@ function decideSuggestion(
   action: "same_document" | "different",
   afterLink?: AfterLink,
   userId?: string,
-  voidsPaymentId?: string,
+  confirmed?: ConfirmedPayments,
 ): Promise<ResolveFlagResult> {
   if (action === "different") return dismissSuggestion(orgId, flag.id);
   const { documentId, relatedDocumentId } = flag;
@@ -323,14 +326,7 @@ function decideSuggestion(
     return Promise.resolve({ kind: "not_found" });
   }
   const pair = { id: flag.id, documentId, relatedDocumentId };
-  return mergeSuggestedBills(
-    db,
-    orgId,
-    pair,
-    afterLink,
-    userId,
-    voidsPaymentId,
-  );
+  return mergeSuggestedBills(db, orgId, pair, afterLink, userId, confirmed);
 }
 
 /** "Use the source values" on the card's bill. */
@@ -355,8 +351,8 @@ async function takeSource(
 
 /** Who pressed the button and what the card had shown them. */
 type CardContext = Partial<OverwriteContext> & {
-  /** "Same document": the typed payment the person confirmed it voids. */
-  voidsPaymentId?: string;
+  /** "Same document": the typed payments the person confirmed. */
+  confirmed?: ConfirmedPayments;
 };
 
 /**
@@ -404,15 +400,8 @@ async function resolveLocked(
   if (!cardAllows(flag, card, action)) return { kind: "unsupported" };
 
   if (action === "same_document" || action === "different") {
-    const { userId, voidsPaymentId } = context ?? {};
-    return decideSuggestion(
-      orgId,
-      flag,
-      action,
-      afterLink,
-      userId,
-      voidsPaymentId,
-    );
+    const { userId, confirmed } = context ?? {};
+    return decideSuggestion(orgId, flag, action, afterLink, userId, confirmed);
   }
   if (action === "not_duplicate") {
     const rejected = { ...flag, expenseId: card.own };

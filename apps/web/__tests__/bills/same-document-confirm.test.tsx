@@ -10,13 +10,18 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 
-const h = vi.hoisted(() => ({ same: vi.fn(async () => ({ success: true })) }));
+const h = vi.hoisted(() => ({
+  same: vi.fn(async (): Promise<{ success: boolean; error?: string }> => ({
+    success: true,
+  })),
+  error: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  toast: { error: h.error, success: vi.fn(), info: vi.fn() },
 }));
 vi.mock("@/app/(app)/documents/actions", () => ({ sameDocument: h.same }));
 vi.mock("@/app/(app)/expenses/bill-actions", () => ({
@@ -39,32 +44,38 @@ const { ExceptionActions } =
 const TEXT = "Keeps the payment of 10 March and voids the one of 15 March.";
 const action = en.documents.action;
 
-const show = (voids?: { paymentId: string; text: string }) =>
-  render(
-    <NextIntlClientProvider locale="en" messages={en}>
-      <ExceptionActions
-        kind="open_flag"
-        flagId="f1"
-        buttons={["same_document"]}
-        expenseId="b1"
-        inboundDocumentId={null}
-        draftBlockedBy={null}
-        voids={voids}
-      />
-    </NextIntlClientProvider>,
-  );
+const VOIDS = { staysId: "p10", goesId: "p15", text: TEXT };
+
+const card = (voids?: typeof VOIDS | null) => (
+  <NextIntlClientProvider locale="en" messages={en}>
+    <ExceptionActions
+      kind="open_flag"
+      flagId="f1"
+      buttons={["same_document"]}
+      expenseId="b1"
+      inboundDocumentId={null}
+      draftBlockedBy={null}
+      voids={voids}
+    />
+  </NextIntlClientProvider>
+);
+
+const show = (voids?: typeof VOIDS) => render(card(voids));
 
 const click = (element: HTMLElement) =>
   act(async () => {
     fireEvent.click(element);
   });
 
-beforeEach(() => h.same.mockClear());
+beforeEach(() => {
+  h.same.mockClear();
+  h.error.mockClear();
+});
 afterEach(cleanup);
 
 describe("Same document on a card", () => {
   it("asks before it voids a payment a person typed", async () => {
-    show({ paymentId: "p15", text: TEXT });
+    show(VOIDS);
 
     await click(screen.getByRole("button", { name: action.sameDocument }));
 
@@ -76,7 +87,10 @@ describe("Same document on a card", () => {
     });
     await click(buttons[buttons.length - 1]);
 
-    expect(h.same).toHaveBeenCalledWith("f1", "p15");
+    expect(h.same).toHaveBeenCalledWith("f1", {
+      staysId: "p10",
+      goesId: "p15",
+    });
   });
 
   it("merges in one click when no typed payment goes", async () => {
@@ -86,5 +100,38 @@ describe("Same document on a card", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(h.same).toHaveBeenCalledWith("f1");
+  });
+
+  it("says the payments changed, not the amounts", async () => {
+    h.same.mockResolvedValueOnce({ success: false, error: "payments_changed" });
+    show();
+
+    await click(screen.getByRole("button", { name: action.sameDocument }));
+
+    expect(h.error).toHaveBeenCalledWith(
+      "The payments changed. Check the card again.",
+    );
+  });
+
+  const later = { staysId: "p1", goesId: "p2", text: "Other payments." };
+  it.each([
+    ["other payments", later],
+    ["no payments", null],
+  ])("keeps what it showed when a refresh brings %s", async (_, voids) => {
+    const view = show(VOIDS);
+    await click(screen.getByRole("button", { name: action.sameDocument }));
+
+    view.rerender(card(voids));
+
+    expect(screen.getByRole("dialog").textContent).toContain(TEXT);
+    const buttons = screen.getAllByRole("button", {
+      name: action.sameDocument,
+    });
+    await click(buttons[buttons.length - 1]);
+
+    expect(h.same).toHaveBeenCalledWith("f1", {
+      staysId: "p10",
+      goesId: "p15",
+    });
   });
 });

@@ -1784,7 +1784,8 @@
       "error": "Algo salió mal. Inténtalo de nuevo.",
       "categorySaved": "Categoría guardada.",
       "sameDocument": "Vinculado al gasto anterior. Se eliminó el nuevo.",
-      "periodClosed": "El periodo de este gasto está cerrado."
+      "periodClosed": "El periodo de este gasto está cerrado.",
+      "paymentsChanged": "Los pagos han cambiado. Vuelve a revisar la tarjeta."
     },
     "readState": {
       "waiting_ai": "El archivo espera a que la IA lo lea. Aún puedes crear el gasto a mano.",
@@ -2728,7 +2729,7 @@
     "inboxZeroTotal": "Introduzca un total mayor que 0.",
     "inboxCreditNote": "Este archivo es un abono. Regístralo en el formulario de abono de proveedor.",
     "inboxBusy": "Hay otra importación en curso. Vuelve a intentarlo en un momento.",
-    "lineTooLarge": "La línea {line} es demasiado grande para guardar: sus importes pueden ser como máximo 9.999.999.999,99.",
+    "lineTooLarge": "Esta línea es demasiado grande para guardar: sus importes pueden ser como máximo 9.999.999.999,99.",
     "totalTooLarge": "Las líneas suman demasiado para guardar: el total puede ser como máximo 9.999.999.999,99."
   },
   "saleActions": {

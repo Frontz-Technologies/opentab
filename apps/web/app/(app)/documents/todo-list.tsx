@@ -245,20 +245,22 @@ function suggestedLines(
   ];
 }
 
+export function voidsProp(
+  t: Translate,
+  row: ExceptionView,
+  fmt: CardFormat,
+): { staysId: string; goesId: string; text: string } | null {
+  const text = mergedPaymentsText(t, row, fmt);
+  if (!text) return null;
+  const { stays, goes } = row.related!.payments!;
+  return { staysId: stays.id, goesId: goes.id, text };
+}
+
 /**
  * Card lines: reason, difference, amounts, then one per candidate of a
  * `several` card. Amounts and VAT stay out of the difference when the amounts
  * line shows them.
  */
-export function voidsProp(
-  t: Translate,
-  row: ExceptionView,
-  fmt: CardFormat,
-): { paymentId: string; text: string } | null {
-  const text = mergedPaymentsText(t, row, fmt);
-  return text ? { paymentId: row.related!.payments!.goes.id, text } : null;
-}
-
 export function cardLines(
   t: Translate,
   row: ExceptionView,

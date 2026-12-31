@@ -12,7 +12,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { documentFlags, documents, payments } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import enMessages from "../messages/en.json";
@@ -32,6 +32,12 @@ import {
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "./helpers/capability-fixtures";
 
+const { pairCheck } = vi.hoisted(() => ({ pairCheck: vi.fn() }));
+vi.mock("@/lib/books", async (original) => {
+  const books = await original<typeof import("@/lib/books")>();
+  pairCheck.mockImplementation(books.typedPaymentAMergeVoids);
+  return { ...books, typedPaymentAMergeVoids: pairCheck };
+});
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
@@ -124,6 +130,11 @@ const paidBill = async (
   expect(made).toMatchObject({ ok: true });
 };
 
+const confirmedOf = (view: Awaited<ReturnType<typeof card>>) => ({
+  staysId: view.related!.payments!.stays.id,
+  goesId: view.related!.payments!.goes.id,
+});
+
 const card = async () => {
   const views = await describeExceptions(ORG, await listExceptions(ORG));
   return views.find((v) => v.flagKind === "suggested_match")!;
@@ -168,7 +179,7 @@ describe("Same document on two bills with a payment typed by hand each", () => {
     const { flagId } = await card();
 
     expect(await resolveFlag(ORG, flagId!, "same_document")).toEqual({
-      kind: "changed",
+      kind: "payments_changed",
     });
     expect(await live()).toHaveLength(2);
   });
@@ -178,19 +189,47 @@ describe("Same document on two bills with a payment typed by hand each", () => {
 
     expect(
       await resolveFlag(ORG, view.flagId!, "same_document", undefined, {
-        voidsPaymentId: view.related!.payments!.goes.id,
+        confirmed: confirmedOf(view),
       }),
     ).toEqual({ kind: "resolved" });
     expect((await live()).map((p) => p.paidOn)).toEqual(["2026-03-10"]);
+  });
+
+  it("refuses when the payment that stays moved after the card was read", async () => {
+    const view = await card();
+    const [older] = await db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.orgId, ORG), isNull(documents.number)));
+    expect(
+      await execute(
+        "update_bill",
+        { id: older.id, paidOn: "2026-04-01" },
+        ctxFor(db),
+      ),
+    ).toMatchObject({ ok: true });
+
+    expect(
+      await resolveFlag(ORG, view.flagId!, "same_document", undefined, {
+        confirmed: confirmedOf(view),
+      }),
+    ).toEqual({ kind: "payments_changed" });
+    expect((await live()).map((p) => p.paidOn).sort()).toEqual([
+      "2026-03-15",
+      "2026-04-01",
+    ]);
   });
 });
 
 it("one payment typed by hand needs no confirmation: nothing of a person's goes", async () => {
   await paidBill("2026-03-09", undefined, null);
   await paidBill("2026-03-09", "PT-1", "2026-03-15");
+  pairCheck.mockClear();
   const view = await card();
 
   expect(view.related?.payments).toBeUndefined();
+  // No pair can lose a typed payment, so none is read on its own.
+  expect(pairCheck).not.toHaveBeenCalled();
   expect(await resolveFlag(ORG, view.flagId!, "same_document")).toEqual({
     kind: "resolved",
   });

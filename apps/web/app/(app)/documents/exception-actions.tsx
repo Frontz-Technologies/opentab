@@ -51,8 +51,8 @@ export interface ExceptionActionsProps {
   suppliers?: SupplierOption[];
   /** A doubted payment: what "Undo" takes back. */
   undo?: { paymentId: string; documentId: string } | null;
-  /** A typed payment "Same document" would void, with the sentence that says so. */
-  voids?: { paymentId: string; text: string } | null;
+  /** The typed payments "Same document" keeps and voids, with the sentence that says so. */
+  voids?: { staysId: string; goesId: string; text: string } | null;
 }
 
 type RowButton = { label: string; onClick: () => void; testId?: string };
@@ -69,26 +69,32 @@ const DONE_TEXT: Partial<Record<ConfirmKind, string>> = {
   sameDocument: "result.sameDocument",
 };
 
+/** What the dialog showed when it was opened. */
+type Snapshot = {
+  source?: ExceptionActionsProps["useSource"];
+  voids?: ExceptionActionsProps["voids"];
+};
+
 /** What the dialog's body names. */
-const shownInDialog = (
-  kind: ConfirmKind,
-  { voids }: ExceptionActionsProps,
-  change: SourceChange | undefined,
-) => (kind === "sameDocument" ? { text: voids?.text ?? "" } : change);
+const shownInDialog = (kind: ConfirmKind, { source, voids }: Snapshot) =>
+  kind === "sameDocument" ? { text: voids?.text ?? "" } : source?.shown;
 
 /** The write a confirmed decision makes, or null when the row cannot make it. */
 function confirmedCall(
   kind: ConfirmKind,
-  { flagId, inboundDocumentId, voids }: ExceptionActionsProps,
-  change: SourceChange | undefined,
+  { flagId, inboundDocumentId }: ExceptionActionsProps,
+  { source, voids }: Snapshot,
 ): (() => Promise<Outcome>) | null {
+  const change = source?.change;
   if (kind === "ignore") {
     return inboundDocumentId ? () => ignoreRecord(inboundDocumentId) : null;
   }
   if (!flagId) return null;
   if (kind === "done") return () => markFlagDone(flagId);
   if (kind === "sameDocument") {
-    return voids ? () => sameDocument(flagId, voids.paymentId) : null;
+    if (!voids) return null;
+    const { staysId, goesId } = voids;
+    return () => sameDocument(flagId, { staysId, goesId });
   }
   return change ? () => applySourceValues(flagId, change) : null;
 }
@@ -146,13 +152,11 @@ export function ExceptionActions(props: ExceptionActionsProps) {
   const undoing = useUndo(props.undo, () => setConfirmOpen(false));
   const pending = running || undoing.pending;
   // Snapshot at click: a refresh while open must not swap in unseen values. The
-  // action's refresh drops useSource from the closing dialog.
-  const [snapshot, setSnapshot] = useState<
-    { change: SourceChange; shown: SourceChange } | undefined
-  >();
+  // action's refresh drops useSource and voids from the closing dialog.
+  const [snapshot, setSnapshot] = useState<Snapshot>({});
   const askConfirm = (kind: ConfirmKind) => {
     setConfirmKind(kind);
-    setSnapshot(props.useSource ?? undefined);
+    setSnapshot({ source: props.useSource, voids: props.voids });
     setConfirmOpen(true);
   };
 
@@ -181,6 +185,8 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         toast.error(tCommon("noPermission"));
       } else if (outcome.error === "changed") {
         toast.error(t("result.changed"));
+      } else if (outcome.error === "payments_changed") {
+        toast.error(t("result.paymentsChanged"));
       } else if (outcome.error === "unsupported") {
         toast.error(t("result.unsupported"));
       } else if (outcome.error === "invalid") {
@@ -286,7 +292,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
 
   function confirmAction() {
     if (confirm === "undo") return undoing.run();
-    const call = confirmedCall(confirm, props, snapshot?.change);
+    const call = confirmedCall(confirm, props, snapshot);
     const done = DONE_TEXT[confirm] ?? "result.done";
     if (call) run(call, t(done));
   }
@@ -324,7 +330,7 @@ export function ExceptionActions(props: ExceptionActionsProps) {
         kind={confirm}
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        shown={shownInDialog(confirm, props, snapshot?.shown)}
+        shown={shownInDialog(confirm, snapshot)}
         pending={pending}
         onConfirm={confirmAction}
       />

@@ -1784,7 +1784,8 @@
       "error": "Something went wrong. Try again.",
       "categorySaved": "Category saved.",
       "sameDocument": "Linked to the earlier expense. The new one was removed.",
-      "periodClosed": "The period of this expense is closed."
+      "periodClosed": "The period of this expense is closed.",
+      "paymentsChanged": "The payments changed. Check the card again."
     },
     "readState": {
       "waiting_ai": "This file is waiting for AI to read it. You can still create the expense by hand.",
@@ -2728,7 +2729,7 @@
     "inboxZeroTotal": "Enter a total above 0.",
     "inboxCreditNote": "This file is a credit note. Record it in the supplier credit form.",
     "inboxBusy": "Another import is running. Try again in a moment.",
-    "lineTooLarge": "Line {line} is too large to save: its amounts can be at most 9,999,999,999.99.",
+    "lineTooLarge": "This line is too large to save: its amounts can be at most 9,999,999,999.99.",
     "totalTooLarge": "The lines add up to too much to save: the total can be at most 9,999,999,999.99."
   },
   "saleActions": {
