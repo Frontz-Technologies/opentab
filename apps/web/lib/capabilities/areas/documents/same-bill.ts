@@ -4,13 +4,13 @@ import type { Db } from "@opentab/db";
 import {
   computeDocument,
   counterpartyPreview,
+  normalizeDocumentNumber,
   totalsFromRows,
   type LineInput,
 } from "@/lib/books";
 import {
   contactNameKey,
   identityFromFields,
-  normalizeDocumentNumber,
   reconcileDocument,
   type Decision,
 } from "@/lib/documents";
