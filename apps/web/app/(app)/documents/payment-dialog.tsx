@@ -98,7 +98,7 @@ export function PaymentDialog(p: Props) {
       );
       return;
     }
-    const fx = rate.trim().replace(",", ".");
+    const fx = rate.trim();
     if (foreign && !/^\d{1,6}(\.\d{1,8})?$/.test(fx)) {
       setProblem(te(fx ? "rateInvalid" : "rateRequired"));
       return;
@@ -162,7 +162,9 @@ export function PaymentDialog(p: Props) {
                 id="pay-rate"
                 inputMode="decimal"
                 value={rate}
-                onChange={(e) => edit(typeRate)(e.target.value)}
+                onChange={(e) =>
+                  edit(typeRate)(e.target.value.replace(",", "."))
+                }
               />
             </>
           )}

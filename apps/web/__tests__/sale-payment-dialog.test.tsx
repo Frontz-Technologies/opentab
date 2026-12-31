@@ -149,6 +149,11 @@ describe("an exchange rate with a decimal comma", () => {
     save();
   };
 
+  it("is shown with a point while it is typed", async () => {
+    await typeRate("1,234");
+    expect(input("Exchange rate").value).toBe("1.234");
+  });
+
   it("is sent with a point", async () => {
     h.pay.mockResolvedValue({ ok: true });
     await typeRate("0,8");

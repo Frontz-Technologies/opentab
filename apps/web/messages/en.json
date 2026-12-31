@@ -1142,7 +1142,7 @@
     "noCredentialsDescription": "This integration works automatically. No credentials required.",
     "connectedAppsName": "Connected apps",
     "connectedAppsDescription": "Outside apps with read-only access to your books",
-    "loginAgain": "Enter the login again"
+    "loginProblem": "Login cannot be read"
   },
   "settingsConnectedApps": {
     "title": "Connected apps",
@@ -2219,7 +2219,8 @@
           "busy": "Another change was in progress. Try again.",
           "running": "A sync is already running. Try again when it has finished.",
           "unavailable": "The job queue is not reachable right now. Nothing was started. Try again in a few minutes.",
-          "login_unreadable": "The saved login cannot be read. Enter it again."
+          "login_unreadable": "The saved login cannot be read. Enter it again.",
+          "login_undecryptable": "The saved login cannot be opened on this server. Check the server's encryption key first."
         }
       },
       "markPaid": {
@@ -2258,7 +2259,9 @@
           "invalid_date": "Pick a date up to today."
         }
       },
-      "unreadableLogin": "The saved login cannot be read. Enter it again below."
+      "unreadableLogin": "The saved login cannot be read. Enter it again below.",
+      "undecryptableLogin": "The saved login cannot be opened on this server. Whoever runs the server should check its encryption key first. Enter the login again only if the key cannot be restored.",
+      "unreadableLoginMember": "The saved myDATA login cannot be used. Ask an owner or admin to check it."
     },
     "common": {
       "decryptNotice": "opentab decrypts your credentials only when it calls the tax authority on your behalf. Self-hosted installs keep everything in-process.",

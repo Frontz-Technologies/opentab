@@ -165,6 +165,15 @@ describe("a stored expense whose supplier is now a saved contact", () => {
 });
 
 describe("the rate the form shows", () => {
+  it("is named as no number when it is mistyped, and nothing is saved", async () => {
+    h.find.mockResolvedValue(null);
+    show(usd());
+    await type(rateField(), "0.9.1");
+    await save();
+    expect(screen.getByText(en.saleErrors.rateInvalid)).toBeTruthy();
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
   it("is the new date's after the date moved, and is what is saved", async () => {
     h.find.mockResolvedValue(null);
     show(usd());

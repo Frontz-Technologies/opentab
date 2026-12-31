@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import {
   enabledIntegrations,
   getCountryProvider,
-  isMydataLoginReadable,
+  mydataLoginState,
 } from "@/lib/country";
 import { getAiSettings } from "@/lib/ai/settings";
 import { getEnvAiApiKey } from "@/lib/ai";
@@ -43,7 +43,7 @@ export default async function IntegrationsPage() {
   // A stored myDATA login that cannot be read is not shown as connected.
   const loginLost =
     configuredByKind.has("mydata") &&
-    !(await isMydataLoginReadable(db, session.org.id));
+    (await mydataLoginState(db, session.org.id)) !== "readable";
   if (loginLost) configuredByKind.delete("mydata");
 
   const aiSettings = isOwnerOrAdmin
@@ -93,7 +93,7 @@ export default async function IntegrationsPage() {
               }
               statusLabels={
                 loginLost && integration.kind === "mydata"
-                  ? { ...statusLabels, notConfigured: t("loginAgain") }
+                  ? { ...statusLabels, notConfigured: t("loginProblem") }
                   : statusLabels
               }
             />
