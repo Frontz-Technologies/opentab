@@ -7,4 +7,3 @@ export { getFile, getImportTempFile, isMissingFileError } from "./file-storage";
 export { extractReceiptData, ExtractionDeclined } from "./ai-extraction";
 export type { ExtractedExpenseData } from "./ai-extraction";
 export { ensureCategoriesSeeded } from "./category-seed";
-export { listExpenseCategories, listExpenseGroups } from "./categories";

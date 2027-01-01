@@ -13,7 +13,6 @@ export {
   VAT_SCHEME,
   selectContactsWithVat,
   withVatNumber,
-  withVatNumbers,
 } from "./tax-fields";
 export type {
   ContactTaxFields,
