@@ -67,7 +67,7 @@ describe("numberInput", () => {
       unrepresentable: "any",
     }) as any;
     expect(json.properties.unitPrice.anyOf[0]).toMatchObject({ minimum: 0 });
-    expect(json.properties.vatRate.anyOf[0]).toMatchObject({
+    expect(json.properties.rate.anyOf[0]).toMatchObject({
       minimum: 0,
       maximum: 100,
     });
@@ -77,9 +77,9 @@ describe("numberInput", () => {
     const result = createProductSchema.safeParse({
       name: "A",
       unitPrice: "1",
-      unit: "item",
-      taxCategory: "standard",
-      vatRate: "101",
+      unitCode: "C62",
+      categoryCode: "S",
+      rate: "101",
     });
     expect(result.error?.issues.map((i) => i.message)).toEqual([
       NUMBER_OUT_OF_RANGE_MESSAGE,
