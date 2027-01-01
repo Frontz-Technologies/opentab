@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import { NumberFormatProvider } from "../../components/providers/number-format-provider";
-import type { BillRow } from "@/lib/expenses/bill-list";
+import type { BillRow } from "@/app/(app)/expenses/bill-list";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -20,22 +20,28 @@ afterEach(() => {
   push.mockReset();
 });
 
-const row = (over: Partial<BillRow> = {}): BillRow => ({
-  id: "r1",
-  kind: "bill",
-  number: "INV-7",
-  supplier: "Acme",
-  issueDate: "2026-12-14",
-  total: "124.00",
-  currencyCode: "EUR",
-  exchangeRate: "1.00000000",
-  categoryName: "Rent",
-  state: "unpaid",
-  openBalance: "124.00",
-  needs: [],
-  paidByFile: false,
-  ...over,
-});
+const row = ({
+  total = "124.00",
+  ...over
+}: Partial<BillRow> & { total?: string } = {}): BillRow =>
+  ({
+    id: "r1",
+    kind: "bill",
+    number: "INV-7",
+    contactName: "Acme",
+    counterpartyName: null,
+    issueDate: "2026-12-14",
+    totals: { payableTotal: total },
+    currencyCode: "EUR",
+    exchangeRate: "1.00000000",
+    categoryName: "Rent",
+    status: "booked",
+    paymentState: "unpaid",
+    openBalance: "124.00",
+    needs: [],
+    paidByFile: false,
+    ...over,
+  }) as BillRow;
 
 const list = (rows: BillRow[], over = {}) =>
   render(
@@ -67,10 +73,10 @@ describe("the expense list", () => {
         id: "c",
         kind: "supplier_credit",
         total: "62.00",
-        state: "credit",
+        paymentState: null,
         openBalance: null,
       }),
-      row({ id: "p", state: "partly_paid", openBalance: "74.00" }),
+      row({ id: "p", paymentState: "partly_paid", openBalance: "74.00" }),
     ]);
     const rows = screen.getAllByTestId("expense-row");
     expect(rows[0].textContent).toMatch(/[-−]\s?€?\s?62,00|[-−]62,00/);

@@ -42,7 +42,7 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
         const acts = ACTIONS[kind].map((e) => e.action);
         return [
           `get_${kind}`,
-          `search_${kind}s`,
+          ...(kind === "supplier_credit" ? [] : [`search_${kind}s`]),
           `create_${kind}`,
           ...(acts.includes("issue") ? [`create_issued_${kind}`] : []),
           ...acts.filter((a) => a !== "convert").map((a) => `${a}_${kind}`),

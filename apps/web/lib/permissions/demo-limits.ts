@@ -21,7 +21,7 @@ const DOCUMENT_ACTS: Record<string, string[]> = {
 };
 const documentCapabilities = [
   ...Object.entries(DOCUMENT_ACTS).flatMap(([kind, acts]) => [
-    `search_${kind}s`,
+    ...(kind === "supplier_credit" ? [] : [`search_${kind}s`]),
     ...["get", "create", ...acts].map((a) => `${a}_${kind}`),
     ...(acts.includes("issue") ? [`create_issued_${kind}`] : []),
   ]),
