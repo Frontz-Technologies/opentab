@@ -10,6 +10,7 @@ export async function companyZone(db: Db, orgId: string): Promise<string> {
     .select({ countryCode: organisations.countryCode })
     .from(organisations)
     .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
   return countryZone(org.countryCode);
 }
 

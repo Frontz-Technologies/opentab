@@ -615,6 +615,19 @@ describe("mailbox poll job", () => {
     expect(await counts()).not.toHaveProperty("givenUp");
   });
 
+  it("dates a given-up mail by the company's day", async () => {
+    await db()
+      .update(organisations)
+      .set({ countryCode: "GR" })
+      .where(eq(organisations.id, orgId));
+    // 00:30 on the next day in Greece.
+    setMessages([
+      { ...msg(1, "BROKEN"), internalDate: new Date("2026-12-31T22:30:00Z") },
+    ]);
+    for (let i = 0; i < 3; i++) await processMailboxPoll({ orgId });
+    expect((await counts()).givenUp).toMatchObject([{ date: "2027-01-01" }]);
+  });
+
   it("queues stored files that wait, but not fresh ones, and nothing when the mailbox is off", async () => {
     setMessages([]);
     const stage = async (text: string) => {
