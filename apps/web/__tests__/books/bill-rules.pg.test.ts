@@ -103,7 +103,7 @@ describe.skipIf(!enabled)("lib/books bill writers race (PostgreSQL)", () => {
   beforeAll(async () => {
     owner = createDb(process.env.DATABASE_URL!, { max: 8 });
     await owner.$client.unsafe(
-      `insert into organisation (id, name, slug, default_currency, country_code) values ('${org}', 'Race', 'x-${org}', 'EUR', 'CH')`,
+      `insert into organisation (id, name, slug, default_currency, country_code, time_zone) values ('${org}', 'Race', 'x-${org}', 'EUR', 'CH', 'UTC')`,
     );
     await owner.$client.unsafe(
       `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'S')`,

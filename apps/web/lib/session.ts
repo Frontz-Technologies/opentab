@@ -5,13 +5,11 @@ import {
   orgMemberships,
   organisations,
   userPreferences,
-  users,
   type NumberFormat,
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { inUser } from "./tenancy";
-import { parseTaxSettings } from "./reports/tax/settings";
-import type { OrgTaxSettings } from "./reports/tax/types";
+import { parseTaxSettings, type OrgTaxSettings } from "@/lib/reports";
 import type { MemberRole } from "@/lib/permissions";
 import { isDemoAccountClosed } from "./demo";
 
@@ -30,8 +28,6 @@ export type SessionContext = {
     /** Saved display formats; unset means the default. */
     numberFormat?: NumberFormat;
     dateFormat?: string;
-    /** The saved time zone. */
-    timeZone?: string;
   };
   org: {
     id: string;
@@ -39,6 +35,7 @@ export type SessionContext = {
     slug: string;
     countryCode: string;
     defaultCurrency: string;
+    timeZone: string;
     fiscalYearStart: number;
     taxId: string | null;
     taxAuthority: string | null;
@@ -105,14 +102,12 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
         .select({
           membership: orgMemberships,
           org: organisations,
-          timeZone: users.timezone,
           locale: userPreferences.locale,
           numberFormat: userPreferences.numberFormat,
           dateFormat: userPreferences.dateFormat,
         })
         .from(orgMemberships)
         .innerJoin(organisations, eq(organisations.id, orgMemberships.orgId))
-        .innerJoin(users, eq(users.id, orgMemberships.userId))
         .leftJoin(
           userPreferences,
           eq(userPreferences.userId, orgMemberships.userId),
@@ -136,7 +131,6 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       ...userLanguage(row.locale, session.user.isDemo === true),
       numberFormat: row.numberFormat ?? undefined,
       dateFormat: row.dateFormat ?? undefined,
-      timeZone: row.timeZone ?? undefined,
     },
     org: {
       id: org.id,
@@ -144,6 +138,7 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
       slug: org.slug,
       countryCode: org.countryCode,
       defaultCurrency: org.defaultCurrency,
+      timeZone: org.timeZone,
       fiscalYearStart: org.fiscalYearStart,
       taxId: org.taxId ?? null,
       taxAuthority: org.taxAuthority ?? null,

@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CountryCombobox } from "@/components/forms/country-combobox";
+import { TimeZoneCombobox } from "@/components/forms/time-zone-combobox";
 import { detectCountryFromTaxId } from "@/lib/utils";
 import {
   Field,
@@ -44,6 +45,7 @@ export interface CompanyFormData {
   taxId: string;
   taxAuthority: string;
   country: string;
+  timeZone: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
@@ -90,6 +92,7 @@ export function CompanyForm({
   const [fiscalYearStart, setFiscalYearStart] = useState<string>(
     String(initialData.fiscalYearStart),
   );
+  const [timeZone, setTimeZone] = useState(initialData.timeZone);
   const [vatStatus, setVatStatus] = useState<string>(initialData.vatStatus);
   const [vatPeriod, setVatPeriod] = useState<string>(initialData.vatPeriod);
   const [entityType, setEntityType] = useState<string>(initialData.entityType);
@@ -175,6 +178,17 @@ export function CompanyForm({
                 name="fiscalYearStart"
                 value={fiscalYearStart}
               />
+            </Field>
+            <Field label={t("timeZone")} hint={t("timeZoneHelp")}>
+              <TimeZoneCombobox
+                value={timeZone}
+                onChange={setTimeZone}
+                ariaLabel={t("timeZone")}
+              />
+              {/* Sent only when changed, like the VAT period. */}
+              {timeZone !== initialData.timeZone && (
+                <input type="hidden" name="timeZone" value={timeZone} />
+              )}
             </Field>
           </div>
         </section>

@@ -10,8 +10,13 @@ describe("contextForAgent", () => {
   beforeEach(() => {
     getSession.mockReset();
     getSession.mockResolvedValue({
-      user: { id: "u1", locale: "el", timeZone: "UTC" },
-      org: { id: "o1", countryCode: "GR", defaultCurrency: "EUR" },
+      user: { id: "u1", locale: "el" },
+      org: {
+        id: "o1",
+        countryCode: "GR",
+        defaultCurrency: "EUR",
+        timeZone: "Europe/Athens",
+      },
       role: "admin",
     });
   });

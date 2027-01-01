@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { addContactTaxFields } from "@/lib/contacts";
-import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { enqueueInTx } from "@/lib/jobs";
 import { createRng, type Rng } from "./rng";
 import {

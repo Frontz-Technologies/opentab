@@ -1,17 +1,16 @@
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { countryZone } from "@/lib/geo";
 import { todayInZone } from "@/lib/iso-date";
 
-/** The company's time zone, its country's for now. */
+/** The company's stored time zone. */
 export async function companyZone(db: Db, orgId: string): Promise<string> {
   const [org] = await db
-    .select({ countryCode: organisations.countryCode })
+    .select({ timeZone: organisations.timeZone })
     .from(organisations)
     .where(eq(organisations.id, orgId));
   if (!org) throw new Error("Organisation not found");
-  return countryZone(org.countryCode);
+  return org.timeZone;
 }
 
 /** The company's day (YYYY-MM-DD) at `now`. */

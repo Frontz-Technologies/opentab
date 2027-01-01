@@ -11,11 +11,9 @@ import {
   isValidImportId,
   parseCsv,
   type AiSuggestionsInput,
-} from "@/lib/import";
-import {
   getAiColumnMatches,
   type AiSuggestion,
-} from "@/lib/import/core/ai-match";
+} from "@/lib/import";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
 import { getTranslations } from "next-intl/server";

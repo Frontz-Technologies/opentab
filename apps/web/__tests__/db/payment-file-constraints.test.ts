@@ -64,7 +64,7 @@ const fileRow = (over: Row = {}): Row => {
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   const org = await db.execute(
-    sql`insert into organisation (name, slug, country_code, default_currency) values ('Org', 'org', 'CH', 'EUR') returning id`,
+    sql`insert into organisation (name, slug, country_code, default_currency, time_zone) values ('Org', 'org', 'CH', 'EUR', 'UTC') returning id`,
   );
   orgId = org.rows[0].id as string;
   contactId = (

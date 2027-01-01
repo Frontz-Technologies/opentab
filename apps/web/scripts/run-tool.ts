@@ -57,7 +57,6 @@ async function main() {
   const [user] = await db
     .select({
       locale: users.locale,
-      timezone: users.timezone,
       isDemo: users.isDemo,
     })
     .from(users)
@@ -77,7 +76,7 @@ async function main() {
     countryCode: org.countryCode,
     baseCurrency: org.defaultCurrency,
     locale: user.locale,
-    timeZone: user.timezone,
+    timeZone: org.timeZone,
     db,
   });
   const result = await execute(

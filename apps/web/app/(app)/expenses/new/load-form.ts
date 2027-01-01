@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { contacts, expenseCategories, expenseGroups } from "@opentab/db/schema";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { getCountryProvider } from "@/lib/country";
-import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { inOrg } from "@/lib/tenancy";
 
 /** What the expense form offers to choose from, new or edit. */

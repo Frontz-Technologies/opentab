@@ -1,7 +1,9 @@
-import type { LineItem } from "@/lib/entities";
-import { statedOverflow } from "@/lib/entities/bill-form";
-import type { BillFormValues } from "@/lib/entities";
-import type { CurrentFormState } from "@/lib/expenses/extraction-preview-state";
+import {
+  type LineItem,
+  statedOverflow,
+  type BillFormValues,
+} from "@/lib/entities";
+import type { CurrentFormState } from "@/lib/expenses/client";
 
 type FormLine = BillFormValues["lines"][number];
 

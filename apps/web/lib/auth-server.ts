@@ -10,7 +10,7 @@ import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
 import { createCompany } from "./company";
-import { companyChoiceSchema } from "./entities/company";
+import { companyChoiceSchema } from "@/lib/entities";
 import {
   demoClosedPlugin,
   demoLimitsPlugin,
@@ -186,7 +186,7 @@ If you didn't request this, you can safely ignore this email.`,
             throw new APIError("BAD_REQUEST", {
               code: "COMPANY_REQUIRED",
               message:
-                "Choose the country of your business and the currency of your books.",
+                "Choose the country of your business, your time zone and the currency of your books.",
             });
           }
           if (demo) return { data: { ...user, isDemo: true } };

@@ -2,10 +2,10 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
-  users,
   organisations,
   orgMemberships,
   userPreferences,
+  users,
 } from "@opentab/db/schema";
 
 const { dbHolder, authUser } = vi.hoisted(() => ({
@@ -92,12 +92,9 @@ describe("session user locale", () => {
     expect((await as("u-none"))?.user.numberFormat).toBeUndefined();
   });
 
-  it("gives the context the saved time zone", async () => {
-    await db
-      .update(users)
-      .set({ timezone: "America/New_York" })
-      .where(eq(users.id, "u-el"));
-    expect((await as("u-el"))?.user.timeZone).toBe("America/New_York");
+  it("gives the context the company's time zone", async () => {
+    await db.update(organisations).set({ timeZone: "America/New_York" });
+    await as("u-el");
     expect((await contextForWeb()).org.timeZone).toBe("America/New_York");
   });
 

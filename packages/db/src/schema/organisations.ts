@@ -18,6 +18,8 @@ export const organisations = pgTable(
     taxId: varchar("tax_id", { length: 50 }),
     taxAuthority: varchar("tax_authority", { length: 255 }),
     countryCode: varchar("country_code", { length: 2 }).notNull(),
+    // One IANA zone, no default: it decides which day "today" is.
+    timeZone: varchar("time_zone", { length: 64 }).notNull(),
     // No default: the person chooses the currency of the books.
     defaultCurrency: varchar("default_currency", { length: 3 }).notNull(),
     fiscalYearStart: integer("fiscal_year_start").notNull().default(1),

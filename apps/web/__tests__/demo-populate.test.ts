@@ -36,6 +36,7 @@ describe("populateOrgDemo count invariant", () => {
       .values({
         name: DEMO_ORG.name,
         slug: `${DEMO_ORG.slug}-count-invariant`,
+        timeZone: "UTC",
         countryCode: DEMO_ORG.countryCode,
         defaultCurrency: DEMO_ORG.defaultCurrency,
       })
@@ -127,6 +128,7 @@ describe("populateOrgDemo count invariant", () => {
       .values({
         name: DEMO_ORG.name,
         slug: `${DEMO_ORG.slug}-cat-seed`,
+        timeZone: "UTC",
         countryCode: DEMO_ORG.countryCode,
         defaultCurrency: DEMO_ORG.defaultCurrency,
       })

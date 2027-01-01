@@ -1,5 +1,4 @@
-import { Money } from "@/lib/books/client";
-import { quoteFigures } from "@/lib/books/quote-figures";
+import { Money, quoteFigures } from "@/lib/books/client";
 import { toAmount } from "@/lib/validation";
 
 interface NoticeLine {

@@ -28,6 +28,7 @@ try {
       password: randomUUID(),
       country: "GR",
       currency: "EUR",
+      timeZone: "Europe/Athens",
     },
     headers: { origin: new URL(base).origin },
   });

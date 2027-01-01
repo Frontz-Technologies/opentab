@@ -40,6 +40,7 @@ export const DEMO_ORG = {
   taxAuthority: "Athens 1st FAE",
   countryCode: "GR",
   defaultCurrency: "EUR",
+  timeZone: "Europe/Athens",
   addressLine1: "15 Themistokleous Street",
   city: "Athens",
   postalCode: "10677",

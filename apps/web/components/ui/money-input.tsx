@@ -16,7 +16,7 @@ import {
   readMoneyText,
   type NumberFormat,
   type TextReading,
-} from "@/lib/validation/money";
+} from "@/lib/validation";
 
 type MoneyInputProps = {
   value: string;

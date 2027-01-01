@@ -53,7 +53,13 @@ describe.skipIf(!enabled)("T-25: two send jobs for one document", () => {
       const slug = `job-once-${randomUUID()}`;
       const [{ id }] = await db
         .insert(organisations)
-        .values({ name: slug, slug, countryCode: "GR", defaultCurrency: "EUR" })
+        .values({
+          name: slug,
+          slug,
+          timeZone: "Europe/Athens",
+          countryCode: "GR",
+          defaultCurrency: "EUR",
+        })
         .returning({ id: organisations.id });
       return id;
     };
