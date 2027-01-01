@@ -1,6 +1,5 @@
 import { runPruneCache } from "@/lib/fx";
-import type { JobPayload } from "../types";
-import { QUEUE } from "../types";
+import { QUEUE, type JobPayload } from "@/lib/jobs";
 
 /** The rate cache holds no tenant data: it runs on the app connection. */
 export async function processFxPruneCache(

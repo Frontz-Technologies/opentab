@@ -13,7 +13,7 @@ import type { SubmitInvoiceResult } from "@/lib/country/submit-outcome";
 import { AfterAttemptError } from "@/lib/country/submit-outcome";
 import { createLogger } from "@/lib/logging";
 import type { inOrg } from "@/lib/tenancy";
-import type { OrgJobContext } from "../define-job";
+import type { OrgJobContext } from "@/lib/jobs";
 
 /**
  * A cancel that answers one of these may succeed later: the copy was busy or in

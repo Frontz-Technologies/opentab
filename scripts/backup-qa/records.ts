@@ -14,8 +14,8 @@ import { eq } from "drizzle-orm";
 import { encryptApiKey, decryptApiKey } from "../lib/ai/encryption";
 import { encryptField, decryptField } from "../lib/country/crypto";
 import { db } from "../lib/db";
-import { pruneRecoveryPoints } from "../lib/jobs/backup/repository";
-import { backupSet } from "../lib/jobs/backup/tools";
+import { pruneRecoveryPoints } from "../lib/backup/repository";
+import { backupSet } from "../lib/backup/tools";
 
 const documentNumber = "BACKUP-QA-DOC-001";
 const attachmentBytes = Buffer.from(
