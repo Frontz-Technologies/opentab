@@ -7,3 +7,7 @@ export { extractReceiptData, ExtractionDeclined } from "./ai-extraction";
 export type { ExtractedExpenseData } from "./ai-extraction";
 export { ensureCategoriesSeeded } from "./category-seed";
 export { activeCategories } from "./categories";
+export { listExpenseCategories, listExpenseGroups } from "./categories";
+export { creditTargets } from "./credit-targets";
+export { readReceipt, type ReceiptRead } from "./read-receipt";
+export { checkReceiptFile } from "./file-checks";

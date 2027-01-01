@@ -1,7 +1,6 @@
 import type { z } from "zod";
 import { lineSchema, lineErrorsOf, type LineField } from "./document-line";
-import { quoteFigures } from "@/lib/books/quote-figures";
-import { MOST_AMOUNT } from "@/lib/books/client";
+import { quoteFigures, MOST_AMOUNT } from "@/lib/books/client";
 
 /** The reason code of a document or line whose stored amount does not fit. */
 export const AMOUNT_TOO_LARGE_MESSAGE = "amount_too_large";

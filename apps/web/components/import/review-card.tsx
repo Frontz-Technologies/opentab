@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import type { CardShape } from "@/lib/import/preview-formatter";
+import type { CardShape } from "@/lib/import/client";
 
 interface ReviewCardProps {
   rowNumber: number;

@@ -1,10 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { expenseCategories } from "@opentab/db/schema";
 import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
-import {
-  getAiSettingsSecret,
-  isReceiptExtractionEnabled,
-} from "@/lib/ai/settings";
+import { getAiSettingsSecret, isReceiptExtractionEnabled } from "@/lib/ai";
 import { createLogger } from "@/lib/logging";
 import type { Db } from "@opentab/db";
 import type { FileScope } from "@/lib/files";

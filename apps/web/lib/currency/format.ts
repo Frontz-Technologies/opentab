@@ -1,4 +1,4 @@
-import { localizeSeparators, type NumberFormat } from "@/lib/validation/money";
+import { localizeSeparators, type NumberFormat } from "@/lib/validation";
 
 export interface FormatMoneyOptions {
   /**

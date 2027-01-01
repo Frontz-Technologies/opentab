@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { PeriodKey } from "@/lib/reports/types";
+import type { PeriodKey } from "@/lib/reports";
 
 const periods: { key: PeriodKey; labelKey: string }[] = [
   { key: "month", labelKey: "periodMonth" },

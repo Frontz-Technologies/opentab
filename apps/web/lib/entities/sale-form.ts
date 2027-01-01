@@ -10,9 +10,9 @@ import {
   UNIT_CODES,
   SALE_CATEGORIES,
   vatExemptionByCode,
+  quoteFigures,
 } from "@/lib/books/client";
 // Client-safe file of the books module: its index also holds server-only code.
-import { quoteFigures } from "@/lib/books/quote-figures";
 
 export const saleFormLineSchema = z.strictObject({
   productId: z.uuid().nullable().optional(),

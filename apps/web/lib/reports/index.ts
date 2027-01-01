@@ -41,3 +41,6 @@ export type { DashboardData, PeriodKey } from "./types";
 export { monthsBetween, PERIOD_PRESETS, resolvePeriod } from "./period";
 export { todayInZone } from "@/lib/iso-date";
 export type { PeriodPreset, ResolvedPeriod } from "./period";
+export type { PnlReportData, VatReportData } from "./types";
+export type { InsightCard } from "./insights/types";
+export type { OrgTaxSettings } from "./tax/types";

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { type DateRange } from "react-day-picker";
-import type { VatReportData } from "@/lib/reports/types";
+import type { VatReportData } from "@/lib/reports";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { unwrapResult } from "@/components/forms/unwrap-result";
 import { getVatReport, resolveReportPeriod } from "../actions";

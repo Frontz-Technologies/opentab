@@ -45,6 +45,13 @@ const STRICT_LIB_MODULES = [
   "document-files",
   "assistant",
   "geo",
+  "reports",
+  "activities",
+  "validation",
+  "config",
+  "entities",
+  "expenses",
+  "import",
 ];
 
 // Flat config replaces rule options per file, so every no-restricted-imports

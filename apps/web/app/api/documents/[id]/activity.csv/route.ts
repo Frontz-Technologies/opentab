@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { documents, activities, users } from "@opentab/db/schema";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";
-import { activitiesToCsv } from "@/lib/activities/csv";
+import { activitiesToCsv } from "@/lib/activities";
 import { ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { attachmentDisposition } from "@/lib/content-disposition";

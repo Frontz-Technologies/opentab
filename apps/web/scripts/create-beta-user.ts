@@ -11,7 +11,7 @@ config(); // .env
 
 import { auth } from "../lib/auth-server";
 import { randomBytes } from "node:crypto";
-import { companyChoiceSchema } from "../lib/entities/company";
+import { companyChoiceSchema } from "@/lib/entities";
 
 async function main() {
   const [, , email, name, country, currency, orgNameArg] = process.argv;

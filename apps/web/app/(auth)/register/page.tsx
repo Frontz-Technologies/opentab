@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { RegisterClient } from "./register-client";
 import { LegalFooter } from "@/components/auth/legal-footer";
-import { getLegalUrls } from "@/lib/config/legal";
+import { getLegalUrls } from "@/lib/config";
 
 // Server wrapper: resolves LEGAL_*_URL for the client form. Consent text and
 // footer render only when both URLs are set (no dead links).
