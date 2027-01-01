@@ -4,7 +4,6 @@
 // each MARK lands once. Read-only: GETs of the two RequestDocs operations,
 // never submits, cancels or issues.
 
-import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
 import type { IntegrationSyncTrigger } from "@opentab/country-kit";
@@ -87,7 +86,7 @@ const defaultStartDate = (now: Date) => `${now.getUTCFullYear()}-01-01`;
 
 async function configOrNull(orgId: string): Promise<MyDataConfig | null> {
   try {
-    return await loadMydataConfig(db, orgId);
+    return await inOrg({ orgId }, (db) => loadMydataConfig(db, orgId));
   } catch (err) {
     if (err instanceof MydataInboundError && err.code === "no_credentials") {
       return null;

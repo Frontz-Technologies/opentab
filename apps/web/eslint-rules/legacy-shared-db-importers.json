@@ -38,7 +38,6 @@
   "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/repair.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/sync.ts",
   "lib/expenses/category-seed.ts",
   "lib/fx/jobs/prewarm-rates.ts",
   "lib/fx/jobs/prune-cache.ts",

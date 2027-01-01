@@ -15,7 +15,10 @@ vi.mock(
 );
 
 vi.mock("@/lib/tenancy", () => ({
-  inOrg: (_id: unknown, fn: (db: unknown) => unknown) => fn({}),
+  inOrg: (id: unknown, fn: (db: unknown) => unknown) => {
+    expect(id).toEqual({ orgId: ORG });
+    return fn({});
+  },
 }));
 
 import { runMydataIntegrationSync } from "../lib/country/providers/gr/integrations/mydata/inbound/job";
