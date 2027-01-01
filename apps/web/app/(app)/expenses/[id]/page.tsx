@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { activeCategories, ensureCategoriesSeeded } from "@/lib/expenses";
 import { canBePaidOn } from "@/lib/books/client";
 import { notFound, redirect } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
@@ -20,7 +21,6 @@ import { listDocumentFiles } from "@/lib/document-files";
 import { can } from "@/lib/permissions";
 import { getSession } from "@/lib/session";
 import { inOrg } from "@/lib/tenancy";
-import { activeCategories } from "../active-categories";
 import { BILL_STATE_COLORS, billState } from "../bill-state";
 import { BillCreditLinks } from "./bill-credit-links";
 import { BillFacts, BillNotices } from "./bill-facts";
@@ -85,7 +85,10 @@ export default async function ExpenseDetailPage({
   const canEdit = can(session.role, "books.write") && bill.status !== "void";
   const ask = canEdit ? asks : null;
   const categories = canEdit
-    ? await activeCategories(orgId, session.org.countryCode)
+    ? await inOrg(tenant, async (db) => {
+        await ensureCategoriesSeeded(orgId, session.org.countryCode, db);
+        return activeCategories(db, orgId);
+      })
     : undefined;
   const supplier = bill.contactName ?? bill.counterpartyName;
   const state = billState(bill);
