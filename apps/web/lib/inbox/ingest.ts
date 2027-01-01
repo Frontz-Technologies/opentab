@@ -11,6 +11,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
+import { companyToday } from "@/lib/company";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
 import { safeExtension } from "@/lib/storage";
@@ -260,7 +261,7 @@ export async function isLegitimatelyUnmatched(
   }
   return !(await canDraftWithRealRate(db, orgId, {
     currency: row.currency,
-    issueDate: row.issueDate ?? new Date().toISOString().slice(0, 10),
+    issueDate: row.issueDate ?? (await companyToday(db, orgId)),
   }));
 }
 

@@ -68,7 +68,7 @@ export async function setStartDate(
   db: Db,
   orgId: string,
   date: string,
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string,
 ): Promise<SetStartDateResult> {
   if (!isValidStartDate(date, today)) {
     return { ok: false, reason: "invalid_start_date" };

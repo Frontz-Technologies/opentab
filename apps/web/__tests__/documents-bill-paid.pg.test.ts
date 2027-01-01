@@ -200,6 +200,7 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
         orgId: org,
         documentId: id,
         paid: { origin: "file", proof: "PAID 100.00" },
+        today: new Date().toISOString().slice(0, 10),
       }),
     );
     const onCredit = await storedRecord(db, org, {

@@ -11,6 +11,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
+import { companyToday } from "@/lib/company";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { applyLocked, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
@@ -257,7 +258,7 @@ async function notDrafted(
     (isReceivedCreditNoteRow(row) && !options.prepare) ||
     !(await canDraftWithRealRate(db, orgId, {
       currency: row.currency,
-      issueDate: row.issueDate ?? today(),
+      issueDate: row.issueDate ?? (await companyToday(db, orgId)),
     }));
   if (!stay) return null;
   if (options.ignoreIfUnmatched) {
@@ -266,8 +267,6 @@ async function notDrafted(
   }
   return { kind: "unmatched", inboxItemId: row.id };
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** The provider's plan when it has one for the record, else one line as stated. */
 const planOf = (
@@ -280,7 +279,8 @@ const planOf = (
 export async function prepareBillOfRow(
   row: InboxItem,
 ): Promise<{ bill: BillPlan }> {
-  const record = { ...row, issueDate: row.issueDate ?? today() };
+  const issueDate = row.issueDate ?? (await companyToday(db, row.orgId));
+  const record = { ...row, issueDate };
   const base = await orgCurrencyOf(db, row.orgId);
   const plan = await prepareBillFromRecord(db, row.orgId, record, base);
   return { bill: { ...plan, paid: fileProofOf(row) } };

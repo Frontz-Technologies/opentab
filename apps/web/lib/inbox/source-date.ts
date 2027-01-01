@@ -41,7 +41,10 @@ type DatedSource = {
 };
 
 /** The same day in code, for one row, with what it is. */
-export function datedSource(row: DatedSource): {
+export function datedSource(
+  row: DatedSource,
+  today: string,
+): {
   date: string;
   basis: DateBasis;
 } {
@@ -51,7 +54,7 @@ export function datedSource(row: DatedSource): {
   if (typeof mail === "string" && isRealDay(mail)) {
     return { date: mail, basis: "mail" };
   }
-  const fetched = (row.fetchedAt ?? new Date()).toISOString().slice(0, 10);
+  const fetched = row.fetchedAt?.toISOString().slice(0, 10) ?? today;
   return { date: fetched, basis: "fetched" };
 }
 

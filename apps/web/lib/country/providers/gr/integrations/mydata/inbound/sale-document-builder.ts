@@ -7,6 +7,7 @@
 import { INBOX_ITEM_LINK_METHOD, type InboxItem } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createDocumentOnce, recordAutomaticPayment } from "@/lib/books";
+import { companyToday } from "@/lib/company";
 import { linkRowToSaleDocument } from "@/lib/inbox";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { clientContactFor } from "./contacts";
@@ -80,6 +81,7 @@ export async function buildSaleDocument(
           orgId,
           documentId: made.id,
           paid: { origin: "record" },
+          today: await companyToday(tx, orgId),
         });
       }
       if (kind === "credit_note" && made.created) {

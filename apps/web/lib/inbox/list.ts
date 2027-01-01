@@ -8,6 +8,7 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { companyToday } from "@/lib/company";
 import { db as sharedDb } from "@/lib/db";
 import { signedBillTotal } from "./bill-total";
 import { isSourceRecordOrigin } from "./expense-source";
@@ -193,8 +194,9 @@ export async function documentsForKeys(
     );
     byKey.set(`${row.type}:${d.doc.id}`, row);
   }
+  const today = await companyToday(db, orgId);
   for (const d of sourceRows) {
-    const day = datedSource(d);
+    const day = datedSource(d, today);
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,

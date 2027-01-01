@@ -1,3 +1,5 @@
+export { todayInZone } from "@/lib/iso-date";
+
 export const PERIOD_PRESETS = [
   "this_month",
   "last_month",
@@ -26,26 +28,6 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
 const daysIn = (y: number, m: number) =>
   new Date(Date.UTC(y, m, 0)).getUTCDate();
-
-/**
- * Calendar date (YYYY-MM-DD) of `now` in an IANA time zone. An invalid
- * zone falls back to UTC.
- */
-export function todayInZone(now: Date, timeZone: string): string {
-  const format = (tz: string) =>
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: tz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(now);
-  try {
-    return format(timeZone);
-  } catch (e) {
-    if (e instanceof RangeError) return format("UTC");
-    throw e;
-  }
-}
 
 function parseIso(value: string): [number, number, number] {
   const m = ISO_DATE.exec(value);

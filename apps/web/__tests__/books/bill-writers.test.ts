@@ -33,7 +33,7 @@ const priced = (price: string): ContentInput => ({
 });
 
 async function bill(
-  extra: { paidOn?: string; paid?: { origin: "record" } } = {},
+  extra: Pick<Parameters<typeof createBill>[1], "paidOn" | "paid"> = {},
 ) {
   const { id } = await run((tx) =>
     createBill(tx, {
@@ -57,7 +57,9 @@ const stored = async (id: string) =>
 
 describe("the public writers and a bill", () => {
   it("refuse new lines, a rate, a currency and the tax flag", async () => {
-    const id = await bill({ paid: { origin: "record" } });
+    const id = await bill({
+      paid: { origin: "record", today: new Date().toISOString().slice(0, 10) },
+    });
     const before = await stored(id);
     const writes = [
       () =>
@@ -115,7 +117,15 @@ describe("the public writers and a bill", () => {
 describe("a corrected supplier", () => {
   it.each([
     ["typed", { paidOn: "2026-12-14" }],
-    ["automatic", { paid: { origin: "record" as const } }],
+    [
+      "automatic",
+      {
+        paid: {
+          origin: "record" as const,
+          today: new Date().toISOString().slice(0, 10),
+        },
+      },
+    ],
   ])("moves the %s payment with the bill", async (_, paid) => {
     const id = await bill(paid);
     const contactId = await createContact(db, org);

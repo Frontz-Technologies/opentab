@@ -57,7 +57,8 @@ export async function createBill(
   input: {
     document: NewDocument;
     paidOn?: string;
-    paid?: AutoProof | null;
+    /** With the company's day: a bill dated after it is not paid. */
+    paid?: (AutoProof & { today: string }) | null;
     /** A stored file of the organisation, attached as the bill is made. */
     fileId?: string;
     importIdempotencyKey?: string;
@@ -125,6 +126,7 @@ export async function createBill(
         orgId: document.orgId,
         documentId: made.id,
         paid,
+        today: paid.today,
       });
     }
     if (!made.created) {

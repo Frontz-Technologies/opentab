@@ -92,6 +92,7 @@ const autoPay = (org: string, documentId: string) =>
       orgId: org,
       documentId,
       paid: { origin: "record" },
+      today: new Date().toISOString().slice(0, 10),
     }),
   );
 
