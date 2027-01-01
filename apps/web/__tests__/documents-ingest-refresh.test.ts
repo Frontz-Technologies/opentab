@@ -132,6 +132,42 @@ describe("ingest of a myDATA record read again", () => {
     expect(stored.documentId).not.toBeNull();
   });
 
+  it("keeps the payload's facts up to date, and keeps those a read does not state", async () => {
+    const read = (facts: Partial<Parameters<typeof sourceRecord>[0]>) =>
+      ingestSourceRecord(
+        orgId,
+        sourceRecord({
+          source: "mydata_received",
+          externalRef: "REF-FACTS",
+          amount: "10.00",
+          documentNumber: "F-1",
+          ...facts,
+        }),
+      );
+    const first = await read({ paidOnSpot: true });
+    const facts = async () => {
+      const { paidOnSpot, creditParkReason } = await row(first.inboxItemId);
+      return { paidOnSpot, creditParkReason };
+    };
+    expect(await facts()).toEqual({
+      paidOnSpot: true,
+      creditParkReason: null,
+    });
+
+    await read({ paidOnSpot: false, creditParkReason: "totals" });
+    const stated = { paidOnSpot: false, creditParkReason: "totals" };
+    expect(await facts()).toEqual(stated);
+
+    await read({});
+    expect(await facts()).toEqual(stated);
+
+    await read({ paidOnSpot: null, creditParkReason: null });
+    expect(await facts()).toEqual({
+      paidOnSpot: null,
+      creditParkReason: null,
+    });
+  });
+
   it("refreshes the identity columns and the purchase counterparty of a stored row", async () => {
     const first = await ingestSourceRecord(
       orgId,

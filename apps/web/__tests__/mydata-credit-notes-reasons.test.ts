@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { connectorSyncStates } from "@opentab/db/schema";
+import { connectorSyncStates, inboxItems } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -136,6 +136,20 @@ describe("AC-8: a parked credit note names the real reason", () => {
   it("a purchase credit whose lines miss its totals says so", async () => {
     m.received.mockResolvedValueOnce(page([credit(1, { net: "700.00" })]));
     await sync();
+    expect(await reasons()).toEqual(["credit_totals"]);
+  });
+
+  it("a credit no build was ever tried for says why too", async () => {
+    const { toSourceRecord } = await import(`${base}/mapper`);
+    const { ingestSourceRecord } = await import("@/lib/inbox");
+    const record = toSourceRecord(credit(1, { net: "700.00" }), "received");
+    await ingestSourceRecord(orgId, record, { manualOnly: true });
+
+    const [row] = await db()
+      .select({ failed: inboxItems.buildFailure })
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, orgId));
+    expect(row.failed).toBeNull();
     expect(await reasons()).toEqual(["credit_totals"]);
   });
 

@@ -79,15 +79,11 @@ const LAYERS = {
 
 const ORDER = Object.values(LAYERS).flat();
 
-// Wrong-way imports that exist today. Only delete lines; a test fails on a stale one.
-const ALLOWED = ["inbox > country"];
-
 const LIB = ["lib-module", "lib-file"];
 const ABOVE_LIB = ["app", "components", "hooks", "i18n", "entry", "tests"];
 
-/** The `boundaries/dependencies` policies for the order, minus `allowed`. */
-function layerPolicies(allowed = ALLOWED) {
-  const allow = new Set(allowed);
+/** The `boundaries/dependencies` policies for the order. */
+function layerPolicies() {
   const forbid = (from, to, pair) => ({
     from: { element: from },
     disallow: { to: { element: to } },
@@ -95,8 +91,7 @@ function layerPolicies(allowed = ALLOWED) {
   });
   const lib = ORDER.flatMap((name, i) => {
     const from = { type: LIB, captured: { name } };
-    const open = (to) => !allow.has(`${name} > ${to}`);
-    const later = ORDER.slice(i + 1).filter(open);
+    const later = ORDER.slice(i + 1);
     return [
       ...(later.length
         ? [
@@ -107,11 +102,7 @@ function layerPolicies(allowed = ALLOWED) {
             ),
           ]
         : []),
-      forbid(
-        from,
-        { type: ABOVE_LIB.filter(open) },
-        `${name} > {{to.element.types.[0]}}`,
-      ),
+      forbid(from, { type: ABOVE_LIB }, `${name} > {{to.element.types.[0]}}`),
     ];
   });
   // Entry files run outside Next.js: no pages, actions or components.
@@ -123,4 +114,4 @@ function layerPolicies(allowed = ALLOWED) {
   return [...lib, entry];
 }
 
-module.exports = { ORDER, ALLOWED, layerPolicies };
+module.exports = { ORDER, layerPolicies };
