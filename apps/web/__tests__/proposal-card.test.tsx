@@ -743,7 +743,7 @@ describe("who proposed it, notes and formats", () => {
       initial: base({
         diff: {
           unitPrice: { before: "1250.5", after: "1300" },
-          vatRate: { before: "24.00", after: "13.5" },
+          rate: { before: "24.00", after: "13.5" },
           dueDate: { before: null, after: "2026-01-02" },
           reference: { before: null, after: "2026-01-02" },
         },
@@ -1106,8 +1106,8 @@ describe("editing amounts, rates, notes and choices", () => {
       show(
         {
           initial: base({
-            fields: { id: ID, vatRate: "24.00" },
-            diff: { vatRate: { before: "13.00", after: "24.00" } },
+            fields: { id: ID, rate: "24.00" },
+            diff: { rate: { before: "13.00", after: "24.00" } },
           }),
           api,
         },
@@ -1117,7 +1117,7 @@ describe("editing amounts, rates, notes and choices", () => {
       await typeInto("VAT rate", typed);
       save();
       await waitFor(() =>
-        expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, vatRate: sent }),
+        expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, rate: sent }),
       );
     },
   );
@@ -1186,11 +1186,23 @@ describe("editing amounts, rates, notes and choices", () => {
     expect(screen.getByRole("alert").textContent).toContain("Unit price");
   });
 
+  it("edits a product's VAT category, never a tax line's", () => {
+    const fields = { categoryCode: "S", "taxes.0.categoryCode": "S" };
+    show({
+      initial: base({
+        fields: { id: ID, ...fields },
+        diff: { categoryCode: { before: "E", after: "S" } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  });
+
   it("compares values, not text: 13 is 13.00, so it changes nothing", async () => {
     const { api } = show({
       initial: base({
-        fields: { id: ID, vatRate: "13.00" },
-        diff: { vatRate: { before: "13", after: "13.00" } },
+        fields: { id: ID, rate: "13.00" },
+        diff: { rate: { before: "13", after: "13.00" } },
       }),
     });
     fireEvent.click(editBtn());

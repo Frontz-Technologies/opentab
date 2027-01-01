@@ -128,4 +128,15 @@ describe("products schema", () => {
 
     expect(remaining.length).toBe(0);
   });
+
+  it.each([
+    ["E", "24"],
+    ["S", "0"],
+  ])("refuses category %s with a rate of %s", async (categoryCode, rate) => {
+    await expect(
+      db.insert(products).values({ orgId, name: "Wrong", categoryCode, rate }),
+    ).rejects.toMatchObject({
+      cause: { constraint: "product_rate_category_valid" },
+    });
+  });
 });

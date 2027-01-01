@@ -798,7 +798,8 @@ CREATE TABLE "product" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "product_org_id_id_idx" UNIQUE("org_id","id"),
 	CONSTRAINT "product_unit_code_valid" CHECK ("product"."unit_code" is null or "product"."unit_code" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')),
-	CONSTRAINT "product_category_code_valid" CHECK ("product"."category_code" in ('S','Z','E','AE','K','G','O'))
+	CONSTRAINT "product_category_code_valid" CHECK ("product"."category_code" in ('S','Z','E','AE','K','G','O')),
+	CONSTRAINT "product_rate_category_valid" CHECK ("product"."rate" is null or ("product"."category_code" = 'S') = ("product"."rate" > 0))
 );
 --> statement-breakpoint
 ALTER TABLE "product" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

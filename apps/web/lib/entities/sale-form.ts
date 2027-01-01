@@ -4,7 +4,7 @@ import {
   type LineFormErrors,
   type SavedFigures,
 } from "./document-amounts";
-import { billLineSchema, lineSchema } from "./document-line";
+import { lineSchema } from "./document-line";
 import { NUMBER_OUT_OF_RANGE_MESSAGE } from "./number-input";
 import { SALE_CATEGORIES, vatExemptionByCode } from "./vat-exemption";
 import { UNIT_CODES } from "@/lib/books/client";
@@ -59,29 +59,24 @@ export const savedFiguresOf =
   };
 
 /** A line as the server takes it: a quantity of 0 is refused there. */
-const serverSchema = (line: typeof lineSchema) =>
-  line.extend({
-    quantity: line.shape.quantity.refine((v) => Number(v) > 0, {
-      error: NUMBER_OUT_OF_RANGE_MESSAGE,
-    }),
-  });
-const saleLine = serverSchema(lineSchema);
-const billLine = serverSchema(billLineSchema as typeof lineSchema);
+const serverLine = lineSchema.extend({
+  quantity: lineSchema.shape.quantity.refine((v) => Number(v) > 0, {
+    error: NUMBER_OUT_OF_RANGE_MESSAGE,
+  }),
+});
 
 /** What the sale form shows for its lines: the amounts and totals the server stores (VAT rounded once over the document), and the lines it would refuse. */
 export function saleFormFigures(
   items: Parameters<SavedFigures>[0],
   pricesIncludeTax: boolean,
   currency: string,
-  /** A supplier's bill takes prices of up to 6 decimals. */
-  side: "sale" | "bill" = "sale",
 ): ReturnType<SavedFigures> & { errors: LineFormErrors | null } {
   const figures = savedFiguresOf(currency);
   return {
     ...figures(items, pricesIncludeTax),
     errors: lineFormErrors(
       { items, usesInclusiveTax: pricesIncludeTax },
-      side === "bill" ? billLine : saleLine,
+      serverLine,
       figures,
     ),
   };

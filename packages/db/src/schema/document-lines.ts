@@ -11,15 +11,12 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { sql, type SQLWrapper } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { documents } from "./documents";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 import { products } from "./products";
-
-/** A UN/ECE rec 20 unit the books know; lines and products take the same. */
-export const unitCodeValid = (column: SQLWrapper) =>
-  sql`${column} is null or ${column} in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')`;
+import { unitCodeValid } from "./one-of";
 
 /** One priced line of a document. */
 export const documentLines = pgTable(

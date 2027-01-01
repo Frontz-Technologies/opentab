@@ -11,7 +11,7 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { unitCodeValid } from "./document-lines";
+import { unitCodeValid } from "./one-of";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 
@@ -31,7 +31,7 @@ export const products = pgTable(
     categoryCode: varchar("category_code", { length: 2 })
       .notNull()
       .default("S"),
-    /** null: the country's default rate applies. */
+    /** null: the country's default rate on an S product, 0 on the others. */
     rate: numeric("rate", { precision: 7, scale: 4 }),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -48,6 +48,10 @@ export const products = pgTable(
     check(
       "product_category_code_valid",
       sql`${table.categoryCode} in ('S','Z','E','AE','K','G','O')`,
+    ),
+    check(
+      "product_rate_category_valid",
+      sql`${table.rate} is null or (${table.categoryCode} = 'S') = (${table.rate} > 0)`,
     ),
     orgIsolation(table.orgId),
   ],

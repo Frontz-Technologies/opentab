@@ -111,6 +111,35 @@ describe("create_product", () => {
     expect(await count()).toBe(0);
   });
 
+  it.each([
+    ["E", "24"],
+    ["S", "0"],
+  ])("refuses category %s with a rate of %s", async (categoryCode, rate) => {
+    const r = await execute(
+      "create_product",
+      { ...valid, categoryCode, rate },
+      ctxFor(db),
+    );
+    expect(!r.ok && r.error.issues).toEqual([
+      { path: "rate", message: "product_rate_category" },
+    ]);
+    expect(await count()).toBe(0);
+  });
+
+  it.each([
+    ["unitPrice", "1.1234567"],
+    ["rate", "24.555"],
+  ])("refuses %s %s instead of rounding it", async (field, value) => {
+    const r = await execute(
+      "create_product",
+      { ...valid, [field]: value },
+      ctxFor(db),
+    );
+    expect(!r.ok && r.error.issues).toEqual([
+      { path: field, message: "number_invalid" },
+    ]);
+  });
+
   it("is forbidden for an accountant and writes nothing", async () => {
     const r = await execute(
       "create_product",
@@ -171,6 +200,22 @@ describe("update_product", () => {
       unitPrice: "100.000000",
     });
   });
+
+  it.each([{ categoryCode: "E" }, { rate: "0" }])(
+    "refuses a patch %o that no longer fits the stored product",
+    async (patch) => {
+      const { id } = await seed(ORG);
+      await execute("update_product", { id, rate: "24" }, ctxFor(db));
+      const r = await execute("update_product", { id, ...patch }, ctxFor(db));
+      expect(!r.ok && r.error.issues).toEqual([
+        { path: "rate", message: "product_rate_category" },
+      ]);
+      expect(await row(id)).toMatchObject({
+        categoryCode: "S",
+        rate: "24.0000",
+      });
+    },
+  );
 
   it("does not find another org's product, and leaves it", async () => {
     const { id } = await seed(OTHER, "Other product");
@@ -236,7 +281,7 @@ describe("product numbers are not coerced", () => {
   });
 
   it.each([0, "0"])("stores an explicit VAT rate %j as 0", async (rate) => {
-    const r = await send({ ...valid, rate });
+    const r = await send({ ...valid, categoryCode: "Z", rate });
     const id = (r as { data: { id: string } }).data.id;
     expect(await row(id)).toMatchObject({ rate: "0.0000" });
   });

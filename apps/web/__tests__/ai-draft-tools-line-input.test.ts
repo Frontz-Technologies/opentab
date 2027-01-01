@@ -108,7 +108,7 @@ describe.each([
     ["taxRate", { ...good, taxRate: null }, "taxRate"],
     ["taxRate", { ...good, taxRate: "" }, "taxRate"],
     ["unitPrice", { ...good, unitPrice: undefined }, "unitPrice"],
-    ["unitPrice", { ...good, unitPrice: 0.9975 }, "unitPrice"],
+    ["unitPrice", { ...good, unitPrice: 0.1234567 }, "unitPrice"],
     ["quantity", { ...good, quantity: undefined }, "quantity"],
     ["quantity", { ...good, quantity: 0.00001 }, "quantity"],
     ["quantity", { ...good, quantity: "" }, "quantity"],

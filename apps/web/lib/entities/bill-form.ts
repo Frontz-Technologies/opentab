@@ -7,7 +7,7 @@ import {
   overflowOfSaved,
   type AmountOverflow,
 } from "./document-amounts";
-import { billLineSchema } from "./document-line";
+import { lineSchema } from "./document-line";
 import { SALE_CATEGORIES } from "./vat-exemption";
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
@@ -94,7 +94,7 @@ function billOverflow(form: z.infer<typeof fields>): AmountOverflow | null {
     form.lines.map((l, sortOrder) => ({ ...l, sortOrder, description: "" })),
     form.pricesIncludeTax,
     savedFiguresOf(form.currencyCode),
-    billLineSchema,
+    lineSchema,
   );
 }
 

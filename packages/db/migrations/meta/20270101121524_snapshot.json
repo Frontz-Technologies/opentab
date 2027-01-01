@@ -1,5 +1,5 @@
 {
-  "id": "741ee4b0-ee96-46a1-94af-d70d69316ef4",
+  "id": "f769819f-e455-411e-83e3-1e2c234a6d40",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -7031,6 +7031,10 @@
         "product_category_code_valid": {
           "name": "product_category_code_valid",
           "value": "\"product\".\"category_code\" in ('S','Z','E','AE','K','G','O')"
+        },
+        "product_rate_category_valid": {
+          "name": "product_rate_category_valid",
+          "value": "\"product\".\"rate\" is null or (\"product\".\"category_code\" = 'S') = (\"product\".\"rate\" > 0)"
         }
       },
       "isRLSEnabled": false

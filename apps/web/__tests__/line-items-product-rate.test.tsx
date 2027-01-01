@@ -41,6 +41,16 @@ function addProduct(
   return onChange.mock.calls[0][0][0];
 }
 
+describe("LineItemsBuilder catalogue product without VAT", () => {
+  it.each(["K", "G", "O"])("%s keeps its category at 0%%", (category) => {
+    expect(addProduct(category, null)).toMatchObject({
+      categoryCode: category,
+      taxRate: "0",
+      lineTotal: "100.00",
+    });
+  });
+});
+
 describe("LineItemsBuilder catalogue product without a rate", () => {
   it.each(["E", "Z", "AE"])("%s costs 100.00, not 119.00", (category) => {
     expect(addProduct(category, null)).toMatchObject({

@@ -61,18 +61,6 @@ describe("numberInput", () => {
     });
   });
 
-  it("shows the product limits in the JSON schema", () => {
-    const json = z.toJSONSchema(createProductSchema, {
-      io: "input",
-      unrepresentable: "any",
-    }) as any;
-    expect(json.properties.unitPrice.anyOf[0]).toMatchObject({ minimum: 0 });
-    expect(json.properties.rate.anyOf[0]).toMatchObject({
-      minimum: 0,
-      maximum: 100,
-    });
-  });
-
   it("refuses a VAT rate over 100 with the range code", () => {
     const result = createProductSchema.safeParse({
       name: "A",

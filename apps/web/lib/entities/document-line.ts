@@ -28,13 +28,8 @@ export const lineSchema = z.object({
     .refine((s) => s.trim() !== "", { error: NAME_INVALID_MESSAGE }),
   description: z.string().optional().default(""),
   quantity: decimalInput(4, MOST.quantity),
-  unitPrice: decimalInput(2, MOST.unitPrice),
-  taxRate: decimalInput(2, MOST.taxRate),
-});
-
-/** A supplier's line: their price can be finer than a cent. */
-export const billLineSchema = lineSchema.extend({
   unitPrice: decimalInput(6, MOST.unitPrice),
+  taxRate: decimalInput(2, MOST.taxRate),
 });
 
 /** A sales document line: also the catalogue product and unit. */

@@ -264,7 +264,7 @@ describe("LineItemsBuilder renderRowExtra", () => {
 });
 
 describe("LineItemsBuilder price error", () => {
-  const price = (priceDecimals?: 2 | 6) => {
+  const price = () => {
     render(
       wrap(
         <LineItemsBuilder
@@ -289,7 +289,6 @@ describe("LineItemsBuilder price error", () => {
           defaultTaxRate="24"
           usesInclusiveTax={false}
           currencyCode="EUR"
-          priceDecimals={priceDecimals}
           lineErrors={{ rows: [["unitPrice"]], total: false }}
           recalcOnMount={false}
         />,
@@ -297,12 +296,9 @@ describe("LineItemsBuilder price error", () => {
     );
   };
 
-  it.each([
-    ["a sale", undefined, "up to 2 decimals"],
-    ["a supplier's line", 6 as const, "up to 6 decimals"],
-  ])("says what %s takes", (_, decimals, text) => {
-    price(decimals);
-    expect(document.body.textContent).toContain(text);
+  it("says a price takes up to 6 decimals", () => {
+    price();
+    expect(document.body.textContent).toContain("up to 6 decimals");
     cleanup();
   });
 });

@@ -65,7 +65,11 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
   const storedRate = product?.rate == null ? "" : String(Number(product.rate));
   const [rate, setRate] = useState<string>(storedRate);
   const [active, setActive] = useState<boolean>(product?.active ?? true);
-  const rateOptions = withStoredRate(vatRates, storedRate);
+  // Only a taxable product carries a rate of its own, and never 0.
+  const taxable = categoryCode === "S";
+  const rateOptions = withStoredRate(vatRates, storedRate).filter(
+    (r) => Number(r.rate) > 0,
+  );
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -193,26 +197,28 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
                 </SelectContent>
               </Select>
               <input type="hidden" name="categoryCode" value={categoryCode} />
+              <input type="hidden" name="rate" value={taxable ? rate : ""} />
             </Field>
-            <Field label={t("vatRate")} hint={t("vatRateHelp")}>
-              <Select
-                value={rate}
-                onValueChange={(v) => setRate(v === NO_RATE ? "" : v)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="---" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_RATE}>{t("vatRateNone")}</SelectItem>
-                  {rateOptions.map((vr) => (
-                    <SelectItem key={vr.rate} value={String(vr.rate)}>
-                      {vr.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <input type="hidden" name="rate" value={rate} />
-            </Field>
+            {taxable && (
+              <Field label={t("vatRate")} hint={t("vatRateHelp")}>
+                <Select
+                  value={rate}
+                  onValueChange={(v) => setRate(v === NO_RATE ? "" : v)}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="---" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_RATE}>{t("vatRateNone")}</SelectItem>
+                    {rateOptions.map((vr) => (
+                      <SelectItem key={vr.rate} value={String(vr.rate)}>
+                        {vr.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
           </div>
         </section>
 

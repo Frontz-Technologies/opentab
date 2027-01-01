@@ -183,11 +183,11 @@ test.describe("Products", () => {
 
     await open();
     await expect(vatSelect()).toHaveText("---");
-    await chooseSelectOption(page, vatSelect(), "Exempt (0%)");
+    await chooseSelectOption(page, vatSelect(), "Reduced (13%)");
     await save();
 
     await open();
-    await expect(vatSelect()).toHaveText("Exempt (0%)");
+    await expect(vatSelect()).toHaveText("Reduced (13%)");
     await chooseSelectOption(page, vatSelect(), "Use default rate");
     await save();
 

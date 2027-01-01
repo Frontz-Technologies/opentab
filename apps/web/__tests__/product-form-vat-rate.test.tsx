@@ -113,11 +113,6 @@ describe("product form VAT rate", () => {
     expect(renderEdit(await seed("24.00")).textContent).toBe("24%");
   });
 
-  it("shows a stored 0% rate, not the placeholder", async () => {
-    const trigger = renderEdit(await seed("0.00"));
-    expect(trigger.textContent).toBe("0%");
-  });
-
   it("shows the placeholder when there is no rate", async () => {
     expect(renderEdit(await seed(null)).textContent).toBe("---");
   });
@@ -183,17 +178,20 @@ describe("product form VAT rate", () => {
   it("shows no extra option for a product without a stored rate", async () => {
     const trigger = renderEdit(await seed(null));
     await userEvent.setup().click(trigger);
-    expect(await screen.findAllByRole("option")).toHaveLength(
-      vatRates.length + 1,
-    );
+    expect(await screen.findAllByRole("option")).toHaveLength(vatRates.length);
   });
 
-  it("stores 0% when 0% is chosen", async () => {
-    const p = await seed(null);
-    const trigger = renderEdit(p);
-    await choose(trigger, "0%");
+  it("offers no 0%, and no rate field for another category", async () => {
+    const p = await seed("24.00");
+    renderEdit(p);
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole("combobox")[2]!);
+    expect(screen.queryByRole("option", { name: "0%" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await choose(screen.getAllByRole("combobox")[1]!, "Exempt");
+    expect(screen.getAllByRole("combobox")).toHaveLength(2);
     await save();
-    expect(await stored(p.id)).toBe("0.0000");
+    expect(await stored(p.id)).toBeNull();
   });
 
   it("keeps the rate when the field is missing from the form", async () => {

@@ -75,8 +75,9 @@ const noDecimal = fc.oneof(
  */
 const GOOD: Record<string, number[]> = {
   businessStartYear: [1900, 2000],
-  // A line rate is at most 100.
+  // A rate is at most 100.
   taxRate: [0, 6, 24],
+  rate: [0, 6, 24],
 };
 
 /** The top of the accepted range: bisects when the whole field refuses `hi`. */
@@ -385,8 +386,8 @@ const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
   afterRow: 2,
   skippedByUser: 2,
   defaultPaymentTerms: "ok",
-  unitPrice: "ok",
-  rate: "ok",
+  unitPrice: "decimal",
+  rate: "decimal",
   offset: "ok",
   digitCount: 3,
   port: 1,
@@ -463,8 +464,8 @@ describe("VAT rate: missing, cleared and zero differ", () => {
     ["missing", MISSING, undefined, "24.0000", null],
     ["null", null, null, null, null],
     ["empty", "", null, null, null],
-    ["zero", 0, 0, "0.0000", "0.0000"],
-    ["zero text", "0", 0, "0.0000", "0.0000"],
+    ["zero", 0, "0", "0.0000", "0.0000"],
+    ["zero text", "0", "0", "0.0000", "0.0000"],
   ] as const;
 
   const stored = async (id: string) =>
@@ -485,9 +486,11 @@ describe("VAT rate: missing, cleared and zero differ", () => {
         rate: "24.00",
       })
       .returning();
+    // A rate of 0 goes with a category that has no VAT.
+    const zero = afterCreate !== null && { categoryCode: "Z" };
     const up = await execute(
       "update_product",
-      { id: seed.id, name: "Renamed", ...patch },
+      { id: seed.id, name: "Renamed", ...patch, ...zero },
       ctxFor(db),
     );
     expect(up.ok).toBe(true);
@@ -495,7 +498,7 @@ describe("VAT rate: missing, cleared and zero differ", () => {
 
     const made = await execute(
       "create_product",
-      { ...PRODUCT, ...patch },
+      { ...PRODUCT, ...patch, ...zero },
       ctxFor(db),
     );
     expect(made.ok).toBe(true);
