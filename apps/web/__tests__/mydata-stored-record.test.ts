@@ -569,7 +569,7 @@ describe("the card of a waiting cancellation", () => {
     // Issued by us, so only a person voids it.
     await db()
       .update(documents)
-      .set({ issuer: "opentab", origin: "manual" })
+      .set({ issuer: "opentab", origin: "manual", integration: null })
       .where(eq(documents.orgId, orgId));
     await reopen();
     await sync();
