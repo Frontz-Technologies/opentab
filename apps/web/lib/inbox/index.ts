@@ -126,3 +126,4 @@ export type {
 } from "./types";
 export type { SourceChange } from "./bill-source";
 export { companyToday, companyZone } from "./company-day";
+export { pdfLinkOf } from "./stored-payload";

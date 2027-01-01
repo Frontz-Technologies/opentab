@@ -6,7 +6,12 @@ import {
   type InboxItemPdfState,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { isUuid, linkedTargetHasFile, storeAndAttachFile } from "@/lib/inbox";
+import {
+  isUuid,
+  linkedTargetHasFile,
+  pdfLinkOf,
+  storeAndAttachFile,
+} from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import type { safeFetch } from "@/lib/net-safety";
 import { fetchPdf } from "./fetch-pdf";
@@ -22,15 +27,6 @@ const CLAIM_MS = 10 * 60 * 1000;
 
 export type FetchDocumentResult =
   "gone" | "no_link" | "not_claimed" | "skipped" | PdfDecision["state"];
-
-/** The link as written in the provider payload, or null. Only a string counts. */
-function linkFromPayload(payload: unknown): string | null {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return null;
-  }
-  const value = (payload as Record<string, unknown>).downloadingInvoiceUrl;
-  return typeof value === "string" && value.trim() !== "" ? value : null;
-}
 
 /** `mydata-<MARK>.pdf`, never built from the link or a header. */
 function storedName(mark: string | null): string {
@@ -139,12 +135,16 @@ async function processClaimed(
   claimed: Claimed,
   fetchImpl?: typeof safeFetch,
 ): Promise<FetchDocumentResult> {
-  const link = linkFromPayload(claimed.payload);
+  const link = pdfLinkOf(claimed.payload);
   if (!link) {
     await inOrg({ orgId }, (db) =>
       db
         .update(inboxItems)
-        .set({ pdfState: null, pdfAttempts: 0, pdfNextAttemptAt: null })
+        .set({
+          pdfState: STATE.NO_LINK,
+          pdfAttempts: 0,
+          pdfNextAttemptAt: null,
+        })
         .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId))),
     );
     return "no_link";

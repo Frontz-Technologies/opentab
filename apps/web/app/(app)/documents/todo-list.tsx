@@ -226,6 +226,7 @@ export function cardLines(
   groupKey: string,
 ): string[] {
   if (groupKey === "cancelled_in_source") {
+    if (row.flagDetail?.waiting) return [t("todo.cancelled.waiting")];
     const { expenseId, invoiceId, creditNoteId } = row.target;
     const hasTarget = expenseId || invoiceId || creditNoteId;
     return [t(hasTarget ? "todo.cancelled.kept" : "todo.cancelled.noTarget")];
