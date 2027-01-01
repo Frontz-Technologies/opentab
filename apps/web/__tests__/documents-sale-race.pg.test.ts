@@ -41,10 +41,19 @@ vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
-// The write is not the race under test: a built sale is only counted.
-vi.mock("@/lib/inbox/source-sale", () => ({
-  writeSourceSale: async () => ({ documentId: randomUUID() }),
-}));
+// A sale read as `counted` is not written: most races only count the builds.
+vi.mock("@/lib/inbox/source-sale", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/inbox/source-sale")>();
+  return {
+    writeSourceSale: async (
+      ...args: Parameters<typeof actual.writeSourceSale>
+    ) =>
+      "counted" in args[3]
+        ? { documentId: randomUUID() }
+        : actual.writeSourceSale(...args),
+  };
+});
 
 import { db } from "@/lib/db";
 import { applyTransition, softDeleteDocument } from "@/lib/books";
@@ -115,7 +124,7 @@ const sale = (uid: string) => {
   };
 };
 
-const built = vi.fn(() => ({}) as never);
+const built = vi.fn(() => ({ counted: true }) as never);
 const ingest = (orgId: string, s: ReturnType<typeof sale>) =>
   ingestSourceRecord(orgId, toSourceRecord(s.doc, "transmitted"), {
     readSale: built,
