@@ -63,6 +63,33 @@ describe.each([
     expect(csv).not.toContain("b_row");
   });
 
+  it("writes the whole file as CSV", async () => {
+    const id = await createDocument(db, orgA, kind);
+    await db.insert(activities).values({
+      orgId: orgA,
+      entityType: "document",
+      entityId: id,
+      type: "issued",
+      payload: { note: "a, b" },
+      createdAt: new Date("2026-03-04T05:06:07.000Z"),
+    });
+    const res = await call(route, orgA, id);
+    expect(res.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(await res.text()).toMatchInlineSnapshot(`
+      "timestamp_iso,actor_email,actor_kind,type,payload_json
+      2026-03-04T05:06:07.000Z,,system,issued,"{""note"":""a, b""}"
+      "
+    `);
+  });
+
+  it("answers 401 without a session", async () => {
+    getSessionMock.mockResolvedValue(null);
+    const res = await route(new Request("http://x"), {
+      params: Promise.resolve({ id: await createDocument(db, orgA, kind) }),
+    });
+    expect(res.status).toBe(401);
+  });
+
   it("names the file by a Greek number, and by the id of a draft", async () => {
     const numbered = await createDocument(db, orgA, kind, {
       number: "ΤΙΜ-0007",

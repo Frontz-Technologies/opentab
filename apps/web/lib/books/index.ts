@@ -70,6 +70,7 @@ export {
   BaseCurrencyChangedError,
   DocumentNotFoundError,
   InvalidTransitionError,
+  PayerPeriodClosedError,
   PeriodClosedError,
   PeriodOverlapError,
 } from "./errors";
@@ -80,6 +81,7 @@ export {
   listPeriods,
   reopenPeriod,
   type Period,
+  lockPeriods,
 } from "./period";
 export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";
@@ -99,7 +101,13 @@ export {
   taxBreakdownOf,
 } from "./read";
 export type { NewDocument } from "./create";
-export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
+export {
+  allowedActionsFor,
+  lockDocument,
+  lockDocuments,
+  lockExistingDocuments,
+  lockPayments,
+} from "./state";
 export { firstNonPositiveQuantity, MAX_LINES } from "./content";
 export { contentOf } from "./echo";
 export type { ContentInput, LineContent, TaxContent } from "./content";

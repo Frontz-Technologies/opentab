@@ -17,7 +17,7 @@ import { DIRECTION, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
 import { baseCurrencyQuery } from "./input";
 import { assertPeriodOpen } from "./period";
-import { lockDocuments } from "./state";
+import { lockDocuments, lockPayments } from "./state";
 import { nextUpdatedAt } from "./version";
 
 type Allocation = { documentId: string; amount: string };
@@ -241,11 +241,7 @@ async function voidPaymentRows(
   input: { orgId: string; paymentId: string; now?: Date },
 ): Promise<void> {
   const { orgId, paymentId } = input;
-  const [payment] = await db
-    .select()
-    .from(payments)
-    .where(and(eq(payments.orgId, orgId), eq(payments.id, paymentId)))
-    .for("update");
+  const [payment] = await lockPayments(db, orgId, [paymentId]);
   if (!payment) {
     throw new PaymentRefusedError("payment_not_found", "Payment not found");
   }
