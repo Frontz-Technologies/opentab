@@ -31,9 +31,8 @@ export async function getPrincipalContext() {
 }
 
 /**
- * Checks the signed-in user's role against the permission map. Throws
- * `Unauthorized` with no session; returns null when the role lacks the
- * permission. Call it first in an action, before parsing input.
+ * Checks the signed-in user's role; call it first in an action. Throws
+ * `Unauthorized` with no session, returns null when the role lacks the permission.
  */
 export async function authorize(
   permission: Permission,

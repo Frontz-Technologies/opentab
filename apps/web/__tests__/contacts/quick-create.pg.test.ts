@@ -27,10 +27,6 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
-vi.mock("@/lib/authorize", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/authorize")>()),
-  authorize: vi.fn(async () => ({ ok: true })),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
