@@ -2,8 +2,6 @@ import { hashPassword } from "better-auth/crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { accountantPackages as t } from "@opentab/db/schema";
-import { db } from "@/lib/db";
-import { dbNow, dbNowPlusSeconds } from "./share-clock";
 import { recordShareEvent, SHARE_EVENT } from "./share-audit";
 import {
   generateSharePassword,
@@ -64,7 +62,7 @@ export async function createShare(
       shareTokenHash: hashShareToken(token),
       sharePasswordHash: passwordHash,
       shareMaxDownloads: input.maxDownloads,
-      shareExpiresAt: sql`LEAST(${dbNowPlusSeconds(input.expiryDays * 86_400)}, ${t.expiresAt})`,
+      shareExpiresAt: sql`LEAST(now() + make_interval(secs => ${input.expiryDays * 86_400}::double precision), ${t.expiresAt})`,
       shareRevokedAt: null,
       shareAccessCount: 0,
       shareFailedAttempts: 0,
@@ -75,7 +73,7 @@ export async function createShare(
         eq(t.id, input.packageId),
         eq(t.orgId, input.orgId),
         eq(t.status, "ready"),
-        sql`(${t.expiresAt} IS NULL OR ${t.expiresAt} > ${dbNow})`,
+        sql`(${t.expiresAt} IS NULL OR ${t.expiresAt} > now())`,
       ),
     )
     .returning({ expiresAt: t.shareExpiresAt });
@@ -104,7 +102,7 @@ export async function revokeShare(
 ): Promise<boolean> {
   const [row] = await conn
     .update(t)
-    .set({ shareRevokedAt: sql`${dbNow}` })
+    .set({ shareRevokedAt: sql`now()` })
     .where(
       and(
         eq(t.id, input.packageId),
@@ -145,7 +143,7 @@ export async function shareMatchesToken(
         eq(t.orgId, input.orgId),
         eq(t.shareTokenHash, hashShareToken(input.token)),
         isNull(t.shareRevokedAt),
-        sql`${t.shareExpiresAt} > ${dbNow}`,
+        sql`${t.shareExpiresAt} > now()`,
       ),
     );
   if (!row?.expiresAt) return null;
@@ -160,6 +158,7 @@ export async function shareMatchesToken(
 export async function listLiveShares(
   orgId: string,
   period: string,
+  db: Db,
 ): Promise<Record<string, string>> {
   const rows = await db
     .select({ id: t.id, expiresAt: t.shareExpiresAt })
@@ -170,7 +169,7 @@ export async function listLiveShares(
         eq(t.period, period),
         sql`${t.shareTokenHash} IS NOT NULL`,
         isNull(t.shareRevokedAt),
-        sql`${t.shareExpiresAt} > ${dbNow}`,
+        sql`${t.shareExpiresAt} > now()`,
       ),
     );
   const live: Record<string, string> = {};

@@ -60,13 +60,17 @@ export const CHOICES: Record<string, Record<string, string>> = {
     business: "contacts.classificationBusiness",
     government: "contacts.classificationGovernment",
   },
-  unit: {
-    item: "products.unitItem",
-    hour: "products.unitHour",
-    day: "products.unitDay",
-    service: "products.unitService",
-    kg: "products.unitKg",
-    unit: "products.unitUnit",
+  unitCode: {
+    C62: "products.unitCodes.C62",
+    HUR: "products.unitCodes.HUR",
+    DAY: "products.unitCodes.DAY",
+    E48: "products.unitCodes.E48",
+    MON: "products.unitCodes.MON",
+    KGM: "products.unitCodes.KGM",
+    LTR: "products.unitCodes.LTR",
+    MTR: "products.unitCodes.MTR",
+    KMT: "products.unitCodes.KMT",
+    MTK: "products.unitCodes.MTK",
   },
   kind: {
     bill: "ai.proposal.values.bill",
@@ -93,13 +97,14 @@ export const CHOICES: Record<string, Record<string, string>> = {
     computed: "ai.proposal.values.computed",
     recorded: "ai.proposal.values.recorded",
   },
-  taxCategory: {
-    standard: "products.taxStandard",
-    reduced: "products.taxReduced",
-    super_reduced: "products.taxSuperReduced",
-    zero_rated: "products.taxZeroRated",
-    exempt: "products.taxExempt",
-    reverse_charge: "products.taxReverseCharge",
+  categoryCode: {
+    S: "products.categories.S",
+    Z: "products.categories.Z",
+    E: "products.categories.E",
+    AE: "products.categories.AE",
+    K: "products.categories.K",
+    G: "products.categories.G",
+    O: "products.categories.O",
   },
 };
 
@@ -118,14 +123,21 @@ export function ProposalValue({
   if (value === null || value === "")
     return <em className="text-on-surface-variant">{t("empty")}</em>;
   if (typeof value === "boolean") return <>{value ? t("yes") : t("no")}</>;
-  const choices = Object.hasOwn(CHOICES, field) ? CHOICES[field] : {};
+  // A document line's unit is the same code as a product's.
+  const named = /^lines\.\d+\.unit$/.test(field) ? "unitCode" : field;
+  const choices = Object.hasOwn(CHOICES, named) ? CHOICES[named] : {};
   const word = Object.hasOwn(choices, String(value))
     ? choices[String(value)]
     : null;
   const parts =
     typeof value === "string"
-      ? composed(field, value, t as never, ctx.numberFormat, (on) =>
-          String(formattedDate(on, ctx.dateFormat)),
+      ? composed(
+          field,
+          value,
+          t as never,
+          (code) => words(`products.categories.${code}` as "contacts.type"),
+          ctx.numberFormat,
+          (on) => String(formattedDate(on, ctx.dateFormat)),
         )
       : null;
   const text = word

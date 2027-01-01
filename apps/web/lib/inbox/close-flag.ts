@@ -1,5 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { documentFlags, DOCUMENT_FLAG_STATUS } from "@opentab/db/schema";
+import {
+  documentFlags,
+  DOCUMENT_FLAG_STATUS,
+  type DocumentFlagStatus,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 
 /**
@@ -10,7 +14,7 @@ export async function closeFlag(
   db: Db,
   orgId: string,
   flagId: string,
-  status: string,
+  status: DocumentFlagStatus,
 ): Promise<boolean> {
   const closed = await db
     .update(documentFlags)

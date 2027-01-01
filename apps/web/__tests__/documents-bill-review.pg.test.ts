@@ -246,7 +246,9 @@ describe.skipIf(!enabled)("answers about bills at once", () => {
       (tx) => voidPayment(tx, { orgId: org, paymentId: paid!.paymentId }),
       () =>
         asApp(db, org, (tx) =>
-          claimAndFill(tx, org, row, id, "auto", { afterLink: fill }),
+          claimAndFill(tx, org, row, id, "vat_number_amount", {
+            afterLink: fill,
+          }),
         ),
     );
     expect(result).toBe("linked");

@@ -24,8 +24,8 @@ describe("product list prices", () => {
                 name: "Widget",
                 description: null,
                 unitPrice: "1234.50",
-                unit: "pc",
-                taxCategory: "standard",
+                unitCode: "C62",
+                categoryCode: "S",
                 active: true,
               },
             ] as never

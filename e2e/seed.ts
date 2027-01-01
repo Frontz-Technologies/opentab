@@ -721,7 +721,7 @@ export async function seedPackage(
       (id, org_id, period, status, file_path, file_size, entry_count, missing_count, created_by, expires_at)
     VALUES
       (${id}, ${orgId}, ${currentPeriod()}, 'ready', ${key}, ${EMPTY_ZIP.length}, 3, 0, ${userId},
-       (now() AT TIME ZONE 'UTC') + interval '10 days')`;
+       now() + interval '10 days')`;
   return id;
 }
 
@@ -739,7 +739,7 @@ export async function expirePackage(packageId: string): Promise<void> {
   const sql = getSql();
   await sql`
     UPDATE accountant_package
-    SET expires_at = (now() AT TIME ZONE 'UTC') - interval '2 days'
+    SET expires_at = now() - interval '2 days'
     WHERE id = ${packageId}`;
 }
 

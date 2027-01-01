@@ -1,6 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
 import { accountantPackages as t } from "@opentab/db/schema";
-import { dbNow, dbNowPlusSeconds } from "./share-clock";
 import { inShare } from "./share-scope";
 import { shareIsActive } from "./share-state";
 
@@ -25,8 +24,8 @@ export interface ClaimedAttempt {
 export async function claimAttempt(
   tokenHash: string,
 ): Promise<ClaimedAttempt | null> {
-  const lockEnded = sql`(${t.shareLockedUntil} IS NOT NULL AND ${t.shareLockedUntil} <= ${dbNow})`;
-  const notLocked = sql`(${t.shareLockedUntil} IS NULL OR ${t.shareLockedUntil} <= ${dbNow})`;
+  const lockEnded = sql`(${t.shareLockedUntil} IS NOT NULL AND ${t.shareLockedUntil} <= now())`;
+  const notLocked = sql`(${t.shareLockedUntil} IS NULL OR ${t.shareLockedUntil} <= now())`;
   const nextCount = sql`(CASE WHEN ${lockEnded} THEN 1 ELSE ${t.shareFailedAttempts} + 1 END)`;
 
   return inShare(tokenHash, async (db, packageId) => {
@@ -34,7 +33,7 @@ export async function claimAttempt(
       .update(t)
       .set({
         shareFailedAttempts: nextCount,
-        shareLockedUntil: sql`(CASE WHEN ${nextCount} >= ${MAX_FAILED_ATTEMPTS} THEN ${dbNowPlusSeconds(LOCK_SECONDS)} ELSE NULL END)`,
+        shareLockedUntil: sql`(CASE WHEN ${nextCount} >= ${MAX_FAILED_ATTEMPTS} THEN now() + make_interval(secs => ${LOCK_SECONDS}::double precision) ELSE NULL END)`,
       })
       .where(
         and(eq(t.id, packageId), eq(t.shareTokenHash, tokenHash), notLocked),

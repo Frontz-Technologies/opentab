@@ -36,3 +36,12 @@ describe("no EUR or GR column default", () => {
     }
   });
 });
+
+describe("timestamps", () => {
+  it("every one has a time zone", async () => {
+    const res = await db.execute(
+      sql`select table_name, column_name from information_schema.columns where table_schema = 'public' and data_type = 'timestamp without time zone'`,
+    );
+    expect(res.rows).toEqual([]);
+  });
+});

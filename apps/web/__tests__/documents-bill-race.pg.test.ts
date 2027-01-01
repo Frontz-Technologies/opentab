@@ -79,7 +79,9 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
       const row = await storedRecord(db, org);
       const results = await Promise.all(
         [a, b].map((id) =>
-          asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
+          asApp(db, org, (tx) =>
+            claimAndFill(tx, org, row, id, "vat_number_amount"),
+          ),
         ),
       );
       expect(results.filter((r) => r === "linked")).toHaveLength(1);
@@ -100,7 +102,9 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
       const row = await storedRecord(db, org);
       const results = await Promise.all(
         [0, 1].map(() =>
-          asApp(db, org, (tx) => linkDocumentToBill(tx, org, row, id, "auto")),
+          asApp(db, org, (tx) =>
+            linkDocumentToBill(tx, org, row, id, "vat_number_amount"),
+          ),
         ),
       );
       expect(results).toEqual([true, true]);
@@ -131,7 +135,7 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
       const results = await Promise.all(
         rows.map((row, k) =>
           asApp(db, org, (tx) =>
-            linkDocumentToBill(tx, org, row, [a, b][k], "auto"),
+            linkDocumentToBill(tx, org, row, [a, b][k], "vat_number_amount"),
           ),
         ),
       );

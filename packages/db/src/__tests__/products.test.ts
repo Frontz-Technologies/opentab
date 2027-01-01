@@ -37,15 +37,15 @@ describe("products schema", () => {
         orgId,
         name: "Web Development",
         unitPrice: "100.00",
-        unit: "hour",
-        taxCategory: "standard",
+        unitCode: "HUR",
+        categoryCode: "S",
       })
       .returning();
 
     expect(product.name).toBe("Web Development");
-    expect(product.unitPrice).toBe("100.00");
-    expect(product.unit).toBe("hour");
-    expect(product.taxCategory).toBe("standard");
+    expect(product.unitPrice).toBe("100.000000");
+    expect(product.unitCode).toBe("HUR");
+    expect(product.categoryCode).toBe("S");
     expect(product.active).toBe(true);
   });
 
@@ -57,14 +57,14 @@ describe("products schema", () => {
         name: "Hosting Service",
         description: "Monthly web hosting",
         unitPrice: "29.99",
-        unit: "service",
-        taxCategory: "standard",
-        vatRate: "24.00",
+        unitCode: "E48",
+        categoryCode: "S",
+        rate: "24.00",
       })
       .returning();
 
     expect(product.description).toBe("Monthly web hosting");
-    expect(product.vatRate).toBe("24.00");
+    expect(product.rate).toBe("24.0000");
   });
 
   it("creates an exempt product", async () => {
@@ -74,13 +74,13 @@ describe("products schema", () => {
         orgId,
         name: "Education Course",
         unitPrice: "500.00",
-        unit: "item",
-        taxCategory: "exempt",
-        vatRate: "0.00",
+        unitCode: "C62",
+        categoryCode: "E",
+        rate: "0.00",
       })
       .returning();
 
-    expect(product.taxCategory).toBe("exempt");
+    expect(product.categoryCode).toBe("E");
   });
 
   it("filters products by org and active status", async () => {
@@ -88,8 +88,8 @@ describe("products schema", () => {
       orgId,
       name: "Inactive Product",
       unitPrice: "10.00",
-      unit: "item",
-      taxCategory: "standard",
+      unitCode: "C62",
+      categoryCode: "S",
       active: false,
     });
 
@@ -115,8 +115,8 @@ describe("products schema", () => {
       orgId: tempOrg.id,
       name: "Temp Product",
       unitPrice: "1.00",
-      unit: "item",
-      taxCategory: "standard",
+      unitCode: "C62",
+      categoryCode: "S",
     });
 
     await db.delete(organisations).where(eq(organisations.id, tempOrg.id));
@@ -127,5 +127,25 @@ describe("products schema", () => {
       .where(eq(products.orgId, tempOrg.id));
 
     expect(remaining.length).toBe(0);
+  });
+
+  it.each([
+    ["E", "24"],
+    ["S", "0"],
+  ])("refuses category %s with a rate of %s", async (categoryCode, rate) => {
+    await expect(
+      db.insert(products).values({ orgId, name: "Wrong", categoryCode, rate }),
+    ).rejects.toMatchObject({
+      cause: { constraint: "product_rate_category_valid" },
+    });
+  });
+
+  it.each([
+    ["product_unit_price_not_negative", { unitPrice: "-0.01" }],
+    ["product_rate_range", { rate: "100.01" }],
+  ])("refuses what breaks %s", async (constraint, wrong) => {
+    await expect(
+      db.insert(products).values({ orgId, name: "Wrong", ...wrong }),
+    ).rejects.toMatchObject({ cause: { constraint } });
   });
 });

@@ -75,8 +75,9 @@ const noDecimal = fc.oneof(
  */
 const GOOD: Record<string, number[]> = {
   businessStartYear: [1900, 2000],
-  // A line rate is at most 100.
+  // A rate is at most 100.
   taxRate: [0, 6, 24],
+  rate: [0, 6, 24],
 };
 
 /** The top of the accepted range: bisects when the whole field refuses `hi`. */
@@ -173,8 +174,8 @@ const CONTACT = { type: "client", classification: "business", company: "A" };
 const PRODUCT = {
   name: "Work",
   unitPrice: "1",
-  unit: "hour",
-  taxCategory: "standard",
+  unitCode: "HUR",
+  categoryCode: "S",
 };
 
 /*
@@ -385,8 +386,8 @@ const ZERO: Record<string, "ok" | "decimal" | "list" | number> = {
   afterRow: 2,
   skippedByUser: 2,
   defaultPaymentTerms: "ok",
-  unitPrice: "ok",
-  vatRate: "ok",
+  unitPrice: "decimal",
+  rate: "decimal",
   offset: "ok",
   digitCount: 3,
   port: 1,
@@ -460,20 +461,20 @@ describe("VAT rate: missing, cleared and zero differ", () => {
   // column after an update of a product that stored 24.00, the column after
   // a create]. Missing keeps, null and "" clear to NULL, 0 stores 0.00.
   const rows = [
-    ["missing", MISSING, undefined, "24.00", null],
+    ["missing", MISSING, undefined, "24.0000", null],
     ["null", null, null, null, null],
     ["empty", "", null, null, null],
-    ["zero", 0, 0, "0.00", "0.00"],
-    ["zero text", "0", 0, "0.00", "0.00"],
+    ["zero", 0, "0", "0.0000", "0.0000"],
+    ["zero text", "0", "0", "0.0000", "0.0000"],
   ] as const;
 
   const stored = async (id: string) =>
-    (await db.select().from(products).where(eq(products.id, id)))[0].vatRate;
+    (await db.select().from(products).where(eq(products.id, id)))[0].rate;
 
   it.each(rows)("%s", async (_l, sent, parsed, afterUpdate, afterCreate) => {
-    const patch = sent === MISSING ? {} : { vatRate: sent };
+    const patch = sent === MISSING ? {} : { rate: sent };
     const p = entities.updateProductSchema.parse({ name: "N", ...patch });
-    expect(p.vatRate, "update parse").toBe(parsed);
+    expect(p.rate, "update parse").toBe(parsed);
 
     const [seed] = await db
       .insert(products)
@@ -481,13 +482,15 @@ describe("VAT rate: missing, cleared and zero differ", () => {
         orgId: ORG,
         name: "Seed",
         unitPrice: "10.00",
-        unit: "hour",
-        vatRate: "24.00",
+        unitCode: "HUR",
+        rate: "24.00",
       })
       .returning();
+    // A rate of 0 goes with a category that has no VAT.
+    const zero = afterCreate !== null && { categoryCode: "Z" };
     const up = await execute(
       "update_product",
-      { id: seed.id, name: "Renamed", ...patch },
+      { id: seed.id, name: "Renamed", ...patch, ...zero },
       ctxFor(db),
     );
     expect(up.ok).toBe(true);
@@ -495,7 +498,7 @@ describe("VAT rate: missing, cleared and zero differ", () => {
 
     const made = await execute(
       "create_product",
-      { ...PRODUCT, ...patch },
+      { ...PRODUCT, ...patch, ...zero },
       ctxFor(db),
     );
     expect(made.ok).toBe(true);

@@ -8,6 +8,7 @@ import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 import { copyOf } from "@/app/(app)/invoices/sale-copy";
 import { retryErrorKey } from "@/app/(app)/invoices/[id]/send-error-keys";
 import { vatExemptionByCode } from "@/lib/entities";
+import type { UnitCode } from "@/lib/books/client";
 import { storedErrorsText } from "@opentab/country-kit";
 import { VoidPaymentButton } from "./void-payment-button";
 
@@ -57,6 +58,7 @@ export function SaleLines({
   baseCurrency: string;
 }) {
   const t = useTranslations("invoices");
+  const units = useTranslations("products.unitCodes");
   const cur = sale.currencyCode;
   const sum = (label: string, amount: string) => (
     <div className="flex justify-between text-on-surface/60">
@@ -92,10 +94,15 @@ export function SaleLines({
                 <LineExemption line={l} />
               </td>
               <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                <NumberDisplay value={l.quantity} /> {l.unitCode}
+                <NumberDisplay value={l.quantity} />{" "}
+                {l.unitCode && units(l.unitCode as UnitCode)}
               </td>
               <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
-                <MoneyDisplay amount={l.unitPrice} currencyCode={cur} />
+                <MoneyDisplay
+                  amount={l.unitPrice}
+                  currencyCode={cur}
+                  unitPrice
+                />
               </td>
               <td className="px-2 py-3 text-right text-sm font-mono text-on-surface/60">
                 {vatRate(l) != null && (

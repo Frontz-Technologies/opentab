@@ -103,8 +103,8 @@ describe("buildAutofilledLineItems — recomputes tax/line totals (#autofill-cal
     expect(items[0].sortOrder).toBe(0);
     expect(items[0].productId).toBe("");
     expect(items[0].description).toBe("");
-    expect(items[0].unit).toBe("");
-    expect(items[0].taxCategory).toBe("");
+    expect(items[0].unitCode).toBe("");
+    expect(items[0].categoryCode).toBe("S");
   });
 });
 

@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { newPGlite } from "../test-utils";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it } from "vitest";
@@ -52,7 +52,7 @@ describe("migrations", () => {
   });
 
   it("runs every migration from an empty database", async () => {
-    const client = new PGlite();
+    const client = newPGlite();
     try {
       await migrate(drizzle(client), { migrationsFolder });
       const { rows } = await client.query<{ n: number }>(
@@ -75,7 +75,7 @@ describe("migrations", () => {
 
   it("a database that is behind gets only the newer migrations", async () => {
     const newerFolder = mkdtempSync(join(tmpdir(), "migrations-newer-"));
-    const client = new PGlite();
+    const client = newPGlite();
     const count = async () => {
       const { rows } = await client.query<{ n: number }>(
         "select count(*)::int as n from drizzle.__drizzle_migrations",
@@ -119,7 +119,7 @@ describe("migrations", () => {
 
   it("a migration that fails halfway rolls back whole", async () => {
     const failingFolder = mkdtempSync(join(tmpdir(), "migrations-failing-"));
-    const client = new PGlite();
+    const client = newPGlite();
     const count = async () => {
       const { rows } = await client.query<{ n: number }>(
         "select count(*)::int as n from drizzle.__drizzle_migrations",
