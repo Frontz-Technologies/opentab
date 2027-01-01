@@ -80,7 +80,6 @@ import { applyTransition, createDocument, recordPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
   ingestSourceRecord,
-  prepareBillOfRow,
   type AfterLink,
   type SourceRecordInput,
 } from "@/lib/inbox";
@@ -107,7 +106,6 @@ const ingest = (
   options: Parameters<typeof ingestSourceRecord>[2] = {},
 ) =>
   ingestSourceRecord(orgId, record, {
-    prepare: prepareBillOfRow,
     ...options,
   });
 
@@ -790,28 +788,24 @@ describe("a record a person books without a supplier", () => {
 
     const out = await createBillFromRecord(org, row.id, {
       prepare: async () => ({
-        bill: {
-          document: {
-            orgId: org,
-            kind: "bill",
-            origin: "integration",
-            integration: "mydata",
-            issueDate: "2026-12-14",
-            currencyCode: "EUR",
-            content: {
-              mode: "recorded",
-              lines: [
-                {
-                  name: "Item",
-                  quantity: "1",
-                  unitPrice: "124.00",
-                  netAmount: "124.00",
-                  taxes: [],
-                },
-              ],
+        content: {
+          mode: "recorded",
+          lines: [
+            {
+              name: "Item",
+              quantity: "1",
+              unitPrice: "124.00",
+              netAmount: "124.00",
+              taxes: [],
             },
-          },
+          ],
         },
+        internalNotes: null,
+        issueDate: "2026-12-14",
+        grossTotal: "124.00",
+        mismatch: false,
+        paidOnSpot: false,
+        supplier: null,
       }),
     });
 

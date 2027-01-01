@@ -13,6 +13,7 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 import {
+  readFor,
   planFor,
   seedOrg,
   storedRow,
@@ -30,12 +31,21 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/inbox/amount-mismatch", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/inbox/amount-mismatch")>();
+  return {
+    ...actual,
+    raiseAmountMismatch: vi.fn(actual.raiseAmountMismatch),
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/fx", () => ({
+vi.mock("@/lib/fx", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/fx")>()),
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 // PGlite has one connection, so the real advisory lock is not available.
@@ -56,7 +66,7 @@ import {
   settleSourceReview,
 } from "@/lib/inbox/settle-purchase";
 import { insertKeyedDraft } from "@/lib/inbox/claim";
-import { BuildError } from "@/lib/country/providers/gr/integrations/mydata/inbound/received-builder";
+import { BuildError } from "@/lib/inbox";
 
 describe("settlePurchase", () => {
   let teardown: () => Promise<void>;
@@ -81,7 +91,7 @@ describe("settlePurchase", () => {
     number?: string,
   ) =>
     vi.fn(async () =>
-      planFor(dbHolder.current, org, total, vat, { trusted: true, number }),
+      readFor(dbHolder.current, org, total, vat, { trusted: true, number }),
     );
 
   const settle = (org: string, row: InboxItem, o: IngestOptions = {}) =>
@@ -543,9 +553,8 @@ describe("settlePurchase", () => {
   it("S-16b a draft that would book other VAT than the record states is refused with its own reason", async () => {
     const org = await newOrg();
     const r = await storedRow(db(), org, { sourceUid: uid() });
-    const out = await settle(org, r, {
-      prepare: async () => planFor(dbHolder.current, org, "124.00", "0.00"),
-    });
+    // The default draft books no VAT; the record states 24.00.
+    const out = await settle(org, r, { prepare: undefined });
     expect(out.kind).toBe("flagged");
     const [flag] = await db()
       .select()
@@ -620,16 +629,9 @@ describe("settlePurchase", () => {
   it("keeps a bill in the inbox when its currency takes no decimals", async () => {
     const org = await newOrg();
     const r = await storedRow(db(), org, { currency: "JPY", sourceUid: uid() });
-    const prepare = vi.fn(async () => {
-      const plan = await planFor(db(), org, "100.50", "0.00", {
-        trusted: true,
-      });
-      Object.assign(plan.bill!.document, {
-        currencyCode: "JPY",
-        exchangeRate: "1",
-      });
-      return plan;
-    });
+    const prepare = vi.fn(async () =>
+      readFor(db(), org, "100.50", "0.00", { trusted: true }),
+    );
     expect((await settle(org, r, { prepare })).kind).toBe("unmatched");
     expect((await reread(r.id)).buildFailure).toBe("too_many_decimals");
     // A person has to act: the job does not try again.
@@ -662,21 +664,11 @@ describe("settlePurchase", () => {
   it("S-19 afterInsert runs in the insert transaction; a throw leaves nothing", async () => {
     const org = await newOrg();
     const r = await storedRow(db(), org, { sourceUid: uid() });
-    const out = await settle(org, r, {
-      prepare: async () =>
-        planFor(dbHolder.current, org, "124.00", "24.00", {
-          trusted: true,
-          afterInsert: async (tx, expense) => {
-            await raiseAmountMismatch(tx, org, {
-              documentId: expense.id,
-              inboxItemId: r.id,
-              documentAmount: "124.00",
-              canonicalAmount: expense.total,
-              reason: "lines_differ",
-            });
-          },
-        }),
+    const mismatched = (target: string) => async () => ({
+      ...(await readFor(dbHolder.current, target, "124.00", "24.00")),
+      mismatch: true,
     });
+    const out = await settle(org, r, { prepare: mismatched(org) });
     expect(out.kind).toBe("created");
     const [flag] = await db()
       .select()
@@ -686,17 +678,10 @@ describe("settlePurchase", () => {
 
     const o2 = await newOrg();
     const r2 = await storedRow(db(), o2, { sourceUid: uid() });
-    await expect(
-      settle(o2, r2, {
-        prepare: async () =>
-          planFor(dbHolder.current, o2, "124.00", "24.00", {
-            trusted: true,
-            afterInsert: async () => {
-              throw new Error("boom");
-            },
-          }),
-      }),
-    ).rejects.toThrow("boom");
+    vi.mocked(raiseAmountMismatch).mockRejectedValueOnce(new Error("boom"));
+    await expect(settle(o2, r2, { prepare: mismatched(o2) })).rejects.toThrow(
+      "boom",
+    );
     expect(await counts(o2)).toMatchObject({
       expenses: 0,
       unmatched: 1,

@@ -12,7 +12,7 @@ import {
 } from "@opentab/db/schema";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { identityFromFields } from "@/lib/inbox/identity";
-import { planFor, seedOrg } from "./helpers/documents-fixtures";
+import { readFor, seedOrg } from "./helpers/documents-fixtures";
 import { BASE_BILL, storedRecord } from "./helpers/bill-matching-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
@@ -65,7 +65,7 @@ const bill = (orgId: string, over: Record<string, unknown> = {}) => {
 const settle = (orgId: string, row: InboxItem) =>
   asApp(db, orgId, async (tx) => {
     const prepare = async () =>
-      planFor(tx as unknown as TestDatabase, orgId, "100.00", "0.00", {
+      readFor(tx as unknown as TestDatabase, orgId, "100.00", "0.00", {
         trusted: true,
       });
     dbHolder.current = tx as unknown as TestDatabase;

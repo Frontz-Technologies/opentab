@@ -8,13 +8,14 @@ import {
   documents,
   INBOX_ITEM_SOURCE,
   inboxItems,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import { InvalidLinkError, PeriodClosedError } from "@/lib/books";
 import { inOrg } from "@/lib/tenancy";
-import { linkCredit, parentsOfMarks, type CreditKind } from "@/lib/inbox";
+import { linkCredit, parentsOfReferences, type CreditKind } from "@/lib/inbox";
 
 /** Where credits come from: a sale credit note is one we issued, a supplier credit either. */
-const CREDIT_SOURCES: [CreditKind, string][] = [
+const CREDIT_SOURCES: [CreditKind, InboxItemSource][] = [
   ["credit_note", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
   ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
   ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_RECEIVED],
@@ -23,7 +24,7 @@ const CREDIT_SOURCES: [CreditKind, string][] = [
 async function linkStoredOfKind(
   orgId: string,
   kind: CreditKind,
-  source: string,
+  source: InboxItemSource,
 ): Promise<void> {
   const marksOf = sql`(${inboxItems.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
   const open = await inOrg({ orgId }, (db) =>
@@ -55,7 +56,7 @@ async function linkStoredOfKind(
   for (const credit of open) {
     try {
       await inOrg({ orgId }, async (tx) => {
-        const parents = await parentsOfMarks(
+        const parents = await parentsOfReferences(
           tx,
           orgId,
           kind,

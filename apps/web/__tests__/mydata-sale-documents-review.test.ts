@@ -62,6 +62,7 @@ const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
 const { isExhausted } = await import(`${base}/cursor-advance`);
 const { allocateNumber } = await import("../lib/books/numbering");
+const { writeSourceSale } = await import("@/lib/inbox");
 const { linkStoredCredits } = await import(`${base}/credit-links`);
 const { processPage } = await import(`${base}/page-processor`);
 
@@ -355,9 +356,10 @@ describe("the missing mutation tests", () => {
     const paid = sale(63, { paymentTypes: ["3"] });
     await dispatchInvoice(ctx(), paid);
     const [row] = await rows();
-    const options = settleOptionsFor(orgId, paid);
-    await options.buildInvoice(row);
-    await options.buildInvoice(row);
+    const options = settleOptionsFor(paid);
+    for (let i = 0; i < 2; i += 1) {
+      await writeSourceSale(db(), orgId, row, options.readSale(row));
+    }
     expect(await docs()).toHaveLength(1);
     expect(
       await db().select().from(payments).where(eq(payments.orgId, orgId)),

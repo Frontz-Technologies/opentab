@@ -7,6 +7,7 @@ import {
   documentLinks,
   documents,
   inboxItems,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import {
   createDocumentLink,
@@ -26,18 +27,17 @@ const PARENT_KIND = {
 export type CreditKind = keyof typeof PARENT_KIND;
 
 /**
- * The stored documents of the parent kind named by these references of the
- * source: read from it, or our own submission of a document (which may be older
- * than the start date).
+ * The stored parent documents these references of the source name: read from it, or our own
+ * submission (which may be older than the start date).
  */
-export async function parentsOfMarks(
+export async function parentsOfReferences(
   tx: Tx,
   orgId: string,
   credit: CreditKind,
-  source: string,
-  marks: string[],
+  source: InboxItemSource,
+  references: string[],
 ): Promise<Parent[]> {
-  if (marks.length === 0) return [];
+  if (references.length === 0) return [];
   const cols = { id: documents.id, payableTotal: documents.payableTotal };
   const read = await tx
     .select(cols)
@@ -53,7 +53,7 @@ export async function parentsOfMarks(
       and(
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.source, source),
-        inArray(inboxItems.externalRef, marks),
+        inArray(inboxItems.externalRef, references),
         eq(documents.kind, PARENT_KIND[credit]),
       ),
     );
@@ -70,7 +70,7 @@ export async function parentsOfMarks(
     .where(
       and(
         eq(countryIntegrationSubmissions.orgId, orgId),
-        inArray(countryIntegrationSubmissions.externalId, marks),
+        inArray(countryIntegrationSubmissions.externalId, references),
         eq(documents.kind, PARENT_KIND[credit]),
       ),
     );
@@ -78,10 +78,8 @@ export async function parentsOfMarks(
 }
 
 /**
- * Links a credit to the documents it names. One: the amount of
- * `linkAmount`. Several (`named` counts the references, also of documents not read
- * yet): no amount, the share of each is not known. A pair already linked or
- * refused is left.
+ * Links a credit to its parents: `linkAmount` for one, no amount when it names several
+ * (`named` counts also unread ones). A pair already linked or refused is left.
  */
 export async function linkCredit(
   tx: Tx,

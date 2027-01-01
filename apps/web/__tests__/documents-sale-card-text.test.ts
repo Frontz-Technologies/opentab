@@ -88,8 +88,9 @@ const sentence = (reason: string) =>
 
 const settle = (row: InboxItem) =>
   settleSale(row.orgId, row, {
-    buildInvoice: async () => ({ invoiceId: "x" }),
-    buildCreditNote: async () => ({ creditNoteId: "x" }),
+    readSale: () => {
+      throw new Error("no sale is written here");
+    },
   } as never);
 const credit = (over: Partial<typeof inboxItems.$inferInsert> = {}) =>
   saleRow(db(), orgId, {

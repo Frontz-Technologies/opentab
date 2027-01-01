@@ -10,7 +10,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
-import { BuildError } from "./received-builder";
+import { BuildError } from "@/lib/inbox/client";
 
 const log = createLogger("mydata-build-failure");
 

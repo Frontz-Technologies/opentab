@@ -48,6 +48,7 @@ vi.mock("@/lib/fx", () => ({
 
 const { createFlag } = await import("@/lib/inbox/create-flag");
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { planSourceBill } = await import("@/lib/inbox/source-bill");
 const { prepareReceived, payloadAsInvoice } = await import(
   `${base}/received-builder`
 );
@@ -104,9 +105,10 @@ describe("prepareReceived through the documents engine", () => {
   it("prepares a trusted plan and writes nothing", async () => {
     const row = await park("500000000000001", {}, "UID-P");
     const before = await purchasesOf(dbHolder.current, orgId);
-    const plan = await prepareReceived(row, parsed(row));
-    expect(plan?.trusted).toBe(true);
-    expect(plan?.bill.document.content).toMatchObject({
+    const read = await prepareReceived(row, parsed(row));
+    const plan = await planSourceBill(row, read!);
+    expect(plan.trusted).toBe(true);
+    expect(plan.bill.document.content).toMatchObject({
       mode: "recorded",
       lines: [{ netAmount: "100.00" }],
     });

@@ -39,6 +39,11 @@ const { dbHolder, afterDecide } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/inbox/source-sale", () => ({
+  writeSourceSale: async (_db: unknown, _org: string, row: InboxItem) => ({
+    documentId: row.kind === "credit_note" ? "built-credit" : "built-invoice",
+  }),
+}));
 vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: serialReentrantLock(),
@@ -83,9 +88,8 @@ let teardown: () => Promise<void>;
 let orgId: string;
 let slug = 0;
 
-const buildInvoice = vi.fn(async () => ({ invoiceId: "built-invoice" }));
-const buildCreditNote = vi.fn(async () => ({ creditNoteId: "built-credit" }));
-const builders = { buildInvoice, buildCreditNote };
+const readSale = vi.fn(() => ({}) as never);
+const builders = { readSale };
 
 const settle = (row: InboxItem, options = builders) =>
   settleSale(row.orgId, row, options as never);
@@ -119,7 +123,7 @@ describe("settleSale: invoices", () => {
       inboxItemId: row.id,
       invoiceId: "built-invoice",
     });
-    expect(buildInvoice).toHaveBeenCalledTimes(1);
+    expect(readSale).toHaveBeenCalledTimes(1);
     expect(await flags()).toHaveLength(0);
   });
 
@@ -136,7 +140,7 @@ describe("settleSale: invoices", () => {
       documentId: inv.id,
       linkMethod: "vat_number_amount",
     });
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
     expect(await flags()).toHaveLength(0);
   });
 
@@ -151,7 +155,7 @@ describe("settleSale: invoices", () => {
       differences: [expect.objectContaining({ field: "amount" })],
     });
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
   });
 
   it("SS-4 flags a missing number as a possible duplicate", async () => {
@@ -218,7 +222,7 @@ describe("settleSale: invoices", () => {
       reason: "source_differs",
       differences: [expect.objectContaining({ field: "amount" })],
     });
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
   });
 
   it("SS-6b links a second MARK by UID although the invoice total differs from the record (stamp duty)", async () => {
@@ -302,7 +306,7 @@ describe("settleSale: invoices", () => {
       ignoreReason: "same_uid_as_ignored",
       documentId: null,
     });
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
     expect(await flags()).toHaveLength(0);
 
     await db().delete(documents).where(eq(documents.id, inv.id));
@@ -323,7 +327,7 @@ describe("settleSale: invoices", () => {
       kind: "unmatched",
       inboxItemId: row.id,
     });
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
 
     const ignore = { ...builders, ignoreIfUnmatched: "sync_old" } as never;
     expect(await settle(row, ignore)).toMatchObject({ kind: "ignored" });
@@ -354,7 +358,7 @@ describe("settleSale: invoices", () => {
     await expect(settleSale(orgId, row, builders)).resolves.toMatchObject({
       kind: "unmatched",
     });
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
   });
 
   it("SS-11 several invoices of one number flag with no value compare; one equal links", async () => {
@@ -385,7 +389,7 @@ describe("settleSale: invoices", () => {
     const row = await saleRow(db(), orgId, { amount: null });
     expect(await settle(row)).toMatchObject({ kind: "flagged" });
     expect((await rowOf(row.id)).documentId).toBeNull();
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
   });
 
   it("SS-14 a row settled meanwhile is a duplicate and nothing is written", async () => {
@@ -398,7 +402,7 @@ describe("settleSale: invoices", () => {
       kind: "duplicate",
       inboxItemId: stale.id,
     });
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
     expect(await flags()).toHaveLength(0);
   });
 
@@ -549,7 +553,7 @@ describe("settleSale: credit notes", () => {
     expect(await rowOf(row.id)).toMatchObject({
       documentId: cn.id,
     });
-    expect(buildCreditNote).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
   });
 
   it("SS-10 flags another total with the credit note as target and an unsigned amount", async () => {
@@ -569,7 +573,7 @@ describe("settleSale: credit notes", () => {
       canonicalAmount: "60.00",
       differences: [expect.objectContaining({ field: "amount" })],
     });
-    expect(buildCreditNote).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
   });
 
   it("SS-10 flags a credit note with another VAT", async () => {
@@ -685,7 +689,7 @@ describe("settleSale: credit notes", () => {
     expect(await settle(other, manual as never)).toMatchObject({
       kind: "unmatched",
     });
-    expect(buildCreditNote).not.toHaveBeenCalled();
+    expect(readSale).not.toHaveBeenCalled();
   });
 
   it("SS-15 a credit note of another organisation is never seen", async () => {
@@ -698,7 +702,7 @@ describe("settleSale: credit notes", () => {
   it("SS-16 a credit note never becomes a purchase or an invoice", async () => {
     await settle(await credit({ bookedVat: "9.68" }));
     expect(await purchasesOf(db(), orgId)).toHaveLength(0);
-    expect(buildInvoice).not.toHaveBeenCalled();
+    expect(readSale).toHaveBeenCalledTimes(1);
   });
 });
 

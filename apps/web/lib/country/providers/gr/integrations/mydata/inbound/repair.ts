@@ -102,7 +102,7 @@ export async function completeUnfinished(
       }
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
-        ...settleOptionsFor(orgId, invoice),
+        ...settleOptionsFor(invoice),
         // The payload may carry a cancellation that arrived after the row.
         ...(invoice.cancelledByMark
           ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }

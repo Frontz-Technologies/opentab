@@ -1,9 +1,10 @@
 // The one maker of contacts for the parties a source names, matched by tax ID.
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { contacts } from "@opentab/db/schema";
-import { contactIdsByTaxId, lockedContactIdByTaxId } from "./find";
+import { lockedContactIdsByTaxId, oldestSupplier } from "./find";
 import { addContactTaxFields } from "./save";
 import { taxIdKey } from "./tax-id";
 import { organisationCountry } from "./tax-fields";
@@ -17,37 +18,9 @@ export interface SourceParty {
 
 const UNNAMED_CLIENT = "Retail customers";
 
-/** Web Crypto: screens import this module's index, so no `node:crypto`. */
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(text),
-  );
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-
-async function oldestSupplier(db: Db, orgId: string, ids: string[]) {
-  const [row] = await db
-    .select({ id: contacts.id })
-    .from(contacts)
-    .where(
-      and(
-        eq(contacts.orgId, orgId),
-        inArray(contacts.id, ids),
-        inArray(contacts.type, ["supplier", "both"]),
-      ),
-    )
-    .orderBy(asc(contacts.createdAt), asc(contacts.id))
-    .limit(1);
-  return row?.id;
-}
-
 /**
- * The contact with the party's tax ID (for a supplier, one that is a supplier
- * first), else a new one, made once. Null is the one client of sales that name
- * nobody. Takes the tax-ID lock, held until the caller's transaction ends.
+ * The contact with the party's tax ID (a supplier one first), else a new one; null is the one
+ * client of sales that name nobody. Holds the tax-ID lock until the transaction ends.
  */
 export async function sourceContactId(
   db: Db,
@@ -59,27 +32,22 @@ export async function sourceContactId(
     const orgCountry = await organisationCountry(tx, orgId);
     if (party) {
       const { taxId, country } = party;
-      const found = await lockedContactIdByTaxId(
+      const ids = await lockedContactIdsByTaxId(
         tx,
         orgId,
         taxId,
         orgCountry,
         country,
       );
-      if (found) {
-        if (type === "client") return found;
-        const ids = await contactIdsByTaxId(
-          tx,
-          orgId,
-          taxId,
-          orgCountry,
-          country,
-        );
-        return (await oldestSupplier(tx, orgId, ids)) ?? found;
+      if (ids.length > 0) {
+        if (type === "client") return ids[0];
+        return (await oldestSupplier(tx, orgId, ids))?.id ?? ids[0];
       }
     }
     const named = party ? taxIdKey(party.taxId, party.country) : "retail";
-    const key = await sha256(`${orgId}\nsource-contact\n${named}`);
+    const key = createHash("sha256")
+      .update(`${orgId}\nsource-contact\n${named}`)
+      .digest("hex");
     const name = party?.name?.slice(0, 255);
     const [made] = await tx
       .insert(contacts)

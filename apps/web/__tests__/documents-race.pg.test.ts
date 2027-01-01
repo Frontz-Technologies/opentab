@@ -82,7 +82,7 @@ import { resolveFlag } from "./helpers/inbox-writers";
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
 const { prepareReceived } = await import(`${mydata}/received-builder`);
-const { buildSaleDocument } = await import(`${mydata}/sale-document-builder`);
+const { saleReading } = await import(`${mydata}/sale-document-input`);
 
 const createdOrgs: string[] = [];
 
@@ -506,10 +506,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   });
   const ingestSale = (orgId: string, doc: ReturnType<typeof sale>) =>
     ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"), {
-      buildInvoice: async (r) => ({
-        invoiceId: (await buildSaleDocument(db, orgId, r, doc, "invoice"))
-          .documentId,
-      }),
+      readSale: (r) => saleReading(r, doc, "invoice"),
     });
   const documentsOf = (orgId: string, kind: "invoice" | "credit_note") =>
     db
@@ -528,11 +525,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   });
   const ingestCredit = (orgId: string, doc: ReturnType<typeof credit>) =>
     ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"), {
-      buildCreditNote: async (r) => ({
-        creditNoteId: (
-          await buildSaleDocument(db, orgId, r, doc, "credit_note")
-        ).documentId,
-      }),
+      readSale: (r) => saleReading(r, doc, "credit_note"),
     });
   const creditsOf = (orgId: string) => documentsOf(orgId, "credit_note");
   it("RACE-10: two MARKs of one UID in parallel: one invoice, both rows linked to it (10 rounds)", async () => {
@@ -678,10 +671,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           if (row.status !== INBOX_ITEM_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
-            buildInvoice: async (r) => ({
-              invoiceId: (await buildSaleDocument(db, orgId, r, doc, "invoice"))
-                .documentId,
-            }),
+            readSale: (r) => saleReading(r, doc, "invoice"),
           });
         }
         const made = await invoicesOf(orgId);
@@ -711,11 +701,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
           if (row.status !== INBOX_ITEM_STATUS.UNMATCHED) continue;
           const doc = docs.find((d) => d.mark === row.externalRef)!;
           await resumeSourceRecord(orgId, row.id, {
-            buildCreditNote: async (r) => ({
-              creditNoteId: (
-                await buildSaleDocument(db, orgId, r, doc, "credit_note")
-              ).documentId,
-            }),
+            readSale: (r) => saleReading(r, doc, "credit_note"),
           });
         }
         const made = await creditsOf(orgId);

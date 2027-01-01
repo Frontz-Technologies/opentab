@@ -1,11 +1,7 @@
-// What the builder of a synced sale needs: the key of a MARK, dates, and the
-// refusals of the write as codes of the sync.
+// What the reading of a synced sale needs: the key of a MARK, dates, paid on the spot.
 
 import { createHash } from "node:crypto";
-import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
-import { SourceSaleError } from "@/lib/inbox";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
-import { BuildError } from "./received-builder";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
 /** One key per organisation, source and MARK. */
@@ -31,23 +27,4 @@ export function isPaidOnSpot(invoice: ParsedInvoice): boolean {
     documentPolicy(invoice.invoiceHeader.invoiceType, "issued").paidOnSpot ||
     paidByCashOrCard((invoice.paymentMethods ?? []).map((p) => p.type))
   );
-}
-
-/** The refusals of the books that mean this row cannot be built now, as codes of the sync. */
-export function buildErrorOf(e: unknown): unknown {
-  if (e instanceof SourceSaleError) {
-    return new BuildError(
-      e.code === "org_currency" ? "org_currency_not_eur" : e.code,
-    );
-  }
-  if (e instanceof PeriodClosedError) return new BuildError("period_closed");
-  if (e instanceof DocumentConflictError) {
-    if (e.code === "duplicate") return new BuildError("number_conflict");
-    return new BuildError(
-      /vat_(exempt|o)$/.test(e.constraint ?? "")
-        ? "exemption_reason_required"
-        : "document_refused",
-    );
-  }
-  return e;
 }

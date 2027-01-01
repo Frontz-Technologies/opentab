@@ -45,11 +45,12 @@ import {
   storeCancellation,
 } from "./cancel-sale-document";
 import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
-import { buildSaleDocument } from "./sale-document-builder";
+import { saleReading } from "./sale-document-input";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
 import { noteBuildFailure } from "./build-failure";
-import { BuildError, prepareReceived } from "./received-builder";
+import { BuildError } from "@/lib/inbox/client";
+import { prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
@@ -65,27 +66,17 @@ export interface RecordContext {
 
 /** What settles a stored row: one place for the live sync and the repair. */
 export function settleOptionsFor(
-  orgId: string,
   invoice: ParsedInvoice,
-): Pick<
-  IngestOptions,
-  "afterLink" | "prepare" | "buildInvoice" | "buildCreditNote"
-> {
-  const build = async (row: InboxItem, kind: "invoice" | "credit_note") =>
-    (
-      await inOrg({ orgId }, (db) =>
-        buildSaleDocument(db, orgId, row, invoice, kind),
-      )
-    ).documentId;
+): Pick<IngestOptions, "afterLink" | "prepare" | "readSale"> {
   return {
     afterLink: fillMissingVat,
     prepare: (row: InboxItem) => prepareReceived(row, invoice),
-    buildInvoice: async (row: InboxItem) => ({
-      invoiceId: await build(row, "invoice"),
-    }),
-    buildCreditNote: async (row: InboxItem) => ({
-      creditNoteId: await build(row, "credit_note"),
-    }),
+    readSale: (row: InboxItem) =>
+      saleReading(
+        row,
+        invoice,
+        row.kind === "credit_note" ? "credit_note" : "invoice",
+      ),
   };
 }
 
@@ -448,7 +439,7 @@ export async function dispatchInvoice(
     ...(cancelledNew
       ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
       : {}),
-    ...settleOptionsFor(orgId, invoice),
+    ...settleOptionsFor(invoice),
   };
   if (known) {
     await raiseSentCard(orgId, sent, known.id);
