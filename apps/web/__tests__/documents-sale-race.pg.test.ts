@@ -188,7 +188,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       const orgId = await newOrg();
       const doc = await sentDocument(orgId);
       let waiting!: ReturnType<typeof ingest>;
-      const t0 = Date.now();
+      const t0 = performance.now();
       await db.transaction(async (tx) => {
         await tx
           .select({ id: documents.id })
@@ -211,7 +211,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
           .where(eq(documents.id, doc.id));
       });
       expect((await waiting).kind).toBe("flagged");
-      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(performance.now() - t0).toBeLessThan(10_000);
       const [row] = await rowsOf(orgId);
       expect(row).toMatchObject({
         documentId: null,
@@ -229,7 +229,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
       const doc = await sentDocument(orgId);
-      const t0 = Date.now();
+      const t0 = performance.now();
       const [outcome] = await Promise.all([
         ingest(orgId, sale(`UID-${randomUUID()}`)),
         db.transaction((tx) =>
@@ -240,7 +240,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
           }),
         ),
       ]);
-      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(performance.now() - t0).toBeLessThan(10_000);
       const [after] = await db
         .select()
         .from(documents)
@@ -301,7 +301,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
       const orgId = await newOrg();
       const draft = await sentDocument(orgId, "draft");
       let waiting!: ReturnType<typeof ingest>;
-      const t0 = Date.now();
+      const t0 = performance.now();
       await db.transaction(async (tx) => {
         await remove(orgId, draft.id, tx);
         const holderPid = await backendPid(tx as never);
@@ -310,7 +310,7 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
         await waitUntilBlockedBy(db as never, holderPid);
       });
       await waiting;
-      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(performance.now() - t0).toBeLessThan(10_000);
       const [row] = await rowsOf(orgId);
       expect(row.documentId).toBeNull();
       // The sale is not lost with the draft: it becomes its own invoice.
@@ -322,12 +322,12 @@ describe.skipIf(!enabled)("sale link on document (real PostgreSQL)", () => {
     for (let i = 0; i < 20; i += 1) {
       const orgId = await newOrg();
       const draft = await sentDocument(orgId, "draft");
-      const t0 = Date.now();
+      const t0 = performance.now();
       const settled = await Promise.allSettled([
         ingest(orgId, sale(`UID-${randomUUID()}`)),
         db.transaction((tx) => remove(orgId, draft.id, tx)),
       ]);
-      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(performance.now() - t0).toBeLessThan(10_000);
       expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
       const [row] = await rowsOf(orgId);
       expect([null, draft.id]).toContain(row.documentId);

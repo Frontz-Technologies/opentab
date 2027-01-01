@@ -98,9 +98,6 @@ const { readSyncState, saveCursor, MYDATA_CONNECTOR } = await import(
 );
 const { accountKeyFor, emptyCursor } = await import(`${base}/cursor`);
 
-// Fixed clock: the fixtures here are dated 2026, and the default start date is this year.
-vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
-
 const R = MYDATA_CONNECTOR.received;
 const YEAR = new Date().getUTCFullYear();
 const production = {
