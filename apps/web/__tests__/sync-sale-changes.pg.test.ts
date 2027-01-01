@@ -207,7 +207,7 @@ describe.skipIf(!enabled)("source cancellation races (real PostgreSQL)", () => {
           })
           .where(eq(submissions.id, attempt.id));
         const holder = await backendPid(tx as never);
-        stepping = confirmSentAttempts(db, orgId, ["invoice", "credit_note"]);
+        stepping = confirmSentAttempts(orgId, ["invoice", "credit_note"]);
         stepping.catch(() => undefined);
         await waitUntilBlockedBy(db as never, holder);
       });
