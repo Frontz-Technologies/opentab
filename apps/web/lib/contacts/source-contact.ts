@@ -1,6 +1,5 @@
 // The one maker of contacts for the parties a source names, matched by tax ID.
 
-import { createHash } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { contacts } from "@opentab/db/schema";
@@ -17,6 +16,17 @@ export interface SourceParty {
 }
 
 const UNNAMED_CLIENT = "Retail customers";
+
+/** Web Crypto: screens import this module's index, so no `node:crypto`. */
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
 
 async function oldestSupplier(db: Db, orgId: string, ids: string[]) {
   const [row] = await db
@@ -68,11 +78,8 @@ export async function sourceContactId(
         return (await oldestSupplier(tx, orgId, ids)) ?? found;
       }
     }
-    const key = createHash("sha256")
-      .update(
-        `${orgId}\nsource-contact\n${party ? taxIdKey(party.taxId, party.country) : "retail"}`,
-      )
-      .digest("hex");
+    const named = party ? taxIdKey(party.taxId, party.country) : "retail";
+    const key = await sha256(`${orgId}\nsource-contact\n${named}`);
     const name = party?.name?.slice(0, 255);
     const [made] = await tx
       .insert(contacts)
