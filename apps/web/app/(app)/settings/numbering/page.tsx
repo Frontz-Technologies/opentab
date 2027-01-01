@@ -4,7 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { readSeries } from "@/lib/books";
-import { contextForWeb, execute } from "@/lib/capabilities";
+import { execute } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { PageHeader } from "@/components/layout/page-header";
 import { NumberingForm } from "./numbering-form";
 

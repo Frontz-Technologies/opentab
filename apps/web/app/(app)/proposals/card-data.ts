@@ -3,10 +3,10 @@ import { z } from "zod";
 import {
   CAPABILITY_ERROR_CODES,
   registry,
-  runAction,
   type CapabilityErrorDto,
   type Outcome,
 } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 import { purchaseErrorKey, saleErrorKey } from "@/lib/invoicing/client";
 import type {
   CardModel,

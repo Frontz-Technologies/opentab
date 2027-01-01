@@ -24,11 +24,13 @@ vi.mock("@/app/(app)/reports/reports-tabs", () => ({
 }));
 
 vi.mock("@/lib/capabilities", () => ({
+  todayFor: (ctx: { now: () => Date }) => ctx.now().toISOString().slice(0, 10),
+}));
+vi.mock("@/lib/web-context", () => ({
   contextForWeb: vi.fn(async () => ({
     now: () => new Date(`${h.today}T12:00:00Z`),
     org: { timeZone: "Europe/Athens" },
   })),
-  todayFor: (ctx: { now: () => Date }) => ctx.now().toISOString().slice(0, 10),
 }));
 
 import TaxProjectionPage from "@/app/(app)/reports/tax-projection/page";

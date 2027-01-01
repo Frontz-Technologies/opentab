@@ -1,35 +1,35 @@
 // runAction: the idempotency key a server action caller passes.
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@opentab/db";
-import { contactCount, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import {
+  ORG,
+  USER,
+  contactCount,
+  setupDb,
+} from "../helpers/capability-fixtures";
+import { setSharedDb } from "../helpers/shared-db-mock";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-const context = vi.hoisted(() => ({ contextForWeb: vi.fn() }));
-vi.mock("@/lib/capabilities/core/context", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  contextForWeb: context.contextForWeb,
-}));
+const getSession = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", () => ({ getSession }));
+vi.mock("@/lib/db", async () =>
+  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+);
 
-import { runAction } from "@/lib/capabilities/core/execute";
+import { runAction } from "@/lib/web-context";
 
 let db: Db;
 let teardown: () => Promise<void>;
 
-beforeAll(() => {
-  process.env.BETTER_AUTH_SECRET = "test-secret";
-});
 beforeEach(async () => {
   ({ db, teardown } = await setupDb());
-  context.contextForWeb.mockResolvedValue(ctxFor(db));
+  setSharedDb(db);
+  getSession.mockResolvedValue({
+    user: { id: USER, locale: "en" },
+    org: { id: ORG, countryCode: "GR", defaultCurrency: "EUR" },
+    role: "owner",
+  });
 });
 afterEach(() => teardown());
 

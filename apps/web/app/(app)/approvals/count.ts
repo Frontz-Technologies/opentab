@@ -1,5 +1,5 @@
 import "server-only";
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 import { isMcpEnabled } from "@/lib/mcp";
 
 /** How many suggestions of connected apps wait for the user; no query while connected apps are off. */

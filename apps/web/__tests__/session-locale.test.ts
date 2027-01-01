@@ -29,8 +29,8 @@ vi.mock("@/lib/auth-server", () => ({
 }));
 
 import { getSession } from "@/lib/session";
-import { getSystemPrompt } from "@/lib/ai/system-prompt";
-import { contextForWeb } from "@/lib/capabilities";
+import { getSystemPrompt } from "@/lib/assistant/system-prompt";
+import { contextForWeb } from "@/lib/web-context";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 

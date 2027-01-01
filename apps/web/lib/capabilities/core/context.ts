@@ -1,4 +1,3 @@
-import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -6,7 +5,7 @@ import { db as sharedDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
 import { inUser } from "@/lib/tenancy";
-import { getPrincipalContext, type Principal } from "@/lib/permissions";
+import type { Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
 import { CapabilityError } from "./errors";
@@ -94,7 +93,7 @@ export type BuildContextInput = {
   db: Db;
 };
 
-/** Pure builder. The web builder and tests use it; nothing else builds. */
+/** Pure builder. The web context and tests use it; nothing else builds. */
 export function buildContext(input: BuildContextInput): ExecutionContext {
   return {
     principal: input.principal,
@@ -119,41 +118,6 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
     now: input.now ?? (() => new Date()),
     db: input.db,
   };
-}
-
-/** Read once per request: the session and the user's zone. */
-const webFacts = cache(async (): Promise<BuildContextInput> => {
-  const facts = await getPrincipalContext();
-  const [user] = await sharedDb
-    .select({ timezone: users.timezone })
-    .from(users)
-    .where(eq(users.id, facts.principal.userId))
-    .limit(1);
-  return {
-    ...facts,
-    timeZone: user?.timezone,
-    defaultTimeZone: getCountryProvider(facts.countryCode).defaultTimeZone,
-    traceId: currentTraceId() ?? null,
-    db: sharedDb,
-  };
-});
-
-/** Context for the signed-in user. Throws `Unauthorized` with no session. */
-export async function contextForWeb(): Promise<ExecutionContext> {
-  return buildContext(await webFacts());
-}
-
-/** Context for the chat assistant acting for the signed-in user. */
-export async function contextForAgent(opts: {
-  threadId: string | null;
-  approvalMode?: ExecutionContext["approvalMode"];
-}): Promise<ExecutionContext> {
-  return buildContext({
-    ...(await webFacts()),
-    actor: { kind: "agent", threadId: opts.threadId },
-    channel: "agent",
-    approvalMode: opts.approvalMode,
-  });
 }
 
 /** The same agent context for one chat thread. Refuses any other channel. */

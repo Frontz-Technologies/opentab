@@ -19,7 +19,7 @@ const state = vi.hoisted(() => ({
   runAction: vi.fn(),
 }));
 
-vi.mock("@/lib/capabilities", async (importOriginal) => ({
+vi.mock("@/lib/web-context", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runAction: state.runAction,
 }));
@@ -100,7 +100,11 @@ const EXEMPT: Record<string, Exemption> = {
 const entriesOf = (file: string) =>
   Object.entries(ACTIONS).filter(([k]) => k.startsWith(`${file}#`));
 
-const ALLOWED_IMPORTS = ["@/lib/capabilities", "next/navigation"];
+const ALLOWED_IMPORTS = [
+  "@/lib/capabilities",
+  "@/lib/web-context",
+  "next/navigation",
+];
 
 const tree = readTree();
 const writeRoutes = Object.entries(tree)
@@ -197,7 +201,7 @@ describe("capability coverage", () => {
  */
 describe("the coverage check turns red for", () => {
   const THIN = `"use server";
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 export async function a() { return runAction("x", {}); }
 `;
   const lists: CoverageLists = {
@@ -213,7 +217,7 @@ export async function a() { return runAction("x", {}); }
   const base = {
     "app/(app)/new/actions.ts": THIN,
     "app/(app)/upload/actions.ts": `"use server";\nimport { putFile } from "@/lib/files";\nexport async function upload() { return putFile; }\n`,
-    "lib/ai/tools/add.ts": `import { defaultDueDate } from "@/lib/books";\nimport type { Kind } from "@/lib/books";\n`,
+    "lib/assistant/tools/add.ts": `import { defaultDueDate } from "@/lib/books";\nimport type { Kind } from "@/lib/books";\n`,
   };
   const problems = (extra: Record<string, string>) =>
     coverageProblems({ ...base, ...extra }, lists);
@@ -271,13 +275,13 @@ export async function a() { return runAction("x", {}); }
   it("6. an assistant tool that reaches the database or writes the books", () => {
     expect(
       problems({
-        "lib/ai/tools/add.ts": `import { db } from "@/lib/db";\nimport { createSale, defaultDueDate } from "@/lib/books";\n`,
-        "lib/ai/tools/all.ts": `import * as books from "@/lib/books";\n`,
+        "lib/assistant/tools/add.ts": `import { db } from "@/lib/db";\nimport { createSale, defaultDueDate } from "@/lib/books";\n`,
+        "lib/assistant/tools/all.ts": `import * as books from "@/lib/books";\n`,
       }),
     ).toEqual([
-      "lib/ai/tools/add.ts: imports the shared db",
-      "lib/ai/tools/add.ts: imports createSale of @/lib/books",
-      "lib/ai/tools/all.ts: imports * of @/lib/books",
+      "lib/assistant/tools/add.ts: imports the shared db",
+      "lib/assistant/tools/add.ts: imports createSale of @/lib/books",
+      "lib/assistant/tools/all.ts: imports * of @/lib/books",
     ]);
   });
 
@@ -295,14 +299,14 @@ export async function book() { return inOrg; }
   it("8. an assistant tool that re-exports, loads or deep-imports the books", () => {
     expect(
       problems({
-        "lib/ai/tools/again.ts": `export { createSale } from "@/lib/books";\n`,
-        "lib/ai/tools/late.ts": `export const f = () => import("@/lib/books");\n`,
-        "lib/ai/tools/deep.ts": `import { createSale } from "@/lib/books/create-sale";\n`,
+        "lib/assistant/tools/again.ts": `export { createSale } from "@/lib/books";\n`,
+        "lib/assistant/tools/late.ts": `export const f = () => import("@/lib/books");\n`,
+        "lib/assistant/tools/deep.ts": `import { createSale } from "@/lib/books/create-sale";\n`,
       }),
     ).toEqual([
-      "lib/ai/tools/again.ts: re-exports @/lib/books",
-      "lib/ai/tools/late.ts: dynamic import of @/lib/books",
-      "lib/ai/tools/deep.ts: imports inside @/lib/books/create-sale",
+      "lib/assistant/tools/again.ts: re-exports @/lib/books",
+      "lib/assistant/tools/late.ts: dynamic import of @/lib/books",
+      "lib/assistant/tools/deep.ts: imports inside @/lib/books/create-sale",
     ]);
   });
 

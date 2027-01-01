@@ -11,7 +11,7 @@ import { TooltipProvider } from "../components/ui/tooltip";
 const m = vi.hoisted(() => ({ runAction: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
-vi.mock("@/lib/capabilities", () => ({ runAction: m.runAction }));
+vi.mock("@/lib/web-context", () => ({ runAction: m.runAction }));
 
 import { openApprovals } from "../app/(app)/approvals/count";
 

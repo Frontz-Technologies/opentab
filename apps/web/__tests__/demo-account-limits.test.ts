@@ -17,6 +17,7 @@ import { DEMO_LIMITS, DEMO_REASON, demoRefusal } from "@/lib/permissions";
 import { DEMO_USER } from "@/lib/demo/data-pool";
 import { contextForMcp } from "@/lib/capabilities";
 import { ctxFor } from "./helpers/capability-fixtures";
+import { setSharedDb } from "./helpers/shared-db-mock";
 
 const { holder, sendEmailMock, cookie, found } = vi.hoisted(() => ({
   holder: { db: null as unknown },
@@ -25,11 +26,18 @@ const { holder, sendEmailMock, cookie, found } = vi.hoisted(() => ({
   found: { orgId: "" },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return holder.db;
-  },
-}));
+// Auth reads these when it loads, which is with the imports.
+vi.hoisted(() => {
+  vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters-long");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+  vi.stubEnv("FEATURE_MCP", "on");
+  vi.stubEnv("EMAIL_SMTP_HOST", "smtp.example.com");
+  vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
+});
+
+vi.mock("@/lib/db", async () =>
+  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+);
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return holder.db;
@@ -76,12 +84,8 @@ describe("what the demo account cannot do", () => {
     const test = await createTestDb();
     db = test.db as unknown as Db;
     holder.db = test.db;
+    setSharedDb(test.db);
     teardown = test.teardown;
-    vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters-long");
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
-    vi.stubEnv("FEATURE_MCP", "on");
-    vi.stubEnv("EMAIL_SMTP_HOST", "smtp.example.com");
-    vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "true");
     ({ auth } = await import("@/lib/auth-server"));
     await auth.api.signUpEmail({
       body: {

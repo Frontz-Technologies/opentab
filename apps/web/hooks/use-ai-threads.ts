@@ -8,7 +8,7 @@ import {
   deleteAiThread,
   listAiThreads,
   loadAiThread,
-} from "@/lib/actions/ai-threads";
+} from "@/app/actions/ai-threads";
 
 /** The thread, or null when it cannot be opened. */
 async function openThread(id: string): Promise<LoadedThread | null> {
