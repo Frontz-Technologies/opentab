@@ -57,13 +57,6 @@ export type { ExistingDecision } from "./existing";
 export { labelTargets } from "./label-targets";
 export type { TargetLabel } from "./label-targets";
 export type {
-  ApplyOptions,
-  ApplyResult,
-  ReconciledDoc,
-  WriteFailure,
-} from "./apply";
-export { sameDecision } from "./same-decision";
-export type {
   Decision,
   Difference,
   DocumentIdentity,

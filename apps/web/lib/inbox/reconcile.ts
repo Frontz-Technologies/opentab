@@ -36,8 +36,6 @@ import { windowOf } from "./sql-window";
 import { documentTaxIdKey, documentTaxIdKeySql } from "./tax-id-key";
 
 export interface ReconcileOptions {
-  /** Documents of the same batch not stored yet; a match names `{ type: "pending", index }`. */
-  pending?: DocumentIdentity[];
   /** The total and VAT the provider would write on a fill (see `canFillMissingVat`). */
   fillProposal?: { total: string; taxAmount: string };
   /** A stored bill the document itself already is: not compared with. */
@@ -220,16 +218,12 @@ export async function reconcileDocument(
     ...identity,
     partyTaxId: documentTaxIdKey(identity.partyTaxId, null, countryCode),
   };
-  const pending = (options.pending ?? []).map((p, index) => ({
-    target: { type: "pending" as const, index },
-    identity: p,
-  }));
   if (identity.direction !== INBOX_ITEM_DIRECTION.PURCHASE) {
     const [sales, booked] = await Promise.all([
       loadSaleCandidates(db, orgId, identity, countryCode),
       loadBooked(db, orgId, identity),
     ]);
-    return decide(identity, { booked, pool: [...sales, ...pending] });
+    return decide(identity, { booked, pool: sales });
   }
   const [bills, waiting, booked] = await Promise.all([
     loadBills(db, orgId, identity, countryCode),
@@ -244,7 +238,6 @@ export async function reconcileDocument(
         identity: identityOfBill(b, countryCode),
       })),
     ...waiting,
-    ...pending,
   ];
   const fillable = await loadFillable(
     db,

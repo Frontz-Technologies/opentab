@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseCategories,
   documents,
   inboxItems,
   payments,
@@ -45,7 +44,7 @@ import {
   settleSourceReview,
 } from "@/lib/inbox/settle-purchase";
 import { claimAndFill } from "@/lib/inbox/claim";
-import { applyReconciled } from "./helpers/apply-reconciled";
+import { linkTo, writeInTurn } from "./helpers/write-row";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -211,40 +210,20 @@ describe("N-3: a bill compares payable plus withholding", () => {
   });
 });
 
-describe("N-4: a fill never pays a bill", () => {
-  it("sets the empty category and records no payment", async () => {
+describe("N-4: a link never pays a bill", () => {
+  it("records no payment", async () => {
     const org = await seedOrg(db, "bc-no-pay");
     const id = await bill(org, { payable: "100.00" });
-    const [cat] = await db
-      .insert(expenseCategories)
-      .values({
-        orgId: org,
-        groupCode: "other",
-        code: "travel",
-        name: "Travel",
-      })
-      .returning();
-    await asApp(db, org, (tx) =>
-      applyReconciled(
-        tx,
-        org,
-        {
-          entity: "expense" as const,
-          identity: ARRIVING,
-          insert: async () => ({ failed: "lost" as const }),
-        },
-        {
-          idempotencyKey: `k-${id}`,
-          resolve: { kind: "link", target: { type: "expense", id } },
-          fill: { categoryId: cat.id },
-        },
-      ),
+    const row = await storedRecord(db, org);
+    const res = await asApp(db, org, (tx) =>
+      writeInTurn(tx, org, row, linkTo(id)),
     );
+    expect(res.kind).toBe("linked");
     const [after] = await db
       .select()
       .from(documents)
       .where(eq(documents.id, id));
-    expect(after).toMatchObject({ categoryId: cat.id, paidTotal: "0.00" });
+    expect(after.paidTotal).toBe("0.00");
     expect(
       await db.select().from(payments).where(eq(payments.orgId, org)),
     ).toHaveLength(0);
@@ -321,40 +300,6 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
       await asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
     ).toBe("lost");
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
-    expect(await flagsOf(orgB)).toHaveLength(0);
-  });
-
-  it("keeps the category already on the bill", async () => {
-    const org = await seedOrg(db, "n7-category");
-    const [first, second] = await db
-      .insert(expenseCategories)
-      .values([
-        { orgId: org, groupCode: "other", code: "c1", name: "One" },
-        { orgId: org, groupCode: "other", code: "c2", name: "Two" },
-      ])
-      .returning();
-    const id = await bill(org, { categoryId: first.id });
-    await asApp(db, org, (tx) =>
-      applyReconciled(
-        tx,
-        org,
-        {
-          entity: "expense" as const,
-          identity: ARRIVING,
-          insert: async () => ({ failed: "lost" as const }),
-        },
-        {
-          idempotencyKey: "n7-category",
-          resolve: { kind: "link", target: { type: "expense", id } },
-          fill: { categoryId: second.id },
-        },
-      ),
-    );
-    const [after] = await db
-      .select()
-      .from(documents)
-      .where(eq(documents.id, id));
-    expect(after.categoryId).toBe(first.id);
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
 

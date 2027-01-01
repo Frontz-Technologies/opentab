@@ -286,19 +286,6 @@ describe("reconcileDocument, sales: siblings and pending", () => {
     const purchase = await storedRow(db(), orgId, { sourceUid: "UID-P" });
     expect(await decideRow(purchase)).toEqual({ kind: "new" });
   });
-
-  it("SL-10 links to a pending sale of the same batch", async () => {
-    const pending = typed();
-    expect(
-      await reconcileDocument(dbHolder.current, orgId, typed(), {
-        pending: [pending],
-      }),
-    ).toEqual({
-      kind: "link",
-      target: { type: "pending", index: 0 },
-      via: "number_amount",
-    });
-  });
 });
 
 describe("reconcileDocument, sales: a typed arrival (order B)", () => {

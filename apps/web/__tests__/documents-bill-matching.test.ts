@@ -8,7 +8,6 @@ import {
   INBOX_ITEM_STATUS,
   type InboxItem,
 } from "@opentab/db/schema";
-import { PeriodClosedError } from "@/lib/books";
 import { asApp, closePeriod, createDocument } from "./books/writer-fixtures";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
@@ -34,10 +33,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
-import { findReplay } from "@/lib/inbox/apply";
-import { applyReconciled } from "./helpers/apply-reconciled";
+import { linkTo, writeInTurn } from "./helpers/write-row";
 import { reconcileDocument } from "@/lib/inbox/reconcile";
-import { loadBills } from "@/lib/inbox/bill-candidates";
+import { billReplay, loadBills } from "@/lib/inbox/bill-candidates";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -199,23 +197,13 @@ describe("link, claim and apply on a bill", () => {
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 
-  it("applyReconciled fills only the empty fields of a bill and replays by key", async () => {
+  it("a link keeps the bill's fields, and its key replays", async () => {
     const org = await seedOrg(db, "bm-apply");
     const id = await bill(org, { notes: "kept" });
-    const doc = {
-      entity: "expense" as const,
-      identity: ARRIVING,
-      insert: async () => ({ failed: "lost" as const }),
-    };
-    const run = () =>
-      asApp(db, org, (tx) =>
-        applyReconciled(tx, org, doc, {
-          idempotencyKey: "k-1",
-          resolve: { kind: "link", target: { type: "expense", id } },
-          fill: { description: "new text" },
-        }),
-      );
-    expect(await run()).toMatchObject({ kind: "linked", id });
+    const row = await storedRecord(db, org);
+    expect(
+      await asApp(db, org, (tx) => writeInTurn(tx, org, row, linkTo(id))),
+    ).toMatchObject({ kind: "linked", id });
     const [after] = await db
       .select()
       .from(documents)
@@ -227,30 +215,14 @@ describe("link, claim and apply on a bill", () => {
       .set({ importIdempotencyKey: "k-2" })
       .where(eq(documents.id, id));
     expect(
-      await asApp(db, org, (tx) =>
-        findReplay(tx, org, "k-2", ARRIVING, undefined),
-      ),
+      await asApp(db, org, (tx) => billReplay(tx, org, "k-2", ARRIVING)),
     ).toBe(id);
   });
 
-  it("a fill in a closed period is refused, a plain link is not", async () => {
+  it("a plain link is made in a closed period", async () => {
     const org = await seedOrg(db, "bm-closed");
     await closePeriod(db, org, "2026-01-01", "2026-12-31");
     const id = await bill(org);
-    const doc = {
-      entity: "expense" as const,
-      identity: ARRIVING,
-      insert: async () => ({ failed: "lost" as const }),
-    };
-    await expect(
-      asApp(db, org, (tx) =>
-        applyReconciled(tx, org, doc, {
-          idempotencyKey: "k-3",
-          resolve: { kind: "link", target: { type: "expense", id } },
-          fill: { description: "x" },
-        }),
-      ),
-    ).rejects.toBeInstanceOf(PeriodClosedError);
     const row = await storedRecord(db, org);
     expect(
       await asApp(db, org, (tx) =>
