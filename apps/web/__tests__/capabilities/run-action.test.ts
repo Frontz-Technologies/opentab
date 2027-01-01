@@ -13,8 +13,8 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const getSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ getSession }));
-vi.mock("@/lib/db", async () =>
-  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 
 import { runAction } from "@/lib/web-context";

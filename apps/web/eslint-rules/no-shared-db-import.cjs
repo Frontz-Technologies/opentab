@@ -9,8 +9,6 @@ const legacy = new Set(legacyImporters);
 const FIXED = {
   "app/api/healthz/route.ts": "pings the connection itself",
   "lib/auth-server.ts": "Better Auth: sign-in runs before a user is known",
-  "lib/capabilities/core/context.ts": "the pool the executor opens scopes on",
-  "lib/fx/db.ts": "the rate cache belongs to no organisation",
 };
 // The shared pool and the files that hand it out, as paths under the web root.
 const SHARED_DB = new Set(["lib/db", "lib/tenancy/pool"]);
@@ -146,3 +144,4 @@ const rule = {
 
 module.exports = rule;
 module.exports.isSharedDbSource = isSharedDbSource;
+module.exports.FIXED = FIXED;

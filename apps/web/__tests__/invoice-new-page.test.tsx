@@ -50,7 +50,8 @@ vi.mock("@/lib/contacts", () => {
     withVatNumber: (x: unknown) => x,
   };
 });
-vi.mock("@/lib/db", () => {
+// Answers every query with no rows, shared or inside a scope.
+const { chain } = vi.hoisted(() => {
   const chain = (): unknown =>
     new Proxy(function () {}, {
       get: (_t, p) => {
@@ -59,8 +60,12 @@ vi.mock("@/lib/db", () => {
       },
       apply: () => chain(),
     });
-  return { db: chain() };
+  return { chain };
 });
+vi.mock("@/lib/db", () => ({ db: chain() }));
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: unknown) => unknown) => fn(chain()),
+}));
 vi.mock("@/app/(app)/invoices/new/sale-form", () => ({
   SaleForm: function SaleForm() {
     return null;

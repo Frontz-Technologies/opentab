@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
 import { inUser } from "@/lib/tenancy";
 import type { Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
+import { unopened } from "./scope";
 import { CapabilityError } from "./errors";
 
 export type Actor =
@@ -90,7 +90,7 @@ export type BuildContextInput = {
   defaultTimeZone?: string | null;
   traceId?: string | null;
   now?: () => Date;
-  /** The pool the executor opens its scopes on; the app pool when unset. */
+  /** The pool the scopes open on; the app pool when unset. */
   db?: Db;
 };
 
@@ -117,7 +117,7 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
     },
     traceId: input.traceId ?? null,
     now: input.now ?? (() => new Date()),
-    db: input.db ?? sharedDb,
+    db: input.db ?? unopened,
   };
 }
 

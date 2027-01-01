@@ -110,10 +110,13 @@ async function recordGivenUp(
  * files waiting for AI, paused mailboxes. Only while the mailbox is on.
  */
 async function sweep(inOrg: FileScope, orgId: string): Promise<number> {
-  if (!(await inOrg((db) => isMailboxEnabled(orgId, db)))) return 0;
+  const { enabled, settings } = await inOrg(async (db) => {
+    const enabled = await isMailboxEnabled(orgId, db);
+    return { enabled, settings: enabled && (await getAiSettings(orgId, db)) };
+  });
+  if (!enabled) return 0;
   // Files waiting for AI are queued only once AI could read them, so a switched
   // off organisation does not fill the read queue with no-op jobs.
-  const settings = await inOrg((db) => getAiSettings(orgId, db));
   const aiReady =
     isFeatureEnabled("extraction") &&
     !(settings && (!settings.enabled || !settings.receiptExtractionEnabled)) &&

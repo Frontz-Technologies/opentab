@@ -1,4 +1,4 @@
-import { rateCacheDb } from "./db";
+import { inNoOrg } from "@/lib/tenancy";
 import type { Db } from "@opentab/db";
 import { getActiveFxProvider } from "./registry";
 import {
@@ -27,7 +27,7 @@ export async function getFxRate(
   date: Date,
   from: SupportedCurrencyCode,
   to: SupportedCurrencyCode,
-  dbInstance: Db = rateCacheDb,
+  dbInstance?: Db,
 ): Promise<FxResult> {
   if (from === to) {
     return {
@@ -38,19 +38,18 @@ export async function getFxRate(
 
   const dateStr = fmtDate(date);
 
-  const direct = await readCache(dbInstance, dateStr, from, to);
-  if (direct) {
+  // Rates belong to no organisation; no scope stays open around the provider.
+  const scope = { base: dbInstance };
+  const cached = await inNoOrg(
+    async (db) =>
+      (await readCache(db, dateStr, from, to)) ??
+      (await tryCrossRate(db, dateStr, from, to)),
+    { ...scope, readOnly: true },
+  );
+  if (cached) {
     return {
       kind: "Hit",
-      value: { rate: direct.rate, effectiveDate: date, source: direct.source },
-    };
-  }
-
-  const cross = await tryCrossRate(dbInstance, dateStr, from, to);
-  if (cross) {
-    return {
-      kind: "Hit",
-      value: { rate: cross.rate, effectiveDate: date, source: cross.source },
+      value: { rate: cached.rate, effectiveDate: date, source: cached.source },
     };
   }
 
@@ -58,13 +57,17 @@ export async function getFxRate(
   let providerError: string | null = null;
   try {
     const lookup = await provider.getRate(date, from, to);
-    await writeCache(
-      dbInstance,
-      lookup.effectiveDate,
-      from,
-      to,
-      lookup.rate,
-      provider.id,
+    await inNoOrg(
+      (db) =>
+        writeCache(
+          db,
+          lookup.effectiveDate,
+          from,
+          to,
+          lookup.rate,
+          provider.id,
+        ),
+      scope,
     );
     return {
       kind: "Hit",
@@ -78,7 +81,10 @@ export async function getFxRate(
     providerError = err instanceof Error ? err.message : String(err);
   }
 
-  const fallback = await findRecentFallback(dbInstance, date, from, to);
+  const fallback = await inNoOrg(
+    (db) => findRecentFallback(db, date, from, to),
+    { ...scope, readOnly: true },
+  );
   if (fallback) {
     const daysStale = Math.max(
       0,
@@ -112,7 +118,7 @@ export async function getFxRateWithFallback(
   date: Date,
   from: SupportedCurrencyCode,
   to: SupportedCurrencyCode,
-  dbInstance: Db = rateCacheDb,
+  dbInstance?: Db,
 ): Promise<FxRate & { staleFallback: boolean; staleFallbackDate?: Date }> {
   const result = await getFxRate(date, from, to, dbInstance);
   if (result.kind === "Hit") {
