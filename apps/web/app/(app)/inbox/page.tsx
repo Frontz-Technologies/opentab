@@ -16,6 +16,7 @@ import {
 } from "@/lib/pagination";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
+import { inOrg } from "@/lib/tenancy";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import { getUserNumberFormat } from "../documents/user-number-format";
 import { supplierOptions } from "../documents/supplier-options";
@@ -49,21 +50,33 @@ export default async function InboxPage({
     : null;
   const numberFormat = await getUserNumberFormat(session.user.id);
 
-  const [items, expenseCounts] = await Promise.all([
-    listInbox(orgId, { period: { from: filters.from, to: filters.to } }),
-    countExpenseIssues(orgId),
-  ]);
-  // The number in the heading is the length of the whole list, not of a page.
-  const total = items.length;
-  // A page number past the end shows the last page, not an empty list.
-  const page = clampPage(filters.page, total);
-  const offset = paginationOffset(page);
-  const rows = await describeExceptions(
-    orgId,
-    items.slice(offset, offset + DEFAULT_PAGE_SIZE),
-    fillMissingVat,
+  const { expenseCounts, total, page, rows, suppliers } = await inOrg(
+    { orgId, userId: session.user.id },
+    async (db) => {
+      const [items, expenseCounts] = await Promise.all([
+        listInbox(
+          orgId,
+          { period: { from: filters.from, to: filters.to } },
+          db,
+        ),
+        countExpenseIssues(orgId, db),
+      ]);
+      // The number in the heading is the length of the whole list, not of a page.
+      const total = items.length;
+      // A page number past the end shows the last page, not an empty list.
+      const page = clampPage(filters.page, total);
+      const offset = paginationOffset(page);
+      const rows = await describeExceptions(
+        orgId,
+        items.slice(offset, offset + DEFAULT_PAGE_SIZE),
+        db,
+        fillMissingVat,
+      );
+      const suppliers = await supplierOptions(db, orgId, rows);
+      return { expenseCounts, total, page, rows, suppliers };
+    },
+    { readOnly: true },
   );
-  const suppliers = await supplierOptions(orgId, session.user.id, rows);
   const needAttention = expenseCounts.any;
   const range = [filters.from, filters.to].filter(Boolean).join(" - ");
 

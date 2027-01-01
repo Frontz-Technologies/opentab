@@ -19,7 +19,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { searchDocuments, type SearchOptions } from "@/lib/inbox";
+import { type SearchOptions } from "@/lib/inbox";
+import { searchDocuments } from "./helpers/inbox-readers";
 
 const DATES = ["2026-03-10", "2026-03-09", "2026-03-08"];
 const record = {

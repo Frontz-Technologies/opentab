@@ -48,12 +48,8 @@ vi.mock("next-intl/server", () => ({
 import { createFlag } from "@/lib/inbox/create-flag";
 import { settlePurchase } from "@/lib/inbox/settle-purchase";
 import { settleSale } from "@/lib/inbox/settle-sale";
-import {
-  describeExceptions,
-  groupKey,
-  listExceptions,
-  type ExceptionView,
-} from "@/lib/inbox";
+import { groupKey, type ExceptionView } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { cardLines } from "@/app/(app)/documents/todo-list";
 
 type Messages = Record<string, unknown>;

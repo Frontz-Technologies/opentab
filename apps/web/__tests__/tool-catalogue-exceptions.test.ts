@@ -35,7 +35,7 @@ vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
 
-import { listExceptions } from "@/lib/inbox";
+import { listExceptions } from "./helpers/inbox-readers";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { confirmNoVat } from "./helpers/inbox-writers";
 
