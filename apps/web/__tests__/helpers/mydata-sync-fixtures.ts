@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { vi } from "vitest";
 import type { Db } from "@opentab/db";
 import type {
   ParsedInvoice,
@@ -11,15 +12,12 @@ interface LineSpec {
   cat?: string;
 }
 
-/**
- * 10 March of this year, or today before it: nothing pays a record by itself
- * for a date in the future.
- */
-export const FIXTURE_DAY = (() => {
-  const today = new Date().toISOString().slice(0, 10);
-  const march = `${today.slice(0, 4)}-03-10`;
-  return today < march ? today : march;
-})();
+// Every test that uses these fixtures runs on this day, so none depends on the real date.
+// Date only: timers and the database clock keep running.
+vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
+
+/** Default issue date: in the past, because nothing pays a record by itself for a future date. */
+export const FIXTURE_DAY = "2026-03-10";
 
 export interface InvoiceSpec {
   type?: string;
