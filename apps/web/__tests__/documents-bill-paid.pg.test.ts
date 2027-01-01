@@ -211,7 +211,7 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
       }),
     );
     const onCredit = await storedRecord(db, org, {
-      rawPayloadJson: { paymentMethods: [{ type: 5, amount: "100.00" }] },
+      paidOnSpot: false,
     });
 
     let release!: () => void;
