@@ -372,7 +372,7 @@ export function queueProblems(
 const HARMLESS = new Set(
   `BOOKED_KINDS COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
   DocumentConflictError DocumentNotFoundError FileGoneError InvalidLinkError
-  PeriodClosedError Money assertPeriodOpen closedPeriodsOn computeDocument
+  PeriodClosedError OrgLockTimeoutError Money assertPeriodOpen closedPeriodsOn computeDocument
   contentOf creditedAmount defaultDueDate firstNonPositiveQuantity
   fullyCreditedSql isServiceUnit issueDatesOf linkAmount linksOf lockDocument
   lockDocuments lockExistingDocuments lockPayments normalizeDocumentNumber
