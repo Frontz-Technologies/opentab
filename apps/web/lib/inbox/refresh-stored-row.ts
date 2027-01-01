@@ -55,7 +55,12 @@ type RefreshRecord = Pick<
   Partial<
     Pick<
       SourceRecordInput,
-      "kind" | "documentNumber" | "currency" | "issueDate"
+      | "kind"
+      | "documentNumber"
+      | "currency"
+      | "issueDate"
+      | "paidOnSpot"
+      | "creditParkReason"
     >
   >;
 
@@ -70,6 +75,7 @@ function statedColumns(
 ) {
   const identity = storedIdentityOf(record, orgCountry);
   const { documentNumber, issueDate, currency } = record;
+  const { paidOnSpot, creditParkReason } = record;
   const kind =
     record.kind ??
     (isCredit(row.kind)
@@ -80,6 +86,8 @@ function statedColumns(
     ...(documentNumber !== undefined && numberColumnsOf(documentNumber)),
     ...identity,
     ...(issueDate !== undefined && { issueDate }),
+    ...(paidOnSpot !== undefined && { paidOnSpot }),
+    ...(creditParkReason !== undefined && { creditParkReason }),
     ...(currency !== undefined && {
       currency: currency?.toUpperCase() ?? null,
     }),

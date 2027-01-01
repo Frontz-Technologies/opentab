@@ -26,7 +26,7 @@ vi.mock("@/lib/db", () => ({
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
 
-const { encryptField } = await import("../../lib/country/crypto");
+const { encryptField } = await import("../../lib/security/crypto");
 const { loadMydataConfig } =
   await import("../../lib/country/providers/gr/integrations/mydata/inbound/credentials");
 const { MydataInboundError } = await import("@opentab/country-gr/mydata");

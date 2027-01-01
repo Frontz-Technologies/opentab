@@ -1,7 +1,7 @@
 import type { ImportMessage, RowResult } from "./types";
 import { lineAmounts, MOST_AMOUNT_CENTS } from "./row-fields";
 import { cellText, mappedCells } from "./cell-text";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "@/lib/books/client";
 
 type Row = RowResult<Record<string, unknown>>;
 

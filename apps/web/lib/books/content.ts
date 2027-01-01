@@ -8,7 +8,7 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "./limits";
 import { committedAmount, creditedAmount, isFromSource, room } from "./credits";
 import { InvalidContentError, InvalidLinkError } from "./errors";
 import { CREDIT_KINDS, type Kind } from "./kinds";

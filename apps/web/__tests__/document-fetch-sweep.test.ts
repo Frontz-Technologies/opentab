@@ -27,12 +27,15 @@ vi.mock("@/lib/tenancy/pool", () => ({
 vi.mock("@/lib/tenancy/system-pool", () => ({
   systemDb: () => systemRoleDb(dbHolder.current),
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
-  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    undefined,
+    {
+      getFile: vi.fn(),
+      deleteStoredFile: vi.fn(),
+    },
+  ),
 );
 
 import { getPdfCoverage, runDocumentFetchSweep } from "@/lib/document-fetch";

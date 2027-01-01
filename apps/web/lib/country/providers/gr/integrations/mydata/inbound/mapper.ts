@@ -3,6 +3,9 @@ import { documentTaxIdKey, type SourceReviewReason } from "@/lib/inbox";
 import { isPurchase, readAmounts, type MydataDirection } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
+import type { InboxCreditParkReason } from "@opentab/db/schema";
+import { recordPaidOnSpot } from "./document-policy";
+import { creditParkReason } from "./park-reason";
 
 export type { MydataDirection };
 
@@ -42,6 +45,8 @@ export interface MydataSourceRecord {
   reviewReason: SourceReviewReason | null;
   currency: string;
   issueDate: string;
+  paidOnSpot: boolean | null;
+  creditParkReason: InboxCreditParkReason | null;
   documentNumber: string | null;
   rawPayload: ParsedInvoice;
 }
@@ -137,6 +142,8 @@ export function toSourceRecord(
     ...readAmounts(invoice, direction),
     currency: header.currency ?? MYDATA_CURRENCY,
     issueDate: header.issueDate,
+    paidOnSpot: recordPaidOnSpot(invoice),
+    creditParkReason: creditParkReason(invoice, direction),
     documentNumber: documentNumber === "" ? null : documentNumber,
     rawPayload: invoice,
   };

@@ -1,5 +1,5 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "@/lib/books/client";
 import { toAmount } from "@/lib/validation";
 import { proofQuoteOf } from "./paid-proof";
 import { PLAIN_AMOUNT, SOURCE_RECORD_KIND } from "./types";

@@ -12,7 +12,7 @@ import {
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { encryptApiKey, decryptApiKey } from "../lib/ai/encryption";
-import { encryptField, decryptField } from "../lib/country/crypto";
+import { encryptField, decryptField } from "../lib/security/crypto";
 import { db } from "../lib/db";
 import { pruneRecoveryPoints } from "../lib/backup/repository";
 import { backupSet } from "../lib/backup/tools";

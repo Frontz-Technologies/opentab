@@ -11,3 +11,7 @@ export {
   mcpRateLimit,
 } from "./limits";
 export { createAuthRateLimitStorage } from "./auth-storage";
+export {
+  testConnectionWaitSeconds,
+  throttleTestConnection,
+} from "./test-connection";
