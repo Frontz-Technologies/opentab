@@ -28,6 +28,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

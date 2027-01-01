@@ -39,6 +39,9 @@ vi.mock("@/lib/inbox/amount-mismatch", async (importOriginal) => {
     raiseAmountMismatch: vi.fn(actual.raiseAmountMismatch),
   };
 });
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

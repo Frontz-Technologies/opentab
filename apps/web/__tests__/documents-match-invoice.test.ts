@@ -19,7 +19,7 @@ import { seedInvoice as seedSale, seedOrg } from "./helpers/documents-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 
 const { dbHolder, afterMatch } = vi.hoisted(() => ({
-  afterMatch: { run: null as null | (() => Promise<void>) },
+  afterMatch: { run: null as null | ((db: never) => Promise<void>) },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -42,12 +42,16 @@ vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
       ...args: Parameters<typeof real.reconcileDocument>
     ) => {
       const found = await real.reconcileDocument(...args);
-      await afterMatch.run?.();
+      // The open scope's db: the base db would wait for the scope to end.
+      await afterMatch.run?.(args[0] as never);
       return found;
     },
   };
 });
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -364,8 +368,8 @@ describe("a sale is checked again under the invoice lock before it is linked", (
         total: "124.00",
         vat: "24.00",
       });
-      afterMatch.run = async () => {
-        await db().update(documents).set(edit).where(eq(documents.id, mine.id));
+      afterMatch.run = async (tx: ReturnType<typeof db>) => {
+        await tx.update(documents).set(edit).where(eq(documents.id, mine.id));
       };
       try {
         const outcome = await ingest(orgId, issued(40, { aa: "0040" }));

@@ -12,6 +12,14 @@ import {
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),
 );
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).sharedPoolModule(),
+);
+// PGlite has one connection, so the real advisory lock is not available.
+vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
+  withOrgLock: (_orgId: string, fn: () => unknown) => fn(),
+}));
 
 // The rate is a network call: it must never run while a scope is open.
 const { rateSeen } = vi.hoisted(() => ({
@@ -28,6 +36,7 @@ vi.mock("@/lib/fx", async () => {
 });
 
 import { insertContact } from "./helpers/contact-tax";
+import { planBillFromRecord, resumeSourceRecord } from "@/lib/inbox";
 import { eq } from "drizzle-orm";
 import {
   asRole,
@@ -47,7 +56,7 @@ import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import { closeFlag } from "@/lib/inbox/close-flag";
 import { createFlag } from "@/lib/inbox/create-flag";
-import { canDraftWithRealRate, hasRealRate } from "@/lib/inbox/draft-expense";
+import { hasRealRate } from "@/lib/inbox/draft-expense";
 import { orgCurrencyOf } from "@/lib/books";
 import {
   hasIgnoredSibling,
@@ -291,6 +300,29 @@ describe("document helpers take the db of the scope", () => {
   });
 });
 
+describe("the entry points of the engine", () => {
+  const rowOf = async (id: string) =>
+    (await raw.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
+
+  it("never read another organisation's record", async () => {
+    const [mine, theirs] = await asOwner(async () => [
+      await storedRow(raw, a),
+      await storedRow(raw, b),
+    ]);
+    const prepare = vi.fn();
+    expect(await resumeSourceRecord(a, theirs.id)).toBeNull();
+    expect(await planBillFromRecord(a, theirs.id, prepare)).toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+    // The same call on its own record settles it.
+    expect(await resumeSourceRecord(a, mine.id)).toMatchObject({
+      inboxItemId: mine.id,
+      kind: expect.not.stringMatching("unmatched"),
+    });
+    const after = await asOwner(() => rowOf(theirs.id));
+    expect(after).toEqual(theirs);
+  });
+});
+
 describe("no exchange rate call runs inside a scope", () => {
   it("reads the base currency in the scope and asks for the rate after", async () => {
     const base = await inA((tx) => orgCurrencyOf(tx, a));
@@ -299,25 +331,13 @@ describe("no exchange rate call runs inside a scope", () => {
       await hasRealRate(base, { currency: "USD", issueDate: "2026-03-10" }),
     ).toBe(true);
     expect(rateSeen).toEqual([{ inScope: false }]);
-    expect(
-      await asOwner(() =>
-        canDraftWithRealRate(db, a, {
-          currency: "USD",
-          issueDate: "2026-03-10",
-        }),
-      ),
-    ).toBe(true);
-    expect(rateSeen.at(-1)).toEqual({ inScope: false });
   });
 
   it("refuses the rate inside a scope, EUR included", async () => {
-    await inA(async (tx) => {
+    await inA(async () => {
       for (const currency of ["EUR", "USD"]) {
         await expect(
           hasRealRate("EUR", { currency, issueDate: "2026-03-10" }),
-        ).rejects.toThrow(/tenant scope/);
-        await expect(
-          canDraftWithRealRate(tx, a, { currency, issueDate: "2026-03-10" }),
         ).rejects.toThrow(/tenant scope/);
       }
     });

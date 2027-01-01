@@ -41,6 +41,11 @@ vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
+// The write is not the race under test: a built sale is only counted.
+vi.mock("@/lib/inbox/source-sale", () => ({
+  writeSourceSale: async () => ({ documentId: randomUUID() }),
+}));
+
 import { db } from "@/lib/db";
 import { applyTransition, softDeleteDocument } from "@/lib/books";
 import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/inbox";

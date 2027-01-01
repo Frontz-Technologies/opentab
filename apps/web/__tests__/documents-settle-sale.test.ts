@@ -27,7 +27,7 @@ import { purchasesOf } from "./helpers/purchase-view";
 
 const { dbHolder, afterDecide } = vi.hoisted(() => ({
   afterDecide: {
-    run: null as null | (() => Promise<void>),
+    run: null as null | ((db: never) => Promise<void>),
     // Replaces the decision, to test the recheck of a link decided earlier.
     decision: null as null | ((found: unknown) => unknown),
   },
@@ -57,7 +57,8 @@ vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
       ...args: Parameters<typeof real.reconcileDocument>
     ) => {
       const found = await real.reconcileDocument(...args);
-      await afterDecide.run?.();
+      // The open scope's db: the base db would wait for the scope to end.
+      await afterDecide.run?.(args[0] as never);
       return afterDecide.decision
         ? (afterDecide.decision(found) as typeof found)
         : found;
@@ -278,8 +279,8 @@ describe("settleSale: invoices", () => {
       sourceUid: "UID-C",
       amount: "126.00",
     });
-    afterDecide.run = async () => {
-      await db()
+    afterDecide.run = async (tx: ReturnType<typeof db>) => {
+      await tx
         .update(documents)
         .set({ status: "void" })
         .where(eq(documents.id, inv.id));
@@ -495,8 +496,8 @@ describe("settleSale: the recheck under the lock", () => {
     "SS-12 flags instead of linking when the invoice %s changed",
     async (_n, edit) => {
       const inv = await seedInvoice(db(), orgId);
-      afterDecide.run = async () => {
-        await db().update(documents).set(edit).where(eq(documents.id, inv.id));
+      afterDecide.run = async (tx: ReturnType<typeof db>) => {
+        await tx.update(documents).set(edit).where(eq(documents.id, inv.id));
       };
       const row = await saleRow(db(), orgId);
       expect(await settle(row)).toMatchObject({ kind: "flagged" });
@@ -520,8 +521,8 @@ describe("settleSale: the recheck under the lock", () => {
         total: "50.00",
         vat: "9.68",
       });
-      afterDecide.run = async () => {
-        await db().update(documents).set(edit).where(eq(documents.id, cn.id));
+      afterDecide.run = async (tx: ReturnType<typeof db>) => {
+        await tx.update(documents).set(edit).where(eq(documents.id, cn.id));
       };
       const row = await credit({ bookedVat: "9.68" });
       expect(await settle(row)).toMatchObject({ kind: "flagged" });
