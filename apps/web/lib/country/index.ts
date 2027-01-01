@@ -14,16 +14,6 @@ export type {
 export { enabledIntegrations, syncIntegration } from "./enablement";
 export { sendDestinations } from "./send-destination";
 export {
-  encryptField,
-  decryptField,
-  encryptConfig,
-  decryptConfig,
-} from "./crypto";
-export {
-  testConnectionWaitSeconds,
-  throttleTestConnection,
-} from "./test-connection-throttle";
-export {
   MydataIntegration,
   clearAuthError,
   confirmMarkPaid,
@@ -43,8 +33,6 @@ export {
   setStartDate,
 } from "./providers/gr/integrations/mydata";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
-export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
-export { recordPaidOnSpot } from "./providers/gr/integrations/mydata/inbound/document-policy";
 export {
   copyWordOf,
   currentCopies,

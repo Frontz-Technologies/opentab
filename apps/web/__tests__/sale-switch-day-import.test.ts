@@ -15,7 +15,7 @@ import {
 import { nextNumber } from "@/lib/books";
 import { salePdfData } from "@/lib/invoicing/sale-pdf-data";
 import { collectPackageDocuments } from "@/lib/accountant-package/collect-documents";
-import { storeImportTempFile } from "@/lib/expenses/file-storage";
+import { storeImportTempFile } from "@/lib/storage";
 import {
   buildToolContext,
   runCatalogueTool,

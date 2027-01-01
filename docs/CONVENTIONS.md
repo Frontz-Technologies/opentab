@@ -120,11 +120,10 @@ This is enforced by `eslint-plugin-boundaries` for modules on the strict-list (e
 
 ### Module order
 
-`apps/web/lib-layers.cjs` lists every module and root file of `lib/`, lowest first. An entry imports only earlier ones, so once `ALLOWED` is empty, modules cannot form a cycle. `lib/` also never imports `app/`, `components/`, `hooks/`, `i18n/`, `__tests__/` or the entry files (`worker.ts`, `instrumentation.ts`, `middleware.ts`, `scripts/`), and those entry files never import `app/` or `components/`. ESLint (`layers/dependencies`) refuses the rest, type imports and `import()` included.
+`apps/web/lib-layers.cjs` lists every module and root file of `lib/`, lowest first. An entry imports only earlier ones, so modules cannot form a cycle. `lib/` also never imports `app/`, `components/`, `hooks/`, `i18n/`, `__tests__/` or the entry files (`worker.ts`, `instrumentation.ts`, `middleware.ts`, `scripts/`), and those entry files never import `app/` or `components/`. ESLint (`layers/dependencies`) refuses the rest, type imports and `import()` included.
 
 - A new module goes right after the last module it imports, under that layer heading or a higher one.
 - Moving an existing entry is a design decision: give the reason in the PR.
-- `ALLOWED` holds the wrong-way pairs that still exist. Only delete from it; a test fails on a pair that no longer occurs.
 
 ### Canonical layout
 

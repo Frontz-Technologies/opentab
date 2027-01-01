@@ -7,7 +7,7 @@ import { NumberDisplay } from "@/components/ui/number-display";
 import type { SaleDetail } from "@/app/(app)/invoices/sale-load";
 import { copyOf } from "@/app/(app)/invoices/sale-copy";
 import { retryErrorKey } from "@/app/(app)/invoices/[id]/send-error-keys";
-import { vatExemptionByCode } from "@/lib/entities";
+import { vatExemptionByCode } from "@/lib/books/client";
 import type { UnitCode } from "@/lib/books/client";
 import { storedErrorsText } from "@opentab/country-kit";
 import { VoidPaymentButton } from "./void-payment-button";

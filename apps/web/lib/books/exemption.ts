@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { documentLines, documentLineTaxes } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { exemptionCodeFault, lacksExemptionReason } from "@/lib/entities";
+import { exemptionCodeFault, lacksExemptionReason } from "./vat-exemption";
 import type { ContentInput } from "./content";
 import { InvalidContentError } from "./errors";
 

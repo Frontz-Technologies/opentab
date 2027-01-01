@@ -3,7 +3,7 @@
 // Sentry SDK pointing at our self-hosted GlitchTip instance.
 //
 // Inlines the ENCRYPTION_KEY check rather than importing from
-// lib/country/crypto — that module imports node:crypto, which webpack
+// lib/security/crypto — that module imports node:crypto, which webpack
 // won't resolve under the edge-runtime bundle. Validation logic is
 // trivial, duplicating it here keeps the boot path zero-cost.
 //
