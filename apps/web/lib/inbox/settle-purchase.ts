@@ -10,7 +10,11 @@ import {
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
-import { InvalidContentError, PeriodClosedError, orgCurrencyOf } from "@/lib/books";
+import {
+  InvalidContentError,
+  PeriodClosedError,
+  orgCurrencyOf,
+} from "@/lib/books";
 import { companyToday } from "./company-day";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { applyLocked, type ApplyResult, type ReconciledDoc } from "./apply";
