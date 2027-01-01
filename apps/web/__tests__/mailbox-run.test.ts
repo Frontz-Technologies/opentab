@@ -659,7 +659,7 @@ describe("mailbox poll job", () => {
   it("dates a given-up mail by the company's day", async () => {
     await db()
       .update(organisations)
-      .set({ countryCode: "GR" })
+      .set({ timeZone: "Europe/Athens" })
       .where(eq(organisations.id, orgId));
     // 00:30 on the next day in Greece.
     setMessages([

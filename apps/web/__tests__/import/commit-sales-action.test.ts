@@ -121,6 +121,7 @@ describe("an import of invoices and credit notes", () => {
       .values({
         name: "Test",
         slug: "t-import-sales",
+        timeZone: "Europe/Athens",
         countryCode: "GR",
         defaultCurrency: "EUR",
       })

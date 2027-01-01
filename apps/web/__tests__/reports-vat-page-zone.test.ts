@@ -32,9 +32,9 @@ vi.mock("@/lib/session", () => ({
       name: "U",
       email: "u@example.test",
       locale: "en",
-      timeZone: zone.current,
     },
     org: {
+      timeZone: zone.current,
       id: "11111111-1111-4111-8111-111111111111",
       countryCode: "GR",
       defaultCurrency: "EUR",

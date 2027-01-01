@@ -473,6 +473,7 @@ describe("web only", () => {
     channel: "mcp",
     countryCode: "GR",
     baseCurrency: "EUR",
+    timeZone: "Europe/Athens",
     locale: "en",
     db: {} as Db,
   });

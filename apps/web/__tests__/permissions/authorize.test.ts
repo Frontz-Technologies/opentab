@@ -59,12 +59,18 @@ describe("getPrincipalContext", () => {
   it("returns the principal with the session's org and locale facts", async () => {
     getSession.mockResolvedValue({
       user: { id: "u1", locale: "el" },
-      org: { id: "o1", countryCode: "GR", defaultCurrency: "EUR" },
+      org: {
+        id: "o1",
+        countryCode: "GR",
+        defaultCurrency: "EUR",
+        timeZone: "Europe/Athens",
+      },
       role: "member",
     });
     await expect(getPrincipalContext()).resolves.toEqual({
       principal: { orgId: "o1", userId: "u1", role: "member", demo: false },
       countryCode: "GR",
+      timeZone: "Europe/Athens",
       baseCurrency: "EUR",
       locale: "el",
     });

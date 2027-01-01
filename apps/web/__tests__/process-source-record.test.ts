@@ -16,6 +16,7 @@ import {
   inboxItems,
   INBOX_ITEM_STATUS,
   mailboxAccounts,
+  organisations,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
@@ -251,6 +252,10 @@ describe("process-source-record", () => {
 
   it("pays by a receipt of the company's next day, late in the UTC evening", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
+    await db()
+      .update(organisations)
+      .set({ timeZone: "Europe/Athens" })
+      .where(eq(organisations.id, orgA));
     // 00:30 on 1 January in Greece.
     vi.setSystemTime(new Date("2026-12-31T22:30:00Z"));
     try {

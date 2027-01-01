@@ -54,6 +54,7 @@ function renderDefaults(defaultCurrency: string) {
 const companyInitialData = {
   name: "Acme",
   defaultCurrency: "EUR",
+  timeZone: "UTC",
   fiscalYearStart: 1,
   taxId: "",
   taxAuthority: "",

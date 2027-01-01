@@ -239,9 +239,14 @@ describe("the company's day decides what is in the future", () => {
 
   it("pays a Greek bill dated tomorrow in UTC, not one dated the day after", async () => {
     const id = randomUUID();
-    await db
-      .insert(organisations)
-      .values(testOrg({ id, name: "GR", slug: `o-${id}`, countryCode: "GR" }));
+    await db.insert(organisations).values(
+      testOrg({
+        id,
+        name: "GR",
+        slug: `o-${id}`,
+        timeZone: "Europe/Athens",
+      }),
+    );
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-01-01T23:30:00Z"));
     const paidFor = async (issueDate: string) => {

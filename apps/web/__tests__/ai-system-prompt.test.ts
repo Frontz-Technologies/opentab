@@ -18,6 +18,7 @@ describe("AI system prompt", () => {
         slug: "opentab",
         countryCode: "GR",
         defaultCurrency: "EUR",
+        timeZone: "Europe/Athens",
         fiscalYearStart: 1,
         taxId: "EL123",
         taxAuthority: "Athens",

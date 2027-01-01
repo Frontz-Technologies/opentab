@@ -114,6 +114,10 @@ test.describe("Authentication", () => {
       .getByRole("button", { name: "Country of your business" })
       .click();
     await page.getByRole("option", { name: "Greece" }).click();
+    // Filled from the browser.
+    await expect(
+      page.getByRole("button", { name: "Time zone" }),
+    ).not.toContainText("Select a time zone");
     await page.getByRole("button", { name: "Create account" }).click();
     await page.waitForURL("**/dashboard", { timeout: 15000 });
     await expect(
@@ -180,6 +184,7 @@ test.describe("Changing the password", () => {
       password: "OldPassword123!",
       country: "GR",
       currency: "EUR",
+      timeZone: "Europe/Athens",
     };
     const newPassword = "NewPassword456!";
     const a = await browser.newContext();
