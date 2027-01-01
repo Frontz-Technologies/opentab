@@ -33,9 +33,8 @@ import { KIND_STATUSES, allowedActions } from "./transitions";
 
 export type SearchInput = {
   orgId: string;
-  kind: Kind;
-  /** Kinds listed along with `kind`; a `view` keeps to `kind`. */
-  alsoKinds?: readonly Kind[];
+  /** The kinds listed together; none gives no rows. */
+  kinds: readonly Kind[];
   /** A condition on `document` from a module above this one. */
   where?: SQL;
   status?: string;
@@ -45,11 +44,8 @@ export type SearchInput = {
   /** Issue date range, both ends included. */
   from?: string;
   to?: string;
-  /**
-   * `draft`; `unpaid` (issued or booked, something left to pay); `open` (unpaid, not overdue); `paid`
-   * (a payment was made and nothing is left); `overdue` (something left, due before `today`).
-   * Whole-list filters in SQL, with the same open balance as `get`.
-   */
+  /** Whole-list filters on the open balance of `get`; `open` is unpaid and not overdue, `paid`
+   * is paid with nothing left, `overdue` is due before `today`. */
   view?: "draft" | "unpaid" | "open" | "paid" | "overdue";
   /** The organisation's day (YYYY-MM-DD); `open` and `overdue` need it. */
   today?: string;
@@ -65,11 +61,10 @@ const recordStatuses = sql.join(
   sql`, `,
 );
 
-/** SQL for `input.view`: nothing for a kind that takes no payments. */
-function viewFilter({ view, today, kind }: SearchInput) {
+/** SQL for `input.view`; the payment views keep to payable kinds in `filterOf`. */
+function viewFilter({ view, today }: SearchInput) {
   if (!view) return undefined;
   if (view === "draft") return eq(documents.status, "draft");
-  if (!isPayableKind(kind)) return sql`false`;
   const open = openBalanceSql();
   const counted = sql`${documents.status} in (${recordStatuses})`;
   if (view === "paid") {
@@ -116,10 +111,14 @@ function decode(cursor: string): [string, string] {
   throw new InvalidSearchError("bad_cursor");
 }
 
+const isPurchaseList = ({ kinds }: SearchInput) =>
+  kinds.every((k) => DIRECTION[k] === "purchase");
+
 function filterOf(input: SearchInput) {
-  const { orgId, kind } = input;
-  if (input.status && !KIND_STATUSES[kind].includes(input.status)) {
-    throw new InvalidSearchError("unknown_status", KIND_STATUSES[kind]);
+  const { orgId, view } = input;
+  const statuses = [...new Set(input.kinds.flatMap((k) => KIND_STATUSES[k]))];
+  if (input.status && !statuses.includes(input.status)) {
+    throw new InvalidSearchError("unknown_status", statuses);
   }
   if (input.from && input.to && input.from > input.to) {
     throw new InvalidSearchError("date_range");
@@ -128,13 +127,12 @@ function filterOf(input: SearchInput) {
   const like = folded ? `%${escapeLike(folded)}%` : null;
   const matches = (column: Parameters<typeof foldSql>[0]) =>
     sql`${foldSql(column)} LIKE ${like} ESCAPE '!'`;
+  const kinds =
+    view && view !== "draft" ? input.kinds.filter(isPayableKind) : input.kinds;
   return and(
     eq(documents.orgId, orgId),
-    eq(documents.direction, DIRECTION[kind]),
-    inArray(documents.kind, [
-      kind,
-      ...((!input.view && input.alsoKinds) || []),
-    ]),
+    inArray(documents.direction, [...new Set(kinds.map((k) => DIRECTION[k]))]),
+    inArray(documents.kind, [...kinds]),
     isNull(documents.deletedAt),
     input.status ? eq(documents.status, input.status) : undefined,
     viewFilter(input),
@@ -146,7 +144,7 @@ function filterOf(input: SearchInput) {
           matches(documents.number),
           matches(documents.counterpartyName),
           matches(contacts.displayName),
-          DIRECTION[kind] === "purchase" ? matches(documents.notes) : undefined,
+          isPurchaseList(input) ? matches(documents.notes) : undefined,
         )
       : undefined,
     input.where,
@@ -169,16 +167,14 @@ async function searchTotal(db: Db, input: SearchInput) {
 }
 
 /**
- * One page (and one more row, to know whether another follows) of the
- * documents, newest issue date first (a purchase entered later, then the id,
- * breaks a tie), with the contact's name and each row's credits as a correlated subquery. The
- * organisation is in every join, so each lookup uses an index.
+ * One page plus one row, newest issue date first; a purchase entered later comes
+ * first within a day. The organisation is in every join, so each lookup uses an index.
  */
 export function searchQuery(db: Db, input: SearchInput) {
   const filter = filterOf(input);
   if (input.offset && input.cursor) throw new InvalidSearchError("bad_cursor");
   const at = input.cursor ? decode(input.cursor) : null;
-  const purchases = DIRECTION[input.kind] === "purchase";
+  const purchases = isPurchaseList(input);
   // The cursor names a row, so its creation time is read back at full precision.
   const after = !at
     ? undefined

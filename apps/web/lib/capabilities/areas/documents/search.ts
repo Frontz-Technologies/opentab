@@ -8,8 +8,11 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { searchDocuments, type SearchInput } from "@/lib/books";
-import { searchDocumentsSchema } from "@/lib/entities";
-import { NEED_KINDS } from "@/lib/expenses";
+import {
+  NEED_KINDS,
+  searchBillsSchema,
+  searchDocumentsSchema,
+} from "@/lib/entities";
 import { countExpenseIssues, documentIssueConditions } from "@/lib/inbox";
 import { defineCapability } from "../../core/define";
 import { todayFor, type HandlerContext } from "../../core/context";
@@ -35,13 +38,10 @@ export const billSearchOutput = output.extend({
       needs: z.array(z.enum(NEED_KINDS)),
     }),
   ),
-  /** Over every expense that is not void, whatever the filter. */
-  needsCounts: z.object({
-    any: count,
-    receipt: count,
-    category: count,
-    vat: count,
-  }),
+  /** Over every expense that is not void, whatever the filter; only when asked. */
+  needsCounts: z
+    .object({ any: count, receipt: count, category: count, vat: count })
+    .optional(),
 });
 
 const PAGING =
@@ -68,7 +68,7 @@ async function searchPage(
       nextCursor: page.nextCursor,
     };
   } catch (e) {
-    throw translate(e, input.kind);
+    throw translate(e, input.kinds[0]);
   }
 }
 
@@ -81,7 +81,7 @@ export function searchCap({ kind, noun, reads }: Kit) {
     description: `Finds ${noun}s by number or name, status, contact and issue date, newest first. ${PAGING}`,
     input: searchDocumentsSchema,
     output,
-    handler: (ctx, input) => searchPage(ctx, { ...input, kind }),
+    handler: (ctx, input) => searchPage(ctx, { ...input, kinds: [kind] }),
   });
 }
 
@@ -128,17 +128,14 @@ export function searchBillsCap({ reads }: Kit) {
     name: "search_bills",
     operation: "search",
     title: "Search bills",
-    description: `Finds expenses (bills and supplier credits) by number, name or description, status, contact, issue date and what they still need (receipt, category, VAT or any), newest first. ${PAGING} needsCounts counts every expense that is not void.`,
-    input: searchDocumentsSchema.extend({
-      needs: z.enum(["any", ...NEED_KINDS]).optional(),
-    }),
+    description: `Finds expenses (bills and supplier credits, or one \`kind\`) by number, name or description, status, contact, issue date and what they still need (receipt, category, VAT or any), newest first. Each row's \`kind\` says whether get_bill or get_supplier_credit opens it. ${PAGING} withNeedsCounts adds how many expenses that are not void need each.`,
+    input: searchBillsSchema,
     output: billSearchOutput,
-    handler: async (ctx, { needs, ...input }) => {
+    handler: async (ctx, { kind, needs, withNeedsCounts, ...input }) => {
       const { orgId } = ctx.principal;
       const page = await searchPage(ctx, {
         ...input,
-        kind: "bill",
-        alsoKinds: ["supplier_credit"],
+        kinds: kind ? [kind] : ["bill", "supplier_credit"],
         where: needs && documentIssueConditions(orgId)[needs],
       });
       const ids = page.items.map((i) => i.id);
@@ -146,7 +143,9 @@ export function searchBillsCap({ reads }: Kit) {
       return {
         ...page,
         items: page.items.map((i) => ({ ...i, ...facts.get(i.id)! })),
-        needsCounts: await countExpenseIssues(orgId, ctx.db),
+        needsCounts: withNeedsCounts
+          ? await countExpenseIssues(orgId, ctx.db)
+          : undefined,
       };
     },
   });

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { expenseCategories, files } from "@opentab/db/schema";
+import { documents, expenseCategories, files } from "@opentab/db/schema";
+import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   attachFile,
@@ -202,11 +203,55 @@ describe("the expense list", () => {
       billSearchInput({ chip: "all", q: "", page: 2 }),
     );
     expect([...ids(first), ...ids(second)]).toEqual(newestFirst);
-    expect([first.total, second.total, second.needsCounts.any]).toEqual([
+    expect([first.total, second.total, second.needsCounts?.any]).toEqual([
       27, 27, 27,
     ]);
     const next = await search(third, { cursor: first.nextCursor, limit: 25 });
     expect(ids(next)).toEqual(ids(second));
+  });
+
+  it("walks a cursor over expenses entered at the same moment", async () => {
+    const third = await createOrg(db);
+    const made: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      made.push(
+        await run(third, (tx) => createBill(tx, { document: doc(third) })).then(
+          (b) => b.id,
+        ),
+      );
+    }
+    await db
+      .update(documents)
+      .set({ createdAt: new Date("2026-12-14T08:00:00Z") })
+      .where(eq(documents.orgId, third));
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const next = await search(third, { limit: 2, cursor });
+      seen.push(...next.items.map((r) => r.id));
+      cursor = next.nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toEqual([...made].sort().reverse());
+  });
+
+  it("lists one kind when asked, and no credit on a payment view", async () => {
+    expect((await search(org, { kind: "bill" })).items).not.toContainEqual(
+      expect.objectContaining({ id: ids.credit }),
+    );
+    expect(
+      (await search(org, { kind: "supplier_credit" })).items.map((r) => r.id),
+    ).toEqual([ids.credit]);
+    const none = await search(org, {
+      kind: "supplier_credit",
+      view: "unpaid",
+    });
+    expect([none.items, none.total]).toEqual([[], 0]);
+  });
+
+  it("combines a payment view with a need", async () => {
+    const found = await search(org, { view: "paid", needs: "receipt" });
+    expect(found.items.map((r) => r.id)).toEqual([ids.paid]);
+    expect(found.needsCounts).toBeUndefined();
   });
 
   it("counts what still needs a fix, whatever the filter", async () => {
@@ -239,8 +284,8 @@ describe("the expense list", () => {
       await attach(third, documentId);
     }
     const listed = async (needs: "any" | "receipt" | "category" | "vat") => {
-      const found = await search(third, { needs });
-      expect(found.total).toBe(found.needsCounts[needs]);
+      const found = await search(third, { needs, withNeedsCounts: true });
+      expect(found.total).toBe(found.needsCounts![needs]);
       return found.items.map((r) => [r.id, r.needs]);
     };
     expect(await listed("receipt")).toEqual([[noFile, ["receipt"]]]);
@@ -252,12 +297,17 @@ describe("the expense list", () => {
       noVat,
     ]);
     expect((await search(third)).items[0].categoryName).toBe("Rent");
+    const both = await make({ issueDate: "2026-11-30" });
+    expect((await listed("any")).at(-1)).toEqual([
+      both,
+      ["receipt", "category"],
+    ]);
   });
 
   it("shows nothing of another organisation", async () => {
-    const theirs = await search(other);
+    const theirs = await search(other, { withNeedsCounts: true });
     expect(theirs.total).toBe(1);
-    expect(theirs.needsCounts.any).toBe(1);
+    expect(theirs.needsCounts?.any).toBe(1);
     expect(theirs.items.map((r) => r.id)).not.toContain(ids.open);
   });
 });

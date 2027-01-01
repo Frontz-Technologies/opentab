@@ -253,6 +253,9 @@ export function updateDocumentSchema(kind: Kind) {
     }) as unknown as typeof updateShape;
 }
 
+/** What an expense can still need. */
+export const NEED_KINDS = ["receipt", "category", "vat"] as const;
+
 /** `search`: filters and one page; `cursor` is the `nextCursor` of the page before. */
 export const searchDocumentsSchema = z.strictObject({
   query: z.string().max(100).optional(),
@@ -272,6 +275,14 @@ export const searchDocumentsSchema = z.strictObject({
     max: MAX.page,
     empty: "undefined",
   }).optional(),
+});
+
+/** `search_bills`: bills and supplier credits, or one of the two. */
+export const searchBillsSchema = searchDocumentsSchema.extend({
+  kind: z.enum(["bill", "supplier_credit"]).optional(),
+  needs: z.enum(["any", ...NEED_KINDS]).optional(),
+  /** Also answer how many expenses need each fix. */
+  withNeedsCounts: z.boolean().optional(),
 });
 
 export const documentIdSchema = z.strictObject({ id: z.uuid() });

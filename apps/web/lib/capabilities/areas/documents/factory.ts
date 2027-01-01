@@ -437,11 +437,13 @@ export function documentKindCapabilities(
     (a) => !["update", "convert", "record_payment"].includes(a),
   );
   if (actions.includes("delete")) idActs.push("restore");
-  const caps: Capability[] = [
-    kind === "bill" ? searchBillsCap(k) : searchCap(k),
-    getCap(k),
-    createCap(k),
-  ] as Capability[];
+  const caps: Capability[] = [getCap(k), createCap(k)] as Capability[];
+  // search_bills lists the supplier credits.
+  if (kind !== "supplier_credit") {
+    caps.push(
+      (kind === "bill" ? searchBillsCap(k) : searchCap(k)) as Capability,
+    );
+  }
   if (actions.includes("issue")) caps.push(createCap(k, true) as Capability);
   if (actions.includes("update")) caps.push(updateCap(k) as Capability);
   for (const action of idActs) caps.push(actCap(k, action) as Capability);

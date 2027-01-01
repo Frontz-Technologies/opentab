@@ -3,9 +3,10 @@ import type { SQL } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
+import type { NEED_KINDS } from "@/lib/entities";
 import { bookedPurchases, documentIssueConditions } from "./document-issues";
 
-export type ExpenseIssueKind = "receipt" | "category" | "vat";
+export type ExpenseIssueKind = (typeof NEED_KINDS)[number];
 export type ExpenseIssueFilter = ExpenseIssueKind | "any";
 
 const counts = (cond: Record<ExpenseIssueFilter, SQL>) => ({

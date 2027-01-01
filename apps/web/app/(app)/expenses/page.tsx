@@ -86,7 +86,7 @@ export default async function ExpensesPage({
         }
       />
       <div className="px-6 py-6">
-        <NeedsBar params={params} counts={list.needsCounts} />
+        <NeedsBar params={params} counts={list.needsCounts!} />
         <BillList
           key={`${params.chip}:${params.q}:${params.needs}`}
           rows={list.items}

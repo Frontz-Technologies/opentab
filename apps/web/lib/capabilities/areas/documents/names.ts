@@ -18,7 +18,7 @@ type IssuedNames<K extends Kind> =
 type NamesOf<K extends Kind> =
   | `get_${K}`
   | IssuedNames<K>
-  | `search_${K}s`
+  | (K extends "supplier_credit" ? never : `search_${K}s`)
   | `create_${K}`
   | ("update" extends ActionName<K> ? `update_${K}` : never)
   | `${IdActs<K>}_${K}`

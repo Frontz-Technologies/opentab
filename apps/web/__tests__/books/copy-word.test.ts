@@ -41,7 +41,7 @@ describe("the word of the copy: one rule in TypeScript, one in SQL", () => {
             });
             const { rows } = await searchDocuments(db, {
               orgId: org,
-              kind: "invoice",
+              kinds: ["invoice"],
             });
             const found = rows.find((r) => r.doc.id === doc)!;
             // A refusal before anything was sent is no attempt.

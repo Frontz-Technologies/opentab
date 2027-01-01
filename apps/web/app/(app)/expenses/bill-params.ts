@@ -1,23 +1,18 @@
-import {
-  BILL_CHIPS,
-  type BillChip,
-  type BillNeedFilter,
-} from "@/lib/expenses/bill-chips";
+import { NEED_KINDS } from "@/lib/entities";
 import { DEFAULT_PAGE_SIZE, paginationOffset } from "@/lib/pagination";
+
+export const BILL_CHIPS = ["all", "unpaid", "paid", "void"] as const;
+type BillChip = (typeof BILL_CHIPS)[number];
+
+export const NEEDS_FILTERS = ["any", ...NEED_KINDS] as const;
+export type NeedFilter = (typeof NEEDS_FILTERS)[number];
 
 export interface BillListParams {
   chip: BillChip;
-  needs?: BillNeedFilter;
+  needs?: NeedFilter;
   q: string;
   page: number;
 }
-
-export const NEEDS_FILTERS: readonly BillNeedFilter[] = [
-  "any",
-  "receipt",
-  "category",
-  "vat",
-];
 
 type Raw = Record<string, string | string[] | undefined>;
 
@@ -51,6 +46,7 @@ export function billSearchInput({ chip, needs, q, page }: BillListParams) {
     ...CHIP_FILTERS[chip],
     ...(needs && { needs }),
     ...(q && { query: q }),
+    withNeedsCounts: true,
     limit: DEFAULT_PAGE_SIZE,
     offset: paginationOffset(page),
   };
