@@ -81,6 +81,7 @@ export {
   listPeriods,
   reopenPeriod,
   type Period,
+  lockPeriods,
 } from "./period";
 export { createDocument, createDocumentOnce, defaultDueDate } from "./create";
 export { createSale } from "./create-sale";

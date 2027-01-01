@@ -1,7 +1,10 @@
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { documents } from "@opentab/db/schema";
 import {
   lockBillPayments,
   lockExistingDocuments,
+  lockPeriods,
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
@@ -36,7 +39,27 @@ export const keepExpenseSupplier = defineCapability({
   revalidate: () => ["/contacts", "/expenses"],
   handler: async (ctx, { documentId }) => {
     const { orgId } = ctx.principal;
-    // Payments first, as every writer. A second click waits and finds the contact.
+    // Period lock, tax-ID lock, payments, document: the one order of every writer.
+    await lockPeriods(ctx.db, orgId, "shared");
+    const [named] = await ctx.db
+      .select({
+        taxId: documents.counterpartyTaxId,
+        country: documents.counterpartyCountry,
+      })
+      .from(documents)
+      .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)));
+    // A contact made for this tax ID since the expense was saved is the one
+    // to link. The lock is the one every maker of contacts by tax ID takes.
+    const existing = named?.taxId
+      ? await lockedContactIdByTaxId(
+          ctx.db,
+          orgId,
+          named.taxId,
+          ctx.org.countryCode,
+          named.country,
+        )
+      : undefined;
+    // A second click waits here and finds the contact.
     await lockBillPayments(ctx.db, orgId, documentId);
     const [expense] = await lockExistingDocuments(ctx.db, orgId, [documentId]);
     const kind = expense?.deletedAt ? undefined : (expense?.kind as Kind);
@@ -47,17 +70,9 @@ export const keepExpenseSupplier = defineCapability({
         "The expense has a supplier contact already, or names no supplier",
       );
     }
-    // A contact made for this tax ID since the expense was saved is the one
-    // to link. The lock is the one every maker of contacts by tax ID takes.
-    const existing = expense.counterpartyTaxId
-      ? await lockedContactIdByTaxId(
-          ctx.db,
-          orgId,
-          expense.counterpartyTaxId,
-          ctx.org.countryCode,
-          expense.counterpartyCountry,
-        )
-      : undefined;
+    if (expense.counterpartyTaxId !== named?.taxId) {
+      throw new CapabilityError("conflict", "The expense changed meanwhile");
+    }
     const contact = existing
       ? { id: existing }
       : // The stored name and tax ID, never the caller's.

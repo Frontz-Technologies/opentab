@@ -25,6 +25,7 @@ import {
   contacts,
   payments,
   organisations,
+  documents,
 } from "@opentab/db/schema";
 import { closePeriod, reopenPeriod } from "@/lib/books";
 import { contactTaxFieldsOf } from "@/lib/contacts";
@@ -383,6 +384,34 @@ describe("delete_contact", () => {
     const r = await execute("delete_contact", { id }, ctxFor(db));
     expect(r).toEqual({ ok: true, data: { id } });
     expect(await row(id)).toBeUndefined();
+  });
+
+  it("refuses a contact that a document names, with a reason", async () => {
+    const id = await seed(ORG, "Billed Co");
+    await db.insert(documents).values({
+      orgId: ORG,
+      kind: "invoice",
+      typeCode: "380",
+      direction: "sale",
+      origin: "manual",
+      issuer: "opentab",
+      status: "draft",
+      contactId: id,
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      amountsMode: "computed",
+    });
+    const r = await execute("delete_contact", { id }, ctxFor(db));
+    expect(r).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_state",
+        issues: [{ message: "contact_has_documents" }],
+      },
+    });
+    expect(await row(id)).toBeDefined();
+    await db.delete(documents).where(eq(documents.contactId, id));
   });
 
   it("refuses a contact that a payment in a closed period names", async () => {

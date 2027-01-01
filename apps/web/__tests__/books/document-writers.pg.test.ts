@@ -324,11 +324,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       undefined as never,
     );
 
-  /**
-   * A writer holds the period lock and later asks for a row; a close queues
-   * behind it, then `actor` behind the close. Says whether `row` stayed free:
-   * an actor that holds it would close a circle through the queued close.
-   */
+  // A writer holds the period lock, a close queues behind it, `actor` behind the close.
+  // True when `row` stayed free: an actor holding it would close a circle.
   async function freeWhileQueued(
     actor: (tx: Db) => Promise<unknown>,
     row: SQL,
@@ -457,6 +454,26 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       (tx) => lockDocument(tx, org, id),
       (tx) => pay(tx, id, contact),
       (tx) => run(tx, "update_contact", { id: contact, countryCode: "FR" }),
+    );
+    expect(done).toEqual(["fulfilled", "fulfilled"]);
+  });
+
+  it("deleting a payer while its payment is re-dated: both end", async () => {
+    const contact = randomUUID();
+    await owner.$client.unsafe(
+      `insert into contact (id, org_id, display_name) values ('${contact}', '${org}', 'P')`,
+    );
+    const id = await bill();
+    const { paymentId } = await asApp((tx) => pay(tx, id, contact));
+    const done = await crossing(
+      // The first step of the edit, then the whole of it.
+      (tx) =>
+        tx.execute(
+          sql`select id from payment where id = ${paymentId} for update`,
+        ),
+      (tx) =>
+        updateBill(tx, { orgId: org, documentId: id, paidOn: "2026-02-11" }),
+      (tx) => run(tx, "delete_contact", { id: contact }),
     );
     expect(done).toEqual(["fulfilled", "fulfilled"]);
   });

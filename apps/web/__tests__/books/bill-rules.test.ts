@@ -1072,6 +1072,23 @@ describe("a payment this edit did not change stays (FA-1)", () => {
     expect((await paymentRow(paymentId)).contactId).toBe(contact);
   });
 
+  it("says the same when the unchanged payment day is sent along", async () => {
+    const bill = (await make()).id;
+    await payBy(bill, { contactId: contact }, "2025-04-12");
+    await closePeriod(db, org, "2025-04-01", "2025-04-30");
+    await expect(
+      edit(bill, {
+        changes: { contactId: await newContact() },
+        paidOn: "2025-04-12",
+      }),
+    ).rejects.toSatisfy(
+      (e) =>
+        (translate(e, "bill") as CapabilityError).extra?.issues?.[0]
+          ?.message === "payment_period_closed",
+    );
+    expect((await rowOf(bill)).contactId).toBe(contact);
+  });
+
   it("a new supplier name alone does not move the payer of a payment", async () => {
     const bill = (await make()).id;
     const other = await newContact();

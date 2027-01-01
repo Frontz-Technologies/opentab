@@ -32,6 +32,8 @@
       "externalFailed": "An outside service did not answer. Try again shortly.",
       "generic": "Something went wrong. Try again.",
       "contactNameRequired": "Enter a company name, a first name, or a last name.",
+      "contactHasDocuments": "Documents name this contact, so it cannot be deleted.",
+      "contactPaymentPeriodClosed": "A payment of this contact is in a closed period, so the contact cannot be deleted.",
       "numberInvalid": "Enter a number.",
       "numberNotWhole": "Enter a whole number.",
       "numberOutOfRange": "Enter a number within the allowed range.",

@@ -288,6 +288,20 @@ async function paymentStays(
   return needed.eq(whole.amount) && payerStays && rateStays;
 }
 
+/** Refuses to change the payer of a payment made on one of these days, if closed. */
+async function assertPayerOpen(
+  db: Db,
+  orgId: string,
+  paidOn: string[],
+): Promise<void> {
+  try {
+    await assertPeriodOpen(db, orgId, paidOn);
+  } catch (e) {
+    if (!(e instanceof PeriodClosedError)) throw e;
+    throw new PayerPeriodClosedError(e.date, e.startsOn, e.endsOn);
+  }
+}
+
 /** A new supplier takes the bill's live payments with it; one in a closed period refuses it. */
 async function movePaymentsToSupplier(
   db: Db,
@@ -301,16 +315,11 @@ async function movePaymentsToSupplier(
     .map((h) => h.payment)
     .filter((p) => p.contactId !== contactId);
   if (moved.length === 0) return;
-  try {
-    await assertPeriodOpen(
-      db,
-      orgId,
-      moved.map((p) => p.paidOn),
-    );
-  } catch (e) {
-    if (!(e instanceof PeriodClosedError)) throw e;
-    throw new PayerPeriodClosedError(e.date, e.startsOn, e.endsOn);
-  }
+  await assertPayerOpen(
+    db,
+    orgId,
+    moved.map((p) => p.paidOn),
+  );
   const ids = moved.map((p) => p.id);
   await db
     .update(payments)
@@ -368,6 +377,10 @@ async function movePayment(
     if (updated) {
       const now = await lockDocument(db, orgId, documentId);
       if (await paymentStays(db, whole, doc, now, overpaid)) return totals;
+      // Said before the void, which would only name the closed period.
+      if (whole.contactId !== now.contactId) {
+        await assertPayerOpen(db, orgId, [whole.paidOn]);
+      }
     }
   }
   if (whole) await voidPayment(db, { orgId, paymentId: whole.id });

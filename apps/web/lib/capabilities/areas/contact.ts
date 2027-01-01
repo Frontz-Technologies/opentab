@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { contacts, payments } from "@opentab/db/schema";
+import { contacts, payments, documents } from "@opentab/db/schema";
 import {
   addContactTaxFields,
   canonicalTaxId,
@@ -15,7 +15,11 @@ import {
   hasContactName,
   updateContactSchema,
 } from "@/lib/entities";
-import { refreshCounterpartyCountry } from "@/lib/books";
+import {
+  refreshCounterpartyCountry,
+  lockPayments,
+  lockPeriods,
+} from "@/lib/books";
 import { lookupCompany } from "@/lib/business-lookup";
 import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
@@ -99,6 +103,7 @@ async function contactFacts(
   id: string | undefined,
 ): Promise<Facts> {
   if (!id) return {};
+  await lockPeriods(ctx.db, ctx.principal.orgId, "shared");
   const [row] = await ctx.db
     .select()
     .from(contacts)
@@ -307,8 +312,8 @@ const updateContact = defineCapability({
       eq(contacts.id, id),
       eq(contacts.orgId, ctx.principal.orgId),
     );
-    // Lock the row so two concurrent patches cannot both pass the name check
-    // and together leave the contact with no name.
+    // Period lock, then the row: two patches cannot together leave the contact with no name.
+    await lockPeriods(ctx.db, ctx.principal.orgId, "shared");
     const [current] = await ctx.db
       .select()
       .from(contacts)
@@ -365,17 +370,24 @@ const updateContact = defineCapability({
 });
 
 /** Deleting a contact clears the payer of its payments: none in a closed period may change. */
-async function assertPayerKept(ctx: HandlerContext, contactId: string) {
+async function assertDeletable(ctx: HandlerContext, contactId: string) {
   const { orgId } = ctx.principal;
-  const named = await ctx.db
-    .select({ paidOn: payments.paidOn })
-    .from(payments)
-    .where(and(eq(payments.orgId, orgId), eq(payments.contactId, contactId)));
+  const named = () =>
+    ctx.db
+      .select({ id: payments.id, paidOn: payments.paidOn })
+      .from(payments)
+      .where(and(eq(payments.orgId, orgId), eq(payments.contactId, contactId)));
+  // Takes the period lock even with no payment; read again once it is held.
+  await lockPayments(
+    ctx.db,
+    orgId,
+    (await named()).map((p) => p.id),
+  );
   try {
     await assertPeriodOpen(
       ctx.db,
       orgId,
-      named.map((p) => p.paidOn),
+      (await named()).map((p) => p.paidOn),
     );
   } catch (e) {
     if (!(e instanceof PeriodClosedError)) throw e;
@@ -383,6 +395,19 @@ async function assertPayerKept(ctx: HandlerContext, contactId: string) {
       "invalid_state",
       "A payment of this contact is in a closed period, so the contact cannot be deleted.",
       "contact_payment_period_closed",
+    );
+  }
+  // Refused here: the foreign key check would wait on a document whose writer waits on the contact.
+  const [doc] = await ctx.db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.contactId, contactId)))
+    .limit(1);
+  if (doc) {
+    throw reasonError(
+      "invalid_state",
+      "Documents name this contact, so it cannot be deleted.",
+      "contact_has_documents",
     );
   }
 }
@@ -402,7 +427,7 @@ const deleteContact = defineCapability({
   surfaces: ["web"],
   revalidate: () => ["/contacts"],
   handler: async (ctx, { id }) => {
-    await assertPayerKept(ctx, id);
+    await assertDeletable(ctx, id);
     const [row] = await ctx.db
       .delete(contacts)
       .where(and(eq(contacts.id, id), eq(contacts.orgId, ctx.principal.orgId)))
