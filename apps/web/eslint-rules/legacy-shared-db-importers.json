@@ -73,6 +73,5 @@
   "lib/reports/queries.ts",
   "lib/reports/vat-status.ts",
   "lib/reports/vat.ts",
-  "lib/security/assert-same-org.ts",
   "scripts/run-tool.ts"
 ]

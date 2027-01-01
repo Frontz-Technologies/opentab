@@ -207,7 +207,7 @@ describe("reconcileDocument, sales: finding the invoice", () => {
   });
 });
 
-describe("reconcileDocument, sales: siblings and pending", () => {
+describe("reconcileDocument, sales: siblings", () => {
   it("SL-8 links a record to the document of its UID sibling, by column", async () => {
     const i = await seedInvoice(db(), orgId);
     const c = await seedCreditNote(db(), orgId, { number: "B 1" });

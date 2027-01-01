@@ -41,7 +41,7 @@ export interface WriteRequest {
   suggestion?: { expenseId: string };
 }
 
-export type ApplyResult =
+export type WriteResult =
   | { kind: "created" | "linked"; id: string; replayed?: true }
   | { kind: "review"; decision: Extract<Decision, { kind: "review" }> }
   | { kind: "changed" };
@@ -152,17 +152,15 @@ async function insertAndLinkWaiting(
 }
 
 /**
- * The one write of a stored purchase row: a new expense under `key`, or a link.
- * The caller holds the organisation's turn. A retry of a booked row answers
- * `replayed`; a new draft whose key an earlier record holds reports `linked`.
- * A refused write leaves nothing. Never submits anything to a tax system.
+ * The one write of a stored purchase row; the caller holds the organisation's turn.
+ * A retry answers `replayed`; a draft whose key already holds a bill reports `linked`.
  */
 export async function writeRow(
   db: Db,
   orgId: string,
   row: InboxItem,
   req: WriteRequest,
-): Promise<ApplyResult> {
+): Promise<WriteResult> {
   const { key, method, plan, suggestion, afterLink } = req;
   const identity = identityOfRow(row);
   const target = req.choice.kind === "link" ? req.choice.target : null;
@@ -170,7 +168,7 @@ export async function writeRow(
 
   // A link to an expense is a person's choice, not a retry.
   if (!expenseId) {
-    const id = await billReplay(db, orgId, key, identity);
+    const id = await billReplay(db, orgId, key, row.id);
     if (id) return { kind: "created", id, replayed: true };
   }
   if (target && !(await targetExists(db, orgId, target))) {

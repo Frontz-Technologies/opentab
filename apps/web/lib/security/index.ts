@@ -1,6 +1,2 @@
-/**
- * Cross-org safety helpers: every Drizzle query on an org-owned table must
- * scope by orgId. See docs/CONVENTIONS.md "Cross-org safety".
- */
-export { assertExpenseCategoryInOrg } from "./assert-same-org";
+/** Cleaning of untrusted text before it reaches a prompt or a screen. */
 export { sanitizeUntrusted, untrustedText } from "./sanitize";

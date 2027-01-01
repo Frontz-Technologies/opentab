@@ -12,7 +12,7 @@ import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
-import { writeRow, type ApplyResult, type WriteRequest } from "./apply";
+import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
 import {
   canDraftWithRealRate,
@@ -248,7 +248,7 @@ async function flagRefusal(
 
 function outcomeOf(
   row: InboxItem,
-  result: ApplyResult,
+  result: WriteResult,
 ): IngestOutcome | Review {
   if (result.kind === "created" && !result.replayed) {
     return { kind: "created", inboxItemId: row.id, expenseId: result.id };
