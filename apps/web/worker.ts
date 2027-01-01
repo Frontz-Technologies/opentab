@@ -306,8 +306,10 @@ async function main() {
         // queue drops a second add, and the cursor save refuses a rival run.
         new Worker(
           QUEUE.MAILBOX_POLL,
-          defineOrgJob(QUEUE.MAILBOX_POLL, orgPayloadSchema, async (data) =>
-            processMailboxPoll(data),
+          defineOrgJob(
+            QUEUE.MAILBOX_POLL,
+            orgPayloadSchema,
+            async (data, { inOrg }) => processMailboxPoll(data, inOrg),
           ),
           { connection: getRedisConnection(), concurrency: 3 },
         ),
@@ -318,8 +320,9 @@ async function main() {
           defineOrgJob(
             QUEUE.PROCESS_SOURCE_RECORD,
             orgPayloadSchema,
-            async (data, { job }) =>
+            async (data, { job, inOrg }) =>
               processSourceRecord(data, {
+                inOrg,
                 finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
               }),
           ),

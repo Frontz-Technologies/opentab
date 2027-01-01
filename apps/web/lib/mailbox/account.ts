@@ -2,7 +2,6 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { mailboxAccounts, type MailboxAccount } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { encryptField, decryptField } from "@/lib/country";
 import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
 import { lockOrgWork } from "@/lib/tenancy";
@@ -17,7 +16,7 @@ import type {
 
 export async function getAccountRow(
   orgId: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<MailboxAccount | null> {
   const [row] = await db
     .select()
@@ -29,7 +28,7 @@ export async function getAccountRow(
 /** True when the organisation has a mailbox and it is switched on. */
 export async function isMailboxEnabled(
   orgId: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<boolean> {
   return (await getAccountRow(orgId, db))?.enabled === true;
 }
@@ -41,7 +40,7 @@ export async function isMailboxEnabled(
 export async function setMailboxAccountEnabled(
   orgId: string,
   enabled: boolean,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<boolean> {
   const updated = await db
     .update(mailboxAccounts)
@@ -127,7 +126,7 @@ function toView(
 /** The settings view of the org's mailbox. Never holds the password. */
 export async function getMailboxAccountView(
   orgId: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<MailboxAccountView | null> {
   const row = await getAccountRow(orgId, db);
   if (!row) return null;
@@ -260,7 +259,7 @@ export async function saveMailboxAccount(
 /** Removes the mailbox and its sync row (they share no foreign key). */
 export async function deleteMailboxAccount(
   orgId: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<boolean> {
   const row = await getAccountRow(orgId, db);
   if (!row) return false;

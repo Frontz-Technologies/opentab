@@ -60,6 +60,7 @@ import {
   type MailboxMessage,
 } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
+import { orgScope } from "./helpers/org-scope";
 
 const PASSWORD = "imap-test-password";
 const base = {
@@ -124,10 +125,11 @@ describe("mailbox imap", () => {
   /** Runs a poll and records the UIDs handed over. */
   async function poll(
     handler: (m: MailboxMessage) => Promise<void> = async () => {},
-    opts: Parameters<typeof pollMailbox>[2] = {},
+    opts: Parameters<typeof pollMailbox>[3] = {},
   ) {
     const seen: number[] = [];
     const outcome = await pollMailbox(
+      orgScope(dbHolder.current, orgId),
       orgId,
       async (m) => {
         seen.push(m.uid);
@@ -167,7 +169,11 @@ describe("mailbox imap", () => {
         { path: "Invoices", status: { messages: 3 } },
         { path: "Odd" },
       ];
-      const result = await testMailboxConnection(orgId, base);
+      const result = await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       expect(result).toEqual({
         kind: "ok",
         truncated: false,
@@ -187,7 +193,11 @@ describe("mailbox imap", () => {
         path: `F${i}`,
         status: { messages: 1 },
       }));
-      const result = await testMailboxConnection(orgId, base);
+      const result = await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       if (result.kind !== "ok") throw new Error("expected ok");
       expect(result.folders).toHaveLength(500);
       expect(result.truncated).toBe(true);
@@ -198,7 +208,11 @@ describe("mailbox imap", () => {
         authenticationFailed: true,
         responseText: "secret server text",
       });
-      const result = await testMailboxConnection(orgId, base);
+      const result = await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       expect(result).toEqual({ kind: "error", code: "auth_failed" });
       expect(JSON.stringify(result)).not.toContain("secret");
       expect(server.closed).toBe(1);
@@ -210,7 +224,13 @@ describe("mailbox imap", () => {
       ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls_failed"],
     ])("maps %s to %s", async (code, expected) => {
       server.connectError = Object.assign(new Error("x"), { code });
-      expect(await testMailboxConnection(orgId, base)).toEqual({
+      expect(
+        await testMailboxConnection(
+          orgId,
+          base,
+          orgScope(dbHolder.current, orgId),
+        ),
+      ).toEqual({
         kind: "error",
         code: expected,
       });
@@ -218,7 +238,11 @@ describe("mailbox imap", () => {
 
     it("closes the client when listing fails", async () => {
       server.folders = null as unknown as typeof server.folders;
-      const result = await testMailboxConnection(orgId, base);
+      const result = await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       expect(result.kind).toBe("error");
       expect(server.loggedOut).toBe(1);
     });
@@ -226,21 +250,57 @@ describe("mailbox imap", () => {
     it("throttles a second test within 15 seconds, without connecting", async () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-05-01T10:00:00Z"));
-      expect((await testMailboxConnection(orgId, base)).kind).toBe("ok");
+      expect(
+        (
+          await testMailboxConnection(
+            orgId,
+            base,
+            orgScope(dbHolder.current, orgId),
+          )
+        ).kind,
+      ).toBe("ok");
       vi.setSystemTime(new Date("2026-05-01T10:00:10Z"));
-      expect(await testMailboxConnection(orgId, base)).toEqual({
+      expect(
+        await testMailboxConnection(
+          orgId,
+          base,
+          orgScope(dbHolder.current, orgId),
+        ),
+      ).toEqual({
         kind: "error",
         code: "throttled",
       });
       expect(server.constructed).toHaveLength(1);
       vi.setSystemTime(new Date("2026-05-01T10:00:16Z"));
-      expect((await testMailboxConnection(orgId, base)).kind).toBe("ok");
+      expect(
+        (
+          await testMailboxConnection(
+            orgId,
+            base,
+            orgScope(dbHolder.current, orgId),
+          )
+        ).kind,
+      ).toBe("ok");
     });
 
     it("throttles before the first save too", async () => {
       const unsaved = await newOrg(false);
-      expect((await testMailboxConnection(unsaved, base)).kind).toBe("ok");
-      expect(await testMailboxConnection(unsaved, base)).toEqual({
+      expect(
+        (
+          await testMailboxConnection(
+            unsaved,
+            base,
+            orgScope(dbHolder.current, unsaved),
+          )
+        ).kind,
+      ).toBe("ok");
+      expect(
+        await testMailboxConnection(
+          unsaved,
+          base,
+          orgScope(dbHolder.current, unsaved),
+        ),
+      ).toEqual({
         kind: "error",
         code: "throttled",
       });
@@ -249,8 +309,20 @@ describe("mailbox imap", () => {
 
     it("throttles per org, not globally", async () => {
       const other = await newOrg(false);
-      await testMailboxConnection(orgId, base);
-      expect((await testMailboxConnection(other, base)).kind).toBe("ok");
+      await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
+      expect(
+        (
+          await testMailboxConnection(
+            other,
+            base,
+            orgScope(dbHolder.current, other),
+          )
+        ).kind,
+      ).toBe("ok");
     });
   });
 
@@ -555,11 +627,17 @@ describe("mailbox imap", () => {
 
     it("reports not_configured when there is no account or it is disabled", async () => {
       const none = await newOrg(false);
-      expect(await pollMailbox(none, async () => {})).toEqual({
+      expect(
+        await pollMailbox(
+          orgScope(dbHolder.current, none),
+          none,
+          async () => {},
+        ),
+      ).toEqual({
         kind: "error",
         code: "not_configured",
       });
-      await setMailboxAccountEnabled(orgId, false);
+      await setMailboxAccountEnabled(orgId, false, dbHolder.current);
       expect((await poll()).outcome).toEqual({
         kind: "error",
         code: "not_configured",
@@ -624,7 +702,11 @@ describe("mailbox imap", () => {
     it("does not wait on a logout that never answers", async () => {
       vi.useFakeTimers();
       server.logoutHangs = true;
-      const run = testMailboxConnection(orgId, base);
+      const run = testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       await vi.advanceTimersByTimeAsync(6000);
       expect((await run).kind).toBe("ok");
       expect(server.closed).toBeGreaterThan(0);
