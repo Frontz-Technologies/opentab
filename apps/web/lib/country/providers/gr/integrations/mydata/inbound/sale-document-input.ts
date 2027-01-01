@@ -99,10 +99,8 @@ function amountsOf(s: Summary): SaleAmounts {
 }
 
 /**
- * The document of a sale: one line per VAT rate with the source's
- * VAT, and the amounts kept back or added on the first line as tax rows
- * (withholding, fee, stamp duty, other). Returns null when the client keeps
- * back more than the document is worth: a person decides, no document.
+ * One line per VAT rate with the source's VAT; kept-back and added amounts are tax rows on
+ * the first line. Null when more is kept back than the document is worth: a person decides.
  */
 function saleDocument(args: {
   kind: "invoice" | "credit_note";
@@ -155,7 +153,6 @@ function saleDocument(args: {
   const party = invoice.counterpart;
   const extras = externalExtrasNote(invoice.invoiceSummary);
   return {
-    orgId: row.orgId,
     kind,
     origin: "integration",
     integration: "mydata",

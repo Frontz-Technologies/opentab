@@ -7,14 +7,18 @@ import {
 } from "@/lib/books";
 import { sourceContactId, type SourceParty } from "@/lib/contacts";
 import type { Db } from "@opentab/db";
-import { INBOX_ITEM_LINK_METHOD, type InboxItem } from "@opentab/db/schema";
+import {
+  INBOX_ITEM_LINK_METHOD,
+  type InboxItem,
+  type InboxItemSource,
+} from "@opentab/db/schema";
 import { companyToday } from "./company-day";
 import { linkRowToSaleDocument } from "./link";
-import { linkCredit, parentsOfMarks } from "./source-credits";
+import { linkCredit, parentsOfReferences } from "./source-credits";
 
 /** What a provider reads in a stored record about its sale: plain data. */
 export interface SourceSale {
-  document: NewDocument & {
+  document: Omit<NewDocument, "orgId" | "contactId"> & {
     kind: "invoice" | "credit_note";
     importIdempotencyKey: string;
   };
@@ -33,10 +37,8 @@ export class SourceSaleError extends Error {
 }
 
 /**
- * The one write of a sale read from a source: its contact, the document, what
- * was paid on the spot, its credit links and the record's link, all or nothing.
- * The same key again finds the stored document and pays nothing twice. The
- * caller holds the organisation's turn. The books' refusals throw.
+ * The one write of a sale read from a source, all or nothing; the same key pays nothing twice.
+ * The caller holds the organisation's turn. The books' refusals throw.
  */
 export async function writeSourceSale(
   db: Db,
@@ -52,7 +54,11 @@ export async function writeSourceSale(
   return db.transaction(async (tx) => {
     await lockPeriods(tx, orgId, "shared");
     const contactId = await sourceContactId(tx, orgId, "client", sale.client);
-    const made = await createDocumentOnce(tx, { ...document, contactId });
+    const made = await createDocumentOnce(tx, {
+      ...document,
+      orgId,
+      contactId,
+    });
     if (made.created && sale.paidOnSpot) {
       await recordAutomaticPayment(tx, {
         orgId,
@@ -65,7 +71,13 @@ export async function writeSourceSale(
         tx,
         orgId,
         { id: made.id, payableTotal: made.totals.payableTotal },
-        await parentsOfMarks(tx, orgId, kind, row.source, credits),
+        await parentsOfReferences(
+          tx,
+          orgId,
+          kind,
+          row.source as InboxItemSource,
+          credits,
+        ),
         new Set(credits).size,
       );
     }

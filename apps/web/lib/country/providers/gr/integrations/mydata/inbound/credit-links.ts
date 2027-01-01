@@ -8,13 +8,14 @@ import {
   documents,
   INBOX_ITEM_SOURCE,
   inboxItems,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { InvalidLinkError, PeriodClosedError } from "@/lib/books";
-import { linkCredit, parentsOfMarks, type CreditKind } from "@/lib/inbox";
+import { linkCredit, parentsOfReferences, type CreditKind } from "@/lib/inbox";
 
 /** Where credits come from: a sale credit note is one we issued, a supplier credit either. */
-const CREDIT_SOURCES: [CreditKind, string][] = [
+const CREDIT_SOURCES: [CreditKind, InboxItemSource][] = [
   ["credit_note", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
   ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
   ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_RECEIVED],
@@ -24,7 +25,7 @@ async function linkStoredOfKind(
   db: Db,
   orgId: string,
   kind: CreditKind,
-  source: string,
+  source: InboxItemSource,
 ): Promise<void> {
   const marksOf = sql`(${inboxItems.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
   const open = await db
@@ -54,7 +55,7 @@ async function linkStoredOfKind(
   for (const credit of open) {
     try {
       await db.transaction(async (tx) => {
-        const parents = await parentsOfMarks(
+        const parents = await parentsOfReferences(
           tx,
           orgId,
           kind,

@@ -29,7 +29,11 @@ export {
   SourceSaleError,
   type SourceSale,
 } from "./source-sale";
-export { linkCredit, parentsOfMarks, type CreditKind } from "./source-credits";
+export {
+  linkCredit,
+  parentsOfReferences,
+  type CreditKind,
+} from "./source-credits";
 export { planSourceBill } from "./source-bill";
 export {
   getInboxDraft,
