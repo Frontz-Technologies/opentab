@@ -13,6 +13,7 @@ import {
   searchBillsSchema,
   searchDocumentsSchema,
 } from "@/lib/entities";
+import { activeCategories } from "@/lib/expenses";
 import { countExpenseIssues, documentIssueConditions } from "@/lib/inbox";
 import { defineCapability } from "../../core/define";
 import { todayFor, type HandlerContext } from "../../core/context";
@@ -38,6 +39,8 @@ export const billSearchOutput = output.extend({
       needs: z.array(z.enum(NEED_KINDS)),
     }),
   ),
+  /** The categories that are on, in the pickers' order; only when asked. */
+  categories: z.array(z.object({ id: z.uuid(), name: z.string() })).optional(),
   /** Over every expense that is not void, whatever the filter; only when asked. */
   needsCounts: z
     .object({ any: count, receipt: count, category: count, vat: count })
@@ -128,10 +131,11 @@ export function searchBillsCap({ reads }: Kit) {
     name: "search_bills",
     operation: "search",
     title: "Search bills",
-    description: `Finds expenses (bills and supplier credits, or one \`kind\`) by number, name or description, status, contact, issue date and what they still need (receipt, category, VAT or any), newest first. Each row's \`kind\` says whether get_bill or get_supplier_credit opens it. ${PAGING} withNeedsCounts adds how many expenses that are not void need each.`,
+    description: `Finds expenses (bills and supplier credits, or one \`kind\`) by number, name or description, status, contact, issue date and what they still need (receipt, category, VAT or any), newest first. Each row's \`kind\` says whether get_bill or get_supplier_credit opens it. ${PAGING} withNeedsCounts adds how many expenses that are not void need each, withCategories the categories that are on.`,
     input: searchBillsSchema,
     output: billSearchOutput,
-    handler: async (ctx, { kind, needs, withNeedsCounts, ...input }) => {
+    handler: async (ctx, args) => {
+      const { kind, needs, withNeedsCounts, withCategories, ...input } = args;
       const { orgId } = ctx.principal;
       const page = await searchPage(ctx, {
         ...input,
@@ -143,6 +147,9 @@ export function searchBillsCap({ reads }: Kit) {
       return {
         ...page,
         items: page.items.map((i) => ({ ...i, ...facts.get(i.id)! })),
+        categories: withCategories
+          ? await activeCategories(ctx.db, orgId)
+          : undefined,
         needsCounts: withNeedsCounts
           ? await countExpenseIssues(orgId, ctx.db)
           : undefined,

@@ -160,7 +160,7 @@ describe("SaleDetailView", () => {
       screen
         .getByRole("link", { name: en.invoices.downloadActivityCsv })
         .getAttribute("href"),
-    ).toBe(`/api/invoices/${ID}/activity.csv`);
+    ).toBe(`/api/documents/${ID}/activity.csv`);
   });
 
   it("offers no PDF for a sale issued elsewhere and says what can be done", () => {
@@ -752,7 +752,7 @@ describe("SaleDetailView", () => {
         screen
           .getByRole("link", { name: en.invoices.downloadActivityCsv })
           .getAttribute("href"),
-      ).toBe(`/api/credit-notes/${ID}/activity.csv`);
+      ).toBe(`/api/documents/${ID}/activity.csv`);
     });
 
     it("names a draft with the credit note draft text, not the invoice one", () => {
