@@ -1,6 +1,9 @@
 /** The VAT categories a product or a line form offers (UNCL5305). */
 export const LINE_CATEGORIES = ["S", "Z", "E", "AE", "K", "G", "O"] as const;
 
+/** What a sale line can hold: the offered ones and the lower rates L and M of stored lines. */
+export const SALE_CATEGORIES = ["L", "M", ...LINE_CATEGORIES] as const;
+
 /**
  * Reasons for a line without VAT, the same for every EU country. Codes follow
  * VATEX (EU). printed is the English text for the PDF.
@@ -77,8 +80,14 @@ export function vatExemptionByCode(
   return VAT_EXEMPTIONS.find((exemption) => exemption.code === code);
 }
 
+/** The one listed reason of AE, K, G and O; E has several. */
+export const soleExemptionOf = (categoryCode: string) =>
+  categoryCode === "E"
+    ? undefined
+    : VAT_EXEMPTIONS.find((e) => e.categoryCode === categoryCode);
+
 /**
- * A rate typed as 0 needs a reason, unless the line is zero rated or carries no VAT row ("").
+ * A rate typed as 0 needs a reason on a standard line or one of a category that carries it.
  */
 export function asksExemptionReason(
   categoryCode: string,
@@ -87,8 +96,7 @@ export function asksExemptionReason(
   return (
     taxRate.trim() !== "" &&
     Number(taxRate) === 0 &&
-    categoryCode !== "Z" &&
-    categoryCode !== ""
+    (categoryCode === "S" || NEEDS_REASON.includes(categoryCode))
   );
 }
 

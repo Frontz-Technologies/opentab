@@ -75,6 +75,7 @@ describe("classifyExtraction", () => {
     ["a total of 1.234 (could be 1 234 or 1.234)", { totalAmount: "1.234" }],
     ["a hex total", { totalAmount: "0x10" }],
     ["an exponent total", { totalAmount: "1e3" }],
+    ["a total the books cannot hold", { totalAmount: "10000000000" }],
     ["a name over 255 characters", { vendorName: "a".repeat(256) }],
   ] as const)("keeps %s as incomplete", (_label, override) => {
     expect(kindOf(override)).toBe("incomplete");

@@ -29,7 +29,7 @@ type FormLine = BillFormValues["lines"][number];
 
 /** The lines as the capabilities take them: the form's own tax rows go back as they came. */
 function linesOf(form: BillFormValues) {
-  const lines = toDocumentLines(form.lines);
+  const lines = toDocumentLines(form.lines, "bill");
   const recorded = form.amountsMode === "recorded";
   return lines.map((line, i) => {
     const { netAmount, vatAmount, vatBase, otherTaxes = [] } = form.lines[i];
@@ -166,7 +166,7 @@ export function billFormAmounts(
         description: line.description,
         quantity: new Money(line.quantity).toFixed(),
         unitPrice: new Money(line.unitPrice).toFixed(),
-        unitCode: line.unitCode,
+        unitCode: line.unitCode as FormLine["unitCode"],
         categoryCode: (vat?.categoryCode ?? "") as FormLine["categoryCode"],
         taxRate: new Money(vat?.rate ?? 0).toFixed(),
         exemptionReasonCode: vat?.exemptionReasonCode ?? null,

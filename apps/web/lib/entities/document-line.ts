@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SaleFormLine } from "./sale-form";
+import type { SALE_CATEGORIES } from "./vat-exemption";
 import { MOST_AMOUNT } from "./limits";
 import { UNIT_CODES } from "@/lib/books/client";
 import { decimalInput, numberInput } from "./number-input";
@@ -40,7 +40,12 @@ export const billLineSchema = lineSchema.extend({
 /** A sales document line: also the catalogue product and unit. */
 export const salesLineSchema = lineSchema.extend({
   productId: z.string().uuid().optional().or(z.literal("")),
-  unitCode: z.enum(UNIT_CODES).optional(),
+  unitCode: z
+    .enum(UNIT_CODES)
+    .optional()
+    .describe(
+      "UN/ECE unit code: C62 one or piece, HUR hour, DAY day, E48 service, MON month, KGM kilogram, LTR litre, MTR metre, KMT kilometre, MTK square metre. Leave out and write the unit in the name if none fits.",
+    ),
 });
 
 /** A line as a form holds it: every field as typed. */
@@ -54,7 +59,8 @@ export interface LineItem {
   unitPrice: string;
   /** UN/ECE rec 20; "" is none. */
   unitCode: string;
-  categoryCode: SaleFormLine["categoryCode"];
+  /** "" only on a supplier's line without VAT. */
+  categoryCode: "" | (typeof SALE_CATEGORIES)[number];
   taxRate: string;
   taxAmount: string;
   lineTotal: string;

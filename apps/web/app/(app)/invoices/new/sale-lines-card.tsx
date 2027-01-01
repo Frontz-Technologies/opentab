@@ -7,6 +7,7 @@ import { LineItemsBuilder } from "@/components/invoicing/line-items-builder";
 import type { LineItem } from "@/lib/entities";
 import {
   asksExemptionReason,
+  soleExemptionOf,
   saleFormFigures,
   type LineFormErrors,
 } from "@/lib/entities";
@@ -109,7 +110,7 @@ export function SaleLinesCard({
               id={item.id}
               line={index + 1}
               value={exemptionOf(item, exemptions)}
-              locked={item.categoryCode === "AE"}
+              locked={!!soleExemptionOf(item.categoryCode)}
               attempted={attempted}
               onChange={(choice) => onExemption(item.id, choice)}
             />

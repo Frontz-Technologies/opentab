@@ -163,6 +163,27 @@ describe("toDocumentLines", () => {
     ]);
   });
 
+  it("adds the category's own reason to a sale, never to a bill", () => {
+    const line = {
+      ...base,
+      categoryCode: "K",
+      taxRate: "0",
+      exemptionReasonText: "Own words",
+    };
+    expect(toDocumentLines([line])[0].taxes[0]).toMatchObject({
+      categoryCode: "K",
+      exemptionReasonCode: "VATEX-EU-IC",
+    });
+    expect(toDocumentLines([line], "bill")[0].taxes).toStrictEqual([
+      {
+        taxType: "vat",
+        categoryCode: "K",
+        rate: "0",
+        exemptionReasonText: "Own words",
+      },
+    ]);
+  });
+
   it("drops a reason on a taxed line", () => {
     const [l] = toDocumentLines([
       { ...base, exemptionReasonCode: "VATEX-EU-132" },

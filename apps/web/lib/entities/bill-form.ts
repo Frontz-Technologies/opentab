@@ -8,6 +8,7 @@ import {
   type AmountOverflow,
 } from "./document-amounts";
 import { billLineSchema } from "./document-line";
+import { SALE_CATEGORIES } from "./vat-exemption";
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 
@@ -22,6 +23,8 @@ const keptTaxSchema = documentTaxSchema.extend({
 const keptTaxes = z.array(keptTaxSchema).max(MAX_LINE_TAXES);
 
 export const billFormLineSchema = saleFormLineSchema.extend({
+  /** "" is a line with no VAT row. */
+  categoryCode: z.enum(["", ...SALE_CATEGORIES]),
   /** Recorded bills only: the amounts as the document states them. */
   netAmount: money.optional(),
   /** Absent: the line has no VAT row. */

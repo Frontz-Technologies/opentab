@@ -256,7 +256,7 @@ describe("creditFormStart", () => {
         description: item.description || null,
         quantity: item.quantity,
         unitPrice: item.unitPrice,
-        unitCode: item.unitCode || null,
+        unitCode: (item.unitCode || null) as SaleFormLine["unitCode"],
         categoryCode: item.categoryCode,
         taxRate: item.taxRate,
         exemptionReasonCode:

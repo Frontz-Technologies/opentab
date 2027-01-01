@@ -64,7 +64,16 @@ describe("saleFormSchema", () => {
     ).toBe(false);
   });
 
-  it("accepts super_reduced", () => {
+  it("refuses a line without a category or with a unit outside the list", () => {
+    for (const wrong of [{ categoryCode: "" }, { unitCode: "BX" }]) {
+      expect(
+        saleFormSchema.safeParse({ ...base, lines: [{ ...line, ...wrong }] })
+          .success,
+      ).toBe(false);
+    }
+  });
+
+  it("accepts a standard line at a low rate", () => {
     expect(
       saleFormSchema.safeParse({
         ...base,
