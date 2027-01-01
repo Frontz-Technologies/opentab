@@ -27,7 +27,6 @@ describe("Database Schema", () => {
       expect(user.email).toBe("test@example.com");
       expect(user.name).toBe("Test User");
       expect(user.locale).toBe("en");
-      expect(user.timezone).toBe("UTC");
       expect(user.emailVerified).toBe(false);
       expect(user.image).toBeNull();
     });

@@ -78,7 +78,8 @@ export type BuildContextInput = {
   timeZone: string;
   traceId?: string | null;
   now?: () => Date;
-  db: Db;
+  /** The pool the executor opens its scopes on; the app pool when unset. */
+  db?: Db;
 };
 
 /** Pure builder. The web context and tests use it; nothing else builds. */
@@ -100,7 +101,7 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
     },
     traceId: input.traceId ?? null,
     now: input.now ?? (() => new Date()),
-    db: input.db,
+    db: input.db ?? sharedDb,
   };
 }
 
@@ -171,7 +172,7 @@ export async function contextForMcp(
     locale: user.locale,
     timeZone: org.timeZone,
     traceId: currentTraceId() ?? null,
-    db: testDb ?? sharedDb,
+    db: testDb,
   });
 }
 

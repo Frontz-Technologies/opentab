@@ -1,4 +1,4 @@
-import { db as defaultDb } from "@/lib/db";
+import { rateCacheDb } from "../db";
 import type { Db } from "@opentab/db";
 import { fxRateCache } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
@@ -21,7 +21,7 @@ export interface PrewarmResult {
  * or an empty rates map (upstream outage).
  */
 export async function runPrewarmRates(
-  dbInstance: Db = defaultDb,
+  dbInstance: Db = rateCacheDb,
 ): Promise<PrewarmResult> {
   const provider = getActiveFxProvider();
   const today = new Date();

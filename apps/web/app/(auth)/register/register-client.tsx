@@ -72,8 +72,7 @@ export function RegisterClient({
         email,
         password,
         // Spread: Better Auth types its own body fields only.
-        ...company,
-        timeZone,
+        ...{ ...company, timeZone },
         fetchOptions: wait.fetchOptions,
       });
       if (result.error) {

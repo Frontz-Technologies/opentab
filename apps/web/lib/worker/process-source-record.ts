@@ -74,7 +74,7 @@ async function gate(
   const enabled = await inOrg((db) => isMailboxEnabled(orgId, db));
   if (!enabled) return { state: "stopped" };
   if (!isFeatureEnabled("extraction")) return { state: "no_ai" };
-  const settings = await getAiSettings(orgId);
+  const settings = await inOrg((db) => getAiSettings(orgId, db));
   if (settings && (!settings.enabled || !settings.receiptExtractionEnabled)) {
     return { state: "no_ai" };
   }

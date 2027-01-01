@@ -37,7 +37,7 @@ export default async function PeriodSettingsPage() {
           periods={unwrapResult(periods).items}
           dateFormat={dateFormat}
           timeZone={timeZone}
-          today={todayInZone(new Date(), session.org.timeZone)}
+          today={todayInZone(new Date(), timeZone)}
         />
       </main>
     </>

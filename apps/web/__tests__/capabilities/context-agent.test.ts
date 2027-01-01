@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getSession = vi.hoisted(() => vi.fn());
-const limit = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/session", () => ({ getSession }));
-vi.mock("@/lib/db", () => ({
-  db: { select: () => ({ from: () => ({ where: () => ({ limit }) }) }) },
-}));
 
 import { CapabilityError, forThread } from "@/lib/capabilities";
 import { contextForAgent, contextForWeb } from "@/lib/web-context";
@@ -13,13 +8,11 @@ import { contextForAgent, contextForWeb } from "@/lib/web-context";
 describe("contextForAgent", () => {
   beforeEach(() => {
     getSession.mockReset();
-    limit.mockReset();
     getSession.mockResolvedValue({
       user: { id: "u1", locale: "el" },
       org: { id: "o1", countryCode: "GR", defaultCurrency: "EUR" },
       role: "admin",
     });
-    limit.mockResolvedValue([{ timezone: "UTC" }]);
   });
 
   it("builds an agent context from the session", async () => {

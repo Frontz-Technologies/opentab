@@ -44,7 +44,7 @@ afterAll(async () => {
   await teardown();
 });
 
-/** An organisation in `timeZone` with its owner, whose own zone differs. */
+/** An organisation in `timeZone` with its owner. */
 async function orgIn(timeZone: string) {
   const id = randomUUID();
   await db.insert(organisations).values(
@@ -60,7 +60,6 @@ async function orgIn(timeZone: string) {
     id,
     name: "Owner",
     email: `${id}@example.test`,
-    timezone: "Pacific/Auckland",
   });
   await db
     .insert(orgMemberships)
@@ -86,7 +85,7 @@ describe.each([
     org = await orgIn(zone);
   });
 
-  it("has its own day, whatever the user's zone", async () => {
+  it("has its own day, of its stored zone", async () => {
     expect(await companyToday(db, org, NIGHT)).toBe(day);
     expect(todayFor(await contextAt(org, NIGHT))).toBe(day);
   });
@@ -102,7 +101,7 @@ describe.each([
         externalRef: "no-date",
         counterpartyName: "Acme",
         currency: "EUR",
-        amountTotal: "100.00",
+        amount: "100.00",
       })
       .returning();
     vi.useFakeTimers({ toFake: ["Date"], now: NIGHT });
@@ -161,7 +160,6 @@ describe("a change of the company's zone", () => {
       "update_organisation_settings",
       { timeZone },
       buildContext({
-        ...(await contextAt(orgId, NIGHT)),
         principal: { orgId, userId: orgId, role: "owner", demo: false },
         countryCode: "CH",
         baseCurrency: "EUR",

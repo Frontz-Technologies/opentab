@@ -1,4 +1,3 @@
-import { db as defaultDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import { expenseCategories } from "@opentab/db/schema";
 import { eq, count } from "drizzle-orm";
@@ -347,7 +346,7 @@ const COUNTRY_SEED_MAP: Record<string, SeedCategoryData[]> = {
 export async function seedExpenseCategories(
   orgId: string,
   countryCode: string,
-  db: Db = defaultDb,
+  db: Db,
 ): Promise<void> {
   const [result] = await db
     .select({ value: count() })
@@ -380,7 +379,7 @@ export async function seedExpenseCategories(
 export async function ensureCategoriesSeeded(
   orgId: string,
   countryCode: string,
-  db: Db = defaultDb,
+  db: Db,
 ): Promise<void> {
   await seedExpenseCategories(orgId, countryCode, db);
 }

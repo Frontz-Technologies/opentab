@@ -9,8 +9,8 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -39,7 +39,7 @@ const call = (
   org: string,
   id: string,
 ): Promise<Response> => {
-  getSessionMock.mockResolvedValue({ org: { id: org } });
+  getSessionMock.mockResolvedValue({ org: { id: org }, user: { id: "u1" } });
   return route(new Request("http://x"), { params: Promise.resolve({ id }) });
 };
 

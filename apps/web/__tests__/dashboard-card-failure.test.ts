@@ -89,7 +89,6 @@ describe("dashboard data when a card's query fails", () => {
       id: "u1",
       email: "u@example.test",
       name: "U",
-      timezone: "UTC",
     });
     const [c] = await created.db
       .insert(contacts)

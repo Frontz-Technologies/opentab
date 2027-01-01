@@ -11,14 +11,12 @@ import {
   type CapabilityResult,
   type ExecutionContext,
 } from "@/lib/capabilities";
-import { db as sharedDb } from "@/lib/db";
 import { currentTraceId } from "@/lib/logging";
 
-/** Read once per request: the session. */
+/** Read once per request; the facts all come with the session. */
 const webFacts = cache(async (): Promise<BuildContextInput> => ({
   ...(await getPrincipalContext()),
   traceId: currentTraceId() ?? null,
-  db: sharedDb,
 }));
 
 /** Context for the signed-in user. Throws `Unauthorized` with no session. */

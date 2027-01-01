@@ -6379,6 +6379,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
         "default_currency": {
           "name": "default_currency",
           "type": "varchar(3)",
@@ -7567,13 +7573,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'en'"
-        },
-        "timezone": {
-          "name": "timezone",
-          "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'UTC'"
         },
         "image": {
           "name": "image",

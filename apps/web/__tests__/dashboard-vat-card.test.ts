@@ -30,10 +30,17 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+const zone = vi.hoisted(() => ({ current: "UTC" }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
-    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    user: {
+      id: "u1",
+      name: "U",
+      email: "u@example.test",
+      locale: "en",
+    },
     org: {
+      timeZone: zone.current,
       id: "11111111-1111-4111-8111-111111111111",
       defaultCurrency: "EUR",
       ...sessionOrg,
@@ -133,7 +140,7 @@ describe("the dashboard's VAT card", () => {
   afterEach(async () => {
     vi.mocked(getVatPosition).mockClear();
     vi.mocked(resolveReclaimsVat).mockClear();
-    await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
+    zone.current = "UTC";
     sessionOrg.countryCode = "GR";
     sessionOrg.vatRegistered = true;
     await setOrg({ countryCode: "GR", vatRegistered: true, taxSettings: null });
@@ -203,10 +210,7 @@ describe("the dashboard's VAT card", () => {
   });
 
   it("reads the user's date: 23:30 UTC on 31 July is August in Athens, still July in Los Angeles", async () => {
-    await db
-      .update(users)
-      .set({ timezone: "Europe/Athens" })
-      .where(eq(users.id, "u1"));
+    zone.current = "Europe/Athens";
     vi.useFakeTimers({
       toFake: ["Date"],
       now: new Date("2026-07-31T23:30:00Z"),
@@ -216,10 +220,7 @@ describe("the dashboard's VAT card", () => {
       previousMonth: "July",
     });
     vi.setSystemTime(new Date("2026-07-31T23:30:00Z"));
-    await db
-      .update(users)
-      .set({ timezone: "America/Los_Angeles" })
-      .where(eq(users.id, "u1"));
+    zone.current = "America/Los_Angeles";
     expect((await card())?.values).toMatchObject({ month: "July", days: 0 });
   });
 
