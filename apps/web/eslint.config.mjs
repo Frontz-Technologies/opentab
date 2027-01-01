@@ -7,6 +7,7 @@ const nextConfig = require("eslint-config-next");
 const noUnscopedOrgQuery = require("./eslint-rules/no-unscoped-org-query.cjs");
 const boundaries = require("eslint-plugin-boundaries");
 const realDateSelectors = require("./eslint-rules/real-date-selectors.cjs");
+const { layerPolicies } = require("./lib-layers.cjs");
 
 // Modules on the strict-list get the boundary rule at error level.
 // Add a module here when its migration to the deep-module pattern lands.
@@ -122,17 +123,47 @@ const eslintConfig = [
   // Deep-module boundary enforcement (#291) — eslint-plugin-boundaries v6
   // ============================================================
   {
-    plugins: { boundaries },
+    // Registered twice, so the layer rule keeps its own severity and options.
+    plugins: { boundaries, layers: boundaries },
     settings: {
       "boundaries/elements": [
-        { type: "lib-module", pattern: "lib/*", mode: "folder" },
+        {
+          type: "lib-module",
+          pattern: "lib/*",
+          mode: "folder",
+          capture: ["name"],
+        },
         { type: "app", pattern: "app/**", mode: "file" },
         { type: "components", pattern: "components/*", mode: "folder" },
         { type: "tests", pattern: "__tests__/**", mode: "file" },
+        {
+          type: "lib-file",
+          pattern: "lib/*.{ts,tsx}",
+          mode: "file",
+          capture: ["name"],
+        },
+        { type: "components", pattern: "components/*.tsx", mode: "file" },
+        { type: "hooks", pattern: "hooks/**", mode: "file" },
+        { type: "i18n", pattern: "i18n/**", mode: "file" },
+        {
+          type: "entry",
+          pattern: [
+            "worker.ts",
+            "instrumentation.ts",
+            "middleware.ts",
+            "scripts/**",
+          ],
+          mode: "file",
+        },
       ],
       "boundaries/include": ["**/*.ts", "**/*.tsx", "**/*.mts"],
     },
     rules: {
+      // lib/ imports only downwards: the order is in lib-layers.cjs.
+      "layers/dependencies": [
+        "error",
+        { default: "allow", policies: layerPolicies() },
+      ],
       // Cross-module imports must go through the module's index.ts.
       // Warn level for all modules; strict-list modules get the same
       // rule at error level in the next config block.

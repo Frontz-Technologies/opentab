@@ -118,6 +118,14 @@ This is enforced by `eslint-plugin-boundaries` for modules on the strict-list (e
 
 **Warning ceiling.** `pnpm lint` runs with `--max-warnings <N>` where `N` is the current count. CI fails if a PR adds new boundary warnings without removing existing ones. After each migration PR drops warnings, lower `N` in `apps/web/package.json` to match the new count — the new ceiling locks in the gain.
 
+### Module order
+
+`apps/web/lib-layers.cjs` lists every module and root file of `lib/`, lowest first. An entry imports only earlier ones, so modules cannot form a cycle. `lib/` also never imports `app/`, `components/`, `hooks/`, `i18n/` or the entry files (`worker.ts`, `instrumentation.ts`, `middleware.ts`, `scripts/`), and those entry files never import `app/` or `components/`. ESLint (`layers/dependencies`) refuses the rest, type imports and `import()` included.
+
+- A new module goes just above the highest module it imports, under that layer heading or a higher one.
+- Moving an existing entry is a design decision: give the reason in the PR.
+- `ALLOWED` holds the wrong-way pairs that still exist. Only delete from it; a test fails on a pair that no longer occurs.
+
 ### Canonical layout
 
 A domain module looks like:
@@ -201,7 +209,7 @@ A module is ready to be flipped from warn to strict when:
 
 ### Recipe for adding a new module
 
-Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on the strict list). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. No scaffolding tool — the reference module is the scaffold.
+Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on the strict list). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. Add it to the list in `apps/web/lib-layers.cjs` ([Module order](#module-order)). No scaffolding tool — the reference module is the scaffold.
 
 ### Breaking the rule
 
