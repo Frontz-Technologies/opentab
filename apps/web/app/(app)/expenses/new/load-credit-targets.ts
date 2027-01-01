@@ -1,4 +1,4 @@
-import { creditTargets } from "@/lib/expenses/credit-targets";
+import { creditTargets } from "@/lib/expenses";
 import { inOrg } from "@/lib/tenancy";
 import type { CreditTarget } from "./credit-bill-card";
 

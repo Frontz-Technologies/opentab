@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { formatDecimal, formatNumber, formatUnitPrice } from "@/lib/currency";
-import { readMoneyText, SEPARATORS } from "@/lib/validation/money";
+import { readMoneyText, SEPARATORS } from "@/lib/validation";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { Input } from "@/components/ui/input";
 import {

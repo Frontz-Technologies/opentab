@@ -1,8 +1,7 @@
 import { can } from "@/lib/permissions";
 import { redirect, notFound } from "next/navigation";
 import { getSession } from "@/lib/session";
-import { IMPORTERS } from "@/lib/import/importers";
-import { SALE_KINDS } from "@/lib/import";
+import { IMPORTERS, SALE_KINDS } from "@/lib/import";
 import { ImportWizard } from "./import-wizard";
 
 export default async function ImportPage({

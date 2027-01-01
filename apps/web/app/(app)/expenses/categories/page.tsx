@@ -6,9 +6,9 @@ import { getSession } from "@/lib/session";
 import {
   listExpenseCategories,
   listExpenseGroups,
-} from "@/lib/expenses/categories";
+  ensureCategoriesSeeded,
+} from "@/lib/expenses";
 import { inOrg } from "@/lib/tenancy";
-import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { CategoryList } from "./category-list";
 
 export default async function CategoriesPage() {

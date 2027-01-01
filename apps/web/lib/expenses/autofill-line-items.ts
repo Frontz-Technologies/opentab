@@ -1,5 +1,5 @@
 import type { LineItem } from "@/lib/entities";
-import { withFigures } from "@/lib/books/quote-figures";
+import { withFigures } from "@/lib/books/client";
 import { randomUUID } from "@/lib/random-uuid";
 import { toAmount } from "@/lib/validation";
 

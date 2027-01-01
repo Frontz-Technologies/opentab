@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NUMBER_FORMATS } from "@/lib/validation/money";
+import { NUMBER_FORMATS } from "@/lib/validation";
 
 // The choices the settings forms offer. The columns are plain strings, so reads
 // stay plain strings; only a write is limited to these.

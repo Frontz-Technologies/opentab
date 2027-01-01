@@ -4,8 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { ReviewCard } from "./review-card";
-import { mappedCells } from "@/lib/import/core/cell-text";
-import { formatCard } from "@/lib/import/preview-formatter";
+import { mappedCells, formatCard } from "@/lib/import/client";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 
 interface ReviewListProps {

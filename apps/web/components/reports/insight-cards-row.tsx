@@ -1,6 +1,6 @@
 "use client";
 
-import type { InsightCard } from "@/lib/reports/insights/types";
+import type { InsightCard } from "@/lib/reports";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { formatMoney, formatPercent } from "@/lib/currency";

@@ -2,7 +2,7 @@
 // null when no LEGAL_*_URL is set, so self-hosters avoid dead links.
 
 import { getTranslations } from "next-intl/server";
-import { getLegalUrls } from "@/lib/config/legal";
+import { getLegalUrls } from "@/lib/config";
 
 export async function LegalFooter() {
   const { termsUrl, privacyUrl } = getLegalUrls();

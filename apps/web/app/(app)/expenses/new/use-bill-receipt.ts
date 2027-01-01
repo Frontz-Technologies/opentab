@@ -21,7 +21,7 @@ import {
   removeReceiptValues,
   type PreviewableFieldName,
   type Snapshot,
-} from "@/lib/expenses/extraction-preview-state";
+} from "@/lib/expenses/client";
 import { useRefusal, type FormError } from "@/components/forms/use-refusal";
 import type { CapabilityErrorDto } from "@/lib/capabilities";
 import { purchaseErrorKey } from "@/lib/invoicing/client";

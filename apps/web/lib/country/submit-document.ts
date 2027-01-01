@@ -29,7 +29,7 @@ import {
   TAXES_NOT_SUPPORTED_CODE,
   isDirectSubmissionEnabled,
 } from "@/lib/config";
-import { recordActivityInTx } from "@/lib/activities/record";
+import { recordActivityInTx } from "@/lib/activities";
 import { ACTIVITY_TYPE, type ActivityType } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { assertOutsideTenantScope, type inOrg } from "@/lib/tenancy";
