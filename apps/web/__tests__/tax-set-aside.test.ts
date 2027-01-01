@@ -107,6 +107,7 @@ describe("get_tax_set_aside", () => {
       id,
       name: `Org ${id.slice(0, 2)}`,
       slug: `org-${id.slice(0, 2)}`,
+      timeZone: "Europe/Athens",
       defaultCurrency: "EUR",
       countryCode: "GR",
       vatRegistered: true,
@@ -540,7 +541,10 @@ describe("get_tax_set_aside", () => {
     });
 
     it("refuses a currency other than euro", async () => {
-      const out = await run(ORG_A, NOW, { baseCurrency: "USD" });
+      const out = await run(ORG_A, NOW, {
+        baseCurrency: "USD",
+        timeZone: "UTC",
+      });
       expect(out.status).toBe("currency_not_supported");
       noAmounts(out);
     });

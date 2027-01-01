@@ -14,6 +14,7 @@ import { ContactCompanySection } from "../app/(app)/contacts/new/contact-company
 const initialData = {
   name: "Acme",
   defaultCurrency: "EUR",
+  timeZone: "UTC",
   fiscalYearStart: 1,
   taxId: "",
   taxAuthority: "",
