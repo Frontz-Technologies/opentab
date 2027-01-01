@@ -101,35 +101,52 @@ export function readDecimal(v: unknown, max: 2 | 4 | 6): string | null {
   return frac ? `${int}.${frac}` : int;
 }
 
+const decimalText = z.union(
+  [z.number(), z.string().max(32, { error: NUMBER_INVALID_MESSAGE })],
+  { error: NUMBER_INVALID_MESSAGE },
+);
+
+const toDecimal =
+  (max: 2 | 4 | 6, top?: number) =>
+  (v: number | string, ctx: z.RefinementCtx): string => {
+    const read = readDecimal(v, max);
+    if (read === null) {
+      ctx.issues.push({
+        code: "custom",
+        message: NUMBER_INVALID_MESSAGE,
+        input: v,
+      });
+      return z.NEVER;
+    }
+    if (top !== undefined && Number(read) > top) {
+      ctx.issues.push({
+        code: "custom",
+        message: NUMBER_OUT_OF_RANGE_MESSAGE,
+        input: v,
+      });
+      return z.NEVER;
+    }
+    return read;
+  };
+
 /**
  * A price, rate or quantity as a decimal string, read by `readDecimal`. Same
  * refusal code as `numberInput`; its JSON schema (input side) is number or
  * string. A number above `top` is refused with `number_out_of_range`.
  */
 export function decimalInput(max: 2 | 4 | 6, top?: number): z.ZodType<string> {
+  return decimalText.transform(toDecimal(max, top)) as never;
+}
+
+/** As `decimalInput`, but null and "" are no value and come out as `none`. */
+export function optionalDecimalInput<E extends null | undefined>(
+  max: 2 | 4 | 6,
+  top: number,
+  none: E,
+): z.ZodType<string | E> {
   return z
-    .union(
-      [z.number(), z.string().max(32, { error: NUMBER_INVALID_MESSAGE })],
-      { error: NUMBER_INVALID_MESSAGE },
-    )
-    .transform((v, ctx) => {
-      const read = readDecimal(v, max);
-      if (read === null) {
-        ctx.issues.push({
-          code: "custom",
-          message: NUMBER_INVALID_MESSAGE,
-          input: v,
-        });
-        return z.NEVER;
-      }
-      if (top !== undefined && Number(read) > top) {
-        ctx.issues.push({
-          code: "custom",
-          message: NUMBER_OUT_OF_RANGE_MESSAGE,
-          input: v,
-        });
-        return z.NEVER;
-      }
-      return read;
-    }) as never;
+    .union([decimalText, z.null()], { error: NUMBER_INVALID_MESSAGE })
+    .transform((v, ctx) =>
+      v === null || v === "" ? none : toDecimal(max, top)(v, ctx),
+    ) as never;
 }

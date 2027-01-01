@@ -67,8 +67,8 @@ vi.mock("@/components/invoicing/line-items-builder", async (original) => {
     }: {
       items: Array<{
         id: string;
-        unit: string;
-        taxCategory: string;
+        unitCode: string;
+        categoryCode: string;
         taxAmount: string;
         lineTotal: string;
       }>;
@@ -90,7 +90,6 @@ vi.mock("@/components/invoicing/line-items-builder", async (original) => {
         {items.map((item, i) => (
           <Fragment key={i}>
             <p data-testid="line">{`${item.taxAmount}|${item.lineTotal}`}</p>
-            <p data-testid="unit">{item.unit}</p>
             {renderRowExtra?.(item as never, i)}
           </Fragment>
         ))}
@@ -213,8 +212,8 @@ const row = (over: Record<string, string> = {}, id = "l1") => ({
   description: "",
   quantity: "2",
   unitPrice: "100",
-  unit: "",
-  taxCategory: "standard",
+  unitCode: "",
+  categoryCode: "S",
   taxRate: "24",
   taxAmount: "0",
   lineTotal: "0",
@@ -431,7 +430,7 @@ describe("the reasons of the 0% lines", () => {
     renderForm([
       invLine({
         id: "g",
-        categoryCode: "G",
+        categoryCode: "E",
         rate: "0",
         quantity: "1",
         unitPrice: "10.00",
@@ -448,27 +447,17 @@ describe("the reasons of the 0% lines", () => {
 });
 
 describe("the unit of a line", () => {
-  it("sends the stored unit code while the unit still reads its word", async () => {
+  it("sends the unit code of the invoice line", async () => {
     h.publish.mockResolvedValue({
       ok: false,
       error: { code: "internal", message: "" },
     });
     renderForm([invLine({ unitCode: "MON" })]);
-    expect(screen.getByTestId("unit").textContent).toBe("month");
     fireEvent.click(publishBtn());
     await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
       timeout: 5_000,
     });
     expect(sentLines()[0].unitCode).toBe("MON");
-    await vi.waitFor(() => expect(publishBtn().textContent).toBe("Publish"), {
-      timeout: 5_000,
-    });
-    addLines(row({ unit: "year" }));
-    fireEvent.click(publishBtn());
-    await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(2), {
-      timeout: 5_000,
-    });
-    expect("unitCode" in sentLines(1)[0]).toBe(false);
   });
 });
 

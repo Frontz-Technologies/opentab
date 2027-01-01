@@ -16,6 +16,7 @@ import { documents } from "./documents";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 import { products } from "./products";
+import { unitCodeValid } from "./one-of";
 
 /** One priced line of a document. */
 export const documentLines = pgTable(
@@ -59,10 +60,7 @@ export const documentLines = pgTable(
     ),
     check("document_line_quantity_positive", sql`${t.quantity} > 0`),
     check("document_line_unit_price_nonneg", sql`${t.unitPrice} >= 0`),
-    check(
-      "document_line_unit_code_valid",
-      sql`${t.unitCode} is null or ${t.unitCode} in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')`,
-    ),
+    check("document_line_unit_code_valid", unitCodeValid(t.unitCode)),
     orgIsolation(t.orgId),
   ],
 );

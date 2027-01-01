@@ -15,12 +15,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyDisplay } from "@/components/ui/money-display";
+import { formatUnitPrice } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { quoteFigures, withFigures } from "@/lib/books/quote-figures";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
 import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
 import type { LineField, LineItem } from "@/lib/entities/document-line";
 import type { LineFormErrors } from "@/lib/entities/document-amounts";
+import { Money, type UnitCode } from "@/lib/books/client";
 
 interface LineItemsBuilderProps {
   items: LineItem[];
@@ -30,8 +33,6 @@ interface LineItemsBuilderProps {
   usesInclusiveTax: boolean;
   /** ISO currency code for formatting taxAmount / lineTotal cells. */
   currencyCode: string;
-  /** Decimals a unit price takes: 6 on a supplier's bill. */
-  priceDecimals?: 2 | 6;
   /** Line-item IDs currently in receipt-extraction preview state. */
   previewIds?: Set<string>;
   /** Fires the first time a previewed row's cell is edited. */
@@ -76,9 +77,6 @@ export function useFocusFirstInvalid(
 const mobileLabel =
   "md:hidden block text-xs font-label text-on-surface/60 mb-1";
 
-/** A catalogue product of these categories carries no VAT when it has no rate. */
-const NO_VAT_CATEGORIES = ["exempt", "zero_rated", "reverse_charge"];
-
 function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
     id: randomUUID(),
@@ -88,8 +86,8 @@ function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
     description: "",
     quantity: "1",
     unitPrice: "0.00",
-    unit: "",
-    taxCategory: "standard",
+    unitCode: "",
+    categoryCode: "S",
     taxRate: defaultTaxRate,
     taxAmount: "0.00",
     lineTotal: "0.00",
@@ -103,7 +101,6 @@ export function LineItemsBuilder({
   defaultTaxRate,
   usesInclusiveTax,
   currencyCode,
-  priceDecimals = 2,
   previewIds,
   onItemEdit,
   showDescription = true,
@@ -114,8 +111,10 @@ export function LineItemsBuilder({
   emptyRateHint,
   renderRowExtra,
 }: LineItemsBuilderProps) {
+  const numberFormat = useNumberFormat();
   const t = useTranslations("invoices");
   const tLine = useTranslations("lineItems");
+  const tProducts = useTranslations("products");
   const root = useRef<HTMLDivElement>(null);
 
   useFocusFirstInvalid(root, focusSignal);
@@ -160,14 +159,14 @@ export function LineItemsBuilder({
         name: product.name,
         description: product.description ?? "",
         quantity: "1",
-        unitPrice: product.unitPrice,
-        unit: product.unit,
-        taxCategory: product.taxCategory,
-        taxRate:
-          product.vatRate ??
-          (NO_VAT_CATEGORIES.includes(product.taxCategory)
-            ? "0"
-            : defaultTaxRate),
+        unitPrice: new Money(product.unitPrice).toFixed(),
+        unitCode: product.unitCode,
+        categoryCode: product.categoryCode as LineItem["categoryCode"],
+        taxRate: product.rate
+          ? new Money(product.rate).toFixed()
+          : product.categoryCode === "S"
+            ? defaultTaxRate
+            : "0",
         taxAmount: "0.00",
         lineTotal: "0.00",
       };
@@ -260,7 +259,8 @@ export function LineItemsBuilder({
                   {product.name}
                 </span>
                 <span className="text-on-surface/50 ml-2">
-                  {product.unitPrice} / {product.unit}
+                  {formatUnitPrice(Number(product.unitPrice), numberFormat)} /{" "}
+                  {tProducts(`unitCodes.${product.unitCode as UnitCode}`)}
                 </span>
               </button>
             ))}
@@ -344,14 +344,14 @@ export function LineItemsBuilder({
                   <MoneyInput
                     value={item.unitPrice}
                     onChange={(v) => updateItem(index, "unitPrice", v)}
-                    decimalScale={priceDecimals}
+                    decimalScale={6}
                     aria-label={t("unitPrice")}
                     {...mark("unitPrice")}
                   />
                   <FieldError
                     message={
                       wrong("unitPrice")
-                        ? tLine("unitPrice", { decimals: priceDecimals })
+                        ? tLine("unitPrice", { decimals: 6 })
                         : undefined
                     }
                     id={errId("unitPrice")}

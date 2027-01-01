@@ -87,7 +87,7 @@ function purchase(
           quantity: "1",
           unitPrice: amount,
           taxRate,
-          taxCategory: "standard",
+          categoryCode: "S",
         },
       ]),
     },

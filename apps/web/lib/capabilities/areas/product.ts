@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { products } from "@opentab/db/schema";
-import { createProductSchema, updateProductSchema } from "@/lib/entities";
+import {
+  createProductSchema,
+  RATE_CATEGORY_MESSAGE,
+  rateFitsCategory,
+  updateProductSchema,
+} from "@/lib/entities";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError } from "../core/errors";
@@ -23,9 +28,9 @@ const productOutput = z.object({
   name: z.string(),
   description: nullableText,
   unitPrice: z.string(),
-  unit: z.string(),
-  taxCategory: z.string(),
-  vatRate: nullableText,
+  unitCode: z.string(),
+  categoryCode: z.string(),
+  rate: nullableText,
   active: z.boolean(),
   createdAt: isoDate,
   updatedAt: isoDate,
@@ -58,10 +63,10 @@ function columnsFor(data: ProductFields) {
   return {
     name: data.name,
     description: data.description || null,
-    unitPrice: data.unitPrice.toFixed(2),
-    unit: data.unit,
-    taxCategory: data.taxCategory,
-    vatRate: data.vatRate !== undefined ? data.vatRate.toFixed(2) : null,
+    unitPrice: data.unitPrice,
+    unitCode: data.unitCode,
+    categoryCode: data.categoryCode,
+    rate: data.rate ?? null,
     active: data.active,
   };
 }
@@ -72,15 +77,30 @@ function patchFor(data: ProductPatch) {
     name: data.name,
     description:
       data.description === undefined ? undefined : data.description || null,
-    unitPrice: data.unitPrice?.toFixed(2),
-    unit: data.unit,
-    taxCategory: data.taxCategory,
-    vatRate:
-      data.vatRate === undefined
-        ? undefined
-        : (data.vatRate?.toFixed(2) ?? null),
+    unitPrice: data.unitPrice,
+    unitCode: data.unitCode,
+    categoryCode: data.categoryCode,
+    rate: data.rate,
     active: data.active,
   };
+}
+
+/** A patch is checked with the stored values it leaves alone. */
+async function checkRateFits(
+  ctx: HandlerContext,
+  id: string,
+  patch: ProductPatch,
+) {
+  const stored = await productFacts(ctx, id);
+  if (!("categoryCode" in stored)) return;
+  const rate = patch.rate === undefined ? stored.rate : patch.rate;
+  const category = patch.categoryCode ?? stored.categoryCode;
+  if (rateFitsCategory(String(category), rate as string | null)) return;
+  throw new CapabilityError(
+    "invalid_input",
+    "A taxable product needs a rate above 0 or none; the others take 0 or none.",
+    { issues: [{ path: "rate", message: RATE_CATEGORY_MESSAGE }] },
+  );
 }
 
 const createProduct = defineCapability({
@@ -125,6 +145,7 @@ const updateProduct = defineCapability({
   revalidate: (input) => ["/products", `/products/${input.id}`],
   facts: (ctx, input) => productFacts(ctx, input.id),
   handler: async (ctx, { id, ...data }) => {
+    await checkRateFits(ctx, id, data);
     const [row] = await ctx.db
       .update(products)
       .set({ ...patchFor(data), updatedAt: ctx.now() })

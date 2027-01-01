@@ -27,8 +27,7 @@ export type AccountantPackageStatus =
 
 /**
  * A ZIP of one month's issued and received documents for the accountant. Share
- * columns stay null until the share-link feature fills them. All share timestamps
- * use the database clock in UTC (lib/accountant-package/share-clock).
+ * columns stay null until a share link is made.
  */
 export const accountantPackages = pgTable(
   "accountant_package",
@@ -51,19 +50,21 @@ export const accountantPackages = pgTable(
     // scrypt hash of the generated share password, set with the token hash.
     sharePasswordHash: text("share_password_hash"),
     shareMaxDownloads: integer("share_max_downloads"),
-    shareExpiresAt: timestamp("share_expires_at"),
-    shareRevokedAt: timestamp("share_revoked_at"),
+    shareExpiresAt: timestamp("share_expires_at", { withTimezone: true }),
+    shareRevokedAt: timestamp("share_revoked_at", { withTimezone: true }),
     shareAccessCount: integer("share_access_count").notNull().default(0),
     // Wrong passwords since the last right one; five lock the link.
     shareFailedAttempts: integer("share_failed_attempts").notNull().default(0),
-    shareLockedUntil: timestamp("share_locked_until"),
+    shareLockedUntil: timestamp("share_locked_until", { withTimezone: true }),
     // Kept when the user is deleted, like activities.user_id: the package
     // belongs to the organisation, not to its creator.
     createdBy: text("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    expiresAt: timestamp("expires_at"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
   },
   (table) => [
     index("accountant_package_org_period_idx").on(table.orgId, table.period),

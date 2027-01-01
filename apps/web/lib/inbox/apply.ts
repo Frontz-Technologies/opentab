@@ -7,6 +7,7 @@ import {
   INBOX_ITEM_STATUS,
   organisations,
   type InboxItem,
+  type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { billReplay, identityOfBill, liveBillIds } from "./bill-candidates";
@@ -30,7 +31,7 @@ import { raiseSuggestion } from "./suggest";
 
 export interface WriteRequest {
   choice: { kind: "new" } | { kind: "link"; target: Target };
-  method: string;
+  method: InboxItemLinkMethod;
   /** Needed when the choice makes a new expense. */
   plan: DraftPlan | null;
   claim: ClaimOptions;

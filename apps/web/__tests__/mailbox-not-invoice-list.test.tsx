@@ -15,7 +15,7 @@ const files = [
   {
     id: "22222222-2222-4222-8222-222222222222",
     fileName: null,
-    fetchedAt: null,
+    fetchedAt: new Date("2031-06-13T10:00:00Z"),
   },
 ];
 
@@ -32,7 +32,7 @@ describe("NotInvoiceList", () => {
   it("shows names as plain text and nothing when the list is empty", () => {
     const { container } = show();
     expect(screen.getByText(/<b>offer<\/b>\.pdf, Jun 12, 2031/)).toBeTruthy();
-    expect(screen.getByText("Unnamed file")).toBeTruthy();
+    expect(screen.getByText(/Unnamed file, Jun 13, 2031/)).toBeTruthy();
     expect(container.querySelector("b")).toBeNull();
     cleanup();
     const empty = render(

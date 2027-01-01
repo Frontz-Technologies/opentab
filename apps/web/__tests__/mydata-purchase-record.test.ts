@@ -1,3 +1,4 @@
+import type { InboxItemSource } from "@opentab/db/schema";
 import { describe, it, expect } from "vitest";
 import {
   isPurchaseRecord,
@@ -7,7 +8,7 @@ import {
 const TRANSMITTED = "mydata_transmitted";
 const RECEIVED = "mydata_received";
 
-function row(source: string, rawPayloadJson: unknown) {
+function row(source: InboxItemSource, rawPayloadJson: unknown) {
   return { source, rawPayloadJson };
 }
 

@@ -17,7 +17,7 @@ import {
   seedOrgWithUser,
   writeUpload,
 } from "./helpers/accountant-package-fixture";
-import { DB_UTC_NOW, seedReadyPackage } from "./helpers/share-fixture";
+import { seedReadyPackage } from "./helpers/share-fixture";
 
 const { dbHolder, storage } = vi.hoisted(() => ({
   dbHolder: {
@@ -64,7 +64,7 @@ import {
 // A database-clock time in UTC. Typed as Date because the insert type has no
 // SQL variant; Drizzle passes the SQL through as is.
 const dbTime = (sign: "-" | "+", interval: string) =>
-  sql.raw(`(${DB_UTC_NOW} ${sign} interval '${interval}')`) as unknown as Date;
+  sql.raw(`(now() ${sign} interval '${interval}')`) as unknown as Date;
 const ago = (interval: string) => dbTime("-", interval);
 
 describe("expirePackages", () => {
@@ -343,7 +343,7 @@ describe("expirePackages", () => {
     const p = await seedPackage(orgA);
     await db
       .update(accountantPackages)
-      .set({ expiresAt: sql.raw(`(${DB_UTC_NOW} + interval '10 days')`) })
+      .set({ expiresAt: sql.raw(`(now() + interval '10 days')`) })
       .where(eq(accountantPackages.id, p.id));
     const share = await createShare(
       {

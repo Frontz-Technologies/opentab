@@ -11,6 +11,7 @@ import {
   documents,
   INBOX_ITEM_SOURCE,
   inboxItems,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -40,7 +41,7 @@ export async function parentsOfMarks(
   tx: Tx,
   orgId: string,
   credit: CreditKind,
-  source: string,
+  source: InboxItemSource,
   marks: string[],
 ): Promise<Parent[]> {
   if (marks.length === 0) return [];
@@ -131,7 +132,7 @@ export async function linkCredit(
 }
 
 /** Where credits come from: a sale credit note is one we issued, a supplier credit either. */
-const CREDIT_SOURCES: [CreditKind, string][] = [
+const CREDIT_SOURCES: [CreditKind, InboxItemSource][] = [
   ["credit_note", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
   ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED],
   ["supplier_credit", INBOX_ITEM_SOURCE.MYDATA_RECEIVED],
@@ -141,7 +142,7 @@ async function linkStoredOfKind(
   db: Db,
   orgId: string,
   kind: CreditKind,
-  source: string,
+  source: InboxItemSource,
 ): Promise<void> {
   const marksOf = sql`(${inboxItems.rawPayloadJson}::jsonb -> 'invoiceHeader' -> 'correlatedInvoices')`;
   const open = await db

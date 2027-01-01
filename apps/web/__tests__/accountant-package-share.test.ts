@@ -3,11 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, activities } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
-import {
-  DB_UTC_NOW,
-  seedReadyPackage,
-  setShareColumns,
-} from "./helpers/share-fixture";
+import { seedReadyPackage, setShareColumns } from "./helpers/share-fixture";
 
 const { dbHolder, logCalls } = vi.hoisted(() => ({
   dbHolder: {
@@ -113,7 +109,7 @@ describe("share links", () => {
   it("caps the share expiry at the package's own expiry", async () => {
     const pkg = await seedReadyPackage(db, a);
     await setShareColumns(db, pkg.id, {
-      expires_at: `${DB_UTC_NOW} + interval '2 days'`,
+      expires_at: `now() + interval '2 days'`,
     });
     const share = (await createShare(
       input(a, pkg.id, { expiryDays: 30 }),
@@ -132,7 +128,7 @@ describe("share links", () => {
 
     const expired = await seedReadyPackage(db, a);
     await setShareColumns(db, expired.id, {
-      expires_at: `${DB_UTC_NOW} - interval '1 minute'`,
+      expires_at: `now() - interval '1 minute'`,
     });
     expect(await createShare(input(a, expired.id), db)).toBeNull();
     expect(
@@ -234,9 +230,9 @@ describe("share links", () => {
   });
 
   it.each([
-    ["revoked", { share_revoked_at: DB_UTC_NOW }],
-    ["expired", { share_expires_at: `${DB_UTC_NOW} - interval '1 second'` }],
-    ["package expired", { expires_at: `${DB_UTC_NOW} - interval '1 second'` }],
+    ["revoked", { share_revoked_at: "now()" }],
+    ["expired", { share_expires_at: `now() - interval '1 second'` }],
+    ["package expired", { expires_at: `now() - interval '1 second'` }],
     ["used up", { share_access_count: "5" }],
     ["package failed", { status: `'failed'` }],
   ])("a %s link gives no download and no page data", async (_name, set) => {
@@ -261,7 +257,7 @@ describe("share links", () => {
     await createShare(input(a, pkg.id, { expiryDays: 7 }), db);
     const res = await db.execute(
       sql.raw(
-        `SELECT extract(epoch FROM (share_expires_at - (now() AT TIME ZONE 'UTC'))) AS s FROM accountant_package WHERE id = '${pkg.id}'`,
+        `SELECT extract(epoch FROM (share_expires_at - now())) AS s FROM accountant_package WHERE id = '${pkg.id}'`,
       ),
     );
     const secs = Number((res.rows[0] as { s: string }).s);
@@ -295,7 +291,7 @@ describe("share links", () => {
       "accountant_package.share_opened",
       "accountant_package.share_opened",
     ]);
-    await setShareColumns(db, pkg.id, { share_revoked_at: DB_UTC_NOW });
+    await setShareColumns(db, pkg.id, { share_revoked_at: "now()" });
     expect((await attemptUnlock(share.token, share.password)).kind).toBe(
       "gone",
     );
@@ -314,7 +310,7 @@ describe("share links", () => {
     ]);
     expect(await listLiveShares(b.orgId, "2025-11")).toEqual({});
     await setShareColumns(db, pkg.id, {
-      share_expires_at: `${DB_UTC_NOW} - interval '1 second'`,
+      share_expires_at: `now() - interval '1 second'`,
     });
     expect(await listLiveShares(a.orgId, "2025-11")).toEqual({});
     expect(share.token).toBeTruthy();

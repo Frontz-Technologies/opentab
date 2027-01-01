@@ -312,7 +312,7 @@ describe("mailbox poll job", () => {
     });
     const [row] = await rows();
     expect(row).toMatchObject({
-      source: "mailbox",
+      source: "mailbox" as const,
       amount: null,
     });
     expect((await fileOfItem(dbHolder.current, row)).originalName).toBe(
@@ -402,7 +402,7 @@ describe("mailbox poll job", () => {
           direction: "purchase" as const,
           orgId,
           kind: "bill" as const,
-          source: "mailbox",
+          source: "mailbox" as const,
           externalRef: `old-${i}`,
           fetchedAt: new Date(),
         })),
@@ -614,7 +614,7 @@ describe("mailbox poll job", () => {
           direction: "purchase" as const,
           orgId,
           kind: "bill" as const,
-          source: "mailbox",
+          source: "mailbox" as const,
           externalRef: `old-${i}`,
           fetchedAt: new Date(),
         })),

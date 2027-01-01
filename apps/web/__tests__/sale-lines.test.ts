@@ -5,7 +5,7 @@ const base: FormLine = {
   name: "Work",
   quantity: "2",
   unitPrice: "50.00",
-  taxCategory: "standard",
+  categoryCode: "S",
   taxRate: "24",
 };
 
@@ -28,77 +28,34 @@ const vat = (categoryCode: string, rate: string, more = {}) => ({
 const CASES: [string, ReturnType<typeof line>][] = [
   [
     "standard hour",
-    line({ unit: "hour" }, { unitCode: "HUR", ...vat("S", "24") }),
+    line({ unitCode: "HUR" }, { unitCode: "HUR", ...vat("S", "24") }),
   ],
   [
-    "reduced kg",
+    "rate above 0 is standard",
     line(
-      { taxCategory: "reduced", taxRate: "13.00", unit: "kg" },
+      { categoryCode: "E", taxRate: "13.00", unitCode: "KGM" },
       { unitCode: "KGM", ...vat("S", "13.00") },
     ),
   ],
+  ["lower rate category stays", line({ categoryCode: "L" }, vat("L", "24"))],
+  ["standard at 0 is zero rated", line({ taxRate: "0.00" }, vat("Z", "0.00"))],
+  ["zero rated", line({ categoryCode: "Z", taxRate: "0" }, vat("Z", "0"))],
+  ["exempt", line({ categoryCode: "E", taxRate: "0" }, vat("E", "0"))],
   [
-    "exempt at rate 24 is standard",
-    line({ taxCategory: "exempt", unit: "" }, vat("S", "24")),
-  ],
-  [
-    "zero rated item",
+    "reverse charge",
     line(
-      { taxCategory: "zero_rated", taxRate: "0", unit: "item" },
-      { unitCode: "C62", ...vat("Z", "0") },
+      { categoryCode: "AE", taxRate: "0" },
+      vat("AE", "0", { exemptionReasonCode: "VATEX-EU-AE" }),
     ),
   ],
-  [
-    "unknown unit stays in the name",
-    line(
-      { taxRate: "0.00", unit: "box" },
-      { name: "Work (box)", ...vat("Z", "0.00") },
-    ),
-  ],
-  [
-    "exempt day",
-    line(
-      { taxCategory: "exempt", taxRate: "0", unit: "day" },
-      { unitCode: "DAY", ...vat("E", "0") },
-    ),
-  ],
-  [
-    "reverse charge service",
-    line(
-      { taxCategory: "reverse_charge", taxRate: "0", unit: "service" },
-      {
-        unitCode: "E48",
-        ...vat("AE", "0", { exemptionReasonCode: "VATEX-EU-AE" }),
-      },
-    ),
-  ],
-  ["blank unit", line({ unit: "  " }, vat("S", "24"))],
-  [
-    "padded unit",
-    line({ unit: " hour " }, { unitCode: "HUR", ...vat("S", "24") }),
-  ],
-  [
-    "prototype word",
-    line({ unit: "toString" }, { name: "Work (toString)", ...vat("S", "24") }),
-  ],
-  [
-    "stored unit code kept",
-    line({ unit: "", unitCode: "MON" }, { unitCode: "MON", ...vat("S", "24") }),
-  ],
-  [
-    "stored unit code wins",
-    line(
-      { unit: "box", unitCode: "MON" },
-      { unitCode: "MON", ...vat("S", "24") },
-    ),
-  ],
+  ["no VAT row", line({ categoryCode: "", taxRate: "" }, { taxes: [] })],
+  ["blank unit", line({ unitCode: "" }, vat("S", "24"))],
   [
     "export reason is category G",
     line(
       {
-        taxCategory: "exempt",
+        categoryCode: "E",
         taxRate: "0",
-        unit: "",
         exemptionReasonCode: "VATEX-EU-G",
       },
       vat("G", "0", { exemptionReasonCode: "VATEX-EU-G" }),
@@ -108,9 +65,8 @@ const CASES: [string, ReturnType<typeof line>][] = [
     "own text has category E",
     line(
       {
-        taxCategory: "exempt",
+        categoryCode: "E",
         taxRate: "0",
-        unit: "",
         exemptionReasonText: "Article 22",
       },
       vat("E", "0", { exemptionReasonText: "Article 22" }),
@@ -120,9 +76,8 @@ const CASES: [string, ReturnType<typeof line>][] = [
     "unknown code falls back to E",
     line(
       {
-        taxCategory: "exempt",
+        categoryCode: "E",
         taxRate: "0",
-        unit: "",
         exemptionReasonCode: "VATEX-EU-X",
       },
       vat("E", "0", { exemptionReasonCode: "VATEX-EU-X" }),
@@ -132,9 +87,8 @@ const CASES: [string, ReturnType<typeof line>][] = [
     "reason is gone when the rate is above 0",
     line(
       {
-        taxCategory: "exempt",
+        categoryCode: "E",
         taxRate: "24",
-        unit: "",
         exemptionReasonCode: "VATEX-EU-G",
       },
       vat("S", "24"),
@@ -144,9 +98,8 @@ const CASES: [string, ReturnType<typeof line>][] = [
     "exempt line with VATEX-EU-AE is category AE",
     line(
       {
-        taxCategory: "exempt",
+        categoryCode: "E",
         taxRate: "0",
-        unit: "",
         exemptionReasonCode: "VATEX-EU-AE",
       },
       vat("AE", "0", { exemptionReasonCode: "VATEX-EU-AE" }),
@@ -156,9 +109,8 @@ const CASES: [string, ReturnType<typeof line>][] = [
     "reverse charge product with a text keeps both",
     line(
       {
-        taxCategory: "reverse_charge",
+        categoryCode: "AE",
         taxRate: "0",
-        unit: "",
         exemptionReasonText: "Article 44",
       },
       vat("AE", "0", {
@@ -171,9 +123,8 @@ const CASES: [string, ReturnType<typeof line>][] = [
     "outside the scope has no rate",
     line(
       {
-        taxCategory: "exempt",
+        categoryCode: "E",
         taxRate: "0",
-        unit: "",
         exemptionReasonCode: "VATEX-EU-O",
       },
       vat("O", "0", { rate: null, exemptionReasonCode: "VATEX-EU-O" }),
@@ -187,7 +138,7 @@ describe("toDocumentLines", () => {
   });
 
   it("keeps the reason of an exempt line, and has no key when empty", () => {
-    const exempt = { ...base, taxCategory: "exempt", taxRate: "0" };
+    const exempt = { ...base, categoryCode: "E", taxRate: "0" };
     const [kept] = toDocumentLines([
       {
         ...exempt,
@@ -212,6 +163,27 @@ describe("toDocumentLines", () => {
     ]);
   });
 
+  it("adds the category's own reason to a sale, never to a bill", () => {
+    const line = {
+      ...base,
+      categoryCode: "K",
+      taxRate: "0",
+      exemptionReasonText: "Own words",
+    };
+    expect(toDocumentLines([line])[0].taxes[0]).toMatchObject({
+      categoryCode: "K",
+      exemptionReasonCode: "VATEX-EU-IC",
+    });
+    expect(toDocumentLines([line], "bill")[0].taxes).toStrictEqual([
+      {
+        taxType: "vat",
+        categoryCode: "K",
+        rate: "0",
+        exemptionReasonText: "Own words",
+      },
+    ]);
+  });
+
   it("drops a reason on a taxed line", () => {
     const [l] = toDocumentLines([
       { ...base, exemptionReasonCode: "VATEX-EU-132" },
@@ -231,13 +203,5 @@ describe("toDocumentLines", () => {
       ["Two", null, null],
     ]);
     expect(toDocumentLines([])).toStrictEqual([]);
-  });
-
-  it("cuts the name, not the unit, when both are too long", () => {
-    const [l] = toDocumentLines([
-      { ...base, name: "a".repeat(255), unit: "box" },
-    ]);
-    expect(l.name).toBe(`${"a".repeat(249)} (box)`);
-    expect(l.name).toHaveLength(255);
   });
 });

@@ -3,6 +3,7 @@ import {
   documentFlags,
   documents,
   DOCUMENT_FLAG_KIND,
+  type DocumentFlagKind,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { signedBillTotal } from "./bill-total";
@@ -48,7 +49,7 @@ const MAX_CANDIDATES = 50;
 export async function createFlag(
   db: Db,
   orgId: string,
-  kind: string,
+  kind: DocumentFlagKind,
   target: MatchTarget | null,
   doc: {
     id: string;

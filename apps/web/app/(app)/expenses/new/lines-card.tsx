@@ -98,7 +98,6 @@ export function LinesCard(props: Props) {
         defaultTaxRate={defaultTaxRate}
         usesInclusiveTax={fields.usesInclusiveTax}
         currencyCode={fields.currencyCode}
-        priceDecimals={6}
         previewIds={receipt.previewLines}
         onItemEdit={receipt.releaseLine}
         showDescription={false}

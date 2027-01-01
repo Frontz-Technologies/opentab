@@ -32,7 +32,6 @@ export const contactIdentifiers = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("contact_identifier_org_id_id_idx").on(t.orgId, t.id),
     foreignKey({
       name: "contact_identifier_contact_fk",
       columns: [t.orgId, t.contactId],

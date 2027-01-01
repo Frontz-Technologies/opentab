@@ -20,6 +20,7 @@ import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { documents } from "./documents";
 import { files } from "./files";
+import { oneOf } from "./one-of";
 import { orgIsolation } from "./tenancy";
 
 /** `ignore_reason` of a mailed file the model judged not to be an invoice. */
@@ -56,6 +57,9 @@ export const INBOX_ITEM_PDF_STATE = {
   /** The record came without a download link. */
   NO_LINK: "no_link",
 } as const;
+
+export type InboxItemPdfState =
+  (typeof INBOX_ITEM_PDF_STATE)[keyof typeof INBOX_ITEM_PDF_STATE];
 
 export const INBOX_ITEM_SOURCE = {
   MYDATA_RECEIVED: "mydata_received",
@@ -99,6 +103,9 @@ export const INBOX_ITEM_LINK_METHOD = {
   ENTERED: "entered",
 } as const;
 
+export type InboxItemLinkMethod =
+  (typeof INBOX_ITEM_LINK_METHOD)[keyof typeof INBOX_ITEM_LINK_METHOD];
+
 export type InboxItemKind =
   "invoice" | "credit_note" | "bill" | "supplier_credit";
 
@@ -117,21 +124,21 @@ export const inboxItems = pgTable(
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     // ISO 3166-1 alpha-2 as the source states it; null when it does not.
     counterpartyCountry: char("counterparty_country", { length: 2 }),
-    amount: numeric("amount", { precision: 12, scale: 2 }),
+    amount: numeric("amount", { precision: 15, scale: 2 }),
     // Total as printed on the source record: display and audit, never matching.
     // Null means not stated (mailbox rows keep their printed total in `amount`).
     sourceGrossAmount: numeric("source_gross_amount", {
-      precision: 12,
+      precision: 15,
       scale: 2,
     }),
     // Unsigned self-assessed VAT in `currency`; sign comes from `kind`. Null
     // means not stated, not "no reverse charge": a zero-VAT 14.3/14.4 still
     // self-assesses.
 
-    selfAssessedVat: numeric("self_assessed_vat", { precision: 12, scale: 2 }),
+    selfAssessedVat: numeric("self_assessed_vat", { precision: 15, scale: 2 }),
     // Unsigned booked VAT in `currency`; null means not stated, not zero. A
     // link requires the expense's or invoice's VAT to match.
-    bookedVat: numeric("booked_vat", { precision: 12, scale: 2 }),
+    bookedVat: numeric("booked_vat", { precision: 15, scale: 2 }),
     // Why the record needs a person instead of a match; null when `amount`
     // is comparable.
     reviewReason: varchar("review_reason", { length: 40 }),
@@ -140,11 +147,11 @@ export const inboxItems = pgTable(
     // MARK, or "<message-id>#<sha256>" for mailbox documents
     externalRef: varchar("external_ref", { length: 255 }),
     // The tax authority's own UID string for the document, kept as sent and
-    // never computed. Null when the source has none (mail, older rows).
+    // never computed. Null when the source has none (mail).
     sourceUid: varchar("source_uid", { length: 100 }),
     // Withheld part of the total as stated on the record, unsigned. "0.00" when
     // nothing is withheld; null only for sources without the field (mail).
-    withheldAmount: numeric("withheld_amount", { precision: 12, scale: 2 }),
+    withheldAmount: numeric("withheld_amount", { precision: 15, scale: 2 }),
     // Number as the source states it, without its series. `documentNumber`
     // joins series and number.
     bareNumber: varchar("bare_number", { length: 100 }),
@@ -160,21 +167,25 @@ export const inboxItems = pgTable(
     }),
     rawPayloadJson: jsonb("raw_payload_json"),
     source: varchar("source", { length: 30 })
-      .notNull()
-      .default(INBOX_ITEM_SOURCE.MYDATA_RECEIVED),
+      .$type<InboxItemSource>()
+      .notNull(),
     /** The file of the record; its bytes are there while `file.stored_at` is set. */
     fileId: uuid("file_id"),
-    fetchedAt: timestamp("fetched_at"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
     // Null state: not looked at yet.
-    pdfState: varchar("pdf_state", { length: 20 }),
+    pdfState: varchar("pdf_state", { length: 20 }).$type<InboxItemPdfState>(),
     pdfReason: varchar("pdf_reason", { length: 40 }),
     pdfAttempts: integer("pdf_attempts").notNull().default(0),
-    pdfNextAttemptAt: timestamp("pdf_next_attempt_at"),
+    pdfNextAttemptAt: timestamp("pdf_next_attempt_at", { withTimezone: true }),
     // sha256 of the link and the host only: the link itself can act as a token
     pdfUrlHash: varchar("pdf_url_hash", { length: 64 }),
     pdfHost: varchar("pdf_host", { length: 255 }),
-    linkMethod: varchar("link_method", { length: 30 }),
+    linkMethod: varchar("link_method", {
+      length: 30,
+    }).$type<InboxItemLinkMethod>(),
     ignoreReason: text("ignore_reason"),
     // Last code of a failed build from this row; cleared when the row is linked or ignored.
     buildFailure: varchar("build_failure", {
@@ -182,8 +193,12 @@ export const inboxItems = pgTable(
     }).$type<InboxBuildFailure>(),
     status: integer("status").notNull().default(INBOX_ITEM_STATUS.UNMATCHED),
     documentId: uuid("document_id"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     unique("inbox_item_org_id_id_unique").on(table.orgId, table.id),
@@ -194,7 +209,7 @@ export const inboxItems = pgTable(
     }),
     index("inbox_item_document_idx").on(table.orgId, table.documentId),
     index("inbox_item_org_status_idx").on(table.orgId, table.status),
-    index("inbox_item_external_ref_idx").on(table.externalRef),
+    index("inbox_item_external_ref_idx").on(table.orgId, table.externalRef),
     uniqueIndex("inbox_item_org_source_ref_idx").on(
       table.orgId,
       table.source,
@@ -212,7 +227,16 @@ export const inboxItems = pgTable(
     ),
     check(
       "inbox_item_direction_check",
-      sql`${table.direction} IN ('purchase', 'sale')`,
+      oneOf(table.direction, INBOX_ITEM_DIRECTION),
+    ),
+    check("inbox_item_source_check", oneOf(table.source, INBOX_ITEM_SOURCE)),
+    check(
+      "inbox_item_pdf_state_check",
+      oneOf(table.pdfState, INBOX_ITEM_PDF_STATE),
+    ),
+    check(
+      "inbox_item_link_method_check",
+      oneOf(table.linkMethod, INBOX_ITEM_LINK_METHOD),
     ),
     check(
       "inbox_item_kind_check",

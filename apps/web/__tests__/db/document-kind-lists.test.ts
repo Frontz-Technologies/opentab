@@ -10,6 +10,7 @@ import {
   TYPE_CODE,
   UNIT_CODES,
 } from "@/lib/books";
+import { LINE_CATEGORIES } from "@/lib/entities";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -87,6 +88,16 @@ describe("document lists in code and in the CHECKs", () => {
       "document_line_unit_code_valid",
     );
     expect(literals(def).sort()).toEqual([...UNIT_CODES].sort());
+  });
+
+  it("product unit codes and VAT categories", async () => {
+    const units = await checkDefinition("product", "product_unit_code_valid");
+    expect(literals(units).sort()).toEqual([...UNIT_CODES].sort());
+    const categories = await checkDefinition(
+      "product",
+      "product_category_code_valid",
+    );
+    expect(literals(categories).sort()).toEqual([...LINE_CATEGORIES].sort());
   });
 
   it("link types", async () => {

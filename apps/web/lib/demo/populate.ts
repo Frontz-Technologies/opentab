@@ -29,31 +29,17 @@ const { contacts, products, expenseCategories } = schema;
 // Three exercises list, detail, and CSV without negative-revenue noise.
 const CREDIT_NOTE_COUNT = 3;
 
-// GR VAT rates, local to the demo: the real runtime derives them per country
-// provider.
-const VAT_RATES: Record<string, string> = {
-  standard: "24",
-  reduced: "13",
-  super_reduced: "6",
-  zero_rated: "0",
-  exempt: "0",
-  reverse_charge: "0",
-};
+// The GR standard rate; the runtime derives rates per country provider.
+const STANDARD_RATE = "24";
 
 // Unit-aware ranges: a flat rng.int(1, 60) on €4,500 fixed-price items would
 // inflate one line to €270K and wreck the dashboard P&L.
-function pickInvoiceQty(unit: string, rng: Rng): number {
-  switch (unit) {
-    case "hour":
+function pickInvoiceQty(unitCode: string, rng: Rng): number {
+  switch (unitCode) {
+    case "HUR":
       return rng.int(8, 80); // ~a week to a couple months of work
-    case "day":
+    case "DAY":
       return rng.int(1, 10); // up to two work weeks
-    case "unit":
-      return rng.int(1, 5); // 1–5 workstations per resale order
-    case "kg":
-      return rng.int(1, 20);
-    case "item":
-    case "service":
     default:
       return 1; // fixed-bundle or monthly retainer — one unit per line
   }
@@ -159,8 +145,7 @@ interface InsertedProduct {
   id: string;
   name: string;
   unitPrice: string;
-  unit: string;
-  taxCategory: string;
+  unitCode: string;
 }
 
 async function seedContacts(
@@ -269,8 +254,7 @@ async function seedProducts(db: Db, orgId: string): Promise<InsertedProduct[]> {
       id: r.id,
       name: r.name,
       unitPrice: r.unitPrice,
-      unit: r.unit,
-      taxCategory: r.taxCategory,
+      unitCode: r.unitCode,
     });
   }
   return rows;
@@ -282,9 +266,8 @@ function productRow(orgId: string, p: ProductSeed) {
     name: p.name,
     description: p.description,
     unitPrice: p.unitPrice,
-    unit: p.unit,
-    taxCategory: p.taxCategory,
-    vatRate: VAT_RATES[p.taxCategory],
+    unitCode: p.unitCode,
+    rate: STANDARD_RATE,
     active: true,
   };
 }
@@ -345,16 +328,16 @@ async function seedInvoices(
       // reverse-charge flag in the schema, so it's set by hand.
       const clientVatRate = client.countryCode === "GR" ? null : ("0" as const);
       const itemsInput = chosen.map((p) => {
-        const qty = pickInvoiceQty(p.unit, rng);
-        const taxRate = clientVatRate ?? VAT_RATES[p.taxCategory] ?? "24";
+        const qty = pickInvoiceQty(p.unitCode, rng);
+        const taxRate = clientVatRate ?? STANDARD_RATE;
         return {
           productId: p.id,
           name: rng.pick(INVOICE_NARRATIVES) + " — " + p.name,
           description: null,
           quantity: String(qty),
           unitPrice: p.unitPrice,
-          unit: p.unit,
-          taxCategory: p.taxCategory,
+          unitCode: p.unitCode,
+          categoryCode: "S",
           taxRate,
         };
       });

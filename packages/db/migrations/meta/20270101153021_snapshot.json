@@ -1,5 +1,5 @@
 {
-  "id": "5ff85635-a0b3-40fd-96d2-99fa2a9ff7c5",
+  "id": "83a12584-47d7-4d4c-b77f-6bac4281224a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -46,13 +46,13 @@
         },
         "access_token_expires_at": {
           "name": "access_token_expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "refresh_token_expires_at": {
           "name": "refresh_token_expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -76,14 +76,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -181,13 +181,13 @@
         },
         "share_expires_at": {
           "name": "share_expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "share_revoked_at": {
           "name": "share_revoked_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -207,7 +207,7 @@
         },
         "share_locked_until": {
           "name": "share_locked_until",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -219,14 +219,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "expires_at": {
           "name": "expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -516,14 +516,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -668,14 +668,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -1067,13 +1067,13 @@
         },
         "last_started_at": {
           "name": "last_started_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "last_success_at": {
           "name": "last_success_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -1091,14 +1091,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -1209,27 +1209,6 @@
         }
       },
       "indexes": {
-        "contact_identifier_org_id_id_idx": {
-          "name": "contact_identifier_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "contact_identifier_unique_idx": {
           "name": "contact_identifier_unique_idx",
           "columns": [
@@ -1492,35 +1471,20 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
       "indexes": {
-        "contact_org_id_idx": {
-          "name": "contact_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "contact_org_type_idx": {
           "name": "contact_org_type_idx",
           "columns": [
@@ -1641,20 +1605,20 @@
         },
         "last_validated_at": {
           "name": "last_validated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -1802,26 +1766,26 @@
         },
         "next_retry_at": {
           "name": "next_retry_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "submitted_at": {
           "name": "submitted_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -1895,6 +1859,12 @@
           "name": "country_integration_submission_external_id_idx",
           "columns": [
             {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "external_id",
               "isExpression": false,
               "asc": true,
@@ -1939,7 +1909,12 @@
           "withCheck": "\"country_integration_submission\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "country_integration_submission_status_check": {
+          "name": "country_integration_submission_status_check",
+          "value": "\"country_integration_submission\".\"status\" IN (1, 2, 3, 4, 5, 6, 7, 8, 9)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.document_attachment": {
@@ -1986,27 +1961,6 @@
         }
       },
       "indexes": {
-        "document_attachment_org_id_id_idx": {
-          "name": "document_attachment_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_attachment_unique_idx": {
           "name": "document_attachment_unique_idx",
           "columns": [
@@ -2176,14 +2130,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -2353,7 +2307,20 @@
           "withCheck": "\"document_flag\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "document_flag_kind_check": {
+          "name": "document_flag_kind_check",
+          "value": "\"document_flag\".\"kind\" IN ('possible_duplicate', 'amount_mismatch', 'cancelled_in_source', 'number_conflict', 'vat_zero_confirmed', 'source_review', 'suggested_match', 'payment_doubted', 'like_cancelled')"
+        },
+        "document_flag_status_check": {
+          "name": "document_flag_status_check",
+          "value": "\"document_flag\".\"status\" IN ('open', 'resolved', 'dismissed')"
+        },
+        "document_flag_subject_check": {
+          "name": "document_flag_subject_check",
+          "value": "\"document_flag\".\"inbox_item_id\" IS NOT NULL OR \"document_flag\".\"document_id\" IS NOT NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.document_line_tax": {
@@ -3797,14 +3764,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -3992,7 +3959,7 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -4218,30 +4185,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "fiscal_period_org_starts_on_idx": {
-          "name": "fiscal_period_org_starts_on_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"fiscal_period\".\"reopened_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "fiscal_period_org_id_organisation_id_fk": {
           "name": "fiscal_period_org_id_organisation_id_fk",
@@ -4507,25 +4451,25 @@
         },
         "amount": {
           "name": "amount",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
         "source_gross_amount": {
           "name": "source_gross_amount",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
         "self_assessed_vat": {
           "name": "self_assessed_vat",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
         "booked_vat": {
           "name": "booked_vat",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
@@ -4561,7 +4505,7 @@
         },
         "withheld_amount": {
           "name": "withheld_amount",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
@@ -4599,8 +4543,7 @@
           "name": "source",
           "type": "varchar(30)",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'mydata_received'"
+          "notNull": true
         },
         "file_id": {
           "name": "file_id",
@@ -4610,9 +4553,10 @@
         },
         "fetched_at": {
           "name": "fetched_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         },
         "pdf_state": {
           "name": "pdf_state",
@@ -4635,7 +4579,7 @@
         },
         "pdf_next_attempt_at": {
           "name": "pdf_next_attempt_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -4684,14 +4628,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -4743,6 +4687,12 @@
         "inbox_item_external_ref_idx": {
           "name": "inbox_item_external_ref_idx",
           "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "external_ref",
               "isExpression": false,
@@ -4876,6 +4826,18 @@
         "inbox_item_direction_check": {
           "name": "inbox_item_direction_check",
           "value": "\"inbox_item\".\"direction\" IN ('purchase', 'sale')"
+        },
+        "inbox_item_source_check": {
+          "name": "inbox_item_source_check",
+          "value": "\"inbox_item\".\"source\" IN ('mydata_received', 'mydata_transmitted', 'mailbox')"
+        },
+        "inbox_item_pdf_state_check": {
+          "name": "inbox_item_pdf_state_check",
+          "value": "\"inbox_item\".\"pdf_state\" IN ('pending', 'fetched', 'unavailable', 'blocked', 'failed', 'skipped', 'no_link')"
+        },
+        "inbox_item_link_method_check": {
+          "name": "inbox_item_link_method_check",
+          "value": "\"inbox_item\".\"link_method\" IN ('mark', 'uid', 'vat_number_amount', 'new', 'manual', 'entered')"
         },
         "inbox_item_kind_check": {
           "name": "inbox_item_kind_check",
@@ -5038,13 +5000,13 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
         "expires_at": {
           "name": "expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -5146,20 +5108,20 @@
         },
         "last_tested_at": {
           "name": "last_tested_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -5274,19 +5236,19 @@
         },
         "expires_at": {
           "name": "expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
         "revoked": {
           "name": "revoked",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -5504,13 +5466,13 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -5706,7 +5668,7 @@
         },
         "expires_at": {
           "name": "expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         }
@@ -5749,7 +5711,7 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -5860,13 +5822,13 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         }
@@ -5989,25 +5951,25 @@
         },
         "expires_at": {
           "name": "expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
         "revoked": {
           "name": "revoked",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "rotated_at": {
           "name": "rotated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -6019,13 +5981,13 @@
         },
         "rotation_replay_expires_at": {
           "name": "rotation_replay_expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "auth_time": {
           "name": "auth_time",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -6219,13 +6181,13 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -6290,7 +6252,7 @@
         },
         "accepted_at": {
           "name": "accepted_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -6484,14 +6446,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -6564,27 +6526,6 @@
         }
       },
       "indexes": {
-        "payment_allocation_org_id_id_idx": {
-          "name": "payment_allocation_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "payment_allocation_unique_idx": {
           "name": "payment_allocation_unique_idx",
           "columns": [
@@ -6984,29 +6925,28 @@
         },
         "unit_price": {
           "name": "unit_price",
-          "type": "numeric(12, 2)",
+          "type": "numeric(19, 6)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'0.00'"
+          "default": "'0'"
         },
-        "unit": {
-          "name": "unit",
-          "type": "varchar(50)",
+        "unit_code": {
+          "name": "unit_code",
+          "type": "varchar(3)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'item'"
+          "default": "'C62'"
         },
-        "tax_category": {
-          "name": "tax_category",
-          "type": "tax_category",
-          "typeSchema": "public",
+        "category_code": {
+          "name": "category_code",
+          "type": "varchar(2)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'standard'"
+          "default": "'S'"
         },
-        "vat_rate": {
-          "name": "vat_rate",
-          "type": "numeric(5, 2)",
+        "rate": {
+          "name": "rate",
+          "type": "numeric(7, 4)",
           "primaryKey": false,
           "notNull": false
         },
@@ -7019,35 +6959,20 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
       "indexes": {
-        "product_org_id_idx": {
-          "name": "product_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "product_org_active_idx": {
           "name": "product_org_active_idx",
           "columns": [
@@ -7099,7 +7024,28 @@
           "withCheck": "\"product\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "product_unit_price_not_negative": {
+          "name": "product_unit_price_not_negative",
+          "value": "\"product\".\"unit_price\" >= 0"
+        },
+        "product_rate_range": {
+          "name": "product_rate_range",
+          "value": "\"product\".\"rate\" between 0 and 100"
+        },
+        "product_unit_code_valid": {
+          "name": "product_unit_code_valid",
+          "value": "\"product\".\"unit_code\" is null or \"product\".\"unit_code\" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')"
+        },
+        "product_category_code_valid": {
+          "name": "product_category_code_valid",
+          "value": "\"product\".\"category_code\" in ('S','Z','E','AE','K','G','O')"
+        },
+        "product_rate_category_valid": {
+          "name": "product_rate_category_valid",
+          "value": "\"product\".\"rate\" is null or (\"product\".\"category_code\" = 'S') = (\"product\".\"rate\" > 0)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.proposal": {
@@ -7405,7 +7351,7 @@
         },
         "expires_at": {
           "name": "expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
@@ -7423,14 +7369,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -7628,14 +7574,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -7723,14 +7669,14 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -7794,20 +7740,20 @@
         },
         "expires_at": {
           "name": "expires_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
         "updated_at": {
           "name": "updated_at",
-          "type": "timestamp",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
@@ -7842,18 +7788,6 @@
       "name": "org_role",
       "schema": "public",
       "values": ["owner", "admin", "member", "accountant"]
-    },
-    "public.tax_category": {
-      "name": "tax_category",
-      "schema": "public",
-      "values": [
-        "standard",
-        "reduced",
-        "super_reduced",
-        "zero_rated",
-        "exempt",
-        "reverse_charge"
-      ]
     }
   },
   "schemas": {},

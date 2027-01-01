@@ -7,7 +7,8 @@ import {
   overflowOfSaved,
   type AmountOverflow,
 } from "./document-amounts";
-import { billLineSchema } from "./document-line";
+import { lineSchema } from "./document-line";
+import { SALE_CATEGORIES } from "./vat-exemption";
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 
@@ -22,6 +23,8 @@ const keptTaxSchema = documentTaxSchema.extend({
 const keptTaxes = z.array(keptTaxSchema).max(MAX_LINE_TAXES);
 
 export const billFormLineSchema = saleFormLineSchema.extend({
+  /** "" is a line with no VAT row. */
+  categoryCode: z.enum(["", ...SALE_CATEGORIES]),
   /** Recorded bills only: the amounts as the document states them. */
   netAmount: money.optional(),
   /** Absent: the line has no VAT row. */
@@ -29,11 +32,6 @@ export const billFormLineSchema = saleFormLineSchema.extend({
   /** Only when the VAT is not on the whole net. */
   vatBase: money.optional(),
   otherTaxes: keptTaxes.optional(),
-  /** The VAT row of the stored line, sent back while its VAT is untouched; null: it had none. */
-  storedVat: keptTaxSchema
-    .omit({ taxType: true, amount: true, baseAmount: true })
-    .nullable()
-    .optional(),
 });
 
 /** What the form of a supplier bill holds. Who must be named and what may change is the server's to say. */
@@ -96,7 +94,7 @@ function billOverflow(form: z.infer<typeof fields>): AmountOverflow | null {
     form.lines.map((l, sortOrder) => ({ ...l, sortOrder, description: "" })),
     form.pricesIncludeTax,
     savedFiguresOf(form.currencyCode),
-    billLineSchema,
+    lineSchema,
   );
 }
 
