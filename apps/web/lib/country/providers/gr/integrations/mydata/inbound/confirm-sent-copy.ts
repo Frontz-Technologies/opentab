@@ -34,7 +34,7 @@ import {
   type UnitCode,
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { currentCopies, sendOutcome } from "@/lib/country/send-outcome";
+import { currentCopies } from "@/lib/country/send-outcome";
 import {
   assertMarkFree,
   SubmissionRefusedError,
@@ -202,16 +202,9 @@ export async function currentAttempt(
   return currentCopies(rows)[0];
 }
 
-/** An own send with no clear answer and no MARK: failed, and nothing said what happened. */
+/** An own send with no clear answer and no MARK. */
 export const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
-  s.externalId === null &&
-  (s.status === STATUS.FAILED || s.status === STATUS.FAILED_PERMANENT) &&
-  sendOutcome({
-    status: s.status,
-    errorCode: s.errorCode,
-    attemptCount: s.attemptCount,
-    hasResponse: s.responseJson !== null,
-  }) === "unclear";
+  s.externalId === null && s.unclear;
 
 /** What the sync's record is, among our documents: a stated MARK, or an unclear send found by number. */
 async function candidate(

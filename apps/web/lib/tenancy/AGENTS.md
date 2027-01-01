@@ -11,7 +11,7 @@ Postgres row-level security reads `app.org_id` and `app.user_id`. `inOrg` (organ
 - Never wrap a network call (S3, mail, model, tax API) in a scope.
 - The capability executor opens one scope per top-level `execute`. A query called inside it runs on that transaction.
 - Never set the org with a session-level `SET` or `set_config(..., false)`: a pooled connection would keep it. A source test checks this.
-- New code never imports `@/lib/db`: ESLint errors. The files that keep it are listed with reasons in `eslint-rules/no-shared-db-import.cjs`; those still to move are in `eslint-rules/legacy-shared-db-importers.json`, a shrink-only list.
+- New code never imports `@/lib/db`: ESLint errors. The files that keep it are listed with reasons in `eslint-rules/no-shared-db-import.cjs`.
 - In test and dev the shared `@/lib/db` throws inside a scope (`lib/tenancy/db-guard.ts`).
 - Real-Postgres checks: `__tests__/tenancy/tenancy.pg.test.ts` (own CI step).
 - Jobs: `defineOrgJob` (a payload without a valid `orgId` fails at once, no retry, no query; the handler gets `inOrg` bound to that org) and `defineSystemJob` (sweeps; `system` lookups and `forEachOrg`) in `lib/jobs/define-job.ts`. Every `new Worker(` in `apps/web/worker.ts` uses one of them.

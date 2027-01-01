@@ -248,9 +248,7 @@ const eslintConfig = [
       ],
     },
   },
-  // The shared connection is being retired: new code takes a tenant `db`
-  // (lib/tenancy). The rule's shrink-only list names the files that still
-  // import it (eslint-rules/legacy-shared-db-importers.json).
+  // Only the files the rule lists with a reason import the shared db.
   {
     files: ["**/*.{ts,tsx}"],
     plugins: {

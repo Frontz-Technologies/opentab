@@ -1,10 +1,8 @@
 "use strict";
 
 const path = require("path");
-const legacyImporters = require("./legacy-shared-db-importers.json");
 
 const WEB_ROOT = path.resolve(__dirname, "..");
-const legacy = new Set(legacyImporters);
 // The files that keep the shared connection, each with its reason.
 const FIXED = {
   "app/api/healthz/route.ts": "pings the connection itself",
@@ -66,7 +64,6 @@ function mayUse(file, users) {
 function isExempt(file) {
   const rel = relPath(file);
   return (
-    legacy.has(rel) ||
     Object.hasOwn(FIXED, rel) ||
     rel === "lib/db.ts" ||
     rel.startsWith("lib/tenancy/") ||
@@ -76,10 +73,9 @@ function isExempt(file) {
 }
 
 /**
- * The shared connection is being retired: new code takes a tenant `db`
- * (lib/tenancy). Files that still import it are listed in
- * legacy-shared-db-importers.json, a shrink-only list. Imports are resolved
- * to a real path, so `../../lib/db` is caught and a local `./db` is not.
+ * Code takes a tenant `db` (lib/tenancy); only the FIXED files import the
+ * shared connection. Imports are resolved to a real path, so `../../lib/db` is
+ * caught and a local `./db` is not.
  */
 const rule = {
   meta: {

@@ -50,11 +50,7 @@ export function groupKey(
   return isGroupKey(key) && key !== "other_flag" ? key : "other_flag";
 }
 
-/** Rows in group display order; rows of one group keep their order. */
-export function sortByGroup<T extends Pick<ExceptionRow, "kind" | "flagKind">>(
-  rows: T[],
-): T[] {
-  return [...rows].sort(
-    (a, b) => GROUP_ORDER[groupKey(a)] - GROUP_ORDER[groupKey(b)],
-  );
-}
+/** Where a row's group stands in the display order. */
+export const groupRank = (
+  row: Pick<ExceptionRow, "kind" | "flagKind">,
+): number => GROUP_ORDER[groupKey(row)];

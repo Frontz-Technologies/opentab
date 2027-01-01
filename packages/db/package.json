@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
+    "./rules": "./src/rules.ts",
     "./test-utils": "./src/test-utils.ts"
   },
   "scripts": {
@@ -18,6 +19,7 @@
     "check": "tsc --noEmit && vitest run"
   },
   "dependencies": {
+    "@opentab/country-kit": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "postgres": "^4.3.0"
   },

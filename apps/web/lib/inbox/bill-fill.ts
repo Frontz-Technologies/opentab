@@ -16,6 +16,7 @@ import {
   type ContentInput,
   type HeaderChanges,
 } from "@/lib/books";
+import { closeStaleDoubts } from "./payment-doubt";
 import { lockBill, type Tx } from "./link";
 import type { PreparedVatFill } from "./missing-vat";
 import { amountsEditedByPerson } from "./person-edit";
@@ -90,8 +91,14 @@ export async function writeBillContent(
   changes?: HeaderChanges,
 ): Promise<void> {
   const edit = { orgId, documentId: bill.id, content, changes };
-  if (bill.kind === "bill") await updateBill(tx, edit);
-  else await updateDocument(tx, edit);
+  if (bill.kind !== "bill") {
+    await updateDocument(tx, edit);
+    return;
+  }
+  // Only a followed payment can end here; a merge's moving one is not yet rewritten.
+  let followed = false;
+  await updateBill(tx, { ...edit, paymentFollowed: () => (followed = true) });
+  if (followed) await closeStaleDoubts(tx, orgId);
 }
 
 /**
