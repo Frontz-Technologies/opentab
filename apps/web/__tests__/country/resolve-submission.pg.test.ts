@@ -27,7 +27,9 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 });
 
 const { getProviderMock } = vi.hoisted(() => ({ getProviderMock: vi.fn() }));
-vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/country/provider", () => ({
+  getCountryProvider: getProviderMock,
+}));
 
 import {
   applyResolution,
@@ -109,7 +111,7 @@ describe.skipIf(!enabled)("an answer about an unclear send, overlapped", () => {
   const prepared = (orgId: string, documentId: string) =>
     prepareResolution(
       { orgId, documentId, integration: "stub" },
-      { inOrg: asOrg, providerOf: getProviderMock },
+      { inOrg: asOrg },
     );
   const apply = (
     orgId: string,

@@ -31,7 +31,9 @@ vi.mock("@/lib/db", () => ({
     throw new Error("the shared db must not be used by submitDocument");
   },
 }));
-vi.mock("@/lib/country", () => ({ getCountryProvider: getProviderMock }));
+vi.mock("@/lib/country/provider", () => ({
+  getCountryProvider: getProviderMock,
+}));
 vi.mock("../lib/country/providers/gr/integrations/mydata/encryption", () => ({
   decrypt: (v: string) => v,
 }));
