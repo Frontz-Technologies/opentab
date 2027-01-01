@@ -10,11 +10,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { countExpenseIssues, describeExceptions, listInbox } from "@/lib/inbox";
 import { fillMissingVat } from "@/lib/country";
 import { inboxFilterSchema } from "@/lib/entities";
-import {
-  clampPage,
-  DEFAULT_PAGE_SIZE,
-  paginationOffset,
-} from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
@@ -53,22 +49,22 @@ export default async function InboxPage({
       const mailbox = can(session.role, "settings.manage")
         ? await getMailboxAccountView(orgId, db)
         : null;
-      const [items, expenseCounts] = await Promise.all([
+      const [list, expenseCounts] = await Promise.all([
         listInbox(
           orgId,
-          { period: { from: filters.from, to: filters.to } },
+          {
+            period: { from: filters.from, to: filters.to },
+            page: filters.page,
+          },
           db,
         ),
         countExpenseIssues(orgId, db),
       ]);
-      // The number in the heading is the length of the whole list, not of a page.
-      const total = items.length;
-      // A page number past the end shows the last page, not an empty list.
-      const page = clampPage(filters.page, total);
-      const offset = paginationOffset(page);
+      // The heading counts the whole list, not the page.
+      const { total, page } = list;
       const rows = await describeExceptions(
         orgId,
-        items.slice(offset, offset + DEFAULT_PAGE_SIZE),
+        list.rows,
         db,
         fillMissingVat,
       );
