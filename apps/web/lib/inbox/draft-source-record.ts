@@ -1,3 +1,4 @@
+import type { SourceBill } from "./source-bill";
 import { and, eq, exists, notExists } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
@@ -73,10 +74,10 @@ export type NotDraftableReason =
   /** The card was answered before. */
   | "already_settled";
 
-/** The provider's plan for a stored record, or the reason it cannot be booked. */
+/** The provider's reading of a stored record, or the reason it cannot be booked. */
 export type PrepareFromRow = (
   row: InboxItem,
-) => Promise<DraftPlan | { refused: NotDraftableReason }>;
+) => Promise<SourceBill | { refused: NotDraftableReason }>;
 
 export interface CreateFromSourceOptions {
   /** The open flag the person settles; closed in the write's transaction. */

@@ -18,7 +18,6 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { SEND_UNCLEAR_CODE } from "@opentab/country-kit";
 import { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 import {
   balanceOf,
@@ -28,8 +27,8 @@ import {
   openBalanceSql,
 } from "./balance";
 import { InvalidSearchError } from "./errors";
-import { DIRECTION, RECORD_STATUSES, type Kind } from "./kinds";
-import { KIND_STATUSES, allowedActions } from "./transitions";
+import { DIRECTION, RECORD_STATUSES, type Kind, KIND_STATUSES } from "./kinds";
+import { allowedActions } from "./transitions";
 
 export type SearchInput = {
   orgId: string;
@@ -78,19 +77,13 @@ function viewFilter({ view, today }: SearchInput) {
 }
 
 /**
- * `currentCopies` and `sendOutcome` of lib/country in SQL: a confirmed attempt
- * first, else the newest real one (a refusal before sending is no attempt);
- * `unclear` for a failed send with no clear answer. A test holds it equal to
- * `copyWord`.
+ * `currentCopies` of lib/country in SQL: a confirmed attempt first, else the
+ * newest real one (a refusal before sending is no attempt).
  */
 const copySql = sql<{
   status: number;
   unclear: boolean;
-} | null>`(select json_build_object(
-    'status', s.status,
-    'unclear', s.status in (${STATUS.FAILED}, ${STATUS.FAILED_PERMANENT})
-      and s.attempt_count > 0
-      and (s.error_code = ${SEND_UNCLEAR_CODE} or (s.error_code is null and s.response_json is null)))
+} | null>`(select json_build_object('status', s.status, 'unclear', s.unclear)
   from country_integration_submission s
   where s.org_id = ${documents.orgId} and s.document_id = ${documents.id}
     and (s.status <> ${STATUS.FAILED} or s.attempt_count > 0)

@@ -97,9 +97,8 @@ export async function queueCancelIfSent(
     .select({
       kind: submissions.kind,
       status: submissions.status,
-      errorCode: submissions.errorCode,
       attemptCount: submissions.attemptCount,
-      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
+      unclear: submissions.unclear,
     })
     .from(submissions)
     .where(

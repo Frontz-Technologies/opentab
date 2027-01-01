@@ -3,7 +3,7 @@
 
 import { asc } from "drizzle-orm";
 import { inboxItems } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import {
   isLegitimatelyUnmatched,
   resumeSourceRecord,
@@ -34,9 +34,9 @@ const REPAIR_BATCH = 500;
 
 /** The last step of a sync run: links stored credit notes to invoices that arrived since, settles our own sends that a stored record answers, and tries waiting cancellations again. */
 export const linkWaitingCredits = async (orgId: string) => {
-  await linkStoredCredits(db, orgId);
-  await confirmSentAttempts(db, orgId);
-  await retryWaitingCancels(db, orgId);
+  await linkStoredCredits(orgId);
+  await confirmSentAttempts(orgId);
+  await retryWaitingCancels(orgId);
 };
 
 /** Counts what a repaired row turned into. */
@@ -72,12 +72,14 @@ export async function completeUnfinished(
   batch = REPAIR_BATCH,
 ): Promise<MydataCursor> {
   const received = direction === "received";
-  const rows = await db
-    .select()
-    .from(inboxItems)
-    .where(repairableRows(orgId, direction, cursor))
-    .orderBy(asc(inboxItems.createdAt))
-    .limit(batch);
+  const rows = await inOrg({ orgId }, (db) =>
+    db
+      .select()
+      .from(inboxItems)
+      .where(repairableRows(orgId, direction, cursor))
+      .orderBy(asc(inboxItems.createdAt))
+      .limit(batch),
+  );
 
   let next = cursor;
   for (const row of rows) {
@@ -100,7 +102,7 @@ export async function completeUnfinished(
       }
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
-        ...settleOptionsFor(orgId, invoice),
+        ...settleOptionsFor(invoice),
         // The payload may carry a cancellation that arrived after the row.
         ...(invoice.cancelledByMark
           ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }

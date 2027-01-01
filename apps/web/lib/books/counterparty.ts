@@ -8,7 +8,7 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { canonicalTaxId } from "@/lib/contacts";
+import { canonicalTaxId } from "@/lib/contacts/client";
 import { DIRECTION, type Kind } from "./kinds";
 
 type Own = Pick<

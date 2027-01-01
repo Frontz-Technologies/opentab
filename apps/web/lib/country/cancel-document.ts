@@ -77,9 +77,8 @@ async function load(db: Db, orgId: string, documentId: string) {
       kind: submissions.kind,
       status: submissions.status,
       externalId: submissions.externalId,
-      errorCode: submissions.errorCode,
       attemptCount: submissions.attemptCount,
-      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
+      unclear: submissions.unclear,
       stale: sql<boolean>`${staleSql}`,
     })
     .from(submissions)

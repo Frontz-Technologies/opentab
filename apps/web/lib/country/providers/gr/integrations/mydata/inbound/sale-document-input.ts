@@ -1,14 +1,26 @@
-// A parsed issued myDATA record as the input of a sale in `document`: the
-// source's amounts as recorded, never calculated again. Pure; nothing here
-// reads or writes the database.
+// A parsed issued myDATA record as a sale: the source's amounts as recorded,
+// never calculated again. Pure; nothing here reads or writes the database.
 
 import type { NewDocument } from "@/lib/books";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import type { InboxItem } from "@opentab/db/schema";
 import { externalExtrasNote } from "./external-totals";
+import { BuildError, type SourceSale } from "@/lib/inbox/client";
+import {
+  invoiceIdempotencyKey,
+  isPaidOnSpot,
+  plusDays,
+} from "./sale-build-helpers";
 import { fromCents, toCents, ZERO } from "./money-cents";
-import { adjustedGroups, groupDetailsByVat } from "./vat-groups";
+import {
+  adjustedGroups,
+  checkLineTotals,
+  groupDetailsByVat,
+} from "./vat-groups";
 import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
+
+/** Days from the issue date to the due date: AADE has none. */
+const DUE_DAYS = 30;
 
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
@@ -86,21 +98,15 @@ function amountsOf(s: Summary): SaleAmounts {
 }
 
 /**
- * The input for `createDocumentOnce`: one line per VAT rate with the source's
- * VAT, and the amounts kept back or added on the first line as tax rows
- * (withholding, fee, stamp duty, other). Returns null when the client keeps
- * back more than the document is worth: a person decides, no document.
+ * One line per VAT rate with the source's VAT; kept-back and added amounts are tax rows on
+ * the first line. Null when more is kept back than the document is worth: a person decides.
  */
-export function saleDocumentInput(args: {
-  orgId: string;
+function saleDocument(args: {
   kind: "invoice" | "credit_note";
   row: InboxItem;
   invoice: ParsedInvoice;
-  contactId: string;
-  key: string;
-  dueDate?: string;
-}): (NewDocument & { importIdempotencyKey: string }) | null {
-  const { row, invoice } = args;
+}): SourceSale["document"] | null {
+  const { kind, row, invoice } = args;
   const amounts = amountsOf(invoice.invoiceSummary);
   const header = saleHeaderTotals(amounts);
   if (!header) return null;
@@ -146,20 +152,18 @@ export function saleDocumentInput(args: {
   const party = invoice.counterpart;
   const extras = externalExtrasNote(invoice.invoiceSummary);
   return {
-    orgId: args.orgId,
-    kind: args.kind,
+    kind,
     origin: "integration",
     integration: "mydata",
-    ...(args.kind === "credit_note" ? { reason: "other" } : {}),
+    ...(kind === "credit_note" ? { reason: "other" } : {}),
     issuer: "external",
     status: "issued",
     number: row.documentNumber?.slice(0, 50) || null,
-    contactId: args.contactId,
     counterpartyName: (row.counterpartyName ?? "").slice(0, 255) || null,
     counterpartyTaxId: party?.vatNumber ?? null,
     counterpartyCountry: party?.country ?? null,
     issueDate: issued,
-    dueDate: args.dueDate,
+    dueDate: kind === "invoice" ? plusDays(issued, DUE_DAYS) : undefined,
     currencyCode: MYDATA_CURRENCY,
     exchangeRate: "1",
     rateBase: MYDATA_CURRENCY,
@@ -168,7 +172,51 @@ export function saleDocumentInput(args: {
     internalNotes: [`myDATA MARK ${invoice.mark}`, extras]
       .filter(Boolean)
       .join("\n"),
-    importIdempotencyKey: args.key,
+    importIdempotencyKey: invoiceIdempotencyKey(
+      row.orgId,
+      row.source,
+      row.externalRef ?? "",
+      kind === "invoice" ? "mydata-invoice" : "mydata-credit-note",
+    ),
     content: { mode: "recorded", lines },
+  };
+}
+
+/**
+ * The stored record as a sale. Throws BuildError: totals_mismatch,
+ * currency_not_eur, kept_back_exceeds_total.
+ */
+export function saleReading(
+  row: InboxItem,
+  invoice: ParsedInvoice,
+  kind: "invoice" | "credit_note",
+): SourceSale {
+  if (!checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok) {
+    throw new BuildError("totals_mismatch");
+  }
+  if (
+    kind === "credit_note" &&
+    row.currency !== null &&
+    row.currency.toUpperCase() !== MYDATA_CURRENCY
+  ) {
+    throw new BuildError("currency_not_eur");
+  }
+  const document = saleDocument({ kind, row, invoice });
+  if (!document) throw new BuildError("kept_back_exceeds_total");
+  const party = invoice.counterpart;
+  return {
+    document,
+    client: party?.vatNumber
+      ? {
+          taxId: party.vatNumber,
+          country: party.country,
+          name: row.counterpartyName,
+        }
+      : null,
+    paidOnSpot: kind === "invoice" && isPaidOnSpot(invoice),
+    credits:
+      kind === "credit_note"
+        ? (invoice.invoiceHeader.correlatedInvoices ?? [])
+        : [],
   };
 }

@@ -372,6 +372,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@opentab/country-kit':
+        specifier: workspace:*
+        version: link:../country-kit
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.2.17)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(gel@2.2.0)(kysely@0.29.9)(postgres@4.3.0)

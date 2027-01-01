@@ -1,13 +1,1 @@
-[
-  "lib/country/preflight-failure.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/contacts.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/received-builder.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/repair.ts",
-  "lib/inbox/complete.ts",
-  "lib/inbox/ingest.ts",
-  "lib/inbox/refresh-stored-row.ts",
-  "lib/inbox/settle-purchase.ts",
-  "lib/inbox/settle-sale.ts"
-]
+[]

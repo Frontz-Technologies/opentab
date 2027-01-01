@@ -39,17 +39,44 @@ function reachedFrom(entry: string) {
   return { seen, specifiers };
 }
 
+/** `@opentab/db/rules` holds plain lists; the test below keeps it that way. */
+const BROWSER_SAFE = ["decimal.js", "@opentab/db/rules"];
+
 describe("what a browser bundle may reach of the books", () => {
   const { seen, specifiers } = reachedFrom(join(root, "lib/books/client.ts"));
 
   it("is nothing with a server dependency", () => {
     expect(
       [...specifiers].filter(
-        (spec) => !spec.startsWith(".") && spec !== "decimal.js",
+        (spec) => !spec.startsWith(".") && !BROWSER_SAFE.includes(spec),
       ),
     ).toEqual([]);
     expect(
       [...seen].filter((path) => !path.startsWith(join(root, "lib/books"))),
+    ).toEqual([]);
+  });
+
+  it("takes from packages/db a file that imports nothing", () => {
+    const rules = resolve(root, "../../packages/db/src/rules.ts");
+    expect([...reachedFrom(rules).specifiers]).toEqual([]);
+  });
+});
+
+// A provider's pure reading imports it: no connection and no server module.
+describe("what the pure part of the inbox reaches", () => {
+  const { seen, specifiers } = reachedFrom(join(root, "lib/inbox/client.ts"));
+
+  it("is nothing of the database beyond its table definitions", () => {
+    expect(
+      [...specifiers].filter(
+        (spec) =>
+          !spec.startsWith(".") &&
+          spec !== "zod" &&
+          spec !== "@opentab/db/schema",
+      ),
+    ).toEqual([]);
+    expect(
+      [...seen].filter((path) => !path.startsWith(join(root, "lib/inbox"))),
     ).toEqual([]);
   });
 });

@@ -21,9 +21,16 @@ export {
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
 export { refreshStoredRow } from "./refresh-stored-row";
-export { linkRowToSaleDocument, lockRecordAndTarget } from "./link";
+export { lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";
-export { prepareBillOfRow } from "./settle-purchase";
+export { writeSourceSale } from "./source-sale";
+export {
+  linkCredit,
+  parentsOfReferences,
+  type CreditKind,
+} from "./source-credits";
+export { BuildError } from "./build-error";
+export type { SourceBill } from "./source-bill";
 export {
   getInboxDraft,
   linkInboxItemToBill,
@@ -65,7 +72,7 @@ export { getScorecard } from "./scorecard";
 export type { Scorecard, ScorecardMonth } from "./scorecard";
 export { sourceDateSql } from "./source-date";
 export { searchDocuments, cleanSearchQuery } from "./search";
-export { standingPayments } from "./payment-doubt";
+export { closeStaleDoubts, standingPayments } from "./payment-doubt";
 export { escapeLike, foldSearchText, foldSql } from "@/lib/text-search";
 export type { SearchOptions } from "./search";
 export { describeExceptions } from "./describe-exceptions";
@@ -88,7 +95,7 @@ export { confirmNoVatWith } from "./confirm-no-vat";
 export { raiseAmountMismatch } from "./amount-mismatch";
 export type { CardSubject, FlagAction, ResolveFlagResult } from "./flags";
 export { markSourceRecordsDeleted, updateRecordsAfterAct } from "./delete-hook";
-export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
+export { sourceRecordSchema } from "./types";
 export { isDamagedRow, storeDamagedRecord } from "./damaged";
 export { OrgLockTimeoutError, takeOrgTurn } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";

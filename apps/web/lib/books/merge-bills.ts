@@ -379,6 +379,9 @@ async function payAgain(db: Db, keep: Document, payment: Payment) {
 /** The two payments a person was shown and confirmed: one stays, one is voided. */
 export type ConfirmedPayments = { staysId: string; goesId: string };
 
+/** A payment the merge wrote again on the bill that stays: its old and new id. */
+export type MovedPayment = { from: string; to: string };
+
 /**
  * "Same document" on two bills: `dropId` (the newer) is voided as a duplicate
  * and everything on it goes to `keepId`, or nothing moves. A payment that would
@@ -397,7 +400,7 @@ export async function mergeBills(
     confirmed?: ConfirmedPayments;
   },
   between?: () => Promise<void>,
-): Promise<void> {
+): Promise<MovedPayment | null> {
   const { orgId, keepId, dropId } = input;
   if (keepId === dropId) refuse("A bill is not merged with itself");
   const held = await lockPair(db, orgId, [keepId, dropId]);
@@ -435,8 +438,8 @@ export async function mergeBills(
     action: "void",
     voidReason: "duplicate",
   });
-  if (moving) {
-    const now = await lockDocument(db, orgId, keepId);
-    await payAgain(db, now, moving);
-  }
+  if (!moving) return null;
+  const now = await lockDocument(db, orgId, keepId);
+  const { paymentId } = await payAgain(db, now, moving);
+  return { from: moving.id, to: paymentId };
 }

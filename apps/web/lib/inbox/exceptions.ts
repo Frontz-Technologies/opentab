@@ -1,4 +1,16 @@
-import { and, asc, eq, gte, lte, ne, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  lte,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import { companyZone } from "./company-day";
 import type { AnyColumn, SQL } from "drizzle-orm";
 import type { Difference } from "./reconcile-types";
@@ -8,11 +20,17 @@ import {
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
+  type DocumentFlagKind,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { bookedVatAgrees } from "./booked-vat";
 import { flagDocumentSlots } from "./flag-documents";
-import { sortByGroup } from "./group-exceptions";
+import { groupRank } from "./group-exceptions";
+import {
+  clampPage,
+  DEFAULT_PAGE_SIZE,
+  paginationOffset,
+} from "@/lib/pagination";
 import { sourceDateSql, undatedSourceSql } from "./source-date";
 import type { ExceptionKind, ExceptionRow, FlagDetail } from "./types";
 import {
@@ -66,6 +84,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     candidates,
     candidateCount,
     quote,
+    paymentId,
     waiting,
   } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
@@ -82,6 +101,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     ...(typeof waiting === "string" && { waiting: true }),
     ...(typeof reason === "string" && { reason }),
     ...(typeof quote === "string" && { quote }),
+    ...(typeof paymentId === "string" && { paymentId }),
     ...(Array.isArray(differences) && {
       differences: differences as Difference[],
     }),
@@ -128,12 +148,22 @@ function invoiceExceptions(missing: IssueRow[]): ExceptionRow[] {
   );
 }
 
-async function sourceExceptions(
+/** The open cards: the period does not filter them. */
+const openCards = (db: Db, orgId: string) =>
+  and(
+    eq(documentFlags.orgId, orgId),
+    eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+    ne(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
+    doubtStillStands(db, orgId),
+  );
+
+/** The unmatched source records with no open flag, and the day each counts in. */
+async function openRecords(
   db: Db,
   orgId: string,
   period?: ExceptionPeriod,
   keepUndated = false,
-): Promise<ExceptionRow[]> {
+) {
   const openFlag = db
     .select({ one: sql`1` })
     .from(documentFlags)
@@ -144,68 +174,85 @@ async function sourceExceptions(
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),
     );
-  const sourceDate = sourceDateSql(await companyZone(db, orgId));
-  const conditions = [
-    eq(inboxItems.orgId, orgId),
-    eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
-  ];
+  const date = sourceDateSql(await companyZone(db, orgId));
   const inPeriod = [];
-  if (period?.from) inPeriod.push(gte(sourceDate, period.from));
-  if (period?.to) inPeriod.push(lte(sourceDate, period.to));
+  if (period?.from) inPeriod.push(gte(date, period.from));
+  if (period?.to) inPeriod.push(lte(date, period.to));
   // A record with no real date is a to-do in any period (the Inbox keeps it).
-  if (inPeriod.length > 0) {
-    conditions.push(
-      (keepUndated
+  const dated =
+    inPeriod.length === 0
+      ? undefined
+      : keepUndated
         ? or(undatedSourceSql, and(...inPeriod))
-        : and(...inPeriod)) as SQL,
-    );
-  }
-  const unprocessed = await db
-    .select({ id: inboxItems.id, date: sourceDate })
-    .from(inboxItems)
-    .where(and(...conditions, notExists(openFlag)))
-    .orderBy(...newestFirst(sourceDate, inboxItems.id));
+        : and(...inPeriod);
+  return {
+    date,
+    where: and(
+      eq(inboxItems.orgId, orgId),
+      eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
+      dated,
+      notExists(openFlag),
+    ),
+  };
+}
 
-  const flags = await db
-    .select({
-      id: documentFlags.id,
-      inboxItemId: documentFlags.inboxItemId,
-      kind: documentFlags.kind,
-      detail: documentFlags.detailJson,
-    })
-    .from(documentFlags)
-    .where(
-      and(
-        eq(documentFlags.orgId, orgId),
-        eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-        ne(documentFlags.kind, DOCUMENT_FLAG_KIND.VAT_ZERO_CONFIRMED),
-        doubtStillStands(db, orgId),
-      ),
-    )
-    .orderBy(...newestFirst(documentFlags.createdAt, documentFlags.id));
+const recordRow = (d: { id: string; date: string }) =>
+  row("unprocessed_source_record", { inboxItemId: d.id, date: d.date });
 
+type Card = {
+  id: string;
+  inboxItemId: string | null;
+  kind: DocumentFlagKind;
+  detail: unknown;
+};
+
+async function cardRows(
+  db: Db,
+  orgId: string,
+  cards: Card[],
+): Promise<ExceptionRow[]> {
   const onDocument = await flagDocumentSlots(
     db,
     orgId,
-    flags.map((f) => f.id),
+    cards.map((f) => f.id),
   );
-  return [
-    ...unprocessed.map((d) =>
-      row("unprocessed_source_record", {
-        inboxItemId: d.id,
-        date: d.date,
-      }),
-    ),
-    ...flags.map((f) =>
-      row("open_flag", {
-        flagId: f.id,
-        ...onDocument.get(f.id),
-        inboxItemId: f.inboxItemId,
-        flagKind: f.kind,
-        flagDetail: flagDetail(f.detail),
-      }),
-    ),
-  ];
+  return cards.map((f) =>
+    row("open_flag", {
+      flagId: f.id,
+      ...onDocument.get(f.id),
+      inboxItemId: f.inboxItemId,
+      flagKind: f.kind,
+      flagDetail: flagDetail(f.detail),
+    }),
+  );
+}
+
+const cardColumns = {
+  id: documentFlags.id,
+  inboxItemId: documentFlags.inboxItemId,
+  kind: documentFlags.kind,
+  detail: documentFlags.detailJson,
+};
+
+async function sourceExceptions(
+  db: Db,
+  orgId: string,
+  period?: ExceptionPeriod,
+): Promise<ExceptionRow[]> {
+  const records = await openRecords(db, orgId, period);
+  const unprocessed = await db
+    .select({ id: inboxItems.id, date: records.date })
+    .from(inboxItems)
+    .where(records.where)
+    .orderBy(...newestFirst(records.date, inboxItems.id));
+
+  const cards = await db
+    .select(cardColumns)
+    .from(documentFlags)
+    .where(openCards(db, orgId))
+    .orderBy(...newestFirst(documentFlags.createdAt, documentFlags.id));
+
+  return [...unprocessed.map(recordRow), ...(await cardRows(db, orgId, cards))];
 }
 
 /**
@@ -227,15 +274,96 @@ export async function listExceptions(
   ];
 }
 
+/** `groupRank` of a card, in SQL. */
+const cardRank = sql.join(
+  [
+    sql`case ${documentFlags.kind}`,
+    ...Object.values(DOCUMENT_FLAG_KIND).map(
+      (kind) =>
+        sql`when ${kind} then ${sql.raw(String(groupRank({ kind: "open_flag", flagKind: kind })))}`,
+    ),
+    sql`end`,
+  ],
+  sql` `,
+);
+
+const recordRank = sql.raw(
+  String(groupRank({ kind: "unprocessed_source_record", flagKind: null })),
+);
+
 /**
- * Inbox: open flags, then unmatched source records, newest first per kind.
- * Checks on booked expenses and invoices are not here. The length is the
- * page's count, so count the returned array, not a page of it.
+ * One page of the Inbox: open flags by group, then unmatched source records,
+ * newest first in each. `total` counts the whole list; a page past the end
+ * shows the last one. Checks on booked expenses and invoices are not here.
  */
 export async function listInbox(
   orgId: string,
-  options: { period?: ExceptionPeriod },
+  options: { period?: ExceptionPeriod; page: number },
   db: Db,
-): Promise<ExceptionRow[]> {
-  return sortByGroup(await sourceExceptions(db, orgId, options.period, true));
+): Promise<{ rows: ExceptionRow[]; total: number; page: number }> {
+  const records = await openRecords(db, orgId, options.period, true);
+  const cards = openCards(db, orgId);
+  const [counted] = await db
+    .select({
+      total:
+        sql<number>`${db.select({ n: count() }).from(documentFlags).where(cards)} + ${db.select({ n: count() }).from(inboxItems).where(records.where)}`.mapWith(
+          Number,
+        ),
+    })
+    .from(sql`(select 1) as one`);
+  const page = clampPage(options.page, counted.total);
+
+  const list = unionAll(
+    db
+      .select({
+        rank: sql<number>`${cardRank}`.as("rank"),
+        made: sql<Date | null>`${documentFlags.createdAt}`.as("made"),
+        date: sql<string | null>`null::date`.as("day"),
+        id: sql<string>`${documentFlags.id}`.as("row_id"),
+        inboxItemId: sql<string | null>`${documentFlags.inboxItemId}`.as(
+          "item_id",
+        ),
+        kind: sql<DocumentFlagKind | null>`${documentFlags.kind}`.as("flag"),
+        detail: sql<unknown>`${documentFlags.detailJson}`.as("detail"),
+      })
+      .from(documentFlags)
+      .where(cards),
+    db
+      .select({
+        rank: sql<number>`${recordRank}`.as("rank"),
+        made: sql<Date | null>`null::timestamptz`.as("made"),
+        date: sql<string | null>`${records.date}`.as("day"),
+        id: sql<string>`${inboxItems.id}`.as("row_id"),
+        inboxItemId: sql<string | null>`${inboxItems.id}`.as("item_id"),
+        kind: sql<DocumentFlagKind | null>`null`.as("flag"),
+        detail: sql<unknown>`null::jsonb`.as("detail"),
+      })
+      .from(inboxItems)
+      .where(records.where),
+  ).as("list");
+  const found = await db
+    .select()
+    .from(list)
+    .orderBy(
+      asc(list.rank),
+      sql`${list.made} desc`,
+      sql`${list.date} desc nulls last`,
+      asc(list.id),
+    )
+    .limit(DEFAULT_PAGE_SIZE)
+    .offset(paginationOffset(page));
+
+  // A card has a flag kind, a record none; the ranks keep the cards first.
+  const shown = await cardRows(
+    db,
+    orgId,
+    found.flatMap((f) => (f.kind ? [{ ...f, kind: f.kind }] : [])),
+  );
+  const rows = [
+    ...shown,
+    ...found.flatMap((f) =>
+      f.kind ? [] : [recordRow({ id: f.id, date: f.date! })],
+    ),
+  ];
+  return { rows, total: counted.total, page };
 }

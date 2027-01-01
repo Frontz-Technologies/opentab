@@ -15,6 +15,7 @@ import {
   documentLinks,
   documents,
   inboxItems,
+  organisations,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -33,6 +34,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -55,6 +59,7 @@ vi.mock("@/lib/fx", () => ({
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 const { emptyCounts } = await import(`${base}/counts`);
+const { saleReading } = await import(`${base}/sale-document-input`);
 
 const db = () => dbHolder.current;
 let teardown: () => Promise<void>;
@@ -134,6 +139,38 @@ describe("an issued sale of the sync as a document", () => {
       c,
       sale(3, { summary: { totalWithheldAmount: "124.01" } }),
     ).catch(() => undefined);
+    expect(await docs()).toHaveLength(0);
+  });
+
+  it("refuses in one order: line totals, then currency, then what is kept back", () => {
+    const row = { currency: "USD" } as never;
+    const kept = { totalWithheldAmount: "999999.00" };
+    const refusal = (spec: InvoiceSpec) => {
+      try {
+        saleReading(row, sale(9, spec), "credit_note");
+      } catch (e) {
+        return (e as { code: string }).code;
+      }
+    };
+    expect(refusal({ summary: { ...kept, totalNetValue: "1.00" } })).toBe(
+      "totals_mismatch",
+    );
+    expect(refusal({ summary: kept })).toBe("currency_not_eur");
+  });
+
+  it("refuses what is kept back before the organisation's currency", async () => {
+    await db()
+      .update(organisations)
+      .set({ defaultCurrency: "USD" })
+      .where(eq(organisations.id, orgId));
+    const over = { totalWithheldAmount: "124.01" };
+
+    await expect(
+      dispatchInvoice(ctx(), sale(7, { summary: over })),
+    ).rejects.toMatchObject({ code: "kept_back_exceeds_total" });
+    await expect(dispatchInvoice(ctx(), sale(8))).rejects.toMatchObject({
+      code: "org_currency_not_eur",
+    });
     expect(await docs()).toHaveLength(0);
   });
 

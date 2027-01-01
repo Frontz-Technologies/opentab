@@ -34,7 +34,6 @@ export {
 } from "./providers/gr/integrations/mydata";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
 export {
-  copyWord,
   copyWordOf,
   currentCopies,
   sendOutcome,

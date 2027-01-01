@@ -42,3 +42,13 @@ export function sharedPoolModule() {
     },
   };
 }
+
+/** The pool of a test that mocks `@/lib/db` itself: the same db. */
+export async function poolOfDbMock() {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+}
