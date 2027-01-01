@@ -8,6 +8,7 @@ import {
   INBOX_ITEM_STATUS,
   DOCUMENT_FLAG_KIND,
   type InboxItem,
+  type DocumentFlagKind,
 } from "@opentab/db/schema";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
 import { billHeldBy } from "./bill-draft";
@@ -305,7 +306,7 @@ async function choose(d: Draft, decision: Decision): Promise<Step> {
 
 async function hold(
   d: Draft,
-  kind: string,
+  kind: DocumentFlagKind,
   target: { type: "expense"; id: string },
   why: {
     reason: ReviewReason;

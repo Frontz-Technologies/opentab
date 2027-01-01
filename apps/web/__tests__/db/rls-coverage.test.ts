@@ -62,11 +62,7 @@ const SYSTEM_SELECT = [
   "job_outbox.failed_at",
   "job_outbox.created_at",
   // expire packages
-  "accountant_package.id",
   "accountant_package.org_id",
-  "accountant_package.status",
-  "accountant_package.expires_at",
-  "accountant_package.file_path",
   // document PDF fetch
   "inbox_item.org_id",
   "inbox_item.source",

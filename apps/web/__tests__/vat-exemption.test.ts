@@ -43,17 +43,18 @@ describe("vatExemptionByCode", () => {
 
 describe("asksExemptionReason", () => {
   it("asks for a reason when the typed rate is 0 and the category is not zero rated", () => {
-    expect(asksExemptionReason("standard", "0")).toBe(true);
-    expect(asksExemptionReason("reduced", "0.00")).toBe(true);
-    expect(asksExemptionReason("super_reduced", "0")).toBe(true);
-    expect(asksExemptionReason("exempt", "0")).toBe(true);
-    expect(asksExemptionReason("reverse_charge", "0")).toBe(true);
+    expect(asksExemptionReason("S", "0")).toBe(true);
+    expect(asksExemptionReason("E", "0")).toBe(true);
+    expect(asksExemptionReason("AE", "0")).toBe(true);
   });
 
-  it("does not ask when the rate is empty, non-zero, or the category is zero rated", () => {
-    expect(asksExemptionReason("standard", "")).toBe(false);
-    expect(asksExemptionReason("standard", "  ")).toBe(false);
-    expect(asksExemptionReason("standard", "24")).toBe(false);
-    expect(asksExemptionReason("zero_rated", "0")).toBe(false);
+  it("does not ask when the rate is empty, non-zero, or the line is zero rated or has no VAT", () => {
+    expect(asksExemptionReason("S", "")).toBe(false);
+    expect(asksExemptionReason("S", "  ")).toBe(false);
+    expect(asksExemptionReason("S", "24")).toBe(false);
+    expect(asksExemptionReason("Z", "0")).toBe(false);
+    expect(asksExemptionReason("L", "0")).toBe(false);
+    expect(asksExemptionReason("M", "0.00")).toBe(false);
+    expect(asksExemptionReason("", "0")).toBe(false);
   });
 });

@@ -1,7 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { activities } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
@@ -70,10 +69,10 @@ export interface ShareEventRow {
 export async function listShareEvents(
   orgId: string,
   packageId: string,
+  db: Db,
   limit = 30,
-  conn: Db = db,
 ): Promise<ShareEventRow[]> {
-  return conn
+  return db
     .select({
       id: activities.id,
       type: activities.type,

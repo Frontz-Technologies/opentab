@@ -113,11 +113,13 @@ describe("search_documents", () => {
         amount: "10.00",
       }),
     );
-    // Source records without a date sort last, so the cursor must cross
-    // from dated rows into this block and move inside it.
+    // These share one old fetch day and sort last, so the cursor must cross
+    // into this block and move inside it.
     await db.insert(inboxItems).values(
       ["Undated one", "Undated two", "Undated three"].map((n, i) => ({
         direction: "purchase" as const,
+        source: "mydata_received" as const,
+        fetchedAt: new Date("2025-01-01T12:00:00Z"),
         orgId: ORG_A,
         kind: "bill" as const,
         counterpartyName: n,

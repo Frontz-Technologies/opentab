@@ -4,9 +4,10 @@ import {
   type LineFormErrors,
   type SavedFigures,
 } from "./document-amounts";
-import { billLineSchema, lineSchema } from "./document-line";
+import { lineSchema } from "./document-line";
 import { NUMBER_OUT_OF_RANGE_MESSAGE } from "./number-input";
-import { vatExemptionByCode } from "./vat-exemption";
+import { SALE_CATEGORIES, vatExemptionByCode } from "./vat-exemption";
+import { UNIT_CODES } from "@/lib/books/client";
 // Client-safe file of the books module: its index also holds server-only code.
 import { quoteFigures } from "@/lib/books/quote-figures";
 
@@ -16,20 +17,8 @@ export const saleFormLineSchema = z.strictObject({
   description: z.string().max(4000).nullable().optional(),
   quantity: z.string().regex(/^\d{1,8}(\.\d{1,4})?$/),
   unitPrice: z.string().regex(/^\d{1,10}(\.\d{1,6})?$/),
-  unit: z.string().max(50).nullable().optional(),
-  unitCode: z
-    .string()
-    .regex(/^[A-Z0-9]{2,3}$/)
-    .nullable()
-    .optional(),
-  taxCategory: z.enum([
-    "standard",
-    "reduced",
-    "super_reduced",
-    "exempt",
-    "zero_rated",
-    "reverse_charge",
-  ]),
+  unitCode: z.enum(UNIT_CODES).nullable().optional(),
+  categoryCode: z.enum(SALE_CATEGORIES),
   taxRate: z.string().regex(/^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/),
   exemptionReasonCode: z
     .string()
@@ -70,29 +59,24 @@ export const savedFiguresOf =
   };
 
 /** A line as the server takes it: a quantity of 0 is refused there. */
-const serverSchema = (line: typeof lineSchema) =>
-  line.extend({
-    quantity: line.shape.quantity.refine((v) => Number(v) > 0, {
-      error: NUMBER_OUT_OF_RANGE_MESSAGE,
-    }),
-  });
-const saleLine = serverSchema(lineSchema);
-const billLine = serverSchema(billLineSchema as typeof lineSchema);
+const serverLine = lineSchema.extend({
+  quantity: lineSchema.shape.quantity.refine((v) => Number(v) > 0, {
+    error: NUMBER_OUT_OF_RANGE_MESSAGE,
+  }),
+});
 
 /** What the sale form shows for its lines: the amounts and totals the server stores (VAT rounded once over the document), and the lines it would refuse. */
 export function saleFormFigures(
   items: Parameters<SavedFigures>[0],
   pricesIncludeTax: boolean,
   currency: string,
-  /** A supplier's bill takes prices of up to 6 decimals. */
-  side: "sale" | "bill" = "sale",
 ): ReturnType<SavedFigures> & { errors: LineFormErrors | null } {
   const figures = savedFiguresOf(currency);
   return {
     ...figures(items, pricesIncludeTax),
     errors: lineFormErrors(
       { items, usesInclusiveTax: pricesIncludeTax },
-      side === "bill" ? billLine : saleLine,
+      serverLine,
       figures,
     ),
   };

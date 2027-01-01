@@ -108,7 +108,7 @@ describe.each([
     ["taxRate", { ...good, taxRate: null }, "taxRate"],
     ["taxRate", { ...good, taxRate: "" }, "taxRate"],
     ["unitPrice", { ...good, unitPrice: undefined }, "unitPrice"],
-    ["unitPrice", { ...good, unitPrice: 0.9975 }, "unitPrice"],
+    ["unitPrice", { ...good, unitPrice: 0.1234567 }, "unitPrice"],
     ["quantity", { ...good, quantity: undefined }, "quantity"],
     ["quantity", { ...good, quantity: 0.00001 }, "quantity"],
     ["quantity", { ...good, quantity: "" }, "quantity"],
@@ -123,6 +123,7 @@ describe.each([
     expect(message).toContain(field);
     expect(message).not.toContain("Line 1");
     expect(message).toMatch(/ask the user/i);
+    if (field === "unitPrice") expect(message).toContain("at most 6 decimals");
   });
 
   it("tells the model to retry a bad format, not to ask the user", async () => {

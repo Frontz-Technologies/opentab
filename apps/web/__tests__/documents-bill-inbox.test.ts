@@ -264,7 +264,7 @@ describe("a bill typed for a file in the inbox", () => {
     const { org, row } = await waiting("in-card");
     await db.insert(documentFlags).values({
       orgId: org,
-      kind: "ambiguous",
+      kind: "possible_duplicate",
       inboxItemId: row.id,
     });
     await saveBillForInboxItem(db, org, row.id, typed(org));

@@ -48,16 +48,16 @@ beforeEach(async () => {
 const valid = {
   name: "Web dev",
   unitPrice: "100",
-  unit: "hour",
-  taxCategory: "standard",
-  vatRate: "24",
+  unitCode: "HUR",
+  categoryCode: "S",
+  rate: "24",
   active: "true",
 };
 
 async function seed(orgId: string, name = "Seed") {
   const [r] = await db
     .insert(products)
-    .values({ orgId, name, unitPrice: "10.00", unit: "hour" })
+    .values({ orgId, name, unitPrice: "10.00", unitCode: "HUR" })
     .returning();
   return r;
 }
@@ -76,8 +76,8 @@ describe("create_product", () => {
     const id = (r as { data: { id: string } }).data.id;
     expect(await row(id)).toMatchObject({
       orgId: ORG,
-      unitPrice: "100.00",
-      vatRate: "24.00",
+      unitPrice: "100.000000",
+      rate: "24.0000",
       active: true,
     });
   });
@@ -85,11 +85,11 @@ describe("create_product", () => {
   it("reads an empty VAT rate as none, a missing active as true", async () => {
     const r = await execute(
       "create_product",
-      { ...valid, vatRate: "", active: undefined },
+      { ...valid, rate: "", active: undefined },
       ctxFor(db),
     );
     const stored = await row((r as { data: { id: string } }).data.id);
-    expect(stored).toMatchObject({ vatRate: null, active: true });
+    expect(stored).toMatchObject({ rate: null, active: true });
     const off = await execute(
       "create_product",
       { ...valid, active: "false" },
@@ -109,6 +109,35 @@ describe("create_product", () => {
     expect(r).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     expect(!r.ok && r.error.issues?.map((i) => i.path)).toContain("unitPrice");
     expect(await count()).toBe(0);
+  });
+
+  it.each([
+    ["E", "24"],
+    ["S", "0"],
+  ])("refuses category %s with a rate of %s", async (categoryCode, rate) => {
+    const r = await execute(
+      "create_product",
+      { ...valid, categoryCode, rate },
+      ctxFor(db),
+    );
+    expect(!r.ok && r.error.issues).toEqual([
+      { path: "rate", message: "product_rate_category" },
+    ]);
+    expect(await count()).toBe(0);
+  });
+
+  it.each([
+    ["unitPrice", "1.1234567"],
+    ["rate", "24.555"],
+  ])("refuses %s %s instead of rounding it", async (field, value) => {
+    const r = await execute(
+      "create_product",
+      { ...valid, [field]: value },
+      ctxFor(db),
+    );
+    expect(!r.ok && r.error.issues).toEqual([
+      { path: field, message: "number_invalid" },
+    ]);
   });
 
   it("is forbidden for an accountant and writes nothing", async () => {
@@ -133,7 +162,7 @@ describe("update_product", () => {
     expect(r).toEqual({ ok: true, data: { id } });
     expect(await row(id)).toMatchObject({
       name: "Web dev",
-      unitPrice: "250.00",
+      unitPrice: "250.000000",
     });
   });
 
@@ -141,7 +170,7 @@ describe("update_product", () => {
     const { id } = await seed(ORG);
     await execute(
       "update_product",
-      { ...valid, id, description: "Keep me", vatRate: "24" },
+      { ...valid, id, description: "Keep me", rate: "24" },
       ctxFor(db),
     );
     const r = await execute(
@@ -153,28 +182,40 @@ describe("update_product", () => {
     expect(await row(id)).toMatchObject({
       name: "Web dev",
       description: "Keep me",
-      unitPrice: "250.00",
-      vatRate: "24.00",
+      unitPrice: "250.000000",
+      rate: "24.0000",
       active: true,
-      unit: "hour",
+      unitCode: "HUR",
     });
   });
 
   it("an empty VAT rate clears it, and a name-only patch keeps the price", async () => {
     const { id } = await seed(ORG);
-    await execute(
-      "update_product",
-      { ...valid, id, vatRate: "24" },
-      ctxFor(db),
-    );
-    await execute("update_product", { id, vatRate: "" }, ctxFor(db));
-    expect(await row(id)).toMatchObject({ vatRate: null });
+    await execute("update_product", { ...valid, id, rate: "24" }, ctxFor(db));
+    await execute("update_product", { id, rate: "" }, ctxFor(db));
+    expect(await row(id)).toMatchObject({ rate: null });
     await execute("update_product", { id, name: "Renamed" }, ctxFor(db));
     expect(await row(id)).toMatchObject({
       name: "Renamed",
-      unitPrice: "100.00",
+      unitPrice: "100.000000",
     });
   });
+
+  it.each([{ categoryCode: "E" }, { rate: "0" }])(
+    "refuses a patch %o that no longer fits the stored product",
+    async (patch) => {
+      const { id } = await seed(ORG);
+      await execute("update_product", { id, rate: "24" }, ctxFor(db));
+      const r = await execute("update_product", { id, ...patch }, ctxFor(db));
+      expect(!r.ok && r.error.issues).toEqual([
+        { path: "rate", message: "product_rate_category" },
+      ]);
+      expect(await row(id)).toMatchObject({
+        categoryCode: "S",
+        rate: "24.0000",
+      });
+    },
+  );
 
   it("does not find another org's product, and leaves it", async () => {
     const { id } = await seed(OTHER, "Other product");
@@ -229,24 +270,21 @@ describe("product numbers are not coerced", () => {
   };
 
   it.each([
-    ["null", { ...valid, vatRate: null }],
-    ["omitted", without("vatRate")],
-    ["empty", { ...valid, vatRate: "" }],
+    ["null", { ...valid, rate: null }],
+    ["omitted", without("rate")],
+    ["empty", { ...valid, rate: "" }],
   ])("stores a %s VAT rate as NULL", async (_l, input) => {
     const r = await send(input);
     expect(r.ok).toBe(true);
     const id = (r as { data: { id: string } }).data.id;
-    expect(await row(id)).toMatchObject({ vatRate: null });
+    expect(await row(id)).toMatchObject({ rate: null });
   });
 
-  it.each([0, "0"])(
-    "stores an explicit VAT rate %j as 0.00",
-    async (vatRate) => {
-      const r = await send({ ...valid, vatRate });
-      const id = (r as { data: { id: string } }).data.id;
-      expect(await row(id)).toMatchObject({ vatRate: "0.00" });
-    },
-  );
+  it.each([0, "0"])("stores an explicit VAT rate %j as 0", async (rate) => {
+    const r = await send({ ...valid, categoryCode: "Z", rate });
+    const id = (r as { data: { id: string } }).data.id;
+    expect(await row(id)).toMatchObject({ rate: "0.0000" });
+  });
 
   it.each([
     ["null", { ...valid, unitPrice: null }],
@@ -261,10 +299,10 @@ describe("product numbers are not coerced", () => {
     expect(await count()).toBe(0);
   });
 
-  it.each([0, "0"])("keeps an explicit price %j as 0.00", async (unitPrice) => {
+  it.each([0, "0"])("keeps an explicit price %j as 0", async (unitPrice) => {
     const r = await send({ ...valid, unitPrice });
     const id = (r as { data: { id: string } }).data.id;
-    expect(await row(id)).toMatchObject({ unitPrice: "0.00" });
+    expect(await row(id)).toMatchObject({ unitPrice: "0.000000" });
   });
 
   it.each([null, "", false])(
@@ -276,23 +314,20 @@ describe("product numbers are not coerced", () => {
       expect(!r.ok && r.error.issues?.map((i) => i.path)).toContain(
         "unitPrice",
       );
-      expect(await row(id)).toMatchObject({ unitPrice: "10.00" });
+      expect(await row(id)).toMatchObject({ unitPrice: "10.000000" });
     },
   );
 
   it("keeps an explicit 0 price on update", async () => {
     const { id } = await seed(ORG);
     await execute("update_product", { id, unitPrice: 0 }, ctxFor(db));
-    expect(await row(id)).toMatchObject({ unitPrice: "0.00" });
+    expect(await row(id)).toMatchObject({ unitPrice: "0.000000" });
   });
 
   it("clears a VAT rate on null", async () => {
     const { id } = await seed(ORG);
-    await db
-      .update(products)
-      .set({ vatRate: "24.00" })
-      .where(eq(products.id, id));
-    await execute("update_product", { id, vatRate: null }, ctxFor(db));
-    expect(await row(id)).toMatchObject({ vatRate: null });
+    await db.update(products).set({ rate: "24.00" }).where(eq(products.id, id));
+    await execute("update_product", { id, rate: null }, ctxFor(db));
+    expect(await row(id)).toMatchObject({ rate: null });
   });
 });

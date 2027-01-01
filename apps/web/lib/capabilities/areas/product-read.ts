@@ -17,9 +17,9 @@ const productItem = z.object({
   id: z.uuid(),
   name: untrustedText(80).nullable(),
   unitPrice: z.string(),
-  unit: z.string(),
-  taxCategory: z.string(),
-  vatRate: z.string().nullable(),
+  unitCode: z.string(),
+  categoryCode: z.string(),
+  rate: z.string().nullable(),
   active: z.boolean(),
 });
 
@@ -61,9 +61,9 @@ export const searchProducts = defineCapability({
         id: products.id,
         name: products.name,
         unitPrice: products.unitPrice,
-        unit: products.unit,
-        taxCategory: products.taxCategory,
-        vatRate: products.vatRate,
+        unitCode: products.unitCode,
+        categoryCode: products.categoryCode,
+        rate: products.rate,
         active: products.active,
       })
       .from(products)
@@ -102,9 +102,9 @@ export const getProduct = defineCapability({
         name: products.name,
         description: products.description,
         unitPrice: products.unitPrice,
-        unit: products.unit,
-        taxCategory: products.taxCategory,
-        vatRate: products.vatRate,
+        unitCode: products.unitCode,
+        categoryCode: products.categoryCode,
+        rate: products.rate,
         active: products.active,
       })
       .from(products)

@@ -131,6 +131,7 @@ describe("stored rows against the books", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase",
+        source: "mydata_received",
         orgId: org,
         kind: "bill",
         externalRef: `M-${slugCounter}`,

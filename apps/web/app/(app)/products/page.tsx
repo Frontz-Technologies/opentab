@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
-import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { products } from "@opentab/db/schema";
 import { eq, desc, count } from "drizzle-orm";
 import { ProductList } from "./product-list";
@@ -27,19 +27,24 @@ export default async function ProductsPage({
   const params = await searchParams;
   const page = parsePage(params);
 
-  const [allProducts, [{ total }]] = await Promise.all([
-    db
-      .select()
-      .from(products)
-      .where(eq(products.orgId, session.org.id))
-      .orderBy(desc(products.createdAt))
-      .limit(DEFAULT_PAGE_SIZE)
-      .offset(paginationOffset(page)),
-    db
-      .select({ total: count() })
-      .from(products)
-      .where(eq(products.orgId, session.org.id)),
-  ]);
+  const { allProducts, total } = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    async (db) => {
+      const allProducts = await db
+        .select()
+        .from(products)
+        .where(eq(products.orgId, session.org.id))
+        .orderBy(desc(products.createdAt))
+        .limit(DEFAULT_PAGE_SIZE)
+        .offset(paginationOffset(page));
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(products)
+        .where(eq(products.orgId, session.org.id));
+      return { allProducts, total };
+    },
+    { readOnly: true },
+  );
 
   return (
     <>

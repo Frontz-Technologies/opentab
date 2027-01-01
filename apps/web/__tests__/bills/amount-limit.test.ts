@@ -13,7 +13,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   quantity: "1",
   unitPrice: "100.00",
   taxRate: "0",
-  taxCategory: "standard",
+  categoryCode: "S",
   ...over,
 });
 const form = (

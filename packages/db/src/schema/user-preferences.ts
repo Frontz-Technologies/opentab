@@ -34,8 +34,12 @@ export const userPreferences = pgTable(
     density: varchar("density", { length: 20 })
       .notNull()
       .default("comfortable"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [uniqueIndex("user_preferences_user_id_idx").on(table.userId)],
 );

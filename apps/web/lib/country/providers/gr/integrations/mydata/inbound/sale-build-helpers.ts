@@ -1,5 +1,6 @@
 // What the reading of a synced sale needs: the key of a MARK, dates, paid on the spot.
 
+import type { InboxItemSource } from "@opentab/db/schema";
 import { createHash } from "node:crypto";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -7,7 +8,7 @@ import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 /** One key per organisation, source and MARK. */
 export function invoiceIdempotencyKey(
   orgId: string,
-  source: string,
+  source: InboxItemSource,
   mark: string,
   label = "mydata-invoice",
 ): string {

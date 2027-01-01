@@ -1,5 +1,7 @@
 import { z } from "zod";
+import type { SALE_CATEGORIES } from "./vat-exemption";
 import { MOST_AMOUNT } from "./limits";
+import { UNIT_CODES } from "@/lib/books/client";
 import { decimalInput, numberInput } from "./number-input";
 
 /**
@@ -26,20 +28,23 @@ export const lineSchema = z.object({
     .refine((s) => s.trim() !== "", { error: NAME_INVALID_MESSAGE }),
   description: z.string().optional().default(""),
   quantity: decimalInput(4, MOST.quantity),
-  unitPrice: decimalInput(2, MOST.unitPrice),
+  unitPrice: decimalInput(6, MOST.unitPrice),
   taxRate: decimalInput(2, MOST.taxRate),
 });
 
-/** A supplier's line: their price can be finer than a cent. */
-export const billLineSchema = lineSchema.extend({
-  unitPrice: decimalInput(6, MOST.unitPrice),
-});
+/** What each unit code means, for every schema a model fills. */
+export const UNIT_CODE_HELP =
+  "UN/ECE unit code: C62 one or piece, HUR hour, DAY day, E48 service, MON month, KGM kilogram, LTR litre, MTR metre, KMT kilometre, MTK square metre.";
 
-/** A sales document line: also the catalogue product, unit and tax category. */
+/** A sales document line: also the catalogue product and unit. */
 export const salesLineSchema = lineSchema.extend({
   productId: z.string().uuid().optional().or(z.literal("")),
-  unit: z.string().max(50).optional().default(""),
-  taxCategory: z.string().max(50).default("standard"),
+  unitCode: z
+    .enum(UNIT_CODES)
+    .optional()
+    .describe(
+      `${UNIT_CODE_HELP} Leave out and write the unit in the name if none fits.`,
+    ),
 });
 
 /** A line as a form holds it: every field as typed. */
@@ -51,8 +56,10 @@ export interface LineItem {
   description: string;
   quantity: string;
   unitPrice: string;
-  unit: string;
-  taxCategory: string;
+  /** UN/ECE rec 20; "" is none. */
+  unitCode: string;
+  /** "" only on a supplier's line without VAT. */
+  categoryCode: "" | (typeof SALE_CATEGORIES)[number];
   taxRate: string;
   taxAmount: string;
   lineTotal: string;

@@ -747,6 +747,7 @@ describe("a synced record linked to a draft", () => {
               orgId: ORG,
               kind: kind as "invoice" | "credit_note",
               direction: "sale",
+              source: "mydata_received",
               documentId,
               status: INBOX_ITEM_STATUS.MATCHED,
             })

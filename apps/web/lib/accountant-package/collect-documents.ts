@@ -13,7 +13,6 @@ import {
   searchDocuments,
   type Kind,
 } from "@/lib/books";
-import { db as sharedDb } from "@/lib/db";
 import { sourceDateSql, companyZone } from "@/lib/inbox";
 import { monthRange } from "./period";
 
@@ -256,7 +255,7 @@ async function unmatchedEntries(
 export async function collectPackageDocuments(
   orgId: string,
   period: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<PackageEntry[]> {
   const parts = await Promise.all([
     documentEntries(db, orgId, period),

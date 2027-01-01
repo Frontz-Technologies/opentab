@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import {
   inboxItems,
   INBOX_ITEM_PDF_STATE as STATE,
+  type InboxItemPdfState,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import {
@@ -36,7 +37,7 @@ function storedName(mark: string | null): string {
 async function writeState(
   orgId: string,
   docId: string,
-  state: string,
+  state: InboxItemPdfState,
   reason: string | null,
   nextAt: Date | null,
 ): Promise<void> {

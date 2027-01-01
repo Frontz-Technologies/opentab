@@ -131,8 +131,8 @@ describe("what the card shows", () => {
           diff: {
             type: { before: null, after: "client" },
             classification: { before: "business", after: "alien" },
-            taxCategory: { before: "standard", after: "super_reduced" },
-            unit: { before: "kg", after: "constructor" },
+            categoryCode: { before: "S", after: "AE" },
+            unitCode: { before: "KGM", after: "constructor" },
           },
         }),
       },
@@ -142,9 +142,9 @@ describe("what the card shows", () => {
       el.contacts.typeClient,
       el.contacts.classificationBusiness,
       "alien",
-      el.products.taxStandard,
-      el.products.taxSuperReduced,
-      el.products.unitKg,
+      el.products.categories.S,
+      el.products.categories.AE,
+      el.products.unitCodes.KGM,
       "constructor",
     ]) {
       expect(screen.getByText(v), v).toBeTruthy();
@@ -743,7 +743,7 @@ describe("who proposed it, notes and formats", () => {
       initial: base({
         diff: {
           unitPrice: { before: "1250.5", after: "1300" },
-          vatRate: { before: "24.00", after: "13.5" },
+          rate: { before: "24.00", after: "13.5" },
           dueDate: { before: null, after: "2026-01-02" },
           reference: { before: null, after: "2026-01-02" },
         },
@@ -964,6 +964,24 @@ describe("editing", () => {
     expect(screen.queryByText(/προμηθευτή/)).toBeNull();
   });
 
+  it("says a line's VAT category in the reader's words", () => {
+    show(
+      {
+        initial: base({
+          diff: {
+            "lines.0.taxes": {
+              before: null,
+              after: "VAT 0% (AE) base 100.00 tax 0.00",
+            },
+          },
+          fields: null,
+        }),
+      },
+      { locale: "el" },
+    );
+    expect(screen.getByText(/Αντίστροφη χρέωση/)).toBeTruthy();
+  });
+
   it("says why the books refused, in the reader's words", async () => {
     const api = makeApi({
       approve: vi.fn(async () => ({
@@ -1046,6 +1064,17 @@ describe("editing", () => {
     );
   });
 
+  it("sends null for an emptied rate", async () => {
+    const api = makeApi();
+    show({ initial: base({ fields: { id: ID, rate: "24" } }), api });
+    fireEvent.click(editBtn());
+    await userEvent.clear(screen.getByDisplayValue("24"));
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, rate: null }),
+    );
+  });
+
   it("turns a null into text once something is typed", async () => {
     const api = makeApi();
     show({ initial: base({ fields: { id: ID, city: null } }), api });
@@ -1106,8 +1135,8 @@ describe("editing amounts, rates, notes and choices", () => {
       show(
         {
           initial: base({
-            fields: { id: ID, vatRate: "24.00" },
-            diff: { vatRate: { before: "13.00", after: "24.00" } },
+            fields: { id: ID, rate: "24.00" },
+            diff: { rate: { before: "13.00", after: "24.00" } },
           }),
           api,
         },
@@ -1117,7 +1146,7 @@ describe("editing amounts, rates, notes and choices", () => {
       await typeInto("VAT rate", typed);
       save();
       await waitFor(() =>
-        expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, vatRate: sent }),
+        expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, rate: sent }),
       );
     },
   );
@@ -1186,11 +1215,33 @@ describe("editing amounts, rates, notes and choices", () => {
     expect(screen.getByRole("alert").textContent).toContain("Unit price");
   });
 
+  it("shows a line's unit in words, not as a code", () => {
+    show({
+      initial: base({
+        diff: { "lines.0.unit": { before: null, after: "HUR" } },
+      }),
+    });
+    expect(screen.getByText("Hour")).toBeTruthy();
+    expect(screen.queryByText("HUR")).toBeNull();
+  });
+
+  it("edits a product's VAT category, never a tax line's", () => {
+    const fields = { categoryCode: "S", "taxes.0.categoryCode": "S" };
+    show({
+      initial: base({
+        fields: { id: ID, ...fields },
+        diff: { categoryCode: { before: "E", after: "S" } },
+      }),
+    });
+    fireEvent.click(editBtn());
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  });
+
   it("compares values, not text: 13 is 13.00, so it changes nothing", async () => {
     const { api } = show({
       initial: base({
-        fields: { id: ID, vatRate: "13.00" },
-        diff: { vatRate: { before: "13", after: "13.00" } },
+        fields: { id: ID, rate: "13.00" },
+        diff: { rate: { before: "13", after: "13.00" } },
       }),
     });
     fireEvent.click(editBtn());
@@ -1279,17 +1330,17 @@ describe("editing amounts, rates, notes and choices", () => {
     const api = makeApi();
     show({
       initial: base({
-        fields: { id: ID, unit: "hour", taxCategory: "super_reduced" },
+        fields: { id: ID, unitCode: "HUR", categoryCode: "AE" },
         diff: {
-          unit: { before: "item", after: "hour" },
-          taxCategory: { before: "standard", after: "super_reduced" },
+          unitCode: { before: "KGM", after: "HUR" },
+          categoryCode: { before: "S", after: "AE" },
         },
       }),
       api,
     });
-    expect(screen.getByText("Item")).toBeTruthy();
+    expect(screen.getByText("Kilogram")).toBeTruthy();
     expect(screen.getByText("Hour")).toBeTruthy();
-    expect(screen.getByText("Super-reduced")).toBeTruthy();
+    expect(screen.getByText("Reverse charge")).toBeTruthy();
     fireEvent.click(editBtn());
     // Base UI takes an option only after a real pointer sequence.
     const user = userEvent.setup();
@@ -1299,8 +1350,8 @@ describe("editing amounts, rates, notes and choices", () => {
     await waitFor(() =>
       expect(api.edit).toHaveBeenCalledWith(ID, 1, {
         id: ID,
-        unit: "day",
-        taxCategory: "super_reduced",
+        unitCode: "DAY",
+        categoryCode: "AE",
       }),
     );
   });
