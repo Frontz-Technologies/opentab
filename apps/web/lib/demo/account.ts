@@ -31,18 +31,21 @@ export function rememberAuthContext(ctx: AuthContextLike): void {
  */
 async function demoAddressIsRealPerson(): Promise<boolean> {
   if (addressVerifiedReal) return true;
+  const ctx = authContext;
+  if (!ctx) {
+    log.error("could not check the demo address: auth is not set up");
+    return false;
+  }
   addressRecheck ??= (async () => {
     try {
-      if (!authContext) throw new Error("auth is not set up");
-      await closeDemoAccount(authContext);
+      await closeDemoAccount(ctx);
     } catch (error) {
       log.error("could not check the demo address", { error });
+    } finally {
+      addressRecheck = null;
     }
     return addressVerifiedReal;
-    // Cleared after the assignment, also when the check fails without waiting.
-  })().finally(() => {
-    addressRecheck = null;
-  });
+  })();
   return addressRecheck;
 }
 

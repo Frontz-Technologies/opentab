@@ -80,12 +80,9 @@ beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters-long");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
   ({ auth } = await import("@/lib/auth-server"));
-  ({
-    ensureDemoAccount,
-    DEMO_ADDRESS_TAKEN,
-    closeDemoAccount,
-    checkDemoAddress,
-  } = await import("@/lib/demo"));
+  ({ ensureDemoAccount, closeDemoAccount, checkDemoAddress } =
+    await import("@/lib/demo"));
+  ({ DEMO_ADDRESS_TAKEN } = await import("@/lib/demo/ensure"));
 });
 
 afterAll(async () => {

@@ -21,9 +21,8 @@ type DemoAuth = {
 export const DEMO_ADDRESS_TAKEN =
   "The demo cannot be used: its address belongs to a real account.";
 
-// Idempotent: creates the demo user via better-auth so its hooks fire, seeds
-// data; cheap no-op once the demo org is populated. Callers take turns: two
-// first visits at once would both create the user.
+// Idempotent: signs the demo user up so auth's hooks fire, then fills its org.
+// Callers take turns: two first visits at once would both create the user.
 export async function ensureDemoAccount(
   auth: DemoAuth,
 ): Promise<{ orgId: string }> {

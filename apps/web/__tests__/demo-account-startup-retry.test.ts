@@ -56,8 +56,10 @@ let teardown: () => Promise<void>;
 let db: Db;
 
 /** A fresh copy of the server modules: what one more process holds. */
-async function startProcess() {
+async function startProcess({ guarded = false } = {}) {
   vi.resetModules();
+  const { guardSharedDb } = await import("@/lib/tenancy");
+  holder.db = guarded ? guardSharedDb(db) : db;
   const { auth } = await import("@/lib/auth-server");
   const demo = await import("@/lib/demo");
   const { checkAccess } = await import("@/lib/mcp/access");
@@ -294,6 +296,16 @@ describe("the demo address when the check at start failed", () => {
 
     cookie.value = ownerCookie;
     expect((await proc.getSession())?.user.email).toBe(DEMO_USER.email);
+    expect(await proc.checkAccess(claims("owner"), db)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("checks the address for an MCP call outside its tenant scope", async () => {
+    const proc = await startProcess({ guarded: true });
+    await plantAccount(proc, "owner", DEMO_USER.email, REAL_PASSWORD);
+    await failedStart(proc);
+
     expect(await proc.checkAccess(claims("owner"), db)).toMatchObject({
       ok: true,
     });
