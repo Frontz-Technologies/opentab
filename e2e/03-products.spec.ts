@@ -89,7 +89,7 @@ test.describe("Products", () => {
     ).toBeVisible({ timeout: 10000 });
     await expect(page.getByText(/85[.,]00/)).toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "hour", exact: true }),
+      page.getByRole("cell", { name: "Hour", exact: true }),
     ).toBeVisible();
   });
 
@@ -161,7 +161,7 @@ test.describe("Products", () => {
       page.getByRole("link", { name: "Web Development", exact: true }),
     ).not.toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "hour", exact: true }).first(),
+      page.getByRole("cell", { name: "Hour", exact: true }).first(),
     ).toBeVisible();
   });
 
