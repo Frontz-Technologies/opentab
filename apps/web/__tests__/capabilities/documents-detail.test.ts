@@ -750,7 +750,8 @@ describe("K-11, K-16 search finds documents of one kind, one page at a time", ()
     let cursor: string | null = null;
     let pages = 0;
     do {
-      const page: Found = await search("search_supplier_credits", {
+      const page: Found = await search("search_bills", {
+        kind: "supplier_credit",
         limit: 2,
         from: "2026-05-01",
         to: "2026-05-31",
@@ -766,8 +767,7 @@ describe("K-11, K-16 search finds documents of one kind, one page at a time", ()
     // Newest first, no document twice, none missed.
     expect(seen).toEqual([...made].reverse());
     expect(
-      (await refusal("search_supplier_credits", { cursor: "not-a-cursor" }))
-        .issues,
+      (await refusal("search_bills", { cursor: "not-a-cursor" })).issues,
     ).toEqual([expect.objectContaining({ message: "bad_cursor" })]);
     for (const limit of [0, 51]) {
       expect((await refusal("search_invoices", { limit })).code).toBe(

@@ -123,7 +123,6 @@ const DOCUMENTS_LATER: string[] = [
   "search_invoices",
   "search_payments",
   "search_quotes",
-  "search_supplier_credits",
   "send_credit_note",
   "send_invoice",
   "send_quote",

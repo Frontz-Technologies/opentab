@@ -71,7 +71,7 @@ export async function chooseSelectOption(
 /**
  * Create a contact through `/contacts/new`. The form defaults to
  * type=client / classification=business, so only a non-default type needs
- * a click. Type and classification are Radix Selects with hidden inputs.
+ * a click. Type and classification are selects with hidden inputs.
  */
 export async function createContact(
   page: Page,
@@ -98,7 +98,7 @@ export async function createContact(
   await page.waitForURL("**/contacts", { timeout: 15000 });
 }
 
-/** Pick a client on `/invoices/new` (Radix Select, placeholder "Select a client"). */
+/** Pick a client on `/invoices/new` (select, placeholder "Select a client"). */
 export async function pickClient(page: Page, name: string): Promise<void> {
   await chooseSelectOption(
     page,

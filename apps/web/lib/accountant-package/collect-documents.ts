@@ -89,7 +89,7 @@ async function issuedDocuments(
     do {
       const page = await searchDocuments(db, {
         orgId,
-        kind,
+        kinds: [kind],
         status,
         from,
         to,
