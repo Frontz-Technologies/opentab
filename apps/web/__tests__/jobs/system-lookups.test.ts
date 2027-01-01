@@ -21,6 +21,8 @@ import { seedMailboxAccount } from "../helpers/mailbox-sync";
 import { systemRoleDb } from "../helpers/system-role-db";
 import { seedFile } from "../helpers/documents-fixtures";
 import { seedBill } from "../helpers/purchase-view";
+import { seedOrgWithUser } from "../helpers/accountant-package-fixture";
+import { seedReadyPackage } from "../helpers/share-fixture";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -67,9 +69,23 @@ describe("system lookups", () => {
       "markOutboxRowFailed",
       "orgsWithDuePdfs",
       "orgsWithFiles",
+      "orgsWithPackages",
       "purgeIdempotencyKeys",
       "purgeProposals",
     ]);
+  });
+
+  it("orgsWithPackages returns each organisation that has a package once", async () => {
+    const db = dbHolder.current;
+    const a = await seedOrgWithUser(db, "sys-packages");
+    const b = await seedOrgWithUser(db, "sys-no-packages");
+    await seedReadyPackage(db, a);
+    await seedReadyPackage(db, a);
+
+    const orgs = await system.orgsWithPackages();
+
+    expect(orgs.filter((id) => id === a.orgId)).toHaveLength(1);
+    expect(orgs).not.toContain(b.orgId);
   });
 
   it("orgsWithFiles returns each organisation that has a file once", async () => {

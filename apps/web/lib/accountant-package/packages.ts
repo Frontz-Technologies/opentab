@@ -5,7 +5,6 @@ import {
   type AccountantPackage,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,9 +18,9 @@ const STALE_BUILD_MINUTES = 30;
 async function failStaleBuilds(
   orgId: string,
   period: string,
-  conn: Db = db,
+  db: Db,
 ): Promise<void> {
-  await conn
+  await db
     .update(accountantPackages)
     .set({ status: ACCOUNTANT_PACKAGE_STATUS.FAILED })
     .where(
@@ -43,20 +42,20 @@ export async function createBuildingPackage(
   orgId: string,
   userId: string,
   period: string,
-  conn: Db = db,
+  db: Db,
 ): Promise<{ id: string; created: boolean }> {
-  await failStaleBuilds(orgId, period, conn);
+  await failStaleBuilds(orgId, period, db);
   // The building row can finish between the conflicting insert and the
   // select, so try the pair twice before giving up.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const [row] = await conn
+    const [row] = await db
       .insert(accountantPackages)
       .values({ orgId, createdBy: userId, period })
       .onConflictDoNothing()
       .returning({ id: accountantPackages.id });
     if (row) return { id: row.id, created: true };
 
-    const [existing] = await conn
+    const [existing] = await db
       .select({ id: accountantPackages.id })
       .from(accountantPackages)
       .where(
@@ -71,12 +70,13 @@ export async function createBuildingPackage(
   throw new Error("Could not create the package");
 }
 
-/** The org's packages for a month, newest first. */
+/** The org's packages for a month, newest first. Writes: fails stale builds. */
 export async function listPackages(
   orgId: string,
   period: string,
+  db: Db,
 ): Promise<AccountantPackage[]> {
-  await failStaleBuilds(orgId, period);
+  await failStaleBuilds(orgId, period, db);
   return db
     .select()
     .from(accountantPackages)
@@ -96,6 +96,7 @@ export async function listPackages(
 export async function getPackageForDownload(
   orgId: string,
   packageId: string,
+  db: Db,
 ): Promise<{ id: string; period: string; filePath: string } | null> {
   if (!UUID.test(packageId)) return null;
   const [pkg] = await db
@@ -120,6 +121,7 @@ export async function getPackageForDownload(
 export async function markPackageFailed(
   orgId: string,
   packageId: string,
+  db: Db,
 ): Promise<void> {
   await db
     .update(accountantPackages)

@@ -28,11 +28,6 @@ const { dbHolder, cookieJar, getFileStreamMock } = vi.hoisted(() => ({
   getFileStreamMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return dbHolder.current;

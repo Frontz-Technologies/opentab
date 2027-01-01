@@ -2,7 +2,6 @@ import { hashPassword } from "better-auth/crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { accountantPackages as t } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { dbNow, dbNowPlusSeconds } from "./share-clock";
 import { recordShareEvent, SHARE_EVENT } from "./share-audit";
 import {
@@ -160,6 +159,7 @@ export async function shareMatchesToken(
 export async function listLiveShares(
   orgId: string,
   period: string,
+  db: Db,
 ): Promise<Record<string, string>> {
   const rows = await db
     .select({ id: t.id, expiresAt: t.shareExpiresAt })

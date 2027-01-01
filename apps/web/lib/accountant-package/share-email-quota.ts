@@ -1,7 +1,6 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { activities } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { ENTITY_TYPE } from "@/lib/entities";
 import { SHARE_EVENT } from "./share-audit";
 
@@ -23,9 +22,9 @@ export async function reserveEmailSlot(
     packageId: string;
     recipient: string;
   },
-  conn: Db = db,
+  db: Db,
 ): Promise<EmailReservation> {
-  return conn.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`share-email:${input.orgId}`}, 0))`,
     );
@@ -73,9 +72,9 @@ export async function reserveEmailSlot(
 export async function releaseEmailSlot(
   orgId: string,
   reservationId: string,
-  conn: Db = db,
+  db: Db,
 ): Promise<void> {
-  await conn
+  await db
     .delete(activities)
     .where(and(eq(activities.id, reservationId), eq(activities.orgId, orgId)));
 }
