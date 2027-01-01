@@ -3,7 +3,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { aiSettings } from "@opentab/db/schema";
-import { db as sharedDb } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { createLogger } from "@/lib/logging";
 import { decryptApiKey } from "./encryption";
 import {
@@ -39,8 +39,7 @@ export type AiSettingsPublic = {
   baseUrlOverriddenByEnv: boolean;
 };
 
-/** The org's row. A capability passes its transaction; the worker the pool. */
-export async function getAiSettingsRow(orgId: string, db: Db = sharedDb) {
+export async function getAiSettingsRow(orgId: string, db: Db) {
   const [settings] = await db
     .select()
     .from(aiSettings)
@@ -52,9 +51,16 @@ export async function getAiSettingsRow(orgId: string, db: Db = sharedDb) {
 
 export type AiSettingsRow = Awaited<ReturnType<typeof getAiSettingsRow>>;
 
+/** The row in its own short scope, for callers that hold none. */
+function readOwnRow(orgId: string) {
+  return inOrg({ orgId }, (db) => getAiSettingsRow(orgId, db), {
+    readOnly: true,
+  });
+}
+
 export async function getAiSettings(
   orgId: string,
-  db?: Db,
+  db: Db,
 ): Promise<AiSettingsPublic | null> {
   const settings = await getAiSettingsRow(orgId, db);
   if (!settings) return null;
@@ -178,7 +184,7 @@ export async function getAiSettingsSecretResult(
   let dbRow: AiSettingsRow | null | undefined = preloaded;
 
   if (!apiKey) {
-    if (dbRow === undefined) dbRow = await getAiSettingsRow(orgId);
+    if (dbRow === undefined) dbRow = await readOwnRow(orgId);
     if (dbRow?.apiKeyEncrypted && dbRow?.apiKeyIv) {
       apiKey = decryptApiKey(dbRow.apiKeyEncrypted, dbRow.apiKeyIv);
     }
@@ -187,7 +193,7 @@ export async function getAiSettingsSecretResult(
 
   let model: string | null = envModel;
   if (!model) {
-    if (dbRow === undefined) dbRow = await getAiSettingsRow(orgId);
+    if (dbRow === undefined) dbRow = await readOwnRow(orgId);
     model =
       feature === "chat"
         ? (dbRow?.chatModel ?? null)
@@ -211,7 +217,7 @@ export async function isReceiptExtractionEnabled(
 ): Promise<boolean> {
   if (getEnvAiApiKey()) return true;
 
-  const settings = await getAiSettingsRow(orgId);
+  const settings = await readOwnRow(orgId);
   if (!settings) return false;
   return (
     settings.enabled &&
@@ -232,7 +238,7 @@ export async function getAiSetupState(orgId: string): Promise<AiSetupState> {
   const hasEnvKey = Boolean(getEnvAiApiKey());
   if (hasEnvKey && envModel) return "ready";
 
-  const row = await getAiSettingsRow(orgId);
+  const row = await readOwnRow(orgId);
   if (!hasEnvKey) {
     if (!row?.apiKeyEncrypted) return "no_key";
     if (!row.enabled) return "off";

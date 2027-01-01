@@ -27,6 +27,7 @@ export async function getPrincipalContext() {
     countryCode: session.org.countryCode,
     baseCurrency: session.org.defaultCurrency,
     locale: session.user.locale,
+    timeZone: session.user.timeZone,
   };
 }
 

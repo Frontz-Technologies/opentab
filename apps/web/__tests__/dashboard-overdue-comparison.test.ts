@@ -26,9 +26,16 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+const saved = vi.hoisted(() => ({ timeZone: "UTC" }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
-    user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
+    user: {
+      id: "u1",
+      name: "U",
+      email: "u@example.test",
+      locale: "en",
+      timeZone: saved.timeZone,
+    },
     org: {
       id: "11111111-1111-4111-8111-111111111111",
       countryCode: "CH",
@@ -170,15 +177,12 @@ describe("overdue and the earlier period are one rule", () => {
   it("counts on the user's calendar day, not the database's", async () => {
     // 23:30 UTC on 9 December is already 10 December in Athens.
     vi.setSystemTime(new Date("2026-12-09T23:30:00Z"));
-    await db
-      .update(users)
-      .set({ timezone: "Europe/Athens" })
-      .where(eq(users.id, "u1"));
+    saved.timeZone = "Europe/Athens";
     try {
       const data = await getDashboardData("month");
       expect(data.outstanding.overdueCount).toBe(2);
     } finally {
-      await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
+      saved.timeZone = "UTC";
     }
   });
 
@@ -310,10 +314,10 @@ describe("overdue and the earlier period are one rule", () => {
   describe("a period runs to the end of its last day in the user's time zone", () => {
     const inZone = async (zone: string, at: string) => {
       vi.setSystemTime(new Date(at));
-      await db.update(users).set({ timezone: zone }).where(eq(users.id, "u1"));
+      saved.timeZone = zone;
     };
     afterEach(async () => {
-      await db.update(users).set({ timezone: "UTC" }).where(eq(users.id, "u1"));
+      saved.timeZone = "UTC";
     });
 
     it.each(["Europe/Athens", "America/Los_Angeles"])(

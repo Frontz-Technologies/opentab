@@ -3,6 +3,7 @@
 import { validateUIMessages, type UIMessage } from "ai";
 import { chatRequestSchema } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
+import { inOrg } from "@/lib/tenancy";
 import { describeError } from "./describe-error";
 import { AI_THREAD_LIMITS } from "./limits";
 import { deriveTitle, mergeIncomingMessage } from "./messages";
@@ -48,7 +49,12 @@ export async function prepareTurn(
   }
   const { id, message } = request.data;
 
-  const existing = await loadThreadVersioned(orgId, userId, id);
+  const scope = { orgId, userId };
+  const existing = await inOrg(
+    scope,
+    (db) => loadThreadVersioned(orgId, userId, id, db),
+    { readOnly: true },
+  );
   const merged = mergeIncomingMessage(existing?.messages ?? [], message);
   if (!merged.ok) {
     return FAILURE[merged.code];
@@ -68,36 +74,36 @@ export async function prepareTurn(
     return { ok: false, status: 400, message: "Invalid thread" };
   }
 
-  if (!existing) {
-    // Someone else's id, or one we cannot read, looks the same as no thread.
-    const created = await createThread(
+  const saved = await inOrg(scope, async (db) => {
+    if (!existing) {
+      // Someone else's id, or one we cannot read, looks the same as no thread.
+      const title = deriveTitle(firstUserText(merged.messages[0]));
+      if (!(await createThread(orgId, userId, id, title, db))) {
+        return "not_found" as const;
+      }
+    }
+
+    // The caps refuse a new message, never the reply to an accepted one.
+    const grew = merged.messages.length > (existing?.messages.length ?? 0);
+    if (
+      grew &&
+      Buffer.byteLength(JSON.stringify(messages), "utf8") >
+        AI_THREAD_LIMITS.maxJsonBytes - AI_THREAD_LIMITS.replyHeadroomBytes
+    ) {
+      return "too_large" as const;
+    }
+
+    // Only one request may build on the state it read: a double click or a
+    // second tab must not answer the same message twice.
+    return saveThread(
       orgId,
       userId,
       id,
-      deriveTitle(firstUserText(merged.messages[0])),
+      messages,
+      existing?.version ?? "[]",
+      db,
     );
-    if (!created) return NOT_FOUND;
-  }
-
-  // The caps refuse a new message, never the reply to an accepted one.
-  const grew = merged.messages.length > (existing?.messages.length ?? 0);
-  if (
-    grew &&
-    Buffer.byteLength(JSON.stringify(messages), "utf8") >
-      AI_THREAD_LIMITS.maxJsonBytes - AI_THREAD_LIMITS.replyHeadroomBytes
-  ) {
-    return FAILURE.thread_full;
-  }
-
-  // Only one request may build on the state it read: a double click or a
-  // second tab must not answer the same message twice.
-  const saved = await saveThread(
-    orgId,
-    userId,
-    id,
-    messages,
-    existing?.version ?? "[]",
-  );
+  });
   if (saved === "conflict") {
     return { ok: false, status: 409, message: "Conflict" };
   }

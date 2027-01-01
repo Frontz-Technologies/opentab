@@ -10,10 +10,10 @@ export async function loadFormLists(
   org: { id: string; countryCode: string; defaultCurrency: string },
   userId: string,
 ) {
-  await ensureCategoriesSeeded(org.id, org.countryCode);
   const { suppliers, groups, categories } = await inOrg(
     { orgId: org.id, userId },
     async (db) => {
+      await ensureCategoriesSeeded(org.id, org.countryCode, db);
       const suppliers = await selectContactsWithVat(db, org.countryCode)
         .where(eq(contacts.orgId, org.id))
         .orderBy(contacts.displayName)

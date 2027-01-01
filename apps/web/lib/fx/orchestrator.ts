@@ -1,4 +1,4 @@
-import { db as defaultDb } from "@/lib/db";
+import { rateCacheDb } from "./db";
 import type { Db } from "@opentab/db";
 import { getActiveFxProvider } from "./registry";
 import {
@@ -27,7 +27,7 @@ export async function getFxRate(
   date: Date,
   from: SupportedCurrencyCode,
   to: SupportedCurrencyCode,
-  dbInstance: Db = defaultDb,
+  dbInstance: Db = rateCacheDb,
 ): Promise<FxResult> {
   if (from === to) {
     return {
@@ -112,7 +112,7 @@ export async function getFxRateWithFallback(
   date: Date,
   from: SupportedCurrencyCode,
   to: SupportedCurrencyCode,
-  dbInstance: Db = defaultDb,
+  dbInstance: Db = rateCacheDb,
 ): Promise<FxRate & { staleFallback: boolean; staleFallbackDate?: Date }> {
   const result = await getFxRate(date, from, to, dbInstance);
   if (result.kind === "Hit") {

@@ -1,5 +1,5 @@
 import { lt } from "drizzle-orm";
-import { db as defaultDb } from "@/lib/db";
+import { rateCacheDb } from "../db";
 import type { Db } from "@opentab/db";
 import { fxRateCache } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
@@ -20,7 +20,7 @@ export interface PruneResult {
  */
 export async function runPruneCache(
   olderThanDays: number,
-  dbInstance: Db = defaultDb,
+  dbInstance: Db = rateCacheDb,
 ): Promise<PruneResult> {
   const cutoff = new Date(Date.now() - olderThanDays * 86_400_000);
   const cutoffStr = cutoff.toISOString().slice(0, 10);

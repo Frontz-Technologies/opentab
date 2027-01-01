@@ -13,6 +13,9 @@ vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => `import.${key}`,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: unknown) => unknown) => fn({}),
+}));
 vi.mock("@/lib/ai/settings", () => ({
   getAiSettings: mocks.getAiSettings,
   getAiSettingsSecret: mocks.getAiSettingsSecret,
@@ -44,7 +47,7 @@ describe("getAiSuggestions follows the organisation's AI setting", () => {
   it("returns nothing and calls no provider when the setting is off", async () => {
     mocks.getAiSettings.mockResolvedValue({ enabled: false });
     expect(await getAiSuggestions("contacts", input)).toEqual([]);
-    expect(mocks.getAiSettings).toHaveBeenCalledWith("o");
+    expect(mocks.getAiSettings).toHaveBeenCalledWith("o", {});
     expect(mocks.getAiSettingsSecret).not.toHaveBeenCalled();
     expect(mocks.getAiColumnMatches).not.toHaveBeenCalled();
   });

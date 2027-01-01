@@ -92,6 +92,15 @@ describe("session user locale", () => {
     expect((await as("u-none"))?.user.numberFormat).toBeUndefined();
   });
 
+  it("gives the context the saved time zone", async () => {
+    await db
+      .update(users)
+      .set({ timezone: "America/New_York" })
+      .where(eq(users.id, "u-el"));
+    expect((await as("u-el"))?.user.timeZone).toBe("America/New_York");
+    expect((await contextForWeb()).org.timeZone).toBe("America/New_York");
+  });
+
   it("falls back to en without a preference or with an unknown one", async () => {
     expect((await as("u-none"))?.user.locale).toBe("en");
     expect((await as("u-bad"))?.user.locale).toBe("en");

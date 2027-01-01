@@ -14,6 +14,10 @@ vi.mock("@/lib/logging", () => ({
   }),
 }));
 
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: unknown) => unknown) => fn({}),
+}));
+
 vi.mock("@/lib/ai-threads/store", () => ({
   loadThreadVersioned: loadMock,
   saveThread: vi.fn(),
