@@ -1,5 +1,4 @@
 import { sql } from "drizzle-orm";
-import { db } from "@/lib/db";
 import { OWED_KINDS, docScope, revenueCounts } from "./document-sql";
 import { rowsOf, type DbInstance } from "./sql";
 
@@ -10,7 +9,7 @@ import { rowsOf, type DbInstance } from "./sql";
  */
 export async function resolveReclaimsVat(
   orgId: string,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<boolean> {
   const result = await dbInstance.execute(sql`
     SELECT CASE

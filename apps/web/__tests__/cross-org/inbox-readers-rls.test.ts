@@ -89,7 +89,7 @@ describe("inbox readers under row-level security", () => {
   // These read the company's zone first, and the company itself is hidden.
   it.each<[string, (db: Db) => Promise<unknown>]>([
     ["listExceptions", (db) => listExceptions(other, {}, db)],
-    ["listInbox", (db) => listInbox(other, {}, db)],
+    ["listInbox", (db) => listInbox(other, { page: 1 }, db)],
     ["getScorecard", (db) => getScorecard(other, today, db)],
     ["searchDocuments", (db) => searchDocuments(other, {}, db)],
   ])("%s reads nothing of another organisation", async (_name, read) => {

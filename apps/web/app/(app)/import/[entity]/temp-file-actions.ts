@@ -11,11 +11,9 @@ import {
   isValidImportId,
   parseCsv,
   type AiSuggestionsInput,
-} from "@/lib/import";
-import {
   getAiColumnMatches,
   type AiSuggestion,
-} from "@/lib/import/core/ai-match";
+} from "@/lib/import";
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
 import { getTranslations } from "next-intl/server";
@@ -24,6 +22,7 @@ import {
   storeImportTempFile,
   deleteStoredFile,
 } from "@/lib/storage";
+import { inOrg } from "@/lib/tenancy";
 
 export interface ParsedSummary {
   importId: string;
@@ -108,7 +107,11 @@ export async function getAiSuggestions(
 
   // The organisation's AI switch overrides a deployment key, as in mail
   // reading: off means no suggestions. No settings row: the key applies.
-  const settings = await getAiSettings(principal.orgId);
+  const settings = await inOrg(
+    { orgId: principal.orgId },
+    (db) => getAiSettings(principal.orgId, db),
+    { readOnly: true },
+  );
   if (settings && !settings.enabled) return [];
 
   const aiSecrets = await getAiSettingsSecret(principal.orgId, "extraction");

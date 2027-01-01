@@ -4,10 +4,8 @@ import Link from "next/link";
 import { Plus, Upload } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
-import { db } from "@/lib/db";
-import { withVatNumbers } from "@/lib/contacts";
-import { contacts } from "@opentab/db/schema";
-import { eq, desc, count } from "drizzle-orm";
+import { listContacts } from "@/lib/contacts";
+import { inOrg } from "@/lib/tenancy";
 import { ContactList } from "./contact-list";
 import { Pagination } from "@/components/ui/pagination";
 import {
@@ -28,20 +26,15 @@ export default async function ContactsPage({
   const params = await searchParams;
   const page = parsePage(params);
 
-  const [allContacts, [{ total }]] = await Promise.all([
-    db
-      .select()
-      .from(contacts)
-      .where(eq(contacts.orgId, session.org.id))
-      .orderBy(desc(contacts.createdAt))
-      .limit(DEFAULT_PAGE_SIZE)
-      .offset(paginationOffset(page))
-      .then((rows) => withVatNumbers(db, session.org.id, rows)),
-    db
-      .select({ total: count() })
-      .from(contacts)
-      .where(eq(contacts.orgId, session.org.id)),
-  ]);
+  const { contacts, total } = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) =>
+      listContacts(db, session.org.id, {
+        limit: DEFAULT_PAGE_SIZE,
+        offset: paginationOffset(page),
+      }),
+    { readOnly: true },
+  );
 
   return (
     <>
@@ -71,7 +64,7 @@ export default async function ContactsPage({
         }
       />
       <div className="px-6 py-6">
-        <ContactList contacts={allContacts} />
+        <ContactList contacts={contacts} />
         <Pagination
           totalItems={total}
           pageSize={DEFAULT_PAGE_SIZE}

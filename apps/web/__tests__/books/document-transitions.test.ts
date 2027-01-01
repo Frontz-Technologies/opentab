@@ -3,10 +3,9 @@ import {
   allowedActions,
   resolveAction,
   ACTIONS,
-  KIND_STATUSES,
   type DocState,
 } from "@/lib/books/transitions";
-import { KINDS } from "@/lib/books/kinds";
+import { KINDS, KIND_STATUSES } from "@/lib/books/kinds";
 
 function doc(over: Partial<DocState>): DocState {
   return {

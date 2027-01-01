@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import {
   countryIntegrationSubmissions as submissions,
   documentAttachments,
@@ -140,7 +140,7 @@ async function submissionsOf(db: Db, orgId: string, id: string) {
       errorMessage: submissions.errorMessage,
       submittedAt: submissions.submittedAt,
       attemptCount: submissions.attemptCount,
-      hasResponse: sql<boolean>`${submissions.responseJson} is not null`,
+      unclear: submissions.unclear,
     })
     .from(submissions)
     .where(and(eq(submissions.orgId, orgId), eq(submissions.documentId, id)))

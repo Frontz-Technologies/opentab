@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { contacts, expenseCategories, expenseGroups } from "@opentab/db/schema";
 import { selectContactsWithVat, withVatNumber } from "@/lib/contacts";
 import { getCountryProvider } from "@/lib/country";
-import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import { ensureCategoriesSeeded } from "@/lib/expenses";
 import { inOrg } from "@/lib/tenancy";
 
 /** What the expense form offers to choose from, new or edit. */
@@ -10,10 +10,10 @@ export async function loadFormLists(
   org: { id: string; countryCode: string; defaultCurrency: string },
   userId: string,
 ) {
-  await ensureCategoriesSeeded(org.id, org.countryCode);
   const { suppliers, groups, categories } = await inOrg(
     { orgId: org.id, userId },
     async (db) => {
+      await ensureCategoriesSeeded(org.id, org.countryCode, db);
       const suppliers = await selectContactsWithVat(db, org.countryCode)
         .where(eq(contacts.orgId, org.id))
         .orderBy(contacts.displayName)

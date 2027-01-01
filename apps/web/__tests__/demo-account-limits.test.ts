@@ -92,7 +92,7 @@ describe("what the demo account cannot do", () => {
         email: DEMO_USER.email,
         name: "Demo",
         password: DEMO_USER.password,
-        ...{ country: "GR", currency: "EUR" },
+        ...{ country: "GR", currency: "EUR", timeZone: "Europe/Athens" },
       },
     });
     await auth.api.signUpEmail({
@@ -100,7 +100,7 @@ describe("what the demo account cannot do", () => {
         email: "real@example.com",
         name: "Real",
         password: PASSWORD,
-        ...{ country: "GR", currency: "EUR" },
+        ...{ country: "GR", currency: "EUR", timeZone: "Europe/Athens" },
       },
     });
     demoHeaders = await signIn(DEMO_USER.email, DEMO_USER.password);

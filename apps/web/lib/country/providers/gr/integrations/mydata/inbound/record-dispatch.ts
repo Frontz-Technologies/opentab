@@ -49,6 +49,8 @@ import {
 } from "./cancel-sale-document";
 import {
   answerSentCopy,
+  bookSent,
+  confirmAfter,
   findSentCopy,
   type SentCopy,
 } from "./confirm-sent-copy";
@@ -310,37 +312,6 @@ async function applyInScope(
   await flagCancelled(db, orgId, { inboxItemId });
 }
 
-/** Writes what the record says of our sent copy; a busy turn holds the page. */
-async function confirmSent(
-  ctx: RecordContext,
-  inboxItemId: string,
-  documentId: string,
-): Promise<void> {
-  const out = await ctx.records.confirmSent(inboxItemId, documentId);
-  if (out.kind === "busy") throw new OrgLockTimeoutError();
-}
-
-/** Booking, after the sent copy it confirms: else it would draft our own document again. */
-function bookSent(ctx: RecordContext, sent: SentCopy): BookRow {
-  const book = bookWith(ctx.records);
-  if (sent.kind !== "confirmed") return book;
-  return async (inboxItemId) => {
-    await confirmSent(ctx, inboxItemId, sent.documentId);
-    return book(inboxItemId);
-  };
-}
-
-/** After the booking, which stops at an open card. A void copy waits for the end of the run. */
-async function confirmAfter(
-  ctx: RecordContext,
-  sent: SentCopy,
-  inboxItemId: string,
-): Promise<void> {
-  if (sent.kind === "none" || (sent.kind === "cancelled" && sent.voided))
-    return;
-  await confirmSent(ctx, inboxItemId, sent.documentId);
-}
-
 /**
  * True when the MARK is a credit note OpenTab itself submitted; a MARK a
  * person stated is no proof.
@@ -437,13 +408,13 @@ async function dispatchKnown(
     orgId,
     known.id,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
-    bookSent(ctx, sent),
+    bookSent(ctx.records, sent, bookWith(ctx.records)),
     options,
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
   // Before the cancellation, whose card would not name our document.
-  await confirmAfter(ctx, sent, known.id);
+  await confirmAfter(ctx.records, sent, known.id);
   if (!invoice.cancelledByMark) return;
   if (settled) {
     if (hasCancellableTarget(settled))
@@ -537,9 +508,9 @@ export async function dispatchInvoice(
       ...(ignoreReason ? { ignoreReason } : {}),
       ...intake,
     },
-    bookSent(ctx, sent),
+    bookSent(ctx.records, sent, bookWith(ctx.records)),
   );
-  await confirmAfter(ctx, sent, outcome.inboxItemId);
+  await confirmAfter(ctx.records, sent, outcome.inboxItemId);
   tally(
     counts,
     outcome,

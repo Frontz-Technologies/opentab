@@ -63,6 +63,7 @@ vi.mock("@/lib/web-context", async () => {
       },
       countryCode: "GR",
       baseCurrency: "EUR",
+      timeZone: "Europe/Athens",
       locale: "en",
       db: recordingDb as never,
     }),

@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import { documentLines } from "./document-lines";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
+import { quoted, SALE_CATEGORIES } from "../rules";
 import { taxRates } from "./tax-rates";
 
 /** Tax on a document line, with the exemption reason when none is due. */
@@ -68,7 +69,7 @@ export const documentLineTaxes = pgTable(
       // https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/
       check(
         "document_line_tax_vat_category",
-        sql`${t.taxType} <> 'vat' or coalesce(${t.categoryCode} in ('S','Z','E','AE','K','G','O','L','M'), false)`,
+        sql`${t.taxType} <> 'vat' or coalesce(${t.categoryCode} in (${sql.raw(quoted(SALE_CATEGORIES))}), false)`,
       ),
       // BR-S-05, BR-S-10
       check(

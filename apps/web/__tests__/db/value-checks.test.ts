@@ -12,7 +12,7 @@ let itemId: string;
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   await db.execute(
-    sql`insert into organisation (id, name, slug, country_code, default_currency) values (${orgId}, 'Checks', 'checks', 'CH', 'EUR')`,
+    sql`insert into organisation (id, name, slug, country_code, default_currency, time_zone) values (${orgId}, 'Checks', 'checks', 'CH', 'EUR', 'UTC')`,
   );
   const item = await db.execute(
     sql`insert into inbox_item (org_id, kind, source, direction) values (${orgId}, 'bill', 'mailbox', 'purchase') returning id`,

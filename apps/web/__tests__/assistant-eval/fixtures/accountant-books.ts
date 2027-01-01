@@ -28,6 +28,7 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
     id: ORG_BOOKS,
     name: "Books",
     slug: "books",
+    timeZone: "Europe/Athens",
     countryCode: "GR",
     defaultCurrency: "EUR",
     taxSettings: {

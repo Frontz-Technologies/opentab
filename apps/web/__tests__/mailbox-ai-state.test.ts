@@ -5,6 +5,9 @@ const ai = vi.hoisted(() => ({
   getAiSettingsSecret: vi.fn(),
   isFeatureEnabled: vi.fn(),
 }));
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: unknown) => unknown) => fn({}),
+}));
 vi.mock("@/lib/ai", () => ai);
 
 import { getMailboxAiState } from "@/app/(app)/settings/integrations/mailbox/ai-state";

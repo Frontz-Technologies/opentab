@@ -14,6 +14,7 @@ import {
   isStoredBaseUrlRejected,
   modelCapabilities,
 } from "@/lib/ai";
+import { inOrg } from "@/lib/tenancy";
 
 export default async function AiIntegrationPage() {
   const session = await getSession();
@@ -25,7 +26,11 @@ export default async function AiIntegrationPage() {
 
   const t = await getTranslations("settingsAi");
   const tInt = await getTranslations("settingsIntegrations");
-  const settings = await getAiSettings(session.org.id);
+  const settings = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) => getAiSettings(session.org.id, db),
+    { readOnly: true },
+  );
 
   // Chat needs tools; extraction needs pictures and files. Skip an unset model.
   const chatModel = process.env.AI_MODEL_CHAT || settings?.chatModel || null;

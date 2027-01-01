@@ -167,7 +167,7 @@ describe("update_organisation_settings", () => {
   });
 
   it("takes the company's new year, late in the UTC evening", async () => {
-    await tax(form({ country: "GR" }));
+    await tax(form({ country: "GR", timeZone: "Europe/Athens" }));
     // 00:30 on 1 January in Greece.
     const now = () => new Date("2030-12-31T22:30:00Z");
     const r = await execute(

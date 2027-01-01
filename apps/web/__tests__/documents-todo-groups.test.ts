@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { groupKey, type ExceptionRow } from "@/lib/inbox";
-import { sortByGroup } from "@/lib/inbox/group-exceptions";
+import { groupRank } from "@/lib/inbox/group-exceptions";
+
+const sortByGroup = <T extends Pick<ExceptionRow, "kind" | "flagKind">>(
+  rows: T[],
+) => [...rows].sort((a, b) => groupRank(a) - groupRank(b));
 
 function row(
   kind: ExceptionRow["kind"],
@@ -40,7 +44,7 @@ describe("groupKey", () => {
   });
 });
 
-describe("sortByGroup", () => {
+describe("groupRank", () => {
   it("keeps rows of an unknown kind instead of dropping them", () => {
     const unknown = row("open_flag", "brand_new_kind");
     const sorted = sortByGroup([row("expense_missing_vat"), unknown]);

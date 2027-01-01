@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { LineChart, Plus } from "lucide-react";
 import { type DateRange } from "react-day-picker";
-import type { PnlReportData } from "@/lib/reports/types";
+import type { PnlReportData } from "@/lib/reports";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { unwrapResult } from "@/components/forms/unwrap-result";
 import { getPnlReport, exportPnlCsv, resolveReportPeriod } from "../actions";

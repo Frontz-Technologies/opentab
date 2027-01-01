@@ -5,11 +5,13 @@ import { useTranslations } from "next-intl";
 import { suggestedCurrency, type SupportedCurrencyCode } from "@/lib/currency";
 import { Label } from "@/components/ui/label";
 import { CountryCombobox } from "@/components/forms/country-combobox";
+import { TimeZoneCombobox } from "@/components/forms/time-zone-combobox";
 import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 
 export interface CompanyFieldsValue {
   country: string;
   currency: SupportedCurrencyCode | "";
+  timeZone: string;
 }
 
 interface CompanyFieldsProps {
@@ -18,7 +20,7 @@ interface CompanyFieldsProps {
   className: string;
 }
 
-/** Country and books currency of the new company; the country only suggests. */
+/** Country, books currency and time zone; the country only suggests a currency. */
 export function CompanyFields({
   value,
   onChange,
@@ -38,6 +40,7 @@ export function CompanyFields({
           value={value.country}
           onChange={(country) =>
             onChange({
+              ...value,
               country,
               currency: currencyPicked
                 ? value.currency
@@ -66,6 +69,20 @@ export function CompanyFields({
           className="text-xs text-on-surface-variant/60"
         >
           {t("booksCurrencyHint")}
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label className="text-on-surface-variant">{t("timeZone")}</Label>
+        <TimeZoneCombobox
+          value={value.timeZone}
+          onChange={(timeZone) => onChange({ ...value, timeZone })}
+          ariaLabel={t("timeZone")}
+          ariaDescribedBy="time-zone-hint"
+          className={className}
+        />
+        <p id="time-zone-hint" className="text-xs text-on-surface-variant/60">
+          {t("timeZoneHint")}
         </p>
       </div>
     </>

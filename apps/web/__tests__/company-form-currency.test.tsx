@@ -13,6 +13,7 @@ import { CompanyForm } from "../app/(app)/settings/organisation/company-form";
 const initialData = {
   name: "Acme",
   defaultCurrency: "EUR",
+  timeZone: "UTC",
   fiscalYearStart: 1,
   taxId: "",
   taxAuthority: "",

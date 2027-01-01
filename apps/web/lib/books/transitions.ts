@@ -21,16 +21,6 @@ export type ActionEntry = {
   blockedHint?: string | ((d: DocState) => string);
 };
 
-export const KIND_STATUSES: Record<Kind, readonly string[]> = {
-  invoice: ["draft", "issued", "void"],
-  credit_note: ["draft", "issued", "void"],
-  debit_note: ["draft", "issued", "void"],
-  proforma: ["draft", "issued", "converted", "void"],
-  quote: ["draft", "sent", "accepted", "rejected", "converted"],
-  bill: ["booked", "void"],
-  supplier_credit: ["booked", "void"],
-};
-
 const noPayments = (d: DocState): boolean => new Money(d.paidTotal).isZero();
 /** Issued elsewhere and kept up to date by a sync, which voids it whatever credits it. */
 const syncedElsewhere = (d: DocState): boolean =>

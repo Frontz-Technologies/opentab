@@ -14,3 +14,6 @@ export {
 } from "./ai-suggestions-input";
 export { importBills } from "./bills";
 export { importSales } from "./sales";
+export { getAiColumnMatches, type AiSuggestion } from "./core/ai-match";
+export type { RefusedRow } from "./core/types";
+export { IMPORTERS } from "./importers";

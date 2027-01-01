@@ -14,6 +14,8 @@ import {
   type Document,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { SourceRecords } from "@opentab/country-kit";
+import { OrgLockTimeoutError, type BookRow } from "@/lib/inbox";
 import {
   resolveDocumentType,
   type ParsedInvoice,
@@ -28,7 +30,7 @@ import {
   type UnitCode,
 } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { currentCopies, sendOutcome } from "@/lib/country/send-outcome";
+import { currentCopies } from "@/lib/country/send-outcome";
 import {
   assertMarkFree,
   SubmissionRefusedError,
@@ -197,16 +199,9 @@ export async function currentAttempt(
   return currentCopies(rows)[0];
 }
 
-/** An own send with no clear answer and no MARK: failed, and nothing said what happened. */
+/** An own send with no clear answer and no MARK. */
 const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
-  s.externalId === null &&
-  (s.status === STATUS.FAILED || s.status === STATUS.FAILED_PERMANENT) &&
-  sendOutcome({
-    status: s.status,
-    errorCode: s.errorCode,
-    attemptCount: s.attemptCount,
-    hasResponse: s.responseJson !== null,
-  }) === "unclear";
+  s.externalId === null && s.unclear;
 
 /** What the sync's record is, among our documents: a stated MARK, or an unclear send found by number. */
 async function candidate(
@@ -444,4 +439,38 @@ export async function answerSentCopy(
   if (done === "conflict") return "differs";
   if (done === "skipped") return "unchanged";
   return to === "confirmed" ? "confirmed" : "settled_cancelled";
+}
+
+/** Writes what the record says of our sent copy; a busy turn holds the page. */
+async function confirmSent(
+  records: SourceRecords,
+  inboxItemId: string,
+  documentId: string,
+): Promise<void> {
+  const out = await records.confirmSent(inboxItemId, documentId);
+  if (out.kind === "busy") throw new OrgLockTimeoutError();
+}
+
+/** Booking, after the sent copy it confirms: else it would draft our own document again. */
+export function bookSent(
+  records: SourceRecords,
+  sent: SentCopy,
+  book: BookRow,
+): BookRow {
+  if (sent.kind !== "confirmed") return book;
+  return async (inboxItemId) => {
+    await confirmSent(records, inboxItemId, sent.documentId);
+    return book(inboxItemId);
+  };
+}
+
+/** After the booking, which stops at an open card. A void copy waits for the end of the run. */
+export async function confirmAfter(
+  records: SourceRecords,
+  sent: SentCopy,
+  inboxItemId: string,
+): Promise<void> {
+  if (sent.kind === "none" || (sent.kind === "cancelled" && sent.voided))
+    return;
+  await confirmSent(records, inboxItemId, sent.documentId);
 }

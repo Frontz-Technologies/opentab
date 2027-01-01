@@ -224,7 +224,7 @@ async function seed(
   await db.run(
     "owner",
     org,
-    `insert into organisation (id, name, slug, country_code, default_currency) values ('${org}', '${label}', 'x-${org}', 'CH', 'EUR')`,
+    `insert into organisation (id, name, slug, country_code, default_currency, time_zone) values ('${org}', '${label}', 'x-${org}', 'CH', 'EUR', 'UTC')`,
   );
   await db.run(
     "owner",

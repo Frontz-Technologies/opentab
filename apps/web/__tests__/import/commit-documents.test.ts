@@ -114,6 +114,7 @@ describe("import: invoice currency and whole documents", () => {
       .values({
         name: "Test",
         slug: "t-import-docs",
+        timeZone: "Europe/Athens",
         countryCode: "GR",
         defaultCurrency: "GBP",
       })

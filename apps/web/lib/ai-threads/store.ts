@@ -4,7 +4,6 @@ import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import { aiChatThreads } from "@opentab/db/schema";
 import type { UIMessage } from "ai";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { AI_THREAD_LIMITS } from "./limits";
 import type {
   LoadedThread,
@@ -35,7 +34,7 @@ export async function loadThread(
   orgId: string,
   userId: string,
   id: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<LoadedThread | null> {
   const thread = await loadThreadVersioned(orgId, userId, id, db);
   return (
@@ -51,7 +50,7 @@ export async function loadThreadVersioned(
   orgId: string,
   userId: string,
   id: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<VersionedThread | null> {
   const [row] = await db
     .select({
@@ -72,7 +71,7 @@ export async function loadThreadVersioned(
 export async function listThreads(
   orgId: string,
   userId: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<ThreadSummary[]> {
   const rows = await db
     .select({
@@ -102,7 +101,7 @@ export async function createThread(
   userId: string,
   id: string,
   title: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<boolean> {
   const inserted = await db
     .insert(aiChatThreads)
@@ -140,8 +139,8 @@ export async function saveThread(
   userId: string,
   id: string,
   messages: UIMessage[],
-  expectedVersion?: string,
-  db: Db = sharedDb,
+  expectedVersion: string | undefined,
+  db: Db,
 ): Promise<SaveResult> {
   const json = JSON.stringify(messages);
   if (
@@ -170,7 +169,7 @@ export async function deleteThread(
   orgId: string,
   userId: string,
   id: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<boolean> {
   const deleted = await db
     .delete(aiChatThreads)

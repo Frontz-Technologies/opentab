@@ -36,6 +36,12 @@ export const baseCurrencyQuery = (db: Db, orgId: string) =>
     .from(organisations)
     .where(eq(organisations.id, orgId));
 
+const RATE = /^\d+(\.\d+)?$/;
+
+/** The rate of the organisation's own currency is 1: a stated rate says so or is none. */
+export const isOwnRate = (stated: string | null | undefined) =>
+  stated == null || (RATE.test(stated) && new Money(stated).eq(1));
+
 /** The organisation's currency; throws when there is no such organisation. */
 export async function orgCurrencyOf(db: Db, orgId: string): Promise<string> {
   const [org] = await baseCurrencyQuery(db, orgId);
@@ -63,7 +69,7 @@ export async function resolveRate(
     throw new BaseCurrencyChangedError();
   }
   if (org?.base === currency) {
-    if (stated && !new Money(rate).eq(1)) {
+    if (stated && !isOwnRate(rate)) {
       throw new InvalidContentError(
         "exchange_rate_invalid",
         "The organisation's own currency has the rate 1",

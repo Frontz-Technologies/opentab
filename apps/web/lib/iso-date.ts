@@ -27,3 +27,17 @@ export function todayInZone(now: Date, timeZone: string): string {
     throw e;
   }
 }
+
+/** The zone as the runtime lists it; null for anything else, offsets included. */
+export function canonicalTimeZone(zone: string): string | null {
+  let name: string;
+  try {
+    const format = new Intl.DateTimeFormat("en", { timeZone: zone });
+    name = format.resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+  return name === "UTC" || Intl.supportedValuesOf("timeZone").includes(name)
+    ? name
+    : null;
+}

@@ -9,6 +9,7 @@ describe("company entity schemas", () => {
     const parsed = companyChoiceSchema.safeParse({
       country: "GR",
       currency: "USD",
+      timeZone: "UTC",
     });
     expect(parsed.success).toBe(true);
   });
@@ -17,6 +18,7 @@ describe("company entity schemas", () => {
     const parsed = companyChoiceSchema.safeParse({
       country: "JP",
       currency: "USD",
+      timeZone: "UTC",
     });
     expect(parsed.success).toBe(true);
   });

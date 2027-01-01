@@ -10,8 +10,8 @@ config({ path: ".env.local" });
 config();
 
 import { eq } from "drizzle-orm";
+import { createDb } from "@opentab/db";
 import { organisations, orgMemberships, users } from "@opentab/db/schema";
-import { db } from "../lib/db";
 import {
   buildContext,
   execute,
@@ -21,6 +21,8 @@ import {
 import type { Principal } from "../lib/permissions";
 
 async function main() {
+  // Its own pool: it finds the organisation by slug, which no tenant scope can.
+  const db = createDb(process.env.DATABASE_URL!);
   const [, , toolName, slug, rawJson] = process.argv;
   const tool = toolName ? registry.get(toolName) : undefined;
   if (!tool || tool.effect !== "read" || !slug) {
@@ -55,7 +57,6 @@ async function main() {
   const [user] = await db
     .select({
       locale: users.locale,
-      timezone: users.timezone,
       isDemo: users.isDemo,
     })
     .from(users)
@@ -75,7 +76,7 @@ async function main() {
     countryCode: org.countryCode,
     baseCurrency: org.defaultCurrency,
     locale: user.locale,
-    timeZone: user.timezone,
+    timeZone: org.timeZone,
     db,
   });
   const result = await execute(

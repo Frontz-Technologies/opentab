@@ -7,7 +7,7 @@ import {
   formatRate,
   formatUnitPrice,
 } from "@/lib/currency";
-import type { NumberFormat } from "@/lib/validation/money";
+import type { NumberFormat } from "@/lib/validation";
 import type { Prim } from "./proposal-model";
 import { showInvisible } from "./show-invisible";
 import { composed } from "./proposal-words";

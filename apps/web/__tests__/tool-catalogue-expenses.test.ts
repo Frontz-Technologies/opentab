@@ -19,13 +19,17 @@ import { setSharedDb } from "./helpers/shared-db-mock";
 
 // The P&L page action reads the global db and the session, so both are
 // replaced; the tool reads the same PGlite database through its context.
-vi.mock("@/lib/db", async () =>
-  (await import("./helpers/shared-db-mock")).sharedDbModule(),
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
     user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
-    org: { id: "11111111-1111-4111-8111-111111111111", countryCode: "GR" },
+    org: {
+      id: "11111111-1111-4111-8111-111111111111",
+      countryCode: "GR",
+      timeZone: "UTC",
+    },
     role: "owner",
   }),
 }));

@@ -6,7 +6,7 @@ import { ReceiptNoticeBox } from "@/components/expenses/receipt-notice";
 import { LineItemsBuilder } from "@/components/invoicing/line-items-builder";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { LineFormErrors, saleFormFigures } from "@/lib/entities";
-import { receiptNoticeOf } from "@/lib/expenses/receipt-notice";
+import { receiptNoticeOf } from "@/lib/expenses/client";
 import type { otherTaxFigures } from "@/lib/invoicing/client";
 import type { BillFields } from "./form-values";
 import { OtherTaxes } from "./other-taxes";

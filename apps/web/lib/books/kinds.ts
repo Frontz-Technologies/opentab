@@ -1,23 +1,18 @@
-export const KINDS = [
-  "invoice",
-  "credit_note",
-  "debit_note",
-  "proforma",
-  "quote",
-  "bill",
-  "supplier_credit",
-] as const;
-export type Kind = (typeof KINDS)[number];
+import {
+  KIND_RULES,
+  KINDS,
+  LINK_PAIRS,
+  type Kind,
+  type LinkType,
+} from "@opentab/db/rules";
 
-export const DIRECTION: Record<Kind, "sale" | "purchase"> = {
-  invoice: "sale",
-  credit_note: "sale",
-  debit_note: "sale",
-  proforma: "sale",
-  quote: "sale",
-  bill: "purchase",
-  supplier_credit: "purchase",
-};
+export { KINDS, LINK_PAIRS, type Kind, type LinkType };
+
+/** One value of every kind's rule. */
+const byKind = <T>(of: (kind: Kind) => T) =>
+  Object.fromEntries(KINDS.map((k) => [k, of(k)])) as Record<Kind, T>;
+
+export const DIRECTION = byKind((k) => KIND_RULES[k].direction);
 
 export const SIGN: Record<Kind, 1 | -1 | 0> = {
   invoice: 1,
@@ -30,35 +25,11 @@ export const SIGN: Record<Kind, 1 | -1 | 0> = {
 };
 
 // UNTDID 1001 document type codes; quote has none.
-export const TYPE_CODE: Record<Kind, string | null> = {
-  invoice: "380",
-  credit_note: "381",
-  debit_note: "383",
-  proforma: "325",
-  quote: null,
-  bill: "380",
-  supplier_credit: "381",
-};
+export const TYPE_CODE = byKind((k) => KIND_RULES[k].typeCode);
+
+export const KIND_STATUSES = byKind((k) => KIND_RULES[k].statuses);
 
 export const CREDIT_KINDS: readonly Kind[] = ["credit_note", "supplier_credit"];
-
-export type LinkType = "credits" | "debits" | "converted_from";
-
-// Pairs are [from, to].
-export const LINK_PAIRS: Record<LinkType, readonly (readonly [Kind, Kind])[]> =
-  {
-    credits: [
-      ["credit_note", "invoice"],
-      ["credit_note", "debit_note"],
-      ["supplier_credit", "bill"],
-    ],
-    debits: [["debit_note", "invoice"]],
-    converted_from: [
-      ["invoice", "quote"],
-      ["proforma", "quote"],
-      ["invoice", "proforma"],
-    ],
-  };
 
 export function canLink(type: LinkType, from: Kind, to: Kind): boolean {
   return LINK_PAIRS[type].some(([f, t]) => f === from && t === to);

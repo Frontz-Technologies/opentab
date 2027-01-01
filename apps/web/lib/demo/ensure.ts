@@ -50,6 +50,7 @@ async function findOrCreateOrg(userId: string): Promise<string> {
     name: DEMO_ORG.name,
     country: DEMO_ORG.countryCode,
     currency: DEMO_ORG.defaultCurrency,
+    timeZone: DEMO_ORG.timeZone,
     isDemo: true,
   });
 }
@@ -85,6 +86,7 @@ async function createDemoAccount(auth: DemoAuth): Promise<{ orgId: string }> {
         ...{
           country: DEMO_ORG.countryCode,
           currency: DEMO_ORG.defaultCurrency,
+          timeZone: DEMO_ORG.timeZone,
         },
       },
     });
@@ -113,6 +115,7 @@ async function createDemoAccount(auth: DemoAuth): Promise<{ orgId: string }> {
         taxAuthority: DEMO_ORG.taxAuthority,
         countryCode: DEMO_ORG.countryCode,
         defaultCurrency: DEMO_ORG.defaultCurrency,
+        timeZone: DEMO_ORG.timeZone,
         addressLine1: DEMO_ORG.addressLine1,
         city: DEMO_ORG.city,
         postalCode: DEMO_ORG.postalCode,
