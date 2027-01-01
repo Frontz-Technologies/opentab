@@ -30,7 +30,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import {
   contacts,
@@ -44,13 +44,7 @@ import {
 import { clearOrgData } from "@/lib/demo/populate";
 import { createExecutor, registry } from "@/lib/capabilities";
 import { setSharedDb } from "../helpers/shared-db-mock";
-import {
-  ORG,
-  approved,
-  ctxFor,
-  setupDb,
-  USER,
-} from "../helpers/capability-fixtures";
+import { ORG, ctxFor, setupDb, USER } from "../helpers/capability-fixtures";
 import { testOrg } from "@opentab/db/test-utils";
 
 const OTHER = "22222222-2222-4222-8222-222222222222";

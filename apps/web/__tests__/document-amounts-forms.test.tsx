@@ -54,13 +54,6 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
-
-const category = {
-  id: "11111111-1111-4111-8111-111111111111",
-  groupCode: "other",
-  code: "X",
-  name: "Other",
-};
 const contact = {
   id: "11111111-1111-4111-8111-111111111111",
   displayName: "Acme Ltd",

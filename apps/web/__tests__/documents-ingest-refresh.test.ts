@@ -6,7 +6,6 @@ import {
   documents,
   inboxItems,
   INBOX_ITEM_STATUS,
-  organisations,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";

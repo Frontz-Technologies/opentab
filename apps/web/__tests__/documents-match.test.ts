@@ -6,7 +6,6 @@ import {
   documentFlags,
   inboxItems,
   contacts,
-  organisations,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -455,7 +454,7 @@ describe("stored rows against the books", () => {
     });
 
     it("prefers the farther candidate whose booked VAT agrees over the closer 0% one", async () => {
-      const closer = await seedBill(dbHolder.current, orgId, {
+      await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000007",
         expenseDate: "2026-03-08",
@@ -493,7 +492,7 @@ describe("stored rows against the books", () => {
     });
 
     it("does not bridge to a nearer 0-VAT candidate when the fill would write a different total", async () => {
-      const nearer = await seedBill(dbHolder.current, orgId, {
+      await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000008",
         expenseDate: "2026-03-08",
@@ -555,7 +554,7 @@ describe("stored rows against the books", () => {
         taxAmount: "0.00",
         taxRate: "0.00",
       });
-      const farther = await seedBill(dbHolder.current, orgId, {
+      await seedBill(dbHolder.current, orgId, {
         supplierInvoiceNumber: "WIN1",
         contactVatNumber: "600000009",
         expenseDate: "2026-03-08",

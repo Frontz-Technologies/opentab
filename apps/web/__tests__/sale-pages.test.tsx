@@ -63,12 +63,9 @@ vi.mock("@/lib/db", () => {
 import InvoicesPage from "@/app/(app)/invoices/page";
 import InvoiceDetailPage from "@/app/(app)/invoices/[id]/page";
 import CreditNotesPage from "@/app/(app)/credit-notes/page";
-import CreditNoteDetailPage from "@/app/(app)/credit-notes/[id]/page";
 import { SaleList } from "@/app/(app)/invoices/sale-list";
 import { SaleListPage } from "@/app/(app)/invoices/sale-list-page";
 import { SaleDetailPage } from "@/app/(app)/invoices/[id]/sale-detail-page";
-
-const ID = "11111111-1111-4111-8111-111111111111";
 const empty = { ok: true, data: { items: [], total: 0, nextCursor: null } };
 
 beforeEach(() => {

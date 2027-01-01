@@ -66,13 +66,11 @@
   "lib/inbox/settle-sale.ts",
   "lib/inbox/stage.ts",
   "lib/inbox/staged.ts",
-  "lib/inbox/suggest.ts",
   "lib/mailbox/account.ts",
   "lib/mailbox/sync-state.ts",
   "lib/mailbox/test-connection.ts",
   "lib/reports/queries.ts",
   "lib/reports/vat-status.ts",
   "lib/reports/vat.ts",
-  "lib/security/assert-same-org.ts",
   "scripts/run-tool.ts"
 ]

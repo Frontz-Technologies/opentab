@@ -13,7 +13,7 @@ import {
   seedBill,
   editedByPerson,
 } from "./helpers/purchase-view";
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   connectorSyncStates,
@@ -615,7 +615,6 @@ describe("a received document books the VAT it states", () => {
 
 describe("Use myDATA values on a reconciled reverse-charge record", () => {
   const useSource = async (flagId: string) => {
-    const { resolveFlag } = await import("./helpers/inbox-writers");
     const { fillMissingVat } =
       await import("../lib/country/providers/gr/integrations/mydata/inbound/fill-vat");
     return resolveWithShownAmounts(db(), orgId, flagId, fillMissingVat);
