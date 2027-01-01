@@ -13,11 +13,7 @@ import {
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { identityFromFields } from "@/lib/inbox/identity";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
-import {
-  ARRIVING,
-  BASE_BILL,
-  storedRecord,
-} from "./helpers/bill-matching-fixtures";
+import { BASE_BILL, storedRecord } from "./helpers/bill-matching-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 import { purchasesOf } from "./helpers/purchase-view";
@@ -48,13 +44,12 @@ import { linkTo, writeInTurn } from "./helpers/write-row";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
-let orgA: string;
 let orgB: string;
 
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   dbHolder.current = db;
-  orgA = await seedOrg(db, "bc-a");
+  await seedOrg(db, "bc-a");
   orgB = await seedOrg(db, "bc-b");
 });
 afterAll(async () => {

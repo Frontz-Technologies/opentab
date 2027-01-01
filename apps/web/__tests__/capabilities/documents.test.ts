@@ -62,7 +62,6 @@ import {
   contacts,
   documents,
   fiscalPeriods,
-  documentLinks,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";

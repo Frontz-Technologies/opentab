@@ -18,7 +18,7 @@ import { linkDocumentToBill } from "@/lib/inbox/link";
 import type { Role } from "@/lib/permissions";
 import { StorageLimitError } from "@/lib/storage";
 import { asApp, createOrg } from "../books/writer-fixtures";
-import { ORG, USER, ctxFor, setupDb } from "../helpers/capability-fixtures";
+import { ORG, USER, setupDb } from "../helpers/capability-fixtures";
 import { fileOfItem, seedFile } from "../helpers/documents-fixtures";
 import { setSharedDb } from "../helpers/shared-db-mock";
 

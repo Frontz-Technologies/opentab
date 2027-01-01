@@ -8,7 +8,6 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
-import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
@@ -33,7 +32,7 @@ import type { IngestOptions } from "./ingest";
 import { methodOfVia } from "./link-method";
 import { withOrgLock } from "./lock";
 import { prepareSlot } from "./missing-vat";
-import { isReceivedCreditNoteRow, isTransmittedPurchase } from "./purchase";
+import { isReceivedCreditNoteRow } from "./purchase";
 import { reconcileDocument } from "./reconcile";
 import { candidatesOf, type FlagCandidate } from "./create-flag";
 import type {

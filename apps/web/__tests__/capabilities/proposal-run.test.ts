@@ -163,7 +163,7 @@ const registryOf = (...caps: Capability[]) =>
     [entity, ...proposalArea.entities],
     [...caps, ...proposalArea.capabilities],
   );
-const reject = (db: Db) => createExecutor(registryOf(updateContact));
+const reject = () => createExecutor(registryOf(updateContact));
 
 let db: Db;
 let teardown: () => Promise<void>;
@@ -450,7 +450,7 @@ describe("approve", () => {
 describe("closed proposals never run", () => {
   it("rejected: the note reaches the model", async () => {
     const r = await open();
-    const res = await reject(db)(
+    const res = await reject()(
       "reject_proposal",
       { id: r.id, note: "Use the other address" },
       web(),
@@ -469,7 +469,7 @@ describe("closed proposals never run", () => {
 
   it("a note over 500 characters is refused; rejecting twice conflicts", async () => {
     const r = await open();
-    const ex = reject(db);
+    const ex = reject();
     expect(
       (await ex("reject_proposal", { id: r.id, note: "x".repeat(501) }, web()))
         .ok,
@@ -549,7 +549,7 @@ describe("an agent or MCP client never decides", () => {
 
 describe("a lost update never misleads", () => {
   const rejectIt = (id: string) => () =>
-    reject(db)("reject_proposal", { id }, web());
+    reject()("reject_proposal", { id }, web());
   const editIt = (id: string, mail: string) => () =>
     p.editProposal(web(), {
       id,
@@ -828,7 +828,7 @@ describe("every decision checks the state it needs", () => {
     const r = await open();
     await expire(r.id)();
     expect(
-      await reject(db)("reject_proposal", { id: r.id }, web()),
+      await reject()("reject_proposal", { id: r.id }, web()),
     ).toMatchObject({ ok: false, error: { code: "conflict" } });
     expect(await rowOf(r.id)).toMatchObject({ status: "pending", note: null });
   });
@@ -852,7 +852,7 @@ describe("every decision checks the state it needs", () => {
       const r = await open();
       if (state === "done")
         await p.runProposal(web(), { id: r.id, revision: 1 });
-      else await reject(db)("reject_proposal", { id: r.id }, web());
+      else await reject()("reject_proposal", { id: r.id }, web());
       expect(await withdrawOpen(agent(), THREAD)).toBe(0);
       expect((await rowOf(r.id)).status).toBe(state);
     },
@@ -958,7 +958,7 @@ describe("another user or organisation", () => {
           input: { id: CONTACT },
         }),
       ).toEqual({ status: "not_found" });
-      expect((await reject(db)("reject_proposal", { id: r.id }, who)).ok).toBe(
+      expect((await reject()("reject_proposal", { id: r.id }, who)).ok).toBe(
         false,
       );
       expect(await withdrawOpen(who, THREAD)).toBe(0);

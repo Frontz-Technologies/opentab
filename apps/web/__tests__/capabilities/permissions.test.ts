@@ -6,7 +6,6 @@ vi.mock("@/lib/db", async () =>
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { z } from "zod";
-import { contacts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { defineCapability, type Capability } from "@/lib/capabilities";
 import {

@@ -23,7 +23,6 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { describeExceptions, listExceptions } from "@/lib/inbox";
-import { cardHref } from "@/app/(app)/documents/card-href";
 
 describe("cards: cross-org isolation", () => {
   let teardown: () => Promise<void>;

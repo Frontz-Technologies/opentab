@@ -95,8 +95,6 @@ const flags = (org = orgId) =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, org));
 const rowOf = async (id: string) =>
   (await db().select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
-const count = async (table: typeof documents) =>
-  (await db().select().from(table)).length;
 
 beforeAll(async () => {
   const ctx = await createTestDb();

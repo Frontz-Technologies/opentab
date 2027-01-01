@@ -48,12 +48,8 @@ vi.mock("@/lib/jobs", async (orig) => ({
 }));
 
 process.env.ENCRYPTION_KEY ||= randomBytes(32).toString("hex");
-
-const { enabledIntegrations } = await import("@/lib/country");
 const mydata =
   await import("../app/(app)/settings/integrations/mydata/actions");
-const { getSyncStatus } =
-  await import("../lib/country/providers/gr/integrations/mydata");
 
 function form() {
   const f = new FormData();
