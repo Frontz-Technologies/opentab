@@ -19,7 +19,7 @@ beforeEach(() => {
 describe("delete-stored-files processor", () => {
   it("calls deleteTempFile once per file path in the payload", async () => {
     const { processDeleteStoredFiles } =
-      await import("../../../lib/jobs/processors/delete-stored-files");
+      await import("../../../lib/worker/delete-stored-files");
 
     const result = await processDeleteStoredFiles({
       orgId: "org-1",
@@ -51,7 +51,7 @@ describe("delete-stored-files processor", () => {
   // path-traversal delete.
   it("throws on missing orgId / ownerId / filePaths shape", async () => {
     const { processDeleteStoredFiles } =
-      await import("../../../lib/jobs/processors/delete-stored-files");
+      await import("../../../lib/worker/delete-stored-files");
     await expect(
       processDeleteStoredFiles({
         orgId: "",
@@ -71,7 +71,7 @@ describe("delete-stored-files processor", () => {
 
   it("returns deleted=0 for an empty file list", async () => {
     const { processDeleteStoredFiles } =
-      await import("../../../lib/jobs/processors/delete-stored-files");
+      await import("../../../lib/worker/delete-stored-files");
     const result = await processDeleteStoredFiles({
       orgId: "org-1",
       ownerId: "exp-1",
@@ -83,7 +83,7 @@ describe("delete-stored-files processor", () => {
 
   const failing = async (finalAttempt: boolean) => {
     const { processDeleteStoredFiles } =
-      await import("../../../lib/jobs/processors/delete-stored-files");
+      await import("../../../lib/worker/delete-stored-files");
     deleteTempFileMock.mockRejectedValueOnce(new Error("storage down"));
     await expect(
       processDeleteStoredFiles(

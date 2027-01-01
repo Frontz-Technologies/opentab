@@ -6,7 +6,7 @@ export {
   SUPPORTED_CURRENCY_CODES,
   isSupportedCurrency,
 } from "./supported";
-export type { SupportedCurrency, SupportedCurrencyCode } from "./supported";
+export type { SupportedCurrencyCode } from "./supported";
 export {
   formatDecimal,
   formatMoney,
@@ -16,4 +16,4 @@ export {
   formatUnitPrice,
 } from "./format";
 export type { FormatMoneyOptions } from "./format";
-export { SUGGESTED_CURRENCY, suggestedCurrency } from "./suggested-currency";
+export { suggestedCurrency } from "./suggested-currency";

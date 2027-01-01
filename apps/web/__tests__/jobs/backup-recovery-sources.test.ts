@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { recoverBackup } from "@/lib/jobs/backup/recovery";
-import { runBackupTool, withBackupScratch } from "@/lib/jobs/backup/tools";
+import { recoverBackup } from "@/lib/backup/recovery";
+import { runBackupTool, withBackupScratch } from "@/lib/backup/tools";
 
-vi.mock("@/lib/jobs/backup/tools", async (original) => ({
-  ...(await original<typeof import("@/lib/jobs/backup/tools")>()),
+vi.mock("@/lib/backup/tools", async (original) => ({
+  ...(await original<typeof import("@/lib/backup/tools")>()),
   runBackupTool: vi.fn(),
 }));
 

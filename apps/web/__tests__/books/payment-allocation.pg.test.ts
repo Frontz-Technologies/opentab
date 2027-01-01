@@ -10,7 +10,7 @@ import { createDb, type Db } from "@opentab/db";
 import {
   applyTransition,
   recordPayment,
-  saveDocumentContent,
+  updateDocument,
   voidPayment,
 } from "@/lib/books";
 
@@ -160,9 +160,10 @@ describe.skipIf(!enabled)("payments race (PostgreSQL)", () => {
     await Promise.allSettled([
       pay([id], "100.00", "out"),
       asApp((tx) =>
-        saveDocumentContent(tx, {
+        updateDocument(tx, {
           orgId: org,
           documentId: id,
+          changes: {},
           content: {
             mode: "computed",
             lines: [

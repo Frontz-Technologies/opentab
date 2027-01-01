@@ -13,16 +13,13 @@ import {
 } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents } from "@opentab/db/schema";
-import {
-  recoverBackup,
-  RESTORED_INVOICE_QUERY,
-} from "@/lib/jobs/backup/recovery";
-import { runBackupTool, withBackupScratch } from "@/lib/jobs/backup/tools";
+import { recoverBackup, RESTORED_INVOICE_QUERY } from "@/lib/backup/recovery";
+import { runBackupTool, withBackupScratch } from "@/lib/backup/tools";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { seedSaleDocument } from "../helpers/sale-document-fixtures";
 
-vi.mock("@/lib/jobs/backup/tools", async (original) => ({
-  ...(await original<typeof import("@/lib/jobs/backup/tools")>()),
+vi.mock("@/lib/backup/tools", async (original) => ({
+  ...(await original<typeof import("@/lib/backup/tools")>()),
   runBackupTool: vi.fn(),
 }));
 

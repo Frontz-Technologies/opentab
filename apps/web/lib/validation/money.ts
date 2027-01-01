@@ -1,3 +1,5 @@
+import type { NumberFormat } from "@opentab/db/schema";
+
 // Last separator is the decimal point; a repeated one is a thousands mark. A
 // lone separator is decimal, so "1,234" reads as 1.234.
 function toDotDecimal(s: string): string {
@@ -53,7 +55,7 @@ export function toAmount(v: string | null): string {
 // The largest quantity a numeric(12,4) column holds; CSV importers refuse more.
 export const QUANTITY_MAX = 99_999_999.9999;
 
-export type NumberFormat = "us" | "eu" | "fr";
+export type { NumberFormat };
 
 export const SEPARATORS: Record<
   NumberFormat,
