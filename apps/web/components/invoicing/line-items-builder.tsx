@@ -25,10 +25,22 @@ import type { LineField, LineItem } from "@/lib/entities/document-line";
 import type { LineFormErrors } from "@/lib/entities/document-amounts";
 import { Money, type UnitCode } from "@/lib/books/client";
 
+/** What a line takes from a product. */
+export type ProductOption = Pick<
+  Product,
+  | "id"
+  | "name"
+  | "description"
+  | "unitPrice"
+  | "unitCode"
+  | "categoryCode"
+  | "rate"
+>;
+
 interface LineItemsBuilderProps {
   items: LineItem[];
   onChange: (items: LineItem[]) => void;
-  products?: Product[];
+  products?: ProductOption[];
   defaultTaxRate: string;
   usesInclusiveTax: boolean;
   /** ISO currency code for formatting taxAmount / lineTotal cells. */
@@ -151,7 +163,7 @@ export function LineItemsBuilder({
   }, [items, onChange, defaultTaxRate]);
 
   const addFromProduct = useCallback(
-    (product: Product) => {
+    (product: ProductOption) => {
       const newItem: LineItem = {
         id: randomUUID(),
         productId: product.id,
@@ -243,27 +255,25 @@ export function LineItemsBuilder({
 
       {showProductPicker && products && (
         <div className="bg-surface-container-low rounded-lg p-3 space-y-1">
-          {products
-            .filter((p) => p.active)
-            .map((product) => (
-              <button
-                key={product.id}
-                type="button"
-                className="w-full text-left px-3 py-2 rounded hover:bg-surface-container transition-colors text-sm"
-                onClick={() => {
-                  addFromProduct(product);
-                  setShowProductPicker(false);
-                }}
-              >
-                <span className="font-medium text-on-surface">
-                  {product.name}
-                </span>
-                <span className="text-on-surface/50 ml-2">
-                  {formatUnitPrice(Number(product.unitPrice), numberFormat)} /{" "}
-                  {tProducts(`unitCodes.${product.unitCode as UnitCode}`)}
-                </span>
-              </button>
-            ))}
+          {products.map((product) => (
+            <button
+              key={product.id}
+              type="button"
+              className="w-full text-left px-3 py-2 rounded hover:bg-surface-container transition-colors text-sm"
+              onClick={() => {
+                addFromProduct(product);
+                setShowProductPicker(false);
+              }}
+            >
+              <span className="font-medium text-on-surface">
+                {product.name}
+              </span>
+              <span className="text-on-surface/50 ml-2">
+                {formatUnitPrice(Number(product.unitPrice), numberFormat)} /{" "}
+                {tProducts(`unitCodes.${product.unitCode as UnitCode}`)}
+              </span>
+            </button>
+          ))}
         </div>
       )}
 
