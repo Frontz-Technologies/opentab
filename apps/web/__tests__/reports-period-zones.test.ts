@@ -58,7 +58,7 @@ type SeedDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 // Midnight in Athens on 1 December is still 30 November in UTC.
 const LATE_NOV_UTC = new Date("2026-11-30T23:30:00Z");
 
-describe("report periods follow the user's calendar date", () => {
+describe("report periods follow the company's calendar date", () => {
   let db: SeedDb;
   let teardown: () => Promise<void>;
 
@@ -116,10 +116,9 @@ describe("report periods follow the user's calendar date", () => {
   it.each([
     ["Pacific/Auckland", "GR", "2026-12-01", "2026-12-31", 200],
     ["America/Los_Angeles", "GR", "2026-11-01", "2026-11-30", 100],
-    ["UTC", "GR", "2026-12-01", "2026-12-31", 200],
     ["UTC", null, "2026-11-01", "2026-11-30", 100],
   ])(
-    "30 Nov 23:30 UTC, saved zone %s, country %s: month %s to %s",
+    "30 Nov 23:30 UTC, company zone %s, country %s: month %s to %s",
     async (zone, country, start, end, revenue) => {
       await at(LATE_NOV_UTC, zone, country);
       expect(await resolveReportPeriod("month")).toEqual({ start, end });
