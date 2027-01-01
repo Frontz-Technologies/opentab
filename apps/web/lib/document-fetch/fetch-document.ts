@@ -1,17 +1,16 @@
 import { createHash } from "crypto";
-import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   inboxItems,
   INBOX_ITEM_PDF_STATE as STATE,
-  INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { isUuid, linkedTargetHasFile, storeAndAttachFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import type { safeFetch } from "@/lib/net-safety";
 import { fetchPdf } from "./fetch-pdf";
 import { StorageLimitError } from "@/lib/storage";
+import { inOrg, pdfDue } from "@/lib/tenancy";
 import { classifyOutcome, type PdfDecision } from "./outcome";
 import { checkPdfUrl } from "./url-policy";
 
@@ -19,10 +18,6 @@ const log = createLogger("document-fetch");
 
 /** A claimed row is not picked again for this long, so a crash or a second run does not repeat at once. */
 const CLAIM_MS = 10 * 60 * 1000;
-const SOURCES = [
-  INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
-  INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
-];
 
 export type FetchDocumentResult =
   "gone" | "no_link" | "not_claimed" | "skipped" | PdfDecision["state"];
@@ -49,21 +44,23 @@ async function writeState(
   reason: string | null,
   nextAt: Date | null,
 ): Promise<void> {
-  await db
-    .update(inboxItems)
-    .set({
-      pdfState: state,
-      pdfReason: reason,
-      pdfNextAttemptAt: nextAt,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(inboxItems.id, docId),
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
+  await inOrg({ orgId }, (db) =>
+    db
+      .update(inboxItems)
+      .set({
+        pdfState: state,
+        pdfReason: reason,
+        pdfNextAttemptAt: nextAt,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboxItems.id, docId),
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
+        ),
       ),
-    );
+  );
 }
 
 /**
@@ -79,34 +76,25 @@ export async function fetchDocumentPdf(
 ): Promise<FetchDocumentResult> {
   if (!isUuid(docId) || !isUuid(orgId)) return "not_claimed";
   const now = new Date();
-  const [claimed] = await db
-    .update(inboxItems)
-    .set({
-      pdfState: STATE.PENDING,
-      pdfAttempts: sql`${inboxItems.pdfAttempts} + 1`,
-      pdfNextAttemptAt: new Date(now.getTime() + CLAIM_MS),
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(inboxItems.id, docId),
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-        inArray(inboxItems.source, SOURCES),
-        isNull(inboxItems.fileId),
-        or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),
-        or(
-          isNull(inboxItems.pdfNextAttemptAt),
-          lte(inboxItems.pdfNextAttemptAt, now),
-        ),
-      ),
-    )
-    .returning({
-      payload: inboxItems.rawPayloadJson,
-      mark: inboxItems.externalRef,
-      number: inboxItems.documentNumberNormalized,
-      attempts: inboxItems.pdfAttempts,
-    });
+  const [claimed] = await inOrg({ orgId }, (db) =>
+    db
+      .update(inboxItems)
+      .set({
+        pdfState: STATE.PENDING,
+        pdfAttempts: sql`${inboxItems.pdfAttempts} + 1`,
+        pdfNextAttemptAt: new Date(now.getTime() + CLAIM_MS),
+        updatedAt: now,
+      })
+      .where(
+        and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId), pdfDue(now)),
+      )
+      .returning({
+        payload: inboxItems.rawPayloadJson,
+        mark: inboxItems.externalRef,
+        number: inboxItems.documentNumberNormalized,
+        attempts: inboxItems.pdfAttempts,
+      }),
+  );
   if (!claimed) return "not_claimed";
 
   try {
@@ -152,10 +140,12 @@ async function processClaimed(
 ): Promise<FetchDocumentResult> {
   const link = linkFromPayload(claimed.payload);
   if (!link) {
-    await db
-      .update(inboxItems)
-      .set({ pdfState: null, pdfAttempts: 0, pdfNextAttemptAt: null })
-      .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
+    await inOrg({ orgId }, (db) =>
+      db
+        .update(inboxItems)
+        .set({ pdfState: null, pdfAttempts: 0, pdfNextAttemptAt: null })
+        .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId))),
+    );
     return "no_link";
   }
   if (await linkedTargetHasFile(orgId, docId)) {
@@ -164,13 +154,15 @@ async function processClaimed(
   }
 
   const checked = checkPdfUrl(link);
-  await db
-    .update(inboxItems)
-    .set({
-      pdfUrlHash: createHash("sha256").update(link).digest("hex"),
-      pdfHost: checked.ok ? checked.host.slice(0, 255) : null,
-    })
-    .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
+  await inOrg({ orgId }, (db) =>
+    db
+      .update(inboxItems)
+      .set({
+        pdfUrlHash: createHash("sha256").update(link).digest("hex"),
+        pdfHost: checked.ok ? checked.host.slice(0, 255) : null,
+      })
+      .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId))),
+  );
 
   const out = await fetchPdf(link, fetchImpl, orgId, {
     mark: claimed.mark,
