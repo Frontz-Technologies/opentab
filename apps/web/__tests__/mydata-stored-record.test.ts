@@ -79,8 +79,17 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { previewMarkPaid } = await import(`${base}/mark-paid`);
 const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
-const { createBillFromRecord, planBillFromRecord } =
-  await import("@/lib/inbox");
+const {
+  createBillFromRecord,
+  ingestSourceRecord,
+  planBillFromRecord,
+  refreshStoredRow,
+} = await import("@/lib/inbox");
+const { toSourceRecord } = await import(`${base}/mapper`);
+const { applyCancellation } = await import(`${base}/record-dispatch`);
+const { emptyCounts } = await import(`${base}/counts`);
+const { emptyCursor } = await import(`${base}/cursor`);
+const { getPdfStateForExpense } = await import("@/lib/document-fetch");
 
 let teardown: () => Promise<void>;
 let orgId: string;
@@ -139,6 +148,33 @@ const close = () => closePeriod(db(), orgId, "2026-01-01", "2026-03-31");
 const reopen = () =>
   db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
 
+/** A record that arrived in a closed period and waits, the period open again. */
+async function unbooked() {
+  await close();
+  await read(record());
+  await reopen();
+}
+const sourceOf = (doc: ReturnType<typeof record>) => ({
+  ...toSourceRecord(doc, "received"),
+  kind: "invoice" as const,
+});
+/** A stored record that nothing booked and no card asks about. */
+const waiting = () =>
+  ingestSourceRecord(orgId, sourceOf(record()), { manualOnly: true });
+const carded = async () =>
+  db()
+    .insert(documentFlags)
+    .values({
+      orgId,
+      kind: "possible_duplicate",
+      inboxItemId: (await row()).id,
+    });
+const ignore = () =>
+  db()
+    .update(inboxItems)
+    .set({ status: INBOX_ITEM_STATUS.IGNORED })
+    .where(eq(inboxItems.orgId, orgId));
+
 async function bookFromInbox() {
   const { id } = await row();
   const plan = await planBillFromRecord(orgId, id, prepareReceivedFromRow);
@@ -191,6 +227,33 @@ describe("a record read again", () => {
     expect(await cards()).toEqual([]);
   });
 
+  it("A1: a waiting record keeps the new lines", async () => {
+    await waiting();
+    const { id } = await row();
+    await refreshStoredRow(orgId, id, sourceOf(record(doubled)), {
+      manualOnly: true,
+    });
+    expect((await payload()).invoiceDetails).toMatchObject([
+      { netValue: "200.00" },
+    ]);
+  });
+
+  it("A3: a carded record keeps the new lines", async () => {
+    await unbooked();
+    await carded();
+    await read(record(split));
+    expect((await payload()).invoiceDetails).toHaveLength(2);
+    expect(await bills()).toEqual([]);
+  });
+
+  it("A6, B2: an ignored record is left as it was", async () => {
+    await unbooked();
+    await ignore();
+    const before = await row();
+    await read(record(doubled));
+    expect(await row()).toEqual(before);
+  });
+
   it("B3: an identical read writes nothing", async () => {
     await read(record());
     const before = await row();
@@ -206,13 +269,60 @@ describe("a cancellation", () => {
     expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
   });
 
-  it("C7: is stored on an ignored record, with no card", async () => {
+  it("C2: on a waiting record is left to repair, with no card", async () => {
+    await waiting();
+    await applyCancellation(
+      {
+        orgId,
+        direction: "received",
+        startDate: "2026-01-01",
+        dryRun: false,
+        counts: emptyCounts(),
+      },
+      { invoiceMark: MARK, cancellationMark: CANCEL_MARK },
+      emptyCursor(),
+    );
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+    expect(await cards()).toEqual([]);
+  });
+
+  it("C3: on a record repair will not take raises a card", async () => {
+    await unbooked();
+    await carded();
+    await cancel();
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+    expect((await cards()).map((c) => c.kind)).toContain("cancelled_in_source");
+  });
+
+  it("C5: of a closed period raises a card", async () => {
     await close();
     await read(record());
-    await db()
-      .update(inboxItems)
-      .set({ status: INBOX_ITEM_STATUS.IGNORED })
-      .where(eq(inboxItems.orgId, orgId));
+    await cancel();
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it("C6: of a sale in a closed period waits with the stated mark", async () => {
+    await sold();
+    await close();
+    await cancel("transmitted");
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+    expect(await cards()).toMatchObject([
+      { detailJson: { waiting: "period_closed" } },
+    ]);
+  });
+
+  it("D2: is kept on a booked record read again, with one card", async () => {
+    await read(record());
+    await cancel();
+    await read(record(split));
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+    expect(await cards()).toHaveLength(1);
+  });
+
+  it("C7: is stored on an ignored record, with no card", async () => {
+    await unbooked();
+    await ignore();
     await cancel();
     expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
     expect(await cards()).toEqual([]);
@@ -308,6 +418,12 @@ describe("the download link", () => {
   it("F1: a record without a link says so", async () => {
     await read(record());
     expect((await row()).pdfState).toBe("no_link");
+  });
+
+  it("F6: a record without a link has no PDF status", async () => {
+    await read(record());
+    const { documentId } = await row();
+    expect(await getPdfStateForExpense(orgId, documentId!)).toBeNull();
   });
 
   it("F2: a record with a link waits", async () => {
