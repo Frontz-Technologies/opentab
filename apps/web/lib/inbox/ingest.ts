@@ -214,11 +214,15 @@ async function settledMeanwhile(
 ): Promise<IngestOutcome> {
   const [row] = await inOrg({ orgId }, (db) =>
     db
-      .select({ documentId: inboxItems.documentId })
+      .select({
+        documentId: inboxItems.documentId,
+        status: inboxItems.status,
+      })
       .from(inboxItems)
       .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id))),
   );
-  const documentId = row?.documentId;
+  const documentId =
+    row?.status === INBOX_ITEM_STATUS.MATCHED ? row.documentId : null;
   if (!documentId) return { kind: "duplicate", inboxItemId: id };
   const linked = { kind: "linked", inboxItemId: id } as const;
   if (kind === "invoice") return { ...linked, invoiceId: documentId };
