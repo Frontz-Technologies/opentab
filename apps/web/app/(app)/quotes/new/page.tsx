@@ -8,6 +8,7 @@ import { newLineVatRate } from "@/lib/country";
 import { todayFor } from "@/lib/capabilities";
 import { contextForWeb } from "@/lib/web-context";
 import { can } from "@/lib/permissions";
+import { inOrg } from "@/lib/tenancy";
 import { QuoteForm } from "./quote-form";
 
 export default async function NewQuotePage() {
@@ -19,24 +20,32 @@ export default async function NewQuotePage() {
   const t = await getTranslations("quotes");
   const ctx = await contextForWeb();
 
-  const clientContacts = await selectContactsWithVat(
-    ctx.db,
-    session.org.countryCode,
-  )
-    .where(
-      and(
-        eq(contacts.orgId, session.org.id),
-        inArray(contacts.type, ["client", "both"]),
-      ),
-    )
-    .orderBy(desc(contacts.createdAt))
-    .then((rows) => rows.map(withVatNumber));
-
-  const activeProducts = await ctx.db
-    .select()
-    .from(products)
-    .where(and(eq(products.orgId, session.org.id), eq(products.active, true)))
-    .orderBy(products.name);
+  const { clientContacts, activeProducts } = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    async (db) => {
+      const clientContacts = await selectContactsWithVat(
+        db,
+        session.org.countryCode,
+      )
+        .where(
+          and(
+            eq(contacts.orgId, session.org.id),
+            inArray(contacts.type, ["client", "both"]),
+          ),
+        )
+        .orderBy(desc(contacts.createdAt))
+        .then((rows) => rows.map(withVatNumber));
+      const activeProducts = await db
+        .select()
+        .from(products)
+        .where(
+          and(eq(products.orgId, session.org.id), eq(products.active, true)),
+        )
+        .orderBy(products.name);
+      return { clientContacts, activeProducts };
+    },
+    { readOnly: true },
+  );
 
   const defaultTaxRate = newLineVatRate(session.org);
   const today = todayFor(ctx);

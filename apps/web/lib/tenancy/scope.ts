@@ -96,6 +96,17 @@ export function inUser<T>(
   return run(null, userId, fn, options);
 }
 
+/**
+ * Like `inOrg` with neither setting, for tables that belong to no organisation:
+ * only the role changes.
+ */
+export function inNoOrg<T>(
+  fn: (db: Db) => Promise<T>,
+  options: InOrgOptions = {},
+): Promise<T> {
+  return run(null, null, fn, options);
+}
+
 async function run<T>(
   orgId: string | null,
   userId: string | null,

@@ -1,5 +1,5 @@
 import { lt } from "drizzle-orm";
-import { rateCacheDb } from "../db";
+import { inNoOrg } from "@/lib/tenancy";
 import type { Db } from "@opentab/db";
 import { fxRateCache } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
@@ -20,12 +20,15 @@ export interface PruneResult {
  */
 export async function runPruneCache(
   olderThanDays: number,
-  dbInstance: Db = rateCacheDb,
+  dbInstance?: Db,
 ): Promise<PruneResult> {
   const cutoff = new Date(Date.now() - olderThanDays * 86_400_000);
   const cutoffStr = cutoff.toISOString().slice(0, 10);
 
-  await dbInstance.delete(fxRateCache).where(lt(fxRateCache.date, cutoffStr));
+  await inNoOrg(
+    (db) => db.delete(fxRateCache).where(lt(fxRateCache.date, cutoffStr)),
+    { base: dbInstance },
+  );
 
   const summary: PruneResult = { cutoff: cutoffStr, olderThanDays };
   log.info("pruned fx_rate_cache", { ...summary });

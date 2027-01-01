@@ -52,12 +52,7 @@ ruleTester.run("no-shared-db-import", rule, {
       code: `import { inOrg } from "@/lib/tenancy";`,
       filename: at("lib/new-module/index.ts"),
     },
-    ...[
-      "app/api/healthz/route.ts",
-      "lib/auth-server.ts",
-      "lib/capabilities/core/context.ts",
-      "lib/fx/db.ts",
-    ].map((file) => ({
+    ...["app/api/healthz/route.ts", "lib/auth-server.ts"].map((file) => ({
       code: `import { db } from "@/lib/db";`,
       filename: at(file),
     })),

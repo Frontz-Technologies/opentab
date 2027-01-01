@@ -14,7 +14,7 @@ import type { Capability } from "./define";
 import type { ExecutionContext, HandlerContext } from "./context";
 import type { CapabilityResult } from "./errors";
 import type { Registry } from "./registry";
-import { noDb, scopeFor } from "./scope";
+import { baseOf, noDb, scopeFor } from "./scope";
 import {
   errorResult,
   fail,
@@ -274,7 +274,7 @@ function inTenantScope(
   return inOrg(
     { orgId: ctx.principal.orgId, userId: ctx.principal.userId },
     (db) => runScoped(registry, def, input, { ...ctx, db }, dryRun, pending),
-    { base: ctx.db, readOnly: def.effect === "read" },
+    { base: baseOf(ctx.db), readOnly: def.effect === "read" },
   );
 }
 
