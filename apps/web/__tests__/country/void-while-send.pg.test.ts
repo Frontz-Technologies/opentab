@@ -33,8 +33,7 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 });
 
 const { getProviderMock } = vi.hoisted(() => ({ getProviderMock: vi.fn() }));
-vi.mock("@/lib/country", async (original) => ({
-  ...(await original<typeof import("@/lib/country")>()),
+vi.mock("@/lib/country/provider", () => ({
   getCountryProvider: getProviderMock,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
