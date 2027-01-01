@@ -53,5 +53,6 @@
   "lib/reports/queries.ts",
   "lib/reports/vat-status.ts",
   "lib/reports/vat.ts",
+  "lib/web-context.ts",
   "scripts/run-tool.ts"
 ]
