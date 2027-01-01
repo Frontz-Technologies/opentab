@@ -12,7 +12,7 @@ import {
   InvalidLinkError,
   lockDocuments,
   restoreDocument,
-  saveDocumentContent,
+  updateDocument,
   softDeleteDocument,
 } from "@/lib/books";
 import { creditedAmount } from "@/lib/books/credits";
@@ -306,9 +306,10 @@ describe("R-7: a credit's only link follows its total only when it was the whole
     await link(credit, invoice, "100.00");
     await expect(
       run((tx) =>
-        saveDocumentContent(tx, {
+        updateDocument(tx, {
           orgId: org,
           documentId: credit,
+          changes: {},
           content: { mode: "computed", lines: [] },
         }),
       ),

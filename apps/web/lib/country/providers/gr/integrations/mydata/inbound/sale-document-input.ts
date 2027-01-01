@@ -5,7 +5,7 @@
 import type { NewDocument } from "@/lib/books";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import type { InboxItem } from "@opentab/db/schema";
-import { computeExternalTotals, externalExtrasNote } from "./external-totals";
+import { externalExtrasNote } from "./external-totals";
 import { fromCents, toCents, ZERO } from "./money-cents";
 import { adjustedGroups, groupDetailsByVat } from "./vat-groups";
 import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
@@ -144,11 +144,7 @@ export function saleDocumentInput(args: {
   );
   const issued = invoice.invoiceHeader.issueDate;
   const party = invoice.counterpart;
-  const totals = computeExternalTotals(invoice.invoiceSummary);
-  const extras = externalExtrasNote(
-    totals.extras,
-    invoice.invoiceSummary.totalWithheldAmount,
-  );
+  const extras = externalExtrasNote(invoice.invoiceSummary);
   return {
     orgId: args.orgId,
     kind: args.kind,

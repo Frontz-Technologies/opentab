@@ -6,7 +6,7 @@ export class AllowlistError extends Error {
 }
 
 /** Env var holding the operator's comma-separated list of `host:port` entries. */
-export const ALLOWLIST_ENV = "OUTBOUND_ALLOWED_HOSTS";
+const ALLOWLIST_ENV = "OUTBOUND_ALLOWED_HOSTS";
 
 /** Parsed entries as lowercase `host:port` keys. IPv6 hosts keep their brackets. */
 export type Allowlist = ReadonlySet<string>;

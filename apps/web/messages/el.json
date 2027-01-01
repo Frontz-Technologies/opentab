@@ -1,7 +1,6 @@
 {
   "common": {
     "appName": "OpenTab",
-    "tagline": "Κρατήστε τον έλεγχο της επιχείρησής σας",
     "save": "Αποθήκευση αλλαγών",
     "cancel": "Ακύρωση",
     "clear": "Καθαρισμός",
@@ -19,11 +18,7 @@
     "countryEmpty": "Δεν βρέθηκε χώρα",
     "currencyPlaceholder": "Επιλογή νομίσματος",
     "currencySearchPlaceholder": "Αναζήτηση νομισμάτων…",
-    "rateHint": "1 {from} ≈ {rate} {to} (συναλλαγματική ισοτιμία {date}, ECB)",
-    "rateHintStale": "Χρήση ισοτιμίας από {date} (η πηγή δεν είναι προσωρινά διαθέσιμη)",
-    "rateUnavailable": "Αδυναμία λήψης ισοτιμίας για {currency}. Δοκιμάστε ξανά σύντομα ή αλλάξτε νόμισμα.",
     "soonBadge": "Σύντομα",
-    "pickRange": "Επιλέξτε εύρος",
     "pickDate": "Επιλέξτε ημερομηνία",
     "clearDate": "Εκκαθάριση ημερομηνίας",
     "requiredFieldHint": "Υποχρεωτικό πεδίο",
@@ -522,7 +517,6 @@
     "hasAccount": "Έχετε ήδη λογαριασμό;",
     "welcomeBack": "Καλώς ήρθατε ξανά",
     "createYourAccount": "Δημιουργήστε τον λογαριασμό σας",
-    "checkEmail": "Ελέγξτε το email σας για σύνδεσμο επαναφοράς",
     "invalidCredentials": "Λανθασμένο email ή κωδικός",
     "passwordMismatch": "Οι κωδικοί δεν ταιριάζουν",
     "loginSubtitle": "Συνδεθείτε στον λογαριασμό σας για να συνεχίσετε.",
@@ -569,7 +563,6 @@
   },
   "dashboard": {
     "title": "Επισκόπηση",
-    "welcome": "Καλώς ήρθατε στο OpenTab",
     "greetingMorning": "Καλημέρα, {name}",
     "greetingAfternoon": "Καλό μεσημέρι, {name}",
     "greetingEvening": "Καλησπέρα, {name}",
@@ -577,9 +570,7 @@
     "outstanding": "Εκκρεμή",
     "expenses": "Δαπάνες",
     "noData": "Δεν υπάρχουν δεδομένα",
-    "createFirstInvoice": "Δημιουργήστε το πρώτο σας τιμολόγιο για να ξεκινήσετε",
     "netProfit": "Καθαρό Κέρδος",
-    "viewReports": "Προβολή Αναφορών",
     "invoicesCount": "{count, plural, =0 {κανένα τιμολόγιο} one {# τιμολόγιο} other {# τιμολόγια}}",
     "expensesCount": "{count, plural, =0 {καμία δαπάνη} one {# δαπάνη} other {# δαπάνες}}",
     "pendingCount": "{count, plural, =0 {τίποτα σε εκκρεμότητα} one {# σε εκκρεμότητα} other {# σε εκκρεμότητα}}",
@@ -871,8 +862,6 @@
     "email": "Email επικοινωνίας",
     "logo": "Λογότυπο",
     "logoPlaceholder": "Μεταφόρτωση λογοτύπου σύντομα διαθέσιμη",
-    "greekAfmDetected": "Εντοπίστηκε ελληνική επιχείρηση. Ελληνικές δυνατότητες θα είναι διαθέσιμες σε μελλοντικές ενημερώσεις.",
-    "euVatDetected": "Εντοπίστηκε αριθμός ΦΠΑ ΕΕ",
     "saved": "Οι αλλαγές αποθηκεύτηκαν επιτυχώς"
   },
   "settingsAi": {
@@ -1002,7 +991,6 @@
     "numberingSubtitle": "Πρόθεμα τιμολογίου, μορφή και μετρητής",
     "sectionOrganisation": "Οργανισμός",
     "sectionUser": "Χρήστης",
-    "sectionIntegrations": "Ενσωματώσεις",
     "periods": "Περίοδοι",
     "periodsSubtitle": "Κλείδωμα παλιών περιόδων από αλλαγές"
   },
@@ -1024,8 +1012,7 @@
     "save": "Αποθήκευση ρυθμίσεων αρίθμησης",
     "saved": "Οι ρυθμίσεις αρίθμησης αποθηκεύτηκαν.",
     "useSimpleMode": "Χρήση απλής λειτουργίας",
-    "validationFailed": "Η επικύρωση του προτύπου απέτυχε.",
-    "patternMustHaveCounter": "Το πρότυπο πρέπει να περιέχει '{counter}' ή '{counter:N}'."
+    "validationFailed": "Η επικύρωση του προτύπου απέτυχε."
   },
   "settingsPeriods": {
     "title": "Λογιστικές περίοδοι",
@@ -1118,9 +1105,7 @@
     "cardDescription": "Συμπληρώνει αυτόματα τα στοιχεία επιχείρησης από ΑΦΜ/ΦΠΑ. Πηγές: ΓΕΜΗ (δημόσια αναζήτηση) και VIES (ΕΕ).",
     "activeSources": "Ενεργές πηγές",
     "enabled": "Ενεργή",
-    "disabled": "Ανενεργή",
-    "filledViaSource": "Συμπληρώθηκε από {source}",
-    "noBusinessFound": "Δεν βρέθηκε επιχείρηση για αυτό το ΑΦΜ"
+    "disabled": "Ανενεργή"
   },
   "settingsFx": {
     "title": "Πάροχος συναλλαγματικών ισοτιμιών",
@@ -1132,8 +1117,6 @@
   "settingsIntegrations": {
     "title": "Ενσωματώσεις",
     "description": "Συνδέστε εξωτερικές υπηρεσίες στον οργανισμό σας.",
-    "backToIntegrations": "Ενσωματώσεις",
-    "mydataName": "myDATA (AADE)",
     "mydataDescription": "Ελληνική ηλεκτρονική τιμολόγηση (myDATA). Συγχρονίζει τα τιμολόγια και τα έξοδα που είναι καταχωρημένα εκεί.",
     "aiName": "Βοηθός AI",
     "aiDescription": "Οικονομικές αναλύσεις και βοηθός συνομιλίας με τεχνητή νοημοσύνη",
@@ -1971,12 +1954,8 @@
     "title": "Αναφορές",
     "unnamedClient": "Πελάτης χωρίς όνομα",
     "pnl": "Έσοδα & Έξοδα",
-    "pnlDescription": "Ανάλυση εσόδων, εξόδων και κερδών",
     "vat": "ΦΠΑ",
-    "vatDescription": "ΦΠΑ εκροών έναντι ΦΠΑ εισροών ανά συντελεστή",
     "taxProjection": "Φορολογική Πρόβλεψη",
-    "taxProjectionDescription": "Εκτιμώμενες φορολογικές υποχρεώσεις",
-    "setCountryCta": "Ορίστε τη χώρα σας για ενεργοποίηση",
     "apply": "Εφαρμογή",
     "loading": "Φόρτωση...",
     "dateTo": "έως",
@@ -2007,7 +1986,6 @@
     "byPeriod": "Ανά Περίοδο",
     "comparison": "Σύγκριση Περιόδων",
     "exportCsv": "Εξαγωγή CSV",
-    "exportPdf": "Εξαγωγή PDF",
     "noData": "Δεν υπάρχουν δεδομένα για την επιλεγμένη περίοδο",
     "outputVat": "ΦΠΑ Εκροών (Πωλήσεις)",
     "inputVat": "ΦΠΑ Εισροών (Αγορές)",
@@ -2037,7 +2015,6 @@
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",
-    "revenueScenario": "Σενάριο Εσόδων",
     "taxableIncome": "Φορολογητέο Εισόδημα",
     "incomeTax": "Φόρος Εισοδήματος",
     "taxPrepayment": "Προκαταβολή Φόρου",
@@ -2050,10 +2027,7 @@
     "from": "Από",
     "to": "Έως",
     "rate": "Συντελεστής",
-    "taxAmount": "Ποσό Φόρου",
-    "firstYear": "Πρώτο έτος δραστηριότητας",
-    "youthDiscount": "Εφαρμόστηκε έκπτωση νέων",
-    "configureInSettings": "Ρύθμιση στις Ρυθμίσεις"
+    "taxAmount": "Ποσό Φόρου"
   },
   "integrations": {
     "mydata": {
@@ -2255,13 +2229,10 @@
   },
   "import": {
     "heading": "Εισαγωγή {entity}",
-    "uploadHelp": "Σύρετε αρχείο CSV ή κάντε κλικ για επιλογή. Χρειάζεστε σημείο εκκίνησης; Κατεβάστε το δείγμα.",
     "downloadSample": "Λήψη δείγματος CSV",
     "parseError": "Δεν ήταν δυνατή η ανάλυση του CSV",
-    "yourColumn": "Στήλη σας",
     "mapsTo": "Αντιστοιχεί σε",
     "skip": "Παράλειψη",
-    "previewHeading": "Προεπισκόπηση ({count} γραμμές)",
     "created": "Δημιουργήθηκαν",
     "skippedDup": "Παράληψη (διπλότυπο)",
     "skippedByUser": "Παράληψη (από χρήστη)",

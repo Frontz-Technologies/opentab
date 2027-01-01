@@ -9,11 +9,10 @@ export type {
   VatRate,
   TaxOffice,
   CompanyLookupResult,
-  TaxCodeMapping,
 } from "@opentab/country-kit";
 
 export { enabledIntegrations, syncIntegration } from "./enablement";
-export { sendDestinations, sendingIntegrations } from "./send-destination";
+export { sendDestinations } from "./send-destination";
 export {
   encryptField,
   decryptField,
@@ -44,10 +43,6 @@ export {
   setStartDate,
 } from "./providers/gr/integrations/mydata";
 export { generateMyDataQR } from "./providers/gr/integrations/mydata/qr";
-export {
-  isPurchaseRecord,
-  purchaseSupplierOf,
-} from "./providers/gr/integrations/mydata/inbound/purchase-record";
 export { creditParkReason } from "./providers/gr/integrations/mydata/inbound/park-reason";
 export { recordPaidOnSpot } from "./providers/gr/integrations/mydata/inbound/document-policy";
 export {
@@ -62,8 +57,6 @@ export {
   lockVoidInvoice,
   prepareResolution,
   SubmissionRefusedError,
-  type Prepared as ResolutionPrepared,
-  type Resolution,
 } from "./resolve-submission";
 
 // Built on first use: a provider module can import this index while

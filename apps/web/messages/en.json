@@ -1,7 +1,6 @@
 {
   "common": {
     "appName": "OpenTab",
-    "tagline": "Keep tabs on your business",
     "save": "Save changes",
     "cancel": "Cancel",
     "clear": "Clear",
@@ -19,11 +18,7 @@
     "countryEmpty": "No country matches",
     "currencyPlaceholder": "Select currency",
     "currencySearchPlaceholder": "Search currencies…",
-    "rateHint": "1 {from} ≈ {rate} {to} (rate of {date}, ECB)",
-    "rateHintStale": "Using {date}'s rate (live source unavailable)",
-    "rateUnavailable": "Couldn't fetch the exchange rate for {currency}. Try again shortly, or change the currency.",
     "soonBadge": "Soon",
-    "pickRange": "Pick a range",
     "pickDate": "Pick a date",
     "clearDate": "Clear date",
     "requiredFieldHint": "Required field",
@@ -522,7 +517,6 @@
     "hasAccount": "Already have an account?",
     "welcomeBack": "Welcome back",
     "createYourAccount": "Create your account",
-    "checkEmail": "Check your email for a reset link",
     "invalidCredentials": "Invalid email or password",
     "passwordMismatch": "Passwords do not match",
     "loginSubtitle": "Sign in to your account to continue.",
@@ -569,7 +563,6 @@
   },
   "dashboard": {
     "title": "Dashboard",
-    "welcome": "Welcome to OpenTab",
     "greetingMorning": "Good morning, {name}",
     "greetingAfternoon": "Good afternoon, {name}",
     "greetingEvening": "Good evening, {name}",
@@ -577,9 +570,7 @@
     "outstanding": "Outstanding",
     "expenses": "Expenses",
     "noData": "No data yet",
-    "createFirstInvoice": "Create your first invoice to get started",
     "netProfit": "Net Profit",
-    "viewReports": "View Reports",
     "invoicesCount": "{count, plural, =0 {no invoices} one {# invoice} other {# invoices}}",
     "expensesCount": "{count, plural, =0 {no expenses} one {# expense} other {# expenses}}",
     "pendingCount": "{count, plural, =0 {nothing pending} one {# pending} other {# pending}}",
@@ -871,8 +862,6 @@
     "email": "Contact email",
     "logo": "Logo",
     "logoPlaceholder": "Logo upload coming soon",
-    "greekAfmDetected": "Greek business detected. Greek features will be available in future updates.",
-    "euVatDetected": "EU VAT number detected",
     "saved": "Changes saved successfully"
   },
   "settingsAi": {
@@ -1002,7 +991,6 @@
     "numberingSubtitle": "Invoice number prefix, format, and counter",
     "sectionOrganisation": "Organisation",
     "sectionUser": "User",
-    "sectionIntegrations": "Integrations",
     "periods": "Periods",
     "periodsSubtitle": "Close past periods to further changes"
   },
@@ -1024,8 +1012,7 @@
     "save": "Save numbering settings",
     "saved": "Numbering settings saved.",
     "useSimpleMode": "Use simple mode",
-    "validationFailed": "Pattern validation failed.",
-    "patternMustHaveCounter": "Pattern must include '{counter}' or '{counter:N}'."
+    "validationFailed": "Pattern validation failed."
   },
   "settingsPeriods": {
     "title": "Accounting periods",
@@ -1118,9 +1105,7 @@
     "cardDescription": "Auto-fills business info from VAT/tax IDs. Sources: GEMI (Greek registry, public lookup) and VIES (EU).",
     "activeSources": "Active sources",
     "enabled": "Enabled",
-    "disabled": "Disabled",
-    "filledViaSource": "Filled from {source}",
-    "noBusinessFound": "No business found for this tax ID"
+    "disabled": "Disabled"
   },
   "settingsFx": {
     "title": "FX provider",
@@ -1132,8 +1117,6 @@
   "settingsIntegrations": {
     "title": "Integrations",
     "description": "Connect external services to your organisation.",
-    "backToIntegrations": "Integrations",
-    "mydataName": "myDATA (AADE)",
     "mydataDescription": "Greek e-invoicing (myDATA). Syncs the invoices and expenses recorded there.",
     "aiName": "AI Assistant",
     "aiDescription": "AI-powered financial insights and chat assistant",
@@ -1971,12 +1954,8 @@
     "title": "Reports",
     "unnamedClient": "Unnamed client",
     "pnl": "Profit & Loss",
-    "pnlDescription": "Revenue, expenses, and profit breakdown",
     "vat": "VAT",
-    "vatDescription": "Output vs input VAT by rate",
     "taxProjection": "Tax Projection",
-    "taxProjectionDescription": "Estimated tax obligations",
-    "setCountryCta": "Set your country to enable",
     "apply": "Apply",
     "loading": "Loading...",
     "dateTo": "to",
@@ -2007,7 +1986,6 @@
     "byPeriod": "By Period",
     "comparison": "Period Comparison",
     "exportCsv": "Export CSV",
-    "exportPdf": "Export PDF",
     "noData": "No data for selected period",
     "outputVat": "Output VAT (Sales)",
     "inputVat": "Input VAT (Purchases)",
@@ -2037,7 +2015,6 @@
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",
-    "revenueScenario": "Revenue Scenario",
     "taxableIncome": "Taxable Income",
     "incomeTax": "Income Tax",
     "taxPrepayment": "Tax Prepayment",
@@ -2050,10 +2027,7 @@
     "from": "From",
     "to": "To",
     "rate": "Rate",
-    "taxAmount": "Tax Amount",
-    "firstYear": "First year of activity",
-    "youthDiscount": "Youth discount applied",
-    "configureInSettings": "Configure in Settings"
+    "taxAmount": "Tax Amount"
   },
   "integrations": {
     "mydata": {
@@ -2255,13 +2229,10 @@
   },
   "import": {
     "heading": "Import {entity}",
-    "uploadHelp": "Drop a CSV file or click to choose. Need a head start? Download the sample.",
     "downloadSample": "Download sample CSV",
     "parseError": "Could not parse CSV",
-    "yourColumn": "Your column",
     "mapsTo": "Maps to",
     "skip": "Skip",
-    "previewHeading": "Preview ({count} rows)",
     "created": "Created",
     "skippedDup": "Skipped (duplicate)",
     "skippedByUser": "Skipped (by user)",

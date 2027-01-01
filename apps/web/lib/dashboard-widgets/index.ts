@@ -8,10 +8,4 @@
  */
 export { loadPinnedWidgets } from "./load";
 export { getVatPositionOnce } from "./vat-position";
-export {
-  buildRevenueWidget,
-  buildTaxWidget,
-  buildUnpaidWidget,
-  buildVatWidget,
-} from "./build";
-export type { PinnedWidget, PinnedWidgetId } from "./build";
+export type { PinnedWidget } from "./build";
