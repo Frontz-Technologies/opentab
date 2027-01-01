@@ -66,6 +66,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     candidates,
     candidateCount,
     quote,
+    paymentId,
     waiting,
   } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
@@ -82,6 +83,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     ...(typeof waiting === "string" && { waiting: true }),
     ...(typeof reason === "string" && { reason }),
     ...(typeof quote === "string" && { quote }),
+    ...(typeof paymentId === "string" && { paymentId }),
     ...(Array.isArray(differences) && {
       differences: differences as Difference[],
     }),
