@@ -78,6 +78,9 @@ async function registerSchedules(mode: string, backupEnabled: boolean) {
     if (mode === "combined") return queue === QUEUE.BACKUP;
     return mode !== "disabled" || queue !== QUEUE.BACKUP;
   };
+  if (!backupEnabled) {
+    log.info("skipping backup registration — disabled or no age recipient");
+  }
   const schedules = SCHEDULES.filter(
     (s) => owns(s.queue) && (s.queue !== QUEUE.BACKUP || backupEnabled),
   );
