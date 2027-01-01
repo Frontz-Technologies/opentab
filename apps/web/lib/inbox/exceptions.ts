@@ -67,6 +67,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     candidates,
     candidateCount,
     quote,
+    waiting,
   } = detail as Record<string, unknown>;
   const amount = (v: unknown) => (typeof v === "string" ? v : null);
   const bookedVat = amount(documentVat);
@@ -79,6 +80,7 @@ function flagDetail(detail: unknown): FlagDetail | null {
     vatDiffers:
       taxAmount !== null && !bookedVatAgrees({ bookedVat }, { taxAmount }),
     ...(reason === "cancelled" && { cancelled: true }),
+    ...(typeof waiting === "string" && { waiting: true }),
     ...(typeof reason === "string" && { reason }),
     ...(typeof quote === "string" && { quote }),
     ...(Array.isArray(differences) && {

@@ -17,6 +17,7 @@ import { cardFactsOf, pageButtons, type CardButton } from "./card-actions";
 import type { Difference } from "./reconcile-types";
 import { failedBuildReason } from "./failed-build-reason";
 import type { NotDraftableReason } from "./draft-source-record";
+import { cancelMarkOf } from "./stored-payload";
 import { canBecomeExpense } from "./expense-source";
 import { withCurrentExpense, withSourceSign } from "./card-amounts";
 import type { AfterLink } from "./missing-vat";
@@ -117,6 +118,7 @@ function blockedBy(
   parkReason: ParkReason,
   isPurchase: boolean,
 ): NotDraftableReason | null {
+  if (cancelMarkOf(doc.rawPayloadJson)) return "cancelled_at_source";
   if (isCredit(doc.kind)) {
     const why = parkReason(doc);
     return why ? `credit_${why}` : (failedBuildReason(doc) ?? "credit_note");

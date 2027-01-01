@@ -7,7 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
@@ -17,7 +17,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import {
   invoice,
   page,
@@ -81,12 +81,18 @@ const { previewMarkPaid } = await import(`${base}/mark-paid`);
 const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
 const {
   createBillFromRecord,
+  bookRecordForSupplier,
   ingestSourceRecord,
   planBillFromRecord,
+  planRecordWithoutSupplier,
   refreshStoredRow,
 } = await import("@/lib/inbox");
 const { toSourceRecord } = await import(`${base}/mapper`);
-const { applyCancellation } = await import(`${base}/record-dispatch`);
+const { applyCancellation, dispatchInvoice } = await import(
+  `${base}/record-dispatch`
+);
+const { processPage } = await import(`${base}/page-processor`);
+const { recordAttempt } = await import(`${base}/cursor-advance`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
 const { getPdfStateForExpense } = await import("@/lib/document-fetch");
@@ -158,6 +164,53 @@ const sourceOf = (doc: ReturnType<typeof record>) => ({
   ...toSourceRecord(doc, "received"),
   kind: "invoice" as const,
 });
+const context = () => ({
+  orgId,
+  direction: "received" as const,
+  startDate: "2026-01-01",
+  dryRun: false,
+  counts: emptyCounts(),
+});
+/** A cancellation event alone: no repair step runs before it. */
+const cancelOnly = () =>
+  applyCancellation(
+    context(),
+    { invoiceMark: MARK, cancellationMark: CANCEL_MARK },
+    emptyCursor(),
+  );
+/** A bill a person has from a mail, for the same purchase. */
+const mailBill = (amount: string) =>
+  ingestSourceRecord(orgId, {
+    ...sourceRecord({
+      source: "mailbox",
+      counterpartyTaxId: "123456789",
+      documentNumber: "A-1",
+    }),
+    amount,
+  });
+/** Refuses cancellation cards until the returned function is called. */
+async function refuseCards() {
+  await db().execute(
+    sql.raw(`create or replace function refuse_card() returns trigger
+      language plpgsql as $$ begin raise 'refused'; end $$`),
+  );
+  await db().execute(
+    sql.raw(`create trigger refuse_card before insert on document_flag
+      for each row when (new.kind = 'cancelled_in_source')
+      execute function refuse_card()`),
+  );
+  return () => db().execute(sql`drop trigger refuse_card on document_flag`);
+}
+const storedFlag = (status: string) => async () => {
+  const { id, documentId } = await row();
+  await db().insert(documentFlags).values({
+    orgId,
+    kind: "cancelled_in_source",
+    inboxItemId: id,
+    documentId,
+    status,
+  });
+};
 /** A stored record that nothing booked and no card asks about. */
 const waiting = () =>
   ingestSourceRecord(orgId, sourceOf(record()), { manualOnly: true });
@@ -254,6 +307,55 @@ describe("a record read again", () => {
     expect(await row()).toEqual(before);
   });
 
+  it("A4: a record that gave up is read again only after Sync now", async () => {
+    await unbooked();
+    let cursor = emptyCursor();
+    for (let i = 0; i < 5; i++) cursor = recordAttempt(cursor, MARK);
+    await processPage(context(), page([record(doubled)]), cursor);
+    expect((await row()).amount).toBe("124.00");
+    await processPage(context(), page([record(doubled)]), emptyCursor());
+    expect((await row()).amount).toBe("248.00");
+  });
+
+  it("A5: repair books the new lines once the period opens", async () => {
+    await close();
+    await read(record());
+    await read(record(doubled));
+    await reopen();
+    await sync();
+    expect(await bills()).toMatchObject([{ vatTotal: "48.00" }]);
+  });
+
+  it("A: a sale keeps the new lines, and gets no card", async () => {
+    await sold();
+    m.transmitted.mockResolvedValueOnce(page([record(doubled)]));
+    await sync();
+    expect((await payload()).invoiceDetails).toMatchObject([
+      { netValue: "200.00" },
+    ]);
+    expect(await cards()).toEqual([]);
+  });
+
+  it("stores a new number, day and currency beside the new lines", async () => {
+    await waiting();
+    const { id } = await row();
+    const next = record({ aa: "7", date: "2026-03-11", currency: "USD" });
+    await refreshStoredRow(orgId, id, sourceOf(next), { manualOnly: true });
+    expect(await row()).toMatchObject({
+      documentNumber: "A 7",
+      documentNumberNormalized: expect.stringContaining("7"),
+      issueDate: "2026-03-11",
+      currency: "USD",
+    });
+  });
+
+  it("B1: a carded record stores new lines and keeps its card", async () => {
+    await unbooked();
+    await carded();
+    await read(record(split));
+    expect(await cards()).toHaveLength(1);
+  });
+
   it("B3: an identical read writes nothing", async () => {
     await read(record());
     const before = await row();
@@ -271,17 +373,7 @@ describe("a cancellation", () => {
 
   it("C2: on a waiting record is left to repair, with no card", async () => {
     await waiting();
-    await applyCancellation(
-      {
-        orgId,
-        direction: "received",
-        startDate: "2026-01-01",
-        dryRun: false,
-        counts: emptyCounts(),
-      },
-      { invoiceMark: MARK, cancellationMark: CANCEL_MARK },
-      emptyCursor(),
-    );
+    await cancelOnly();
     expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
     expect(await cards()).toEqual([]);
   });
@@ -363,6 +455,130 @@ describe("a cancellation", () => {
   });
 });
 
+describe("a cancelled record is never booked by a person", () => {
+  const refused = { kind: "unsupported", reason: "cancelled_at_source" };
+
+  it("one that waits for a supplier: a card, and naming one is refused", async () => {
+    await read(record({ issuerVat: null }));
+    expect((await row()).buildFailure).toBe("supplier_required");
+    const plan = await planRecordWithoutSupplier(
+      orgId,
+      (await row()).id,
+      prepareReceivedFromRow,
+    );
+    await cancel();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+    const { id } = await row();
+    expect(
+      await db().transaction((tx) =>
+        bookRecordForSupplier(tx, orgId, id, {
+          plan: plan && "refused" in plan ? null : plan,
+          supplier: () => Promise.reject(new Error("no contact is made")),
+        }),
+      ),
+    ).toEqual({ kind: "cancelled_at_source" });
+    expect(await bills()).toEqual([]);
+  });
+
+  it("C2: one that waits for the next run", async () => {
+    await waiting();
+    await cancelOnly();
+    expect(await bookFromInbox()).toEqual(refused);
+    expect(await bills()).toEqual([]);
+  });
+
+  it("C3: one with a duplicate card, answered 'Not a duplicate'", async () => {
+    await waiting();
+    await carded();
+    await cancelOnly();
+    const { id } = await row();
+    const [card] = (await cards()).filter(
+      (c) => c.kind === "possible_duplicate",
+    );
+    expect(
+      await db().transaction((tx) =>
+        createBillFromRecord(tx, orgId, id, { closeFlagId: card!.id }),
+      ),
+    ).toEqual(refused);
+    expect(await bills()).toEqual([]);
+  });
+});
+
+describe("a stored cancellation that was not acted on", () => {
+  it("raises the card on a later run after a throw past the link", async () => {
+    await read(record());
+    const allow = await refuseCards();
+    await cancel();
+    await allow();
+    expect(await cards()).toEqual([]);
+    await sync();
+    expect(await cards()).toMatchObject([{ kind: "cancelled_in_source" }]);
+  });
+
+  it("raises no card on a bill the person voided", async () => {
+    await read(record());
+    await db()
+      .update(documents)
+      .set({ status: "void", voidReason: "entered_in_error" })
+      .where(eq(documents.orgId, orgId));
+    await cancel();
+    expect(await cards()).toEqual([]);
+  });
+
+  it("leaves a sale whose card a person answered", async () => {
+    await sold();
+    await storedFlag("dismissed")();
+    await cancel("transmitted");
+    m.transmitted.mockResolvedValueOnce(
+      page([{ ...record(), cancelledByMark: CANCEL_MARK }]),
+    );
+    await sync();
+    expect(await bills()).toMatchObject([{ status: "issued" }]);
+  });
+
+  it("D1: a match is linked and carded, though the read lacks the mark", async () => {
+    await waiting();
+    await cancelOnly();
+    await mailBill("248.00");
+    await dispatchInvoice(context(), record(doubled));
+    expect((await row()).documentId).not.toBeNull();
+    expect(await bills()).toHaveLength(1);
+    expect((await cards()).map((c) => c.kind)).toContain("cancelled_in_source");
+  });
+
+  it("D1: a re-read under the row lock keeps a mark stored meanwhile", async () => {
+    await waiting();
+    await cancelOnly();
+    const { id } = await row();
+    await refreshStoredRow(orgId, id, sourceOf(record(doubled)), {
+      manualOnly: true,
+    });
+    expect((await payload()).cancelledByMark).toBe(CANCEL_MARK);
+  });
+});
+
+describe("the card of a waiting cancellation", () => {
+  it("becomes a person's decision when the period opens on one", async () => {
+    await sold();
+    await close();
+    await cancel("transmitted");
+    await db()
+      .update(documentFlags)
+      .set({ status: DOCUMENT_FLAG_STATUS.DISMISSED })
+      .where(eq(documentFlags.orgId, orgId));
+    // Issued by us, so only a person voids it.
+    await db()
+      .update(documents)
+      .set({ issuer: "opentab", origin: "manual" })
+      .where(eq(documents.orgId, orgId));
+    await reopen();
+    await sync();
+    expect(await cards()).toMatchObject([
+      { status: DOCUMENT_FLAG_STATUS.OPEN, detailJson: null },
+    ]);
+  });
+});
+
 describe("mark all as paid", () => {
   const marked = async (card?: {
     status: string;
@@ -407,6 +623,24 @@ describe("mark all as paid", () => {
     ).toBe(0);
   });
 
+  it("E2: leaves out an open card that names no document", async () => {
+    await sold();
+    const { id, documentId } = await row();
+    await db()
+      .update(inboxItems)
+      .set({
+        rawPayloadJson: { ...(await payload()), cancelledByMark: CANCEL_MARK },
+      })
+      .where(eq(inboxItems.id, id));
+    await db().insert(documentFlags).values({
+      orgId,
+      kind: "cancelled_in_source",
+      inboxItemId: id,
+    });
+    expect(documentId).not.toBeNull();
+    expect((await previewMarkPaid(db(), orgId, "2027-01-01")).count).toBe(0);
+  });
+
   it("E4: takes an invoice whose card a person dismissed", async () => {
     expect(await marked({ status: DOCUMENT_FLAG_STATUS.DISMISSED })).toBe(1);
   });
@@ -435,6 +669,16 @@ describe("the download link", () => {
     await read(record());
     await read(record({}, link));
     expect((await row()).pdfState).toBeNull();
+    await read(record());
+    expect((await row()).pdfState).toBe("no_link");
+  });
+
+  it("F4: a failed fetch without a link is not retried", async () => {
+    await read(record({}, link));
+    await db()
+      .update(inboxItems)
+      .set({ pdfState: "failed" })
+      .where(eq(inboxItems.orgId, orgId));
     await read(record());
     expect((await row()).pdfState).toBe("no_link");
   });

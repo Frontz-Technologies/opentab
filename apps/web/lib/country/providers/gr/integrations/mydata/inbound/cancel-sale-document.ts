@@ -10,6 +10,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   notExists,
   or,
   sql,
@@ -71,24 +72,23 @@ export async function storeCancellation(
     );
 }
 
+/** A cancellation card that a person decides, open or answered: none that waits. */
+export const decidingCard = () =>
+  and(
+    eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+    isNull(sql`${documentFlags.detailJson} ->> 'waiting'`),
+  );
+
 /**
- * A cancellation from the source that the document still waits for: a card for
- * it is open or waits for a closed period, or its source row carries it and no
- * card was raised yet. "Mark all as paid" leaves these out. Correlated with
- * `documents`.
+ * A stated cancellation not yet answered on the document (`documents`): its row
+ * carries the mark, or a card is open. "Mark all as paid" leaves these out.
  */
 export const cancelPending = (db: Pick<Db, "select">): SQL => {
-  const card = (of: SQL | undefined) =>
+  const card = (where: SQL | undefined) =>
     db
       .select({ one: sql`1` })
       .from(documentFlags)
-      .where(
-        and(
-          eq(documentFlags.orgId, documents.orgId),
-          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
-          of,
-        ),
-      );
+      .where(and(eq(documentFlags.orgId, documents.orgId), where));
   return sql`(${or(
     exists(
       db
@@ -99,7 +99,15 @@ export const cancelPending = (db: Pick<Db, "select">): SQL => {
             eq(inboxItems.orgId, documents.orgId),
             eq(inboxItems.documentId, documents.id),
             isNotNull(CANCEL_IN_PAYLOAD),
-            notExists(card(eq(documentFlags.inboxItemId, inboxItems.id))),
+            notExists(
+              card(
+                and(
+                  eq(documentFlags.inboxItemId, inboxItems.id),
+                  ne(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
+                  decidingCard(),
+                ),
+              ),
+            ),
           ),
         ),
     ),
@@ -107,10 +115,8 @@ export const cancelPending = (db: Pick<Db, "select">): SQL => {
       card(
         and(
           eq(documentFlags.documentId, documents.id),
-          or(
-            eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
-            sql`${documentFlags.detailJson} ->> 'waiting' is not null`,
-          ),
+          eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
+          eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
         ),
       ),
     ),
@@ -189,7 +195,7 @@ export async function cancelSaleDocument(
   }
   if (doc.deletedAt) return "gone";
   const sale = doc.kind === "invoice" || doc.kind === "credit_note";
-  if (sale && doc.status === "void") return "already";
+  if (doc.status === "void") return "already";
   if (doc.issuer !== "external" || !sale) return "person";
   // Read again under the document's lock: a payment recorded meanwhile counts.
   const active = await activePayments(tx, orgId, documentId);
@@ -224,9 +230,8 @@ export async function cancelSaleDocument(
 }
 
 /**
- * A cancellation that waits for a closed period: a card tells a person,
- * `retryWaitingCancels` tries again on every run and `closeWaiting` closes the
- * card when it went through.
+ * A closed period holds the cancellation back: a card says so, every run tries
+ * again, and `closeWaiting` closes the card when it went through.
  */
 export async function keepWaiting(
   db: Db,

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   documentFlags,
   fiscalPeriods,
@@ -22,7 +22,7 @@ import { refreshStoredRowLocked } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { withOrgLock } from "./lock";
 import { findSubmittedInvoice } from "./match";
-import { pdfStateAtIntake } from "./pdf-link";
+import { pdfStateAtIntake } from "./stored-payload";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import { isTransmittedPurchase } from "./purchase";
 import { settlePurchase, settleSourceReview } from "./settle-purchase";
@@ -116,7 +116,11 @@ async function insertRow(
       .values(values)
       .onConflictDoUpdate({
         target: [inboxItems.orgId, inboxItems.source, inboxItems.externalRef],
-        set: values,
+        // A cancellation stored on the damaged row stays.
+        set: {
+          ...values,
+          rawPayloadJson: sql`coalesce(excluded.raw_payload_json, '{}'::jsonb) || jsonb_strip_nulls(jsonb_build_object('cancelledByMark', ${inboxItems.rawPayloadJson} ->> 'cancelledByMark'))`,
+        },
         setWhere: damagedRows(),
       })
       .returning();

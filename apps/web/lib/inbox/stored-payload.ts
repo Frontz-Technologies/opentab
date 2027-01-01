@@ -5,6 +5,13 @@ import {
   type InboxItemSource,
 } from "@opentab/db/schema";
 
+/** The cancellation the tax office stated for a record, as its payload keeps it. */
+export function cancelMarkOf(payload: unknown): string | null {
+  const mark = (payload as { cancelledByMark?: unknown } | null)
+    ?.cancelledByMark;
+  return typeof mark === "string" && mark ? mark : null;
+}
+
 /** The provider's download link in a stored payload; null when blank or absent. */
 export function pdfLinkOf(payload: unknown): string | null {
   const url = (payload as { downloadingInvoiceUrl?: unknown } | null)
@@ -28,7 +35,9 @@ export function pdfStateAfterRead(
       ? { pdfState: null, pdfAttempts: 0 }
       : {};
   }
-  return row.pdfState === null || row.pdfState === STATE.PENDING
+  return row.pdfState === null ||
+    row.pdfState === STATE.PENDING ||
+    row.pdfState === STATE.FAILED
     ? { pdfState: STATE.NO_LINK, pdfNextAttemptAt: null }
     : {};
 }
