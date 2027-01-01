@@ -178,8 +178,9 @@ describe("myDATA account identity", () => {
     expect(MydataIntegration.accountOf!("x")).toBe(before);
     vi.stubEnv("ENCRYPTION_KEY", "b".repeat(64));
     expect(MydataIntegration.accountOf!("x")).not.toBe(before);
-    vi.unstubAllEnvs();
+    vi.stubEnv("ENCRYPTION_KEY", "");
     expect(MydataIntegration.accountOf!("x")).toBeNull();
+    vi.unstubAllEnvs();
   });
 
   it("names the environment and a keyed hash, never the user id or the key", () => {

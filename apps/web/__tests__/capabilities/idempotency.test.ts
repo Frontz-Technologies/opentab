@@ -216,10 +216,11 @@ describe("mismatch", () => {
     expect(audit.inputHash).toBeNull();
   });
 
-  it("refuses the same call after BETTER_AUTH_SECRET changed", async () => {
+  it("refuses the same call after ENCRYPTION_KEY changed", async () => {
     const execute = executorFor(counting());
     await execute("create_contact", { name: "A" }, await agent("k1"));
-    process.env.BETTER_AUTH_SECRET = "another-secret";
+    const key = process.env.ENCRYPTION_KEY;
+    process.env.ENCRYPTION_KEY = "cd".repeat(32);
     try {
       const again = await execute(
         "create_contact",
@@ -229,7 +230,7 @@ describe("mismatch", () => {
       expect(codeOf(again as never)).toBe("idempotency_mismatch");
       expect(runs).toBe(1);
     } finally {
-      process.env.BETTER_AUTH_SECRET = "test-secret";
+      process.env.ENCRYPTION_KEY = key;
     }
   });
 
