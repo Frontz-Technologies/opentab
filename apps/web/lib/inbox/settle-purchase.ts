@@ -201,11 +201,19 @@ const planOf = (
 /** The bill plan of a stored row as its own fields state it. */
 export async function prepareBillOfRow(
   row: InboxItem,
+  /** False when the caller names the supplier itself. */
+  lookUpSupplier = true,
 ): Promise<{ bill: BillPlan }> {
   const issueDate = row.issueDate ?? (await companyToday(db, row.orgId));
   const record = { ...row, issueDate };
   const base = await orgCurrencyOf(db, row.orgId);
-  const plan = await prepareBillFromRecord(db, row.orgId, record, base);
+  const plan = await prepareBillFromRecord(
+    db,
+    row.orgId,
+    record,
+    base,
+    lookUpSupplier,
+  );
   return { bill: { ...plan, paid: fileProofOf(row) } };
 }
 

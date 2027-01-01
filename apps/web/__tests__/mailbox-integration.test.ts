@@ -28,6 +28,7 @@ vi.mock("@/lib/db", () => ({
 
 import { testMailboxConnection, pollMailbox } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
+import { orgScope } from "./helpers/org-scope";
 
 function raw(id: string): string {
   return [
@@ -89,9 +90,13 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
 
   async function poll(orgId: string) {
     const seen: string[] = [];
-    const outcome = await pollMailbox(orgId, async (m) => {
-      seen.push(m.messageId ?? "");
-    });
+    const outcome = await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async (m) => {
+        seen.push(m.messageId ?? "");
+      },
+    );
     return { seen, outcome };
   }
 
@@ -112,7 +117,11 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
 
   it("lists the folders over implicit TLS and over STARTTLS", async () => {
     const orgA = await newOrg();
-    const tls = await testMailboxConnection(orgA, input());
+    const tls = await testMailboxConnection(
+      orgA,
+      input(),
+      orgScope(dbHolder.current, orgA),
+    );
     expect(tls.kind).toBe("ok");
     if (tls.kind === "ok") {
       expect(tls.folders.map((f) => f.path)).toContain("INBOX");
@@ -122,6 +131,7 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
     const starttls = await testMailboxConnection(
       orgB,
       input({ port: STARTTLS_PORT, security: "starttls" }),
+      orgScope(dbHolder.current, orgB),
     );
     expect(starttls.kind).toBe("ok");
   });
@@ -129,7 +139,11 @@ describe.skipIf(!HOST)("mailbox against a real IMAP server", () => {
   it("reports a wrong password as auth_failed", async () => {
     const orgId = await newOrg();
     expect(
-      await testMailboxConnection(orgId, input({ password: "wrong-" + n })),
+      await testMailboxConnection(
+        orgId,
+        input({ password: "wrong-" + n }),
+        orgScope(dbHolder.current, orgId),
+      ),
     ).toEqual({ kind: "error", code: "auth_failed" });
   });
 

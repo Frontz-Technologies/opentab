@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
   auditEvents,
+  contactIdentifiers,
+  fiscalPeriods,
   organisations,
   documentFlags,
   inboxItems,
@@ -324,6 +326,48 @@ describe("what an inbox answer leaves stored", () => {
 
     expect(out).toMatchObject({ ok: true, data: { kind: "busy" } });
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
+  });
+
+  it("leaves no contact behind a booking the books refuse", async () => {
+    await db.insert(fiscalPeriods).values({
+      orgId: ORG,
+      startsOn: "2025-01-01",
+      endsOn: "2025-01-31",
+      closedAt: new Date(),
+    });
+    const row = await received(
+      { issueDate: "2025-01-10", counterpartyTaxId: "123456783" },
+      { date: "2025-01-10", issuerVat: "123456783" },
+    );
+
+    const out = await createFrom(row.id);
+
+    expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
+    expect(out).not.toMatchObject({ data: { kind: "created" } });
+    expect(
+      await db
+        .select()
+        .from(contactIdentifiers)
+        .where(eq(contactIdentifiers.value, "123456783")),
+    ).toEqual([]);
+  });
+
+  it("answers busy to Keep supplier while the turn is taken", async () => {
+    const bill = await seedBill(db as never, ORG);
+    turn.before = async () => {
+      throw new OrgLockTimeoutError();
+    };
+
+    const out = await execute(
+      "keep_expense_supplier",
+      { documentId: bill.id },
+      ctxFor(db),
+    );
+
+    expect(out).toMatchObject({
+      ok: false,
+      error: { code: "conflict", issues: [{ message: "busy" }] },
+    });
   });
 
   it("does not ignore a record a sync put a card on while it waited", async () => {
