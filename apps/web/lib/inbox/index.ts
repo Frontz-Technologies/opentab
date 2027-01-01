@@ -21,7 +21,7 @@ export {
 } from "./ingest";
 export type { IngestOptions } from "./ingest";
 export { refreshStoredRow } from "./refresh-stored-row";
-export { linkRowToSaleDocument, lockRecordAndTarget } from "./link";
+export { lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";
 export { prepareBillOfRow } from "./settle-purchase";
 export {
