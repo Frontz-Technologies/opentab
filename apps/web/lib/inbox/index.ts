@@ -44,7 +44,7 @@ export { asksPaidOnDocumentDate } from "./paid-question";
 export type { DraftPlan } from "./draft-expense";
 export { isUuid } from "./ids";
 export { attachSourceFile, linkedTargetHasFile } from "./attach-file";
-export type { AttachResult, AttachSourceResult } from "./attach-file";
+export type { AttachResult } from "./attach-file";
 export type { Tx } from "./link";
 export type { AfterLink, PreparedVatFill } from "./missing-vat";
 export { identityFromFields, identityOfRow } from "./identity";
