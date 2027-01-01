@@ -317,13 +317,17 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     });
     await waiting(2);
     // Holding the document here would close a circle through the queued close.
-    await asApp((tx) =>
+    const free = await asApp((tx) =>
       tx.execute(
         sql`select id from document where id = ${id} for update nowait`,
       ),
+    ).then(
+      () => true,
+      () => false,
     );
     release();
     await Promise.all([writer, closer, approved]);
+    expect(free).toBe(true);
   });
 
   it("two overlapping closes at once: one succeeds, the other is refused", async () => {
