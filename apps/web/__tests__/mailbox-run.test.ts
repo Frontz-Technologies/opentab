@@ -29,26 +29,36 @@ import {
 // End-to-end poll job test on the fake mail server and PGlite: staging, limits,
 // given-up mails, and the sweep. Models and queue are mocked.
 
-const { dbHolder, lookupMock, logs, queued, files, ai } = vi.hoisted(() => ({
-  dbHolder: {
-    current: null as unknown as Awaited<
-      ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
-    >["db"],
-  },
-  lookupMock: vi.fn(),
-  logs: [] as unknown[],
-  queued: [] as string[],
-  files: new Map<string, Buffer>(),
-  // AI as the sweep sees it: off, on, or on with a key that cannot be decrypted.
-  ai: { mode: "off" as "off" | "on" | "undecryptable" },
-}));
+const { dbHolder, lookupMock, logs, queued, files, ai, turn } = vi.hoisted(
+  () => ({
+    turn: { busy: false },
+    dbHolder: {
+      current: null as unknown as Awaited<
+        ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
+      >["db"],
+    },
+    lookupMock: vi.fn(),
+    logs: [] as unknown[],
+    queued: [] as string[],
+    files: new Map<string, Buffer>(),
+    // AI as the sweep sees it: off, on, or on with a key that cannot be decrypted.
+    ai: { mode: "off" as "off" | "on" | "undecryptable" },
+  }),
+);
 
 // PGlite has one connection, so the real advisory lock is not available.
 import { fileOfItem } from "./helpers/documents-fixtures";
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      if (turn.busy) throw new real.OrgLockTimeoutError();
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -197,6 +207,7 @@ describe("mailbox poll job", () => {
   });
   beforeEach(async () => {
     resetServer();
+    turn.busy = false;
     logs.length = 0;
     queued.length = 0;
     ai.mode = "off";
@@ -209,6 +220,23 @@ describe("mailbox poll job", () => {
     orgId = org.id;
     const saved = await saveMailbox(dbHolder.current, orgId, base);
     if (saved.kind !== "ok") throw new Error("setup failed");
+  });
+
+  it("leaves a mail for the next run, with no error, while the turn is busy", async () => {
+    setMessages([msg(1, "one")]);
+    turn.busy = true;
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
+    const [row] = await db()
+      .select()
+      .from(connectorSyncStates)
+      .where(eq(connectorSyncStates.orgId, orgId));
+    expect(row.lastError).toBeNull();
+    expect(row.cursorJson).not.toMatchObject({ lastUid: 1 });
+    expect(queued).toEqual([]);
+
+    turn.busy = false;
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
+    expect(queued).toHaveLength(1);
   });
 
   it("looks the mail host up with the organisation's key", async () => {

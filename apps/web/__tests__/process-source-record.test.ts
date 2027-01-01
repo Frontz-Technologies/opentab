@@ -19,7 +19,9 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
-const { dbHolder, files, storage, ai } = vi.hoisted(() => ({
+const { dbHolder, files, storage, ai, turn } = vi.hoisted(() => ({
+  /** How many more times the organisation's turn is not free. */
+  turn: { busy: 0 },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -46,10 +48,23 @@ const { dbHolder, files, storage, ai } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  const wait = () => {
+    if (turn.busy-- > 0) throw new real.OrgLockTimeoutError();
+  };
+  return {
+    ...real,
+    withOrgLock: async (_orgId: string, fn: () => Promise<unknown>) => {
+      wait();
+      return fn();
+    },
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      wait();
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -164,6 +179,7 @@ describe("process-source-record", () => {
     ai.secret = { apiKey: "k", model: "m" };
     ai.extract.mockReset();
     storage.during = null;
+    turn.busy = 0;
     await db()
       .update(mailboxAccounts)
       .set({ enabled: true })
@@ -499,6 +515,26 @@ describe("process-source-record", () => {
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
       expect(ai.extract).toHaveBeenCalledTimes(2);
     });
+
+    it.each([
+      ["a full reading", reading(), "done"],
+      ["a half reading", reading({ totalAmount: null }), "incomplete"],
+    ])(
+      "saves %s again without the model while the turn is busy",
+      async (_name, data, status) => {
+        const id = await stage();
+        ai.extract.mockResolvedValue(data);
+        turn.busy = 1;
+        expect(await run(orgA, id, final)).toEqual({ status });
+        expect(ai.extract).toHaveBeenCalledTimes(1);
+
+        const waiting = await stage();
+        turn.busy = 99;
+        expect(await run(orgA, waiting, final)).toEqual({ status: "busy" });
+        expect((await stateOf(waiting)).read.state).toBe("pending");
+        expect(ai.extract).toHaveBeenCalledTimes(2);
+      },
+    );
 
     it("never lets a late failure overwrite incomplete", async () => {
       const id = await stage();

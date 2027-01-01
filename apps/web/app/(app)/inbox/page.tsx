@@ -47,7 +47,7 @@ export default async function InboxPage({
   // Only an owner or admin can open the mailbox settings and fix it.
   const mailbox = can(session.role, "settings.manage")
     ? await inOrg(
-        { orgId: orgId, userId: session.user.id },
+        { orgId, userId: session.user.id },
         (db) => getMailboxAccountView(orgId, db),
         { readOnly: true },
       )

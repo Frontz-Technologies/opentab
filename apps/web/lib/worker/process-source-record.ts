@@ -11,6 +11,7 @@ import {
   saysStillOwed,
   getStagedSource,
   isLegitimatelyUnmatched,
+  OrgLockTimeoutError,
   ignoreStagedSource,
   markSourceSettled,
   NOT_INVOICE_REASON,
@@ -52,7 +53,16 @@ const WAITING: readonly StoredReadState[] = [
 ];
 
 export type SourceReadStatus =
-  "skipped" | "stopped" | "no_ai" | "not_invoice" | "incomplete" | "done";
+  | "skipped"
+  | "stopped"
+  | "no_ai"
+  | "not_invoice"
+  | "incomplete"
+  | "done"
+  | "busy";
+
+/** Tries for a save that waits for the organisation's turn. */
+const SAVE_TRIES = 3;
 
 /**
  * Returns why a file may not go to the model now, or the key. The
@@ -81,8 +91,8 @@ async function gate(
  * Reads one stored mail file with the model and settles the row. Safe to rerun:
  * stops at any row no longer waiting. Failed reading throws so the queue
  * retries; the last attempt marks failed. Logs codes only, never file names or
- * content. Mailbox or AI off, or no key: nothing is sent; the file stays for a
- * later run.
+ * content. Mailbox or AI off, no key, or a busy turn: no failure is recorded and
+ * the file stays for a later run.
  */
 export async function processSourceRecord(
   rawPayload: unknown,
@@ -119,6 +129,8 @@ export async function processSourceRecord(
   try {
     return await readAndSettle(inOrg, orgId, id, row);
   } catch (err) {
+    // Not a failed read: the row still waits, and the sweep queues it again.
+    if (err instanceof OrgLockTimeoutError) return { status: "busy" };
     log.warn("reading a file failed", {
       // Only our own codes: other messages can hold what the model read.
       code:
@@ -143,6 +155,19 @@ function mark(
   state: StoredReadState,
 ) {
   return inOrg((db) => setReadState(db, orgId, id, state, { from: WAITING }));
+}
+
+/** Retries the save alone, so a busy turn never sends the file to the model again. */
+async function saveInTurn<T>(save: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await save();
+    } catch (err) {
+      if (!(err instanceof OrgLockTimeoutError) || tries >= SAVE_TRIES) {
+        throw err;
+      }
+    }
+  }
 }
 
 async function readAndSettle(
@@ -201,21 +226,26 @@ async function readAndSettle(
   if (verdict.kind === "incomplete") {
     // Keep what was usable, so "Create expense" starts from it.
     const fields = usableFields(data, new Date());
-    await inOrg((db) => saveIncompleteReading(db, orgId, id, fields, WAITING));
+    await saveInTurn(() =>
+      inOrg((db) => saveIncompleteReading(db, orgId, id, fields, WAITING)),
+    );
     return { status: "incomplete" };
   }
   let outcome;
   try {
     const currency = await fileCurrencyOf(orgId);
     const proof = paidProofOf(data, verdict, new Date(), currency);
-    outcome = await completeSourceRecord(
-      orgId,
-      id,
-      verdict.record,
-      proof,
-      !proof && saysStillOwed(data),
+    outcome = await saveInTurn(() =>
+      completeSourceRecord(
+        orgId,
+        id,
+        verdict.record,
+        proof,
+        !proof && saysStillOwed(data),
+      ),
     );
   } catch (err) {
+    if (err instanceof OrgLockTimeoutError) throw err;
     // A reading the schema rejects never gets better: it becomes a to-do.
     if (err instanceof ZodError) {
       await mark(inOrg, orgId, id, READ_STATE.INCOMPLETE);

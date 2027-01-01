@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { FileScope } from "@/lib/files";
 import {
+  OrgLockTimeoutError,
   stageSourceFile,
   type StageInput,
   type StageOutcome,
@@ -49,10 +50,14 @@ function isConnectionLost(err: unknown): boolean {
   return code === "connect_failed" || code === "timeout";
 }
 
-/**
- * Stops the run mid-mail when no more files may be stored. Files already stored
- * from this mail count first, so the run's limit holds.
- */
+/** Stops the run mid-mail. Files already stored from this mail count first, so the run's limit holds. */
+function stopRun(local: Partial<RunCounts>, tally: Partial<RunCounts>): never {
+  // The mail is read again, and lists its skipped files then: not twice.
+  Object.assign(tally, mergeCounts(tally, { ...local, recentSkipped: [] }));
+  throw new StopRun();
+}
+
+/** Stops the run when no more files may be stored. */
 async function ensureRoom(
   mayStage: (storedFromThisMail: number) => Promise<boolean>,
   local: Partial<RunCounts>,
@@ -62,10 +67,7 @@ async function ensureRoom(
   const room = await mayStage(local.received ?? 0).catch(() => {
     throw new OwnSideFault();
   });
-  if (room) return;
-  // The mail is read again, and lists its skipped files then: not twice.
-  Object.assign(tally, mergeCounts(tally, { ...local, recentSkipped: [] }));
-  throw new StopRun();
+  if (!room) stopRun(local, tally);
 }
 
 /**
@@ -155,7 +157,8 @@ export function createMessageHandler(
           .catch((err: unknown) => {
             // Refusals from the store or database are the mail's fault and
             // count against it; storage and connection faults are ours and
-            // count for nothing.
+            // count for nothing. A busy turn is no fault at all.
+            if (err instanceof OrgLockTimeoutError) stopRun(local, tally);
             if (err instanceof ZodError || isDatabaseDataFault(err)) {
               // Kept, so a mail given up later can be listed by this name.
               rememberRefusedFile(err, fileName);
