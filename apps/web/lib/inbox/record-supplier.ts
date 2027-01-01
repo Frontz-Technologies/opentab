@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { lockPeriods } from "@/lib/books";
 import {
   documentFlags,
   inboxItems,
@@ -68,6 +69,7 @@ export async function bookRecordForSupplier(
 ): Promise<InboxBillResult> {
   if (!isUuid(inboxItemId)) return { kind: "not_found" };
   await takeOrgTurn(tx, orgId);
+  await lockPeriods(tx, orgId, "shared");
   const row = await rowOfRecord(tx, orgId, inboxItemId);
   if (!row) return { kind: "not_found" };
   if (row.documentId) return { kind: "booked", id: row.documentId, own: true };

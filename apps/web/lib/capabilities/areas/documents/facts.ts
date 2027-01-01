@@ -17,6 +17,8 @@ import {
   balanceOf,
   creditedAmount,
   lockBillPayments,
+  lockExistingDocuments,
+  lockPayments,
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
@@ -79,23 +81,6 @@ const taxLabel = (t: Tax) =>
     .join(" ");
 const named = (kind: string, number: string | null) =>
   `${kind} ${number ?? "no number"}`;
-
-/**
- * Locks documents in id order, the order `lockDocuments` in lib/books uses, so
- * a writer that takes the same documents never waits for us in a circle. An
- * id that is missing or belongs to another organisation is left out.
- */
-export async function lockDocumentSet(db: Db, orgId: string, ids: string[]) {
-  if (ids.length === 0) return;
-  await db
-    .select({ id: documents.id })
-    .from(documents)
-    .where(
-      and(eq(documents.orgId, orgId), inArray(documents.id, [...new Set(ids)])),
-    )
-    .orderBy(asc(documents.id))
-    .for("update");
-}
 
 /**
  * The open balance of each credited document as it is now, keyed by what a
@@ -315,7 +300,7 @@ async function documentFacts(
   if (!id) {
     // A create has nothing yet; what it will credit is read as it is now.
     if (linking.length === 0) return {};
-    await lockDocumentSet(db, orgId, linking);
+    await lockExistingDocuments(db, orgId, linking);
     const ids = [...new Set(linking)].sort();
     return { ...(await creditedOpen(db, orgId, ids)), _credits: ids.join(",") };
   }
@@ -335,7 +320,7 @@ async function documentFacts(
         ),
       ),
     );
-  await lockDocumentSet(db, orgId, [
+  await lockExistingDocuments(db, orgId, [
     id,
     ...linked.flatMap((l) => [l.from, l.to]),
     ...linking,
@@ -505,11 +490,7 @@ export async function voidPaymentFacts(
 ): Promise<Facts> {
   const { db, principal } = ctx;
   const { orgId } = principal;
-  const locked = await db
-    .select({ id: payments.id })
-    .from(payments)
-    .where(and(eq(payments.orgId, orgId), eq(payments.id, id)))
-    .for("update");
+  const locked = await lockPayments(db, orgId, [id]);
   if (locked.length === 0) return {};
   const shares = await db
     .select({
@@ -532,7 +513,7 @@ export async function voidPaymentFacts(
       ),
     )
     .orderBy(asc(paymentAllocations.documentId));
-  await lockDocumentSet(
+  await lockExistingDocuments(
     db,
     orgId,
     shares.map((s) => s.documentId),
