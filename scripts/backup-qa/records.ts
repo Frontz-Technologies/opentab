@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { encryptApiKey, decryptApiKey } from "../lib/ai/encryption";
 import { encryptField, decryptField } from "../lib/security/crypto";
 import { db } from "../lib/db";
+import { numberColumns } from "../lib/books/document-number";
 import { pruneRecoveryPoints } from "../lib/backup/repository";
 import { backupSet } from "../lib/backup/tools";
 
@@ -54,7 +55,7 @@ async function seed(uploads: string) {
     origin: "manual",
     issuer: "opentab",
     status: "issued",
-    number: documentNumber,
+    ...numberColumns(documentNumber),
     contactId: contact.id,
     counterpartyName: contact.displayName,
     issueDate: "2026-01-02",
