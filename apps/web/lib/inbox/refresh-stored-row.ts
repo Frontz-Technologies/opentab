@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   documentFlags,
@@ -14,8 +15,9 @@ import { sameMoney } from "./draft-expense";
 import { settleStoredRow, type IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
 import { withOrgLock } from "./lock";
+import { cancelMarkOf, pdfStateAfterRead } from "./stored-payload";
 import { followOnBill } from "./refresh-bill";
-import { storedIdentityOf } from "./stored-identity";
+import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -48,60 +50,106 @@ type RefreshRecord = Pick<
   | "counterpartyName"
   | "counterpartyTaxId"
   | "counterpartyCountry"
->;
+  | "rawPayload"
+> &
+  Partial<
+    Pick<
+      SourceRecordInput,
+      "kind" | "documentNumber" | "currency" | "issueDate"
+    >
+  >;
 
 const isUnlinked = (row: InboxItem) =>
   row.status === INBOX_ITEM_STATUS.UNMATCHED && !row.documentId;
 
-/** Whether the new read changes a source column (figures or identity). */
+/** The columns a read states as they are; one it does not state stays. */
+function statedColumns(
+  row: InboxItem,
+  record: RefreshRecord,
+  orgCountry: string,
+) {
+  const identity = storedIdentityOf(record, orgCountry);
+  const { documentNumber, issueDate, currency } = record;
+  const kind =
+    record.kind ??
+    (isCredit(row.kind)
+      ? SOURCE_RECORD_KIND.CREDIT_NOTE
+      : SOURCE_RECORD_KIND.INVOICE);
+  return {
+    // The identity's bareNumber is the source's own, so it comes after.
+    ...(documentNumber !== undefined && numberColumnsOf(documentNumber)),
+    ...identity,
+    ...(issueDate !== undefined && { issueDate }),
+    ...(currency !== undefined && {
+      currency: currency?.toUpperCase() ?? null,
+    }),
+    kind: documentKindOf(identity.direction, kind),
+    ...(record.kind && { isReceipt: kind === SOURCE_RECORD_KIND.RECEIPT }),
+  };
+}
+
+/** Whether the new read changes a source column. */
 function sourceDiffers(
   row: InboxItem,
   record: RefreshRecord,
-  identity: ReturnType<typeof storedIdentityOf>,
+  stated: ReturnType<typeof statedColumns>,
 ) {
   return (
     !sameMoney(row.sourceGrossAmount, record.sourceGrossAmount ?? null) ||
     !sameMoney(row.selfAssessedVat, record.selfAssessedVat ?? null) ||
     !sameMoney(row.bookedVat, record.bookedVat ?? null) ||
     !sameMoney(row.withheldAmount, record.withheldAmount ?? null) ||
-    row.sourceUid !== identity.sourceUid ||
-    row.bareNumber !== identity.bareNumber ||
-    row.direction !== identity.direction ||
-    row.counterpartyName !== identity.counterpartyName ||
-    row.counterpartyCountry !== identity.counterpartyCountry ||
-    row.counterpartyTaxId !== identity.counterpartyTaxId
+    Object.entries(stated).some(
+      ([column, value]) =>
+        column !== "withheldAmount" && row[column as keyof InboxItem] !== value,
+    )
   );
+}
+
+/** The new read's payload as stored, or null when it says nothing new. */
+function newPayload(row: InboxItem, record: RefreshRecord) {
+  if (!record.rawPayload) return null;
+  // As the column keeps it: no undefined fields.
+  const payload = JSON.parse(JSON.stringify(record.rawPayload));
+  // Read under the row lock: a cancellation stored meanwhile stays.
+  const mark = cancelMarkOf(row.rawPayloadJson);
+  if (mark) payload.cancelledByMark ??= mark;
+  return isDeepStrictEqual(row.rawPayloadJson, payload) ? null : payload;
 }
 
 /**
  * Returns what a new read changes on a stored row, or null when nothing. settle
- * is true when amount or review reason changed on an unlinked row.
+ * is true when a column a card asks about changed on an unlinked row.
  */
 function changesOf(row: InboxItem, record: RefreshRecord, orgCountry: string) {
   const unlinked = isUnlinked(row);
   const amountChanged = !sameMoney(row.amount, record.amount);
   const reason = record.reviewReason ?? null;
-  const settle = unlinked && (amountChanged || row.reviewReason !== reason);
-  const identity = storedIdentityOf(record, orgCountry);
-  const sourceChanged = sourceDiffers(row, record, identity);
+  const stated = statedColumns(row, record, orgCountry);
+  // A card about the old number, day, currency or kind says nothing now.
+  const restated = (
+    ["documentNumber", "issueDate", "currency", "kind"] as const
+  ).some((column) => column in stated && row[column] !== stated[column]);
+  const settle =
+    unlinked && (amountChanged || row.reviewReason !== reason || restated);
+  const sourceChanged = sourceDiffers(row, record, stated);
   const reasonChanged = row.reviewReason !== reason;
-  if (!amountChanged && !sourceChanged && !reasonChanged) return null;
+  const payload = newPayload(row, record);
+  if (!amountChanged && !sourceChanged && !reasonChanged && !payload) {
+    return null;
+  }
   return {
     settle,
     set: {
       sourceGrossAmount: record.sourceGrossAmount ?? null,
       selfAssessedVat: record.selfAssessedVat ?? null,
       bookedVat: record.bookedVat ?? null,
-      ...identity,
-      // The kind follows the direction; a credit stays a credit.
-      kind: documentKindOf(
-        identity.direction,
-        isCredit(row.kind)
-          ? SOURCE_RECORD_KIND.CREDIT_NOTE
-          : SOURCE_RECORD_KIND.INVOICE,
-      ),
+      ...stated,
       reviewReason: reason,
       amount: record.amount,
+      ...(payload
+        ? { rawPayloadJson: payload, ...pdfStateAfterRead(row, payload) }
+        : {}),
     },
   };
 }
@@ -131,10 +179,11 @@ const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
 
 /**
  * Refreshes a stored row from a re-read myDATA record; skips ignored rows. The
- * row always stores the new figures and keeps its link. An unlinked row whose
- * amount or review reason changed loses its open cards and is settled again. A
- * linked bill is never changed silently (followOnBill). Returns what came of it,
- * or null. The caller holds the org's lock; never touches an expense.
+ * row always stores the new figures and payload and keeps its link. An unlinked
+ * row whose amount, review reason, number, day, currency or kind changed loses
+ * its open cards and is settled again. A linked bill is never changed silently
+ * (followOnBill). Returns what came of it, or null. The caller holds the org's
+ * lock; never touches an expense.
  */
 export async function refreshStoredRowLocked(
   orgId: string,

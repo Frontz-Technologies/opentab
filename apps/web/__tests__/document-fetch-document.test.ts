@@ -395,7 +395,7 @@ describe("fetchDocumentPdf", () => {
       "no_link",
     );
     expect(await reload(doc.id)).toMatchObject({
-      pdfState: null,
+      pdfState: "no_link",
       pdfAttempts: 0,
     });
     expect(f).not.toHaveBeenCalled();
