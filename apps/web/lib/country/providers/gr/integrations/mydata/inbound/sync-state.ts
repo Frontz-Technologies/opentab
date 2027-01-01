@@ -5,7 +5,6 @@
 import { and, eq, like, or, sql } from "drizzle-orm";
 import { connectorSyncStates } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import { parseCursor, type MydataCursor } from "./cursor";
 import type { SyncCounts } from "./counts";
 
@@ -97,6 +96,7 @@ export async function ensureSyncState(
  * failed one.
  */
 export async function markRunStarted(
+  db: Db,
   orgId: string,
   connector: MydataConnector,
 ): Promise<void> {
@@ -135,6 +135,7 @@ export async function saveCursor(
 
 /** The stored counts of the current chain, or null when none are stored or they do not have the SyncCounts shape. */
 export async function readLastCounts(
+  db: Db,
   orgId: string,
   connector: MydataConnector,
 ): Promise<SyncCounts | null> {
@@ -166,6 +167,7 @@ export async function readLastCounts(
 }
 
 export async function finishRun(
+  db: Db,
   orgId: string,
   connector: MydataConnector,
   counts: SyncCounts,
@@ -185,6 +187,7 @@ export async function finishRun(
 
 /** Stores an error code (never a message or response text) on both directions. */
 export async function recordSyncError(
+  db: Db,
   orgId: string,
   code: string,
 ): Promise<void> {

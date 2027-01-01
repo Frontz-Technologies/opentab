@@ -66,6 +66,7 @@ import {
   type ReadRecord,
 } from "@/lib/inbox";
 import { resolveFlag } from "./helpers/inbox-writers";
+import { orgScope } from "./helpers/org-scope";
 
 // A flag on a mail file: only the tax office may overwrite amounts, and
 // "duplicate" or "keep mine" attach the mail's file to the existing bill.
@@ -99,7 +100,7 @@ describe("flags on a mail file", () => {
     n++;
     const buffer = Buffer.from(`%PDF-1.7 mail file ${n}`);
     const sha = createHash("sha256").update(buffer).digest("hex");
-    const staged = await stageSourceFile(orgId, {
+    const staged = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer,
       name: "bill.pdf",
       mimeType: "application/pdf",

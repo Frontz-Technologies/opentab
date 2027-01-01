@@ -20,8 +20,8 @@ import {
   INBOX_ITEM_STATUS,
   NOT_INVOICE_REASON,
 } from "@opentab/db/schema";
+import type { Db } from "@opentab/db";
 import { closedPeriodsOn } from "@/lib/books";
-import { db } from "@/lib/db";
 import { itemFileJoin, selectItemsWithFile } from "./item-file";
 import { READ_STATE, type StoredReadState } from "./read-state";
 
@@ -42,7 +42,7 @@ export const setReadStateSql = (state: StoredReadState) =>
   sql`jsonb_set(coalesce(${inboxItems.rawPayloadJson}, '{}'::jsonb), '{read}', jsonb_build_object('state', ${state}::text, 'at', ${new Date().toISOString()}::text))`;
 
 /** One mailbox row of the organisation, or null for any other id. */
-export async function getStagedSource(orgId: string, id: string) {
+export async function getStagedSource(db: Db, orgId: string, id: string) {
   const [row] = await selectItemsWithFile(db).where(
     and(
       eq(inboxItems.id, id),
@@ -59,6 +59,7 @@ export async function getStagedSource(orgId: string, id: string) {
  * false when it changed nothing.
  */
 export async function setReadState(
+  db: Db,
   orgId: string,
   id: string,
   state: StoredReadState,
@@ -88,6 +89,7 @@ export async function setReadState(
  * it (`incomplete`), must not close it.
  */
 export async function ignoreStagedSource(
+  db: Db,
   orgId: string,
   id: string,
   reason: string,
@@ -111,7 +113,7 @@ export async function ignoreStagedSource(
 }
 
 /** The newest files judged not to be invoices, for the "Import anyway" list. */
-export async function listNotInvoiceSources(orgId: string, limit = 20) {
+export async function listNotInvoiceSources(db: Db, orgId: string, limit = 20) {
   return db
     .select({
       id: inboxItems.id,
@@ -139,6 +141,7 @@ export async function listNotInvoiceSources(orgId: string, limit = 20) {
  * the caller asks only while the mailbox is on.
  */
 export async function listWaitingSources(
+  db: Db,
   orgId: string,
   before: Date,
   limit = 50,
@@ -175,7 +178,7 @@ export async function listWaitingSources(
 /** How many times the sweep re-queues a read file that never settled. */
 const MAX_SETTLE_TRIES = 5;
 
-const unsettled = (orgId: string, before: Date) =>
+const unsettled = (db: Db, orgId: string, before: Date) =>
   and(
     eq(inboxItems.orgId, orgId),
     eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
@@ -213,6 +216,7 @@ const unsettled = (orgId: string, before: Date) =>
  * repeats the guards, so two sweeps cannot take the same row.
  */
 export async function claimUnsettledSources(
+  db: Db,
   orgId: string,
   before: Date,
   limit = 50,
@@ -220,7 +224,7 @@ export async function claimUnsettledSources(
   const found = await db
     .select({ id: inboxItems.id })
     .from(inboxItems)
-    .where(unsettled(orgId, before))
+    .where(unsettled(db, orgId, before))
     .orderBy(inboxItems.updatedAt)
     .limit(Math.min(Math.max(limit, 1), 200));
   if (found.length === 0) return [];
@@ -232,7 +236,7 @@ export async function claimUnsettledSources(
     })
     .where(
       and(
-        unsettled(orgId, before),
+        unsettled(db, orgId, before),
         inArray(
           inboxItems.id,
           found.map((r) => r.id),
@@ -245,6 +249,7 @@ export async function claimUnsettledSources(
 
 /** Remembers that settling ran to an end, so the sweep never settles it again. */
 export async function markSourceSettled(
+  db: Db,
   orgId: string,
   id: string,
 ): Promise<void> {
@@ -268,6 +273,7 @@ export async function markSourceSettled(
  * queued (the queue was down), so an outage does not use up the tries.
  */
 export async function releaseUnsettledTries(
+  db: Db,
   orgId: string,
   ids: readonly string[],
   retryAt: Date,

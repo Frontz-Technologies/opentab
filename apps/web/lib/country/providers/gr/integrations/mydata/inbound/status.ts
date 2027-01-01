@@ -9,9 +9,9 @@ import {
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import { getPdfCoverage, type PdfCoverage } from "@/lib/document-fetch";
 import { listExceptions, type ExceptionKind, companyToday } from "@/lib/inbox";
+import { inOrg } from "@/lib/tenancy";
 import { parseCursor } from "./cursor";
 import { describeSyncError, type SyncErrorView } from "./describe-error";
 import { MYDATA_CONNECTOR, type MydataConnector } from "./sync-state";
@@ -204,7 +204,7 @@ function directionStatus(
   };
 }
 
-async function loadTotals(orgId: string): Promise<Map<string, number>> {
+async function loadTotals(db: Db, orgId: string): Promise<Map<string, number>> {
   const rows = await db
     .select({ source: inboxItems.source, n: count() })
     .from(inboxItems)
@@ -221,7 +221,7 @@ async function loadTotals(orgId: string): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.source, r.n]));
 }
 
-async function loadWaiting(orgId: string) {
+async function loadWaiting(db: Db, orgId: string) {
   const rows = await listExceptions(orgId, {}, db);
   return WAITING_KINDS.map((kind) => ({
     kind,
@@ -233,21 +233,28 @@ export async function getSyncStatus(
   orgId: string,
   now: Date = new Date(),
 ): Promise<SyncStatus> {
-  const [states, totals, waiting, pdf] = await Promise.all([
-    db
-      .select()
-      .from(connectorSyncStates)
-      .where(
-        and(
-          eq(connectorSyncStates.orgId, orgId),
-          inArray(
-            connectorSyncStates.connector,
-            DIRECTIONS.map((d) => d.connector),
+  const [{ states, totals, today, waiting }, pdf] = await Promise.all([
+    inOrg(
+      { orgId },
+      async (db) => ({
+        states: await db
+          .select()
+          .from(connectorSyncStates)
+          .where(
+            and(
+              eq(connectorSyncStates.orgId, orgId),
+              inArray(
+                connectorSyncStates.connector,
+                DIRECTIONS.map((d) => d.connector),
+              ),
+            ),
           ),
-        ),
-      ),
-    loadTotals(orgId),
-    loadWaiting(orgId),
+        totals: await loadTotals(db, orgId),
+        today: await companyToday(db, orgId, now),
+        waiting: await loadWaiting(db, orgId),
+      }),
+      { readOnly: true },
+    ),
     getPdfCoverage(orgId),
   ]);
   // Received first: it is the direction that exists today.
@@ -269,9 +276,7 @@ export async function getSyncStatus(
       ? new Date(Math.max(...times.map((t) => t.getTime())))
       : null,
     error: lastError ? describeSyncError(lastError) : null,
-    startDate:
-      cursor?.startDate ??
-      `${(await companyToday(db, orgId, now)).slice(0, 4)}-01-01`,
+    startDate: cursor?.startDate ?? `${today.slice(0, 4)}-01-01`,
     moreHistory: cursor?.continuation != null,
     needsReread: plain.some(hasUnreadDocuments),
     directions: rows.flatMap((r) => {
