@@ -15,7 +15,6 @@
  *   });
  */
 export { MAILBOX_PRESETS } from "./presets";
-export type { MailboxPreset, MailboxCredential } from "./presets";
 export {
   saveMailboxAccount,
   checkMailboxHost,
@@ -26,27 +25,9 @@ export {
 } from "./account";
 export { testMailboxConnection } from "./test-connection";
 export { pollMailbox, resetMailboxCursor } from "./poll";
-export { pickAttachmentParts } from "./attachments";
-export type { AttachmentPart, PickResult, SkipReason } from "./attachments";
-export { readCapped } from "./read-part";
-export { sniffFile, safeFileName, cleanName } from "./sniff";
 export * from "./limits";
-export { mergeCounts, emptyCounts, pushRecentSkipped } from "./tally";
-export type { RunCounts, SkippedItem } from "./tally";
-export { createMessageHandler } from "./handle-message";
 export { OwnSideFault } from "./errors";
 export { processMailboxPoll } from "./run";
-export { processMailboxTick, isMailboxDue } from "./tick";
+export { processMailboxTick } from "./tick";
 export { planMailboxPoll } from "./request";
-export type { RequestPollOutcome } from "./request";
-export { isPrivateMailboxAllowed } from "./endpoint";
-export type {
-  MailboxAccountView,
-  MailboxErrorCode,
-  MailboxFolder,
-  MailboxMessage,
-  PollOptions,
-  PollOutcome,
-  SaveMailboxOutcome,
-  TestMailboxOutcome,
-} from "./types";
+export type { MailboxErrorCode, MailboxMessage } from "./types";

@@ -1,6 +1,6 @@
 import type { SupportedCurrencyCode } from "./supported";
 
-export const SUGGESTED_CURRENCY = {
+const SUGGESTED_CURRENCY = {
   AT: "EUR",
   BE: "EUR",
   BG: "EUR",

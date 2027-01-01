@@ -17,4 +17,4 @@ export {
   uploadFile,
 } from "./upload";
 export { sweepOrgFiles } from "./sweep";
-export type { FileFacts, FileScope, NewUpload } from "./upload";
+export type { FileFacts, FileScope } from "./upload";

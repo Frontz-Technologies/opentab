@@ -16,10 +16,4 @@ export {
   demoRefusal,
   isDemoRefusedAuthPath,
 } from "./demo-limits";
-export type { DemoRefusal } from "./demo-limits";
-export {
-  authorize,
-  authorizeSession,
-  getPrincipal,
-  getPrincipalContext,
-} from "./authorize";
+export { authorize, authorizeSession, getPrincipalContext } from "./authorize";

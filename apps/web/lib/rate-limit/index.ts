@@ -3,7 +3,7 @@
  * a limit is refused when Redis is down.
  */
 export { createRateLimit, UNAVAILABLE_RETRY_SEC } from "./limiter";
-export type { RateLimit, RateLimitOptions, RateLimitResult } from "./limiter";
+export type { RateLimit, RateLimitResult } from "./limiter";
 export {
   aiConnectionTestRateLimit,
   chatRateLimit,

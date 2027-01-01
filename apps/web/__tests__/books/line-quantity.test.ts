@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   InvalidContentError,
-  saveDocumentContent,
+  updateDocument,
   type ContentInput,
 } from "@/lib/books";
 import { asApp, createDraftInvoice, createOrg } from "./writer-fixtures";
@@ -28,7 +28,7 @@ const line = (quantity: string) => ({
 const save = async (content: ContentInput) => {
   const id = await createDraftInvoice(db, orgId, {});
   return asApp(db, orgId, (tx) =>
-    saveDocumentContent(tx, { orgId, documentId: id, content }),
+    updateDocument(tx, { orgId, documentId: id, changes: {}, content }),
   );
 };
 
