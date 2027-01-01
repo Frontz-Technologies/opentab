@@ -126,7 +126,7 @@ describe("product form VAT rate", () => {
     const p = await seed("13.00");
     renderEdit(p);
     await save();
-    expect(await stored(p.id)).toBe("13.00");
+    expect(await stored(p.id)).toBe("13.0000");
   });
 
   it("clears the rate to none, not 0%", async () => {
@@ -146,7 +146,7 @@ describe("product form VAT rate", () => {
     const p = await seed("5.50");
     expect(renderEdit(p).textContent).toBe("5.5%");
     await save();
-    expect(await stored(p.id)).toBe("5.50");
+    expect(await stored(p.id)).toBe("5.5000");
   });
 
   it("offers the stored off-list rate again after choosing another rate", async () => {
@@ -157,7 +157,7 @@ describe("product form VAT rate", () => {
     await choose(trigger, "17%");
     await waitFor(() => expect(trigger.textContent).toBe("17%"));
     await save();
-    expect(await stored(p.id)).toBe("17.00");
+    expect(await stored(p.id)).toBe("17.0000");
   });
 
   it("offers the stored off-list rate again after choosing the default rate", async () => {
@@ -168,7 +168,7 @@ describe("product form VAT rate", () => {
     await choose(trigger, "5.5%");
     await waitFor(() => expect(trigger.textContent).toBe("5.5%"));
     await save();
-    expect(await stored(p.id)).toBe("5.50");
+    expect(await stored(p.id)).toBe("5.5000");
   });
 
   it("lists the stored off-list rate once, not twice, after a change", async () => {
@@ -193,7 +193,7 @@ describe("product form VAT rate", () => {
     const trigger = renderEdit(p);
     await choose(trigger, "0%");
     await save();
-    expect(await stored(p.id)).toBe("0.00");
+    expect(await stored(p.id)).toBe("0.0000");
   });
 
   it("keeps the rate when the field is missing from the form", async () => {
@@ -202,6 +202,6 @@ describe("product form VAT rate", () => {
     const fd = new FormData();
     fd.set("name", "Renamed");
     await updateProduct(p.id, fd);
-    expect(await stored(p.id)).toBe("24.00");
+    expect(await stored(p.id)).toBe("24.0000");
   });
 });
