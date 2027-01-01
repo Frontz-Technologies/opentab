@@ -32,6 +32,7 @@ import {
   assertPeriodOpen,
   Money,
   lockDocument,
+  lockPayments,
   voidPayment,
 } from "@/lib/books";
 
@@ -174,22 +175,11 @@ export async function cancelSaleDocument(
   documentId: string,
 ): Promise<CancelOutcome> {
   const first = await activePayments(tx, orgId, documentId);
-  if (first.length > 0) {
-    await tx
-      .select({ id: payments.id })
-      .from(payments)
-      .where(
-        and(
-          eq(payments.orgId, orgId),
-          inArray(
-            payments.id,
-            first.map((p) => p.id),
-          ),
-        ),
-      )
-      .orderBy(asc(payments.id))
-      .for("update");
-  }
+  await lockPayments(
+    tx,
+    orgId,
+    first.map((p) => p.id),
+  );
   let doc;
   try {
     doc = await lockDocument(tx, orgId, documentId);
