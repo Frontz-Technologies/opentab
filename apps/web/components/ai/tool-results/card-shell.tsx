@@ -42,8 +42,8 @@ export function CardShell({
       dateStyle: "medium",
       timeZone: "UTC",
     });
-  const amounts = `amounts.${meta.basis.amounts}`;
-  const field = `dateField.${meta.basis.dateField}`;
+  const amounts = `amounts.${meta.basis?.amounts}`;
+  const field = `dateField.${meta.basis?.dateField}`;
   const basis =
     showBasis && t.has(amounts) && t.has(field)
       ? t("basis", { amounts: t(amounts), field: t(field) })

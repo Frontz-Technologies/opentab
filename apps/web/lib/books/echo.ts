@@ -26,8 +26,12 @@ const stated = (value: string | undefined): string => {
  * ignores the amounts it computes itself, and a fixed tax without a rate
  * (stamp duty, a fee) goes back to a document tax, summed per type and category.
  */
+export function contentOf<M extends ContentInput["mode"]>(
+  mode: M,
+  lines: SentLine[],
+): Extract<ContentInput, { mode: M }>;
 export function contentOf(
-  mode: "computed" | "recorded",
+  mode: ContentInput["mode"],
   lines: SentLine[],
 ): ContentInput {
   if (mode === "recorded") {

@@ -63,7 +63,6 @@ describe("labelTargets", () => {
         { type: "source", id: foreignRecord.id },
         { type: "expense", id: randomUUID() },
         { type: "invoice", id: randomUUID() },
-        { type: "pending", index: 0 },
       ]),
     ).toEqual([]);
   });

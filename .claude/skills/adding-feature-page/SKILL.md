@@ -53,10 +53,9 @@ Reports live under `apps/web/app/(app)/reports/<report>/` (examples: `pnl`, `vat
 1. Add the query to `apps/web/lib/reports/queries.ts`. Signature starts `(orgId, start, end, ...)` and every SQL clause filters `org_id = ${orgId}`.
 2. Add types to `lib/reports/types.ts`. Period helpers are in `lib/reports/periods.ts`.
 3. Expose it as a query capability in `lib/capabilities/areas/report.ts` (`adding-capability`): validate dates with `z.string().date()`, take the org from `ctx.principal`, never from the client, and pass `ctx.db` to the query.
-4. Wrap expensive queries in `getCachedOrCompute` from `lib/reports/cache.ts`. It currently just calls the compute function (no Redis), so do not rely on it for speed.
-5. Charts go in `apps/web/components/reports/charts/` (Recharts). Date range UI: `components/reports/period-selector.tsx`.
-6. Reports are not linked from an overview list. `/reports` redirects to `/reports/pnl`; navigation is the tab list in `app/(app)/reports/reports-tabs.tsx`. Add the new report there. Gate it with a country-provider capability as `vat` does if it is country-specific.
-7. Strings go under the `reports` i18n namespace (`adding-i18n-strings`).
+4. Charts go in `apps/web/components/reports/charts/` (Recharts). Date range UI: `components/reports/period-selector.tsx`.
+5. Reports are not linked from an overview list. `/reports` redirects to `/reports/pnl`; navigation is the tab list in `app/(app)/reports/reports-tabs.tsx`. Add the new report there. Gate it with a country-provider capability as `vat` does if it is country-specific.
+6. Strings go under the `reports` i18n namespace (`adding-i18n-strings`).
 
 ## 6. Verify
 

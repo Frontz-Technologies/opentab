@@ -146,10 +146,10 @@ function makeInserter(
   const { table, afterInsert, db } = args;
   const cols = getTableColumns(table) as Record<string, any>;
   const insertOn = async (
-    exec: unknown,
+    exec: Db,
     vals: Record<string, unknown>[],
   ): Promise<{ id: string }[]> => {
-    const landed = (await (exec as any)
+    const landed = (await exec
       .insert(table)
       .values(vals)
       .onConflictDoNothing()
@@ -158,7 +158,7 @@ function makeInserter(
         ...(afterInsert ? { key: cols.importIdempotencyKey } : {}),
       })) as { id: string; key: string | null }[];
     if (afterInsert && landed.length > 0) {
-      await afterInsert(exec as Db, landed, vals);
+      await afterInsert(exec, landed, vals);
     }
     return landed;
   };

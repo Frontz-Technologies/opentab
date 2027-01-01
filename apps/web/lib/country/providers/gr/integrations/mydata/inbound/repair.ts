@@ -1,7 +1,5 @@
-// Builds the missing record for a stored myDATA row: an expense or invoice a
-// crash left half-finished, or a 5.1, 5.2 or 11.4 credit note an earlier sync
-// stored unbuilt. Builders are idempotent per MARK, so reruns create no
-// duplicates.
+// Builds the record a stored myDATA row still misses: a half-finished bill or invoice, or an
+// unbuilt 5.1, 5.2 or 11.4 credit note. Builders are idempotent per MARK.
 
 import { asc } from "drizzle-orm";
 import { inboxItems } from "@opentab/db/schema";
