@@ -18,6 +18,9 @@
     "countryPlaceholder": "Seleccionar país…",
     "countrySearchPlaceholder": "Buscar país…",
     "countryEmpty": "Ningún país coincide",
+    "timeZonePlaceholder": "Selecciona una zona horaria",
+    "timeZoneSearchPlaceholder": "Buscar zonas horarias…",
+    "timeZoneEmpty": "No se encontró ninguna zona horaria.",
     "currencyPlaceholder": "Seleccionar moneda",
     "currencySearchPlaceholder": "Buscar monedas…",
     "currencyEmpty": "Ninguna moneda coincide",
@@ -43,6 +46,7 @@
       "startYearInFuture": "El año no puede ser posterior a este año.",
       "taxIdUnreadable": "Use solo dígitos y letras latinas en el identificador fiscal.",
       "taxIdTooLong": "El identificador fiscal es demasiado largo: con el prefijo del país debe caber en 50 caracteres.",
+      "timeZoneInvalid": "Elige una zona horaria de la lista.",
       "currencyLocked": "La moneda ya no se puede cambiar: la empresa ya tiene documentos o gastos y sus importes están en esta moneda."
     }
   },
@@ -560,7 +564,9 @@
     "businessCountry": "País de su negocio",
     "booksCurrency": "Moneda de sus libros",
     "booksCurrencyHint": "Sus informes usan esta moneda. Puede cambiarla hasta su primer documento.",
-    "companyRequired": "Elija el país de su negocio y la moneda de sus libros."
+    "timeZone": "Tu zona horaria",
+    "timeZoneHint": "Decide en qué día cae un documento o un pago.",
+    "companyRequired": "Elige el país de tu empresa, tu zona horaria y la moneda de tus libros."
   },
   "dashboard": {
     "title": "Panel",
@@ -851,6 +857,8 @@
     "companyName": "Nombre de la empresa",
     "defaultCurrency": "Moneda predeterminada",
     "fiscalYearStart": "Inicio del año fiscal",
+    "timeZone": "Zona horaria",
+    "timeZoneHelp": "Decide qué día es hoy para tus documentos, pagos e informes.",
     "taxId": "Número de IVA / ID fiscal",
     "taxAuthority": "Autoridad fiscal",
     "country": "País",

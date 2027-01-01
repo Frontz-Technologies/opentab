@@ -27,6 +27,7 @@ const ISSUE_KEYS: Record<string, string> = {
   start_year_in_future: "capabilityErrors.startYearInFuture",
   tax_id_unreadable: "capabilityErrors.taxIdUnreadable",
   tax_id_too_long: "capabilityErrors.taxIdTooLong",
+  time_zone_invalid: "capabilityErrors.timeZoneInvalid",
 };
 
 /**

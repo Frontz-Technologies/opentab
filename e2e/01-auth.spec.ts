@@ -180,6 +180,7 @@ test.describe("Changing the password", () => {
       password: "OldPassword123!",
       country: "GR",
       currency: "EUR",
+      timeZone: "Europe/Athens",
     };
     const newPassword = "NewPassword456!";
     const a = await browser.newContext();

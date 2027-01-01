@@ -16,6 +16,9 @@
     "countryPlaceholder": "Select country…",
     "countrySearchPlaceholder": "Search country…",
     "countryEmpty": "No country matches",
+    "timeZonePlaceholder": "Select a time zone",
+    "timeZoneSearchPlaceholder": "Search time zones…",
+    "timeZoneEmpty": "No time zone found.",
     "currencyPlaceholder": "Select currency",
     "currencySearchPlaceholder": "Search currencies…",
     "soonBadge": "Soon",
@@ -43,6 +46,7 @@
       "startYearInFuture": "The year cannot be later than this year.",
       "taxIdUnreadable": "Use only digits and Latin letters in the tax ID.",
       "taxIdTooLong": "The tax ID is too long: with its country prefix it must fit in 50 characters.",
+      "timeZoneInvalid": "Choose a time zone from the list.",
       "currencyLocked": "The currency cannot be changed any more: the company already has documents or expenses, and their amounts are in this currency."
     }
   },
@@ -560,7 +564,9 @@
     "businessCountry": "Country of your business",
     "booksCurrency": "Currency of your books",
     "booksCurrencyHint": "Your reports use this currency. You can change it until your first document.",
-    "companyRequired": "Choose the country of your business and the currency of your books."
+    "timeZone": "Your time zone",
+    "timeZoneHint": "Decides which day a document or a payment falls on.",
+    "companyRequired": "Choose the country of your business, your time zone and the currency of your books."
   },
   "dashboard": {
     "title": "Dashboard",
@@ -851,6 +857,8 @@
     "companyName": "Company name",
     "defaultCurrency": "Default currency",
     "fiscalYearStart": "Fiscal year start",
+    "timeZone": "Time zone",
+    "timeZoneHelp": "Decides which day is today for your documents, payments and reports.",
     "taxId": "VAT / Tax ID number",
     "taxAuthority": "Tax authority",
     "country": "Country",

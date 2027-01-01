@@ -41,7 +41,7 @@ function companyColumns(data: CompanyFields) {
   };
 }
 
-/** The columns of the base currency, fiscal year and tax settings. */
+/** The columns of the currency, fiscal year, time zone and tax settings. */
 function taxColumns(data: OrganisationFields) {
   // Absent fields leave the stored key alone; "unset" removes it.
   const patch: Record<string, string | number | boolean | null> = {};
@@ -65,6 +65,7 @@ function taxColumns(data: OrganisationFields) {
     : null;
   return {
     defaultCurrency: data.defaultCurrency,
+    timeZone: data.timeZone,
     fiscalYearStart: data.fiscalYearStart,
     taxId: orNull(data.taxId),
     taxAuthority: orNull(data.taxAuthority),
@@ -160,7 +161,7 @@ const updateOrganisationSettings = defineCapability({
   effect: "write",
   title: "Update organisation settings",
   description:
-    "Changes the company details, base currency, fiscal year and the tax settings (tax id, tax office, country, VAT status and period, tax profile) in one step. Send only the fields to change.",
+    "Changes the company details, base currency, fiscal year, time zone and the tax settings (tax id, tax office, country, VAT status and period, tax profile) in one step. Send only the fields to change.",
   input: updateOrganisationSettingsSchema,
   output: z.object({ id: z.uuid() }),
   // Currency, fiscal year and tax settings are R3: never on the agent or MCP.
