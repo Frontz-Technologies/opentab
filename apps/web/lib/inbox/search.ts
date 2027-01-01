@@ -111,8 +111,8 @@ function afterCursor(
  */
 export async function searchDocuments(
   orgId: string,
-  options: SearchOptions = {},
-  db?: Db,
+  options: SearchOptions,
+  db: Db,
 ): Promise<SearchResult> {
   const limit = Math.min(
     Math.max(Math.trunc(options.limit ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1),

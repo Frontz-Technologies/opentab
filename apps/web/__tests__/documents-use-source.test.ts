@@ -79,7 +79,7 @@ import {
   countExpenseIssues,
   describeExceptions,
   listExceptions,
-} from "@/lib/inbox";
+} from "./helpers/inbox-readers";
 import type { SourceChange } from "@/lib/inbox";
 import { resolveFlag } from "./helpers/inbox-writers";
 

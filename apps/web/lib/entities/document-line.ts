@@ -37,6 +37,10 @@ export const billLineSchema = lineSchema.extend({
   unitPrice: decimalInput(6, MOST.unitPrice),
 });
 
+/** What each unit code means, for every schema a model fills. */
+export const UNIT_CODE_HELP =
+  "UN/ECE unit code: C62 one or piece, HUR hour, DAY day, E48 service, MON month, KGM kilogram, LTR litre, MTR metre, KMT kilometre, MTK square metre.";
+
 /** A sales document line: also the catalogue product and unit. */
 export const salesLineSchema = lineSchema.extend({
   productId: z.string().uuid().optional().or(z.literal("")),
@@ -44,7 +48,7 @@ export const salesLineSchema = lineSchema.extend({
     .enum(UNIT_CODES)
     .optional()
     .describe(
-      "UN/ECE unit code: C62 one or piece, HUR hour, DAY day, E48 service, MON month, KGM kilogram, LTR litre, MTR metre, KMT kilometre, MTK square metre. Leave out and write the unit in the name if none fits.",
+      `${UNIT_CODE_HELP} Leave out and write the unit in the name if none fits.`,
     ),
 });
 

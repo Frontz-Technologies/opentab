@@ -56,12 +56,8 @@ vi.mock("next-intl/server", () => ({
 }));
 
 import { settleSale } from "@/lib/inbox/settle-sale";
-import {
-  describeExceptions,
-  groupKey,
-  listExceptions,
-  type ExceptionView,
-} from "@/lib/inbox";
+import { groupKey, type ExceptionView } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/inbox/reconcile-types";
 import { cardLines, showsMismatchLine } from "@/app/(app)/documents/todo-list";
 import { cardHref } from "@/app/(app)/documents/card-href";
