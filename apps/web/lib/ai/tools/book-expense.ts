@@ -100,6 +100,7 @@ function billInput(
     pricesIncludeTax: args.usesInclusiveTax ?? false,
     lines: toDocumentLines(
       args.items.map((item) => ({ ...item, categoryCode: "S" })),
+      "bill",
     ),
   };
 }

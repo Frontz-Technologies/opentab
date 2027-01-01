@@ -4,6 +4,7 @@ import {
   VAT_EXEMPTIONS,
   asksExemptionReason,
   lacksExemptionReason,
+  soleExemptionOf,
 } from "@/lib/entities";
 import { addDaysIso } from "@/lib/iso-date";
 import type { ExemptionChoice } from "./sale-exemption-field";
@@ -34,14 +35,13 @@ export function saleDueDate(
   return addDaysIso(issueDate, paymentTerms);
 }
 
-/** The exemption reason stored for a line, or the fixed reverse-charge one; empty when nothing is stored. */
+/** The exemption reason stored for a line, or the only one its category has; empty when nothing is stored. */
 export function exemptionOf(
   item: LineItem,
   choices: Record<string, ExemptionChoice>,
 ): ExemptionChoice {
-  if (item.categoryCode === "AE") {
-    return { reason: "reverseCharge", text: choices[item.id]?.text ?? "" };
-  }
+  const only = soleExemptionOf(item.categoryCode);
+  if (only) return { reason: only.id, text: choices[item.id]?.text ?? "" };
   return choices[item.id] ?? { reason: "", text: "" };
 }
 
@@ -79,8 +79,9 @@ export function saleFormLines(
       description: item.description || null,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
-      unitCode: item.unitCode || null,
-      categoryCode: item.categoryCode,
+      unitCode: (item.unitCode || null) as SaleFormLine["unitCode"],
+      // Only a bill has lines without a category; the sale schema refuses "".
+      categoryCode: item.categoryCode as SaleFormLine["categoryCode"],
       taxRate: item.taxRate,
       ...(asks && {
         exemptionReasonCode: code,

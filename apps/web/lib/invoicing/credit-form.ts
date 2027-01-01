@@ -75,7 +75,7 @@ function lineExemption(vat: LineVat): LineExemption | null {
   };
 }
 
-/** The form item, unit and exemption entry of one invoice line. */
+/** The form item and exemption entry of one invoice line. */
 function startItem(
   line: CreditInvoiceLine,
   index: number,

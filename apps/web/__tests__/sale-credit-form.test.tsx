@@ -430,7 +430,7 @@ describe("the reasons of the 0% lines", () => {
     renderForm([
       invLine({
         id: "g",
-        categoryCode: "G",
+        categoryCode: "E",
         rate: "0",
         quantity: "1",
         unitPrice: "10.00",

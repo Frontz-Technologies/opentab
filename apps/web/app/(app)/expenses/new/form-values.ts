@@ -9,7 +9,6 @@ type FormLine = BillFormValues["lines"][number];
 type LineExtra = Pick<
   FormLine,
   | "productId"
-  | "unitCode"
   | "exemptionReasonCode"
   | "exemptionReasonText"
   | "otherTaxes"
@@ -79,7 +78,7 @@ function lineOf(
     description: item.description || null,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
-    unitCode: item.unitCode || null,
+    unitCode: (item.unitCode || null) as FormLine["unitCode"],
     categoryCode: item.categoryCode,
     taxRate: item.taxRate,
     ...(stated && {

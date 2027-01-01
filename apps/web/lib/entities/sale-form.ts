@@ -6,7 +6,8 @@ import {
 } from "./document-amounts";
 import { billLineSchema, lineSchema } from "./document-line";
 import { NUMBER_OUT_OF_RANGE_MESSAGE } from "./number-input";
-import { LINE_CATEGORIES, vatExemptionByCode } from "./vat-exemption";
+import { SALE_CATEGORIES, vatExemptionByCode } from "./vat-exemption";
+import { UNIT_CODES } from "@/lib/books/client";
 // Client-safe file of the books module: its index also holds server-only code.
 import { quoteFigures } from "@/lib/books/quote-figures";
 
@@ -16,12 +17,8 @@ export const saleFormLineSchema = z.strictObject({
   description: z.string().max(4000).nullable().optional(),
   quantity: z.string().regex(/^\d{1,8}(\.\d{1,4})?$/),
   unitPrice: z.string().regex(/^\d{1,10}(\.\d{1,6})?$/),
-  unitCode: z
-    .string()
-    .regex(/^[A-Z0-9]{2,3}$/)
-    .nullable()
-    .optional(),
-  categoryCode: z.enum(["", "L", "M", ...LINE_CATEGORIES]),
+  unitCode: z.enum(UNIT_CODES).nullable().optional(),
+  categoryCode: z.enum(SALE_CATEGORIES),
   taxRate: z.string().regex(/^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/),
   exemptionReasonCode: z
     .string()

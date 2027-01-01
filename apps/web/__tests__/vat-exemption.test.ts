@@ -44,8 +44,6 @@ describe("vatExemptionByCode", () => {
 describe("asksExemptionReason", () => {
   it("asks for a reason when the typed rate is 0 and the category is not zero rated", () => {
     expect(asksExemptionReason("S", "0")).toBe(true);
-    expect(asksExemptionReason("L", "0.00")).toBe(true);
-    expect(asksExemptionReason("M", "0")).toBe(true);
     expect(asksExemptionReason("E", "0")).toBe(true);
     expect(asksExemptionReason("AE", "0")).toBe(true);
   });
@@ -55,6 +53,8 @@ describe("asksExemptionReason", () => {
     expect(asksExemptionReason("S", "  ")).toBe(false);
     expect(asksExemptionReason("S", "24")).toBe(false);
     expect(asksExemptionReason("Z", "0")).toBe(false);
+    expect(asksExemptionReason("L", "0")).toBe(false);
+    expect(asksExemptionReason("M", "0.00")).toBe(false);
     expect(asksExemptionReason("", "0")).toBe(false);
   });
 });

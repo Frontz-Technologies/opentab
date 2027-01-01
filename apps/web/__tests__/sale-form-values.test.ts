@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   exemptionMissing,
+  saleFormLines,
   saleDueBefore,
   saleDueDate,
   saleFormValues,
@@ -284,6 +285,28 @@ describe("saleFormValues", () => {
       exemptionMissing({ ...std, categoryCode: "Z", taxRate: "0" }, {}),
     ).toBe(false);
   });
+});
+
+describe("a category with one reason (AE, K, G, O)", () => {
+  it.each([
+    ["AE", "VATEX-EU-AE"],
+    ["K", "VATEX-EU-IC"],
+    ["G", "VATEX-EU-G"],
+    ["O", "VATEX-EU-O"],
+  ] as const)(
+    "%s keeps it whatever was chosen, with the own text",
+    (categoryCode, code) => {
+      const items = [{ ...baseState.items[0], categoryCode, taxRate: "0" }];
+      const [line] = saleFormLines(items, {
+        i1: { reason: "smallBusiness", text: "Own words" },
+      });
+      expect(line).toMatchObject({
+        categoryCode,
+        exemptionReasonCode: code,
+        exemptionReasonText: "Own words",
+      });
+    },
+  );
 });
 
 describe("saleDueBefore and saleRateMissing", () => {
