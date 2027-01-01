@@ -13,10 +13,9 @@ import { invoice } from "./helpers/mydata-sync-fixtures";
 import { purchaseLines, purchasesOf } from "./helpers/purchase-view";
 
 /**
- * With no keyed draft to adopt, a fresh draft starts at 0.00 VAT (the record's
- * amount is the line, inclusive). If the fill gives it the record's VAT, the
- * expense is created; if nothing fills it, no expense is made, the row gets
- * amount_mismatch and stays unmatched.
+ * A new bill of a stored record takes its VAT from the record's lines. One
+ * planned without them books 0.00 VAT, so a record that states another VAT makes
+ * no bill: the row gets amount_mismatch and stays unmatched.
  */
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
