@@ -393,7 +393,9 @@ const BOOK_TABLES = new Set(
   expenseCategories expenseGroups fiscalPeriods inboxItems paymentAllocations
   payments products taxRates`.split(/\s+/),
 );
-const BOOK_MODULE = /^@\/lib\/(books|inbox|document-files|import|demo)(\/|$)/;
+// `books/client` is pure: client-graph.repo.test.ts keeps the database out of it.
+const BOOK_MODULE =
+  /^@\/lib\/(?!books\/client$)(books|inbox|document-files|import|demo)(\/|$)/;
 const ROW_WRITES = new Set(["insert", "update", "delete"]);
 /** Background code: `lib` but where those writes live or run in a command. */
 const BACKGROUND =

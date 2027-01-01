@@ -487,6 +487,16 @@ export async function book() { return inOrg; }
     ]);
   });
 
+  it("the pure part of the books is free, its neighbours are not", () => {
+    const job = {
+      "lib/worker/a.ts": `import { anyRule } from "@/lib/books/client";`,
+      "lib/worker/b.ts": `import { anyRule } from "@/lib/books/client-writes";`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/b.ts#anyRule: books outside a command",
+    ]);
+  });
+
   it("the books or the inbox taken whole, late or passed on", () => {
     const job = {
       "lib/worker/a.ts": `import * as books from "@/lib/books";
