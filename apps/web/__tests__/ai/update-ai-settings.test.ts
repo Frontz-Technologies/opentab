@@ -27,8 +27,8 @@ const { dbHolder, getSessionMock, assertPublicAddressMock, logCalls } =
     logCalls: [] as unknown[][],
   }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));

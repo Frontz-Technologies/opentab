@@ -3,6 +3,7 @@
  * (and user) set for row-level security. Rules: AGENTS.md.
  */
 export {
+  inNoOrg,
   inOrg,
   inUser,
   NestedTenantScopeError,

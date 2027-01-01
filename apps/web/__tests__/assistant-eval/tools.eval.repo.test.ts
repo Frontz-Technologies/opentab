@@ -14,8 +14,8 @@ const { dbHolder, sessionOrg } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
   sessionOrg: { current: "" },
 }));
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));

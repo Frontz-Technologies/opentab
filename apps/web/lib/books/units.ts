@@ -1,16 +1,6 @@
-export const UNIT_CODES = [
-  "C62",
-  "HUR",
-  "DAY",
-  "E48",
-  "MON",
-  "KGM",
-  "LTR",
-  "MTR",
-  "KMT",
-  "MTK",
-] as const;
-export type UnitCode = (typeof UNIT_CODES)[number];
+import { UNIT_CODES, type UnitCode } from "@opentab/db/rules";
+
+export { UNIT_CODES, type UnitCode };
 
 const UNIT_LOOKUP: Record<string, UnitCode> = {
   item: "C62",

@@ -20,10 +20,12 @@ vi.mock("@/lib/capabilities", () => ({
   },
 }));
 vi.mock("@/lib/web-context", () => ({ contextForWeb: async () => ({}) }));
-vi.mock("@/lib/db", () => ({ db: {} }));
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: object) => unknown) => fn({}),
+}));
 vi.mock("@/lib/session", () => ({
   getSession: vi.fn(async () => ({
-    user: { name: "n", email: "e" },
+    user: { id: "u1", name: "n", email: "e" },
     role: "owner",
     org: { id: "org-1" },
   })),

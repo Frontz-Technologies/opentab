@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getSession = vi.hoisted(() => vi.fn());
-const limit = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", () => ({ getSession }));
-vi.mock("@/lib/db", () => ({
-  db: { select: () => ({ from: () => ({ where: () => ({ limit }) }) }) },
-}));
 
 const memo = vi.hoisted(() => ({ store: new Map<string, unknown>() }));
 vi.mock("react", async (importActual) => {
@@ -28,18 +24,15 @@ describe("contextForWeb", () => {
   beforeEach(() => {
     memo.store.clear();
     getSession.mockReset();
-    limit.mockReset();
     getSession.mockResolvedValue({
-      user: { id: "u1", locale: "el" },
+      user: { id: "u1", locale: "el", timeZone: "UTC" },
       org: { id: "o1", countryCode: "GR", defaultCurrency: "EUR" },
       role: "admin",
     });
-    limit.mockResolvedValue([{ timezone: "UTC" }]);
   });
 
-  it("takes org and locale from the session and reads only the user's zone", async () => {
+  it("takes org, locale and the user's zone from the session", async () => {
     const ctx = await contextForWeb();
-    expect(limit).toHaveBeenCalledTimes(1);
     expect(ctx.principal).toEqual({
       orgId: "o1",
       userId: "u1",
@@ -59,6 +52,5 @@ describe("contextForWeb", () => {
     await contextForWeb();
     await contextForAgent({ threadId: null });
     expect(getSession).toHaveBeenCalledTimes(1);
-    expect(limit).toHaveBeenCalledTimes(1);
   });
 });

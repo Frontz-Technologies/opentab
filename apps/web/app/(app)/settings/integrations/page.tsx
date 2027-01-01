@@ -7,7 +7,6 @@ import { isMcpEnabled, listConnections } from "@/lib/mcp";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { IntegrationCard } from "@/components/settings/integration-card";
-import { db } from "@/lib/db";
 import {
   enabledIntegrations,
   getCountryProvider,
@@ -35,38 +34,40 @@ export default async function IntegrationsPage() {
     (i) => i.settingsPage,
   );
 
-  const configuredByKind = new Set(
-    configurableIntegrations.length > 0
-      ? (await enabledIntegrations(db, session.org)).map((i) => i.kind)
-      : [],
-  );
-
-  // A stored myDATA login that cannot be read is not shown as connected.
-  const loginLost =
-    configuredByKind.has("mydata") &&
-    (await mydataLoginState(db, session.org.id)) !== "readable";
-  if (loginLost) configuredByKind.delete("mydata");
-
-  const aiSettings = isOwnerOrAdmin
-    ? await getAiSettings(session.org.id)
-    : null;
   // The card shows "connected" when the deployment env supplies a key
   // (any feature gets a usable secret) or the per-org row is enabled.
   const aiKeyFromEnv = isOwnerOrAdmin && Boolean(getEnvAiApiKey());
 
-  const mailbox = isOwnerOrAdmin
-    ? await inOrg(
-        { orgId: session.org.id, userId: session.user.id },
-        (db) => getMailboxAccountView(session.org.id, db),
-        { readOnly: true },
-      )
-    : null;
-
+  const orgId = session.org.id;
+  const { configuredByKind, loginLost, aiSettings, mailbox, connectedApps } =
+    await inOrg(
+      { orgId, userId: session.user.id },
+      async (db) => {
+        const configuredByKind = new Set(
+          configurableIntegrations.length > 0
+            ? (await enabledIntegrations(db, session.org)).map((i) => i.kind)
+            : [],
+        );
+        // A stored myDATA login that cannot be read is not shown as connected.
+        const loginLost =
+          configuredByKind.has("mydata") &&
+          (await mydataLoginState(db, orgId)) !== "readable";
+        if (loginLost) configuredByKind.delete("mydata");
+        return {
+          configuredByKind,
+          loginLost,
+          aiSettings: isOwnerOrAdmin ? await getAiSettings(orgId, db) : null,
+          mailbox: isOwnerOrAdmin
+            ? await getMailboxAccountView(orgId, db)
+            : null,
+          connectedApps: isMcpEnabled()
+            ? await listConnections(db, session.user.id)
+            : [],
+        };
+      },
+      { readOnly: true },
+    );
   const mailboxState = mailboxCardState(mailbox);
-
-  const connectedApps = isMcpEnabled()
-    ? await listConnections(db, session.user.id)
-    : [];
 
   const statusLabels = {
     connected: t("connected"),

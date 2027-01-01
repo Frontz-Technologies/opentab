@@ -38,8 +38,8 @@ const { dbHolder, m, withPage, plain } = vi.hoisted(() => {
 });
 withPage.configSchema = plain.configSchema = z.object({ token: z.string() });
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));

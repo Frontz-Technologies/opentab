@@ -8,12 +8,16 @@ const { getRowMock, assertPublicAddressMock } = vi.hoisted(() => ({
   assertPublicAddressMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
+// The select chain answers with the row; a scope hands the same stand-in over.
+const { db } = vi.hoisted(() => ({
   db: {
     select: () => ({
       from: () => ({ where: () => ({ limit: () => getRowMock() }) }),
     }),
-  },
+  } as never,
+}));
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (tx: unknown) => unknown) => fn(db),
 }));
 vi.mock("@/lib/ai/encryption", () => ({
   encryptApiKey: () => ({ encrypted: "x", iv: "y", last4: "1234" }),
@@ -155,7 +159,7 @@ describe("getAiSettings base URL flags", () => {
     getRowMock.mockResolvedValue([
       row({ baseUrl: "https://llm.example.com/v1" }),
     ]);
-    expect(await getAiSettings("org-1")).toMatchObject({
+    expect(await getAiSettings("org-1", db)).toMatchObject({
       baseUrl: "https://llm.example.com/v1",
       baseUrlOverriddenByEnv: false,
     });
@@ -164,13 +168,15 @@ describe("getAiSettings base URL flags", () => {
   it("flags the base URL as set by deployment for AI_BASE_URL", async () => {
     process.env.AI_BASE_URL = "https://env.example.com/v1";
     getRowMock.mockResolvedValue([row()]);
-    expect((await getAiSettings("org-1"))?.baseUrlOverriddenByEnv).toBe(true);
+    expect((await getAiSettings("org-1", db))?.baseUrlOverriddenByEnv).toBe(
+      true,
+    );
   });
 
   it("flags it for a deployment key too, and AI_API_KEY counts as the key override", async () => {
     process.env.AI_API_KEY = "k";
     getRowMock.mockResolvedValue([row()]);
-    const result = await getAiSettings("org-1");
+    const result = await getAiSettings("org-1", db);
     expect(result?.baseUrlOverriddenByEnv).toBe(true);
     expect(result?.apiKeyOverriddenByEnv).toBe(true);
   });

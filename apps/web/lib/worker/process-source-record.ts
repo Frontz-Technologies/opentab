@@ -71,10 +71,12 @@ async function gate(
   inOrg: FileScope,
   orgId: string,
 ): Promise<{ state: "stopped" | "no_ai" } | { secret: AiSecret }> {
-  const enabled = await inOrg((db) => isMailboxEnabled(orgId, db));
+  const { enabled, settings } = await inOrg(async (db) => {
+    const enabled = await isMailboxEnabled(orgId, db);
+    return { enabled, settings: enabled && (await getAiSettings(orgId, db)) };
+  });
   if (!enabled) return { state: "stopped" };
   if (!isFeatureEnabled("extraction")) return { state: "no_ai" };
-  const settings = await getAiSettings(orgId);
   if (settings && (!settings.enabled || !settings.receiptExtractionEnabled)) {
     return { state: "no_ai" };
   }

@@ -1,4 +1,4 @@
-import { filePayments, mergePayments } from "./payment-doubt";
+import { mergePayments } from "./payment-doubt";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   inboxItems,
@@ -246,7 +246,7 @@ export async function describeExceptions(
       },
     ),
   );
-  return withUndo(db, orgId, await withMovingQuotes(db, orgId, views));
+  return withUndo(await withMovingQuotes(db, orgId, views));
 }
 
 function targetOf(
@@ -461,22 +461,12 @@ function buttonsOf(
   );
 }
 
-/** The payment a doubted card can take back. */
-async function withUndo(
-  db: Db,
-  orgId: string,
-  views: ExceptionView[],
-): Promise<ExceptionView[]> {
-  const doubted = (v: ExceptionView) => v.flagKind === "payment_doubted";
-  const paid = await filePayments(
-    db,
-    orgId,
-    views.filter(doubted).flatMap((v) => v.target.expenseId ?? []),
-  );
+/** The payment a doubted card can take back: the one it asks about. */
+function withUndo(views: ExceptionView[]): ExceptionView[] {
   return views.map((v) => {
     const documentId = v.target.expenseId;
-    const paymentId = documentId && paid.get(documentId);
-    return doubted(v) && paymentId
+    const paymentId = v.flagDetail?.paymentId;
+    return v.flagKind === "payment_doubted" && documentId && paymentId
       ? { ...v, undo: { paymentId, documentId } }
       : v;
   });

@@ -1,4 +1,5 @@
 import type { Db } from "@opentab/db";
+import { closeStaleDoubts } from "@/lib/inbox";
 import {
   updateBill,
   updateDocument,
@@ -35,5 +36,7 @@ export async function saveEdit(
     paidOn: extra.paidOn,
     paymentFollowed: (change) => (followed = change),
   });
+  // The edit may have undone the payment a doubt asks about.
+  await closeStaleDoubts(db, edit.orgId);
   return followed;
 }

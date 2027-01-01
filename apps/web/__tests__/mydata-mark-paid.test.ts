@@ -29,7 +29,8 @@ import { credits } from "./reports/doc-put";
 // stale previews, roles. Matches single mark-paid; never calls the tax authority.
 // Sales issued elsewhere: issuer external, origin integration, integration mydata.
 
-const { dbHolder, m } = vi.hoisted(() => ({
+const { dbHolder, m, saved } = vi.hoisted(() => ({
+  saved: { timeZone: "UTC" },
   dbHolder: {
     current: null as unknown as Awaited<
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
@@ -43,8 +44,8 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -158,7 +159,12 @@ describe("mark imported invoices as paid", () => {
     m.getSession.mockResolvedValue({
       role: "owner",
       org: { id: orgId, countryCode: "GR" },
-      user: { id: "u1" },
+      user: {
+        id: "u1",
+        get timeZone() {
+          return saved.timeZone;
+        },
+      },
     });
   });
 
@@ -600,11 +606,11 @@ describe("mark imported invoices as paid", () => {
       }
       const range = [new Date("2026-01-01"), new Date("2026-12-31")] as const;
       const snapshot = async () => ({
-        out: await queries.getOutstanding(orgId, undefined, {
+        out: await queries.getOutstanding(orgId, db(), {
           today: "2026-06-01",
         }),
-        revenue: await queries.getRevenue(orgId, ...range),
-        vat: await queries.getOutputVat(orgId, ...range),
+        revenue: await queries.getRevenue(orgId, ...range, db()),
+        vat: await queries.getOutputVat(orgId, ...range, db()),
       });
       const before = await snapshot();
       const preview = await lib.previewMarkPaid(db(), orgId, CUTOFF);
@@ -632,7 +638,12 @@ describe("mark imported invoices as paid", () => {
       m.getSession.mockResolvedValue({
         role,
         org: { id: orgId, countryCode: "GR" },
-        user: { id: "u1" },
+        user: {
+          id: "u1",
+          get timeZone() {
+            return saved.timeZone;
+          },
+        },
       });
       expect(await bulk.previewMarkImportedPaid(CUTOFF)).toMatchObject({
         ok: false,
@@ -716,10 +727,7 @@ describe("mark imported invoices as paid", () => {
     });
 
     it("uses the calendar of the user's time zone for today", async () => {
-      await db()
-        .update(users)
-        .set({ timezone: "Pacific/Kiritimati" })
-        .where(eq(users.id, "u1"));
+      saved.timeZone = "Pacific/Kiritimati";
       const tomorrowUtc = new Date(Date.now() + 86_400_000)
         .toISOString()
         .slice(0, 10);
@@ -729,10 +737,7 @@ describe("mark imported invoices as paid", () => {
         timeZone: "Pacific/Kiritimati",
       }).format(new Date());
       expect(result.ok).toBe(tomorrowUtc <= kiritimatiToday);
-      await db()
-        .update(users)
-        .set({ timezone: "UTC" })
-        .where(eq(users.id, "u1"));
+      saved.timeZone = "UTC";
     });
 
     it("is refused when myDATA is not connected", async () => {

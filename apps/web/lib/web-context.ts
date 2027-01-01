@@ -1,8 +1,6 @@
 // The capability context of the signed-in user. Only the web imports this: it
 // loads the session, which jobs and the worker must not.
 import { cache } from "react";
-import { eq } from "drizzle-orm";
-import { users } from "@opentab/db/schema";
 import { getPrincipalContext } from "@/lib/authorize";
 import {
   buildContext,
@@ -14,23 +12,15 @@ import {
   type ExecutionContext,
 } from "@/lib/capabilities";
 import { getCountryProvider } from "@/lib/country";
-import { db as sharedDb } from "@/lib/db";
 import { currentTraceId } from "@/lib/logging";
 
-/** Read once per request: the session and the user's zone. */
+/** Read once per request; the facts all come with the session. */
 const webFacts = cache(async (): Promise<BuildContextInput> => {
   const facts = await getPrincipalContext();
-  const [user] = await sharedDb
-    .select({ timezone: users.timezone })
-    .from(users)
-    .where(eq(users.id, facts.principal.userId))
-    .limit(1);
   return {
     ...facts,
-    timeZone: user?.timezone,
     defaultTimeZone: getCountryProvider(facts.countryCode).defaultTimeZone,
     traceId: currentTraceId() ?? null,
-    db: sharedDb,
   };
 });
 

@@ -12,7 +12,7 @@ import {
   type CapabilityResult,
 } from "./errors";
 import type { Registry } from "./registry";
-import { scopeFor } from "./scope";
+import { baseOf, scopeFor } from "./scope";
 import {
   errorResult,
   cleanNextActions,
@@ -198,7 +198,7 @@ export async function runPrepare(
               }
               return answer;
             },
-            { base: ctx.db, readOnly: true },
+            { base: baseOf(ctx.db), readOnly: true },
           )
         : null;
     if (stored) return { ended: replayOf(stored) };

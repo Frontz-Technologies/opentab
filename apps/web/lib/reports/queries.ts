@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import type { DbInstance } from "./sql";
 import * as doc from "./document-queries";
 import { docNet } from "./document-sql";
@@ -21,7 +20,7 @@ export async function getRevenue(
   orgId: string,
   start: Date,
   end: Date,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<{ total: number; count: number }> {
   return doc.docTotal("sale", { orgId, start, end, db: dbInstance }, docNet);
 }
@@ -33,7 +32,7 @@ export async function getRevenueByClient(
   orgId: string,
   start: Date,
   end: Date,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
   { limit = 10 }: { limit?: number } = {},
 ): Promise<RevenueByCientRow[]> {
   const rows = await doc.docRevenueByClient({
@@ -58,7 +57,7 @@ export async function getRevenueByPeriod(
   start: Date,
   end: Date,
   bucket: "day" | "week" | "month",
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<TimeBucketRow[]> {
   return doc.docPeriod(
     "sale",
@@ -74,7 +73,7 @@ export async function getExpenseTotal(
   orgId: string,
   start: Date,
   end: Date,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<{ total: number; count: number }> {
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   return doc.docTotal(
@@ -88,7 +87,7 @@ export async function getExpensesByCategory(
   orgId: string,
   start: Date,
   end: Date,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<ExpenseByCategoryRow[]> {
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   return withShares(
@@ -102,7 +101,7 @@ export async function getExpensesByCategory(
 // `today` (YYYY-MM-DD) is the calendar day "overdue" counts from.
 export async function getOutstanding(
   orgId: string,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
   { today }: { today: string },
 ): Promise<{
   total: number;
@@ -136,7 +135,7 @@ const AGEING_ORDER: AgeingBucketName[] = [
 export async function getOutstandingAgeing(
   orgId: string,
   today: string,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<AgeingBucketRow[]> {
   const found = await doc.docOutstandingAgeing(orgId, today, dbInstance);
   return AGEING_ORDER.map((bucket) => {
@@ -155,7 +154,7 @@ export async function listOutstandingInvoices(
     limit: number;
     offset: number;
   },
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<{ rows: OutstandingInvoiceRow[]; total: number }> {
   return doc.docOutstandingList(orgId, opts, dbInstance);
 }
@@ -165,7 +164,7 @@ export async function getOutputVat(
   orgId: string,
   start: Date,
   end: Date,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<VatLineRow[]> {
   return doc.docVat("sale", { orgId, start, end, db: dbInstance });
 }
@@ -175,7 +174,7 @@ export async function getExpensesByPeriod(
   start: Date,
   end: Date,
   bucket: "day" | "week" | "month",
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<TimeBucketRow[]> {
   const reclaims = await resolveReclaimsVat(orgId, dbInstance);
   return doc.docPeriod(
@@ -191,7 +190,7 @@ export async function getCashFlowData(
   start: Date,
   end: Date,
   bucket: "day" | "week" | "month" = "day",
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<{ revenue: TimeBucketRow[]; expenses: TimeBucketRow[] }> {
   const [revenue, expenses] = await Promise.all([
     getRevenueByPeriod(orgId, start, end, bucket, dbInstance),
@@ -205,7 +204,7 @@ export async function getInputVat(
   orgId: string,
   start: Date,
   end: Date,
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<VatLineRow[]> {
   return doc.docVat("purchase", { orgId, start, end, db: dbInstance });
 }

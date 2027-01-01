@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { getInputVat, getOutputVat } from "./queries";
 import type { DbInstance } from "./sql";
 import type { VatReportData } from "./types";
@@ -12,7 +11,7 @@ export async function getVatPosition(
   start: Date,
   end: Date,
   rateLabels: ReadonlyMap<number, string> = new Map(),
-  dbInstance: DbInstance = db,
+  dbInstance: DbInstance,
 ): Promise<VatReportData> {
   const [output, input] = await Promise.all([
     getOutputVat(orgId, start, end, dbInstance),
