@@ -2,7 +2,6 @@ import { or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { bookedPurchases, documentIssueConditions } from "./document-issues";
 
 export type ExpenseIssueKind = "receipt" | "category" | "vat";
@@ -22,7 +21,7 @@ const counts = (cond: Record<ExpenseIssueKind, SQL>) => ({
 /** How many bills and supplier credits need each fix, and how many need any. */
 export async function countExpenseIssues(
   orgId: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<Record<ExpenseIssueFilter, number>> {
   const [counted] = await db
     .select(counts(documentIssueConditions(orgId)))

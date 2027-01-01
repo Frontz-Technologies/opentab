@@ -202,7 +202,8 @@ describe("AC-5: credit notes stored by earlier syncs count at the next run", () 
     ).toBe("990.00");
     expect((await expenseRows()).map((r) => r.total)).toEqual(["-1000.00"]);
 
-    const { describeExceptions, listExceptions } = await import("@/lib/inbox");
+    const { describeExceptions, listExceptions } =
+      await import("./helpers/inbox-readers");
     const cards = (
       await describeExceptions(orgId, await listExceptions(orgId))
     ).filter((c) => c.flagDetail);

@@ -221,8 +221,8 @@ async function loadTotals(db: Db, orgId: string): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.source, r.n]));
 }
 
-async function loadWaiting(orgId: string) {
-  const rows = await listExceptions(orgId);
+async function loadWaiting(db: Db, orgId: string) {
+  const rows = await listExceptions(orgId, {}, db);
   return WAITING_KINDS.map((kind) => ({
     kind,
     count: rows.filter((r) => r.kind === kind).length,
@@ -233,7 +233,7 @@ export async function getSyncStatus(
   orgId: string,
   now: Date = new Date(),
 ): Promise<SyncStatus> {
-  const [{ states, totals, today }, waiting, pdf] = await Promise.all([
+  const [{ states, totals, today, waiting }, pdf] = await Promise.all([
     inOrg(
       { orgId },
       async (db) => ({
@@ -251,10 +251,10 @@ export async function getSyncStatus(
           ),
         totals: await loadTotals(db, orgId),
         today: await companyToday(db, orgId, now),
+        waiting: await loadWaiting(db, orgId),
       }),
       { readOnly: true },
     ),
-    loadWaiting(orgId),
     getPdfCoverage(orgId),
   ]);
   // Received first: it is the direction that exists today.

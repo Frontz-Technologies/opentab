@@ -55,12 +55,11 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  describeExceptions,
   ingestSourceRecord,
   isAmountLocked,
-  listExceptions,
   type AfterLink,
 } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 // "Keep mine" and "It is a duplicate" attach the record to the user's bill

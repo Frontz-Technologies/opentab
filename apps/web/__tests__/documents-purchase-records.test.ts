@@ -41,7 +41,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: <T>(_orgId: string, fn: () => Promise<T>): Promise<T> => fn(),
 }));
 
-import { describeExceptions, ingestSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord } from "@/lib/inbox";
+import { describeExceptions } from "./helpers/inbox-readers";
 import { normalizeSupplierName } from "@/lib/inbox/normalize-number";
 import { normalizeDocumentNumber } from "@/lib/books";
 import { createBillFromRecord } from "./helpers/inbox-writers";

@@ -70,7 +70,8 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { MYDATA_CONNECTOR } = await import(`${base}/sync-state`);
-const { describeExceptions, listExceptions } = await import("../lib/inbox");
+const { describeExceptions, listExceptions } =
+  await import("./helpers/inbox-readers");
 
 const production = {
   aadeUserId: "user1",
