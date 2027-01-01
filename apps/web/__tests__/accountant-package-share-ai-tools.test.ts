@@ -5,7 +5,7 @@ vi.mock("@/lib/reports/queries", () => ({}));
 
 describe("AI tools and the accountant share link", () => {
   it("offers no tool that shares, emails or revokes a package link", async () => {
-    const { createTools } = await import("@/lib/ai/tools");
+    const { createTools } = await import("@/lib/assistant/tools");
     const { offeredCapabilities } =
       await import("@/lib/capabilities/tools/catalogue");
     for (const role of ["owner", "admin", "member", "accountant"] as const) {

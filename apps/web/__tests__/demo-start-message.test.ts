@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 const ensure = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/demo/ensure", () => ({
+const auth = vi.hoisted(() => ({}));
+vi.mock("@/lib/auth-server", () => ({ auth }));
+vi.mock("@/lib/demo", () => ({
   ensureDemoAccount: ensure,
   isDemoModeEnabled: () => true,
 }));
@@ -14,5 +16,6 @@ describe("getDemoCredentialsAction", () => {
     await expect(getDemoCredentialsAction()).resolves.toEqual({
       unavailable: true,
     });
+    expect(ensure).toHaveBeenCalledWith(auth);
   });
 });

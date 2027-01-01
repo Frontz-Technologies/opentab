@@ -29,10 +29,6 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
-vi.mock("@/lib/permissions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/permissions")>()),
-  authorize: vi.fn(async () => ({ ok: true })),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import {

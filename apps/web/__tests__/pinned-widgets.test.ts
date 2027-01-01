@@ -38,16 +38,18 @@ vi.mock("@/lib/session", () => ({
 
 // The widgets build their context from the session; tests hand them one on
 // the PGlite database. A broken tool name makes that tool throw.
+vi.mock("@/lib/web-context", () => ({
+  contextForWeb: async () => {
+    const ctx = ctxFor(state.db, state.org);
+    return state.country === undefined
+      ? ctx
+      : { ...ctx, org: { ...ctx.org, countryCode: state.country } };
+  },
+}));
 vi.mock("@/lib/capabilities", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/capabilities")>();
   return {
     ...actual,
-    contextForWeb: async () => {
-      const ctx = ctxFor(state.db, state.org);
-      return state.country === undefined
-        ? ctx
-        : { ...ctx, org: { ...ctx.org, countryCode: state.country } };
-    },
     execute: (name: string, input: unknown, ctx: never) =>
       name === state.broken
         ? Promise.resolve({

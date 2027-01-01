@@ -3,7 +3,8 @@
 // The temporary upload of the import wizard. No record is written here; the
 // import itself is `importRecords` in actions.ts.
 import { randomUUID } from "crypto";
-import { authorize, FORBIDDEN } from "@/lib/permissions";
+import { authorize } from "@/lib/authorize";
+import { FORBIDDEN } from "@/lib/permissions";
 import {
   storeImportTempFile,
   deleteTempFile,

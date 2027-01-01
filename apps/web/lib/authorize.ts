@@ -1,11 +1,7 @@
-import { can, type Permission } from "./permissions";
-import type { Principal } from "./principal";
-import type { SessionContext } from "@/lib/session";
+import { can, type Permission, type Principal } from "@/lib/permissions";
+import { getSession, type SessionContext } from "@/lib/session";
 
-// The session module is loaded inside the function, not at the top: it pulls in
-// auth, which imports modules that use `can`, and a static import is a cycle.
 async function currentSession(): Promise<SessionContext> {
-  const { getSession } = await import("@/lib/session");
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
   return session;
@@ -18,11 +14,6 @@ function principalOf(session: SessionContext): Principal {
     role: session.role,
     demo: session.user.isDemo === true,
   };
-}
-
-/** The signed-in user as a `Principal`. Throws `Unauthorized` with no session. */
-async function getPrincipal(): Promise<Principal> {
-  return principalOf(await currentSession());
 }
 
 /**
@@ -40,14 +31,13 @@ export async function getPrincipalContext() {
 }
 
 /**
- * Checks the signed-in user's role against the permission map. Throws
- * `Unauthorized` with no session; returns null when the role lacks the
- * permission. Call it first in an action, before parsing input.
+ * Checks the signed-in user's role; call it first in an action. Throws
+ * `Unauthorized` with no session, returns null when the role lacks the permission.
  */
 export async function authorize(
   permission: Permission,
 ): Promise<Principal | null> {
-  const principal = await getPrincipal();
+  const principal = principalOf(await currentSession());
   return can(principal.role, permission) ? principal : null;
 }
 

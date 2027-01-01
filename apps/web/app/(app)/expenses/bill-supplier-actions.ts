@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 export async function addSupplierContact(input: unknown) {
   return runAction("add_supplier_contact", input);

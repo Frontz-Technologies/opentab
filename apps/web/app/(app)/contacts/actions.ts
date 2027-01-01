@@ -1,6 +1,7 @@
 "use server";
 
-import { formDataToObject, runAction } from "@/lib/capabilities";
+import { formDataToObject } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 export async function createContact(formData: FormData) {
   return runAction("create_contact", formDataToObject(formData));
