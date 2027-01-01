@@ -14,7 +14,7 @@ export const writeInTurn = (
 /** The request that links a stored row to the bill `id`. */
 export const linkTo = (id: string, key = `link-${id}`): WriteRequest => ({
   choice: { kind: "link", target: { type: "expense", id } },
-  method: "auto",
+  method: "vat_number_amount",
   plan: null,
   claim: {},
   key,

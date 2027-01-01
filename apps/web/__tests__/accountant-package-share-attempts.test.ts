@@ -11,11 +11,7 @@ import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, activities } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
-import {
-  DB_UTC_NOW,
-  seedReadyPackage,
-  setShareColumns,
-} from "./helpers/share-fixture";
+import { seedReadyPackage, setShareColumns } from "./helpers/share-fixture";
 
 const { dbHolder, verifySpy } = vi.hoisted(() => ({
   dbHolder: {
@@ -132,7 +128,7 @@ describe("share password attempts", () => {
   it("restarts the count at one when the lock has ended", async () => {
     for (let i = 0; i < 5; i++) await attemptUnlock(token, "nope");
     await setShareColumns(db, packageId, {
-      share_locked_until: `${DB_UTC_NOW} - interval '1 second'`,
+      share_locked_until: `now() - interval '1 second'`,
     });
     await attemptUnlock(token, "nope");
     const r = await row();
@@ -143,7 +139,7 @@ describe("share password attempts", () => {
   it("accepts the right password after the lock has ended", async () => {
     for (let i = 0; i < 5; i++) await attemptUnlock(token, "nope");
     await setShareColumns(db, packageId, {
-      share_locked_until: `${DB_UTC_NOW} - interval '1 second'`,
+      share_locked_until: `now() - interval '1 second'`,
     });
     expect((await attemptUnlock(token, password)).kind).toBe("unlocked");
   });
@@ -182,7 +178,7 @@ describe("share password attempts", () => {
 
   it("an expired link still counts attempts and answers 'gone' only to the right password", async () => {
     await setShareColumns(db, packageId, {
-      share_expires_at: `${DB_UTC_NOW} - interval '1 minute'`,
+      share_expires_at: `now() - interval '1 minute'`,
     });
     expect(await attemptUnlock(token, "nope")).toEqual({ kind: "failed" });
     expect((await row()).shareFailedAttempts).toBe(1);
@@ -196,7 +192,7 @@ describe("share password attempts", () => {
       for (let i = 0; i < 5; i++) await attemptUnlock(token, "nope");
       expect(await attemptUnlock(token, password)).toEqual({ kind: "failed" });
       await setShareColumns(db, packageId, {
-        share_locked_until: `${DB_UTC_NOW} - interval '1 second'`,
+        share_locked_until: `now() - interval '1 second'`,
       });
       expect((await attemptUnlock(token, password)).kind).toBe("unlocked");
     } finally {

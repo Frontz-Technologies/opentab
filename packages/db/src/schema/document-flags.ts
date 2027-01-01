@@ -6,12 +6,14 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  check,
   foreignKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { inboxItems } from "./inbox";
 import { documents } from "./documents";
+import { oneOf } from "./one-of";
 import { orgIsolation } from "./tenancy";
 
 export const DOCUMENT_FLAG_KIND = {
@@ -36,6 +38,11 @@ export const DOCUMENT_FLAG_STATUS = {
   DISMISSED: "dismissed",
 } as const;
 
+export type DocumentFlagKind =
+  (typeof DOCUMENT_FLAG_KIND)[keyof typeof DOCUMENT_FLAG_KIND];
+export type DocumentFlagStatus =
+  (typeof DOCUMENT_FLAG_STATUS)[keyof typeof DOCUMENT_FLAG_STATUS];
+
 export const documentFlags = pgTable(
   "document_flag",
   {
@@ -43,17 +50,22 @@ export const documentFlags = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
-    kind: varchar("kind", { length: 50 }).notNull(),
+    kind: varchar("kind", { length: 50 }).$type<DocumentFlagKind>().notNull(),
     inboxItemId: uuid("inbox_item_id"),
     documentId: uuid("document_id"),
     /** `suggested_match` only: the older bill the draft may be. */
     relatedDocumentId: uuid("related_document_id"),
     detailJson: jsonb("detail_json"),
     status: varchar("status", { length: 20 })
+      .$type<DocumentFlagStatus>()
       .notNull()
       .default(DOCUMENT_FLAG_STATUS.OPEN),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     foreignKey({
@@ -82,6 +94,15 @@ export const documentFlags = pgTable(
     uniqueIndex("document_flag_open_kind_idx")
       .on(table.orgId, table.inboxItemId, table.kind)
       .where(sql`${table.status} = 'open'`),
+    check("document_flag_kind_check", oneOf(table.kind, DOCUMENT_FLAG_KIND)),
+    check(
+      "document_flag_status_check",
+      oneOf(table.status, DOCUMENT_FLAG_STATUS),
+    ),
+    check(
+      "document_flag_subject_check",
+      sql`${table.inboxItemId} IS NOT NULL OR ${table.documentId} IS NOT NULL`,
+    ),
     orgIsolation(table.orgId),
   ],
 );

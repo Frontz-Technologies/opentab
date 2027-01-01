@@ -23,7 +23,6 @@ function useProblems(props: BillFormProps, fields: BillFields) {
     fields.items,
     fields.usesInclusiveTax,
     fields.currencyCode,
-    "bill",
   );
   const named = (f: BillFields) => !!(f.contactId || f.supplierName.trim());
   // Somebody must be owed. An edit of a bill that has none is not refused for it.

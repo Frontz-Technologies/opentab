@@ -40,7 +40,7 @@ const FORMS: FormTarget[] = [
     label: 'form label:has-text("Name")',
     input: 'form input[name="name"]',
     heading: "form h3",
-    hint: 'form p:has-text("Leave empty to use the country default")',
+    hint: 'form p:has-text("Leave empty to use the country")',
   },
   {
     name: "company settings",
@@ -183,7 +183,7 @@ test.describe("Form fields", () => {
     ).toContainText("*");
     await expect(page.getByRole("note")).toContainText(/required/i);
     await expect(
-      page.getByText("Leave empty to use the country default"),
+      page.getByText("Leave empty to use the country"),
     ).toBeVisible();
   });
 

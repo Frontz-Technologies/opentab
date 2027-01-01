@@ -99,7 +99,8 @@ function billInput(
     currencyCode: args.currencyCode ?? baseCurrency,
     pricesIncludeTax: args.usesInclusiveTax ?? false,
     lines: toDocumentLines(
-      args.items.map((item) => ({ ...item, taxCategory: "standard" })),
+      args.items.map((item) => ({ ...item, categoryCode: "S" })),
+      "bill",
     ),
   };
 }

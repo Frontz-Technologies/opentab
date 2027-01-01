@@ -54,14 +54,14 @@ test.describe("Products", () => {
   test("unit dropdown has correct options", async () => {
     const unitSelect = page.locator("form").getByRole("combobox").nth(0);
     await unitSelect.click();
-    await expect(page.getByRole("option")).toHaveCount(6); // item, hour, day, service, kg, unit
+    await expect(page.getByRole("option")).toHaveCount(10); // the UN/ECE units the books know
     await page.keyboard.press("Escape");
   });
 
   test("tax category dropdown has correct options", async () => {
     const taxSelect = page.locator("form").getByRole("combobox").nth(1);
     await taxSelect.click();
-    await expect(page.getByRole("option")).toHaveCount(6); // standard, reduced, super_reduced, zero_rated, exempt, reverse_charge
+    await expect(page.getByRole("option")).toHaveCount(7); // S, Z, E, AE, K, G, O
     await page.keyboard.press("Escape");
   });
 
@@ -89,7 +89,7 @@ test.describe("Products", () => {
     ).toBeVisible({ timeout: 10000 });
     await expect(page.getByText(/85[.,]00/)).toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "hour", exact: true }),
+      page.getByRole("cell", { name: "Hour", exact: true }),
     ).toBeVisible();
   });
 
@@ -161,7 +161,7 @@ test.describe("Products", () => {
       page.getByRole("link", { name: "Web Development", exact: true }),
     ).not.toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "hour", exact: true }).first(),
+      page.getByRole("cell", { name: "Hour", exact: true }).first(),
     ).toBeVisible();
   });
 
@@ -183,11 +183,11 @@ test.describe("Products", () => {
 
     await open();
     await expect(vatSelect()).toHaveText("---");
-    await chooseSelectOption(page, vatSelect(), "Exempt (0%)");
+    await chooseSelectOption(page, vatSelect(), "Reduced (13%)");
     await save();
 
     await open();
-    await expect(vatSelect()).toHaveText("Exempt (0%)");
+    await expect(vatSelect()).toHaveText("Reduced (13%)");
     await chooseSelectOption(page, vatSelect(), "Use default rate");
     await save();
 

@@ -1,6 +1,6 @@
 import type { BillFormValues } from "@/lib/entities";
 import { textOrBlank } from "./sale-form-input";
-import { toDocumentLines, type SaleLine } from "./sale-lines";
+import { toDocumentLines } from "./sale-lines";
 import {
   computeDocument,
   contentOf,
@@ -26,57 +26,18 @@ function headerOf(form: BillFormValues) {
 }
 
 type FormLine = BillFormValues["lines"][number];
-type StoredVat = FormLine["storedVat"];
-
-/** What the form's VAT controls show for a stored VAT row (null: no row). */
-function shownVat(vat: StoredVat) {
-  return {
-    taxCategory: FORM_CATEGORY[vat?.categoryCode ?? "Z"] ?? "standard",
-    taxRate: new Money(vat?.rate ?? 0).toFixed(),
-    exemptionReasonCode: vat?.exemptionReasonCode ?? null,
-    exemptionReasonText: vat?.exemptionReasonText ?? null,
-  };
-}
-
-/**
- * The VAT rows of a line. While the person has not touched its VAT they are the
- * stored ones: the form's choices are coarser than a stored category.
- */
-function vatRowsOf(line: FormLine, typed: SaleLine["taxes"]) {
-  const stored = line.storedVat;
-  if (stored === undefined) return typed;
-  const shown = shownVat(stored);
-  const untouched =
-    line.taxCategory === shown.taxCategory &&
-    line.taxRate === shown.taxRate &&
-    (line.exemptionReasonCode ?? null) === shown.exemptionReasonCode &&
-    (line.exemptionReasonText ?? null) === shown.exemptionReasonText;
-  if (!untouched) return typed;
-  if (stored === null) return [];
-  const { exemptionReasonCode: code, exemptionReasonText: text } = stored;
-  return [
-    {
-      taxType: "vat" as const,
-      categoryCode: stored.categoryCode,
-      rate: stored.rate,
-      ...(code && { exemptionReasonCode: code }),
-      ...(text && { exemptionReasonText: text }),
-    },
-  ];
-}
 
 /** The lines as the capabilities take them: the form's own tax rows go back as they came. */
 function linesOf(form: BillFormValues) {
-  const lines = toDocumentLines(form.lines);
+  const lines = toDocumentLines(form.lines, "bill");
   const recorded = form.amountsMode === "recorded";
   return lines.map((line, i) => {
     const { netAmount, vatAmount, vatBase, otherTaxes = [] } = form.lines[i];
-    const rows = vatRowsOf(form.lines[i], line.taxes);
     const vat = !recorded
-      ? rows
+      ? line.taxes
       : vatAmount === undefined
         ? []
-        : rows.map((t) => ({
+        : line.taxes.map((t) => ({
             ...t,
             amount: vatAmount,
             baseAmount: vatBase ?? netAmount,
@@ -205,16 +166,11 @@ export function billFormAmounts(
         description: line.description,
         quantity: new Money(line.quantity).toFixed(),
         unitPrice: new Money(line.unitPrice).toFixed(),
-        unitCode: line.unitCode,
-        ...shownVat(vat ?? null),
-        storedVat: vat
-          ? {
-              categoryCode: vat.categoryCode,
-              rate: vat.rate,
-              exemptionReasonCode: vat.exemptionReasonCode ?? null,
-              exemptionReasonText: vat.exemptionReasonText ?? null,
-            }
-          : null,
+        unitCode: line.unitCode as FormLine["unitCode"],
+        categoryCode: (vat?.categoryCode ?? "") as FormLine["categoryCode"],
+        taxRate: new Money(vat?.rate ?? 0).toFixed(),
+        exemptionReasonCode: vat?.exemptionReasonCode ?? null,
+        exemptionReasonText: vat?.exemptionReasonText ?? null,
         ...(recorded && {
           netAmount: line.netAmount,
           ...(vat && { vatAmount: vat.amount }),
@@ -231,19 +187,6 @@ export function billFormAmounts(
     }),
   };
 }
-
-const FORM_CATEGORY: Record<
-  string,
-  BillFormValues["lines"][number]["taxCategory"]
-> = {
-  S: "standard",
-  Z: "zero_rated",
-  AE: "reverse_charge",
-  E: "exempt",
-  G: "exempt",
-  K: "exempt",
-  O: "exempt",
-};
 
 const filled = <T extends object>(input: T) =>
   Object.fromEntries(

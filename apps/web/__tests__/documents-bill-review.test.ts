@@ -613,7 +613,9 @@ describe("the order of locks", () => {
 
     const tables = await lockedTables((base) =>
       base.transaction((tx) =>
-        claimAndFill(tx, org, row, bill.id, "auto", { afterLink: fill }),
+        claimAndFill(tx, org, row, bill.id, "vat_number_amount", {
+          afterLink: fill,
+        }),
       ),
     );
 

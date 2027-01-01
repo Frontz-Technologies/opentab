@@ -1,3 +1,4 @@
+import type { InboxItemLinkMethod } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import type { InboxItem } from "@opentab/db/schema";
 import {
@@ -12,7 +13,7 @@ export async function claimAndFillInOwnTx(
   orgId: string,
   row: InboxItem,
   expenseId: string,
-  method: string,
+  method: InboxItemLinkMethod,
   options: Parameters<typeof claimAndFill>[5] = {},
 ): Promise<LinkAndFillResult> {
   let result: LinkAndFillResult = "lost";

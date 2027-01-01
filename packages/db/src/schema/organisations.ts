@@ -39,8 +39,12 @@ export const organisations = pgTable(
     // Whether the business is VAT registered and reclaims VAT on purchases.
     // null = not set, reports detect it from issued invoices.
     vatRegistered: boolean("vat_registered"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [...organisationPolicies(table.id)],
 );

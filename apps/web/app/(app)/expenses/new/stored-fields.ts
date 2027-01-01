@@ -20,11 +20,10 @@ export function fieldsOfBill(
     const id = bill.lines[i].id;
     extras[id] = {
       productId: line.productId,
-      unitCode: line.unitCode,
       exemptionReasonCode: line.exemptionReasonCode,
       exemptionReasonText: line.exemptionReasonText,
-      storedVat: line.storedVat,
       otherTaxes: line.otherTaxes,
+      hasVat: line.categoryCode !== "",
       vatBase: line.vatBase,
     };
     if (recorded) {
@@ -42,8 +41,8 @@ export function fieldsOfBill(
       description: line.description ?? "",
       quantity: line.quantity,
       unitPrice: line.unitPrice,
-      unit: "",
-      taxCategory: line.taxCategory,
+      unitCode: line.unitCode ?? "",
+      categoryCode: line.categoryCode,
       taxRate: line.taxRate,
       // Shown as stored until the person changes the line.
       taxAmount: vat?.amount ?? "0.00",

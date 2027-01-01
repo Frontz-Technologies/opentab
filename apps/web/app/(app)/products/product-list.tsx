@@ -9,20 +9,15 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { formatNumber } from "@/lib/currency";
+import { formatDecimal, formatUnitPrice } from "@/lib/currency";
+import type { UnitCode } from "@/lib/books/client";
+import type { LINE_CATEGORIES } from "@/lib/entities";
+
+type LineCategory = (typeof LINE_CATEGORIES)[number];
 
 interface ProductListProps {
   products: Product[];
 }
-
-const taxCategoryLabels: Record<string, string> = {
-  standard: "taxStandard",
-  reduced: "taxReduced",
-  super_reduced: "taxSuperReduced",
-  zero_rated: "taxZeroRated",
-  exempt: "taxExempt",
-  reverse_charge: "taxReverseCharge",
-};
 
 export function ProductList({ products }: ProductListProps) {
   const t = useTranslations("products");
@@ -125,13 +120,16 @@ export function ProductList({ products }: ProductListProps) {
                     )}
                   </td>
                   <td className="px-4 py-3 text-on-surface font-label text-sm">
-                    {formatNumber(Number(product.unitPrice), numberFormat)}
+                    {formatUnitPrice(Number(product.unitPrice), numberFormat)}
                   </td>
                   <td className="px-4 py-3 text-on-surface/60 text-sm">
-                    {product.unit}
+                    {t(`unitCodes.${product.unitCode as UnitCode}`)}
                   </td>
                   <td className="px-4 py-3 text-on-surface/60 text-sm">
-                    {t(taxCategoryLabels[product.taxCategory] || "taxStandard")}
+                    {t(`categories.${product.categoryCode as LineCategory}`)}
+                    {product.categoryCode === "S" &&
+                      product.rate &&
+                      ` ${formatDecimal(Number(product.rate), numberFormat)}%`}
                   </td>
                   <td className="px-4 py-3">
                     <Badge

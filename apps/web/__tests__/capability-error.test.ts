@@ -69,8 +69,8 @@ describe("capabilityErrorMessage: number input", () => {
     const created = createProductSchema.safeParse({
       name: "A",
       unitPrice: null,
-      unit: "item",
-      taxCategory: "standard",
+      unitCode: "C62",
+      categoryCode: "S",
     });
     expect(created.success).toBe(false);
     if (!created.success) {
@@ -88,7 +88,7 @@ describe("capabilityErrorMessage: number input", () => {
   });
 
   it("a bad VAT rate carries the same key", () => {
-    const parsed = updateProductSchema.safeParse({ vatRate: "abc" });
+    const parsed = updateProductSchema.safeParse({ rate: "abc" });
     expect(parsed.success).toBe(false);
     if (!parsed.success) {
       expect(parsed.error.issues.map((i) => i.message)).toEqual([
