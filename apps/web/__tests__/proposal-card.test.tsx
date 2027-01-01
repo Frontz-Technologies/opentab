@@ -1046,6 +1046,17 @@ describe("editing", () => {
     );
   });
 
+  it("sends null for an emptied rate", async () => {
+    const api = makeApi();
+    show({ initial: base({ fields: { id: ID, rate: "24" } }), api });
+    fireEvent.click(editBtn());
+    await userEvent.clear(screen.getByDisplayValue("24"));
+    save();
+    await waitFor(() =>
+      expect(api.edit).toHaveBeenCalledWith(ID, 1, { id: ID, rate: null }),
+    );
+  });
+
   it("turns a null into text once something is typed", async () => {
     const api = makeApi();
     show({ initial: base({ fields: { id: ID, city: null } }), api });

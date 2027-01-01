@@ -267,7 +267,8 @@ describe("name_record_supplier", () => {
       kind: "possible_duplicate",
       inboxItemId: row.id,
     });
-    const { describeExceptions, listInbox } = await import("@/lib/inbox");
+    const { describeExceptions, listInbox } =
+      await import("./helpers/inbox-readers");
     const [card] = await describeExceptions(orgId, await listInbox(orgId));
     expect(card).toMatchObject({
       kind: "open_flag",

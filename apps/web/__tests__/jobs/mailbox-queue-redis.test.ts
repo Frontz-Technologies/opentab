@@ -106,14 +106,17 @@ describe.skipIf(!available)("mailbox queues on a real Redis", () => {
   it("keeps one tick scheduler however often it is registered", async () => {
     const { queues, QUEUE } = await load();
     await clean();
-    await queues.scheduleMailboxTick();
-    await queues.scheduleMailboxTick();
+    const { SCHEDULES, syncSchedules } =
+      await import("../../lib/jobs/schedules");
+    const ticks = SCHEDULES.filter((s) => s.queue === QUEUE.MAILBOX_POLL_TICK);
+    await syncSchedules(ticks, (name) => name === QUEUE.MAILBOX_POLL_TICK);
+    await syncSchedules(ticks, (name) => name === QUEUE.MAILBOX_POLL_TICK);
     const q = queues
       .getRegisteredQueues()
       .find((x) => x.name === QUEUE.MAILBOX_POLL_TICK)!;
     const schedulers = await q.getJobSchedulers();
     expect(schedulers.map((s) => s.key)).toEqual(["mailbox-poll-tick"]);
-    expect(schedulers[0]!.every).toBe(queues.MAILBOX_TICK_INTERVAL_MS);
+    expect(schedulers[0]!.every).toBe(600_000);
     await clean();
   });
 });

@@ -139,4 +139,13 @@ describe("products schema", () => {
       cause: { constraint: "product_rate_category_valid" },
     });
   });
+
+  it.each([
+    ["product_unit_price_not_negative", { unitPrice: "-0.01" }],
+    ["product_rate_range", { rate: "100.01" }],
+  ])("refuses what breaks %s", async (constraint, wrong) => {
+    await expect(
+      db.insert(products).values({ orgId, name: "Wrong", ...wrong }),
+    ).rejects.toMatchObject({ cause: { constraint } });
+  });
 });

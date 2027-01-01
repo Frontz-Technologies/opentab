@@ -98,7 +98,7 @@ async function checkRateFits(
   if (rateFitsCategory(String(category), rate as string | null)) return;
   throw new CapabilityError(
     "invalid_input",
-    "A rate above 0 goes with category S only; the others take 0 or no rate.",
+    "A taxable product needs a rate above 0 or none; the others take 0 or none.",
     { issues: [{ path: "rate", message: RATE_CATEGORY_MESSAGE }] },
   );
 }

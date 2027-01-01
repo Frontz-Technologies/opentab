@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { UNIT_CODES } from "@/lib/books/client";
 import type { Kind } from "@/lib/books";
+import { UNIT_CODE_HELP } from "./document-line";
 import { NUMBER_INVALID_MESSAGE, numberInput } from "./number-input";
 
 /**
@@ -97,7 +98,7 @@ const documentLineSchema = z.strictObject({
     .refine((s) => s.trim() !== "", { error: DOCUMENT_TEXT_MESSAGE }),
   description: exactText(MAX.text).optional(),
   productId: z.uuid().nullable().optional(),
-  unitCode: z.enum(UNIT_CODES).nullable().optional(),
+  unitCode: z.enum(UNIT_CODES).nullable().optional().describe(UNIT_CODE_HELP),
   quantity: decimal(8, 4),
   unitPrice: decimal(10, 6),
   /** Required: `[]` says the line carries no tax. */

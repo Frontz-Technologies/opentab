@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { salesLineSchema } from "@/lib/entities";
+import { createDocumentSchema, salesLineSchema } from "@/lib/entities";
 import { UNIT_CODES } from "@/lib/books/client";
 
 describe("the assistant's unit code", () => {
@@ -11,5 +11,13 @@ describe("the assistant's unit code", () => {
     };
     for (const code of UNIT_CODES) expect(description).toContain(code);
     expect(description).toContain("write the unit in the name");
+  });
+
+  it("says the same on a line of the document tools", () => {
+    const json = z.toJSONSchema(createDocumentSchema("invoice"), {
+      io: "input",
+      unrepresentable: "any",
+    });
+    expect(JSON.stringify(json)).toContain("HUR hour, DAY day");
   });
 });

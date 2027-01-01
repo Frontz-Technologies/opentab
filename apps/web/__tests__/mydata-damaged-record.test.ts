@@ -14,12 +14,8 @@ import {
   inboxItems,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import {
-  createBillFromRecord,
-  describeExceptions,
-  ignoreSourceRecord,
-  listInbox,
-} from "@/lib/inbox";
+import { createBillFromRecord, ignoreSourceRecord } from "@/lib/inbox";
+import { describeExceptions, listInbox } from "./helpers/inbox-readers";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
   FIXTURE_DAY,

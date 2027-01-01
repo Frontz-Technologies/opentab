@@ -10,7 +10,6 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { bookedVatAgrees } from "./booked-vat";
 import { flagDocumentSlots } from "./flag-documents";
 import { sortByGroup } from "./group-exceptions";
@@ -215,7 +214,7 @@ async function sourceExceptions(
 export async function listExceptions(
   orgId: string,
   options: { period?: ExceptionPeriod } = {},
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<ExceptionRow[]> {
   const { period } = options;
   const fromDocument = await documentIssueRows(db, orgId, period);
@@ -233,9 +232,8 @@ export async function listExceptions(
  */
 export async function listInbox(
   orgId: string,
-  options: { period?: ExceptionPeriod } = {},
+  options: { period?: ExceptionPeriod },
+  db: Db,
 ): Promise<ExceptionRow[]> {
-  return sortByGroup(
-    await sourceExceptions(sharedDb, orgId, options.period, true),
-  );
+  return sortByGroup(await sourceExceptions(db, orgId, options.period, true));
 }

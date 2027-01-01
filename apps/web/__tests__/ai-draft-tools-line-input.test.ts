@@ -123,6 +123,7 @@ describe.each([
     expect(message).toContain(field);
     expect(message).not.toContain("Line 1");
     expect(message).toMatch(/ask the user/i);
+    if (field === "unitPrice") expect(message).toContain("at most 6 decimals");
   });
 
   it("tells the model to retry a bad format, not to ask the user", async () => {

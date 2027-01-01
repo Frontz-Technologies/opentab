@@ -55,12 +55,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 
 import { editedByPerson, purchasesOf, seedBill } from "./helpers/purchase-view";
 import { attachFile, voidBill } from "@/lib/books";
-import {
-  listExceptions,
-  lockingSource,
-  raiseAmountMismatch,
-  describeExceptions,
-} from "@/lib/inbox";
+import { lockingSource, raiseAmountMismatch } from "@/lib/inbox";
+import { listExceptions, describeExceptions } from "./helpers/inbox-readers";
 import { openFlagId } from "@/lib/inbox/open-flag";
 import { settlePurchase } from "@/lib/inbox/settle-purchase";
 import { resolveFlag, createBillFromRecord } from "./helpers/inbox-writers";
@@ -301,7 +297,7 @@ describe("suggested_match card", () => {
     expect((await flagsOf(org)).map((f) => f.status)).toEqual([
       DOCUMENT_FLAG_STATUS.RESOLVED,
     ]);
-    expect(await lockingSource(org, o.id)).toBe("mydata_received");
+    expect(await lockingSource(org, o.id, db())).toBe("mydata_received");
     expect(await db().select().from(jobOutbox)).toHaveLength(0);
   });
 

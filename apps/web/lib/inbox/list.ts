@@ -8,7 +8,6 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { companyZone } from "./company-day";
-import { db as sharedDb } from "@/lib/db";
 import { signedBillTotal } from "./bill-total";
 import { isSourceRecordOrigin } from "./expense-source";
 import { datedSource, sourceDateSql } from "./source-date";
@@ -76,8 +75,7 @@ export const listDay = (zone: string) => ({
 });
 
 /** The zone a record's fetch day is read in. */
-export const listZone = (orgId: string, db: Db = sharedDb) =>
-  companyZone(db, orgId);
+export const listZone = (orgId: string, db: Db) => companyZone(db, orgId);
 
 /** Keys of every document passing the filters: one UNION of the tables. Each branch checks orgId. */
 export function documentKeys(
@@ -128,7 +126,7 @@ export async function pageKeys(
   limit: number,
   filters: BranchFilters,
   zone: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<(DocumentKey & { day: string | null })[]> {
   const rows = await documentKeys(orgId, filters, zone, db)
     .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
@@ -176,7 +174,7 @@ function documentRow(
 export async function documentsForKeys(
   orgId: string,
   keys: DocumentKey[],
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<DocumentRow[]> {
   const idsOf = (type: DocumentKey["type"]) =>
     keys.filter((k) => k.type === type).map((k) => k.id);
