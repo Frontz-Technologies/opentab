@@ -205,7 +205,7 @@ describe("applyTransition", () => {
     );
     const find = async (number: string) => {
       const { rows } = await asApp(db, orgA, (tx) =>
-        searchDocuments(tx, { orgId: orgA, kind: "invoice", query: number }),
+        searchDocuments(tx, { orgId: orgA, kinds: ["invoice"], query: number }),
       );
       return rows[0];
     };
