@@ -27,7 +27,7 @@ import { defineOrgJob } from "@/lib/jobs/define-job";
 import {
   processSendDocument,
   sendDocumentPayloadSchema,
-} from "@/lib/jobs/processors/send-document";
+} from "@/lib/worker/send-document";
 import { AfterAttemptError } from "@/lib/country/submit-outcome";
 import {
   CANCEL_IN_PROGRESS_CODE,

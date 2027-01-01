@@ -145,8 +145,8 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
   if (process.env.BACKUP_MODE === "combined") {
     if (!agePub) throw new Error("BACKUP_AGE_PUBLIC_KEY is not set");
     await validateAgePublicKey(agePub);
-    const { processCombinedBackup } = await import("../backup/combined");
-    const { postgresToolConnection } = await import("../backup/tools");
+    const { processCombinedBackup, postgresToolConnection } =
+      await import("@/lib/backup");
     const connection = postgresToolConnection(new URL(dbUrl));
     return processCombinedBackup(async (destination, snapshot) => {
       const dump = spawn("pg_dump", dumpArgs(role, connection.dsn, snapshot), {
@@ -205,7 +205,7 @@ export async function processBackup(_job: Job): Promise<{ key: string }> {
 
   // pg_dump → age → S3 (streamed end-to-end, constant memory)
   // The password goes through the environment, not the command line.
-  const { postgresToolConnection } = await import("../backup/tools");
+  const { postgresToolConnection } = await import("@/lib/backup");
   const connection = postgresToolConnection(new URL(dbUrl));
   const dump = spawn("pg_dump", dumpArgs(role, connection.dsn), {
     env: connection.env,

@@ -1,5 +1,5 @@
 import { createLogger } from "@/lib/logging";
-import { drainOutbox } from "../outbox";
+import { drainOutbox } from "@/lib/jobs";
 
 const log = createLogger("job:outbox-drain");
 

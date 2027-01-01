@@ -1,6 +1,6 @@
 /**
  * Queue names, payloads, `enqueue`, and per-organisation integration sync
- * scheduling. Processors and the worker entry stay private.
+ * scheduling. Imports no feature: processors live in lib/worker.
  */
 export { QUEUE } from "./types";
 export type { QueueName, JobPayload, IntegrationSyncTrigger } from "./types";
@@ -11,9 +11,10 @@ export {
   enqueueMailboxPoll,
   scheduleIntegrationSync,
   unscheduleIntegrationSync,
+  listIntegrationSchedulers,
   pingRedis,
 } from "./queues";
 export { QueueUnavailableError } from "./deadline";
-export { enqueueInTx } from "./outbox";
+export { enqueueInTx, drainOutbox } from "./outbox";
 export { defineOrgJob, defineSystemJob, orgPayloadSchema } from "./define-job";
-export type { SystemJobContext } from "./define-job";
+export type { OrgJobContext, SystemJobContext } from "./define-job";

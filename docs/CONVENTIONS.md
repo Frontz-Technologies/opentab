@@ -139,7 +139,7 @@ apps/web/lib/<module>/
   <internal>.ts          # implementation details (helpers, internal utilities)
   sources/ or providers/ # adapter pattern when multiple integrations exist
   cache/                 # internal sub-module if there is caching logic
-  jobs/                  # business logic for scheduled/queued work (BullMQ adapter lives in lib/jobs/)
+  jobs/                  # business logic for scheduled/queued work (queues live in lib/jobs/, processors in lib/worker/)
 apps/web/__tests__/<module>-*.test.ts
 ```
 
@@ -169,7 +169,7 @@ export { supportedCurrencies, isCurrencySupported } from "./registry";
 export { getActiveFxProvider } from "./registry";
 export type { FxProvider } from "./provider";
 
-// Job entry points (called from lib/jobs/processors/)
+// Job entry points (called from lib/worker/)
 export { runPrewarmRates } from "./jobs/prewarm-rates";
 export type { PrewarmResult } from "./jobs/prewarm-rates";
 export { runPruneCache } from "./jobs/prune-cache";

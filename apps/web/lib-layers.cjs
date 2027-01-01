@@ -40,6 +40,7 @@ const LAYERS = {
     "security",
     "storage",
     "jobs",
+    "backup",
     "ai-usage",
   ],
   records: [
@@ -64,7 +65,7 @@ const LAYERS = {
     "mcp",
   ],
   application: ["auth-server", "session", "capabilities"],
-  composition: ["dashboard-widgets", "actions"],
+  composition: ["dashboard-widgets", "actions", "worker"],
 };
 
 const ORDER = Object.values(LAYERS).flat();
@@ -83,16 +84,6 @@ const ALLOWED = [
   "expenses > inbox",
   "inbox > country",
   "invoicing > components",
-  "jobs > accountant-package",
-  "jobs > ai",
-  "jobs > ai-usage",
-  "jobs > country",
-  "jobs > document-fetch",
-  "jobs > expenses",
-  "jobs > files",
-  "jobs > fx",
-  "jobs > inbox",
-  "jobs > mailbox",
   "mailbox > country",
   "permissions > session",
   "utils > country",
