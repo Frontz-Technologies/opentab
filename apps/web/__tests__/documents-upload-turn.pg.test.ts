@@ -49,6 +49,7 @@ import { sweepOrgFiles } from "@/lib/files";
 import { ingestSourceRecord, stageSourceFile } from "@/lib/inbox";
 import { storeDamagedRecord } from "@/lib/inbox/damaged";
 import { takeOrgTurn } from "@/lib/inbox/lock";
+import { orgScope } from "./helpers/org-scope";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -65,7 +66,7 @@ async function newOrg() {
 
 const pdf = (text: string) => Buffer.from(`%PDF-1.7 ${text}`);
 const stage = (orgId: string, ref: string) =>
-  stageSourceFile(orgId, {
+  stageSourceFile(orgScope(db, orgId), orgId, {
     buffer: pdf(ref),
     name: "bill.pdf",
     mimeType: "application/pdf",

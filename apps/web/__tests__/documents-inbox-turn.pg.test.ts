@@ -54,6 +54,7 @@ import { execute } from "@/lib/capabilities";
 import { lockDocument } from "@/lib/books";
 import { seedFile } from "./helpers/documents-fixtures";
 import { testOrg } from "@opentab/db/test-utils";
+import { orgScope } from "./helpers/org-scope";
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];
@@ -65,7 +66,7 @@ async function stageUnread() {
     .values(testOrg({ name: slug, slug, countryCode: "GR" }))
     .returning({ id: organisations.id });
   orgs.push(org.id);
-  const out = await stageSourceFile(org.id, {
+  const out = await stageSourceFile(orgScope(db, org.id), org.id, {
     buffer: Buffer.from(`%PDF-1.7 ${slug}`),
     name: "bill.pdf",
     mimeType: "application/pdf",
@@ -73,7 +74,7 @@ async function stageUnread() {
     mailDate: "2026-03-09",
   });
   if (out.kind !== "staged") throw new Error("expected staged");
-  await setReadState(org.id, out.inboxItemId, "incomplete");
+  await setReadState(db, org.id, out.inboxItemId, "incomplete");
   return { orgId: org.id, id: out.inboxItemId };
 }
 

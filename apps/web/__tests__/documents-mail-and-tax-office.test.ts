@@ -48,6 +48,7 @@ import {
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { orgScope } from "./helpers/org-scope";
 
 // A bill can arrive twice: tax office report and mail attachment. Either order
 // yields one expense, keeping the mail's file.
@@ -78,7 +79,7 @@ describe("the same bill from the tax office and by mail", () => {
   });
 
   async function stageAndRead(orgId: string) {
-    const staged = await stageSourceFile(orgId, {
+    const staged = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer,
       name: "bill.pdf",
       mimeType: "application/pdf",
@@ -141,19 +142,29 @@ describe("the same bill from the tax office and by mail", () => {
     const { id: completeId } = await stageAndRead(completeOrg);
 
     const incompleteOrg = await seedOrg(db(), "number-incomplete");
-    const staged = await stageSourceFile(incompleteOrg, {
-      buffer,
-      name: "bill.pdf",
-      mimeType: "application/pdf",
-      externalRef: `mail-1#${sha}`,
-      mailDate: "2026-03-11",
-    });
-    if (staged.kind !== "staged") throw new Error("expected staged");
-    const saved = await saveIncompleteReading(
+    const staged = await stageSourceFile(
+      orgScope(db(), incompleteOrg),
       incompleteOrg,
-      staged.inboxItemId,
-      { documentNumber: "TPY 0012" },
-      [READ_STATE.PENDING],
+      {
+        buffer,
+        name: "bill.pdf",
+        mimeType: "application/pdf",
+        externalRef: `mail-1#${sha}`,
+        mailDate: "2026-03-11",
+      },
+    );
+    if (staged.kind !== "staged") throw new Error("expected staged");
+    const saved = await orgScope(
+      db(),
+      incompleteOrg,
+    )((tx) =>
+      saveIncompleteReading(
+        tx,
+        incompleteOrg,
+        staged.inboxItemId,
+        { documentNumber: "TPY 0012" },
+        [READ_STATE.PENDING],
+      ),
     );
     expect(saved).toBe(true);
 
