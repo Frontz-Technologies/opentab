@@ -45,30 +45,38 @@ export default async function InboxPage({
   });
   const orgId = session.org.id;
   // Only an owner or admin can open the mailbox settings and fix it.
-  const mailbox = can(session.role, "settings.manage")
-    ? await inOrg(
-        { orgId, userId: session.user.id },
-        (db) => getMailboxAccountView(orgId, db),
-        { readOnly: true },
-      )
-    : null;
   const numberFormat = await getUserNumberFormat(session.user.id);
 
-  const [items, expenseCounts] = await Promise.all([
-    listInbox(orgId, { period: { from: filters.from, to: filters.to } }),
-    countExpenseIssues(orgId),
-  ]);
-  // The number in the heading is the length of the whole list, not of a page.
-  const total = items.length;
-  // A page number past the end shows the last page, not an empty list.
-  const page = clampPage(filters.page, total);
-  const offset = paginationOffset(page);
-  const rows = await describeExceptions(
-    orgId,
-    items.slice(offset, offset + DEFAULT_PAGE_SIZE),
-    fillMissingVat,
+  const { mailbox, expenseCounts, total, page, rows, suppliers } = await inOrg(
+    { orgId, userId: session.user.id },
+    async (db) => {
+      const mailbox = can(session.role, "settings.manage")
+        ? await getMailboxAccountView(orgId, db)
+        : null;
+      const [items, expenseCounts] = await Promise.all([
+        listInbox(
+          orgId,
+          { period: { from: filters.from, to: filters.to } },
+          db,
+        ),
+        countExpenseIssues(orgId, db),
+      ]);
+      // The number in the heading is the length of the whole list, not of a page.
+      const total = items.length;
+      // A page number past the end shows the last page, not an empty list.
+      const page = clampPage(filters.page, total);
+      const offset = paginationOffset(page);
+      const rows = await describeExceptions(
+        orgId,
+        items.slice(offset, offset + DEFAULT_PAGE_SIZE),
+        db,
+        fillMissingVat,
+      );
+      const suppliers = await supplierOptions(db, orgId, rows);
+      return { mailbox, expenseCounts, total, page, rows, suppliers };
+    },
+    { readOnly: true },
   );
-  const suppliers = await supplierOptions(orgId, session.user.id, rows);
   const needAttention = expenseCounts.any;
   const range = [filters.from, filters.to].filter(Boolean).join(" - ");
 

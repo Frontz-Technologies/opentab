@@ -222,7 +222,7 @@ async function loadTotals(orgId: string): Promise<Map<string, number>> {
 }
 
 async function loadWaiting(orgId: string) {
-  const rows = await listExceptions(orgId);
+  const rows = await listExceptions(orgId, {}, db);
   return WAITING_KINDS.map((kind) => ({
     kind,
     count: rows.filter((r) => r.kind === kind).length,

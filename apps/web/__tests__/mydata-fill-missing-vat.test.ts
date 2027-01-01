@@ -70,9 +70,8 @@ import {
   completeSourceRecord,
   stageSourceFile,
   type ReadRecord,
-  describeExceptions,
-  listExceptions,
 } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import type { Tx } from "@/lib/inbox/link";
 import type { InboxItem } from "@opentab/db/schema";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";

@@ -127,7 +127,8 @@ import {
 } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
 import { forgetLookupKeys, recordLookupKeys } from "./helpers/lookup-keys";
-import { listExceptions, stageSourceFile } from "@/lib/inbox";
+import { stageSourceFile } from "@/lib/inbox";
+import { listExceptions } from "./helpers/inbox-readers";
 import { orgScope } from "./helpers/org-scope";
 
 const HOST = "imap.acme-books.test";

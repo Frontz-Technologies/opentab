@@ -42,7 +42,11 @@ vi.mock("@/lib/tenancy", async (original) => {
   };
 });
 
-import { describeExceptions, listExceptions, labelTargets } from "@/lib/inbox";
+import {
+  describeExceptions,
+  listExceptions,
+  labelTargets,
+} from "./helpers/inbox-readers";
 import {
   buildContext,
   createExecutor,

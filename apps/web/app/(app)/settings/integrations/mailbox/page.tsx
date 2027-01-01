@@ -33,20 +33,22 @@ export default async function MailboxSettingsPage() {
   const t = await getTranslations("settings.mailbox");
   const tInt = await getTranslations("settingsIntegrations");
   const orgId = session.org.id;
-  const tenant = { orgId, userId: session.user.id };
-  const view = await inOrg(tenant, (db) => getMailboxAccountView(orgId, db), {
-    readOnly: true,
-  });
-  const [ai, reads, notInvoice, toolContext] = await Promise.all([
+  const { view, reads, notInvoice } = await inOrg(
+    { orgId, userId: session.user.id },
+    async (db) => {
+      const view = await getMailboxAccountView(orgId, db);
+      return {
+        view,
+        reads: view
+          ? await countOpenMailFiles(orgId, db)
+          : { waiting: 0, needsAttention: 0 },
+        notInvoice: view ? await listNotInvoiceSources(db, orgId, 20) : [],
+      };
+    },
+    { readOnly: true },
+  );
+  const [ai, toolContext] = await Promise.all([
     getMailboxAiState(orgId),
-    view
-      ? countOpenMailFiles(orgId)
-      : Promise.resolve({ waiting: 0, needsAttention: 0 }),
-    view
-      ? inOrg(tenant, (db) => listNotInvoiceSources(db, orgId, 20), {
-          readOnly: true,
-        })
-      : Promise.resolve([]),
     // The user's own time zone, like the dashboard and the reports use.
     contextForWeb(),
   ]);

@@ -48,19 +48,21 @@ export default async function AccountantPage({
       : defaultPeriod(today);
 
   // Only an owner or admin can open the mailbox settings and fix it.
-  const [checklist, scorecard, packages, liveShares, mailbox, format] =
+  const [checklist, { scorecard, mailbox }, packages, liveShares, format] =
     await Promise.all([
       getMonthChecklist(session.org.id, period),
-      getScorecard(session.org.id, today),
+      inOrg(
+        { orgId: session.org.id, userId: session.user.id },
+        async (db) => ({
+          scorecard: await getScorecard(session.org.id, today, db),
+          mailbox: can(session.role, "settings.manage")
+            ? await getMailboxAccountView(session.org.id, db)
+            : null,
+        }),
+        { readOnly: true },
+      ),
       listPackages(session.org.id, period),
       listLiveShares(session.org.id, period),
-      can(session.role, "settings.manage")
-        ? inOrg(
-            { orgId: session.org.id, userId: session.user.id },
-            (db) => getMailboxAccountView(session.org.id, db),
-            { readOnly: true },
-          )
-        : null,
       getUserFormatPrefs(session),
     ]);
   const building = packages.some((p) => p.status === "building");

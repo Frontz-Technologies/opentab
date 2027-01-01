@@ -7,7 +7,7 @@ import {
   type Payment,
   DOCUMENT_FLAG_KIND,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { typedPaymentAMergeVoids } from "@/lib/books";
 import { isSupportedCurrency } from "@/lib/currency";
 import { billAmounts } from "./bill-source";
@@ -135,7 +135,7 @@ function blockedBy(
   return null;
 }
 
-async function loadByIds(orgId: string, rows: ExceptionRow[]) {
+async function loadByIds(db: Db, orgId: string, rows: ExceptionRow[]) {
   const ids = (pick: (r: ExceptionRow) => string | null) =>
     unique(rows.map(pick));
   const candidateIds = (type: "expense" | "invoice" | "credit_note") =>
@@ -175,9 +175,10 @@ async function loadByIds(orgId: string, rows: ExceptionRow[]) {
 export async function describeExceptions(
   orgId: string,
   rows: ExceptionRow[],
+  db: Db,
   afterLink?: AfterLink,
 ): Promise<ExceptionView[]> {
-  const [docRows, documentRows] = await loadByIds(orgId, rows);
+  const [docRows, documentRows] = await loadByIds(db, orgId, rows);
 
   const byExpense = new Map<string, Described>();
   const byInvoice = new Map<string, Described>();
@@ -255,7 +256,7 @@ export async function describeExceptions(
       },
     ),
   );
-  return withUndo(orgId, await withMovingQuotes(orgId, views));
+  return withUndo(db, orgId, await withMovingQuotes(db, orgId, views));
 }
 
 function targetOf(
@@ -429,6 +430,7 @@ type MergedPayments = ReturnType<typeof mergedPayments>;
 
 /** Adds to a "Same document?" card the quote of the payment it would move. */
 async function withMovingQuotes(
+  db: Db,
   orgId: string,
   views: ExceptionView[],
 ): Promise<ExceptionView[]> {
@@ -471,6 +473,7 @@ function buttonsOf(
 
 /** The payment a doubted card can take back. */
 async function withUndo(
+  db: Db,
   orgId: string,
   views: ExceptionView[],
 ): Promise<ExceptionView[]> {
