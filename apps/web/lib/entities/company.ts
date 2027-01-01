@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COUNTRY_CODES } from "@/lib/country/iso-codes";
+import { COUNTRY_CODES } from "@/lib/geo";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 
 /** Where the company is: any ISO country, any supported currency. */

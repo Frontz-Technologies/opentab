@@ -27,7 +27,7 @@ import { purchaseErrorKey } from "@/lib/invoicing/client";
 import { nameRecordSupplier } from "../expenses/bill-actions";
 import { inboxErrorKey, inboxRefusalKey } from "../expenses/inbox-answer";
 import type { SupplierOption } from "./supplier-options";
-import { COUNTRY_CODES } from "@/lib/country/iso-codes";
+import { COUNTRY_CODES } from "@/lib/geo";
 
 const LABEL = "block text-sm font-label text-on-surface/60 mb-1";
 

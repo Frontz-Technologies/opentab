@@ -3,10 +3,8 @@
 import { useTranslations } from "next-intl";
 import type { Product } from "@opentab/db/schema";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  LineItemsBuilder,
-  type LineItem,
-} from "@/components/invoicing/line-items-builder";
+import { LineItemsBuilder } from "@/components/invoicing/line-items-builder";
+import type { LineItem } from "@/lib/entities";
 import {
   asksExemptionReason,
   saleFormFigures,
