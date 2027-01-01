@@ -66,6 +66,7 @@ import { saveMailboxAccount } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
 import { decryptField } from "@/lib/security";
 import { writeSyncState } from "@/lib/mailbox/sync-state";
+import { orgScope } from "./helpers/org-scope";
 
 const PASSWORD = 'p@ss "quoted" w0rd-ünï-9f3a';
 const USER = "invoices.robot@acme-books.test";
@@ -234,8 +235,8 @@ describe("mailbox credentials", () => {
       await seedMailboxSync(dbHolder.current, orgA, {
         accountId: a.account.id,
       });
-      expect(await deleteMailboxAccount(orgA)).toBe(true);
-      expect(await deleteMailboxAccount(orgA)).toBe(false);
+      expect(await deleteMailboxAccount(orgA, dbHolder.current)).toBe(true);
+      expect(await deleteMailboxAccount(orgA, dbHolder.current)).toBe(false);
       expect(await rawRow(orgA)).toBeUndefined();
       expect(await rawRow(orgB)).toBeDefined();
       const sync = await dbHolder.current
@@ -249,9 +250,13 @@ describe("mailbox credentials", () => {
       const orgA = await newOrg();
       const orgB = await newOrg();
       await saveMailbox(dbHolder.current, orgA, base);
-      expect(await getMailboxAccountView(orgB)).toBeNull();
+      expect(await getMailboxAccountView(orgB, dbHolder.current)).toBeNull();
       expect(
-        await testMailboxConnection(orgB, { ...base, password: "" }),
+        await testMailboxConnection(
+          orgB,
+          { ...base, password: "" },
+          orgScope(dbHolder.current, orgB),
+        ),
       ).toEqual({ kind: "error", code: "password_required" });
     });
   });
@@ -260,10 +265,14 @@ describe("mailbox credentials", () => {
     it("uses the stored password when the destination is unchanged", async () => {
       const orgId = await newOrg();
       await saveMailbox(dbHolder.current, orgId, base);
-      const result = await testMailboxConnection(orgId, {
-        ...base,
-        password: "",
-      });
+      const result = await testMailboxConnection(
+        orgId,
+        {
+          ...base,
+          password: "",
+        },
+        orgScope(dbHolder.current, orgId),
+      );
       expect(result.kind).toBe("ok");
       expect(server.constructed).toHaveLength(1);
       expect(server.constructed[0].auth).toEqual({
@@ -282,11 +291,15 @@ describe("mailbox credentials", () => {
       async (_name, change) => {
         const orgId = await newOrg();
         await saveMailbox(dbHolder.current, orgId, base);
-        const result = await testMailboxConnection(orgId, {
-          ...base,
-          ...change,
-          password: "",
-        });
+        const result = await testMailboxConnection(
+          orgId,
+          {
+            ...base,
+            ...change,
+            password: "",
+          },
+          orgScope(dbHolder.current, orgId),
+        );
         expect(result).toEqual({ kind: "error", code: "password_required" });
         expect(server.constructed).toHaveLength(0);
       },
@@ -298,13 +311,19 @@ describe("mailbox credentials", () => {
       const orgId = await newOrg();
       const saved = await saveMailbox(dbHolder.current, orgId, base);
       if (saved.kind !== "ok") throw new Error("setup failed");
-      await writeSyncState(orgId, saved.account.id, {
-        lastError: "auth_failed",
-      });
+      await writeSyncState(
+        orgId,
+        saved.account.id,
+        {
+          lastError: "auth_failed",
+        },
+        dbHolder.current,
+      );
       return orgId;
     }
     const errorOf = async (orgId: string) =>
-      (await getMailboxAccountView(orgId))?.sync?.lastError ?? null;
+      (await getMailboxAccountView(orgId, dbHolder.current))?.sync?.lastError ??
+      null;
 
     it("clears it when the password is corrected and saved", async () => {
       const orgId = await failedAccount();
@@ -318,10 +337,18 @@ describe("mailbox credentials", () => {
 
     it("clears it when a test with the stored password works, not one with a typed password", async () => {
       const orgId = await failedAccount();
-      await testMailboxConnection(orgId, { ...base, password: "typed" });
+      await testMailboxConnection(
+        orgId,
+        { ...base, password: "typed" },
+        orgScope(dbHolder.current, orgId),
+      );
       expect(await errorOf(orgId)).toBe("auth_failed");
       vi.setSystemTime(Date.now() + 60_000);
-      await testMailboxConnection(orgId, { ...base, password: "" });
+      await testMailboxConnection(
+        orgId,
+        { ...base, password: "" },
+        orgScope(dbHolder.current, orgId),
+      );
       expect(await errorOf(orgId)).toBeNull();
     });
 
@@ -330,7 +357,11 @@ describe("mailbox credentials", () => {
       server.connectError = Object.assign(new Error("no"), {
         authenticationFailed: true,
       });
-      await testMailboxConnection(orgId, { ...base, password: "" });
+      await testMailboxConnection(
+        orgId,
+        { ...base, password: "" },
+        orgScope(dbHolder.current, orgId),
+      );
       expect(await errorOf(orgId)).toBe("auth_failed");
     });
   });
@@ -341,8 +372,12 @@ describe("mailbox credentials", () => {
     it("keeps the password and ciphertext out of every result", async () => {
       const orgId = await newOrg();
       const saved = await saveMailbox(dbHolder.current, orgId, base);
-      const view = await getMailboxAccountView(orgId);
-      const tested = await testMailboxConnection(orgId, base);
+      const view = await getMailboxAccountView(orgId, dbHolder.current);
+      const tested = await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       const cipher = (await rawRow(orgId)).passwordEncrypted;
       for (const value of [saved, view, tested]) {
         const json = JSON.stringify(value);
@@ -360,21 +395,33 @@ describe("mailbox credentials", () => {
       const orgId = await newOrg();
       await saveMailbox(dbHolder.current, orgId, base);
 
-      await testMailboxConnection(orgId, base);
+      await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
 
       vi.setSystemTime(Date.now() + 60_000);
       server.connectError = Object.assign(new Error(`login ${USER} failed`), {
         authenticationFailed: true,
         responseText: `bad password ${PASSWORD} for ${USER}`,
       });
-      const wrong = await testMailboxConnection(orgId, base);
+      const wrong = await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       expect(wrong).toEqual({ kind: "error", code: "auth_failed" });
 
       vi.setSystemTime(Date.now() + 120_000);
       server.connectError = Object.assign(new Error(`${HOST} refused`), {
         code: "ECONNREFUSED",
       });
-      const refused = await testMailboxConnection(orgId, base);
+      const refused = await testMailboxConnection(
+        orgId,
+        base,
+        orgScope(dbHolder.current, orgId),
+      );
       expect(refused).toEqual({ kind: "error", code: "connect_failed" });
       vi.useRealTimers();
 

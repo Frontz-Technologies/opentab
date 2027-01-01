@@ -123,6 +123,10 @@ describe("billSourceChange", () => {
     ],
     ["a mail file", { record: { source: "mailbox" } }],
     ["a record with no amount", { record: { amount: null } }],
+    [
+      "a record cancelled at the source",
+      { record: { rawPayloadJson: { cancelledByMark: "400000000000099" } } },
+    ],
     ["no fill from the country", { fill: null }],
   ])("refuses %s", (_name, over) => {
     expect(run(over)).toBeNull();

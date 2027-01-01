@@ -77,6 +77,7 @@ import type { InboxItem } from "@opentab/db/schema";
 import { claimAndFillInOwnTx } from "./helpers/claim-and-fill-in-own-tx";
 import { getInputVat } from "@/lib/reports/queries";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
+import { orgScope } from "./helpers/org-scope";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
@@ -128,7 +129,7 @@ describe("filling in the VAT of an expense that a mail made", () => {
   });
 
   async function mail(orgId: string, record: ReadRecord = read) {
-    const staged = await stageSourceFile(orgId, {
+    const staged = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer,
       name: "bill.pdf",
       mimeType: "application/pdf",

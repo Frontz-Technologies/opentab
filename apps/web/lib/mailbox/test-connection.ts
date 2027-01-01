@@ -3,9 +3,9 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { mailboxAccounts } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { decryptField } from "@/lib/security";
 import { throttleTestConnection } from "@/lib/rate-limit";
+import type { FileScope } from "@/lib/files";
 import { testMailboxSchema, type TestMailboxInput } from "@/lib/entities";
 import { createLogger } from "@/lib/logging";
 import { getAccountRow, sameDestination } from "./account";
@@ -75,7 +75,7 @@ function resolveConnection(
 export async function testMailboxConnection(
   orgId: string,
   input: TestMailboxInput,
-  inOrg: <T>(fn: (db: Db) => Promise<T>) => Promise<T> = (fn) => fn(sharedDb),
+  inOrg: FileScope,
 ): Promise<TestMailboxOutcome> {
   const parsed = connectionFields.safeParse(input);
   if (!parsed.success) return { kind: "error", code: "invalid_input" };

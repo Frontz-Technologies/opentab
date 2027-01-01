@@ -8,11 +8,11 @@ import {
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import { safeExtension } from "@/lib/storage";
-import { uploadFile } from "@/lib/files";
+import { uploadFile, type FileScope } from "@/lib/files";
 import { itemFileJoin } from "./item-file";
-import { withOrgLock } from "./lock";
+import { takeOrgTurn } from "./lock";
 import { READ_STATE } from "./read-state";
 import { SOURCE_FILE_MAX_BYTES } from "./types";
 
@@ -43,7 +43,7 @@ export type StageOutcome =
   { kind: "staged"; inboxItemId: string } | { kind: "duplicate" };
 
 /** True when the organisation already holds a file with these exact bytes. */
-async function holdsFile(orgId: string, sha: string): Promise<boolean> {
+async function holdsFile(db: Db, orgId: string, sha: string): Promise<boolean> {
   // An upload is stored before its bill is: only a held file counts.
   const [held] = await db
     .select({ id: files.id })
@@ -80,25 +80,29 @@ async function holdsFile(orgId: string, sha: string): Promise<boolean> {
 /**
  * Stages an unread mailbox file as UNMATCHED row with no amount, `pending`.
  * Bytes the org already holds are `duplicate`. The caller has already checked
- * type, size and name. The bytes are stored before the organisation's turn, so
- * a slow store holds nobody up; a file that then gets no row is left to the sweep.
+ * type, size and name. The bytes are stored outside any transaction and before
+ * the organisation's turn; a file that then gets no row is left to the sweep.
  */
 export async function stageSourceFile(
+  inOrg: FileScope,
   orgId: string,
   input: StageInput,
 ): Promise<StageOutcome> {
   const file = stageSchema.parse(input);
   const sha = createHash("sha256").update(file.buffer).digest("hex");
-  if (await holdsFile(orgId, sha)) return { kind: "duplicate" };
-  const { id: fileId } = await uploadFile((fn) => db.transaction(fn), orgId, {
+  if (await inOrg((db) => holdsFile(db, orgId, sha))) {
+    return { kind: "duplicate" };
+  }
+  const { id: fileId } = await uploadFile(inOrg, orgId, {
     bytes: file.buffer,
     name: file.name,
     mime: file.mimeType,
     ext: safeExtension(file.name),
   });
-  return withOrgLock(orgId, async () => {
+  return inOrg(async (db) => {
+    await takeOrgTurn(db, orgId);
     // Again in the turn: the same bytes may have got their row meanwhile.
-    if (await holdsFile(orgId, sha)) return { kind: "duplicate" };
+    if (await holdsFile(db, orgId, sha)) return { kind: "duplicate" };
     const [row] = await db
       .insert(inboxItems)
       .values({
@@ -124,6 +128,7 @@ export async function stageSourceFile(
 
 /** How many mailbox files the organisation received since `since`. */
 export async function countSourceFilesSince(
+  db: Db,
   orgId: string,
   since: Date,
 ): Promise<number> {

@@ -72,6 +72,7 @@ import { processMailboxPoll } from "@/lib/mailbox";
 import { purchasesOf, voidedByPerson } from "./helpers/purchase-view";
 import { saveMailbox } from "./helpers/mailbox-save";
 import { completeSourceRecord, stageSourceFile } from "@/lib/inbox";
+import { orgScope } from "./helpers/org-scope";
 
 const base = {
   preset: "custom" as const,
@@ -117,7 +118,7 @@ describe("mailbox sweep", () => {
   });
 
   async function stage(text: string) {
-    const out = await stageSourceFile(orgId, {
+    const out = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer: Buffer.from(`%PDF-1.7 ${text}`),
       name: "s.pdf",
       mimeType: "application/pdf",
@@ -176,7 +177,7 @@ describe("mailbox sweep", () => {
         ignoreReason: "user_deleted",
       });
       await age();
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).not.toContain(id);
       expect(await billCount()).toBe(0);
     });
@@ -194,7 +195,7 @@ describe("mailbox sweep", () => {
       if (first.outcome.kind !== "created") return;
       await userDeletes(first.outcome.expenseId);
       await age();
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).not.toContain(second.id);
     });
 
@@ -202,7 +203,7 @@ describe("mailbox sweep", () => {
       const { id, outcome } = await settle("credit", { kind: "credit_note" });
       expect(outcome.kind).toBe("unmatched");
       await age();
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).not.toContain(id);
     });
 
@@ -219,7 +220,7 @@ describe("mailbox sweep", () => {
         })
         .where(eq(inboxItems.id, id));
       await age();
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).toEqual([id]);
     });
 
@@ -238,12 +239,12 @@ describe("mailbox sweep", () => {
       queue.down = true;
       for (let i = 0; i < 8; i++) {
         await age();
-        await processMailboxPoll({ orgId });
+        await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       }
       expect(queued).toEqual([]);
       queue.down = false;
       await age();
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).toEqual([id]);
     });
   });

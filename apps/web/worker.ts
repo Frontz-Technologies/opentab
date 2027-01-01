@@ -113,15 +113,17 @@ async function main() {
     : [
         new Worker(
           QUEUE.CLEANUP_TEMP_FILES,
-          defineSystemJob(QUEUE.CLEANUP_TEMP_FILES, ({ job, system }) =>
-            // Each step runs even if another fails; the first error is
-            // rethrown so BullMQ still shows the job as failed.
-            runAllSteps([
-              () => processCleanupTempFiles(job.data),
-              () => processExpirePackages(),
-              () => processPurgeIdempotencyKeys(system),
-              () => processPurgeProposals(system),
-            ]),
+          defineSystemJob(
+            QUEUE.CLEANUP_TEMP_FILES,
+            ({ job, system, forEachOrg }) =>
+              // Each step runs even if another fails; the first error is
+              // rethrown so BullMQ still shows the job as failed.
+              runAllSteps([
+                () => processCleanupTempFiles(job.data),
+                () => processExpirePackages({ system, forEachOrg }),
+                () => processPurgeIdempotencyKeys(system),
+                () => processPurgeProposals(system),
+              ]),
           ),
           { connection: getRedisConnection() },
         ),
@@ -207,8 +209,10 @@ async function main() {
         // queue drops a second add, and the cursor save refuses a rival run.
         new Worker(
           QUEUE.MAILBOX_POLL,
-          defineOrgJob(QUEUE.MAILBOX_POLL, orgPayloadSchema, async (data) =>
-            processMailboxPoll(data),
+          defineOrgJob(
+            QUEUE.MAILBOX_POLL,
+            orgPayloadSchema,
+            async (data, { inOrg }) => processMailboxPoll(data, inOrg),
           ),
           { connection: getRedisConnection(), concurrency: 3 },
         ),
@@ -219,8 +223,9 @@ async function main() {
           defineOrgJob(
             QUEUE.PROCESS_SOURCE_RECORD,
             orgPayloadSchema,
-            async (data, { job }) =>
+            async (data, { job, inOrg }) =>
               processSourceRecord(data, {
+                inOrg,
                 finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
               }),
           ),

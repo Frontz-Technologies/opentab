@@ -1,12 +1,12 @@
 import { PassThrough, pipeline, type Readable } from "stream";
 import { ZipArchive } from "archiver";
 import { and, eq } from "drizzle-orm";
+import type { Db } from "@opentab/db";
 import {
   accountantPackages,
   userPreferences,
   ACCOUNTANT_PACKAGE_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { renderCreditNotePdf, renderInvoicePdf } from "@/lib/invoicing";
 import { createLogger } from "@/lib/logging";
 import {
@@ -15,6 +15,7 @@ import {
   putFileStream,
   isMissingFileError,
 } from "@/lib/storage";
+import { inOrg } from "@/lib/tenancy";
 import {
   collectPackageDocuments,
   type PackageEntry,
@@ -100,6 +101,7 @@ async function openSource(
 }
 
 async function creatorLocale(
+  db: Db,
   orgId: string,
   packageId: string,
 ): Promise<unknown> {
@@ -120,6 +122,42 @@ async function creatorLocale(
 }
 
 /**
+ * Everything the build reads, in one short scope; rendering, storage and zip run
+ * outside it. Null when the package is no longer building.
+ */
+async function readBuildInput(orgId: string, packageId: string) {
+  return inOrg(
+    { orgId },
+    async (db) => {
+      const [pkg] = await db
+        .select()
+        .from(accountantPackages)
+        .where(
+          and(
+            eq(accountantPackages.id, packageId),
+            eq(accountantPackages.orgId, orgId),
+          ),
+        );
+      if (!pkg) throw new Error("Accountant package not found");
+
+      // A row that was given up (failed) or is already done is never revived.
+      if (pkg.status !== ACCOUNTANT_PACKAGE_STATUS.BUILDING) {
+        log.warn("package is no longer building, skipping", {
+          packageId,
+          status: pkg.status,
+        });
+        return null;
+      }
+      return {
+        entries: await collectPackageDocuments(orgId, pkg.period, db),
+        locale: await creatorLocale(db, orgId, packageId),
+      };
+    },
+    { readOnly: true },
+  );
+}
+
+/**
  * Builds the ZIP for a package row and marks it ready. Documents stream one at
  * a time to keep memory flat for large months. Render failure throws for retry;
  * a vanished file goes to MISSING.txt.
@@ -128,31 +166,12 @@ export async function buildPackage(
   orgId: string,
   packageId: string,
 ): Promise<BuildResult> {
-  const [pkg] = await db
-    .select()
-    .from(accountantPackages)
-    .where(
-      and(
-        eq(accountantPackages.id, packageId),
-        eq(accountantPackages.orgId, orgId),
-      ),
-    );
-  if (!pkg) throw new Error("Accountant package not found");
+  const read = await readBuildInput(orgId, packageId);
+  if (!read) return { entryCount: 0, missingCount: 0, fileSize: 0 };
 
-  // A row that was given up (failed) or is already done is never revived.
-  if (pkg.status !== ACCOUNTANT_PACKAGE_STATUS.BUILDING) {
-    log.warn("package is no longer building, skipping", {
-      packageId,
-      status: pkg.status,
-    });
-    return { entryCount: 0, missingCount: 0, fileSize: 0 };
-  }
-
-  const entries = await collectPackageDocuments(orgId, pkg.period);
+  const { entries } = read;
   // The folder of the unmatched records is named in the creator's language.
-  const { t } = await loadMissingTranslator(
-    await creatorLocale(orgId, packageId),
-  );
+  const { t } = await loadMissingTranslator(read.locale);
   const folderOf = (e: PackageEntry) =>
     e.section === "unmatched" ? t("unmatchedFolder") : e.section;
   const withFile = entries.filter(
@@ -272,18 +291,20 @@ async function removeUnreferencedZip(
   key: string,
 ): Promise<void> {
   try {
-    const [current] = await db
-      .select({
-        status: accountantPackages.status,
-        filePath: accountantPackages.filePath,
-      })
-      .from(accountantPackages)
-      .where(
-        and(
-          eq(accountantPackages.id, packageId),
-          eq(accountantPackages.orgId, orgId),
+    const [current] = await inOrg({ orgId }, (db) =>
+      db
+        .select({
+          status: accountantPackages.status,
+          filePath: accountantPackages.filePath,
+        })
+        .from(accountantPackages)
+        .where(
+          and(
+            eq(accountantPackages.id, packageId),
+            eq(accountantPackages.orgId, orgId),
+          ),
         ),
-      );
+    );
     const ownedByReadyRun =
       current?.status === ACCOUNTANT_PACKAGE_STATUS.READY &&
       current.filePath === key;
@@ -307,24 +328,26 @@ async function markReady(
   result: BuildResult,
 ): Promise<BuildResult> {
   const expiresAt = new Date(Date.now() + PACKAGE_RETENTION_DAYS * 86_400_000);
-  const updated = await db
-    .update(accountantPackages)
-    .set({
-      status: ACCOUNTANT_PACKAGE_STATUS.READY,
-      filePath: key,
-      fileSize: result.fileSize,
-      entryCount: result.entryCount,
-      missingCount: result.missingCount,
-      expiresAt,
-    })
-    .where(
-      and(
-        eq(accountantPackages.id, packageId),
-        eq(accountantPackages.orgId, orgId),
-        eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.BUILDING),
-      ),
-    )
-    .returning({ id: accountantPackages.id });
+  const updated = await inOrg({ orgId }, (db) =>
+    db
+      .update(accountantPackages)
+      .set({
+        status: ACCOUNTANT_PACKAGE_STATUS.READY,
+        filePath: key,
+        fileSize: result.fileSize,
+        entryCount: result.entryCount,
+        missingCount: result.missingCount,
+        expiresAt,
+      })
+      .where(
+        and(
+          eq(accountantPackages.id, packageId),
+          eq(accountantPackages.orgId, orgId),
+          eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.BUILDING),
+        ),
+      )
+      .returning({ id: accountantPackages.id }),
+  );
   if (updated.length === 0) {
     await removeUnreferencedZip(orgId, packageId, key);
     log.warn("package was given up during the build, ZIP removed", {

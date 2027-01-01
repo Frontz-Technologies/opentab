@@ -4,9 +4,9 @@ import {
   INBOX_ITEM_DIRECTION,
   organisations,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import type { UsableFields } from "./classify-extraction";
-import { withOrgLock } from "./lock";
+import { takeOrgTurn } from "./lock";
 import { documentTaxIdKey } from "./tax-id-key";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE, type StoredReadState } from "./read-state";
@@ -47,67 +47,65 @@ export function savedPaymentQuote(payload: unknown): string | null {
 /**
  * Marks an unread row incomplete, keeping usable reading fields so "Create
  * expense" starts from them. Only rows in `from` states change; false when
- * nothing changed. Takes the organisation's turn.
+ * nothing changed. Takes the organisation's turn: `db` is a transaction.
  */
 export async function saveIncompleteReading(
+  db: Db,
   orgId: string,
   id: string,
   fields: UsableFields,
   from: readonly StoredReadState[],
 ): Promise<boolean> {
-  return withOrgLock(orgId, async () => {
-    const [org] = await db
-      .select({ countryCode: organisations.countryCode })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
-    if (!org) throw new Error("Organisation not found");
-    let read = setReadStateSql(READ_STATE.INCOMPLETE);
-    for (const [key, value] of [
-      ["total", fields.amount],
-      ["quote", fields.paymentQuote],
-    ]) {
-      if (!value) continue;
-      read = sql`jsonb_set(${read}, ARRAY['read', ${key}::text], to_jsonb(${value}::text))`;
-    }
-    const rows = await db
-      .update(inboxItems)
-      .set({
-        ...(fields.kind
-          ? {
-              kind: documentKindOf(INBOX_ITEM_DIRECTION.PURCHASE, fields.kind),
-              isReceipt: fields.kind === SOURCE_RECORD_KIND.RECEIPT,
-            }
-          : {}),
-        ...(fields.issueDate ? { issueDate: fields.issueDate } : {}),
-        ...(fields.currency ? { currency: fields.currency } : {}),
-        ...(fields.counterpartyName
-          ? { counterpartyName: fields.counterpartyName }
-          : {}),
-        ...(fields.counterpartyTaxId
-          ? {
-              counterpartyTaxId: documentTaxIdKey(
-                fields.counterpartyTaxId,
-                null,
-                org.countryCode,
-              ),
-            }
-          : {}),
-        ...(fields.documentNumber
-          ? numberColumnsOf(fields.documentNumber)
-          : {}),
-        rawPayloadJson: read,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          unread(orgId, id),
-          sql`coalesce(${inboxItems.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
-            from.map((s) => sql`${s}`),
-            sql`, `,
-          )})`,
-        ),
-      )
-      .returning({ id: inboxItems.id });
-    return rows.length === 1;
-  });
+  await takeOrgTurn(db, orgId);
+  const [org] = await db
+    .select({ countryCode: organisations.countryCode })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+  if (!org) throw new Error("Organisation not found");
+  let read = setReadStateSql(READ_STATE.INCOMPLETE);
+  for (const [key, value] of [
+    ["total", fields.amount],
+    ["quote", fields.paymentQuote],
+  ]) {
+    if (!value) continue;
+    read = sql`jsonb_set(${read}, ARRAY['read', ${key}::text], to_jsonb(${value}::text))`;
+  }
+  const rows = await db
+    .update(inboxItems)
+    .set({
+      ...(fields.kind
+        ? {
+            kind: documentKindOf(INBOX_ITEM_DIRECTION.PURCHASE, fields.kind),
+            isReceipt: fields.kind === SOURCE_RECORD_KIND.RECEIPT,
+          }
+        : {}),
+      ...(fields.issueDate ? { issueDate: fields.issueDate } : {}),
+      ...(fields.currency ? { currency: fields.currency } : {}),
+      ...(fields.counterpartyName
+        ? { counterpartyName: fields.counterpartyName }
+        : {}),
+      ...(fields.counterpartyTaxId
+        ? {
+            counterpartyTaxId: documentTaxIdKey(
+              fields.counterpartyTaxId,
+              null,
+              org.countryCode,
+            ),
+          }
+        : {}),
+      ...(fields.documentNumber ? numberColumnsOf(fields.documentNumber) : {}),
+      rawPayloadJson: read,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        unread(orgId, id),
+        sql`coalesce(${inboxItems.rawPayloadJson} -> 'read' ->> 'state', 'pending') in (${sql.join(
+          from.map((s) => sql`${s}`),
+          sql`, `,
+        )})`,
+      ),
+    )
+    .returning({ id: inboxItems.id });
+  return rows.length === 1;
 }

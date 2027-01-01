@@ -91,6 +91,7 @@ export { SOURCE_REVIEW_REASON, sourceRecordSchema } from "./types";
 export { isDamagedRow, storeDamagedRecord } from "./damaged";
 export { OrgLockTimeoutError, takeOrgTurn } from "./lock";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
+export type { StageInput, StageOutcome } from "./stage";
 export { raiseTypedSuggestion } from "./typed-suggestion";
 export {
   getStagedSource,
@@ -126,3 +127,4 @@ export type {
 } from "./types";
 export type { SourceChange } from "./bill-source";
 export { companyToday, companyZone } from "./company-day";
+export { pdfLinkOf } from "./stored-payload";

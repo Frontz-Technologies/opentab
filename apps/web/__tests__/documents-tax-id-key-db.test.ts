@@ -50,6 +50,7 @@ import {
 } from "@/lib/inbox";
 import { identityOfBill } from "@/lib/inbox/bill-candidates";
 import { sameTaxId } from "@/lib/inbox/normalize-number";
+import { orgScope } from "./helpers/org-scope";
 
 // "None stated" and "stated but unreadable" stay different states from the
 // first reading to the stored text: an unreadable ID never links a document
@@ -175,7 +176,7 @@ describe("the stored text of a reading", () => {
   const sha = createHash("sha256").update(buffer).digest("hex");
 
   const stage = async (org: string, ref: string) => {
-    const staged = await stageSourceFile(org, {
+    const staged = await stageSourceFile(orgScope(db(), org), org, {
       buffer,
       name: "bill.pdf",
       mimeType: "application/pdf",
@@ -211,11 +212,13 @@ describe("the stored text of a reading", () => {
 
   it("an incomplete reading stores the text, not an empty key", async () => {
     const id = await stage(orgB, "mail-incomplete");
-    const saved = await saveIncompleteReading(
+    const saved = await orgScope(
+      db(),
       orgB,
-      id,
-      { counterpartyTaxId: "n/a" },
-      [READ_STATE.PENDING],
+    )((tx) =>
+      saveIncompleteReading(tx, orgB, id, { counterpartyTaxId: "n/a" }, [
+        READ_STATE.PENDING,
+      ]),
     );
     expect(saved).toBe(true);
     expect(await taxIdOf(orgB, id)).toBe("n/a");

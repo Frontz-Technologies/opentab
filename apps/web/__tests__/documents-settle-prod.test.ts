@@ -82,6 +82,7 @@ import {
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { orgScope } from "./helpers/org-scope";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
@@ -130,7 +131,7 @@ describe("settling a stored purchase row, production paths", () => {
     const sha = createHash("sha256")
       .update(`${orgId}-${(n += 1)}`)
       .digest("hex");
-    const staged = await stageSourceFile(orgId, {
+    const staged = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer: mailBuffer,
       name: "bill.pdf",
       mimeType: "application/pdf",

@@ -1,9 +1,9 @@
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import {
   accountantPackages,
   ACCOUNTANT_PACKAGE_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { FileScope } from "@/lib/files";
 import { createLogger } from "@/lib/logging";
 import { deleteStoredFile } from "@/lib/storage";
 import { packageStorageKey } from "./storage-key";
@@ -16,8 +16,6 @@ const log = createLogger("accountant-package-expire");
  */
 const EXPIRY_GRACE_HOURS = 24;
 
-const PAGE_SIZE = 100;
-
 export interface ExpireResult {
   /** Rows marked `expired` (their ZIP is gone). */
   expired: number;
@@ -26,55 +24,46 @@ export interface ExpireResult {
 }
 
 /**
- * Expires `ready` packages past `EXPIRY_GRACE_HOURS`: delete the ZIP, mark the
- * row `expired`, clear its file path. Month, counts, share hashes stay. Deletes
- * only the key from the row's org id and package id, never the stored
+ * Expires one org's `ready` packages past `EXPIRY_GRACE_HOURS`: delete the ZIP,
+ * mark the row `expired`, clear its file path. Month, counts, share hashes stay.
+ * Deletes only the key from the org id and package id, never the stored
  * `file_path`; foreign paths are logged and left alone. File goes before the
  * row, so a crash leaves a `ready` row the next run finishes. Safe to run twice
- * and in parallel; each row has its own try/catch, so one failing row does not
- * block the rest.
+ * and in parallel; one failing row does not block the rest.
  */
-export async function expirePackages(): Promise<ExpireResult> {
+export async function expireOrgPackages(
+  inOrg: FileScope,
+  orgId: string,
+): Promise<ExpireResult> {
+  const rows = await inOrg((db) =>
+    db
+      .select({
+        id: accountantPackages.id,
+        filePath: accountantPackages.filePath,
+      })
+      .from(accountantPackages)
+      .where(
+        and(
+          eq(accountantPackages.orgId, orgId),
+          eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.READY),
+          sql`${accountantPackages.expiresAt} < now() - make_interval(hours => ${EXPIRY_GRACE_HOURS})`,
+        ),
+      )
+      .orderBy(asc(accountantPackages.id)),
+  );
+
   const result: ExpireResult = { expired: 0, failed: 0 };
-  let lastId: string | null = null;
-
-  for (;;) {
-    const rows: { id: string; orgId: string; filePath: string | null }[] =
-      await db
-        .select({
-          id: accountantPackages.id,
-          orgId: accountantPackages.orgId,
-          filePath: accountantPackages.filePath,
-        })
-        // System job over all orgs: every key and update below is built
-        // from the row's own orgId.
-        .from(accountantPackages)
-        .where(
-          and(
-            eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.READY),
-            sql`${accountantPackages.expiresAt} < now() - make_interval(hours => ${EXPIRY_GRACE_HOURS})`,
-            lastId === null ? undefined : gt(accountantPackages.id, lastId),
-          ),
-        )
-        .orderBy(asc(accountantPackages.id))
-        .limit(PAGE_SIZE);
-
-    for (const row of rows) {
-      lastId = row.id;
-      if (await expireOne(row)) result.expired++;
-      else result.failed++;
-    }
-    if (rows.length < PAGE_SIZE) break;
+  for (const row of rows) {
+    if (await expireOne(inOrg, { ...row, orgId })) result.expired++;
+    else result.failed++;
   }
-
   return result;
 }
 
-async function expireOne(row: {
-  id: string;
-  orgId: string;
-  filePath: string | null;
-}): Promise<boolean> {
+async function expireOne(
+  inOrg: FileScope,
+  row: { id: string; orgId: string; filePath: string | null },
+): Promise<boolean> {
   const key = packageStorageKey(row.orgId, row.id);
   try {
     if (row.filePath !== null && row.filePath !== key) {
@@ -84,16 +73,18 @@ async function expireOne(row: {
       return false;
     }
     await deleteStoredFile(key);
-    await db
-      .update(accountantPackages)
-      .set({ status: ACCOUNTANT_PACKAGE_STATUS.EXPIRED, filePath: null })
-      .where(
-        and(
-          eq(accountantPackages.id, row.id),
-          eq(accountantPackages.orgId, row.orgId),
-          eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.READY),
+    await inOrg((db) =>
+      db
+        .update(accountantPackages)
+        .set({ status: ACCOUNTANT_PACKAGE_STATUS.EXPIRED, filePath: null })
+        .where(
+          and(
+            eq(accountantPackages.id, row.id),
+            eq(accountantPackages.orgId, row.orgId),
+            eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.READY),
+          ),
         ),
-      );
+    );
     return true;
   } catch (err) {
     log.error("could not expire package", {

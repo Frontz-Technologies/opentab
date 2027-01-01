@@ -9,6 +9,9 @@ vi.mock("@/lib/accountant-package", () => ({
   buildPackage: buildMock,
   markPackageFailed: failedMock,
 }));
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: string) => unknown) => fn("tx"),
+}));
 vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
@@ -43,7 +46,7 @@ describe("processBuildAccountantPackage", () => {
     await expect(
       processBuildAccountantPackage({ orgId, packageId }),
     ).rejects.toThrow("pdf down");
-    expect(failedMock).toHaveBeenCalledWith(orgId, packageId);
+    expect(failedMock).toHaveBeenCalledWith(orgId, packageId, "tx");
   });
 
   it("fails the package at once, without retries, when a demo organisation has no room", async () => {
@@ -54,7 +57,7 @@ describe("processBuildAccountantPackage", () => {
         { finalAttempt: false },
       ),
     ).rejects.toBeInstanceOf(UnrecoverableError);
-    expect(failedMock).toHaveBeenCalledWith(orgId, packageId);
+    expect(failedMock).toHaveBeenCalledWith(orgId, packageId, "tx");
   });
 
   it("keeps the package building while retries are left", async () => {

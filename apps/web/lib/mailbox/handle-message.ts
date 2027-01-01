@@ -1,7 +1,13 @@
 import "server-only";
-import { inOrg } from "@/lib/tenancy";
 import { createHash } from "node:crypto";
-import { stageSourceFile, companyToday } from "@/lib/inbox";
+import type { FileScope } from "@/lib/files";
+import {
+  OrgLockTimeoutError,
+  companyToday,
+  stageSourceFile,
+  type StageInput,
+  type StageOutcome,
+} from "@/lib/inbox";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { ZodError } from "zod";
@@ -22,19 +28,20 @@ import type { MailboxMessage } from "./types";
 const log = createLogger("mailbox");
 
 export interface HandlerDeps {
-  stage: typeof stageSourceFile;
+  stage: (orgId: string, input: StageInput) => Promise<StageOutcome>;
   enqueueRead: (orgId: string, inboxItemId: string) => Promise<unknown>;
   now: () => Date;
   /** The company's day at a moment. */
   dayOf: (orgId: string, at: Date) => Promise<string>;
 }
 
-const defaultDeps: HandlerDeps = {
-  stage: stageSourceFile,
+/** The real store and queue, on the organisation's own scope. */
+export const handlerDeps = (inOrg: FileScope): HandlerDeps => ({
+  stage: (orgId, input) => stageSourceFile(inOrg, orgId, input),
   enqueueRead: enqueueSourceRead,
   now: () => new Date(),
-  dayOf: (orgId, at) => inOrg({ orgId }, (db) => companyToday(db, orgId, at)),
-};
+  dayOf: (orgId, at) => inOrg((db) => companyToday(db, orgId, at)),
+});
 
 /** imapflow raises this code when a download passes its own size bound. */
 function isOverflow(err: unknown): boolean {
@@ -47,10 +54,14 @@ function isConnectionLost(err: unknown): boolean {
   return code === "connect_failed" || code === "timeout";
 }
 
-/**
- * Stops the run mid-mail when no more files may be stored. Files already stored
- * from this mail count first, so the run's limit holds.
- */
+/** Stops the run mid-mail. Files already stored from this mail count first, so the run's limit holds. */
+function stopRun(local: Partial<RunCounts>, tally: Partial<RunCounts>): never {
+  // The mail is read again, and lists its skipped files then: not twice.
+  Object.assign(tally, mergeCounts(tally, { ...local, recentSkipped: [] }));
+  throw new StopRun();
+}
+
+/** Stops the run when no more files may be stored. */
 async function ensureRoom(
   mayStage: (storedFromThisMail: number) => Promise<boolean>,
   local: Partial<RunCounts>,
@@ -60,10 +71,7 @@ async function ensureRoom(
   const room = await mayStage(local.received ?? 0).catch(() => {
     throw new OwnSideFault();
   });
-  if (room) return;
-  // The mail is read again, and lists its skipped files then: not twice.
-  Object.assign(tally, mergeCounts(tally, { ...local, recentSkipped: [] }));
-  throw new StopRun();
+  if (!room) stopRun(local, tally);
 }
 
 /**
@@ -75,7 +83,7 @@ async function ensureRoom(
 export function createMessageHandler(
   orgId: string,
   tally: Partial<RunCounts>,
-  deps: HandlerDeps = defaultDeps,
+  deps: HandlerDeps,
   /**
    * Asked before each file is stored, with the number stored from this mail so
    * far. False ends the run in the middle of the mail with `StopRun`.
@@ -153,7 +161,8 @@ export function createMessageHandler(
           .catch((err: unknown) => {
             // Refusals from the store or database are the mail's fault and
             // count against it; storage and connection faults are ours and
-            // count for nothing.
+            // count for nothing. A busy turn is no fault at all.
+            if (err instanceof OrgLockTimeoutError) stopRun(local, tally);
             if (err instanceof ZodError || isDatabaseDataFault(err)) {
               // Kept, so a mail given up later can be listed by this name.
               rememberRefusedFile(err, fileName);

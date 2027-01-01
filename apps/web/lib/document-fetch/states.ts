@@ -39,7 +39,9 @@ export async function getPdfStateForExpense(
       )
       .limit(1),
   );
-  return row && row.state ? { ...row, state: row.state } : null;
+  return row?.state && row.state !== STATE.NO_LINK
+    ? { ...row, state: row.state }
+    : null;
 }
 
 /**

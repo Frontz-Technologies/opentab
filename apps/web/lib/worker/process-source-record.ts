@@ -1,5 +1,4 @@
 import { findAiLimitError } from "@/lib/ai-usage";
-import { inOrg } from "@/lib/tenancy";
 import { UnrecoverableError } from "bullmq";
 import { z, ZodError } from "zod";
 import { INBOX_ITEM_STATUS } from "@opentab/db/schema";
@@ -12,6 +11,7 @@ import {
   saysStillOwed,
   getStagedSource,
   isLegitimatelyUnmatched,
+  OrgLockTimeoutError,
   ignoreStagedSource,
   markSourceSettled,
   NOT_INVOICE_REASON,
@@ -30,6 +30,7 @@ import {
   type AiSecret,
 } from "@/lib/ai";
 import { ExtractionDeclined, extractReceiptData } from "@/lib/expenses";
+import type { FileScope } from "@/lib/files";
 import { getFile } from "@/lib/storage";
 import { createLogger } from "@/lib/logging";
 import { isMailboxEnabled } from "@/lib/mailbox";
@@ -50,7 +51,16 @@ const WAITING: readonly StoredReadState[] = [
 ];
 
 export type SourceReadStatus =
-  "skipped" | "stopped" | "no_ai" | "not_invoice" | "incomplete" | "done";
+  | "skipped"
+  | "stopped"
+  | "no_ai"
+  | "not_invoice"
+  | "incomplete"
+  | "done"
+  | "busy";
+
+/** Tries for a save that waits for the organisation's turn. */
+const SAVE_TRIES = 3;
 
 /**
  * Returns why a file may not go to the model now, or the key. The
@@ -58,9 +68,11 @@ export type SourceReadStatus =
  * strangers, so nothing leaves without consent.
  */
 async function gate(
+  inOrg: FileScope,
   orgId: string,
 ): Promise<{ state: "stopped" | "no_ai" } | { secret: AiSecret }> {
-  if (!(await isMailboxEnabled(orgId))) return { state: "stopped" };
+  const enabled = await inOrg((db) => isMailboxEnabled(orgId, db));
+  if (!enabled) return { state: "stopped" };
   if (!isFeatureEnabled("extraction")) return { state: "no_ai" };
   const settings = await getAiSettings(orgId);
   if (settings && (!settings.enabled || !settings.receiptExtractionEnabled)) {
@@ -77,18 +89,19 @@ async function gate(
  * Reads one stored mail file with the model and settles the row. Safe to rerun:
  * stops at any row no longer waiting. Failed reading throws so the queue
  * retries; the last attempt marks failed. Logs codes only, never file names or
- * content. Mailbox or AI off, or no key: nothing is sent; the file stays for a
- * later run.
+ * content. Mailbox or AI off, no key, or a busy turn: no failure is recorded and
+ * the file stays for a later run.
  */
 export async function processSourceRecord(
   rawPayload: unknown,
-  opts: { finalAttempt: boolean },
+  opts: { inOrg: FileScope; finalAttempt: boolean },
 ): Promise<{ status: SourceReadStatus }> {
   const parsed = payloadSchema.safeParse(rawPayload);
   if (!parsed.success) throw new UnrecoverableError("invalid_payload");
   const { orgId, inboxItemId: id } = parsed.data;
+  const { inOrg } = opts;
 
-  const row = await getStagedSource(orgId, id);
+  const row = await inOrg((db) => getStagedSource(db, orgId, id));
   if (!row || row.status !== INBOX_ITEM_STATUS.UNMATCHED)
     return { status: "skipped" };
   const state = storedReadState(row.rawPayloadJson) ?? READ_STATE.PENDING;
@@ -97,7 +110,7 @@ export async function processSourceRecord(
     if (state === READ_STATE.DONE) {
       const outcome = await resumeSourceRecord(orgId, id);
       if (outcome && outcome.kind !== "unmatched") {
-        await markSourceSettled(orgId, id);
+        await inOrg((db) => markSourceSettled(db, orgId, id));
       }
       await tryAgainIfUnsettled(orgId, id, outcome);
     }
@@ -105,15 +118,17 @@ export async function processSourceRecord(
   }
   if (!WAITING.includes(state) || !row.storageKey) return { status: "skipped" };
 
-  const allowed = await gate(orgId);
+  const allowed = await gate(inOrg, orgId);
   if ("state" in allowed) {
-    await setReadState(orgId, id, allowed.state, { from: WAITING });
+    await mark(inOrg, orgId, id, allowed.state);
     return { status: allowed.state };
   }
 
   try {
-    return await readAndSettle(orgId, id, row);
+    return await readAndSettle(inOrg, orgId, id, row);
   } catch (err) {
+    // Not a failed read: the row still waits, and the sweep queues it again.
+    if (err instanceof OrgLockTimeoutError) return { status: "busy" };
     log.warn("reading a file failed", {
       // Only our own codes: other messages can hold what the model read.
       code:
@@ -124,27 +139,51 @@ export async function processSourceRecord(
       finalAttempt: opts.finalAttempt,
     });
     if (opts.finalAttempt) {
-      await setReadState(orgId, id, READ_STATE.FAILED, { from: WAITING });
+      await mark(inOrg, orgId, id, READ_STATE.FAILED);
     }
     throw err;
   }
 }
 
+/** Sets read progress, on a row that is still waiting only. */
+function mark(
+  inOrg: FileScope,
+  orgId: string,
+  id: string,
+  state: StoredReadState,
+) {
+  return inOrg((db) => setReadState(db, orgId, id, state, { from: WAITING }));
+}
+
+/** Retries the save alone, so a busy turn never sends the file to the model again. */
+async function saveInTurn<T>(save: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await save();
+    } catch (err) {
+      if (!(err instanceof OrgLockTimeoutError) || tries >= SAVE_TRIES) {
+        throw err;
+      }
+    }
+  }
+}
+
 async function readAndSettle(
+  inOrg: FileScope,
   orgId: string,
   id: string,
   row: NonNullable<Awaited<ReturnType<typeof getStagedSource>>>,
 ): Promise<{ status: SourceReadStatus }> {
   if (!row.mimeType || !READABLE_TYPES.has(row.mimeType)) {
-    await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
+    await mark(inOrg, orgId, id, READ_STATE.INCOMPLETE);
     return { status: "incomplete" };
   }
   const buffer = await getFile(row.storageKey!);
   // Storage can be slow: Pause, Disconnect or AI off may have happened since
   // the first check. Look again right before the file leaves.
-  const now = await gate(orgId);
+  const now = await gate(inOrg, orgId);
   if ("state" in now) {
-    await setReadState(orgId, id, now.state, { from: WAITING });
+    await mark(inOrg, orgId, id, now.state);
     return { status: now.state };
   }
   // The capability lookup and the structured call can take a while: check
@@ -160,7 +199,7 @@ async function readAndSettle(
       [],
       now.secret.baseUrl,
       async () => {
-        const again = await gate(orgId);
+        const again = await gate(inOrg, orgId);
         if ("state" in again) held.state = again.state;
         return held.state === null;
       },
@@ -171,38 +210,44 @@ async function readAndSettle(
     const limit = findAiLimitError(err);
     if (limit) throw new UnrecoverableError(limit.code);
     if (!(err instanceof ExtractionDeclined) || held.state === null) throw err;
-    await setReadState(orgId, id, held.state, { from: WAITING });
+    await mark(inOrg, orgId, id, held.state);
     return { status: held.state };
   }
   // `null` is a provider or parsing failure, not a verdict: retry.
   if (!data) throw new Error("read_failed");
 
-  const today = await inOrg({ orgId }, (db) => companyToday(db, orgId));
+  const today = await inOrg((db) => companyToday(db, orgId));
   const verdict = classifyExtraction(data, new Date());
   if (verdict.kind === "not_invoice") {
-    await ignoreStagedSource(orgId, id, NOT_INVOICE_REASON);
+    await inOrg((db) => ignoreStagedSource(db, orgId, id, NOT_INVOICE_REASON));
     return { status: "not_invoice" };
   }
   if (verdict.kind === "incomplete") {
     // Keep what was usable, so "Create expense" starts from it.
-    await saveIncompleteReading(orgId, id, usableFields(data, today), WAITING);
+    const fields = usableFields(data, today);
+    await saveInTurn(() =>
+      inOrg((db) => saveIncompleteReading(db, orgId, id, fields, WAITING)),
+    );
     return { status: "incomplete" };
   }
   let outcome;
   try {
     const currency = await fileCurrencyOf(orgId);
     const proof = paidProofOf(data, verdict, today, currency);
-    outcome = await completeSourceRecord(
-      orgId,
-      id,
-      verdict.record,
-      proof,
-      !proof && saysStillOwed(data),
+    outcome = await saveInTurn(() =>
+      completeSourceRecord(
+        orgId,
+        id,
+        verdict.record,
+        proof,
+        !proof && saysStillOwed(data),
+      ),
     );
   } catch (err) {
+    if (err instanceof OrgLockTimeoutError) throw err;
     // A reading the schema rejects never gets better: it becomes a to-do.
     if (err instanceof ZodError) {
-      await setReadState(orgId, id, READ_STATE.INCOMPLETE, { from: WAITING });
+      await mark(inOrg, orgId, id, READ_STATE.INCOMPLETE);
       return { status: "incomplete" };
     }
     // The error text may hold what the model read: pass on a code only.

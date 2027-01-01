@@ -24,7 +24,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
 }));
 // Marks the claim of the source row: an UPDATE of inbox_item inside a
 // transaction takes the row lock (`claimRow`).
-vi.mock("@/lib/db", async () => {
+vi.mock("@/lib/tenancy/pool", async () => {
   const { documents, inboxItems } = await import("@opentab/db/schema");
   const bound = (target: object, key: string | symbol) => {
     const value = Reflect.get(target, key, target);
@@ -54,7 +54,7 @@ vi.mock("@/lib/db", async () => {
       },
     });
   return {
-    get db() {
+    get appDb() {
       return probe(dbHolder.current);
     },
   };

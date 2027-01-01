@@ -33,8 +33,8 @@ const { m } = vi.hoisted(() => ({
   m: { enqueue: vi.fn(), client: vi.fn() },
 }));
 
-vi.mock("@/lib/db", async () =>
-  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs", async () => ({
@@ -376,7 +376,7 @@ describe("rescan_mydata", () => {
 
   it("is refused when a run started after an earlier failed run", async () => {
     await setRun({ lastError: "auth", lastStartedAt: new Date() });
-    await markRunStarted(ORG, "mydata:received");
+    await markRunStarted(db, ORG, "mydata:received");
     expect(reason(await run("rescan_mydata"))).toBe("running");
   });
 

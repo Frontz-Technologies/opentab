@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
@@ -16,7 +17,6 @@ import {
 } from "@/lib/pagination";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
-import { inOrg } from "@/lib/tenancy";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import { getUserNumberFormat } from "../documents/user-number-format";
 import { supplierOptions } from "../documents/supplier-options";
@@ -45,14 +45,14 @@ export default async function InboxPage({
   });
   const orgId = session.org.id;
   // Only an owner or admin can open the mailbox settings and fix it.
-  const mailbox = can(session.role, "settings.manage")
-    ? await getMailboxAccountView(orgId)
-    : null;
   const numberFormat = await getUserNumberFormat(session.user.id);
 
-  const { expenseCounts, total, page, rows, suppliers } = await inOrg(
+  const { mailbox, expenseCounts, total, page, rows, suppliers } = await inOrg(
     { orgId, userId: session.user.id },
     async (db) => {
+      const mailbox = can(session.role, "settings.manage")
+        ? await getMailboxAccountView(orgId, db)
+        : null;
       const [items, expenseCounts] = await Promise.all([
         listInbox(
           orgId,
@@ -73,7 +73,7 @@ export default async function InboxPage({
         fillMissingVat,
       );
       const suppliers = await supplierOptions(db, orgId, rows);
-      return { expenseCounts, total, page, rows, suppliers };
+      return { mailbox, expenseCounts, total, page, rows, suppliers };
     },
     { readOnly: true },
   );

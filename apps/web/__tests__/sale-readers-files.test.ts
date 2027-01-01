@@ -89,6 +89,7 @@ import {
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { attachFile } from "@/lib/books";
 import { resolveFlag } from "./helpers/inbox-writers";
+import { orgScope } from "./helpers/org-scope";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 const BYTES = Buffer.from("%PDF-1.4 a sale");
@@ -327,13 +328,16 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
       externalRef: `mail-${who}`,
       mailDate: "2026-03-10",
     };
-    expect(await stageSourceFile(a.orgId, input)).toEqual({
+    expect(
+      await stageSourceFile(orgScope(db, a.orgId), a.orgId, input),
+    ).toEqual({
       kind: "duplicate",
     });
     // The same bytes in another organisation are not a duplicate there.
-    expect((await seed(() => stageSourceFile(b.orgId, input))).kind).toBe(
-      "staged",
-    );
+    expect(
+      (await seed(() => stageSourceFile(orgScope(db, b.orgId), b.orgId, input)))
+        .kind,
+    ).toBe("staged");
   });
 
   it("settles a flag on a sale once", async () => {

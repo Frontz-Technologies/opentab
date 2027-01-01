@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
@@ -5,7 +6,6 @@ import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getScorecard } from "@/lib/inbox";
 import { getSession } from "@/lib/session";
-import { inOrg } from "@/lib/tenancy";
 import { todayFor } from "@/lib/capabilities";
 import { contextForWeb } from "@/lib/web-context";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
@@ -47,20 +47,25 @@ export default async function AccountantPage({
       ? requested
       : defaultPeriod(today);
 
-  // Only an owner or admin can open the mailbox settings and fix it.
-  const [checklist, scorecard, packages, liveShares, mailbox, format] =
+  const orgId = session.org.id;
+  const scope = { orgId, userId: session.user.id };
+  const [{ checklist, liveShares, scorecard, mailbox }, packages, format] =
     await Promise.all([
-      getMonthChecklist(session.org.id, period),
       inOrg(
-        { orgId: session.org.id, userId: session.user.id },
-        (db) => getScorecard(session.org.id, today, db),
+        scope,
+        async (db) => ({
+          checklist: await getMonthChecklist(orgId, period, db),
+          liveShares: await listLiveShares(orgId, period, db),
+          scorecard: await getScorecard(orgId, today, db),
+          // Only an owner or admin can open the mailbox settings and fix it.
+          mailbox: can(session.role, "settings.manage")
+            ? await getMailboxAccountView(orgId, db)
+            : null,
+        }),
         { readOnly: true },
       ),
-      listPackages(session.org.id, period),
-      listLiveShares(session.org.id, period),
-      can(session.role, "settings.manage")
-        ? getMailboxAccountView(session.org.id)
-        : null,
+      // Its own scope: the list fails stale builds, so it writes.
+      inOrg(scope, (db) => listPackages(orgId, period, db)),
       getUserFormatPrefs(session),
     ]);
   const building = packages.some((p) => p.status === "building");
