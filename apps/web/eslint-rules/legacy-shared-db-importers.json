@@ -1,7 +1,4 @@
 [
-  "app/(app)/invoices/new/page.tsx",
-  "app/(app)/products/[id]/page.tsx",
-  "app/(app)/products/page.tsx",
   "app/api/healthz/route.ts",
   "lib/activities/record.ts",
   "lib/ai-threads/store.ts",

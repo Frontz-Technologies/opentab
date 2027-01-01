@@ -87,6 +87,7 @@ export const DEMO_LIMITS = {
       "create_bill_from_record",
       "ignore_inbox_item",
       "get_sale_rate",
+      "get_sale_form_options",
       "check_bill_match",
       "get_revenue_summary",
       "list_top_clients",
