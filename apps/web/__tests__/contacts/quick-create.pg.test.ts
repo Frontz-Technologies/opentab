@@ -8,8 +8,11 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { createDb } from "@opentab/db";
-import { addContactTaxFields, lockedContactIdByTaxId } from "@/lib/contacts";
-import { invoice } from "../helpers/mydata-sync-fixtures";
+import {
+  addContactTaxFields,
+  lockedContactIdByTaxId,
+  sourceContactId,
+} from "@/lib/contacts";
 import {
   contactIdentifiers,
   contacts,
@@ -33,11 +36,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { addSupplierContact } from "@/app/(app)/expenses/bill-supplier-actions";
-import { clientContactFor } from "@/lib/country/providers/gr/integrations/mydata/inbound/contacts";
 import { testOrg } from "@opentab/db/test-utils";
-
-const base = "../../lib/country/providers/gr/integrations/mydata/inbound";
-const { prepareReceived } = await import(`${base}/received-builder`);
 
 const enabled = process.env.TENANCY_PG === "1";
 const ORG = randomUUID();
@@ -93,15 +92,15 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
         supplierName: "Quick",
         supplierVat: "EL666123456",
       }),
-      clientContactFor(
-        ORG,
-        { vatNumber: "666123456", country: "GR" } as never,
-        "Looked up",
-      ),
+      sourceContactId(owner, ORG, "client", {
+        taxId: "666123456",
+        country: "GR",
+        name: "Looked up",
+      }),
     ]);
     expect(quick.ok).toBe(true);
     if (!quick.ok) return;
-    expect(looked.id).toBe(quick.data.id);
+    expect(looked).toBe(quick.data.id);
     const rows = await owner
       .select()
       .from(contactIdentifiers)
@@ -171,44 +170,27 @@ describe.skipIf(!enabled)("two quick creates of one tax ID", () => {
 
     it("the myDATA client lookup waits for it and returns the holder contact", async () => {
       const out = await overlapped("777123456", "GR", () =>
-        clientContactFor(
-          ORG,
-          { vatNumber: "777123456", country: "GR" } as never,
-          "Looked up",
-        ),
+        sourceContactId(owner, ORG, "client", {
+          taxId: "777123456",
+          country: "GR",
+          name: "Looked up",
+        }),
       );
       expect(out.waited).toBe(true);
-      expect(out.result.id).toBe(out.heldId);
+      expect(out.result).toBe(out.heldId);
       expect(out.rows).toHaveLength(1);
     });
 
     it("the received document supplier waits for it and uses the holder contact", async () => {
-      const parsed = invoice("500000000000901", {
-        issuerVat: "888123456",
-        issuerCountry: "GR",
-        issuerName: "Late Supplier SA",
-      });
-      const row = {
-        orgId: ORG,
-        kind: "invoice",
-        source: "mydata_received",
-        reviewReason: null,
-        counterpartyName: "Late Supplier SA",
-        counterpartyTaxId: "888123456",
-        documentNumber: "A 0901",
-        issueDate: null,
-        currency: "EUR",
-        amount: "10.00",
-        bookedVat: null,
-      };
       const out = await overlapped("888123456", "GR", () =>
-        prepareReceived(ORG, row, parsed),
+        sourceContactId(owner, ORG, "supplier", {
+          taxId: "888123456",
+          country: "GR",
+          name: "Late Supplier SA",
+        }),
       );
       expect(out.waited).toBe(true);
-      const planned = out.result as {
-        bill: { document: { contactId: string } };
-      } | null;
-      expect(planned?.bill.document.contactId).toBe(out.heldId);
+      expect(out.result).toBe(out.heldId);
       expect(out.rows).toHaveLength(1);
       expect(
         await owner

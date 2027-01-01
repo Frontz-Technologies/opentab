@@ -7,9 +7,9 @@
 import { INBOX_ITEM_LINK_METHOD, type InboxItem } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createDocumentOnce, recordAutomaticPayment } from "@/lib/books";
+import { sourceContactId } from "@/lib/contacts";
 import { linkRowToSaleDocument, companyToday } from "@/lib/inbox";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
-import { clientContactFor } from "./contacts";
 import { linkCredit, parentsOfMarks } from "./credit-links";
 import {
   assertEuroOrganisation,
@@ -50,10 +50,18 @@ export async function buildSaleDocument(
     throw new BuildError("currency_not_eur");
   }
   await assertEuroOrganisation(db, orgId);
-  const contact = await clientContactFor(
+  const party = invoice.counterpart;
+  const contactId = await sourceContactId(
+    db,
     orgId,
-    invoice.counterpart,
-    row.counterpartyName,
+    "client",
+    party?.vatNumber
+      ? {
+          taxId: party.vatNumber,
+          country: party.country,
+          name: row.counterpartyName,
+        }
+      : null,
   );
   const issueDate = invoice.invoiceHeader.issueDate;
   const input = saleDocumentInput({
@@ -61,7 +69,7 @@ export async function buildSaleDocument(
     kind,
     row,
     invoice,
-    contactId: contact.id,
+    contactId,
     key: invoiceIdempotencyKey(
       orgId,
       row.source,

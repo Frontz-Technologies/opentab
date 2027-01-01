@@ -2562,6 +2562,7 @@
     "openExpense": "Open the expense"
   },
   "saleErrors": {
+    "busy": "Another change was in progress. Try again.",
     "recordedAmounts": "Enter the net amount and VAT of every line as the document states them.",
     "statedTotal": "The total on the document does not match these amounts.",
     "demo": "The demo account can't do this.",

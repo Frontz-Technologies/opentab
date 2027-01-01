@@ -21,6 +21,8 @@ export type {
   ContactWithVat,
 } from "./tax-fields";
 export { contactIdsByTaxId, lockedContactIdByTaxId } from "./find";
+export { sourceContactId } from "./source-contact";
+export type { SourceParty } from "./source-contact";
 export {
   addContactTaxFields,
   addImportedTaxFields,

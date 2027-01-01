@@ -72,7 +72,7 @@ export function settleOptionsFor(
 > {
   return {
     afterLink: fillMissingVat,
-    prepare: (row: InboxItem) => prepareReceived(orgId, row, invoice),
+    prepare: (row: InboxItem) => prepareReceived(row, invoice),
     buildInvoice: async (row: InboxItem) => ({
       invoiceId: (await buildSaleDocument(db, orgId, row, invoice, "invoice"))
         .documentId,

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Db } from "@opentab/db";
 import { Money, type ContentInput, orgCurrencyOf } from "@/lib/books";
 import type { BillPlan } from "./bill-draft";
+import type { SourceParty } from "@/lib/contacts";
 import {
   isSupportedCurrency,
   type SupportedCurrencyCode,
@@ -86,6 +87,8 @@ export type DraftPlan = {
   /** The VAT was derived from the document itself: link without the VAT agreement check. */
   trusted?: boolean;
   bill: BillPlan;
+  /** The party `writeRow` finds or makes as the contact, in the booking's transaction. */
+  supplier?: SourceParty | null;
   /** Runs in the insert transaction when the draft is new (not for a replayed key). */
   afterInsert?(
     tx: Tx,
