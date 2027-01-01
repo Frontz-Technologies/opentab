@@ -3,7 +3,7 @@
 import { Info, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { formatMoney } from "@/lib/currency";
-import type { ReceiptNotice } from "@/lib/expenses/receipt-notice";
+import type { ReceiptNotice } from "@/lib/expenses/client";
 
 /** Says where the form differs from the amounts printed on the read document. It never blocks saving. */
 export function ReceiptNoticeBox({

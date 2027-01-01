@@ -14,7 +14,7 @@ import { CurrencyCombobox } from "@/components/ui/currency-combobox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import type { SupportedCurrencyCode } from "@/lib/currency";
-import { GROUP_TYPE_MARKER } from "@/lib/expenses/group-type";
+import { GROUP_TYPE_MARKER } from "@/lib/expenses/client";
 import { CategoryCombobox } from "./category-combobox";
 import type { BillFields } from "./form-values";
 import { previewClass } from "./supplier-card";

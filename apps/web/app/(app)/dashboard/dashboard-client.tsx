@@ -3,8 +3,7 @@
 import { useState, useTransition, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Clock, CreditCard, PiggyBank, TrendingUp } from "lucide-react";
-import type { DashboardData, PeriodKey } from "@/lib/reports/types";
-import type { InsightCard } from "@/lib/reports/insights/types";
+import type { DashboardData, PeriodKey, InsightCard } from "@/lib/reports";
 import { PeriodSelector } from "@/components/reports/period-selector";
 import { KpiCard } from "@/components/reports/kpi-card";
 import { RevenueExpensesChart } from "@/components/reports/charts/revenue-expenses-chart";
