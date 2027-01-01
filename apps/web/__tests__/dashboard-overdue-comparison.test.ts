@@ -275,7 +275,7 @@ describe("overdue and the earlier period are one rule", () => {
       db as never,
       {
         orgId: ORG,
-        kind: "invoice",
+        kinds: ["invoice"],
         ...saleSearchInput({ filter: "overdue" }, TODAY),
       } as SearchInput,
     );
