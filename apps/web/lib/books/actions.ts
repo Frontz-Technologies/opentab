@@ -1,6 +1,7 @@
 import { and, count, eq } from "drizzle-orm";
 import { documentLines, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { InvalidContentError } from "./errors";
 import { frozenCounterparty } from "./counterparty";
 import { assertStoredExemptionReasons } from "./exemption";
 import { assertCreditCaps } from "./credits";
@@ -115,7 +116,12 @@ export async function applyTransition(
   const { doc } = await lockWithLinks(db, orgId, documentId);
   assertVersion(doc, input.version);
   const to = await requireAction(db, doc, action);
-  if (to === null) throw new Error(`${action} is not a status change`);
+  if (to === null) {
+    throw new InvalidContentError(
+      "not_a_transition",
+      `${action} is not a status change`,
+    );
+  }
   // Issuing and voiding touch the record; resending and a quote's steps do not.
   if ((doc.status === "draft" && to === "issued") || to === "void") {
     await assertPeriodOpen(db, orgId, [doc.issueDate]);

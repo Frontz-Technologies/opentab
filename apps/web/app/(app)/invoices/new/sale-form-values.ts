@@ -1,4 +1,4 @@
-import type { LineItem } from "@/components/invoicing/line-items-builder";
+import type { LineItem } from "@/lib/entities";
 import type { SaleFormLine, SaleFormValues } from "@/lib/entities";
 import {
   VAT_EXEMPTIONS,

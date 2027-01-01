@@ -1,5 +1,5 @@
-import { validateViesVat } from "@/lib/country/services/vies";
-import { EU_COUNTRY_CODES } from "@/lib/country/eu-codes";
+import { EU_COUNTRY_CODES } from "@/lib/geo";
+import { validateViesVat } from "../vies-client";
 import type { CompanyLookupSource } from "../source";
 
 export const viesSource: CompanyLookupSource = {

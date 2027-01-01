@@ -13,14 +13,11 @@
  *   const rate = await getFxRateWithFallback(date, "EUR", "USD");
  */
 export { getFxRate, getFxRateWithFallback } from "./orchestrator";
-export type { FxRate, FxResult, FxError } from "./types";
 export { columnRate } from "./column-rate";
-export { supportedCurrencies, isCurrencySupported } from "./registry";
+export { isCurrencySupported } from "./registry";
 
 export { runPrewarmRates } from "./jobs/prewarm-rates";
-export type { PrewarmResult } from "./jobs/prewarm-rates";
 export { runPruneCache } from "./jobs/prune-cache";
-export type { PruneResult } from "./jobs/prune-cache";
 
 /** Active FX provider for settings UIs; rate fetching uses getFxRate. */
 export { getActiveFxProvider } from "./registry";

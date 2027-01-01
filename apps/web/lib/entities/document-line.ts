@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SaleFormLine } from "./sale-form";
 import { MOST_AMOUNT } from "./limits";
 import { UNIT_CODES } from "@/lib/books/client";
 import { decimalInput, numberInput } from "./number-input";
@@ -41,6 +42,23 @@ export const salesLineSchema = lineSchema.extend({
   productId: z.string().uuid().optional().or(z.literal("")),
   unitCode: z.enum(UNIT_CODES).optional(),
 });
+
+/** A line as a form holds it: every field as typed. */
+export interface LineItem {
+  id: string;
+  productId: string;
+  sortOrder: number;
+  name: string;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  /** UN/ECE rec 20; "" is none. */
+  unitCode: string;
+  categoryCode: SaleFormLine["categoryCode"];
+  taxRate: string;
+  taxAmount: string;
+  lineTotal: string;
+}
 
 /** `amount` is the whole line: its stored total does not fit (`document-amounts`). */
 export type LineField =

@@ -17,7 +17,7 @@ import {
 const quoted = (values: readonly string[]): SQL =>
   sql.raw(values.map((v) => `'${v}'`).join(", "));
 
-const statusesOf = (kinds: readonly Kind[]): string[] => [
+export const statusesOf = (kinds: readonly Kind[]): string[] => [
   ...new Set(kinds.flatMap((k) => COUNTED_STATUSES[k])),
 ];
 

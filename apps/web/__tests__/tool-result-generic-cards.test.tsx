@@ -26,7 +26,7 @@ const meta = {
   currency: "EUR",
   timeZone: "Europe/Athens",
   asOfDate: "2026-07-15",
-  basis: { dateField: "expense_date", amounts: "net_excl_vat" },
+  basis: { dateField: "issue_date", amounts: "net_excl_vat" },
   sources: [],
   sourceCount: 2,
   lastSynced: "2026-07-14T08:30:00.000Z",
@@ -169,7 +169,7 @@ describe("expense breakdown card", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("12.345,67");
     expect(text).not.toMatch(/\dK\b|\dM\b/);
-    expect(text).toContain("expense date");
+    expect(text).toContain("issue date");
     expect(
       container.querySelector('[data-testid="tool-bar-rows"]'),
     ).not.toBeNull();
@@ -368,7 +368,7 @@ describe("generic card", () => {
   });
 
   it("shows the amounts basis only on cards about amounts", () => {
-    const basis = /by (expense|issue) date/;
+    const basis = /by issue date/;
     for (const [tool, out] of [
       ["get_sync_status", sync],
       ["search_documents", search],

@@ -5,7 +5,7 @@ vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ info, warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { processPurgeIdempotencyKeys } from "../../../lib/jobs/processors/purge-idempotency-keys";
+import { processPurgeIdempotencyKeys } from "../../../lib/worker/purge-idempotency-keys";
 
 describe("processPurgeIdempotencyKeys", () => {
   beforeEach(() => vi.clearAllMocks());

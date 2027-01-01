@@ -1,6 +1,6 @@
 import { sweepOrgFiles } from "@/lib/files";
 import { createLogger } from "@/lib/logging";
-import type { SystemJobContext } from "../define-job";
+import type { SystemJobContext } from "@/lib/jobs";
 
 const log = createLogger("job:sweep-files");
 

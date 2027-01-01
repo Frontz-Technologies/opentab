@@ -3,10 +3,10 @@ import {
   findRecoveryPoint,
   pruneRecoveryPoints,
   saveRecoveryPoint,
-} from "@/lib/jobs/backup/repository";
-import { runBackupTool } from "@/lib/jobs/backup/tools";
+} from "@/lib/backup/repository";
+import { runBackupTool } from "@/lib/backup/tools";
 
-vi.mock("@/lib/jobs/backup/tools", () => ({ runBackupTool: vi.fn() }));
+vi.mock("@/lib/backup/tools", () => ({ runBackupTool: vi.fn() }));
 const run = vi.mocked(runBackupTool);
 const pending = "a".repeat(64);
 const previous = { id: "b".repeat(64), time: "2025-01-01T00:00:00Z" };

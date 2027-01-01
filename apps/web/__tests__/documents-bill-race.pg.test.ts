@@ -17,7 +17,7 @@ import {
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { ARRIVING, storedRecord } from "./helpers/bill-matching-fixtures";
+import { storedRecord } from "./helpers/bill-matching-fixtures";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -29,7 +29,7 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
-import { applyReconciled } from "./helpers/apply-reconciled";
+import { linkTo, writeInTurn } from "./helpers/write-row";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 import { seedFile } from "./helpers/documents-fixtures";
@@ -147,35 +147,12 @@ describe.skipIf(!enabled)("purchase matching under two calls at once", () => {
     }
   });
 
-  it("applyReconciled under the organisation's turn: one record, two bills, one link", async () => {
+  it("writeRow under the organisation's turn: one record, two bills, one link", async () => {
     const org = await newOrg();
     const [a, b] = [await newBill(org), await newBill(org)];
     const row = await storedRecord(db, org);
     const attempt = (id: string) =>
-      applyReconciled(
-        db as never,
-        org,
-        {
-          entity: "expense",
-          identity: { ...ARRIVING, rowId: row.id },
-          insert: async () => ({ failed: "lost" as const }),
-          link: async (tx, billId) => {
-            const r = await claimAndFill(
-              tx,
-              org,
-              row,
-              billId,
-              "vat_number_amount",
-              {},
-            );
-            return r === "linked" ? billId : { failed: r };
-          },
-        },
-        {
-          idempotencyKey: `k-${id}`,
-          resolve: { kind: "link", target: { type: "expense", id } },
-        },
-      );
+      writeInTurn(db as never, org, row, linkTo(id));
     const results = await Promise.all([attempt(a), attempt(b)]);
     expect(results.filter((r) => r.kind === "linked")).toHaveLength(1);
     expect(results.filter((r) => r.kind === "changed")).toHaveLength(1);

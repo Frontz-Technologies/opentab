@@ -1,7 +1,5 @@
 import { MAX_RECEIPT_BYTES, RECEIPT_TYPES } from "@/lib/receipt-limits";
 
-export { MAX_RECEIPT_BYTES };
-
 export type ReceiptCheck =
   | { ok: true; mime: string; ext: string }
   | { ok: false; code: "empty" | "tooLarge" | "type" };

@@ -96,7 +96,7 @@ vi.mock("@/lib/fx", () => ({
 
 import { getFxRateWithFallback } from "@/lib/fx";
 import { ExtractionDeclined } from "@/lib/expenses/ai-extraction";
-import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
+import { processSourceRecord } from "@/lib/worker/process-source-record";
 import {
   getStagedSource,
   savedPaidProof,

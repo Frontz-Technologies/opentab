@@ -8,7 +8,7 @@ import {
   type CurrentFormState,
   type ExtractedData,
 } from "@/lib/expenses/extraction-preview-state";
-import type { LineItem } from "@/components/invoicing/line-items-builder";
+import type { LineItem } from "@/lib/entities";
 
 const baseState: CurrentFormState = {
   contactId: "",

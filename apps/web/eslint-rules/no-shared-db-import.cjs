@@ -8,17 +8,21 @@ const legacy = new Set(legacyImporters);
 // The shared pool and the files that hand it out, as paths under the web root.
 const SHARED_DB = new Set(["lib/db", "lib/tenancy/pool"]);
 const TENANCY_BARREL = "lib/tenancy";
-// The system role bypasses row-level security: only the job code may use its
-// lookups. The tenancy barrel does not export it, so there is no way in but
-// the file path.
+// The system role bypasses row-level security: only these job files may use it.
+// The tenancy barrel does not export it, so the file path is the only way in.
 const SYSTEM_LOOKUPS = new Set([
   "lib/tenancy/system",
   "lib/tenancy/system-pool",
 ]);
-const SYSTEM_USERS = ["lib/jobs/"];
+const SYSTEM_USERS = [
+  "lib/jobs/define-job.ts",
+  "lib/jobs/outbox.ts",
+  "lib/worker/integration-schedulers.ts",
+  "lib/worker/purge-idempotency-keys.ts",
+];
 // The backup reads every organisation on its own connection: only the backup code may use it.
 const BACKUP_LOOKUPS = new Set(["lib/tenancy/backup"]);
-const BACKUP_USERS = ["lib/jobs/backup/", "lib/jobs/processors/backup.ts"];
+const BACKUP_USERS = ["lib/backup/", "lib/worker/backup.ts"];
 
 /** Where an import source points, relative to the web root, without extension or /index. */
 function resolveSource(source, fromFile) {
@@ -79,9 +83,9 @@ const rule = {
       sharedDb:
         "Do not import the shared db: take a `db: Db` parameter or use inOrg from @/lib/tenancy.",
       backupLookups:
-        "The backup lookup is for the backup job only (lib/jobs/backup, processors/backup.ts).",
+        "The backup lookup is for the backup job only (lib/backup, lib/worker/backup.ts).",
       systemLookups:
-        "The system role is for jobs only: use inOrg, or put the lookup in lib/jobs.",
+        "The system role is for the listed job files only: use inOrg.",
     },
   },
   create(context) {

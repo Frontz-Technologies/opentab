@@ -81,7 +81,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 import { db as appDb } from "@/lib/db";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 import { stageSourceFile } from "@/lib/inbox";
-import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
+import { processSourceRecord } from "@/lib/worker/process-source-record";
 import { writeBill } from "@/lib/import/bills/write";
 import { testOrg } from "@opentab/db/test-utils";
 

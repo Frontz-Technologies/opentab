@@ -5,7 +5,7 @@ vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ info, warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { processPurgeProposals } from "../../../lib/jobs/processors/purge-proposals";
+import { processPurgeProposals } from "../../../lib/worker/purge-proposals";
 
 describe("processPurgeProposals", () => {
   beforeEach(() => vi.clearAllMocks());

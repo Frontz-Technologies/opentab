@@ -1,4 +1,4 @@
-import type { LineItem } from "@/components/invoicing/line-items-builder";
+import type { LineItem } from "@/lib/entities";
 import { statedOverflow } from "@/lib/entities/bill-form";
 import type { BillFormValues } from "@/lib/entities";
 import type { CurrentFormState } from "@/lib/expenses/extraction-preview-state";

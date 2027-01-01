@@ -108,11 +108,11 @@ vi.mock("@aws-sdk/lib-storage", () => ({
 const { combinedMock } = vi.hoisted(() => ({
   combinedMock: vi.fn(),
 }));
-vi.mock("../../lib/jobs/backup/combined", () => ({
+vi.mock("../../lib/backup/combined", () => ({
   processCombinedBackup: combinedMock,
 }));
 
-import { processBackup } from "../../lib/jobs/processors/backup";
+import { processBackup } from "../../lib/worker/backup";
 
 type Call = [string, string[], { env: Record<string, string> }];
 const dumpCall = () =>

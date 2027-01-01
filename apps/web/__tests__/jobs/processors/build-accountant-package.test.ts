@@ -15,7 +15,7 @@ vi.mock("@/lib/logging", () => ({
 
 import { UnrecoverableError } from "bullmq";
 import { StorageLimitError } from "@/lib/storage";
-import { processBuildAccountantPackage } from "@/lib/jobs/processors/build-accountant-package";
+import { processBuildAccountantPackage } from "@/lib/worker/build-accountant-package";
 
 const orgId = "11111111-1111-4111-8111-111111111111";
 const packageId = "22222222-2222-4222-8222-222222222222";

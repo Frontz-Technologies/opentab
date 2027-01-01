@@ -7,6 +7,7 @@ import {
   createDocument,
   createSale,
   recordPayment,
+  storedLines,
 } from "@/lib/books";
 import { toDocumentLines, type FormLine } from "@/lib/invoicing";
 import type { Rng } from "./rng";
@@ -94,27 +95,11 @@ export async function seedDocumentCreditNotes(
 
   let made = 0;
   for (const inv of picked) {
-    const lines = await db
-      .select()
-      .from(schema.documentLines)
-      .where(
-        and(
-          eq(schema.documentLines.orgId, orgId),
-          eq(schema.documentLines.documentId, inv.id),
-        ),
-      );
+    const lines = await storedLines(db, orgId, inv.id);
     const line = lines.reduce((a, b) =>
       Number(a.netAmount) >= Number(b.netAmount) ? a : b,
     );
-    const [tax] = await db
-      .select()
-      .from(schema.documentLineTaxes)
-      .where(
-        and(
-          eq(schema.documentLineTaxes.orgId, orgId),
-          eq(schema.documentLineTaxes.lineId, line.id),
-        ),
-      );
+    const [tax] = line.taxes;
     const issueDate = new Date(inv.issueDate);
     issueDate.setDate(issueDate.getDate() + rng.int(3, 21));
     const reason = rng.pick([...reasons]);
