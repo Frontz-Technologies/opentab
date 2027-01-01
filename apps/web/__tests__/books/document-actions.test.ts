@@ -63,6 +63,13 @@ describe("applyTransition", () => {
     expect(row.seriesId).not.toBeNull();
   });
 
+  it("refuses an allowed action that changes no status", async () => {
+    const id = await draft("invoice");
+    await expect(act(orgA, id, "update")).rejects.toMatchObject({
+      code: "not_a_transition",
+    });
+  });
+
   it("refuses to issue a draft with no lines", async () => {
     const id = await createDocument(db, orgA, "invoice", {
       status: "draft",

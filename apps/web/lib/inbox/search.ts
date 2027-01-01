@@ -17,7 +17,7 @@ import type { DocumentRow } from "./types";
 
 const MAX_LIMIT = 200;
 const DEFAULT_LIMIT = 20;
-export const MAX_QUERY_LENGTH = 64;
+const MAX_QUERY_LENGTH = 64;
 
 export type SearchOptions = {
   query?: string;

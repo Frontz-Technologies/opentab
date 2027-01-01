@@ -10,7 +10,6 @@
     },
     "apps/web": {
       "entry": [
-        "lib/*/index.ts",
         "scripts/*.ts",
         "instrumentation*.ts",
         "__tests__/fixtures/worker-imports.ts",
@@ -23,15 +22,6 @@
         "eslint-rules/no-shared-db-import.cjs": ["exports"],
         "components/ui/**": ["exports", "types"]
       }
-    },
-    "packages/country-kit": {
-      "entry": ["src/index.ts"]
-    },
-    "packages/country-fixture": {
-      "entry": ["src/index.ts"]
-    },
-    "packages/country-gr": {
-      "entry": ["src/index.ts"]
     },
     "packages/db": {
       "entry": ["src/seed.ts"],

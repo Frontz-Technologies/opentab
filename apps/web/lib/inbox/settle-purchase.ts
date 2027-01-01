@@ -6,15 +6,12 @@ import {
   INBOX_ITEM_STATUS,
   inboxItems,
   type InboxItem,
-  type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
-import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { InvalidContentError, PeriodClosedError } from "@/lib/books";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
-import { applyLocked, type ApplyResult, type ReconciledDoc } from "./apply";
-import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
+import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
 import {
   canDraftWithRealRate,
@@ -34,19 +31,17 @@ import {
 import type { IngestOptions } from "./ingest";
 import { methodOfVia } from "./link-method";
 import { withOrgLock } from "./lock";
-import { prepareSlot, type AfterLink } from "./missing-vat";
+import { prepareSlot } from "./missing-vat";
 import { isReceivedCreditNoteRow } from "./purchase";
 import { reconcileDocument } from "./reconcile";
 import { candidatesOf, type FlagCandidate } from "./create-flag";
 import type {
   Decision,
   Difference,
-  DocumentIdentity,
   ReviewReason,
   Target,
 } from "./reconcile-types";
 import { raiseSourceReview } from "./source-review";
-import { raiseSuggestion } from "./suggest";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
@@ -82,82 +77,6 @@ export function reviewFlagOf(decision: Review): {
     reason: decision.reason,
     candidates: candidatesOf(decision),
   };
-}
-
-export interface WriteRequest {
-  choice: { kind: "new" } | { kind: "link"; target: Target };
-  method: InboxItemLinkMethod;
-  /** Needed when the choice makes a new expense. */
-  plan: DraftPlan | null;
-  claim: ClaimOptions;
-  afterLink?: AfterLink;
-  /** The saved total of a file nobody read; only the "Create expense" button. */
-  amount?: string | null;
-  key: string;
-  identity?: DocumentIdentity;
-  /** The older expense a new draft may be: its card is raised in the booking's transaction. */
-  suggestion?: { expenseId: string };
-}
-
-/**
- * Single write of a stored purchase row: new expense under key, or a link. A
- * new draft whose key an earlier record holds reports as linked.
- */
-export async function writeRow(
-  db: Db,
-  orgId: string,
-  row: InboxItem,
-  req: WriteRequest,
-): Promise<ApplyResult> {
-  let reused = false;
-  const hooks = {
-    ...req.claim,
-    afterLink: req.afterLink,
-  };
-  const { plan, suggestion } = req;
-  const doc: ReconciledDoc = {
-    entity: "expense",
-    identity: req.identity ?? identityOfRow(row),
-    insert: async (tx, key) => {
-      if (!plan) throw new Error("A new expense needs a plan");
-      const withCard: DraftPlan = suggestion
-        ? {
-            ...plan,
-            afterInsert: async (inTx, expense) => {
-              await plan.afterInsert?.(inTx, expense);
-              await raiseSuggestion(
-                inTx,
-                orgId,
-                { rowId: row.id, amount: row.amount ?? "0" },
-                expense.id,
-                suggestion.expenseId,
-              );
-            },
-          }
-        : plan;
-      return insertKeyedDraft(tx, orgId, row, withCard, key, req.method, {
-        ...hooks,
-        suggestionOf: suggestion?.expenseId,
-        onReuse: () => {
-          reused = true;
-        },
-      });
-    },
-    link: async (tx, id) => {
-      const result = await claimAndFill(tx, orgId, row, id, req.method, {
-        ...hooks,
-        ...(req.amount !== undefined && { amount: req.amount }),
-      });
-      return result === "linked" ? id : { failed: result };
-    },
-  };
-  const result = await applyLocked(db, orgId, doc, {
-    resolve: req.choice,
-    idempotencyKey: req.key,
-  });
-  return result.kind === "created" && reused
-    ? { kind: "linked", id: result.id }
-    : result;
 }
 
 /** The bill a decision points at, if any; a review record only names it. */
@@ -328,7 +247,7 @@ async function flagRefusal(
 
 function outcomeOf(
   row: InboxItem,
-  result: ApplyResult,
+  result: WriteResult,
 ): IngestOutcome | Review {
   if (result.kind === "created" && !result.replayed) {
     return { kind: "created", inboxItemId: row.id, expenseId: result.id };

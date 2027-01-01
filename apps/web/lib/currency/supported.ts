@@ -36,7 +36,7 @@ export const SUPPORTED_CURRENCIES = [
   { code: "ZAR", name: "South African Rand" },
 ] as const;
 
-export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
+type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
 export type SupportedCurrencyCode = SupportedCurrency["code"];
 
 export const SUPPORTED_CURRENCY_CODES = SUPPORTED_CURRENCIES.map(

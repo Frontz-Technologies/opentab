@@ -14,7 +14,7 @@ const log = createLogger("accountant-package-expire");
  * Grace keeps a download claimed just before the end date from losing its file,
  * and absorbs clock differences.
  */
-export const EXPIRY_GRACE_HOURS = 24;
+const EXPIRY_GRACE_HOURS = 24;
 
 const PAGE_SIZE = 100;
 

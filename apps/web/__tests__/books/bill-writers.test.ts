@@ -4,10 +4,8 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents, paymentAllocations, payments } from "@opentab/db/schema";
 import {
   createBill,
-  saveDocumentContent,
   updateBill,
   updateDocument,
-  updateDocumentHeader,
   type ContentInput,
 } from "@/lib/books";
 import { asApp, createContact, createOrg } from "./writer-fixtures";
@@ -62,7 +60,7 @@ describe("the public writers and a bill", () => {
     const writes = [
       () =>
         run((tx) =>
-          saveDocumentContent(tx, {
+          updateDocument(tx, {
             orgId: org,
             documentId: id,
             content: priced("134.00"),
@@ -73,20 +71,12 @@ describe("the public writers and a bill", () => {
           updateDocument(tx, {
             orgId: org,
             documentId: id,
-            content: priced("134.00"),
-          }),
-        ),
-      () =>
-        run((tx) =>
-          updateDocumentHeader(tx, {
-            orgId: org,
-            documentId: id,
             changes: { pricesIncludeTax: true },
           }),
         ),
       () =>
         run((tx) =>
-          updateDocumentHeader(tx, {
+          updateDocument(tx, {
             orgId: org,
             documentId: id,
             changes: { currencyCode: "USD", exchangeRate: "0.92" },
@@ -102,7 +92,7 @@ describe("the public writers and a bill", () => {
   it("still take notes and the number", async () => {
     const id = await bill();
     await run((tx) =>
-      updateDocumentHeader(tx, {
+      updateDocument(tx, {
         orgId: org,
         documentId: id,
         changes: { notes: "July", number: "A-1" },

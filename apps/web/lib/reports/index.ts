@@ -14,11 +14,11 @@ export {
   getCashFlowData,
 } from "./queries";
 export { comparisonRange, periodToDateRange, timeBucket } from "./periods";
-export { getCachedOrCompute } from "./cache";
 export { generateInsights } from "./insights";
 export { pnlToCsv } from "./export/csv";
 export {
   REVENUE_BASIS,
+  VAT_BASIS,
   OUTSTANDING_BASIS,
   expenseBasis,
   describeBasis,
@@ -33,34 +33,15 @@ export {
 } from "./client-share";
 export { getVatPosition } from "./vat";
 export { vatPeriodRange } from "./vat-period";
-export type { VatPeriod, VatPeriodRange } from "./vat-period";
-export {
-  parseTaxSettings,
-  mergedTaxSettings,
-  taxSettingsSchema,
-} from "./tax/settings";
+export { parseTaxSettings, mergedTaxSettings } from "./tax/settings";
 export type { ReportBasis } from "./basis";
-export type { TaxProjectionResult } from "@opentab/country-kit";
-export type {
-  AgeingBucketName,
-  AgeingBucketRow,
-  OutstandingInvoiceRow,
-  ExpenseByCategoryRow,
-  RevenueByCientRow,
-  TimeBucketRow,
-} from "./types";
+export type { ExpenseByCategoryRow } from "./types";
 export type { VatCardData } from "./insights/types";
-export type {
-  DashboardData,
-  PeriodKey,
-  PnlReportData,
-  VatReportData,
-} from "./types";
+export type { DashboardData, PeriodKey } from "./types";
 export {
   monthsBetween,
   PERIOD_PRESETS,
   resolvePeriod,
   todayInZone,
-  yearEarlier,
 } from "./period";
 export type { PeriodPreset, ResolvedPeriod } from "./period";

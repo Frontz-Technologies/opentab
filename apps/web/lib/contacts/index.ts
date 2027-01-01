@@ -24,7 +24,6 @@ export { contactIdsByTaxId, lockedContactIdByTaxId } from "./find";
 export {
   addContactTaxFields,
   addImportedTaxFields,
-  addTaxFields,
   saveTaxFields,
   taxIdentifierRows,
 } from "./save";
