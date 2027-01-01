@@ -237,7 +237,7 @@ export async function contextForJob(
     locale: "en",
     timeZone,
     traceId: currentTraceId() ?? null,
-    db: testDb ?? sharedDb,
+    db: testDb,
   });
 }
 
