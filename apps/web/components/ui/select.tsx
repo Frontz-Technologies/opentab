@@ -70,6 +70,7 @@ function SelectTrigger({
   );
 }
 
+// 24px high and drawn over the list, hence scroll-py-6 on the list.
 const scrollArrowClass =
   "z-10 flex w-full cursor-default items-center justify-center bg-popover py-1";
 
@@ -82,6 +83,7 @@ function SelectContent({
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
         alignItemWithTrigger={false}
+        align="start"
         sideOffset={4}
         className="isolate z-50"
       >
@@ -98,7 +100,7 @@ function SelectContent({
           >
             <ChevronUpIcon className="size-4" />
           </SelectPrimitive.ScrollUpArrow>
-          <SelectPrimitive.List className="max-h-(--available-height) scroll-py-1 overflow-y-auto p-1">
+          <SelectPrimitive.List className="max-h-(--available-height) scroll-py-6 overflow-y-auto p-1">
             {children}
           </SelectPrimitive.List>
           <SelectPrimitive.ScrollDownArrow
