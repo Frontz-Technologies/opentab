@@ -64,7 +64,7 @@ import {
 } from "@/lib/mailbox";
 import { saveMailboxAccount } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
-import { decryptField } from "@/lib/country";
+import { decryptField } from "@/lib/security";
 import { writeSyncState } from "@/lib/mailbox/sync-state";
 import { orgScope } from "./helpers/org-scope";
 

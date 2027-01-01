@@ -6,9 +6,7 @@ import { credentialCheckCode, type Integration } from "@opentab/country-kit";
 import {
   MydataIntegration,
   clearAuthError,
-  decryptConfig,
   enabledIntegrations,
-  encryptConfig,
   encryptMydataKey,
   getCountryProvider,
   mydataLoginState,
@@ -16,8 +14,9 @@ import {
   onMydataCredentialsRemoved,
   onMydataCredentialsSaved,
   setStartDate,
-  testConnectionWaitSeconds,
 } from "@/lib/country";
+import { decryptConfig, encryptConfig } from "@/lib/security";
+import { testConnectionWaitSeconds } from "@/lib/rate-limit";
 import {
   integrationSlugSchema,
   saveIntegrationCredentialsSchema,

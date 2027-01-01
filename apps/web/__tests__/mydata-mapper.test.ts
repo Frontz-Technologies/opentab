@@ -24,6 +24,15 @@ const received = ["received-page-1.xml", "received-page-2.xml"];
 const transmitted = ["transmitted-mixed.xml", "single-invoice-no-list.xml"];
 
 describe("toSourceRecord", () => {
+  it.each([
+    ["cash for the whole total", "3", true],
+    ["on credit", "5", false],
+    ["no way of paying", null, null],
+  ])("states paid on the spot: %s", (_, type, expected) => {
+    const inv = invoice("999000000009", type ? { paymentTypes: [type] } : {});
+    expect(toSourceRecord(inv, "received").paidOnSpot).toBe(expected);
+  });
+
   it("maps a received invoice: issuer is the counterparty", () => {
     const [inv] = parseRequestedDoc(fixture("received-page-1.xml")).invoices;
     expect(toSourceRecord(inv, "received")).toMatchObject({

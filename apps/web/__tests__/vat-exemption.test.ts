@@ -3,7 +3,7 @@ import {
   VAT_EXEMPTIONS,
   vatExemptionByCode,
   asksExemptionReason,
-} from "@/lib/entities";
+} from "@/lib/books/client";
 
 describe("VAT_EXEMPTIONS list", () => {
   it("has 10 entries with unique ids and distinct non-null codes", () => {

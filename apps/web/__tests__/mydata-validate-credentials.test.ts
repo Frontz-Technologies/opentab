@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 const { AllowlistError, SafeFetchError } = await import("@/lib/net-safety");
-const { encryptField } = await import("../lib/country/crypto");
+const { encryptField } = await import("../lib/security/crypto");
 const { MydataIntegration: mydata } =
   await import("../lib/country/providers/gr/integrations/mydata");
 

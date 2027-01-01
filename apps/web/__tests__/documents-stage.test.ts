@@ -32,15 +32,15 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(async (key: string) => files.get(key)),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(
     importOriginal,
     (key, bytes) => {
       if (storeFault.on) throw new Error("store down");
       files.set(key, bytes);
+    },
+    {
+      getFile: vi.fn(async (key: string) => files.get(key)),
     },
   ),
 );

@@ -66,10 +66,10 @@ import {
   StorageLimitError,
   orgStorageBytes,
   putFileStream,
+  storeImportTempFile,
 } from "@/lib/storage";
 import { forgetDemoFlags, putObject } from "@/lib/storage/put";
 import { Readable } from "node:stream";
-import { storeImportTempFile } from "@/lib/expenses/file-storage";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>["db"];
 

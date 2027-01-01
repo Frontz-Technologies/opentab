@@ -14,8 +14,8 @@ vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("@/lib/accountant-package", () => ({
   getPackageForDownload: getPackageMock,
 }));
-vi.mock("@/lib/storage", () => ({ getFileStream: getFileStreamMock }));
-vi.mock("@/lib/expenses", () => ({
+vi.mock("@/lib/storage", () => ({
+  getFileStream: getFileStreamMock,
   isMissingFileError: (e: unknown) =>
     (e as { code?: string })?.code === "ENOENT",
 }));

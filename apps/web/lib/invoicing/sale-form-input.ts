@@ -1,11 +1,11 @@
 import type { z } from "zod";
 import {
   AMOUNT_TOO_LARGE_MESSAGE,
-  asksExemptionReason,
   type QuoteFormValues,
   type SaleFormLine,
   type SaleFormValues,
 } from "@/lib/entities";
+import { asksExemptionReason } from "@/lib/books/client";
 import { saleErrorKey } from "./sale-error-key";
 import { toDocumentLines } from "./sale-lines";
 

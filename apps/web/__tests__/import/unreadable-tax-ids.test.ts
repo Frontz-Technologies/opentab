@@ -38,9 +38,10 @@ vi.mock("@/lib/logging", async (importOriginal) => ({
   createLogger: () => logMock,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getImportTempFile: async () => fakeFileBuffer.current,
-  deleteTempFile: async () => undefined,
+vi.mock("@/lib/storage", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getFile: async () => fakeFileBuffer.current,
+  deleteStoredFile: async () => undefined,
   storeImportTempFile: async () => "test-key",
 }));
 

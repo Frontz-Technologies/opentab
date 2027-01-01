@@ -11,3 +11,5 @@ export { contentOf } from "./echo";
 export { UNIT_CODES } from "./units";
 export type { UnitCode } from "./units";
 export { canBePaidOn } from "./paid-date";
+export { MOST_AMOUNT } from "./limits";
+export * from "./vat-exemption";
