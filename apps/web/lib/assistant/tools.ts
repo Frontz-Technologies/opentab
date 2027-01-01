@@ -13,10 +13,8 @@ type CreateToolsOptions = {
 };
 
 /**
- * Chat tools: the shared tools for reading, and the two writing tools for roles
- * that may write (a draft invoice, an expense to book); both only store a
- * proposal. The shared tools come last so nothing can shadow their names. They
- * run on the registry without its writes.
+ * Chat tools: the shared reading tools, plus two for roles that may write, which
+ * only store a proposal. Shared tools come last so nothing shadows them.
  */
 export function createTools(
   ctx: ExecutionContext,

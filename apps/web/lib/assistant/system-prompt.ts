@@ -14,6 +14,7 @@ const DRAFT_RULES = [
   "- Ask for everything that is missing in one question. The VAT rates in the tax context are the country's options, not the user's choice. A price \"plus VAT\" with no rate means the rate is missing: ask for it. Say that the user or an earlier request gave a value only when it is written in this conversation.",
 ];
 
+/** The chat system prompt for this user and organisation on the given day. */
 export async function getSystemPrompt(
   session: SessionContext,
   today: string,
