@@ -208,6 +208,7 @@ describe("get_vat_position", () => {
     ]);
     await db.insert(inboxItems).values({
       direction: "purchase",
+      source: "mydata_received",
       orgId: ORG_A,
       kind: "bill",
       externalRef: "UNPROC-1",
@@ -338,6 +339,7 @@ describe("get_vat_position", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase",
+        source: "mydata_received",
         orgId: ORG_A,
         kind: "bill",
         externalRef: "FLAGGED-1",
@@ -356,7 +358,7 @@ describe("get_vat_position", () => {
     const q1Bill = await bill("2026-03-30");
     const open = (v: Partial<typeof documentFlags.$inferInsert>) => ({
       orgId: ORG_A,
-      kind: "possible_duplicate",
+      kind: "possible_duplicate" as const,
       ...v,
     });
     await db.insert(documentFlags).values([

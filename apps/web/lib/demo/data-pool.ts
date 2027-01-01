@@ -30,8 +30,7 @@ export interface ProductSeed {
   name: string;
   description: string;
   unitPrice: string;
-  unit: "hour" | "item" | "day" | "service" | "kg" | "unit";
-  taxCategory: "standard" | "reduced" | "super_reduced";
+  unitCode: "C62" | "HUR" | "DAY" | "E48";
 }
 
 export const DEMO_ORG = {
@@ -382,58 +381,50 @@ export const PRODUCTS: ProductSeed[] = [
     name: "Senior backend engineer — hour",
     description: "Backend engineering retainer, senior level",
     unitPrice: "95",
-    unit: "hour",
-    taxCategory: "standard",
+    unitCode: "HUR",
   },
   {
     name: "Senior frontend engineer — hour",
     description: "Frontend engineering retainer, senior level",
     unitPrice: "95",
-    unit: "hour",
-    taxCategory: "standard",
+    unitCode: "HUR",
   },
   {
     name: "Cloud architecture review — day",
     description:
       "Full-day AWS / Hetzner architecture audit plus written report",
     unitPrice: "1200",
-    unit: "day",
-    taxCategory: "standard",
+    unitCode: "DAY",
   },
   {
     name: "Tech due-diligence report",
     description: "Pre-investment technical due-diligence and risk register",
     unitPrice: "4500",
-    unit: "item",
-    taxCategory: "standard",
+    unitCode: "C62",
   },
   {
     name: "DevOps retainer — monthly",
     description: "On-call and infra maintenance, 40 hours per month",
     unitPrice: "3800",
-    unit: "service",
-    taxCategory: "standard",
+    unitCode: "E48",
   },
   {
     name: "ML / AI integration — fixed",
     description: "Custom model wiring with evaluation harness",
     unitPrice: "8500",
-    unit: "item",
-    taxCategory: "standard",
+    unitCode: "C62",
   },
   {
     name: "Team training workshop — day",
     description: "On-site engineering enablement, up to 10 attendees",
     unitPrice: "2400",
-    unit: "day",
-    taxCategory: "standard",
+    unitCode: "DAY",
   },
   {
     name: "Developer workstation — unit",
     description: "Pre-configured MacBook Pro 16-inch resale",
     unitPrice: "3500",
-    unit: "unit",
-    taxCategory: "standard",
+    unitCode: "C62",
   },
 ];
 

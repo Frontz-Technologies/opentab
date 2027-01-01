@@ -3,11 +3,18 @@ import type { DateBasis } from "./source-date";
 import {
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_SOURCE,
+  type InboxItemSource,
   type InboxItemDirection,
 } from "@opentab/db/schema";
 import type { Difference } from "./reconcile-types";
 
-const sources = Object.values(INBOX_ITEM_SOURCE) as [string, ...string[]];
+/** An amount as `numeric(15,2)` holds it, unsigned. */
+export const PLAIN_AMOUNT = /^\d{1,13}(\.\d{1,2})?$/;
+
+const sources = Object.values(INBOX_ITEM_SOURCE) as [
+  InboxItemSource,
+  ...InboxItemSource[],
+];
 const directions = Object.values(INBOX_ITEM_DIRECTION) as [
   InboxItemDirection,
   ...InboxItemDirection[],
@@ -112,10 +119,7 @@ export const sourceRecordSchema = z.object({
   /** The number without its series, when the source sends the series apart. */
   bareNumber: text(100).nullish(),
   /** Withheld part of the total, unsigned; null for sources without the field. */
-  withheldAmount: z
-    .string()
-    .regex(/^\d{1,10}(\.\d{1,2})?$/)
-    .nullish(),
+  withheldAmount: z.string().regex(PLAIN_AMOUNT).nullish(),
   kind: z.enum(kinds),
   counterpartyTaxId: text(50).nullish(),
   counterpartyName: text(255).nullish(),
@@ -128,27 +132,18 @@ export const sourceRecordSchema = z.object({
    * What the document cost: unsigned (a credit note's sign comes from its kind).
    * Comparable only when `reviewReason` is null; otherwise the source total.
    */
-  amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/),
+  amount: z.string().regex(PLAIN_AMOUNT),
   /**
    * Total as printed on the source record: display and audit, never matching.
    */
-  sourceGrossAmount: z
-    .string()
-    .regex(/^\d{1,10}(\.\d{1,2})?$/)
-    .nullish(),
+  sourceGrossAmount: z.string().regex(PLAIN_AMOUNT).nullish(),
   /** VAT the buyer accounts for on a reverse-charge purchase, apart from supplier VAT. */
-  selfAssessedVat: z
-    .string()
-    .regex(/^\d{1,10}(\.\d{1,2})?$/)
-    .nullish(),
+  selfAssessedVat: z.string().regex(PLAIN_AMOUNT).nullish(),
   /**
    * The VAT the source says this document books; a link needs the expense's VAT
    * to match it. Null when the source does not state it.
    */
-  bookedVat: z
-    .string()
-    .regex(/^\d{1,10}(\.\d{1,2})?$/)
-    .nullish(),
+  bookedVat: z.string().regex(PLAIN_AMOUNT).nullish(),
   /**
    * Why the record needs a person instead of a match; null when `amount` is
    * comparable. A record with a reason never links.

@@ -62,11 +62,8 @@ const SYSTEM_RIGHTS = [
   { table: "file", columns: ["org_id"] },
   // Sweep: outbox drain (claims due rows of every org, then deletes or retries them).
   { table: "job_outbox", privs: "SELECT, UPDATE, DELETE" },
-  // Sweep: expire packages (which ready packages are past their end date).
-  {
-    table: "accountant_package",
-    columns: ["id", "org_id", "status", "expires_at", "file_path"],
-  },
+  // Sweep: daily package clean-up (which organisations have packages).
+  { table: "accountant_package", columns: ["org_id"] },
   // Sweep: document PDF fetch.
   {
     table: "inbox_item",

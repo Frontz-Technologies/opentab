@@ -115,7 +115,6 @@ export const paymentAllocations = pgTable(
     amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
   },
   (t) => [
-    uniqueIndex("payment_allocation_org_id_id_idx").on(t.orgId, t.id),
     foreignKey({
       name: "payment_allocation_payment_fk",
       columns: [t.orgId, t.paymentId],

@@ -62,7 +62,7 @@ describe("classifyExtraction", () => {
   it.each([
     ["no total", { totalAmount: null }],
     ["a zero total", { totalAmount: "0" }],
-    ["a total of 11 digits", { totalAmount: "12345678901" }],
+    ["a total of 14 digits", { totalAmount: "12345678901234" }],
     ["a total that is not a number", { totalAmount: "abc" }],
     ["no date", { date: null }],
     ["a date that does not exist", { date: "2026-02-30" }],
@@ -75,6 +75,7 @@ describe("classifyExtraction", () => {
     ["a total of 1.234 (could be 1 234 or 1.234)", { totalAmount: "1.234" }],
     ["a hex total", { totalAmount: "0x10" }],
     ["an exponent total", { totalAmount: "1e3" }],
+    ["a total the books cannot hold", { totalAmount: "10000000000" }],
     ["a name over 255 characters", { vendorName: "a".repeat(256) }],
   ] as const)("keeps %s as incomplete", (_label, override) => {
     expect(kindOf(override)).toBe("incomplete");

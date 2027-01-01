@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, type PGliteOptions } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -38,6 +39,14 @@ export function grantAccess(
   );
 }
 
+/** A PGlite with the extensions the migration creates. */
+export function newPGlite(options: PGliteOptions = {}): PGlite {
+  return new PGlite({
+    ...options,
+    extensions: { btree_gist, ...options.extensions },
+  });
+}
+
 let template: Promise<Blob> | undefined;
 
 // Runs the migrations that deploys run (schema and system reference rows), once
@@ -45,7 +54,7 @@ let template: Promise<Blob> | undefined;
 // much faster than migrating again.
 function buildTemplate(): Promise<Blob> {
   template ??= (async () => {
-    const pglite = new PGlite();
+    const pglite = newPGlite();
     try {
       const db = drizzle(pglite, { schema });
       await migrate(db, { migrationsFolder });
@@ -62,7 +71,7 @@ export async function createTestDb(): Promise<{
   db: TestDatabase;
   teardown: () => Promise<void>;
 }> {
-  const pglite = new PGlite({ loadDataDir: await buildTemplate() });
+  const pglite = newPGlite({ loadDataDir: await buildTemplate() });
   const db = drizzle(pglite, { schema });
   return {
     db,

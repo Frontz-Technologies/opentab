@@ -2,35 +2,34 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { Product } from "@opentab/db/schema";
+import type { ProductOption } from "@/components/invoicing/line-items-builder";
 import { useFocusFirstInvalid } from "@/components/invoicing/line-items-builder";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { randomUUID } from "@/lib/random-uuid";
 import { SaleClientField, type ClientOption } from "./sale-client-field";
 import { SaleLinesCard } from "./sale-lines-card";
 import { SaleDetails } from "./sale-details";
-import {
-  saleDueBefore,
-  saleDueDate,
-  saleFormValues,
-  saleRateMissing,
-} from "./sale-form-values";
+import { saleFormValues, saleRateMissing } from "./sale-form-values";
 import { LongText, SaveButtons } from "./sale-form-parts";
 import { useSaleLines } from "./use-sale-lines";
 import { useSaleSubmit } from "./use-sale-submit";
+import { useSecondDate } from "./use-second-date";
 import { SaleOutcomeNotice } from "./sale-outcome";
 
 interface SaleFormProps {
+  /** A quote's second date is its last day of validity, and it is only saved as a draft. */
+  kind?: "invoice" | "quote";
   contacts: ClientOption[];
-  products: Product[];
+  products: ProductOption[];
   baseCurrency: string;
   defaultTaxRate: string;
   /** Org-local calendar day, from the server. */
   today: string;
 }
 
-/** The new invoice form: picks a client, fills the sale details, and saves through the sale actions. */
+/** The new invoice and quote form: picks a client, fills the sale details, and saves through the sale actions. */
 export function SaleForm({
+  kind = "invoice",
   contacts,
   products,
   baseCurrency,
@@ -39,10 +38,10 @@ export function SaleForm({
 }: SaleFormProps) {
   const t = useTranslations("invoices");
   const tLine = useTranslations("lineItems");
+  const quote = kind === "quote";
 
   const [client, setClient] = useState<ClientOption | null>(null);
   const [issueDate, setIssueDate] = useState(today);
-  const [dueDate, setDueDate] = useState<string | undefined>(undefined);
   const [currencyCode, setCurrencyCode] = useState(baseCurrency);
   const [rate, setRate] = useState("");
   const [rateTouched, setRateTouched] = useState(false);
@@ -65,21 +64,20 @@ export function SaleForm({
   } = useSaleLines(currencyCode);
 
   const { save, pending, outcome } = useSaleSubmit({
-    kind: "invoice",
+    kind,
     baseCurrency,
   });
   const root = useRef<HTMLDivElement>(null);
   useFocusFirstInvalid(root, attempts);
 
-  const shownDue = saleDueDate(issueDate, dueDate, client?.defaultPaymentTerms);
-  const dueBefore = saleDueBefore(shownDue, issueDate);
+  const second = useSecondDate(quote, issueDate, client?.defaultPaymentTerms);
   const rateMissing = saleRateMissing(rate, currencyCode, baseCurrency);
   const lineErrors = figures.errors;
   const invalid =
     !client ||
     items.length === 0 ||
     !issueDate ||
-    dueBefore ||
+    second.invalid ||
     rateMissing ||
     !!lineErrors ||
     reasonMissing;
@@ -104,30 +102,32 @@ export function SaleForm({
   function submit(publish: boolean) {
     setAttempts((n) => n + 1);
     if (invalid || !client) return;
-    save(
-      publish,
-      saleFormValues(
-        {
-          contactId: client.id,
-          issueDate,
-          dueDate,
-          currencyCode,
-          exchangeRate: rate,
-          pricesIncludeTax: inclusive,
-          notes,
-          terms,
-          items,
-          attemptId,
-          exemptions,
-        },
-        baseCurrency,
-      ),
+    const { validUntil, ...dates } = second.values;
+    const values = saleFormValues(
+      {
+        contactId: client.id,
+        issueDate,
+        ...dates,
+        currencyCode,
+        exchangeRate: rate,
+        pricesIncludeTax: inclusive,
+        notes,
+        terms,
+        items,
+        attemptId,
+        exemptions,
+      },
+      baseCurrency,
     );
+    save(publish, {
+      ...values,
+      ...(validUntil !== undefined && { validUntil }),
+    });
   }
 
   return (
     <div className="space-y-6 max-w-4xl" ref={root}>
-      {outcome && <SaleOutcomeNotice outcome={outcome} />}
+      {outcome && <SaleOutcomeNotice outcome={outcome} kind={kind} />}
 
       {attempts > 0 && invalid && (
         <div
@@ -153,9 +153,7 @@ export function SaleForm({
       <SaleDetails
         issueDate={issueDate}
         onIssueDate={setIssueDate}
-        dueDate={shownDue}
-        onDueDate={setDueDate}
-        dueBefore={dueBefore}
+        {...second.fields}
         currency={currencyCode}
         base={baseCurrency}
         onCurrency={changeCurrency}
@@ -200,7 +198,7 @@ export function SaleForm({
       </div>
 
       <RequiredFieldsHint />
-      <SaveButtons pending={pending} onSave={submit} />
+      <SaveButtons pending={pending} onSave={submit} draftOnly={quote} />
     </div>
   );
 }

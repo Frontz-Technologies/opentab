@@ -80,7 +80,7 @@ describe.each([
 
   it("refuses a blank name and more decimals than the field holds", () => {
     expect(schema.safeParse({ ...line, name: " " }).success).toBe(false);
-    expect(schema.safeParse({ ...line, unitPrice: "0.9975" }).success).toBe(
+    expect(schema.safeParse({ ...line, unitPrice: "0.1234567" }).success).toBe(
       false,
     );
     expect(schema.safeParse({ ...line, taxRate: "12.345" }).success).toBe(

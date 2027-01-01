@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Readable } from "stream";
 
-const { getSessionMock, getPackageMock, getFileStreamMock } = vi.hoisted(
-  () => ({
+const { getSessionMock, getPackageMock, getFileStreamMock, inOrgMock } =
+  vi.hoisted(() => ({
+    inOrgMock: vi.fn(),
     getSessionMock: vi.fn(),
     getPackageMock: vi.fn(),
     getFileStreamMock: vi.fn(),
-  }),
-);
+  }));
 
+vi.mock("@/lib/tenancy", () => ({ inOrg: inOrgMock }));
 vi.mock("@/lib/session", () => ({ getSession: getSessionMock }));
 vi.mock("@/lib/accountant-package", () => ({
   getPackageForDownload: getPackageMock,
@@ -38,6 +39,7 @@ const readyPackage = {
 describe("GET /api/accountant/packages/[id]/download", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    inOrgMock.mockImplementation((_scope, fn) => fn("tx"));
   });
 
   it("returns 401 without a session", async () => {
@@ -47,15 +49,26 @@ describe("GET /api/accountant/packages/[id]/download", () => {
   });
 
   it("returns 404 and looks up by the session org", async () => {
-    getSessionMock.mockResolvedValue({ org: { id: "org-a" } });
+    getSessionMock.mockResolvedValue({
+      org: { id: "org-a" },
+      user: { id: "user-a" },
+    });
     getPackageMock.mockResolvedValue(null);
     expect((await call()).status).toBe(404);
-    expect(getPackageMock).toHaveBeenCalledWith("org-a", "abc");
+    expect(getPackageMock).toHaveBeenCalledWith("org-a", "abc", "tx");
+    expect(inOrgMock).toHaveBeenCalledWith(
+      { orgId: "org-a", userId: "user-a" },
+      expect.any(Function),
+      { readOnly: true },
+    );
     expect(getFileStreamMock).not.toHaveBeenCalled();
   });
 
   it("streams the ZIP with download headers", async () => {
-    getSessionMock.mockResolvedValue({ org: { id: "org-a" } });
+    getSessionMock.mockResolvedValue({
+      org: { id: "org-a" },
+      user: { id: "user-a" },
+    });
     getPackageMock.mockResolvedValue(readyPackage);
     getFileStreamMock.mockResolvedValue(
       Readable.from([Buffer.from("zipbytes")]),
@@ -76,7 +89,10 @@ describe("GET /api/accountant/packages/[id]/download", () => {
   });
 
   it("returns 404 when the stored file is gone", async () => {
-    getSessionMock.mockResolvedValue({ org: { id: "org-a" } });
+    getSessionMock.mockResolvedValue({
+      org: { id: "org-a" },
+      user: { id: "user-a" },
+    });
     getPackageMock.mockResolvedValue(readyPackage);
     getFileStreamMock.mockRejectedValue(
       Object.assign(new Error("x"), { code: "ENOENT" }),
@@ -85,7 +101,10 @@ describe("GET /api/accountant/packages/[id]/download", () => {
   });
 
   it("returns 500 on an unexpected storage error", async () => {
-    getSessionMock.mockResolvedValue({ org: { id: "org-a" } });
+    getSessionMock.mockResolvedValue({
+      org: { id: "org-a" },
+      user: { id: "user-a" },
+    });
     getPackageMock.mockResolvedValue(readyPackage);
     getFileStreamMock.mockRejectedValue(new Error("boom"));
     expect((await call()).status).toBe(500);

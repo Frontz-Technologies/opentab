@@ -1,6 +1,7 @@
 // What the builder of a synced sale needs: the key of a MARK, dates, and the
 // refusals of the write as codes of the sync.
 
+import type { InboxItemSource } from "@opentab/db/schema";
 import { createHash } from "node:crypto";
 import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
 import { SourceSaleError } from "@/lib/inbox";
@@ -11,7 +12,7 @@ import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 /** One key per organisation, source and MARK. */
 export function invoiceIdempotencyKey(
   orgId: string,
-  source: string,
+  source: InboxItemSource,
   mark: string,
   label = "mydata-invoice",
 ): string {

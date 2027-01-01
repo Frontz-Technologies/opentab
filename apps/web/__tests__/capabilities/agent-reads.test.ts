@@ -90,7 +90,7 @@ beforeAll(async () => {
     orgId,
     name,
     unitPrice: "10.00",
-    unit: "item",
+    unitCode: "C62",
     ...over,
   });
   const [p1, , , pOther] = await db
@@ -198,7 +198,7 @@ describe("get_product", () => {
     const d = await ok("get_product", { id: ids.p1 });
     expect(d).toMatchObject({
       name: "Web design",
-      unitPrice: "10.00",
+      unitPrice: "10.000000",
       active: true,
     });
     expect(d.description).not.toContain("https");
@@ -418,8 +418,8 @@ describe("what the reads clean, refuse and say", () => {
     const base = {
       name: "n",
       unitPrice: "1",
-      unit: "item",
-      taxCategory: "standard",
+      unitCode: "C62",
+      categoryCode: "S",
     };
     const on = (v: unknown) =>
       createProductSchema.safeParse({ ...base, active: v });

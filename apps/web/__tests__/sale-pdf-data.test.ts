@@ -4,6 +4,7 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import {
   contactIdentifiers,
   contacts,
+  documentLines,
   documentLineTaxes,
   documents,
 } from "@opentab/db/schema";
@@ -122,6 +123,23 @@ const read = (
   id: string,
   kind: "invoice" | "credit_note" = "invoice",
 ) => asApp(db, orgId, (tx) => salePdfData(tx, orgId, id, kind));
+
+describe("salePdfData: a price of 6 decimals", () => {
+  it("is saved on the invoice and printed whole", async () => {
+    const line = { ...one("Call", "0.001234"), quantity: "1000" };
+    const id = await sale(orgA, { content: content(line) });
+
+    const [saved] = await db
+      .select()
+      .from(documentLines)
+      .where(eq(documentLines.documentId, id));
+    expect(saved.unitPrice).toBe("0.001234");
+    expect((await read(orgA, id))?.lines[0]).toMatchObject({
+      unitPrice: "0.001234",
+      total: "1.23",
+    });
+  });
+});
 
 describe("salePdfData: the frozen party", () => {
   it("an issued invoice prints what it froze, not today's contact", async () => {

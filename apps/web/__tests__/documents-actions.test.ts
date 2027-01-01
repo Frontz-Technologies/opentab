@@ -17,6 +17,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_STATUS,
   users,
+  type DocumentFlagKind,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
@@ -404,7 +405,7 @@ describe("documents page actions", () => {
   });
 
   describe("mark as done", () => {
-    async function seedFlag(kind: string, forOrg = orgId) {
+    async function seedFlag(kind: DocumentFlagKind, forOrg = orgId) {
       const seeded = await seedMismatch(forOrg);
       await dbHolder.current
         .update(documentFlags)
@@ -414,7 +415,7 @@ describe("documents page actions", () => {
     }
 
     it("dismisses any open flag and ignores its unlinked record", async () => {
-      for (const kind of ["number_conflict", "cancelled_in_source", "x_new"]) {
+      for (const kind of ["number_conflict", "cancelled_in_source"] as const) {
         const { flag, doc } = await seedFlag(kind);
         expect(await answer(flag.id, "dismiss")).toMatchObject(
           done("dismissed"),

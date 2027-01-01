@@ -31,7 +31,7 @@ const form = (over: Partial<BillFormValues> = {}): BillFormValues => ({
       name: "Rent",
       quantity: "1",
       unitPrice: "100.00",
-      taxCategory: "standard",
+      categoryCode: "S",
       taxRate: "24",
     },
   ],
@@ -325,7 +325,10 @@ describe("stored VAT rows go back as they were", () => {
       };
       for (const mode of ["computed", "recorded"] as const) {
         expect(sent([row as typeof VAT], mode)).toEqual([
-          expect.objectContaining({ categoryCode, rate: row.rate }),
+          expect.objectContaining({
+            categoryCode,
+            rate: categoryCode === "O" ? null : "0",
+          }),
         ]);
         expect(sent([row as typeof VAT], mode, { name: "Renamed" })).toEqual([
           expect.objectContaining({ categoryCode }),
@@ -340,9 +343,9 @@ describe("stored VAT rows go back as they were", () => {
   });
 
   it("takes the person's choice once the VAT of the line changes", () => {
-    expect(
-      sent([], "computed", { taxCategory: "standard", taxRate: "24" }),
-    ).toEqual([{ taxType: "vat", categoryCode: "S", rate: "24" }]);
+    expect(sent([], "computed", { categoryCode: "S", taxRate: "24" })).toEqual([
+      { taxType: "vat", categoryCode: "S", rate: "24" },
+    ]);
   });
 });
 
@@ -355,7 +358,7 @@ describe("a recorded bill's amounts as the person corrected them", () => {
           name: "Rent",
           quantity: "1",
           unitPrice: "100",
-          taxCategory: "zero_rated",
+          categoryCode: "Z",
           taxRate: "0",
           netAmount: "100.00",
           ...over,
@@ -364,27 +367,23 @@ describe("a recorded bill's amounts as the person corrected them", () => {
     });
 
   it.each([
-    ["no VAT row", null],
-    [
-      "a 0% row",
-      {
-        categoryCode: "Z",
-        rate: "0.0000",
-        exemptionReasonCode: null,
-        exemptionReasonText: null,
-      },
-    ],
-  ])("refuses VAT of 24.00 at a rate of 0 (%s)", (_name, storedVat) => {
-    const parsed = billFormSchema.safeParse(
-      recorded({ vatAmount: "24.00", storedVat }),
-    );
-    expect(parsed.error?.issues[0]).toMatchObject({
-      path: ["lines", 0, "taxRate"],
-    });
-    expect(
-      billFormSchema.safeParse(recorded({ vatAmount: "0", storedVat })).success,
-    ).toBe(true);
-  });
+    ["no VAT row", ""],
+    ["a 0% row", "Z"],
+  ] as const)(
+    "refuses VAT of 24.00 at a rate of 0 (%s)",
+    (_name, categoryCode) => {
+      const parsed = billFormSchema.safeParse(
+        recorded({ vatAmount: "24.00", categoryCode }),
+      );
+      expect(parsed.error?.issues[0]).toMatchObject({
+        path: ["lines", 0, "taxRate"],
+      });
+      expect(
+        billFormSchema.safeParse(recorded({ vatAmount: "0", categoryCode }))
+          .success,
+      ).toBe(true);
+    },
+  );
 
   it("sends the rate again with the lines when only the date moved", () => {
     const opened = {
