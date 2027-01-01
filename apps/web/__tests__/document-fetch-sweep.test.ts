@@ -18,6 +18,15 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
+    return dbHolder.current;
+  },
+}));
+// The real lookup as opentab_system; each scope then runs as opentab_app.
+vi.mock("@/lib/tenancy/system-pool", () => ({
+  systemDb: () => systemRoleDb(dbHolder.current),
+}));
 vi.mock("@/lib/expenses/file-storage", () => ({
   getFile: vi.fn(),
   deleteTempFile: vi.fn(),
@@ -29,6 +38,11 @@ vi.mock("@/lib/storage", async (importOriginal) =>
 import { getPdfCoverage, runDocumentFetchSweep } from "@/lib/document-fetch";
 import { HostPacer } from "@/lib/document-fetch/host-pacing";
 import type { safeFetch } from "@/lib/net-safety";
+import { defineSystemJob } from "@/lib/jobs/define-job";
+import { QUEUE } from "@/lib/jobs/types";
+import { currentTenant } from "@/lib/tenancy";
+import type { Job } from "bullmq";
+import { systemRoleDb } from "./helpers/system-role-db";
 import { seedFile } from "./helpers/documents-fixtures";
 
 const PDF = Buffer.from(`%PDF-1.4\n${"x".repeat(300)}\n%%EOF\n`, "latin1");
@@ -38,6 +52,7 @@ function server(
   handler: (url: string) => { status: number; body?: Buffer } | Error,
 ): Fetch {
   return vi.fn(async (url: string) => {
+    expect(currentTenant(), "a fetch inside a transaction").toBeUndefined();
     const r = handler(url);
     if (r instanceof Error) throw r;
     return {
@@ -49,6 +64,10 @@ function server(
   }) as unknown as Fetch;
 }
 const instant = () => new HostPacer(0, async () => undefined);
+const sweep = (deps: Parameters<typeof runDocumentFetchSweep>[1]) =>
+  defineSystemJob(QUEUE.DOCUMENT_FETCH, (jobs) =>
+    runDocumentFetchSweep(jobs, deps),
+  )({} as Job);
 
 describe("runDocumentFetchSweep", () => {
   let teardown: () => Promise<void>;
@@ -107,7 +126,7 @@ describe("runDocumentFetchSweep", () => {
       documentId: null,
     });
     const f = server(() => ({ status: 200, body: PDF }));
-    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    const res = await sweep({ fetchImpl: f, pacer: instant() });
     expect(res.states).toEqual({ fetched: 1 });
     expect((await state(due.id)).pdfState).toBe("fetched");
     expect((await state(noLink.id)).pdfState).toBeNull();
@@ -115,12 +134,36 @@ describe("runDocumentFetchSweep", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
+  it("a slow organisation does not hold back another's documents", async () => {
+    await reset();
+    const slow = [];
+    for (let i = 0; i < 10; i++) {
+      slow.push(await doc(orgA, `https://slow.example/${i}`));
+    }
+    const quick = [
+      await doc(orgB, "https://quick.example/1"),
+      await doc(orgB, "https://quick.example/2"),
+    ];
+    // Each answer from the slow host takes 100 s of the sweep's 4 minutes.
+    let clock = Date.now();
+    const f = server((url) => {
+      if (url.includes("slow.example")) clock += 100_000;
+      return { status: 200, body: PDF };
+    });
+    await sweep({ fetchImpl: f, pacer: instant(), now: () => clock });
+    for (const d of quick) {
+      expect((await state(d.id)).pdfState).toBe("fetched");
+    }
+    const done = await Promise.all(slow.map((d) => state(d.id)));
+    expect(done.filter((d) => d.pdfState === "fetched")).toHaveLength(3);
+  });
+
   it("serves at most 10 documents per organisation, so a big org cannot starve another", async () => {
     await reset();
     for (let i = 0; i < 15; i++) await doc(orgA, `https://big.example/${i}`);
     const small = await doc(orgB, "https://small.example/1");
     const f = server(() => ({ status: 200, body: PDF }));
-    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    const res = await sweep({ fetchImpl: f, pacer: instant() });
     expect(res.considered).toBe(11);
     expect(res.requests).toBe(11);
     expect((await state(small.id)).pdfState).toBe("fetched");
@@ -140,7 +183,7 @@ describe("runDocumentFetchSweep", () => {
         ? { status: 503 }
         : { status: 200, body: PDF },
     );
-    const first = await runDocumentFetchSweep({
+    const first = await sweep({
       fetchImpl: f,
       pacer: instant(),
     });
@@ -152,7 +195,7 @@ describe("runDocumentFetchSweep", () => {
     // The three real attempts on the failing host used 3 of the 10 places; the
     // 47 paused ones used none.
     expect(await done()).toBe(7);
-    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    await sweep({ fetchImpl: f, pacer: instant() });
     expect(await done()).toBe(12);
   });
 
@@ -165,9 +208,9 @@ describe("runDocumentFetchSweep", () => {
       }
     }
     const f = server(() => ({ status: 200, body: PDF }));
-    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    const res = await sweep({ fetchImpl: f, pacer: instant() });
     expect(res.requests).toBe(40);
-    const second = await runDocumentFetchSweep({
+    const second = await sweep({
       fetchImpl: f,
       pacer: instant(),
     });
@@ -181,7 +224,7 @@ describe("runDocumentFetchSweep", () => {
     await doc(orgA, link);
     await doc(orgB, link);
     const f = server(() => ({ status: 200, body: PDF }));
-    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    const res = await sweep({ fetchImpl: f, pacer: instant() });
     expect(res.requests).toBe(2);
     expect(res.states).toEqual({ fetched: 3 });
   });
@@ -197,7 +240,7 @@ describe("runDocumentFetchSweep", () => {
         ? { status: 503 }
         : { status: 200, body: PDF },
     );
-    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    const res = await sweep({ fetchImpl: f, pacer: instant() });
     expect(res.skippedHosts).toEqual(["down.example"]);
     expect(res.requests).toBe(4);
     expect((await state(ok.id)).pdfState).toBe("fetched");
@@ -205,7 +248,7 @@ describe("runDocumentFetchSweep", () => {
     expect(skipped.filter((d) => d.pdfAttempts === 0)).toHaveLength(2);
     expect(skipped.every((d) => d.pdfState === "pending")).toBe(true);
     // Nothing is due again right away.
-    const again = await runDocumentFetchSweep({
+    const again = await sweep({
       fetchImpl: f,
       pacer: instant(),
     });
@@ -234,7 +277,7 @@ describe("runDocumentFetchSweep", () => {
           return true;
         }
       }
-      await runDocumentFetchSweep({
+      await sweep({
         fetchImpl: server(() => ({ status: 200, body: PDF })),
         pacer: new RacePacer(0, async () => undefined),
       });
@@ -249,7 +292,7 @@ describe("runDocumentFetchSweep", () => {
     const d = await doc(orgA, "https://down.example/1");
     const pacer = instant();
     for (let i = 0; i < 3; i++) pacer.record("down.example", true);
-    await runDocumentFetchSweep({
+    await sweep({
       fetchImpl: server(() => ({ status: 200, body: PDF })),
       pacer,
     });
@@ -273,7 +316,7 @@ describe("runDocumentFetchSweep", () => {
       real.push(await doc(orgA, `https://real.example/${i}`));
     }
     const f = server(() => ({ status: 200, body: PDF }));
-    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    const res = await sweep({ fetchImpl: f, pacer: instant() });
     expect(res.considered).toBe(3);
     expect(res.states).toEqual({ fetched: 3 });
     const rows = await db().select().from(inboxItems);
@@ -291,7 +334,7 @@ describe("runDocumentFetchSweep", () => {
     }
     for (let i = 0; i < 3; i++) await doc(orgA, `https://real.example/${i}`);
     const f = server(() => ({ status: 200, body: PDF }));
-    const res = await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    const res = await sweep({ fetchImpl: f, pacer: instant() });
     expect(res.considered).toBe(3);
     expect(res.states).toEqual({ fetched: 3 });
   });
@@ -320,7 +363,7 @@ describe("runDocumentFetchSweep", () => {
     }
     const small = await doc(orgB, "https://small.example/1");
     const f = server(() => ({ status: 200, body: PDF }));
-    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    await sweep({ fetchImpl: f, pacer: instant() });
     expect((await state(small.id)).pdfState).toBe("fetched");
   });
 
@@ -333,13 +376,13 @@ describe("runDocumentFetchSweep", () => {
       }
     }
     const f = server(() => ({ status: 200, body: PDF }));
-    const first = await runDocumentFetchSweep({
+    const first = await sweep({
       fetchImpl: f,
       pacer: instant(),
     });
     expect(first.requests).toBe(20);
     expect(first.states).toEqual({ fetched: 20 });
-    const second = await runDocumentFetchSweep({
+    const second = await sweep({
       fetchImpl: f,
       pacer: instant(),
     });
@@ -355,7 +398,7 @@ describe("runDocumentFetchSweep", () => {
         ? new Error("ECONNRESET")
         : { status: 200, body: PDF },
     );
-    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    await sweep({ fetchImpl: f, pacer: instant() });
     expect((await state(broken.id)).pdfState).toBe("pending");
     expect((await state(fine.id)).pdfState).toBe("fetched");
   });
@@ -372,7 +415,7 @@ describe("runDocumentFetchSweep", () => {
         ? { status: 403 }
         : { status: 200, body: PDF },
     );
-    await runDocumentFetchSweep({ fetchImpl: f, pacer: instant() });
+    await sweep({ fetchImpl: f, pacer: instant() });
     expect(await getPdfCoverage(orgA)).toEqual({
       withLink: 3,
       fetched: 1,
