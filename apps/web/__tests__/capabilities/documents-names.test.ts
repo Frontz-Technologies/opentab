@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { ACTIONS, KINDS } from "@/lib/books";
+import { DOCUMENT_SURFACES } from "@/lib/capabilities/areas/documents/surfaces";
 import { registry } from "@/lib/capabilities";
 import type { CapabilityName, CapabilityOutput } from "@/lib/capabilities";
 
@@ -35,32 +36,35 @@ describe("K-8 the names and outputs of the document capabilities are typed", () 
   });
 
   it("registers exactly the names the action map implies", () => {
-    const expected = KINDS.flatMap((kind) => {
-      const acts = ACTIONS[kind].map((e) => e.action);
-      return [
-        `get_${kind}`,
-        `search_${kind}s`,
-        `create_${kind}`,
-        ...(acts.includes("issue") ? [`create_issued_${kind}`] : []),
-        ...acts.filter((a) => a !== "convert").map((a) => `${a}_${kind}`),
-        ...(acts.includes("delete") ? [`restore_${kind}`] : []),
-      ];
-    }).concat([
-      "resolve_send_invoice",
-      "resolve_send_credit_note",
-      "cancel_copy_invoice",
-      "convert_quote",
-      // An inbox item: its bill typed, its file put on a bill, its supplier named.
-      "create_bill_from_inbox",
-      "check_bill_match",
-      "link_inbox_file",
-      "name_record_supplier",
-      // What a person answers in the inbox, and a bill confirmed without VAT.
-      "resolve_inbox_flag",
-      "create_bill_from_record",
-      "ignore_inbox_item",
-      "confirm_no_vat",
-    ]);
+    const offered = KINDS.filter((kind) => kind in DOCUMENT_SURFACES);
+    const expected = offered
+      .flatMap((kind) => {
+        const acts = ACTIONS[kind].map((e) => e.action);
+        return [
+          `get_${kind}`,
+          `search_${kind}s`,
+          `create_${kind}`,
+          ...(acts.includes("issue") ? [`create_issued_${kind}`] : []),
+          ...acts.filter((a) => a !== "convert").map((a) => `${a}_${kind}`),
+          ...(acts.includes("delete") ? [`restore_${kind}`] : []),
+        ];
+      })
+      .concat([
+        "resolve_send_invoice",
+        "resolve_send_credit_note",
+        "cancel_copy_invoice",
+        "convert_quote",
+        // An inbox item: its bill typed, its file put on a bill, its supplier named.
+        "create_bill_from_inbox",
+        "check_bill_match",
+        "link_inbox_file",
+        "name_record_supplier",
+        // What a person answers in the inbox, and a bill confirmed without VAT.
+        "resolve_inbox_flag",
+        "create_bill_from_record",
+        "ignore_inbox_item",
+        "confirm_no_vat",
+      ]);
     const registered = registry.capabilities
       .filter((c) => (KINDS as readonly string[]).includes(c.entity))
       .map((c) => c.name);

@@ -5,9 +5,5 @@
 export { matchSupplier } from "./supplier-matching";
 export { getFile, getImportTempFile, isMissingFileError } from "./file-storage";
 export { extractReceiptData, ExtractionDeclined } from "./ai-extraction";
-export type {
-  ExtractedExpenseData,
-  ExtractedDocumentType,
-} from "./ai-extraction";
-export { MAX_RECEIPT_BYTES, checkReceiptFile } from "./file-checks";
+export type { ExtractedExpenseData } from "./ai-extraction";
 export { ensureCategoriesSeeded } from "./category-seed";

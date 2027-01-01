@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 
 const MAX_LINK_LENGTH = 2048;
 
-export type UrlBlockReason =
+type UrlBlockReason =
   | "invalid_url"
   | "too_long"
   | "not_https"

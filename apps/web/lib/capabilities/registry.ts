@@ -128,8 +128,8 @@ export const registry = defineRegistry(
     ...capabilities,
     ...documentArea.capabilities,
     // Where invoices are offered, on the web only.
-    ...submissionCapabilities(DOCUMENT_SURFACES.invoice ?? []),
-    ...convertCapabilities(DOCUMENT_SURFACES.quote ?? []),
+    ...submissionCapabilities(DOCUMENT_SURFACES.invoice),
+    ...convertCapabilities(DOCUMENT_SURFACES.quote),
   ],
 );
 

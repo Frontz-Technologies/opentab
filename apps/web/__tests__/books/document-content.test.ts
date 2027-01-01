@@ -9,7 +9,7 @@ import {
 import {
   DocumentNotFoundError,
   InvalidTransitionError,
-  saveDocumentContent,
+  updateDocument,
   type ContentInput,
 } from "@/lib/books";
 import { asApp, createDraftInvoice, createOrg } from "./writer-fixtures";
@@ -35,17 +35,17 @@ const line = (name: string, price = "100.00") => ({
   unitPrice: price,
   taxes: [vat24],
 });
-const save = (orgId: string, documentId: string, content: ContentInput) =>
-  asApp(db, orgId, (tx) =>
-    saveDocumentContent(tx, { orgId, documentId, content }),
-  );
+const save = async (orgId: string, documentId: string, content: ContentInput) =>
+  (await asApp(db, orgId, (tx) =>
+    updateDocument(tx, { orgId, documentId, changes: {}, content }),
+  ))!;
 const rowsOf = (documentId: string) =>
   db
     .select()
     .from(documentLines)
     .where(eq(documentLines.documentId, documentId));
 
-describe("saveDocumentContent", () => {
+describe("updateDocument with content", () => {
   it("stores 24% VAT and 20% withholding on one line, and the totals", async () => {
     const id = await createDraftInvoice(db, orgA);
     const totals = await save(orgA, id, {
