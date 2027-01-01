@@ -499,11 +499,13 @@ export const documentArea = {
     paymentEntity,
   ],
   capabilities: [
-    ...KINDS.flatMap((kind) =>
-      documentKindCapabilities(kind, {
-        surfaces: DOCUMENT_SURFACES[kind] ?? [],
-      }),
-    ),
+    // A kind without a surface could not be called from anywhere.
+    ...KINDS.flatMap((kind) => {
+      const surfaces = (DOCUMENT_SURFACES as Partial<Record<Kind, Surface[]>>)[
+        kind
+      ];
+      return surfaces ? documentKindCapabilities(kind, { surfaces }) : [];
+    }),
     ...(paymentCapabilities({ surfaces: PAYMENT_SURFACES }) as Capability[]),
   ],
 };

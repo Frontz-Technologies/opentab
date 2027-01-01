@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import type { ComponentProps } from "react";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { userPreferences } from "@opentab/db/schema";
@@ -30,7 +31,7 @@ export default async function AppLayout({
 
   // A transient DB blip must not crash the app shell, so the formats fall back
   // to the defaults.
-  let numberFormat = "eu";
+  let numberFormat: ComponentProps<typeof NumberFormatProvider>["value"] = "eu";
   let dateFormat: string | undefined;
   try {
     const [prefs] = await db
@@ -40,7 +41,7 @@ export default async function AppLayout({
       })
       .from(userPreferences)
       .where(eq(userPreferences.userId, session.user.id));
-    numberFormat = prefs?.numberFormat ?? "eu";
+    numberFormat = (prefs?.numberFormat ?? "eu") as typeof numberFormat;
     dateFormat = prefs?.dateFormat ?? undefined;
   } catch (err) {
     console.warn("[AppLayout] format lookup failed, using defaults", err);

@@ -6,7 +6,7 @@ import {
   createDocument,
   PeriodClosedError,
   restoreDocument,
-  saveDocumentContent,
+  updateDocument,
   softDeleteDocument,
 } from "@/lib/books";
 import {
@@ -138,13 +138,13 @@ describe("R-5: a closed period guards booked or issued records and issuing", () 
       }),
     );
     await asApp(db, orgA, (tx) =>
-      saveDocumentContent(tx, { orgId: orgA, documentId: id, content }),
+      updateDocument(tx, { orgId: orgA, documentId: id, changes: {}, content }),
     );
     await asApp(db, orgA, (tx) =>
-      saveDocumentContent(tx, {
+      updateDocument(tx, {
         orgId: orgA,
         documentId: id,
-        issueDate: "2026-02-01",
+        changes: { issueDate: "2026-02-01" },
         content,
       }),
     );

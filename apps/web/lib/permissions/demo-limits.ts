@@ -14,9 +14,7 @@ export const DEMO_REASON = "demo";
 const SALE = ["update", "delete", "restore", "issue", "send", "void"];
 const DOCUMENT_ACTS: Record<string, string[]> = {
   invoice: [...SALE, "record_payment"],
-  debit_note: [...SALE, "record_payment"],
   credit_note: SALE,
-  proforma: SALE.filter((a) => a !== "send"),
   quote: ["update", "delete", "restore", "send", "accept", "reject", "convert"],
   bill: ["update", "void", "record_payment"],
   supplier_credit: ["update", "void"],

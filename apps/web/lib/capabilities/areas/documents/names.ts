@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { ActionName, Kind } from "@/lib/books";
+import type { OfferedKind } from "./surfaces";
 import type { paymentView } from "./payments";
 import type { detail, searchItem } from "./view";
 
@@ -24,7 +25,7 @@ type NamesOf<K extends Kind> =
 
 /** Every document capability name, built from the action map: a new action adds its name here. */
 export type DocumentCapabilityName =
-  | { [K in Kind]: NamesOf<K> }[Kind]
+  | { [K in OfferedKind]: NamesOf<K> }[OfferedKind]
   | "search_payments"
   | "get_payment"
   | "void_payment"
