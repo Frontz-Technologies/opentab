@@ -392,12 +392,6 @@ describe("worker wiring for every queue", () => {
     process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
     await boot();
     const names = h.workers.map((x) => x.name).sort();
-    console.log(
-      "REGISTERED",
-      names.join(" "),
-      "| added:",
-      Object.keys(h.queues).sort().join(" "),
-    );
     expect(names).toEqual(Object.values(QUEUE).sort());
   });
 });
