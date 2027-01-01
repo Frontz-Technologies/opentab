@@ -27,7 +27,12 @@ beforeEach(async () => {
   setSharedDb(db);
   getSession.mockResolvedValue({
     user: { id: USER, locale: "en" },
-    org: { id: ORG, countryCode: "GR", defaultCurrency: "EUR" },
+    org: {
+      id: ORG,
+      countryCode: "GR",
+      defaultCurrency: "EUR",
+      timeZone: "Europe/Athens",
+    },
     role: "owner",
   });
 });

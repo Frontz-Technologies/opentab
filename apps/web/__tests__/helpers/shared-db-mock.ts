@@ -1,5 +1,5 @@
 import type { Db } from "@opentab/db";
-import { guardSharedDb } from "@/lib/tenancy";
+import { guardSharedDb } from "@/lib/tenancy/db-guard";
 
 /**
  * The standard mock of `@/lib/db` for capability and area tests: the test db
