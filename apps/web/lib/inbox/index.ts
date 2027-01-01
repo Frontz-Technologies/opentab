@@ -24,6 +24,12 @@ export { refreshStoredRow } from "./refresh-stored-row";
 export { linkRowToSaleDocument, lockRecordAndTarget } from "./link";
 export { draftKeyFor, statedTotals } from "./draft-expense";
 export { prepareBillOfRow } from "./settle-purchase";
+export {
+  writeSourceSale,
+  SourceSaleError,
+  type SourceSale,
+} from "./source-sale";
+export { linkCredit, parentsOfMarks, type CreditKind } from "./source-credits";
 export { planSourceBill, type SourceBill } from "./source-bill";
 export {
   getInboxDraft,

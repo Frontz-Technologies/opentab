@@ -11,6 +11,7 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
+  contacts,
   countryIntegrationSubmissions,
   documentFlags,
   documentLinks,
@@ -127,6 +128,10 @@ describe("B1 repair builds nothing the sync refused", () => {
     ).rejects.toMatchObject({ code: "period_closed" });
     await repair();
     expect(await docs()).toHaveLength(0);
+    // The client the sale names is undone with the refused document.
+    expect(
+      await db().select().from(contacts).where(eq(contacts.orgId, orgId)),
+    ).toHaveLength(0);
   });
 
   it("more kept back than owed: nothing is built by the repair", async () => {

@@ -1,19 +1,12 @@
-// What the builder of a synced sale needs: the key of a MARK, dates, the
-// currency check, and the books' refusals as codes of the sync.
+// What the builder of a synced sale needs: the key of a MARK, dates, and the
+// refusals of the write as codes of the sync.
 
 import { createHash } from "node:crypto";
-import type { Db } from "@opentab/db";
-import {
-  DocumentConflictError,
-  PeriodClosedError,
-  orgCurrencyOf,
-} from "@/lib/books";
+import { DocumentConflictError, PeriodClosedError } from "@/lib/books";
+import { SourceSaleError } from "@/lib/inbox";
 import { documentPolicy, paidByCashOrCard } from "./document-policy";
 import { BuildError } from "./received-builder";
-import {
-  MYDATA_CURRENCY,
-  type ParsedInvoice,
-} from "@opentab/country-gr/mydata";
+import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 
 /** One key per organisation, source and MARK. */
 export function invoiceIdempotencyKey(
@@ -32,16 +25,6 @@ export const plusDays = (isoDate: string, days: number) =>
     .toISOString()
     .slice(0, 10);
 
-/** AADE amounts are euro; an organisation on another base would mix units. */
-export async function assertEuroOrganisation(
-  db: Db,
-  orgId: string,
-): Promise<void> {
-  if ((await orgCurrencyOf(db, orgId)) !== MYDATA_CURRENCY) {
-    throw new BuildError("org_currency_not_eur");
-  }
-}
-
 /** Retail receipts and cash or card sales are paid on the spot. */
 export function isPaidOnSpot(invoice: ParsedInvoice): boolean {
   return (
@@ -52,6 +35,11 @@ export function isPaidOnSpot(invoice: ParsedInvoice): boolean {
 
 /** The refusals of the books that mean this row cannot be built now, as codes of the sync. */
 export function buildErrorOf(e: unknown): unknown {
+  if (e instanceof SourceSaleError) {
+    return new BuildError(
+      e.code === "org_currency" ? "org_currency_not_eur" : e.code,
+    );
+  }
   if (e instanceof PeriodClosedError) return new BuildError("period_closed");
   if (e instanceof DocumentConflictError) {
     if (e.code === "duplicate") return new BuildError("number_conflict");
