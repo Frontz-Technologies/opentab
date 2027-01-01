@@ -2,10 +2,8 @@ import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { BaseCurrencyChangedError, InvalidContentError } from "./errors";
-import { Money } from "./money";
+import { CURRENCIES, Money } from "./money";
 import { DIRECTION, isRecordStatus, type Kind } from "./kinds";
-
-const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
 /** An ISO 4217 code this runtime knows; anything else is refused before it reaches a column. */
 export function assertCurrency(code: string): void {
@@ -31,6 +29,13 @@ export function assertKnownFields(
   }
 }
 
+/** The read of the organisation's own currency, the one whose rate is 1. */
+export const baseCurrencyQuery = (db: Db, orgId: string) =>
+  db
+    .select({ base: organisations.defaultCurrency })
+    .from(organisations)
+    .where(eq(organisations.id, orgId));
+
 /**
  * The rate to store. The organisation's own currency is always 1 (another
  * stated rate is refused); a foreign currency never gets a rate by default:
@@ -46,11 +51,7 @@ export async function resolveRate(
 ): Promise<string> {
   const stated = rate != null && rate !== "";
   // The lock holds the currency still until the record is saved (see update_organisation_settings).
-  const [org] = await db
-    .select({ base: organisations.defaultCurrency })
-    .from(organisations)
-    .where(eq(organisations.id, orgId))
-    .for("key share");
+  const [org] = await baseCurrencyQuery(db, orgId).for("key share");
   if (rateBase && org?.base !== rateBase) {
     throw new BaseCurrencyChangedError();
   }
