@@ -218,7 +218,7 @@ const syncOf = (orgId: string, books = true): RecordContext => ({
   counts: emptyCounts(),
   records: books
     ? records(orgId)
-    : { book: async () => ({ kind: "unchanged" }) },
+    : { ...records(orgId), book: async () => ({ kind: "unchanged" }) },
 });
 
 const billsOf = async (orgId: string) => {

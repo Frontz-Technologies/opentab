@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   type Document,
   inboxItems,
+  INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
   type InboxItem,
   type InboxItemLinkMethod,
@@ -64,6 +65,31 @@ async function linkedTo(
     .from(inboxItems)
     .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
   return row?.documentId === documentId;
+}
+
+/** Links the record of our own sent document to it, unless it is linked. */
+export async function linkSentRecord(
+  db: Db,
+  orgId: string,
+  inboxItemId: string,
+  documentId: string,
+): Promise<void> {
+  await db
+    .update(inboxItems)
+    .set({
+      documentId,
+      status: INBOX_ITEM_STATUS.MATCHED,
+      linkMethod: INBOX_ITEM_LINK_METHOD.MARK,
+      buildFailure: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(inboxItems.orgId, orgId),
+        eq(inboxItems.id, inboxItemId),
+        isNull(inboxItems.documentId),
+      ),
+    );
 }
 
 /**

@@ -96,6 +96,8 @@ export { markSourceRecordsDeleted, updateRecordsAfterAct } from "./delete-hook";
 export { sourceRecordSchema } from "./types";
 export { isDamagedRow, storeDamagedRecord } from "./damaged";
 export { OrgLockTimeoutError, takeOrgTurn } from "./lock";
+export { linkSentRecord } from "./link";
+export { raiseNumberConflict } from "./create-flag";
 export { stageSourceFile, countSourceFilesSince } from "./stage";
 export type { StageInput, StageOutcome } from "./stage";
 export { raiseTypedSuggestion } from "./typed-suggestion";

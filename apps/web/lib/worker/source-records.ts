@@ -8,15 +8,18 @@ export async function sourceRecords(
   job: QueueName,
 ): Promise<SourceRecords> {
   const context = await contextForJob(orgId, job);
+  const run = async <N extends Parameters<typeof execute>[0]>(
+    name: N,
+    input: object,
+  ) => {
+    const result = await execute(name, input, context);
+    if (!result.ok) throw new Error(result.error.code);
+    return result.data;
+  };
   return {
-    async book(inboxItemId) {
-      const result = await execute(
-        "book_source_record",
-        { inboxItemId },
-        context,
-      );
-      if (!result.ok) throw new Error(result.error.code);
-      return result.data;
-    },
+    book: (inboxItemId) => run("book_source_record", { inboxItemId }),
+    confirmSent: (inboxItemId, documentId) =>
+      run("confirm_sent_document", { inboxItemId, documentId }),
+    linkCredit: (inboxItemId) => run("link_source_credit", { inboxItemId }),
   };
 }

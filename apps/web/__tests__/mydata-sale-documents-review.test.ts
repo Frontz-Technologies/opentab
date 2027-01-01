@@ -10,6 +10,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  auditEvents,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
   contacts,
   countryIntegrationSubmissions,
@@ -380,7 +381,17 @@ describe("the missing mutation tests", () => {
 
 const lines = (net: string, vat: string) => [{ net, vat, cat: "1" }];
 const amounts = async () => (await credits()).map((l) => l.amount).sort();
-const link = () => linkStoredCredits(orgId, ["invoice", "credit_note"]);
+const link = () => linkStoredCredits(orgId, records(orgId));
+const linkAudit = () =>
+  db()
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.orgId, orgId),
+        eq(auditEvents.capability, "link_source_credit"),
+      ),
+    );
 
 describe("F1 the amount of a credit link", () => {
   it("a fee on the invoice: the credit's own amount, the fee stays open", async () => {
@@ -439,6 +450,11 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await link();
     await link();
     expect(await amounts()).toEqual(["124.00"]);
+    const [credit] = (await docs()).filter((d) => d.kind === "credit_note");
+    // One row for the one link; the second run wrote nothing.
+    expect(await linkAudit()).toMatchObject([
+      { entity: "credit_note", entityId: credit.id, outcome: "ok" },
+    ]);
   });
 
   it("a credit note before our own invoice", async () => {
@@ -481,6 +497,7 @@ describe("F2 and F4 one step links stored credit notes", () => {
     await link();
     await link();
     expect(await credits()).toHaveLength(0);
+    expect(await linkAudit()).toEqual([]);
   });
 
   it("another organisation with the same MARK is not linked", async () => {

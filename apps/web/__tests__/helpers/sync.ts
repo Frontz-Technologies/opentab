@@ -2,9 +2,14 @@ import type { SourceRecords } from "@opentab/country-kit";
 import { runMydataSync as run } from "@/lib/country/providers/gr/integrations/mydata/inbound/sync";
 import { sourceRecords } from "@/lib/worker/source-records";
 
+const port = (orgId: string) => sourceRecords(orgId, "integration-sync");
+
 /** The books as the worker gives them to a sync. */
 export const records = (orgId: string): SourceRecords => ({
-  book: async (id) => (await sourceRecords(orgId, "integration-sync")).book(id),
+  book: async (id) => (await port(orgId)).book(id),
+  confirmSent: async (id, documentId) =>
+    (await port(orgId)).confirmSent(id, documentId),
+  linkCredit: async (id) => (await port(orgId)).linkCredit(id),
 });
 
 export const runMydataSync = (

@@ -144,7 +144,7 @@ const CATEGORY_SEED_CALLERS = [
 const QUEUES: Record<string, QueueUse> = {
   DOCUMENT_FETCH: { command: "lib/worker/document-fetch.ts" },
   INTEGRATION_SYNC: {
-    pending: "cancellations and credit links have no command",
+    pending: "cancellations have no command",
   },
   PROCESS_SOURCE_RECORD: { command: "lib/worker/source-records.ts" },
   CLEANUP_TEMP_FILES: { technical: "temporary files, expiry and purges" },
@@ -191,11 +191,6 @@ const BOOKING: Record<string, string[]> = {
     "insert documentFlags",
     "update documentFlags",
   ],
-  [`${MYDATA}/confirm-sent-copy.ts`]: [
-    "update inboxItems",
-    "insert documentFlags",
-  ],
-  [`${MYDATA}/credit-links.ts`]: ["linkCredit", "parentsOfReferences"],
   [`${MYDATA}/page-processor.ts`]: ["storeDamagedRecord"],
   [`${MYDATA}/record-dispatch.ts`]: [
     "ingestSourceRecord",

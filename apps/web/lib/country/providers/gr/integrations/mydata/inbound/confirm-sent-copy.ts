@@ -7,15 +7,9 @@ import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  documentFlags,
-  DOCUMENT_FLAG_KIND,
   documentLines,
   documentLinks,
   documents,
-  inboxItems,
-  INBOX_ITEM_LINK_METHOD,
-  INBOX_ITEM_SOURCE,
-  INBOX_ITEM_STATUS,
   organisations,
   type Document,
 } from "@opentab/db/schema";
@@ -38,6 +32,7 @@ import { currentCopies, sendOutcome } from "@/lib/country/send-outcome";
 import {
   assertMarkFree,
   SubmissionRefusedError,
+  UNCLEAR_AFTER_MINUTES,
 } from "@/lib/country/resolve-submission";
 import { resolveCounterpartCountry } from "../counterpart";
 import { sentNumber } from "../sent-number";
@@ -203,7 +198,7 @@ export async function currentAttempt(
 }
 
 /** An own send with no clear answer and no MARK: failed, and nothing said what happened. */
-export const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
+const isUnclearSend = (s: typeof submissions.$inferSelect): boolean =>
   s.externalId === null &&
   (s.status === STATUS.FAILED || s.status === STATUS.FAILED_PERMANENT) &&
   sendOutcome({
@@ -271,7 +266,7 @@ async function candidate(
  * document (`differs`), or agrees and is cancelled at the source. Compared
  * first, so a cancelled record of another document touches nothing.
  */
-export async function judgeSentCopy(
+async function judgeSentCopy(
   db: Db,
   orgId: string,
   pair: SentPair,
@@ -289,7 +284,9 @@ export async function judgeSentCopy(
  * Locks the document, then the attempt, the order `resolve-submission` takes,
  * and writes the answer where the attempt still has the state it was seen in:
  * CONFIRMED, or CANCELLED when the record is cancelled and our document is
- * void. The source row is linked to the document. A repeat finds nothing.
+ * void. A repeat finds nothing.
+ *
+ * @public Exported for its test.
  */
 export async function settleSentCopy(
   db: Db,
@@ -348,23 +345,6 @@ export async function settleSentCopy(
             },
       )
       .where(and(eq(submissions.id, sub.id), eq(submissions.orgId, orgId)));
-    await tx
-      .update(inboxItems)
-      .set({
-        documentId: doc.id,
-        status: INBOX_ITEM_STATUS.MATCHED,
-        linkMethod: INBOX_ITEM_LINK_METHOD.MARK,
-        buildFailure: null,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(inboxItems.orgId, orgId),
-          eq(inboxItems.source, INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED),
-          eq(inboxItems.externalRef, invoice.mark),
-          isNull(inboxItems.documentId),
-        ),
-      );
     await recordActivityInTx(tx, {
       orgId,
       entityType: ENTITY_TYPE.DOCUMENT,
@@ -385,12 +365,8 @@ export async function settleSentCopy(
   });
 }
 
-/**
- * The record of the sync against our own sent documents. `confirmed`: the
- * attempt is now CONFIRMED. `differs`: it carries a MARK a person stated for a
- * document that does not agree; the caller raises the card.
- */
-export async function confirmSentCopy(
+/** The record of the sync against our own sent documents. Reads only. */
+export async function findSentCopy(
   db: Db,
   orgId: string,
   invoice: ParsedInvoice,
@@ -409,25 +385,63 @@ export async function confirmSentCopy(
       voided: found.doc.status === "void",
     };
   }
-  const done = await settleSentCopy(db, orgId, found, invoice, "confirmed");
-  if (done === "conflict") return { kind: "differs", documentId };
-  return done === "done" ? { kind: "confirmed", documentId } : { kind: "none" };
+  return { kind: "confirmed", documentId };
 }
 
-/** The card for a stated MARK whose document does not agree with the record. */
-export async function raiseStatedDiffers(
+/** An own send that may be answered by a record: unclear, or pending for good. */
+export const isOpenSend = (s: typeof submissions.$inferSelect): boolean =>
+  isUnclearSend(s) ||
+  (s.status === STATUS.PENDING &&
+    s.updatedAt < new Date(Date.now() - UNCLEAR_AFTER_MINUTES * 60_000));
+
+/** The document and its attempt, where the record may answer it. */
+async function sentPairOf(
   db: Db,
   orgId: string,
-  inboxItemId: string,
   documentId: string,
-): Promise<void> {
-  await db
-    .insert(documentFlags)
-    .values({
-      orgId,
-      kind: DOCUMENT_FLAG_KIND.NUMBER_CONFLICT,
-      inboxItemId,
-      documentId,
-    })
-    .onConflictDoNothing();
+  invoice: ParsedInvoice,
+): Promise<SentPair | null> {
+  const [doc] = await db
+    .select()
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.id, documentId),
+        eq(documents.issuer, "opentab"),
+        isNull(documents.deletedAt),
+      ),
+    );
+  if (!doc) return null;
+  const sub = await currentAttempt(db, orgId, documentId);
+  if (!sub) return null;
+  if (sub.status === STATUS.STATED) {
+    return sub.externalId === invoice.mark ? { doc, sub, via: "stated" } : null;
+  }
+  const numbered =
+    carriesNumber(doc, invoice.invoiceHeader) &&
+    doc.issueDate === invoice.invoiceHeader.issueDate;
+  return numbered && isOpenSend(sub) ? { doc, sub, via: "number" } : null;
+}
+
+/** What is left to write once the attempt is answered: the books are the caller's. */
+export type SentAnswer =
+  "unchanged" | "confirmed" | "settled_cancelled" | "differs" | "cancelled";
+
+export async function answerSentCopy(
+  db: Db,
+  orgId: string,
+  invoice: ParsedInvoice,
+  documentId: string,
+): Promise<SentAnswer> {
+  const pair = await sentPairOf(db, orgId, documentId, invoice);
+  if (!pair) return "unchanged";
+  const verdict = await judgeSentCopy(db, orgId, pair, invoice);
+  if (verdict === "differs") return "differs";
+  if (verdict === "cancelled" && pair.doc.status !== "void") return "cancelled";
+  const to = verdict === "confirm" ? "confirmed" : "cancelled";
+  const done = await settleSentCopy(db, orgId, pair, invoice, to);
+  if (done === "conflict") return "differs";
+  if (done === "skipped") return "unchanged";
+  return to === "confirmed" ? "confirmed" : "settled_cancelled";
 }

@@ -394,7 +394,7 @@ const unclearSend = {
 };
 const OLD = new Date(Date.now() - 60 * 60_000);
 /** The step that closes every sync run. */
-const endOfRun = () => linkWaitingCredits(orgId);
+const endOfRun = () => linkWaitingCredits(orgId, records(orgId));
 
 describe("the type of the record is the type OpenTab sends", () => {
   it.each(["2.1", "1.2", "11.1"])(
@@ -532,6 +532,7 @@ describe("our own document that the record cancels", () => {
 
   it("48b: a record already stored gets its card with our document", async () => {
     const port = (kind: "unchanged" | "unmatched") => ({
+      ...records(orgId),
       book: async (inboxItemId: string) => ({ kind, inboxItemId }),
     });
     await dispatchInvoice(
@@ -547,6 +548,7 @@ describe("our own document that the record cancels", () => {
       {
         ...ctx(),
         records: {
+          ...booking,
           book: async (id: string) => {
             atBooking.push((await flags()).length);
             return booking.book(id);

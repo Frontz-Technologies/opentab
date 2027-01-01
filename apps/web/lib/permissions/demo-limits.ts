@@ -78,6 +78,8 @@ export const DEMO_LIMITS = {
       "claim_file",
       "attach_source_document",
       "book_source_record",
+      "confirm_sent_document",
+      "link_source_credit",
       "confirm_file",
       "add_document_file",
       "remove_document_file",

@@ -47,7 +47,11 @@ import {
   keepWaiting,
   storeCancellation,
 } from "./cancel-sale-document";
-import { confirmSentCopy, raiseStatedDiffers } from "./confirm-sent-copy";
+import {
+  answerSentCopy,
+  findSentCopy,
+  type SentCopy,
+} from "./confirm-sent-copy";
 import { saleReading } from "./sale-document-input";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
@@ -90,15 +94,17 @@ function settleOptionsOfRow(row: InboxItem): IngestOptions {
 }
 
 /** The myDATA rows and how each is read. */
-export const mydataReader: {
-  sources: readonly InboxItemSource[];
-  read: (row: InboxItem) => IngestOptions;
-} = {
+export const mydataReader = {
   sources: [
     INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
     INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
-  ],
+  ] as readonly InboxItemSource[],
   read: settleOptionsOfRow,
+  answerSentCopy: (db: Db, orgId: string, row: InboxItem, documentId: string) =>
+    answerSentCopy(db, orgId, payloadAsInvoice(row.rawPayloadJson), documentId),
+  /** The documents a stored credit says it lowers. */
+  creditedReferences: (row: InboxItem): string[] =>
+    payloadAsInvoice(row.rawPayloadJson).invoiceHeader.correlatedInvoices ?? [],
 };
 
 /** What settles a stored row. @public Exported for its tests. */
@@ -195,13 +201,13 @@ export async function findSourceRow(
 
 /**
  * Raises `cancelled_in_source`, once per source row, open or handled. A card
- * that waited becomes one a person decides.
+ * that waited becomes one a person decides. False when nothing was written.
  */
 export async function flagCancelled(
   db: Db,
   orgId: string,
   target: { inboxItemId: string; documentId?: string },
-): Promise<void> {
+): Promise<boolean> {
   const [existing] = await db
     .select({ id: documentFlags.id, detail: documentFlags.detailJson })
     .from(documentFlags)
@@ -214,7 +220,8 @@ export async function flagCancelled(
     )
     .limit(1);
   if (existing) {
-    if (!(existing.detail as { waiting?: string } | null)?.waiting) return;
+    if (!(existing.detail as { waiting?: string } | null)?.waiting)
+      return false;
     await db
       .update(documentFlags)
       .set({
@@ -225,9 +232,9 @@ export async function flagCancelled(
       .where(
         and(eq(documentFlags.id, existing.id), eq(documentFlags.orgId, orgId)),
       );
-    return;
+    return true;
   }
-  await db
+  const added = await db
     .insert(documentFlags)
     .values({
       orgId,
@@ -235,7 +242,9 @@ export async function flagCancelled(
       inboxItemId: target.inboxItemId,
       documentId: target.documentId ?? null,
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: documentFlags.id });
+  return added.length > 0;
 }
 
 /**
@@ -294,31 +303,42 @@ async function applyInScope(
       await closeWaiting(db, orgId, inboxItemId);
     }
     if (outcome === "person" || outcome === "gone") {
-      return flagCancelled(db, orgId, { inboxItemId, documentId });
+      await flagCancelled(db, orgId, { inboxItemId, documentId });
     }
     return;
   }
   await flagCancelled(db, orgId, { inboxItemId });
 }
 
-/** The card for a record that contradicts our sent copy, or cancels one that is not void. */
-async function raiseSentCard(
-  orgId: string,
-  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
+/** Writes what the record says of our sent copy; a busy turn holds the page. */
+async function confirmSent(
+  ctx: RecordContext,
+  inboxItemId: string,
+  documentId: string,
+): Promise<void> {
+  const out = await ctx.records.confirmSent(inboxItemId, documentId);
+  if (out.kind === "busy") throw new OrgLockTimeoutError();
+}
+
+/** Booking, after the sent copy it confirms: else it would draft our own document again. */
+function bookSent(ctx: RecordContext, sent: SentCopy): BookRow {
+  const book = bookWith(ctx.records);
+  if (sent.kind !== "confirmed") return book;
+  return async (inboxItemId) => {
+    await confirmSent(ctx, inboxItemId, sent.documentId);
+    return book(inboxItemId);
+  };
+}
+
+/** After the booking, which stops at an open card. A void copy waits for the end of the run. */
+async function confirmAfter(
+  ctx: RecordContext,
+  sent: SentCopy,
   inboxItemId: string,
 ): Promise<void> {
-  const cancelled = sent.kind === "cancelled" && !sent.voided;
-  if (sent.kind !== "differs" && !cancelled) return;
-  await inOrg({ orgId }, async (db) => {
-    if (sent.kind === "differs") {
-      await raiseStatedDiffers(db, orgId, inboxItemId, sent.documentId);
-    } else {
-      await flagCancelled(db, orgId, {
-        inboxItemId,
-        documentId: sent.documentId,
-      });
-    }
-  });
+  if (sent.kind === "none" || (sent.kind === "cancelled" && sent.voided))
+    return;
+  await confirmSent(ctx, inboxItemId, sent.documentId);
 }
 
 /**
@@ -403,7 +423,7 @@ async function dispatchKnown(
   known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
   policy: PolicyResult,
   options: IngestOptions,
-  sent: Awaited<ReturnType<typeof confirmSentCopy>>,
+  sent: SentCopy,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
   // An ignored row is not refreshed, and keeps a cancellation all the same.
@@ -417,14 +437,13 @@ async function dispatchKnown(
     orgId,
     known.id,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
-    bookWith(ctx.records),
+    bookSent(ctx, sent),
     options,
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
-  // After the booking, which stops at an open card; before the cancellation,
-  // whose card would not name our document.
-  await raiseSentCard(orgId, sent, known.id);
+  // Before the cancellation, whose card would not name our document.
+  await confirmAfter(ctx, sent, known.id);
   if (!invoice.cancelledByMark) return;
   if (settled) {
     if (hasCancellableTarget(settled))
@@ -444,12 +463,12 @@ async function sentCopyOf(
   ctx: RecordContext,
   policy: PolicyResult,
   invoice: ParsedInvoice,
-): Promise<Awaited<ReturnType<typeof confirmSentCopy>>> {
+): Promise<SentCopy> {
   const saleKind = policy.action === "credit" ? "credit_note" : "invoice";
   const money = policy.action === "invoice" || policy.action === "credit";
   return ctx.direction === "transmitted" && money
     ? inOrg({ orgId: ctx.orgId }, (db) =>
-        confirmSentCopy(db, ctx.orgId, invoice, saleKind),
+        findSentCopy(db, ctx.orgId, invoice, saleKind),
       )
     : { kind: "none" };
 }
@@ -518,9 +537,9 @@ export async function dispatchInvoice(
       ...(ignoreReason ? { ignoreReason } : {}),
       ...intake,
     },
-    bookWith(ctx.records),
+    bookSent(ctx, sent),
   );
-  await raiseSentCard(orgId, sent, outcome.inboxItemId);
+  await confirmAfter(ctx, sent, outcome.inboxItemId);
   tally(
     counts,
     outcome,
