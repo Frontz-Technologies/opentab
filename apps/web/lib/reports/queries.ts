@@ -99,12 +99,11 @@ export async function getExpensesByCategory(
   );
 }
 
-// `today` (YYYY-MM-DD) replaces the database date for "overdue", so a caller
-// can use the user's own calendar day. Without it the database date counts.
+// `today` (YYYY-MM-DD) is the calendar day "overdue" counts from.
 export async function getOutstanding(
   orgId: string,
   dbInstance: DbInstance = db,
-  { today }: { today?: string } = {},
+  { today }: { today: string },
 ): Promise<{
   total: number;
   overdueTotal: number;

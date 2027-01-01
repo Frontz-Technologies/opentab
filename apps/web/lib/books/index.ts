@@ -157,7 +157,7 @@ export {
 } from "./attachments";
 export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
-export { hasSupplier } from "./input";
+export { hasSupplier, orgCurrencyOf } from "./input";
 export { createBill } from "./create-bill";
 export { mergeBills, typedPaymentAMergeVoids } from "./merge-bills";
 export type { ConfirmedPayments } from "./merge-bills";
