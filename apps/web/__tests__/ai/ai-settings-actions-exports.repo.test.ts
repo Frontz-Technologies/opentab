@@ -7,9 +7,9 @@ vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import * as actions from "@/lib/actions/ai-settings";
+import * as actions from "@/app/actions/ai-settings";
 
-describe("lib/actions/ai-settings exports", () => {
+describe("app/actions/ai-settings exports", () => {
   it("exports only the admin-gated actions", () => {
     expect(Object.keys(actions).sort()).toEqual([
       "checkModelCapabilities",

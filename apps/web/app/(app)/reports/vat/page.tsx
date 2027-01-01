@@ -5,7 +5,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
 import { vatPeriodRange } from "@/lib/reports";
 import { ReportsTabs } from "../reports-tabs";
-import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { todayFor } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { VatClient } from "./vat-client";
 
 export default async function VatReportPage() {

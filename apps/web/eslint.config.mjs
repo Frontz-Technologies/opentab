@@ -43,6 +43,7 @@ const STRICT_LIB_MODULES = [
   "company",
   "files",
   "document-files",
+  "assistant",
   "geo",
 ];
 

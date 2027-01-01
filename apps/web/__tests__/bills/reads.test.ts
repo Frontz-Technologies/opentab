@@ -24,19 +24,18 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/permissions", async (original) => ({
-  ...(await original<typeof import("@/lib/permissions")>()),
+vi.mock("@/lib/authorize", async (original) => ({
+  ...(await original<typeof import("@/lib/authorize")>()),
   authorizeSession: async () => h.session,
 }));
-vi.mock("@/lib/capabilities/core/context", async (original) => ({
-  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
-  contextForWeb: async () => {
+vi.mock("@/lib/web-context", async () =>
+  (await import("../helpers/web-context-mock")).webContextMock(async () => {
     const { ctxFor } = await import("../helpers/capability-fixtures");
     const ctx = ctxFor(h.db as never);
     const { org } = h.session as { org: { id: string } };
     return { ...ctx, principal: { ...ctx.principal, orgId: org.id } };
-  },
-}));
+  }),
+);
 vi.mock("@/lib/storage", async (original) => ({
   ...(await original<typeof import("@/lib/storage")>()),
   putObject: async (key: string) => void h.keys.push(key),

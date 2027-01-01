@@ -22,7 +22,7 @@ vi.mock("react", async (importActual) => {
   };
 });
 
-import { contextForAgent, contextForWeb } from "@/lib/capabilities";
+import { contextForAgent, contextForWeb } from "@/lib/web-context";
 
 describe("contextForWeb", () => {
   beforeEach(() => {

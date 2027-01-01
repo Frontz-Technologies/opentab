@@ -15,7 +15,7 @@ import { AiChatFooter } from "../components/ai/ai-chat-panel";
 import { AiSetupCard } from "../components/ai/ai-setup-card";
 import { useAiChatStore } from "../hooks/use-ai-chat-store";
 
-vi.mock("@/lib/actions/ai-threads", () => ({
+vi.mock("@/app/actions/ai-threads", () => ({
   listAiThreads: async () => ({ ok: true, data: { threads: [] } }),
   loadAiThread: async () => ({
     ok: false,

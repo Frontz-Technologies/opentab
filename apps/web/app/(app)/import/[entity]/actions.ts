@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** Imports the next documents of the uploaded file. */
 export async function importRecords(input: unknown) {
