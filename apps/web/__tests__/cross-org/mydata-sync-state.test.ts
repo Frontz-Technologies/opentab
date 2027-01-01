@@ -1,7 +1,7 @@
-import { inOrg } from "@/lib/tenancy";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
+import { inOrg } from "@/lib/tenancy";
 
 // Sync state is per organisation, and the cursor save is conditional on the
 // revision that was read.
