@@ -11,7 +11,7 @@
 export { buildPackage } from "./build-package";
 export type { BuildResult } from "./build-package";
 export { getMonthChecklist } from "./checklist";
-export { expirePackages } from "./expire";
+export { expireOrgPackages } from "./expire";
 export type { ExpireResult } from "./expire";
 export { isPackageExpired } from "./is-expired";
 export type { MonthChecklist } from "./checklist";
@@ -29,7 +29,7 @@ export {
   periodSchema,
 } from "./period";
 export { packageStorageKey } from "./storage-key";
-export { sweepStrayPackageTempFiles } from "./temp-files";
+export { sweepOrgPackageTempFiles } from "./temp-files";
 export { listShareEvents } from "./share-audit";
 export {
   SHARE_COOKIE_NAME,

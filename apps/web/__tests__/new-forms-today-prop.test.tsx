@@ -20,7 +20,7 @@ vi.mock("../app/(app)/invoices/sale-form-actions", () => ({
 vi.mock("../app/(app)/invoices/sale-actions", () => ({ getSaleRate: vi.fn() }));
 vi.mock("../app/(app)/contacts/actions", () => ({ createContact: vi.fn() }));
 
-import { QuoteForm } from "../app/(app)/quotes/new/quote-form";
+import { SaleForm } from "../app/(app)/invoices/new/sale-form";
 
 const props = {
   contacts: [],
@@ -44,7 +44,7 @@ describe("the quote form starts on the server's today", () => {
   it("quote form", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <QuoteForm {...props} />
+        <SaleForm kind="quote" {...props} />
       </NextIntlClientProvider>,
     );
     expect(issueDateValue()).toBe("2027-01-01");

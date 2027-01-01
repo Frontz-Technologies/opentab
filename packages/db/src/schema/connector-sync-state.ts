@@ -20,12 +20,16 @@ export const connectorSyncStates = pgTable(
     // e.g. "mydata:received", "mailbox:<id>"
     connector: varchar("connector", { length: 100 }).notNull(),
     cursorJson: jsonb("cursor_json"),
-    lastStartedAt: timestamp("last_started_at"),
-    lastSuccessAt: timestamp("last_success_at"),
+    lastStartedAt: timestamp("last_started_at", { withTimezone: true }),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
     lastError: text("last_error"),
     lastCountsJson: jsonb("last_counts_json"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     uniqueIndex("connector_sync_state_org_connector_idx").on(

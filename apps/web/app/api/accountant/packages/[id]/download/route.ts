@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { getPackageForDownload } from "@/lib/accountant-package";
 import { isMissingFileError } from "@/lib/expenses";
 import { createLogger } from "@/lib/logging";
+import { inOrg } from "@/lib/tenancy";
 import { attachmentDisposition } from "@/lib/content-disposition";
 import { getFileStream } from "@/lib/storage";
 
@@ -19,7 +20,11 @@ export async function GET(
   }
 
   const { id } = await params;
-  const pkg = await getPackageForDownload(session.org.id, id);
+  const pkg = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) => getPackageForDownload(session.org.id, id, db),
+    { readOnly: true },
+  );
   if (!pkg) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

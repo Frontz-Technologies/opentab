@@ -15,6 +15,7 @@ import {
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
   type InboxItem,
+  type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { billHeldBy, insertBill } from "./bill-draft";
@@ -118,7 +119,7 @@ async function fillAndLink(
   orgId: string,
   row: InboxItem,
   bill: Document,
-  method: string,
+  method: InboxItemLinkMethod,
   basis: { amount: string | null; currency: string | null },
   afterLink?: AfterLink,
 ): Promise<LinkAndFillResult> {
@@ -150,7 +151,7 @@ export async function claimAndFill(
   orgId: string,
   row: InboxItem,
   expenseId: string,
-  method: string,
+  method: InboxItemLinkMethod,
   options: ClaimOptions & {
     afterLink?: AfterLink;
     amount?: string | null;
@@ -176,7 +177,7 @@ async function insertKeyedBill(
   row: InboxItem,
   plan: DraftPlan,
   key: string,
-  method: string,
+  method: InboxItemLinkMethod,
   options: { afterLink?: AfterLink; onReuse?: () => void },
 ): Promise<string | WriteFailure> {
   const { id, created } = await insertBill(tx, plan.bill, key);
@@ -231,7 +232,7 @@ export async function insertKeyedDraft(
   row: InboxItem,
   plan: DraftPlan,
   key: string,
-  method: string,
+  method: InboxItemLinkMethod,
   options: ClaimOptions & {
     afterLink?: AfterLink;
     /** Called when the key already held a bill that this record joined. */

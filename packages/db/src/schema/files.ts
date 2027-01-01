@@ -73,7 +73,6 @@ export const documentAttachments = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("document_attachment_org_id_id_idx").on(t.orgId, t.id),
     foreignKey({
       name: "document_attachment_document_fk",
       columns: [t.orgId, t.documentId],

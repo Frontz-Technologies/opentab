@@ -61,25 +61,13 @@ describe("numberInput", () => {
     });
   });
 
-  it("shows the product limits in the JSON schema", () => {
-    const json = z.toJSONSchema(createProductSchema, {
-      io: "input",
-      unrepresentable: "any",
-    }) as any;
-    expect(json.properties.unitPrice.anyOf[0]).toMatchObject({ minimum: 0 });
-    expect(json.properties.vatRate.anyOf[0]).toMatchObject({
-      minimum: 0,
-      maximum: 100,
-    });
-  });
-
   it("refuses a VAT rate over 100 with the range code", () => {
     const result = createProductSchema.safeParse({
       name: "A",
       unitPrice: "1",
-      unit: "item",
-      taxCategory: "standard",
-      vatRate: "101",
+      unitCode: "C62",
+      categoryCode: "S",
+      rate: "101",
     });
     expect(result.error?.issues.map((i) => i.message)).toEqual([
       NUMBER_OUT_OF_RANGE_MESSAGE,

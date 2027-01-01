@@ -1,7 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { inboxItems } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
 import { listExceptions, sourceDateSql, companyZone } from "@/lib/inbox";
 import type { ExceptionRow } from "@/lib/inbox";
@@ -103,7 +102,7 @@ async function flagsInMonth(
 export async function getMonthChecklist(
   orgId: string,
   period: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<MonthChecklist> {
   const { from, to } = monthRange(period);
   const [entries, exceptions] = await Promise.all([

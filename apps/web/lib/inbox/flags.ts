@@ -7,6 +7,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
+  type DocumentFlagStatus,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { isUuid } from "./ids";
@@ -130,7 +131,7 @@ async function linkRecordToExpense(
   db: Db,
   orgId: string,
   flag: { id: string; expenseId: string; inboxItemId: string },
-  status: string,
+  status: DocumentFlagStatus,
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult> {
   const [doc] = await db
@@ -276,7 +277,7 @@ function closeOnly(
   db: Db,
   orgId: string,
   flagId: string,
-  status: string,
+  status: DocumentFlagStatus,
 ): Promise<boolean> {
   return db.transaction((tx) => closeFlag(tx, orgId, flagId, status));
 }
@@ -296,7 +297,7 @@ async function linkingAction(
   flag: typeof documentFlags.$inferSelect,
   expenseId: string | null,
   action: FlagAction,
-  status: string,
+  status: DocumentFlagStatus,
   afterLink?: AfterLink,
 ): Promise<ResolveFlagResult | null> {
   if (action !== "keep" && action !== "duplicate") return null;
@@ -330,7 +331,7 @@ async function takeSource(
   orgId: string,
   flag: typeof documentFlags.$inferSelect,
   targetId: string | null,
-  status: string,
+  status: DocumentFlagStatus,
   afterLink?: AfterLink,
   context?: Partial<OverwriteContext>,
 ): Promise<ResolveFlagResult> {

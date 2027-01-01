@@ -18,7 +18,7 @@ const form = (quantity: string, unitPrice = "1.00") => ({
       name: "Work",
       quantity,
       unitPrice,
-      taxCategory: "standard",
+      categoryCode: "S",
       taxRate: "24",
     },
   ],

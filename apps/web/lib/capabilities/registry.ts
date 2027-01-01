@@ -28,7 +28,12 @@ import {
   ignoreInboxItem,
   resolveInboxFlag,
 } from "./areas/inbox";
-import { exchangeRateEntity, getSaleRate } from "./areas/sale-form";
+import {
+  exchangeRateEntity,
+  getSaleFormOptions,
+  getSaleRate,
+  saleFormEntity,
+} from "./areas/sale-form";
 import { expenseCategoryArea } from "./areas/expense-category";
 import { importEntity, importRecords } from "./areas/import";
 import { aiSettingsArea } from "./areas/ai-settings";
@@ -75,6 +80,7 @@ const capabilities = [
   ignoreInboxItem,
   checkBillMatch,
   getSaleRate,
+  getSaleFormOptions,
   importRecords,
   ...productArea.capabilities,
   ...expenseCategoryArea.capabilities,
@@ -101,6 +107,7 @@ export const registry = defineRegistry(
   [
     insightEntity,
     exchangeRateEntity,
+    saleFormEntity,
     importEntity,
     fileEntity,
     ...contactArea.entities,

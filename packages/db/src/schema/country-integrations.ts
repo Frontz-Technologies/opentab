@@ -10,9 +10,11 @@ import {
   index,
   uniqueIndex,
   foreignKey,
+  check,
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { documents } from "./documents";
+import { oneOf } from "./one-of";
 import { orgIsolation } from "./tenancy";
 
 export const COUNTRY_INTEGRATION_SUBMISSION_STATUS = {
@@ -40,9 +42,13 @@ export const countryIntegrationCredentials = pgTable(
     kind: varchar("kind", { length: 50 }).notNull(),
     configJson: jsonb("config_json").notNull(),
     isActive: boolean("is_active").notNull().default(true),
-    lastValidatedAt: timestamp("last_validated_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    lastValidatedAt: timestamp("last_validated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     uniqueIndex("country_integration_credential_org_kind_idx").on(
@@ -74,10 +80,14 @@ export const countryIntegrationSubmissions = pgTable(
     errorCode: varchar("error_code", { length: 50 }),
     errorMessage: text("error_message"),
     attemptCount: integer("attempt_count").notNull().default(0),
-    nextRetryAt: timestamp("next_retry_at"),
-    submittedAt: timestamp("submitted_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     index("country_integration_submission_org_status_idx").on(
@@ -98,7 +108,12 @@ export const countryIntegrationSubmissions = pgTable(
       table.status,
     ),
     index("country_integration_submission_external_id_idx").on(
+      table.orgId,
       table.externalId,
+    ),
+    check(
+      "country_integration_submission_status_check",
+      oneOf(table.status, COUNTRY_INTEGRATION_SUBMISSION_STATUS),
     ),
     orgIsolation(table.orgId),
   ],

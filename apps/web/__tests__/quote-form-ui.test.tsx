@@ -198,7 +198,7 @@ vi.mock("@/components/ui/select", () => ({
   ),
 }));
 
-import { QuoteForm } from "@/app/(app)/quotes/new/quote-form";
+import { SaleForm } from "@/app/(app)/invoices/new/sale-form";
 
 const contacts = [
   {
@@ -228,8 +228,8 @@ const item = (
   description: "",
   quantity,
   unitPrice,
-  unit: "",
-  taxCategory: "standard",
+  unitCode: "",
+  categoryCode: "S",
   taxRate,
   taxAmount: "0",
   lineTotal: "0",
@@ -238,7 +238,8 @@ const item = (
 function renderForm(today = "2026-12-01") {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <QuoteForm
+      <SaleForm
+        kind="quote"
         contacts={contacts}
         products={[]}
         baseCurrency="EUR"
@@ -479,7 +480,7 @@ describe("the shared line builder behaviours", () => {
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines({
       ...item("1", "9999999999.99", "0"),
-      taxCategory: "zero_rated",
+      categoryCode: "Z",
     });
     fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.quote).toHaveBeenCalledTimes(1), {

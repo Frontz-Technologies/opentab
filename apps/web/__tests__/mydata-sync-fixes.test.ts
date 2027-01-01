@@ -610,7 +610,7 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
         .values(
           ids.map((id) => ({
             orgId,
-            kind: "possible_duplicate",
+            kind: "possible_duplicate" as const,
             inboxItemId: id,
           })),
         );

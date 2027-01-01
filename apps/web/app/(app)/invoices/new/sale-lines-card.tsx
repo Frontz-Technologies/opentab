@@ -1,12 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Product } from "@opentab/db/schema";
+
 import { Checkbox } from "@/components/ui/checkbox";
-import { LineItemsBuilder } from "@/components/invoicing/line-items-builder";
+import {
+  LineItemsBuilder,
+  type ProductOption,
+} from "@/components/invoicing/line-items-builder";
 import type { LineItem } from "@/lib/entities";
 import {
   asksExemptionReason,
+  soleExemptionOf,
   saleFormFigures,
   type LineFormErrors,
 } from "@/lib/entities";
@@ -38,7 +42,7 @@ function ItemRequiredHint({ attempted }: { attempted: boolean }) {
 interface SaleLinesCardProps {
   items: LineItem[];
   onChange: (items: LineItem[]) => void;
-  products: Product[];
+  products: ProductOption[];
   defaultTaxRate: string;
   inclusive: boolean;
   /** When absent the toggle is disabled and shows the invoice's price basis (a credit note uses this). */
@@ -104,12 +108,12 @@ export function SaleLinesCard({
         }}
         lineErrors={lineErrors}
         renderRowExtra={(item, index) =>
-          asksExemptionReason(item.taxCategory, item.taxRate) ? (
+          asksExemptionReason(item.categoryCode, item.taxRate) ? (
             <SaleExemptionField
               id={item.id}
               line={index + 1}
               value={exemptionOf(item, exemptions)}
-              locked={item.taxCategory === "reverse_charge"}
+              locked={!!soleExemptionOf(item.categoryCode)}
               attempted={attempted}
               onChange={(choice) => onExemption(item.id, choice)}
             />

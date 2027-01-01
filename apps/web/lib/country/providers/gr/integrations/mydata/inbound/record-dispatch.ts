@@ -15,6 +15,7 @@ import {
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
   type InboxItem,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
@@ -95,7 +96,7 @@ export function failureCode(err: unknown): string {
 /** Keeps the code of a failed build on the row it came from. */
 export const noteSourceFailure = (
   orgId: string,
-  source: string,
+  source: InboxItemSource,
   mark: string,
   err: unknown,
 ) =>
@@ -110,7 +111,7 @@ export const isWaiting = (err: unknown): boolean =>
 
 export async function findSourceRow(
   orgId: string,
-  source: string,
+  source: InboxItemSource,
   externalRef: string,
 ) {
   const [row] = await inOrg({ orgId }, (db) =>

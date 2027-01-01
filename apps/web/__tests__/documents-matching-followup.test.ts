@@ -71,7 +71,7 @@ describe("O-5: claimRow on bills", () => {
     const flag = await seedFlag(db, a, { inboxItemId: row.id });
     const run = (closeFlagId?: string) =>
       asApp(db, a, (tx) =>
-        claimAndFill(tx, a, row, id, "number_amount", { closeFlagId }),
+        claimAndFill(tx, a, row, id, "vat_number_amount", { closeFlagId }),
       );
     expect(await run()).toBe("lost");
     expect((await rowOf(row.id)).documentId).toBeNull();
@@ -92,7 +92,7 @@ describe("O-5: claimRow on bills", () => {
       amount: "50.00",
     });
     const result = await asApp(db, a, (tx) =>
-      claimAndFill(tx, a, row, id, "number_amount"),
+      claimAndFill(tx, a, row, id, "vat_number_amount"),
     );
     expect(result).toBe("linked");
     expect((await rowOf(row.id)).documentId).toBe(id);
@@ -327,7 +327,7 @@ describe("O-5: a deleted sale at link", () => {
         kind: "invoice",
         rowId: row.id,
         documentId: id,
-        method: "number_amount",
+        method: "vat_number_amount",
       }),
     );
     expect(result).toBe("lost");
