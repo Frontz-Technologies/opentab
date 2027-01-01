@@ -1,7 +1,7 @@
 "use strict";
 
 // Every module and root file of lib/, lowest first: it imports only earlier ones.
-// A new one goes just above the highest module it imports. Layers only group the order.
+// A new one goes right after the last module it imports. Layers only group the order.
 const LAYERS = {
   base: [
     "iso-date",
@@ -90,7 +90,7 @@ const ALLOWED = [
 ];
 
 const LIB = ["lib-module", "lib-file"];
-const ABOVE_LIB = ["app", "components", "hooks", "i18n", "entry"];
+const ABOVE_LIB = ["app", "components", "hooks", "i18n", "entry", "tests"];
 
 /** The `boundaries/dependencies` policies for the order, minus `allowed`. */
 function layerPolicies(allowed = ALLOWED) {
