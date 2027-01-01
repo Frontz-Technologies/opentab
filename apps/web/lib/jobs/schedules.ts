@@ -1,5 +1,5 @@
 import type { JobSchedulerTemplateOptions } from "bullmq";
-import { getRedisConnection, getWorkerQueue } from "./queues";
+import { getWorkerQueue } from "./queues";
 import { QUEUE, type JobPayload, type QueueName } from "./types";
 
 export type Schedule = {
@@ -102,33 +102,18 @@ export const SCHEDULES: readonly Schedule[] = [
   },
 ];
 
-/** Names of the queues that hold a scheduler in Redis, listed or not. */
-async function queuesWithSchedulers(): Promise<string[]> {
-  const names: string[] = [];
-  for await (const keys of getRedisConnection().scanStream({
-    match: "bull:*:repeat",
-  })) {
-    for (const key of keys as string[]) names.push(key.split(":")[1]!);
-  }
-  return names;
-}
-
 /**
- * Makes Redis match `schedules` for the queues this process `owns`: removes
- * every other scheduler there, then upserts the listed ones. Worker only.
+ * Makes Redis match `schedules` for the queues of `QUEUE` this process `owns`:
+ * removes their other schedulers, then upserts the listed ones. Worker only.
  */
 export async function syncSchedules(
   schedules: readonly Schedule[],
-  owns: (queue: string) => boolean,
+  owns: (queue: QueueName) => boolean,
 ): Promise<{ removed: string[] }> {
   const removed: string[] = [];
-  const names = new Set([
-    ...(await queuesWithSchedulers()),
-    ...schedules.map((s) => s.queue),
-  ]);
-  for (const name of names) {
+  for (const name of Object.values(QUEUE)) {
     if (name === QUEUE.INTEGRATION_SYNC || !owns(name)) continue;
-    const queue = getWorkerQueue(name as QueueName);
+    const queue = getWorkerQueue(name);
     for (const { key } of await queue.getJobSchedulers()) {
       if (schedules.some((s) => s.queue === name && s.id === key)) continue;
       await queue.removeJobScheduler(key);

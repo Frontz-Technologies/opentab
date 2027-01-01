@@ -2,17 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SCHEDULES, syncSchedules } from "../../lib/jobs/schedules";
 
 const h = vi.hoisted(() => ({
-  keys: [] as string[],
   stored: {} as Record<string, string[]>,
   calls: [] as unknown[][],
 }));
 
 vi.mock("../../lib/jobs/queues", () => ({
-  getRedisConnection: () => ({
-    scanStream: async function* () {
-      yield h.keys;
-    },
-  }),
   getWorkerQueue: (name: string) => ({
     getJobSchedulers: async () =>
       (h.stored[name] ?? []).map((key) => ({ key })),
@@ -26,7 +20,6 @@ vi.mock("../../lib/jobs/queues", () => ({
 }));
 
 beforeEach(() => {
-  h.keys = [];
   h.stored = {};
   h.calls = [];
 });
@@ -121,18 +114,26 @@ describe("syncSchedules", () => {
   });
 
   it("removes a scheduler that left the list, also from a queue with none left", async () => {
-    h.keys = ["bull:outbox-drain:repeat", "bull:gone:repeat"];
-    h.stored = { "outbox-drain": ["outbox-drain", "old-id"], gone: ["x"] };
+    h.stored = {
+      "outbox-drain": ["outbox-drain", "old-id"],
+      "send-document": ["x"],
+    };
     const result = await syncSchedules(SCHEDULES, () => true);
     expect(result.removed).toEqual(["old-id", "x"]);
     expect(h.calls.filter((c) => c[0] === "remove")).toEqual([
       ["remove", "outbox-drain", "old-id"],
-      ["remove", "gone", "x"],
+      ["remove", "send-document", "x"],
     ]);
   });
 
+  it("keeps a scheduler on a queue that is not ours", async () => {
+    h.stored = { "another-app": ["their-nightly"] };
+    const result = await syncSchedules(SCHEDULES, () => true);
+    expect(result.removed).toEqual([]);
+    expect(h.calls.filter((c) => c[0] === "remove")).toEqual([]);
+  });
+
   it("leaves the per-credential sync schedulers and queues it does not own", async () => {
-    h.keys = ["bull:integration-sync:repeat", "bull:backup:repeat"];
     h.stored = { "integration-sync": ["sync-a"], backup: ["nightly-backup"] };
     const result = await syncSchedules([], (q) => q !== "backup");
     expect(result.removed).toEqual([]);

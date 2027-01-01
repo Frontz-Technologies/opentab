@@ -1,8 +1,10 @@
-// Against a real Redis: the scan for schedulers relies on BullMQ's key names.
+// Against a real Redis: which schedulers go and which stay is BullMQ state.
 // Skipped unless REDIS_URL is reachable.
 
 import { describe, it, expect, afterAll } from "vitest";
 import IORedis from "ioredis";
+import { Queue } from "bullmq";
+import { QUEUE } from "../../lib/jobs/types";
 
 const url = process.env.REDIS_URL;
 
@@ -26,30 +28,39 @@ async function reachable(): Promise<boolean> {
 
 const available = await reachable();
 
-// A queue of its own, so other files on the same Redis are not touched.
-const QUEUE_NAME = "schedules-test";
+// A queue no other test file schedules on, on the same Redis.
+const OWNED = QUEUE.SEND_DOCUMENT;
 
 describe.skipIf(!available)("syncSchedules on a real Redis", () => {
+  const closers: (() => Promise<unknown>)[] = [];
+
   afterAll(async () => {
-    if (!available) return;
-    const queues = await import("../../lib/jobs/queues");
-    for (const q of queues.getRegisteredQueues()) {
-      await q.obliterate({ force: true });
-      await q.close();
-    }
-    await queues.getRedisConnection().quit();
+    for (const close of closers) await close();
   });
 
-  it("finds and removes a scheduler that is not listed", async () => {
+  it("removes an unlisted scheduler of its own and keeps a foreign one", async () => {
     const queues = await import("../../lib/jobs/queues");
     const { syncSchedules } = await import("../../lib/jobs/schedules");
-    const q = queues.getWorkerQueue(QUEUE_NAME as never);
-    await q.upsertJobScheduler("stale", { every: 60_000 });
+    const mine = queues.getWorkerQueue(OWNED);
+    const theirs = new Queue("another-app", {
+      connection: queues.getRedisConnection(),
+    });
+    closers.push(
+      () => mine.obliterate({ force: true }),
+      () => theirs.obliterate({ force: true }),
+      () => theirs.close(),
+      () => mine.close(),
+      () => queues.getRedisConnection().quit(),
+    );
+    await mine.upsertJobScheduler("stale", { every: 60_000 });
+    await theirs.upsertJobScheduler("theirs", { every: 60_000 });
 
-    const result = await syncSchedules([], (name) => name === QUEUE_NAME);
+    const result = await syncSchedules([], (name) => name === OWNED);
 
     expect(result.removed).toEqual(["stale"]);
-    expect(await q.getJobSchedulers()).toEqual([]);
-    expect(await q.getDelayedCount()).toBe(0);
+    expect(await mine.getDelayedCount()).toBe(0);
+    expect((await theirs.getJobSchedulers()).map((s) => s.key)).toEqual([
+      "theirs",
+    ]);
   });
 });

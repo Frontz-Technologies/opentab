@@ -12,7 +12,7 @@ import {
   defineSystemJob,
   orgPayloadSchema,
 } from "./lib/jobs/define-job";
-import { QUEUE } from "./lib/jobs/types";
+import { QUEUE, type QueueName } from "./lib/jobs/types";
 import {
   getRedisConnection,
   getRegisteredQueues,
@@ -74,7 +74,7 @@ for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
  * BACKUP_MODE=disabled leaves that queue to it.
  */
 async function registerSchedules(mode: string, backupEnabled: boolean) {
-  const owns = (queue: string) => {
+  const owns = (queue: QueueName) => {
     if (mode === "combined") return queue === QUEUE.BACKUP;
     return mode !== "disabled" || queue !== QUEUE.BACKUP;
   };
