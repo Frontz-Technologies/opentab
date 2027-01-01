@@ -190,9 +190,9 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     });
     await started;
 
-    const t0 = Date.now();
+    const t0 = performance.now();
     const outcome = await ingestSourceRecord(otherOrg, record());
-    const waited = Date.now() - t0;
+    const waited = performance.now() - t0;
     release();
     await slow;
 
@@ -229,11 +229,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   it("a nested lock for the same organisation does not wait for itself", async () => {
     const orgId = await newOrg();
 
-    const t0 = Date.now();
+    const t0 = performance.now();
     const result = await withOrgLock(orgId, () =>
       withOrgLock(orgId, async () => "inner"),
     );
-    const elapsed = Date.now() - t0;
+    const elapsed = performance.now() - t0;
 
     expect(result).toBe("inner");
     expect(elapsed).toBeLessThan(5_000);
@@ -242,12 +242,12 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   it("a nested lock for another organisation is rejected at once", async () => {
     const [a, b] = await Promise.all([newOrg(), newOrg()]);
 
-    const t0 = Date.now();
+    const t0 = performance.now();
     await expect(
       withOrgLock(a, () => withOrgLock(b, async () => "inner")),
     ).rejects.toBeInstanceOf(NestedOrgLockError);
 
-    expect(Date.now() - t0).toBeLessThan(5_000);
+    expect(performance.now() - t0).toBeLessThan(5_000);
   }, 30_000);
 
   it("AC-4: 30 ingests across 12 organisations in parallel all finish", async () => {
@@ -295,13 +295,13 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   it("RACE-7: Not a duplicate on one UID sibling while another is ingested: no deadlock, rows add up", async () => {
     for (let i = 0; i < 10; i += 1) {
       const { orgId, uid, flagId } = await flaggedSibling();
-      const started = Date.now();
+      const started = performance.now();
       const [clicked] = await Promise.all([
         resolveFlag(orgId, flagId, "not_duplicate"),
         ingestSourceRecord(orgId, record({ sourceUid: uid, amount: "150.00" })),
       ]);
 
-      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(performance.now() - started).toBeLessThan(10_000);
       expect(clicked.kind).toBe("created");
       expect(await liveOf(orgId)).toHaveLength(2);
       const rows = await db
@@ -334,13 +334,13 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   it("RACE-20: Keep mine clicked twice at once: one resolved, one already settled, the record linked once (20 rounds)", async () => {
     for (let i = 0; i < 20; i += 1) {
       const { orgId, flagId } = await mismatchCard();
-      const started = Date.now();
+      const started = performance.now();
       const results = await Promise.all([
         resolveFlag(orgId, flagId, "keep"),
         resolveFlag(orgId, flagId, "keep"),
       ]);
 
-      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(performance.now() - started).toBeLessThan(10_000);
       expect(results.map((r) => r.kind).sort()).toEqual([
         "resolved",
         "unsupported",
@@ -359,13 +359,13 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   it("RACE-23: Keep mine while a sibling record of the UID is ingested: no deadlock, one link (10 rounds)", async () => {
     for (let i = 0; i < 10; i += 1) {
       const { orgId, uid, flagId } = await mismatchCard();
-      const started = Date.now();
+      const started = performance.now();
       const [clicked] = await Promise.all([
         resolveFlag(orgId, flagId, "keep"),
         ingestSourceRecord(orgId, record({ sourceUid: uid, amount: "150.00" })),
       ]);
 
-      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(performance.now() - started).toBeLessThan(10_000);
       expect(clicked.kind).toBe("resolved");
       expect(await liveOf(orgId)).toHaveLength(1);
       const entered = (await rowsOf(orgId)).filter(
@@ -578,11 +578,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         }
         const ids = (await rowsOf(orgId)).map((r) => r.id);
 
-        const t0 = Date.now();
+        const t0 = performance.now();
         const settled = await Promise.allSettled(
           ids.map((id) => resumeSourceRecord(orgId, id)),
         );
-        expect(Date.now() - t0).toBeLessThan(10_000);
+        expect(performance.now() - t0).toBeLessThan(10_000);
         expectAllFulfilled(settled);
         const made = await liveOf(orgId);
         expect(made).toHaveLength(1);
@@ -597,11 +597,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const uid = `UID-${randomUUID()}`;
         const docs = [sale(uid), sale(uid)];
-        const t0 = Date.now();
+        const t0 = performance.now();
         const settled = await Promise.allSettled(
           docs.map((d) => ingestSale(orgId, d)),
         );
-        expect(Date.now() - t0).toBeLessThan(10_000);
+        expect(performance.now() - t0).toBeLessThan(10_000);
         for (const s of settled) {
           if (s.status === "rejected") {
             expect(String(s.reason)).toMatch(/number_conflict/);
@@ -630,11 +630,11 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
         const orgId = await newOrg();
         const uid = `UID-${randomUUID()}`;
         const docs = [credit(uid), credit(uid)];
-        const t0 = Date.now();
+        const t0 = performance.now();
         const settled = await Promise.allSettled(
           docs.map((d) => ingestCredit(orgId, d)),
         );
-        expect(Date.now() - t0).toBeLessThan(10_000);
+        expect(performance.now() - t0).toBeLessThan(10_000);
         for (const s of settled) {
           if (s.status === "rejected") {
             expect(String(s.reason)).toMatch(/number_conflict/);

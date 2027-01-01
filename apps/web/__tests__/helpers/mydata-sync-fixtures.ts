@@ -13,7 +13,8 @@ interface LineSpec {
 }
 
 // Every test that uses these fixtures runs on this day, so none depends on the real date.
-// Date only: timers and the database clock keep running.
+// The day stands still, also for PGlite, which reads the same clock; timers and a real PostgreSQL
+// keep running. Measure a duration with performance.now().
 vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
 
 /** Default issue date: in the past, because nothing pays a record by itself for a future date. */
