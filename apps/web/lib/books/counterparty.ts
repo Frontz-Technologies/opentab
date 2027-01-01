@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { lockPeriods } from "./period";
 import {
   contactIdentifiers,
   contacts,
@@ -280,6 +281,7 @@ export async function refreshCounterpartyCountry(
   const old = input.oldCountry?.toUpperCase() ?? null;
   const next = input.newCountry?.toUpperCase() ?? null;
   if (old === next) return 0;
+  await lockPeriods(db, orgId, "shared");
   const rows = await db
     .select({ id: documents.id })
     .from(documents)

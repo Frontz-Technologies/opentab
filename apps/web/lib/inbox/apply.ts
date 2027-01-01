@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import { lockPeriods } from "@/lib/books";
 import {
   documents,
   inboxItems,
@@ -112,6 +113,7 @@ async function insertAndLinkWaiting(
   key: string,
   waitingId: string,
 ): Promise<string | WriteFailure | null> {
+  await lockPeriods(tx, orgId, "shared");
   const bill = await billHeldBy(tx, orgId, key);
   if (bill) await lockBill(tx, orgId, bill.id);
   await tx

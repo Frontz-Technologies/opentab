@@ -12,10 +12,12 @@ const KEYS: Partial<Record<CapabilityErrorDto["code"], string>> = {
   external_failed: "capabilityErrors.externalFailed",
 };
 
-/** Issue messages that are codes, not text: the form shows the translation. */
+/** Issue messages and reasons that are codes, not text: the form shows the translation. */
 const ISSUE_KEYS: Record<string, string> = {
   contact_name_required: "capabilityErrors.contactNameRequired",
   company_currency_locked: "capabilityErrors.currencyLocked",
+  contact_has_documents: "capabilityErrors.contactHasDocuments",
+  contact_payment_period_closed: "capabilityErrors.contactPaymentPeriodClosed",
   number_invalid: "capabilityErrors.numberInvalid",
   number_not_whole: "capabilityErrors.numberNotWhole",
   number_out_of_range: "capabilityErrors.numberOutOfRange",
@@ -37,6 +39,8 @@ export function capabilityErrorMessage(
   t: (key: string) => string,
 ): string {
   if (error.code === "forbidden") return forbiddenMessage(error, t);
+  const reason = capabilityReason(error);
+  if (reason && ISSUE_KEYS[reason]) return t(ISSUE_KEYS[reason]);
   if (error.code === "invalid_input" && error.issues?.length) {
     return error.issues
       .map((i) =>

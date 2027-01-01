@@ -83,7 +83,8 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
-import { lockDocumentSet } from "@/lib/capabilities/areas/documents/facts";
+import { lockExistingDocuments } from "@/lib/books";
+import { asApp } from "../books/writer-fixtures";
 import { paymentCapabilities } from "@/lib/capabilities/areas/documents/payments";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import {
@@ -450,22 +451,16 @@ describe("the party and the lines", () => {
 });
 
 describe("the preview reads under the row lock", () => {
-  it("locks the documents in id order, and only this organisation's", async () => {
-    const seen: string[] = [];
-    const chain = {
-      select: () => chain,
-      from: () => chain,
-      where: () => chain,
-      orderBy: () => chain,
-      for: (mode: string) => {
-        seen.push(mode);
-        return Promise.resolve([]);
-      },
-    };
-    await lockDocumentSet(chain as never, ORG, [c.a, c.a, c.b]);
-    expect(seen).toEqual(["update"]);
-    await lockDocumentSet(chain as never, ORG, []);
-    expect(seen).toEqual(["update"]);
+  it("locks the documents in id order, leaving out a missing or foreign one", async () => {
+    const lock = (orgId: string, ids: string[]) =>
+      asApp(db as never, orgId, (tx) => lockExistingDocuments(tx, orgId, ids));
+    const missing = "33333333-3333-4333-8333-333333333333";
+    const a = (await ok("create_bill", bill())).id as string;
+    const b = (await ok("create_bill", bill())).id as string;
+    const ids = [a, b].sort();
+    const rows = await lock(ORG, [ids[1], ids[0], ids[0], missing]);
+    expect(rows.map((r) => r.id)).toEqual(ids);
+    expect(await lock(OTHER, ids)).toEqual([]);
   });
 });
 

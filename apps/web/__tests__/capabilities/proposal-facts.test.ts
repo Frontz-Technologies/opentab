@@ -490,10 +490,12 @@ describe("facts show every input field", () => {
       for (const step of ["from", "where", "innerJoin", "orderBy"]) {
         query[step] = () => query;
       }
-      const fake = { select: () => query };
+      const fake = { select: () => query, execute: () => done };
       const ctx = { ...agent(), db: fake } as never;
       await cap.facts!(ctx, { id: CONTACT } as never, { id: CONTACT } as never);
-      expect(new Set(modes)).toEqual(new Set(["update"]));
+      // A contact stays open to the records that name it (a key share lock).
+      const mode = cap.entity === "contact" ? "no key update" : "update";
+      expect(new Set(modes)).toEqual(new Set([mode]));
     },
   );
 });
