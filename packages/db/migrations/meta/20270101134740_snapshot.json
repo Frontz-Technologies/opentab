@@ -1,5 +1,5 @@
 {
-  "id": "8173fce9-8ca7-4d02-8da3-ed5666de7bad",
+  "id": "ed51ffb5-e0cf-4c6a-b899-53269da88a6e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -4833,7 +4833,7 @@
         },
         "inbox_item_pdf_state_check": {
           "name": "inbox_item_pdf_state_check",
-          "value": "\"inbox_item\".\"pdf_state\" IN ('pending', 'fetched', 'unavailable', 'blocked', 'failed', 'skipped')"
+          "value": "\"inbox_item\".\"pdf_state\" IN ('pending', 'fetched', 'unavailable', 'blocked', 'failed', 'skipped', 'no_link')"
         },
         "inbox_item_link_method_check": {
           "name": "inbox_item_link_method_check",

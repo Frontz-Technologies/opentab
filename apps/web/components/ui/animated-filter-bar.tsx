@@ -2,9 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { Lock } from "lucide-react";
-import { useId } from "react";
 
 interface FilterItem<T extends string = string> {
   value: T;
@@ -28,42 +26,32 @@ export function AnimatedFilterBar<T extends string = string>({
   onValueChange,
   className,
 }: AnimatedFilterBarProps<T>) {
-  const layoutId = useId();
-
   return (
     <div
       className={cn(
-        "inline-flex w-fit items-center gap-0.5 rounded-full bg-surface-container p-1 overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+        "relative [anchor-scope:--pill] inline-flex w-fit items-center gap-0.5 rounded-full bg-surface-container p-1 overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
         className,
       )}
     >
       {items.map((item) => {
         const isActive = value === item.value;
         const baseClasses = cn(
-          "relative shrink-0 rounded-full px-3 py-1.5 font-label text-sm transition-colors duration-200 whitespace-nowrap",
+          "relative z-10 inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-label text-sm transition-colors duration-200 whitespace-nowrap",
           item.disabled
             ? "text-on-surface/30 cursor-not-allowed pointer-events-none"
             : isActive
-              ? "text-on-surface"
+              ? // The background is for browsers without anchor positioning.
+                "text-on-surface [anchor-name:--pill] not-supports-[anchor-scope:--pill]:bg-surface-container-high"
               : "text-on-surface-variant hover:text-on-surface/80",
         );
 
-        const activeIndicator = isActive ? (
-          <motion.div
-            layoutId={`filter-indicator-${layoutId}`}
-            className="absolute inset-0 rounded-full bg-surface-container-high shadow-sm"
-            style={{ zIndex: 0 }}
-            initial={false}
-            transition={{ type: "spring", stiffness: 400, damping: 30 }}
-          />
-        ) : null;
-        const labelSpan = (
-          <span className="relative z-10 inline-flex items-center gap-1.5">
+        const content = (
+          <>
             {item.label}
             {item.disabled && (
               <Lock className="h-3 w-3 opacity-70" aria-hidden="true" />
             )}
-          </span>
+          </>
         );
 
         if (item.href && !item.disabled) {
@@ -74,8 +62,7 @@ export function AnimatedFilterBar<T extends string = string>({
               aria-current={isActive ? "page" : undefined}
               className={cn(baseClasses, "cursor-pointer")}
             >
-              {activeIndicator}
-              {labelSpan}
+              {content}
             </Link>
           );
         }
@@ -93,11 +80,17 @@ export function AnimatedFilterBar<T extends string = string>({
             }
             className={cn(baseClasses, !item.disabled && "cursor-pointer")}
           >
-            {activeIndicator}
-            {labelSpan}
+            {content}
           </button>
         );
       })}
+      {/* One pill, placed on the active item by CSS: it slides when that moves. */}
+      {items.some((item) => item.value === value && !item.disabled) && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[anchor(top)] left-[anchor(left)] h-[anchor-size(height)] w-[anchor-size(width)] rounded-full bg-surface-container-high shadow-sm transition-[left,top,width] duration-200 ease-out [position-anchor:--pill] motion-reduce:transition-none"
+        />
+      )}
     </div>
   );
 }

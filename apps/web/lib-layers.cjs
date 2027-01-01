@@ -80,12 +80,7 @@ const LAYERS = {
 const ORDER = Object.values(LAYERS).flat();
 
 // Wrong-way imports that exist today. Only delete lines; a test fails on a stale one.
-const ALLOWED = [
-  "books > entities",
-  "expenses > inbox",
-  "inbox > country",
-  "mailbox > country",
-];
+const ALLOWED = ["books > entities", "inbox > country", "mailbox > country"];
 
 const LIB = ["lib-module", "lib-file"];
 const ABOVE_LIB = ["app", "components", "hooks", "i18n", "entry", "tests"];

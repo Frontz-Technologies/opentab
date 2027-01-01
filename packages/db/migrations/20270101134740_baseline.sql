@@ -534,7 +534,7 @@ CREATE TABLE "inbox_item" (
 	CONSTRAINT "inbox_item_org_id_id_unique" UNIQUE("org_id","id"),
 	CONSTRAINT "inbox_item_direction_check" CHECK ("inbox_item"."direction" IN ('purchase', 'sale')),
 	CONSTRAINT "inbox_item_source_check" CHECK ("inbox_item"."source" IN ('mydata_received', 'mydata_transmitted', 'mailbox')),
-	CONSTRAINT "inbox_item_pdf_state_check" CHECK ("inbox_item"."pdf_state" IN ('pending', 'fetched', 'unavailable', 'blocked', 'failed', 'skipped')),
+	CONSTRAINT "inbox_item_pdf_state_check" CHECK ("inbox_item"."pdf_state" IN ('pending', 'fetched', 'unavailable', 'blocked', 'failed', 'skipped', 'no_link')),
 	CONSTRAINT "inbox_item_link_method_check" CHECK ("inbox_item"."link_method" IN ('mark', 'uid', 'vat_number_amount', 'new', 'manual', 'entered')),
 	CONSTRAINT "inbox_item_kind_check" CHECK (("inbox_item"."direction" = 'purchase' AND "inbox_item"."kind" IN ('bill', 'supplier_credit')) OR ("inbox_item"."direction" = 'sale' AND "inbox_item"."kind" IN ('invoice', 'credit_note'))),
 	CONSTRAINT "inbox_item_status_check" CHECK (("inbox_item"."status" = 1 AND "inbox_item"."document_id" IS NULL) OR ("inbox_item"."status" = 2 AND "inbox_item"."document_id" IS NOT NULL) OR "inbox_item"."status" = 3),
