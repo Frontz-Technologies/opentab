@@ -76,14 +76,12 @@ import { viewOf } from "@/lib/capabilities/areas/documents/view";
 import {
   createExecutor,
   defineRegistry,
-  registry,
   type Surface,
 } from "@/lib/capabilities";
 import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
-import { contractViolations } from "../helpers/capability-contract";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
 

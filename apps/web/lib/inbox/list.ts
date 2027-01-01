@@ -2,7 +2,6 @@ import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import {
   contacts,
-  documentAttachments,
   documents,
   inboxItems,
   INBOX_ITEM_STATUS,

@@ -19,7 +19,7 @@ function messagesOf(
 describe.each([
   ["el", el.import],
   ["es", es.import],
-] as const)("%s: row limit messages", (locale, messages) => {
+] as const)("%s: row limit messages", (_locale, messages) => {
   const texts: Record<string, unknown> = messages;
 
   it("an impossible date", () => {

@@ -39,7 +39,7 @@ const KINDS = [
   "onDate",
   "withMethod",
 ] as const satisfies readonly Exclude<keyof ProofWords, "months">[];
-export type WordKind = (typeof KINDS)[number];
+type WordKind = (typeof KINDS)[number];
 
 /** Longest first, so "balance due" is read before "balance". */
 const PHRASES = LANGUAGES.flatMap((language) =>

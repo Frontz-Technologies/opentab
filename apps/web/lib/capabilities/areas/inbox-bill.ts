@@ -77,7 +77,7 @@ const base = {
  * The two writes of the expense form: a refresh after an answer that wrote
  * nothing would redirect away from the typed form of a closed item.
  */
-const whenSaved = (input: unknown, output: unknown) =>
+const whenSaved = (_input: unknown, output: unknown) =>
   (output as { kind: string }).kind === "saved" ? base.revalidate() : [];
 
 async function created(

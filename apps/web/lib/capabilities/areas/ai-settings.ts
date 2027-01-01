@@ -20,13 +20,10 @@ import {
   updateAiSettingsSchema,
 } from "@/lib/entities";
 import { aiConnectionTestRateLimit } from "@/lib/rate-limit";
-import { createLogger } from "@/lib/logging";
 import { lockOrgWork } from "@/lib/tenancy";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError, reasonError } from "../core/errors";
-
-const log = createLogger("ai-settings");
 
 const aiSettingsEntity = defineEntity({
   name: "ai_settings",

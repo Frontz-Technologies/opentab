@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createTestDb, type TestDatabase, testOrg } from "../test-utils";
-import {
-  expenseCategories,
-  expenseGroups,
-  organisations,
-  users,
-} from "../schema/index";
+import { expenseCategories, organisations, users } from "../schema/index";
 import { eq } from "drizzle-orm";
 
 describe("expense_category schema", () => {

@@ -3,7 +3,6 @@ import type { Db } from "@opentab/db";
 import {
   contactIdentifiers,
   contacts,
-  organisations,
   type NewContactIdentifier,
 } from "@opentab/db/schema";
 import {

@@ -3,7 +3,6 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   inboxItems,
   INBOX_ITEM_SOURCE,
-  type Document,
   type InboxItem,
   type Payment,
   DOCUMENT_FLAG_KIND,
@@ -29,7 +28,6 @@ import { signedAmount } from "./signed-amount";
 import {
   SOURCE_REVIEW_REASON,
   type ExceptionRow,
-  type FlagDetail,
   type SourceReviewReason,
 } from "./types";
 import { isCredit } from "./document-kind";

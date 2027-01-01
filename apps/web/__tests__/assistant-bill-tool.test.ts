@@ -25,7 +25,7 @@ import { withProposalOutcomes } from "@/lib/capabilities/proposals/history";
 import { getExpenseTotal } from "@/lib/reports";
 import { ORG, USER, setupDb } from "./helpers/capability-fixtures";
 import { setSharedDb } from "./helpers/shared-db-mock";
-import { purchasesOf, seedBill } from "./helpers/purchase-view";
+import { seedBill } from "./helpers/purchase-view";
 
 vi.mock("@/lib/db", async () =>
   (await import("./helpers/shared-db-mock")).sharedDbModule(),

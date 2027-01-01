@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
 import { expenseCategories } from "@opentab/db/schema";
-import { db as defaultDb } from "@/lib/db";
 import type { Db } from "@opentab/db";
 
 /**

@@ -16,7 +16,7 @@ import {
   fiscalPeriods,
   payments,
 } from "@opentab/db/schema";
-import { seedInvoice, seedOrg } from "./helpers/documents-fixtures";
+import { seedOrg } from "./helpers/documents-fixtures";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { invoice, type InvoiceSpec } from "./helpers/mydata-sync-fixtures";
 

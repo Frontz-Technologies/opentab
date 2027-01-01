@@ -7,7 +7,6 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { createHash } from "crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
@@ -15,7 +14,6 @@ import {
   mailboxAccounts,
   connectorSyncStates,
 } from "@opentab/db/schema";
-import { seedOrg } from "./helpers/documents-fixtures";
 import { seedMailboxSync } from "./helpers/mailbox-sync";
 
 // Read now, Re-read, Pause and Resume, and Import anyway: owner or admin
@@ -69,20 +67,12 @@ import {
 import { capabilityReason } from "@/components/forms/capability-error";
 import type { CapabilityResult } from "@/lib/capabilities";
 import { saveMailbox } from "./helpers/mailbox-save";
-import {
-  ignoreStagedSource,
-  listNotInvoiceSources,
-  NOT_INVOICE_REASON,
-  stageSourceFile,
-} from "@/lib/inbox";
 
 /** "ok", the fixed reason of a refusal, or its error code. */
 const out = async (call: Promise<CapabilityResult<unknown>>) => {
   const r = await call;
   return r.ok ? "ok" : (capabilityReason(r.error) ?? r.error.code);
 };
-
-const NIL = "00000000-0000-4000-8000-000000000000";
 const form = {
   preset: "custom" as const,
   host: "imap.acme-books.test",
@@ -123,22 +113,6 @@ describe("mailbox controls", () => {
         .from(mailboxAccounts)
         .where(eq(mailboxAccounts.orgId, orgId))
     )[0];
-
-  async function stageNotInvoice(orgId: string): Promise<string> {
-    n++;
-    const buffer = Buffer.from(`%PDF-1.7 newsletter ${n}`);
-    const sha = createHash("sha256").update(buffer).digest("hex");
-    const staged = await stageSourceFile(orgId, {
-      buffer,
-      name: "news.pdf",
-      mimeType: "application/pdf",
-      externalRef: `ref-${n}#${sha}`.slice(0, 255),
-      mailDate: "2026-03-09",
-    });
-    if (staged.kind !== "staged") throw new Error("not staged");
-    await ignoreStagedSource(orgId, staged.inboxItemId, NOT_INVOICE_REASON);
-    return staged.inboxItemId;
-  }
 
   beforeAll(async () => {
     const ctx = await createTestDb();

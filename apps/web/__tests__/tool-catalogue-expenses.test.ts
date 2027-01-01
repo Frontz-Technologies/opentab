@@ -51,7 +51,6 @@ const APRIL = { period: "custom", from: "2026-04-01", to: "2026-04-30" };
 describe("get_expense_breakdown", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
-  let n = 0;
   const run = (input: unknown, org = ORG_A) =>
     runCatalogueTool(
       "get_expense_breakdown",

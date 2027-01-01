@@ -101,7 +101,6 @@ const save = () =>
   act(async () => fireEvent.click(screen.getByTestId("expense-save")));
 const type = (el: Element, value: string) =>
   act(async () => fireEvent.change(el, { target: { value } }));
-const supplier = () => screen.getByPlaceholderText("Select or type a supplier");
 const byId = (suffix: string) =>
   document.querySelector(`[id$="-${suffix}"]`) as HTMLInputElement;
 

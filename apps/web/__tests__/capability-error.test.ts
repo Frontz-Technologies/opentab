@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { capabilityErrorMessage } from "@/components/forms/capability-error";
-import {
-  createContactSchema,
-  updateContactSchema,
-} from "@/lib/entities/contact";
+import { createContactSchema } from "@/lib/entities/contact";
 import {
   createProductSchema,
   updateProductSchema,

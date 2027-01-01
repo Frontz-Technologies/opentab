@@ -131,20 +131,6 @@ const flagRows = () =>
 const sync = () => runMydataSync(orgId, { trigger: "schedule" });
 const next = (...docs: ReturnType<typeof invoice>[]) =>
   m.transmitted.mockResolvedValueOnce(page(docs));
-// A server that honours the requested MARK: only records above it come back,
-// so a re-read happens only when the cursor was rewound.
-const serve = (
-  direction: "received" | "transmitted",
-  ...docs: ReturnType<typeof invoice>[]
-) =>
-  m[direction].mockImplementation(
-    async (_c: unknown, _op: string, q: unknown) =>
-      page(
-        docs.filter(
-          (d) => BigInt(d.mark) > BigInt((q as { mark: string }).mark),
-        ),
-      ),
-  );
 beforeAll(async () => {
   const ctx = await createTestDb();
   dbHolder.current = ctx.db;
