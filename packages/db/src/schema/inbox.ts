@@ -53,6 +53,8 @@ export const INBOX_ITEM_PDF_STATE = {
   BLOCKED: "blocked",
   FAILED: "failed",
   SKIPPED: "skipped",
+  /** The record came without a download link. */
+  NO_LINK: "no_link",
 } as const;
 
 export const INBOX_ITEM_SOURCE = {
@@ -164,7 +166,7 @@ export const inboxItems = pgTable(
     fileId: uuid("file_id"),
     fetchedAt: timestamp("fetched_at"),
     // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
-    // Null state: no link, or not looked at yet.
+    // Null state: not looked at yet.
     pdfState: varchar("pdf_state", { length: 20 }),
     pdfReason: varchar("pdf_reason", { length: 40 }),
     pdfAttempts: integer("pdf_attempts").notNull().default(0),
