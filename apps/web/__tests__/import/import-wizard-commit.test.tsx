@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { toast } from "sonner";
 import { NumberFormatProvider } from "@/components/providers/number-format-provider";
+import type { NumberFormat } from "@/lib/validation/money";
 import en from "../../messages/en.json";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -57,7 +58,7 @@ const failure = (code: string) => ({
   error: { code, message: "no" },
 });
 
-function renderWizard(salesImport: boolean, numberFormat?: string) {
+function renderWizard(salesImport: boolean, numberFormat: NumberFormat = "eu") {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
       <NumberFormatProvider value={numberFormat}>

@@ -4,10 +4,8 @@ import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:delete-stored-files");
 
-// Rejects payloads that could turn a poisoned Redis value into a path-traversal
-// delete. filePaths must stay inside the org folder; no empty, . or .. parts.
-// Character set is unrestricted: legacy odd extensions must not block other
-// files.
+// Keeps a poisoned Redis value from becoming a path-traversal delete: a key stays inside
+// the org folder, with no empty, . or .. parts. Any other character is allowed.
 function isKeyInOrgFolder(orgId: string, key: string): boolean {
   if (/[\\\u0000-\u001f]/.test(key)) return false;
   const parts = key.split("/");

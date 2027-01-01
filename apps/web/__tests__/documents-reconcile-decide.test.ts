@@ -428,19 +428,6 @@ describe("decide", () => {
       decide(idn(), { booked: [], pool: [exp("e1", { direction: "sale" })] }),
     ).toEqual({ kind: "new" });
   });
-
-  it("links a pending item of the same batch", () => {
-    expect(
-      decide(idn(), {
-        booked: [],
-        pool: [{ target: { type: "pending", index: 0 }, identity: idn() }],
-      }),
-    ).toEqual({
-      kind: "link",
-      target: { type: "pending", index: 0 },
-      via: "number_amount",
-    });
-  });
 });
 
 describe("decide: closest UID sibling (N1)", () => {

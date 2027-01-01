@@ -29,7 +29,7 @@ import { fillVat } from "./sale-form";
 // The form's rate field and the create action both ask for the rate of
 // the date, USD to EUR. When the cache row is
 // absent, the active provider (Frankfurter) is consulted live and the
-// result is written back to fx_rate_cache. The expense's expense_date
+// result is written back to fx_rate_cache. The expense's issue date
 // defaults to today, which Frankfurter publishes (it serves the latest
 // ECB reference rate). We deliberately keep that default rather than
 // pinning to a fixed past date so the test does not depend on weekend /

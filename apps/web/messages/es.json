@@ -1,7 +1,6 @@
 {
   "common": {
     "appName": "OpenTab",
-    "tagline": "Controle su negocio",
     "save": "Guardar cambios",
     "cancel": "Cancelar",
     "clear": "Limpiar",
@@ -14,7 +13,6 @@
     "saving": "Guardando...",
     "comingSoon": "Próximamente",
     "soonBadge": "Pronto",
-    "pickRange": "Selecciona rango",
     "pickDate": "Selecciona fecha",
     "clearDate": "Borrar fecha",
     "countryPlaceholder": "Seleccionar país…",
@@ -23,9 +21,6 @@
     "currencyPlaceholder": "Seleccionar moneda",
     "currencySearchPlaceholder": "Buscar monedas…",
     "currencyEmpty": "Ninguna moneda coincide",
-    "rateHint": "1 {from} ≈ {rate} {to} (tasa de {date}, BCE)",
-    "rateHintStale": "Usando la tasa de {date} (fuente en vivo no disponible)",
-    "rateUnavailable": "No se pudo obtener la tasa para {currency}. Vuelve a intentarlo en breve o cambia la moneda.",
     "requiredFieldHint": "Campo obligatorio",
     "showPassword": "Mostrar contraseña",
     "hidePassword": "Ocultar contraseña",
@@ -146,12 +141,12 @@
         "basis": "{amounts}, por {field}",
         "amounts": {
           "gross_incl_vat": "importes con IVA",
-          "net_excl_vat": "importes sin IVA"
+          "net_excl_vat": "importes sin IVA",
+          "vat_amounts": "importes de IVA"
         },
         "dateField": {
           "issue_date": "fecha de emisión",
-          "due_date": "fecha de vencimiento",
-          "expense_date": "fecha del gasto"
+          "due_date": "fecha de vencimiento"
         },
         "source": "Fuente: {count, plural, one {# registro} other {# registros}}",
         "lastSynced": "Última sincronización {time}",
@@ -289,7 +284,7 @@
           "tax_rules_unreviewed": "Los tipos y tramos fiscales usados cubren un año fiscal y no han sido revisados por un contable.",
           "tax_rules_prior_year": "Las reglas fiscales de este año aún no están en OpenTab, así que se usan las más recientes anteriores.",
           "tax_income_basis": "Los ingresos son las ventas sin IVA por fecha de emisión de la factura, no el dinero cobrado. Las notas de crédito se restan.",
-          "tax_expenses_all": "Todos los gastos registrados en OpenTab cuentan como deducibles, por fecha de gasto, sin límites por categoría. Los gastos van sin IVA solo cuando el negocio recupera el IVA.",
+          "tax_expenses_all": "Todos los gastos registrados en OpenTab cuentan como deducibles, por fecha de emisión, sin límites por categoría. Los gastos van sin IVA solo cuando el negocio recupera el IVA.",
           "tax_efka_not_deducted": "El EFKA es el importe mensual de la categoría elegida por los meses contados: los meses ya iniciados para el año hasta hoy, 12 para el escenario del año completo. No se resta de la renta imponible, por lo que el impuesto sobre la renta está sobrestimado.",
           "tax_youth_relief_not_applied": "No se aplican los tipos reducidos para autónomos jóvenes, por lo que el impuesto sobre la renta está sobrestimado para ellos.",
           "tax_no_allowances": "No se incluyen deducciones, créditos fiscales, otros ingresos, pérdidas compensables ni tasas comerciales o municipales.",
@@ -522,7 +517,6 @@
     "hasAccount": "¿Ya tiene una cuenta?",
     "welcomeBack": "Bienvenido de nuevo",
     "createYourAccount": "Cree su cuenta",
-    "checkEmail": "Revise su correo electrónico para el enlace de restablecimiento",
     "invalidCredentials": "Correo electrónico o contraseña inválidos",
     "passwordMismatch": "Las contraseñas no coinciden",
     "loginSubtitle": "Inicie sesión en su cuenta para continuar.",
@@ -569,7 +563,6 @@
   },
   "dashboard": {
     "title": "Panel",
-    "welcome": "Bienvenido a OpenTab",
     "greetingMorning": "Buenos días, {name}",
     "greetingAfternoon": "Buenas tardes, {name}",
     "greetingEvening": "Buenas noches, {name}",
@@ -577,9 +570,7 @@
     "outstanding": "Pendiente",
     "expenses": "Gastos",
     "noData": "Aún no hay datos",
-    "createFirstInvoice": "Cree su primera factura para comenzar",
     "netProfit": "Ganancia neta",
-    "viewReports": "Ver informes",
     "invoicesCount": "{count, plural, =0 {sin facturas} one {# factura} other {# facturas}}",
     "expensesCount": "{count, plural, =0 {sin gastos} one {# gasto} other {# gastos}}",
     "pendingCount": "{count, plural, =0 {nada pendiente} one {# pendiente} other {# pendientes}}",
@@ -871,8 +862,6 @@
     "email": "Email de contacto",
     "logo": "Logotipo",
     "logoPlaceholder": "Carga de logotipo próximamente",
-    "greekAfmDetected": "Empresa griega detectada. Las funciones para Grecia estarán disponibles en futuras actualizaciones.",
-    "euVatDetected": "Número de IVA de la UE detectado",
     "saved": "Cambios guardados exitosamente"
   },
   "settingsAi": {
@@ -1002,7 +991,6 @@
     "numberingSubtitle": "Prefijo, formato y contador del número de factura",
     "sectionOrganisation": "Organización",
     "sectionUser": "Usuario",
-    "sectionIntegrations": "Integraciones",
     "periods": "Periodos",
     "periodsSubtitle": "Cierra periodos pasados a nuevos cambios"
   },
@@ -1024,8 +1012,7 @@
     "save": "Guardar ajustes de numeración",
     "saved": "Ajustes de numeración guardados.",
     "useSimpleMode": "Usar modo sencillo",
-    "validationFailed": "Validación del patrón fallida.",
-    "patternMustHaveCounter": "El patrón debe incluir '{counter}' o '{counter:N}'."
+    "validationFailed": "Validación del patrón fallida."
   },
   "settingsPeriods": {
     "title": "Periodos contables",
@@ -1118,9 +1105,7 @@
     "cardDescription": "Rellena automáticamente la información empresarial a partir del NIF/IVA. Fuentes: GEMI (registro griego, búsqueda pública) y VIES (UE).",
     "activeSources": "Fuentes activas",
     "enabled": "Activa",
-    "disabled": "Inactiva",
-    "filledViaSource": "Rellenado desde {source}",
-    "noBusinessFound": "No se encontró empresa para este NIF"
+    "disabled": "Inactiva"
   },
   "settingsFx": {
     "title": "Proveedor de cambio",
@@ -1132,8 +1117,6 @@
   "settingsIntegrations": {
     "title": "Integraciones",
     "description": "Conecte servicios externos a su organización.",
-    "backToIntegrations": "Integraciones",
-    "mydataName": "myDATA (AADE)",
     "mydataDescription": "Facturación electrónica griega (myDATA). Sincroniza las facturas y los gastos registrados allí.",
     "aiName": "Asistente de IA",
     "aiDescription": "Información financiera e historial de chat con IA",
@@ -1971,12 +1954,8 @@
     "title": "Informes",
     "unnamedClient": "Cliente sin nombre",
     "pnl": "Ganancias y pérdidas",
-    "pnlDescription": "Desglose de ingresos, gastos y ganancias",
     "vat": "IVA",
-    "vatDescription": "IVA repercutido vs. soportado por tasa",
     "taxProjection": "Proyección fiscal",
-    "taxProjectionDescription": "Obligaciones fiscales estimadas",
-    "setCountryCta": "Configure su país para habilitar",
     "apply": "Aplicar",
     "loading": "Cargando...",
     "dateTo": "hasta",
@@ -2007,7 +1986,6 @@
     "byPeriod": "Por período",
     "comparison": "Comparación de períodos",
     "exportCsv": "Exportar CSV",
-    "exportPdf": "Exportar PDF",
     "noData": "Sin datos para el período seleccionado",
     "outputVat": "IVA repercutido (Ventas)",
     "inputVat": "IVA soportado (Compras)",
@@ -2037,7 +2015,6 @@
     "ike": "IKE",
     "epe": "EPE",
     "ae": "AE",
-    "revenueScenario": "Escenario de ingresos",
     "taxableIncome": "Ingreso gravable",
     "incomeTax": "Impuesto sobre la renta",
     "taxPrepayment": "Anticipo de impuestos",
@@ -2050,10 +2027,7 @@
     "from": "Desde",
     "to": "Hasta",
     "rate": "Tasa",
-    "taxAmount": "Monto del impuesto",
-    "firstYear": "Primer año de actividad",
-    "youthDiscount": "Descuento juvenil aplicado",
-    "configureInSettings": "Configurar en Ajustes"
+    "taxAmount": "Monto del impuesto"
   },
   "integrations": {
     "mydata": {
@@ -2255,13 +2229,10 @@
   },
   "import": {
     "heading": "Importar {entity}",
-    "uploadHelp": "Suelta un archivo CSV o haz clic para elegir. ¿Quieres un punto de partida? Descarga la muestra.",
     "downloadSample": "Descargar CSV de ejemplo",
     "parseError": "No se pudo analizar el CSV",
-    "yourColumn": "Su columna",
     "mapsTo": "Asigna a",
     "skip": "Omitir",
-    "previewHeading": "Vista previa ({count} filas)",
     "created": "Creados",
     "skippedDup": "Omitidos (duplicado)",
     "skippedByUser": "Omitidos (por usuario)",

@@ -7,6 +7,7 @@ import en from "../messages/en.json";
 import el from "../messages/el.json";
 import es from "../messages/es.json";
 import { NumberFormatProvider } from "../components/providers/number-format-provider";
+import type { NumberFormat } from "@/lib/validation/money";
 import { InsightCardsRow } from "../components/reports/insight-cards-row";
 import { generateInsights } from "../lib/reports/insights";
 import type { InsightContext } from "../lib/reports/insights/types";
@@ -33,7 +34,7 @@ function show(
 ) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <NumberFormatProvider value={numberFormat}>
+      <NumberFormatProvider value={numberFormat as NumberFormat}>
         <InsightCardsRow
           insights={generateInsights({ ...ctx, countryCode: "GR", vat })}
         />

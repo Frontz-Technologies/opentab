@@ -9,6 +9,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./users";
 
+export type NumberFormat = "us" | "eu" | "fr";
+
 export const userPreferences = pgTable(
   "user_preferences",
   {
@@ -21,6 +23,7 @@ export const userPreferences = pgTable(
       .notNull()
       .default("DD/MM/YYYY"),
     numberFormat: varchar("number_format", { length: 10 })
+      .$type<NumberFormat>()
       .notNull()
       .default("eu"),
     notifyInvoicePaid: boolean("notify_invoice_paid").notNull().default(true),

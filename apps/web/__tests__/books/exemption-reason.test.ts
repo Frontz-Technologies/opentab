@@ -6,7 +6,7 @@ import {
   applyTransition,
   createDocument,
   InvalidContentError,
-  saveDocumentContent,
+  updateDocument,
   type ContentInput,
 } from "@/lib/books";
 import { asApp, createDraftInvoice, createOrg } from "./writer-fixtures";
@@ -60,7 +60,7 @@ async function draftWith(c: ContentInput, kind = "invoice") {
     ...(kind === "credit_note" && { typeCode: "381", reason: "return" }),
   });
   await asApp(db, orgId, (tx) =>
-    saveDocumentContent(tx, { orgId, documentId: id, content: c }),
+    updateDocument(tx, { orgId, documentId: id, changes: {}, content: c }),
   );
   return id;
 }

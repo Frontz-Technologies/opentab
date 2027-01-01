@@ -16,15 +16,7 @@ export {
   OPERATOR_LOOKUPS,
   UnsafeAddressError,
 } from "./assert-public-address";
-export type { PublicAddress } from "./assert-public-address";
-export {
-  ALLOWLIST_ENV,
-  AllowlistError,
-  isListed,
-  outboundAllowlist,
-  parseAllowlist,
-} from "./allowlist";
-export type { Allowlist } from "./allowlist";
+export { AllowlistError, isListed, outboundAllowlist } from "./allowlist";
 export {
   assertOutboundConfig,
   assertOverrideListed,
@@ -35,8 +27,4 @@ export {
   resolveBaseUrl,
 } from "./outbound-config";
 export { safeFetch, safeFetchStream, SafeFetchError } from "./safe-fetch";
-export type {
-  SafeFetchOptions,
-  SafeFetchResponse,
-  SafeFetchStreamResponse,
-} from "./safe-fetch";
+export type { SafeFetchResponse } from "./safe-fetch";

@@ -1,9 +1,5 @@
-/**
- * Public surface of the invoicing module's PDF rendering. Other invoicing
- * helpers are still imported by deep path (legacy).
- */
+/** Public surface for PDF rendering and sale rows; other invoicing helpers are imported by deep path. */
 export { renderInvoicePdf } from "./render-invoice-pdf";
-export type { RenderedPdf } from "./render-invoice-pdf";
 export { renderCreditNotePdf } from "./render-credit-note-pdf";
 export { toDocumentLines } from "./sale-lines";
 export type { FormLine } from "./sale-lines";

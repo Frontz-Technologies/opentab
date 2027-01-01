@@ -57,10 +57,11 @@ export interface Difference {
   theirs: string | null;
 }
 
-export type Target =
-  /** An `expense` is a bill or supplier credit; every id but a source's is a document id. */
-  | { type: "expense" | "invoice" | "credit_note" | "source"; id: string }
-  | { type: "pending"; index: number };
+/** An `expense` is a bill or supplier credit; every id but a source's is a document id. */
+export type Target = {
+  type: "expense" | "invoice" | "credit_note" | "source";
+  id: string;
+};
 
 /**
  * Why a decision is a review: source_differs (same UID or MARK booked with
@@ -116,7 +117,7 @@ export interface Candidate {
   identity: DocumentIdentity;
 }
 
-/** A write the hook could not finish; the engine rolls the transaction back. */
+/** A write that could not finish; the transaction is rolled back. */
 export type WriteFailure = {
   failed: "lost" | "amount_differs";
   /** The expense a replayed key found, when the failure is about it. */
