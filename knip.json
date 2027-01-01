@@ -15,7 +15,7 @@
         "__tests__/fixtures/worker-imports.ts",
         "__tests__/stubs/server-only.ts"
       ],
-      "ignoreDependencies": ["shadcn", "postcss-load-config"],
+      "ignoreDependencies": ["postcss-load-config"],
       "ignoreBinaries": ["age", "pg_dump"],
       "ignoreIssues": {
         "lib/entities/*.ts": ["duplicates"],

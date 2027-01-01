@@ -1,4 +1,17 @@
-import type { BillState } from "@/lib/expenses/bill-list";
+import type { CapabilityOutput } from "@/lib/capabilities";
+
+type Bill = CapabilityOutput<"get_bill">;
+type BillState = NonNullable<Bill["paymentState"]> | "credit" | "void";
+
+/** What the badge of an expense says; only a bill has a payment state. */
+export function billState(doc: {
+  kind: string;
+  status: string;
+  paymentState: Bill["paymentState"];
+}): BillState {
+  if (doc.status === "void") return "void";
+  return doc.kind === "bill" ? (doc.paymentState ?? "unpaid") : "credit";
+}
 
 /** The badge colour of each state of an expense. */
 export const BILL_STATE_COLORS: Record<BillState, string> = {

@@ -26,6 +26,10 @@ describe("the address of the expense list", () => {
     });
   });
 
+  it("stops at the last page an offset can reach", () => {
+    expect(billParams({ page: "1e300" }).page).toBe(100_000);
+  });
+
   it("builds the address back without the defaults", () => {
     expect(billHref({ chip: "all", q: "" })).toBe("/expenses");
     expect(billHref({ chip: "void", needs: "any", q: "a b" })).toBe(
