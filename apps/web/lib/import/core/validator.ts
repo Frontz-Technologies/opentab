@@ -10,7 +10,7 @@ import {
   NAME_TOO_LONG,
   TAX_EXCEEDS_TOTAL,
 } from "./row-fields";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "@/lib/books/client";
 import { isAmbiguousQuantity, readImportAmount } from "./amount";
 import type { NumberFormat } from "@/lib/validation";
 

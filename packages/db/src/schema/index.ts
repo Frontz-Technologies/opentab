@@ -59,6 +59,8 @@ export {
   INBOX_SOURCE_INTEGRATION,
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
+  INBOX_CREDIT_PARK_REASON,
+  type InboxCreditParkReason,
   type InboxItemPdfState,
   type InboxItemLinkMethod,
   INBOX_BUILD_FAILURE_CODES,

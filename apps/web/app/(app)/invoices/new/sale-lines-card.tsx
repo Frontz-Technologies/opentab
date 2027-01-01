@@ -8,12 +8,8 @@ import {
   type ProductOption,
 } from "@/components/invoicing/line-items-builder";
 import type { LineItem } from "@/lib/entities";
-import {
-  asksExemptionReason,
-  soleExemptionOf,
-  saleFormFigures,
-  type LineFormErrors,
-} from "@/lib/entities";
+import { saleFormFigures, type LineFormErrors } from "@/lib/entities";
+import { asksExemptionReason, soleExemptionOf } from "@/lib/books/client";
 import {
   SaleExemptionField,
   type ExemptionChoice,

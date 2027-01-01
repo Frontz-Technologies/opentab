@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deleteTempFile } from "@/lib/expenses/file-storage";
+import { deleteStoredFile } from "@/lib/storage";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:delete-stored-files");
@@ -36,7 +36,7 @@ export async function processDeleteStoredFiles(
   let deleted = 0;
   try {
     for (const path of filePaths) {
-      await deleteTempFile(path);
+      await deleteStoredFile(path);
       deleted++;
     }
   } catch (err) {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
   testConnectionWaitSeconds,
   throttleTestConnection,
-} from "../lib/country/test-connection-throttle";
+} from "../lib/rate-limit/test-connection";
 
 describe("throttleTestConnection", () => {
   beforeAll(() => {

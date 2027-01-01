@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { encryptField } from "../apps/web/lib/country/crypto";
+import { encryptField } from "../apps/web/lib/security/crypto";
 import { seedBills } from "./bills";
 
 // Seeds for the myDATA sync status spec. Nothing here reaches AADE: the login is

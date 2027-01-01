@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
 import { PageHeader } from "@/components/layout/page-header";
-import { decryptConfig } from "@/lib/country/crypto";
+import { decryptConfig } from "@/lib/security";
 import { GenericIntegrationSettingsForm } from "@/components/settings/generic-integration-settings-form";
 import { introspectZodSchema } from "@/lib/country/schema-introspect";
 

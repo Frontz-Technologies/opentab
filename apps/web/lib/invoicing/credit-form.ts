@@ -1,6 +1,9 @@
-import { Money } from "@/lib/books/client";
-import type { CreditFormValues, VatExemptionId } from "@/lib/entities";
-import { vatExemptionByCode } from "@/lib/entities";
+import {
+  Money,
+  type VatExemptionId,
+  vatExemptionByCode,
+} from "@/lib/books/client";
+import type { CreditFormValues } from "@/lib/entities";
 import { textOrBlank, withExemption } from "./sale-form-input";
 import { toDocumentLines } from "./sale-lines";
 

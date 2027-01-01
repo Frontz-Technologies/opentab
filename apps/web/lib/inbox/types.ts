@@ -5,6 +5,7 @@ import {
   INBOX_ITEM_SOURCE,
   type InboxItemSource,
   type InboxItemDirection,
+  INBOX_CREDIT_PARK_REASON,
 } from "@opentab/db/schema";
 import type { Difference } from "./reconcile-types";
 
@@ -111,6 +112,10 @@ const rawPayload = z.unknown().refine((v) => {
 }, "Payload is not storable JSON");
 
 export const sourceRecordSchema = z.object({
+  /** Whether the record says it was paid on the spot; null when it names no way of paying. */
+  paidOnSpot: z.boolean().nullish(),
+  /** Why a credit note cannot be built; null when the record does not show it. */
+  creditParkReason: z.enum(INBOX_CREDIT_PARK_REASON).nullish(),
   source: z.enum(sources),
   externalRef: text(255).min(1),
   direction: z.enum(directions),

@@ -2,11 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, readFile, rm, access } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
-import {
-  storeImportTempFile,
-  getImportTempFile,
-  deleteTempFile,
-} from "@/lib/expenses/file-storage";
+import { storeImportTempFile, getFile, deleteStoredFile } from "@/lib/storage";
 
 let dir: string;
 const orgId = "org-1";
@@ -48,16 +44,16 @@ describe("storeImportTempFile", () => {
   });
 });
 
-describe("getImportTempFile", () => {
+describe("getFile", () => {
   it("reads back what was stored", async () => {
     const original = Buffer.from("col1,col2\nfoo,bar\n");
     await storeImportTempFile(orgId, "tmp_read", original, "in.csv");
-    const got = await getImportTempFile("org-1/imports/tmp/tmp_read.csv");
+    const got = await getFile("org-1/imports/tmp/tmp_read.csv");
     expect(got.equals(original)).toBe(true);
   });
 });
 
-describe("deleteTempFile", () => {
+describe("deleteStoredFile", () => {
   it("removes a stored file", async () => {
     const key = await storeImportTempFile(
       orgId,
@@ -65,13 +61,13 @@ describe("deleteTempFile", () => {
       Buffer.from("data"),
       "a.csv",
     );
-    await deleteTempFile(key);
+    await deleteStoredFile(key);
     await expect(access(join(dir, key))).rejects.toBeDefined();
   });
 
   it("is idempotent on missing keys", async () => {
     await expect(
-      deleteTempFile("org-1/imports/tmp/nonexistent.csv"),
+      deleteStoredFile("org-1/imports/tmp/nonexistent.csv"),
     ).resolves.toBeUndefined();
   });
 });
