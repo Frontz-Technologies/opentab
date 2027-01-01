@@ -63,7 +63,7 @@ opentab/
 ```
 Browser
   └─▶ Next.js Middleware (auth check)
-        ├─ Unauthenticated → redirect to /sign-in
+        ├─ Unauthenticated → redirect to /login
         └─ Authenticated
               └─▶ Server Component
                     └─▶ getSession()
@@ -103,7 +103,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 
 const session = await auth.api.getSession({ headers: await headers() });
-if (!session) redirect("/sign-in");
+if (!session) redirect("/login");
 const { user, session: sessionData } = session;
 ```
 
@@ -441,7 +441,7 @@ Each integration owns its UI strings under `integrations.<kind>.*` in `apps/web/
 
 ### Adding a new country
 
-Create `providers/xx.ts`, register in `country/index.ts`, add `integrations.<kind>.*` translation keys, ship.
+Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts`, then add its `integrations.<kind>.*` translation keys.
 
 ### Plugin marketplace
 
@@ -472,7 +472,6 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `tax/types.ts` — org tax settings; the projection types live in `@opentab/country-kit` (country-specific calculators live under `lib/country/providers/*`)
 - `insights/` — AI-powered financial insight generation via OpenRouter
 - `export/` — report export utilities
-- `cache.ts` — cache wrapper for expensive aggregations (currently a pass-through; no Redis caching)
 
 ### What the numbers mean (VAT basis)
 

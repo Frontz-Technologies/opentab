@@ -364,9 +364,8 @@ export async function dispatchInvoice(
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
   const sent = await sentCopyOf(ctx, policy, invoice);
-  // An existing row is never ingested; repair finishes a half-written one.
-  // Figures refresh from this read; older rows heal, changed figures resettle.
-  // Nothing it links is changed.
+  // An existing row is not ingested again (repair finishes a half-written one): its figures
+  // refresh from this read and changed ones resettle; nothing it links is changed.
   const settleOptions = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
