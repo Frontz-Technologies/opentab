@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** "Read now": asks for a run. At most one a minute. */
 export async function readMailboxNow() {

@@ -4,7 +4,10 @@ import path from "path";
 export default defineConfig({
   test: {
     globals: true,
-    env: { BETTER_AUTH_SECRET: "test-secret-for-capability-input-hash" },
+    env: {
+      BETTER_AUTH_SECRET: "test-secret-for-sessions-and-share-links",
+      ENCRYPTION_KEY: "ab".repeat(32),
+    },
     environment: "node",
     // Many tests fill an in-process PostgreSQL. With coverage on a slow CI
     // machine that takes more than the default 5 seconds.

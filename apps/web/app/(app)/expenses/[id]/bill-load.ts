@@ -1,4 +1,5 @@
-import { runAction, type CapabilityOutput } from "@/lib/capabilities";
+import { type CapabilityOutput } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** A bill or a supplier credit, as `get` answers. */
 export type BillDetail = CapabilityOutput<"get_bill">;

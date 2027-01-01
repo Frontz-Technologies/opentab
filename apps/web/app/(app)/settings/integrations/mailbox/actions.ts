@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** The password is in the input and in no result, error or redirect. */
 export async function saveMailbox(input: unknown) {

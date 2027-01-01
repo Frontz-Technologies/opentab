@@ -383,24 +383,24 @@ export const ACTIONS: Record<string, ActionEntry> = {
     kind: "read",
     demo: "allowed",
   },
-  "lib/actions/ai-settings.ts#updateAiSettings": {
+  "app/actions/ai-settings.ts#updateAiSettings": {
     capability: "update_ai_settings",
   },
-  "lib/actions/ai-settings.ts#deleteApiKey": {
+  "app/actions/ai-settings.ts#deleteApiKey": {
     capability: "delete_ai_api_key",
   },
-  "lib/actions/ai-settings.ts#testAiConnection": {
+  "app/actions/ai-settings.ts#testAiConnection": {
     capability: "test_ai_connection",
   },
-  "lib/actions/ai-settings.ts#checkModelCapabilities": {
+  "app/actions/ai-settings.ts#checkModelCapabilities": {
     capability: "check_model_capabilities",
   },
-  "lib/actions/ai-threads.ts#listAiThreads": { capability: "list_ai_threads" },
-  "lib/actions/ai-threads.ts#loadAiThread": { capability: "get_ai_thread" },
-  "lib/actions/ai-threads.ts#deleteAiThread": {
+  "app/actions/ai-threads.ts#listAiThreads": { capability: "list_ai_threads" },
+  "app/actions/ai-threads.ts#loadAiThread": { capability: "get_ai_thread" },
+  "app/actions/ai-threads.ts#deleteAiThread": {
     capability: "delete_ai_thread",
   },
-  "lib/actions/user-preferences.ts#getUserPreferences": {
+  "app/actions/user-preferences.ts#getUserPreferences": {
     capability: "get_user_preferences",
   },
 };

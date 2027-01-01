@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** First and last day of a report date button, in the user's time zone. */
 export async function resolveReportPeriod(preset: string) {

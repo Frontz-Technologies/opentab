@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** The signed-in user's saved assistant threads, newest first. */
 export async function listAiThreads() {

@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 import { isMcpEnabled } from "@/lib/mcp";
 import { getSession } from "@/lib/session";
 import { toUserDateFormat } from "@/lib/user-format";

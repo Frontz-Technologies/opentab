@@ -1,4 +1,5 @@
-import { runAction, type CapabilityOutput } from "@/lib/capabilities";
+import { type CapabilityOutput } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 import { saleSearchInput } from "./sale-params";
 import type { SaleKind } from "./sale-screen";
 
