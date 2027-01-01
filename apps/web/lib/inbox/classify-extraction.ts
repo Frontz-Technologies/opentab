@@ -1,4 +1,5 @@
 import type { ExtractedExpenseData } from "@/lib/expenses";
+import { MOST_AMOUNT } from "@/lib/entities";
 import { toAmount } from "@/lib/validation";
 import { proofQuoteOf } from "./paid-proof";
 import { PLAIN_AMOUNT, SOURCE_RECORD_KIND } from "./types";
@@ -45,6 +46,12 @@ function plausibleDate(v: string | null, now: Date): string | null {
   return at >= from && at.getTime() <= now.getTime() + 30 * DAY_MS ? day : null;
 }
 
+/** A total the books can hold; above it counts as not read. */
+const usableTotal = (amount: string) =>
+  PLAIN_AMOUNT.test(amount) &&
+  Number(amount) > 0 &&
+  Number(amount) <= MOST_AMOUNT;
+
 function isEmptyReading(data: ExtractedExpenseData): boolean {
   return (
     (data.totalAmount ?? "").trim() === "" &&
@@ -84,7 +91,7 @@ export function usableFields(
 ): UsableFields {
   const amount = toAmount(data.totalAmount);
   const fields: UsableFields = {};
-  if (PLAIN_AMOUNT.test(amount) && Number(amount) > 0) fields.amount = amount;
+  if (usableTotal(amount)) fields.amount = amount;
   const issueDate = plausibleDate(data.date, now);
   if (issueDate) fields.issueDate = issueDate;
   const currency = currencyOf(data.currency);
@@ -125,8 +132,7 @@ export function classifyExtraction(
   const taxId = clean(data.vendorVat, 50);
   const number = clean(data.documentNumber, 100);
   if (
-    !PLAIN_AMOUNT.test(amount) ||
-    Number(amount) <= 0 ||
+    !usableTotal(amount) ||
     !issueDate ||
     name === undefined ||
     taxId === undefined ||
