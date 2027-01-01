@@ -477,3 +477,34 @@ export function bookingProblems(
   }
   return problems;
 }
+
+const JOB_CONTEXT = /^@\/lib\/capabilities(\/index|\/core\/context)?(\.tsx?)?$/;
+
+/** One line per way a file outside the jobs can get hold of `contextForJob`. */
+export function jobContextProblems(tree: Tree): string[] {
+  return Object.entries(tree).flatMap(([file, src]) => {
+    if (file.startsWith("lib/capabilities/")) return [];
+    const f = factsOf(file, src);
+    const reaches = (m: string) => JOB_CONTEXT.test(aliasOf(file, m));
+    const problems = [
+      ...f.valueImports
+        .filter((m) => m.startsWith("export from "))
+        .map((m) => m.replace("export from ", ""))
+        .filter(reaches)
+        .map((m) => `${file}: re-exports ${m}`),
+      ...f.dynamicImports
+        .filter(reaches)
+        .map((m) => `${file}: dynamic import of ${m}`),
+    ];
+    if (file.startsWith("lib/worker/")) return problems;
+    for (const [m, names] of Object.entries(f.importedNames)) {
+      if (!reaches(m)) continue;
+      for (const name of names) {
+        if (name === "contextForJob" || name === "*") {
+          problems.push(`${file}: imports ${name} of ${m}`);
+        }
+      }
+    }
+    return problems;
+  });
+}

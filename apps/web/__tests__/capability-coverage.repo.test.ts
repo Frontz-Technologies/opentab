@@ -10,6 +10,7 @@ import {
   bookingProblems,
   coverageProblems,
   factsOf,
+  jobContextProblems,
   queueProblems,
   readTree,
   writeMethodsOf,
@@ -287,6 +288,10 @@ describe("capability coverage", () => {
     expect(bookingProblems(tree, { ...BOOKING, ...KEPT })).toEqual([]);
   }, 30_000);
 
+  it("lets only the jobs build a job context", () => {
+    expect(jobContextProblems(tree)).toEqual([]);
+  }, 30_000);
+
   // Scans the whole source tree; on a busy CI machine it can exceed the default 5 s.
   it("finds nothing wrong in the tree", () => {
     expect(coverageProblems(tree, LISTS)).toEqual([]);
@@ -478,6 +483,23 @@ export async function book() { return inOrg; }
       "lib/worker/a.ts: re-exports @/lib/inbox",
       "lib/worker/a.ts: dynamic import of @/lib/inbox",
       "lib/worker/a.ts: imports * of @/lib/books",
+    ]);
+  });
+
+  it("a job context taken outside the jobs, however it is reached", () => {
+    const files = {
+      "app/(app)/x/actions.ts": `import { contextForJob as own } from "@/lib/capabilities";`,
+      "lib/x/a.ts": `import * as caps from "../capabilities/core/context";`,
+      "lib/x/b.ts": `export { execute } from "@/lib/capabilities";`,
+      "lib/x/c.ts": `export const f = () => import("@/lib/capabilities/index");`,
+      "lib/worker/ok.ts": `import { contextForJob } from "@/lib/capabilities";`,
+      "lib/x/ok.ts": `import { execute } from "@/lib/capabilities";`,
+    };
+    expect(jobContextProblems(files)).toEqual([
+      "app/(app)/x/actions.ts: imports contextForJob of @/lib/capabilities",
+      "lib/x/a.ts: imports * of ../capabilities/core/context",
+      "lib/x/b.ts: re-exports @/lib/capabilities",
+      "lib/x/c.ts: dynamic import of @/lib/capabilities/index",
     ]);
   });
 
