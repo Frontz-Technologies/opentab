@@ -36,6 +36,13 @@ export const baseCurrencyQuery = (db: Db, orgId: string) =>
     .from(organisations)
     .where(eq(organisations.id, orgId));
 
+/** The organisation's currency; throws when there is no such organisation. */
+export async function orgCurrencyOf(db: Db, orgId: string): Promise<string> {
+  const [org] = await baseCurrencyQuery(db, orgId);
+  if (!org) throw new Error("Organisation not found");
+  return org.base;
+}
+
 /**
  * The rate to store. The organisation's own currency is always 1 (another
  * stated rate is refused); a foreign currency never gets a rate by default:

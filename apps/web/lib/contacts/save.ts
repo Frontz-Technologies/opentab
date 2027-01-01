@@ -3,7 +3,6 @@ import type { Db } from "@opentab/db";
 import {
   contactIdentifiers,
   contacts,
-  organisations,
   type NewContactIdentifier,
 } from "@opentab/db/schema";
 import {
@@ -90,7 +89,7 @@ export async function addContactTaxFields(
 }
 
 /** Stores the tax fields of contacts just inserted, in one statement. */
-export async function addTaxFields(
+async function addTaxFields(
   db: Db,
   rows: NewContactIdentifier[],
 ): Promise<void> {

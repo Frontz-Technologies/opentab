@@ -21,7 +21,7 @@ function principalOf(session: SessionContext): Principal {
 }
 
 /** The signed-in user as a `Principal`. Throws `Unauthorized` with no session. */
-export async function getPrincipal(): Promise<Principal> {
+async function getPrincipal(): Promise<Principal> {
   return principalOf(await currentSession());
 }
 

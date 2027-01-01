@@ -1,10 +1,5 @@
-import {
-  CURRENCIES,
-  isNoPastDay,
-  scan,
-  type Token,
-  type WordKind,
-} from "./quote-tokens";
+import { Money } from "@/lib/books";
+import { CURRENCIES, isNoPastDay, scan, type Token } from "./quote-tokens";
 
 /**
  * The small grammar a proof quote must be written in. A statement ("paid"), a
@@ -67,7 +62,7 @@ type Around = {
   token: Token;
   previous: Token["kind"] | undefined;
   next: Token | undefined;
-  today: Date;
+  today: string;
 };
 
 const isFour = (token: Token | undefined) =>
@@ -131,7 +126,7 @@ const PLACES: Partial<Record<Token["kind"], (at: Around) => boolean>> = {
     isWay(next?.kind),
 };
 
-const fits = (tokens: Token[], at: number, today: Date) =>
+const fits = (tokens: Token[], at: number, today: string) =>
   PLACES[tokens[at].kind]?.({
     tokens,
     at,
@@ -203,7 +198,7 @@ function marksSlip(tokens: Token[]): boolean {
 }
 
 /** Every amount under its label, or null when the quote is outside the grammar. */
-function read(quote: string, today: Date): Reading | null {
+function read(quote: string, today: string): Reading | null {
   const { tokens, signs } = scan(quote);
   const reading: Reading = {
     labels: [],
@@ -323,7 +318,7 @@ type Paper = {
   total: string | null;
   currency: string | null;
   /** The reading day. */
-  today: Date;
+  today: string;
 };
 
 /** The quote names a payment: it says so, or carries a tender or a card slip. */
@@ -380,6 +375,6 @@ export function quoteShowsPayment(
 
   const tender = tenderOf(proof);
   if (tender === null || !namesPayment(proof, tender)) return false;
-  const due = total === null ? null : Math.round(Number(total) * 100);
+  const due = total === null ? null : new Money(total).times(100).toNumber();
   return amountsAgree(proof, asked, tender, due);
 }

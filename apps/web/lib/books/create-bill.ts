@@ -126,7 +126,6 @@ export async function createBill(
         orgId: document.orgId,
         documentId: made.id,
         paid,
-        today: paid.today,
       });
     }
     if (!made.created) {

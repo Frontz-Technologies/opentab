@@ -6,7 +6,7 @@ import {
   applyTransition,
   createDocumentLink,
   linkAmount,
-  saveDocumentContent,
+  updateDocument,
   voidBill,
 } from "@/lib/books";
 import { asApp, createDocument, createOrg } from "./writer-fixtures";
@@ -91,9 +91,10 @@ describe("D5: a typed supplier credit is held to its bill", () => {
     await link(c, b, "124.00");
     await expect(
       run((tx) =>
-        saveDocumentContent(tx, {
+        updateDocument(tx, {
           orgId: org,
           documentId: c,
+          changes: {},
           content: {
             mode: "computed",
             lines: [

@@ -69,7 +69,7 @@ export function saysStillOwed(data: ExtractedExpenseData): boolean {
 export function proofQuoteOf(
   data: ExtractedExpenseData,
   total: string | null,
-  now: Date = new Date(),
+  today: string,
   orgCurrency: string | null = null,
 ): string | null {
   if (data.paymentStatus !== "paid_in_full") return null;
@@ -85,7 +85,7 @@ export function proofQuoteOf(
   const paper = {
     total,
     currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : orgCurrency,
-    today: now,
+    today,
   };
   return quoteShowsPayment(quote, demand, paper) ? quote : null;
 }
@@ -94,10 +94,10 @@ export function proofQuoteOf(
 export function paidProofOf(
   data: ExtractedExpenseData,
   reading: Classification,
-  now?: Date,
+  today: string,
   orgCurrency?: string | null,
 ): string | null {
   return reading.kind === "complete"
-    ? proofQuoteOf(data, reading.record.amount, now, orgCurrency)
+    ? proofQuoteOf(data, reading.record.amount, today, orgCurrency)
     : null;
 }

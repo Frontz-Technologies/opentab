@@ -10,8 +10,8 @@ import {
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
-import { InvalidContentError, PeriodClosedError } from "@/lib/books";
-import { companyToday } from "@/lib/company";
+import { InvalidContentError, PeriodClosedError, orgCurrencyOf } from "@/lib/books";
+import { companyToday } from "./company-day";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { applyLocked, type ApplyResult, type ReconciledDoc } from "./apply";
 import { claimAndFill, insertKeyedDraft, type ClaimOptions } from "./claim";
@@ -22,7 +22,6 @@ import {
   plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
-import { orgCurrencyOf } from "./org-currency";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
 import { savedPaidProof } from "./incomplete";
@@ -35,7 +34,7 @@ import type { IngestOptions } from "./ingest";
 import { methodOfVia } from "./link-method";
 import { withOrgLock } from "./lock";
 import { prepareSlot, type AfterLink } from "./missing-vat";
-import { isReceivedCreditNoteRow, isTransmittedPurchase } from "./purchase";
+import { isReceivedCreditNoteRow } from "./purchase";
 import { reconcileDocument } from "./reconcile";
 import { candidatesOf, type FlagCandidate } from "./create-flag";
 import type {

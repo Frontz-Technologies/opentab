@@ -7,6 +7,7 @@ import {
   documentContact,
   documentsForKeys,
   listDay,
+  listZone,
   pageKeys,
   type BranchFilters,
   type DocumentKey,
@@ -17,7 +18,7 @@ import type { DocumentRow } from "./types";
 
 const MAX_LIMIT = 200;
 const DEFAULT_LIMIT = 20;
-export const MAX_QUERY_LENGTH = 64;
+const MAX_QUERY_LENGTH = 64;
 
 export type SearchOptions = {
   query?: string;
@@ -140,11 +141,12 @@ export async function searchDocuments(
   const text = folded === null ? null : textMatch(`%${escapeLike(folded)}%`);
   const wanted = options.types ? new Set(options.types) : null;
 
+  const zone = await listZone(orgId, db);
   const branch = (
     type: DocumentKey["type"],
     idColumn: AnyPgColumn,
   ): SQL | undefined => {
-    const day = listDay[type];
+    const day = listDay(zone)[type];
     return and(
       type === "source" ? undefined : documentConditions(orgId, type),
       wanted && !wanted.has(type) ? sql`false` : undefined,
@@ -160,7 +162,7 @@ export async function searchDocuments(
     invoice: branch("invoice", documents.id),
   };
 
-  const keys = await pageKeys(orgId, limit + 1, filters, db);
+  const keys = await pageKeys(orgId, limit + 1, filters, zone, db);
   const pageOfKeys = keys.slice(0, limit);
   const found = await documentsForKeys(orgId, pageOfKeys, db);
   // The cursor takes the last key's day, not the row's: a row may show none.

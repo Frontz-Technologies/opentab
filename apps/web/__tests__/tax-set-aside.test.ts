@@ -83,7 +83,6 @@ const STATEMENT_START = "Rough planning estimate, not tax advice.";
 describe("get_tax_set_aside", () => {
   let db: TestDb;
   let teardown: () => Promise<void>;
-  let n = 0;
   const withOrg = <C extends { org: object }>(ctx: C, org: object): C => ({
     ...ctx,
     org: { ...ctx.org, ...org },

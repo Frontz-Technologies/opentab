@@ -11,7 +11,7 @@ import {
   DOCUMENT_FLAG_STATUS,
   organisations,
 } from "@opentab/db/schema";
-import { companyToday } from "@/lib/company";
+import { companyToday } from "./company-day";
 import { closedPeriodsOn } from "@/lib/books";
 import { db } from "@/lib/db";
 import { safeExtension } from "@/lib/storage";
@@ -19,7 +19,6 @@ import { uploadFile } from "@/lib/files";
 import type { AfterLink } from "./missing-vat";
 import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
-import { ignoreStillUnmatched } from "./ignore-row";
 import { linkRowToSaleDocument } from "./link";
 import { withOrgLock } from "./lock";
 import { findSubmittedInvoice } from "./match";

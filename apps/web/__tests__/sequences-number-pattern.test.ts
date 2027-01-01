@@ -87,6 +87,8 @@ describe("renderInvoiceNumberPattern", () => {
         pattern: "{prefix}{counter}",
         prefix: "$&-",
         nextNumber: 7,
+        year: 2026,
+        month: 1,
       }),
     ).toBe("$&-7");
     expect(
@@ -94,18 +96,9 @@ describe("renderInvoiceNumberPattern", () => {
         pattern: "{prefix}{counter}",
         prefix: "$1$$",
         nextNumber: 7,
+        year: 2026,
+        month: 1,
       }),
     ).toBe("$1$$7");
-  });
-
-  it("defaults year/month to the current date when not supplied", () => {
-    const now = new Date();
-    const expectedYear = now.getFullYear().toString();
-    const out = renderInvoiceNumberPattern({
-      pattern: "{year}",
-      prefix: "X",
-      nextNumber: 1,
-    });
-    expect(out).toBe(expectedYear);
   });
 });

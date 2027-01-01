@@ -6,7 +6,9 @@ import {
   testOrg,
   type TestDatabase,
 } from "@opentab/db/test-utils";
-import { companyToday } from "@/lib/company";
+import { companyToday } from "@/lib/inbox";
+import { countryZone } from "@/lib/country/client";
+import { COUNTRIES } from "@/lib/country/countries";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;
@@ -35,4 +37,13 @@ describe("companyToday", () => {
   it("is the UTC day for a country that names no zone", async () => {
     expect(await companyToday(db, await orgIn("CH"), NIGHT)).toBe("2027-01-01");
   });
+});
+
+describe("countryZone", () => {
+  it.each(COUNTRIES.map((load) => [load().code, load()] as const))(
+    "is the zone lib/country names for %s",
+    (code, provider) => {
+      expect(countryZone(code)).toBe(provider.defaultTimeZone ?? "UTC");
+    },
+  );
 });

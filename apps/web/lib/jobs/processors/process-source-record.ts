@@ -1,4 +1,5 @@
 import { findAiLimitError } from "@/lib/ai-usage";
+import { inOrg } from "@/lib/tenancy";
 import { UnrecoverableError } from "bullmq";
 import { z, ZodError } from "zod";
 import { INBOX_ITEM_STATUS } from "@opentab/db/schema";
@@ -19,8 +20,7 @@ import {
   setReadState,
   storedReadState,
   type StoredReadState,
-  usableFields,
-} from "@/lib/inbox";
+  usableFields, companyToday } from "@/lib/inbox";
 import {
   getAiSettings,
   getAiSettingsSecret,
@@ -178,6 +178,7 @@ async function readAndSettle(
   // `null` is a provider or parsing failure, not a verdict: retry.
   if (!data) throw new Error("read_failed");
 
+  const today = await inOrg({ orgId }, (db) => companyToday(db, orgId));
   const verdict = classifyExtraction(data, new Date());
   if (verdict.kind === "not_invoice") {
     await ignoreStagedSource(orgId, id, NOT_INVOICE_REASON);
@@ -185,18 +186,13 @@ async function readAndSettle(
   }
   if (verdict.kind === "incomplete") {
     // Keep what was usable, so "Create expense" starts from it.
-    await saveIncompleteReading(
-      orgId,
-      id,
-      usableFields(data, new Date()),
-      WAITING,
-    );
+    await saveIncompleteReading(orgId, id, usableFields(data, today), WAITING);
     return { status: "incomplete" };
   }
   let outcome;
   try {
     const currency = await fileCurrencyOf(orgId);
-    const proof = paidProofOf(data, verdict, new Date(), currency);
+    const proof = paidProofOf(data, verdict, today, currency);
     outcome = await completeSourceRecord(
       orgId,
       id,

@@ -13,7 +13,7 @@ import {
   type AutoProof,
   type NewDocument,
 } from "@/lib/books";
-import { companyToday } from "@/lib/company";
+import { companyToday } from "./company-day";
 import { matchSupplier } from "@/lib/expenses";
 import { columnRate, getFxRateWithFallback } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";

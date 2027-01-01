@@ -62,7 +62,6 @@ import {
   contacts,
   documents,
   fiscalPeriods,
-  documentLinks,
   jobOutbox,
   organisations,
 } from "@opentab/db/schema";
@@ -78,6 +77,7 @@ import {
   documentArea,
   documentKindCapabilities,
 } from "@/lib/capabilities/areas/documents/factory";
+import { DOCUMENT_SURFACES } from "@/lib/capabilities/areas/documents/surfaces";
 import { contractViolations } from "../helpers/capability-contract";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ORG, ctxFor, setupDb } from "../helpers/capability-fixtures";
@@ -582,7 +582,8 @@ describe("registry", () => {
 
   it("offers sales, quotes, purchases and payments to the web only", () => {
     // The kinds' own capabilities, the three answers about a send (invoice, credit note), the quote conversion, the seven writes of the inbox and the duplicate check.
-    expect(docs.length).toBe(caps.length + 12);
+    const listed = caps.filter((c) => c.entity in DOCUMENT_SURFACES);
+    expect(docs.length).toBe(listed.length + 12);
     const capsOf = (entity: string) =>
       registry.capabilities.filter((c) => c.entity === entity);
     const offered = [
@@ -604,7 +605,7 @@ describe("registry", () => {
       }
     }
     for (const kind of KINDS.filter((k) => !offered.includes(k))) {
-      for (const c of capsOf(kind)) expect(c.surfaces, c.name).toEqual([]);
+      expect(capsOf(kind), kind).toEqual([]);
     }
     expect(registry.entities.map((e) => e.name)).toEqual(
       expect.arrayContaining([...KINDS]),

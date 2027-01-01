@@ -118,6 +118,14 @@ This is enforced by `eslint-plugin-boundaries` for modules on the strict-list (e
 
 **Warning ceiling.** `pnpm lint` runs with `--max-warnings <N>` where `N` is the current count. CI fails if a PR adds new boundary warnings without removing existing ones. After each migration PR drops warnings, lower `N` in `apps/web/package.json` to match the new count — the new ceiling locks in the gain.
 
+### Module order
+
+`apps/web/lib-layers.cjs` lists every module and root file of `lib/`, lowest first. An entry imports only earlier ones, so once `ALLOWED` is empty, modules cannot form a cycle. `lib/` also never imports `app/`, `components/`, `hooks/`, `i18n/`, `__tests__/` or the entry files (`worker.ts`, `instrumentation.ts`, `middleware.ts`, `scripts/`), and those entry files never import `app/` or `components/`. ESLint (`layers/dependencies`) refuses the rest, type imports and `import()` included.
+
+- A new module goes right after the last module it imports, under that layer heading or a higher one.
+- Moving an existing entry is a design decision: give the reason in the PR.
+- `ALLOWED` holds the wrong-way pairs that still exist. Only delete from it; a test fails on a pair that no longer occurs.
+
 ### Canonical layout
 
 A domain module looks like:
@@ -152,10 +160,9 @@ For modules with broader concerns (orchestrator + jobs + settings-UI helpers), s
 // apps/web/lib/fx/index.ts (target shape)
 // Core lookup
 export { getFxRate, getFxRateWithFallback } from "./orchestrator";
-export type { FxRate, FxResult, FxError } from "./types";
 
 // Sync metadata for renders that can't await
-export { supportedCurrencies, isCurrencySupported } from "./registry";
+export { isCurrencySupported } from "./registry";
 
 // Settings-UI helpers
 export { getActiveFxProvider } from "./registry";
@@ -163,9 +170,7 @@ export type { FxProvider } from "./provider";
 
 // Job entry points (called from lib/jobs/processors/)
 export { runPrewarmRates } from "./jobs/prewarm-rates";
-export type { PrewarmResult } from "./jobs/prewarm-rates";
 export { runPruneCache } from "./jobs/prune-cache";
-export type { PruneResult } from "./jobs/prune-cache";
 ```
 
 **Never `export *` from `index.ts`.** That defeats the whole pattern.
@@ -201,7 +206,7 @@ A module is ready to be flipped from warn to strict when:
 
 ### Recipe for adding a new module
 
-Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on the strict list). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. No scaffolding tool — the reference module is the scaffold.
+Copy `apps/web/lib/fx/` (the canonical reference: it has an `index.ts` and is on the strict list). Rename. Fill in. Add the new module name to `STRICT_LIB_MODULES` in `apps/web/eslint.config.mjs` so it ships strict from day one. Add it to the list in `apps/web/lib-layers.cjs` ([Module order](#module-order)). No scaffolding tool — the reference module is the scaffold.
 
 ### Breaking the rule
 

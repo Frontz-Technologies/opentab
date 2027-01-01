@@ -39,7 +39,7 @@ const KINDS = [
   "onDate",
   "withMethod",
 ] as const satisfies readonly Exclude<keyof ProofWords, "months">[];
-export type WordKind = (typeof KINDS)[number];
+type WordKind = (typeof KINDS)[number];
 
 /** Longest first, so "balance due" is read before "balance". */
 const PHRASES = LANGUAGES.flatMap((language) =>
@@ -239,11 +239,11 @@ function dayOf(year: number, month: number, day: number): number | null {
  * A time is no date. A date after the reading day cannot be a payment made,
  * nor can a day that does not exist. Without a year, the nearest one is meant.
  */
-export function isNoPastDay(date: string, today: Date): boolean {
+export function isNoPastDay(date: string, today: string): boolean {
   if (date.includes(":")) return false;
   const { day, month, year } = partsOf(date);
-  const now = today.getTime();
-  const thisYear = today.getUTCFullYear();
+  const now = Date.parse(today);
+  const thisYear = Number(today.slice(0, 4));
   const years = year ? [year] : [thisYear - 1, thisYear, thisYear + 1];
   const [nearest] = years
     .map((y) => dayOf(y, month, day))

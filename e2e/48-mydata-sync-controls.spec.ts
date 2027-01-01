@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { chooseSelectOption } from "./helpers";
 import { countsRow, seedMydataStatus } from "./mydata-sync-rows";
@@ -10,7 +10,6 @@ import { countsRow, seedMydataStatus } from "./mydata-sync-rows";
 const shown = (l: Locator) => l.filter({ visible: true });
 
 async function open(
-  page: Page,
   email: string,
   gotoReady: (path: string) => Promise<void>,
   environment: "sandbox" | "production" = "production",
@@ -29,7 +28,7 @@ test("the start date warns before an earlier or a later date, and refuses a futu
   account,
   gotoReady,
 }) => {
-  await open(page, account.email, gotoReady);
+  await open(account.email, gotoReady);
   const date = shown(page.getByLabel("Start date"));
   const save = shown(page.getByRole("button", { name: "Save date" }));
   await expect(date).toHaveValue("2026-01-01");
@@ -61,7 +60,7 @@ test("Check history again asks first and cancel does nothing", async ({
   account,
   gotoReady,
 }) => {
-  await open(page, account.email, gotoReady);
+  await open(account.email, gotoReady);
   await shown(
     page.getByRole("button", { name: "Check history again" }),
   ).click();
@@ -79,7 +78,7 @@ test("switching environment warns about a fresh start before saving", async ({
   account,
   gotoReady,
 }) => {
-  await open(page, account.email, gotoReady, "sandbox");
+  await open(account.email, gotoReady, "sandbox");
   const warning = shown(
     page.getByText("starts a fresh sync from your start date"),
   );
@@ -116,7 +115,7 @@ test("deleting credentials asks in words and hides the sync section", async ({
   account,
   gotoReady,
 }) => {
-  await open(page, account.email, gotoReady);
+  await open(account.email, gotoReady);
   await shown(
     page.getByRole("button", { name: "Delete", exact: true }),
   ).click();

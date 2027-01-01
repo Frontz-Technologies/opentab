@@ -274,8 +274,10 @@ describe.skipIf(!enabled)("lib/books bill writers race (PostgreSQL)", () => {
         recordAutomaticPayment(tx, {
           orgId: org,
           documentId: id,
-          paid: { origin: "record" },
-          today: new Date().toISOString().slice(0, 10),
+          paid: {
+            origin: "record",
+            today: new Date().toISOString().slice(0, 10),
+          },
         }),
       );
     const calls = Promise.all([call(), call()]);

@@ -7,7 +7,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   DOCUMENT_FLAG_KIND,

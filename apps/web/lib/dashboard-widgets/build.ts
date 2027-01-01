@@ -70,7 +70,7 @@ export type PinnedWidget =
     }
   | { id: PinnedWidgetId; state: "error" };
 
-export type PinnedWidgetId = "revenue" | "unpaid" | "vat" | "tax";
+type PinnedWidgetId = "revenue" | "unpaid" | "vat" | "tax";
 
 const SETTINGS_HREF = "/settings/organisation";
 

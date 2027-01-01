@@ -79,7 +79,12 @@ async function read(sample: Sample, model: string): Promise<Reading> {
   if (!data) throw new Error(`${file}: the model gave no reading`);
   const total = data.totalAmount === null ? null : Number(data.totalAmount);
   return {
-    paid: paidProofOf(data, classifyExtraction(data, NOW)) !== null,
+    paid:
+      paidProofOf(
+        data,
+        classifyExtraction(data, NOW),
+        NOW.toISOString().slice(0, 10),
+      ) !== null,
     status: data.paymentStatus,
     quote: data.paymentProof,
     total: data.totalAmount,

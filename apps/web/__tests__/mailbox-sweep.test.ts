@@ -13,11 +13,9 @@ import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   inboxItems,
   INBOX_ITEM_STATUS,
-  mailboxAccounts,
   organisations,
 } from "@opentab/db/schema";
 import { resetServer, setMessages } from "./helpers/fake-imap";
-import { tickContext } from "./helpers/mailbox-tick-context";
 
 // The sweep must bring back files whose settling failed, never an expense the
 // user deleted. Real settling on PGlite; the queue and the model are replaced.
@@ -72,16 +70,10 @@ vi.mock("imapflow", async () => {
 });
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
-import { processMailboxPoll, processMailboxTick } from "@/lib/mailbox";
+import { processMailboxPoll } from "@/lib/mailbox";
 import { purchasesOf, voidedByPerson } from "./helpers/purchase-view";
 import { saveMailbox } from "./helpers/mailbox-save";
-import {
-  completeSourceRecord,
-  ignoreStagedSource,
-  listNotInvoiceSources,
-  NOT_INVOICE_REASON,
-  stageSourceFile,
-} from "@/lib/inbox";
+import { completeSourceRecord, stageSourceFile } from "@/lib/inbox";
 
 const base = {
   preset: "custom" as const,
@@ -94,7 +86,6 @@ const base = {
   enabled: true,
   maxAgeDays: 60,
 };
-const DAY = 86_400_000;
 
 describe("mailbox sweep", () => {
   let teardown: () => Promise<void>;

@@ -56,6 +56,4 @@ interface JobPayloadMap {
   };
 }
 
-export type { IntegrationSyncTrigger };
-
 export type JobPayload<Q extends QueueName> = JobPayloadMap[Q];

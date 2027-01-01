@@ -87,6 +87,14 @@ vi.mock("@/lib/logging", () => {
     }),
   };
 });
+vi.mock("@/lib/tenancy/pool", async () => {
+  const shared = await import("@/lib/db");
+  return {
+    get appDb() {
+      return shared.db;
+    },
+  };
+});
 vi.mock("imapflow", async () => {
   const m = await import("./helpers/fake-imap");
   return { ImapFlow: m.FakeImapFlow };

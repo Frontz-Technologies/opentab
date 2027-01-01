@@ -177,8 +177,11 @@ describe("the tax record fills in the VAT of a mailed bill", () => {
       recordAutomaticPayment(tx, {
         orgId: org,
         documentId: bill.id,
-        paid: { origin: "file", proof: "VISA APPROVED" },
-        today: new Date().toISOString().slice(0, 10),
+        paid: {
+          origin: "file",
+          proof: "VISA APPROVED",
+          today: new Date().toISOString().slice(0, 10),
+        },
       }),
     );
 
@@ -253,8 +256,11 @@ const autoPay = (orgId: string, documentId: string) =>
     recordAutomaticPayment(tx, {
       orgId,
       documentId,
-      paid: { origin: "file", proof: "VISA APPROVED" },
-      today: new Date().toISOString().slice(0, 10),
+      paid: {
+        origin: "file",
+        proof: "VISA APPROVED",
+        today: new Date().toISOString().slice(0, 10),
+      },
     }),
   );
 

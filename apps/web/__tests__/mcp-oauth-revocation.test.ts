@@ -79,9 +79,6 @@ describe("MCP OAuth server: removing a consent ends its tokens", () => {
   const refresh = (refreshToken: string) =>
     token({ grant_type: "refresh_token", refresh_token: refreshToken });
 
-  const consentRows = () =>
-    h.db.select().from(oauthConsent).where(eq(oauthConsent.userId, userId));
-
   const refreshRows = () =>
     h.db
       .select()

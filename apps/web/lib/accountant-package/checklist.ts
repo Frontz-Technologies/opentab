@@ -3,7 +3,7 @@ import { inboxItems } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
 import { BOOKED_KINDS, issueDatesOf } from "@/lib/books";
-import { listExceptions, sourceDateSql } from "@/lib/inbox";
+import { listExceptions, sourceDateSql, companyZone } from "@/lib/inbox";
 import type { ExceptionRow } from "@/lib/inbox";
 import {
   collectPackageDocuments,
@@ -20,7 +20,7 @@ const MISSING_FILE_KINDS = new Set([
   "unprocessed_source_record",
 ]);
 
-export type MissingFileRow = {
+type MissingFileRow = {
   section: PackageSection;
   documentType: DocumentType;
   documentId: string;
@@ -61,6 +61,7 @@ async function flagsInMonth(
     ...new Set(rows.map(pick).filter((id): id is string => id !== null)),
   ];
   const sourceIds = ids((r) => r.inboxItemId);
+  const sourceDate = sourceDateSql(await companyZone(db, orgId));
   // A card of a document carries its id in the slot of its kind; a bill's is
   // the expense slot.
   const documentIds = [
@@ -74,7 +75,7 @@ async function flagsInMonth(
     sourceIds.length === 0
       ? []
       : db
-          .select({ id: inboxItems.id, date: sourceDateSql })
+          .select({ id: inboxItems.id, date: sourceDate })
           .from(inboxItems)
           .where(
             and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, sourceIds)),

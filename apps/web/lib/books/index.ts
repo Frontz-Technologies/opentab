@@ -132,11 +132,7 @@ export {
   InvalidLinkError,
   ReplayedDocumentError,
 } from "./errors";
-export {
-  saveDocumentContent,
-  updateDocument,
-  updateDocumentHeader,
-} from "./update";
+export { updateDocument, updateDocumentHeader } from "./update";
 export type { HeaderChanges } from "./update";
 export {
   assertFileFree,
@@ -146,7 +142,7 @@ export {
 } from "./attachments";
 export { creditedAmount, linkAmount } from "./credits";
 export { frozenCounterparty, refreshCounterpartyCountry } from "./counterparty";
-export { hasSupplier } from "./input";
+export { hasSupplier, orgCurrencyOf } from "./input";
 export { createBill } from "./create-bill";
 export { mergeBills, typedPaymentAMergeVoids } from "./merge-bills";
 export type { ConfirmedPayments } from "./merge-bills";

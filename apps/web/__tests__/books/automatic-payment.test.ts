@@ -16,7 +16,7 @@ import {
   type AutoProof,
   type NewDocument,
 } from "@/lib/books";
-import { companyToday } from "@/lib/company";
+import { companyToday } from "@/lib/inbox";
 import {
   asApp,
   closePeriod,
@@ -87,8 +87,7 @@ const again = (documentId: string, paid: AutoProof = RECORD) =>
     recordAutomaticPayment(tx, {
       orgId: org,
       documentId,
-      paid,
-      today: TODAY,
+      paid: { ...paid, today: TODAY },
     }),
   );
 const undo = async (id: string) => {
