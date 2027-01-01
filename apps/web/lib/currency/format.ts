@@ -8,6 +8,8 @@ export interface FormatMoneyOptions {
   compact?: boolean | "auto";
   /** Separator convention; defaults to the org-default "eu". */
   numberFormat?: NumberFormat;
+  /** A unit price: up to the 6 decimals it is stored with. */
+  unitPrice?: boolean;
 }
 
 const COMPACT_FROM = 10_000;
@@ -15,8 +17,12 @@ const COMPACT_FROM = 10_000;
 // Intl.NumberFormat construction parses locale and currency rules, and money
 // grids call it per render, so cache per (currency, compact).
 const formatterCache = new Map<string, Intl.NumberFormat>();
-function getFormatter(currency: string, compact: boolean): Intl.NumberFormat {
-  const key = `${currency}|${compact ? "c" : "f"}`;
+function getFormatter(
+  currency: string,
+  compact: boolean,
+  maxDecimals: 2 | 6 = 2,
+): Intl.NumberFormat {
+  const key = `${currency}|${compact ? "c" : maxDecimals}`;
   let f = formatterCache.get(key);
   if (!f) {
     f = new Intl.NumberFormat(
@@ -32,7 +38,7 @@ function getFormatter(currency: string, compact: boolean): Intl.NumberFormat {
             style: "currency",
             currency,
             minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
+            maximumFractionDigits: maxDecimals,
           },
     );
     formatterCache.set(key, f);
@@ -41,18 +47,18 @@ function getFormatter(currency: string, compact: boolean): Intl.NumberFormat {
 }
 
 /**
- * The one way to turn an amount into text. Always two decimals, as stored and
- * printed on documents; separators from `numberFormat`.
+ * The one way to turn an amount into text. Two decimals, as stored and printed
+ * on documents, unless it is a unit price; separators from `numberFormat`.
  */
 export function formatMoney(
   amount: number,
   currency: string,
-  { compact = false, numberFormat = "eu" }: FormatMoneyOptions = {},
+  { compact = false, numberFormat = "eu", unitPrice }: FormatMoneyOptions = {},
 ): string {
   const abbreviate =
     compact === "auto" ? Math.abs(amount) >= COMPACT_FROM : compact;
   return localizeSeparators(
-    getFormatter(currency, abbreviate).format(amount),
+    getFormatter(currency, abbreviate, unitPrice ? 6 : 2).format(amount),
     numberFormat,
   );
 }

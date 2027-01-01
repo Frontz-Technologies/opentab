@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { auditEvents, inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
+import {
+  auditEvents,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  type InboxItemPdfState,
+} from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 const { dbHolder, sessionMock } = vi.hoisted(() => ({
@@ -61,7 +66,7 @@ describe("retry and status of a PDF fetch", () => {
     await teardown();
   });
 
-  async function failedDoc(orgId: string, state = "failed") {
+  async function failedDoc(orgId: string, state: InboxItemPdfState = "failed") {
     n += 1;
     const expense = await createBill(db(), {
       document: billOf(orgId),
@@ -70,6 +75,7 @@ describe("retry and status of a PDF fetch", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase",
+        source: "mydata_received" as const,
         orgId,
         kind: "bill",
         externalRef: `6000${n}`,

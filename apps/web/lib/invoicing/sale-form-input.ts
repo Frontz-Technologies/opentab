@@ -14,11 +14,11 @@ export function textOrBlank(text: string | null | undefined): string | null {
   return text;
 }
 
-/** A rate typed as 0 on any line but a zero rated or reverse charge product is an exemption that needs its reason. */
+/** A rate typed as 0 on a standard line is an exemption that needs its reason. */
 export function withExemption(line: SaleFormLine): SaleFormLine {
-  return asksExemptionReason(line.taxCategory, line.taxRate) &&
-    line.taxCategory !== "reverse_charge"
-    ? { ...line, taxCategory: "exempt" }
+  return line.categoryCode === "S" &&
+    asksExemptionReason(line.categoryCode, line.taxRate)
+    ? { ...line, categoryCode: "E" }
     : line;
 }
 
@@ -42,7 +42,7 @@ const NAMED_FIELDS = new Set([
   "dueDate",
   "validUntil",
   "currencyCode",
-  "unit",
+  "unitCode",
 ]);
 
 /** The text key and line for values the form's own schema refuses. */

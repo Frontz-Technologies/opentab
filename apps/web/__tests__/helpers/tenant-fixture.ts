@@ -46,10 +46,10 @@ export async function seedOrg(
     sql`insert into expense_category (org_id, group_code, code, name) values (${orgId}, 'rent', ${`rent-${label}`}, ${`Rent ${label}`})`,
   );
   await db.execute(
-    sql`insert into inbox_item (org_id, kind, direction) values (${orgId}, 'bill', 'purchase')`,
+    sql`insert into inbox_item (org_id, kind, source, direction) values (${orgId}, 'bill', 'mydata_received', 'purchase')`,
   );
   await db.execute(
-    sql`insert into document_flag (org_id, kind) values (${orgId}, 'test')`,
+    sql`insert into document_flag (org_id, kind, inbox_item_id) select org_id, 'possible_duplicate', id from inbox_item where org_id = ${orgId}`,
   );
   const documentRes = await db.execute(
     sql`insert into document (amounts_mode, org_id, kind, direction, origin, issuer, status, contact_id, issue_date, currency_code, exchange_rate, type_code, number) values ('computed', ${orgId}, 'invoice', 'sale', 'manual', 'opentab', 'issued', ${contactId}, ${day}, 'EUR', 1, '380', ${`D-${label}`}) returning id`,

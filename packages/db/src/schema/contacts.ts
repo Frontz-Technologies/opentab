@@ -58,11 +58,14 @@ export const contacts = pgTable(
     // Per-org dedup key for CSV imports. Null for any contact not
     // created via /import/contacts; partial unique index below.
     importIdempotencyKey: varchar("import_idempotency_key", { length: 64 }),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
-    index("contact_org_id_idx").on(table.orgId),
     unique("contact_org_id_id_idx").on(table.orgId, table.id),
     index("contact_org_type_idx").on(table.orgId, table.type),
     uniqueIndex("contact_import_idempotency_idx")

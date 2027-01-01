@@ -1,5 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { documentFlags, DOCUMENT_FLAG_STATUS } from "@opentab/db/schema";
+import {
+  documentFlags,
+  DOCUMENT_FLAG_STATUS,
+  type DocumentFlagKind,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 
 /**
@@ -11,7 +15,7 @@ export async function openFlagId(
   db: Db,
   orgId: string,
   inboxItemId: string,
-  kind: string,
+  kind: DocumentFlagKind,
 ): Promise<string> {
   const [open] = await db
     .select({ id: documentFlags.id })

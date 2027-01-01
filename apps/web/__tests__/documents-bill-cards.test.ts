@@ -184,13 +184,15 @@ describe("N-3: a bill compares payable plus withholding", () => {
     const id = await bill(org, withheld);
     const row = await record(org, "124.00");
     const result = await asApp(db, org, (tx) =>
-      claimAndFill(tx, org, row, id, "auto"),
+      claimAndFill(tx, org, row, id, "vat_number_amount"),
     );
     expect(result).toBe("linked");
     const other = await bill(org, { ...withheld, number: "OTHER-1" });
     const wrong = await record(org, "104.00");
     expect(
-      await asApp(db, org, (tx) => claimAndFill(tx, org, wrong, other, "auto")),
+      await asApp(db, org, (tx) =>
+        claimAndFill(tx, org, wrong, other, "vat_number_amount"),
+      ),
     ).toBe("amount_differs");
     expect(await flagsOf(orgB)).toHaveLength(0);
   });
@@ -292,7 +294,9 @@ describe("N-7: what a supplier credit, VAT, a deleted bill and the window do", (
       status: INBOX_ITEM_STATUS.IGNORED,
     });
     expect(
-      await asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
+      await asApp(db, org, (tx) =>
+        claimAndFill(tx, org, row, id, "vat_number_amount"),
+      ),
     ).toBe("lost");
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
     expect(await flagsOf(orgB)).toHaveLength(0);

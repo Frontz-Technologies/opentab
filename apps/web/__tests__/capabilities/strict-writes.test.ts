@@ -22,8 +22,8 @@ const contact = { type: "client", classification: "business", company: "Acme" };
 const product = {
   name: "Thing",
   unitPrice: 5,
-  unit: "item",
-  taxCategory: "standard",
+  unitCode: "C62",
+  categoryCode: "S",
 };
 
 describe("unknown fields on the agent channel", () => {

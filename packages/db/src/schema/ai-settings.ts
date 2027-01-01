@@ -27,8 +27,12 @@ export const aiSettings = pgTable(
     receiptExtractionEnabled: boolean("receipt_extraction_enabled")
       .notNull()
       .default(true),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     uniqueIndex("ai_settings_org_id_idx").on(table.orgId),

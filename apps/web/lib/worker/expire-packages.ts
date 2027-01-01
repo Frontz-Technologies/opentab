@@ -1,27 +1,34 @@
 import {
-  expirePackages,
-  sweepStrayPackageTempFiles,
+  expireOrgPackages,
+  sweepOrgPackageTempFiles,
 } from "@/lib/accountant-package";
 import type { ExpireResult } from "@/lib/accountant-package";
+import type { SystemJobContext } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 
 const log = createLogger("job:expire-packages");
 
 /**
- * Daily: deletes the ZIPs of accountant packages that are past their end
- * date, then the temp files that killed package builds left behind.
+ * Daily, one organisation after the other: deletes the ZIPs of accountant
+ * packages past their end date, then the temp files of killed package builds.
  */
-export async function processExpirePackages(): Promise<ExpireResult> {
-  const result = await expirePackages();
+export async function processExpirePackages({
+  system,
+  forEachOrg,
+}: Pick<SystemJobContext, "system" | "forEachOrg">): Promise<ExpireResult> {
+  const orgIds = await system.orgsWithPackages();
+  const result: ExpireResult = { expired: 0, failed: 0 };
+  await forEachOrg(orgIds, async (orgId, inOrg) => {
+    const done = await expireOrgPackages(inOrg, orgId);
+    result.expired += done.expired;
+    result.failed += done.failed;
+  });
   log.info("expired accountant packages", { ...result });
-  try {
-    const removed = await sweepStrayPackageTempFiles();
-    log.info("removed stray package temp files", { removed });
-  } catch (err) {
-    // The expiry above is done; the sweep runs again tomorrow.
-    log.error("could not sweep package temp files", {
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
-  }
+
+  let removed = 0;
+  await forEachOrg(orgIds, async (orgId, inOrg) => {
+    removed += await sweepOrgPackageTempFiles(inOrg, orgId);
+  });
+  log.info("removed stray package temp files", { removed });
   return result;
 }

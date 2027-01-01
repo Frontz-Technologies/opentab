@@ -21,7 +21,7 @@ const realMailDateSql = sql<boolean>`(case
 
 /** Day a record counts in: document date, else mail date (checked to be real), else the fetch day in `zone`. */
 export const sourceDateSql = (zone: string) =>
-  sql<string>`coalesce(${inboxItems.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, (${inboxItems.fetchedAt} at time zone 'UTC' at time zone ${zone}::text)::date)`;
+  sql<string>`coalesce(${inboxItems.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, (${inboxItems.fetchedAt} at time zone ${zone}::text)::date)`;
 
 /** A `YYYY-MM-DD` text that is a real calendar day. */
 function isRealDay(value: string): boolean {
@@ -36,7 +36,7 @@ export type DateBasis = "document" | "mail" | "fetched";
 type DatedSource = {
   issueDate: string | null;
   rawPayloadJson: unknown;
-  fetchedAt: Date | null;
+  fetchedAt: Date;
 };
 
 /** The same day in code, for one row, with what it is. */
@@ -53,8 +53,7 @@ export function datedSource(
   if (typeof mail === "string" && isRealDay(mail)) {
     return { date: mail, basis: "mail" };
   }
-  // Every insert sets the fetch moment.
-  return { date: todayInZone(row.fetchedAt!, zone), basis: "fetched" };
+  return { date: todayInZone(row.fetchedAt, zone), basis: "fetched" };
 }
 
 /**

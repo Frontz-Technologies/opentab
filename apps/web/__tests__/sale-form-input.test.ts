@@ -14,9 +14,9 @@ const base = {
       name: "Work",
       quantity: "2",
       unitPrice: "50.00",
-      taxCategory: "standard",
+      categoryCode: "S",
       taxRate: "24",
-      unit: "hour",
+      unitCode: "HUR",
     },
   ],
 } satisfies SaleFormValues;
@@ -124,8 +124,8 @@ describe("saleFormRefusal", () => {
 
   it("names a refused line unit with its line", () => {
     expect(
-      refuse({ lines: [{ ...base.lines[0], unit: "x".repeat(51) }] }),
-    ).toEqual({ key: "invalidValue", line: 1, field: "unit" });
+      refuse({ lines: [{ ...base.lines[0], unitCode: "x".repeat(51) }] }),
+    ).toEqual({ key: "invalidValue", line: 1, field: "unitCode" });
   });
 
   it("leaves an invalid amount without a field", () => {

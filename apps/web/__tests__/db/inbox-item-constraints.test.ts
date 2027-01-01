@@ -27,7 +27,7 @@ async function seed(slug: string) {
     sql`insert into document_attachment (org_id, document_id, file_id, provenance) values (${orgId}, ${documentId}, ${fileId}, 'manual')`,
   );
   const itemId = await idOf(
-    sql`insert into inbox_item (org_id, kind, direction, status, document_id, file_id) values (${orgId}, 'invoice', 'sale', 2, ${documentId}, ${fileId}) returning id`,
+    sql`insert into inbox_item (org_id, kind, source, direction, status, document_id, file_id) values (${orgId}, 'invoice', 'mydata_received', 'sale', 2, ${documentId}, ${fileId}) returning id`,
   );
   return { orgId, documentId, itemId, fileId };
 }
@@ -62,7 +62,7 @@ describe("an inbox item and its document", () => {
   it("an organisation with 10,000 flags is deleted in seconds", async () => {
     const { orgId } = await seed("many");
     await db.execute(
-      sql`insert into inbox_item (org_id, kind, direction, external_ref) select ${orgId}, 'bill', 'purchase', 'M' || n from generate_series(1, 10000) n`,
+      sql`insert into inbox_item (org_id, kind, source, direction, external_ref) select ${orgId}, 'bill', 'mydata_received', 'purchase', 'M' || n from generate_series(1, 10000) n`,
     );
     await db.execute(
       sql`insert into document_flag (org_id, kind, inbox_item_id) select org_id, 'possible_duplicate', id from inbox_item where org_id = ${orgId}`,
@@ -102,7 +102,7 @@ describe("an inbox item's kind and status", () => {
     isReceipt?: boolean;
   }) =>
     db.execute(
-      sql`insert into inbox_item (org_id, kind, direction, status, document_id, is_receipt) values (${orgId}, ${row.kind ?? "bill"}, ${row.direction ?? "purchase"}, ${row.status ?? 1}, ${row.onDocument ? documentId : null}, ${row.isReceipt ?? false})`,
+      sql`insert into inbox_item (org_id, kind, source, direction, status, document_id, is_receipt) values (${orgId}, ${row.kind ?? "bill"}, 'mydata_received', ${row.direction ?? "purchase"}, ${row.status ?? 1}, ${row.onDocument ? documentId : null}, ${row.isReceipt ?? false})`,
     );
 
   it.each([

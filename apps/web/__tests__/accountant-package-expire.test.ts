@@ -10,6 +10,7 @@ import {
 import { mkdtemp, readdir, rm, stat } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import type { Job } from "bullmq";
 import { eq, sql } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages } from "@opentab/db/schema";
@@ -17,7 +18,8 @@ import {
   seedOrgWithUser,
   writeUpload,
 } from "./helpers/accountant-package-fixture";
-import { DB_UTC_NOW, seedReadyPackage } from "./helpers/share-fixture";
+import { seedReadyPackage } from "./helpers/share-fixture";
+import { systemRoleDb } from "./helpers/system-role-db";
 
 const { dbHolder, storage } = vi.hoisted(() => ({
   dbHolder: {
@@ -29,10 +31,8 @@ const { dbHolder, storage } = vi.hoisted(() => ({
   storage: { deleted: [] as string[], failing: new Set<string>() },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
+vi.mock("@/lib/tenancy/system-pool", () => ({
+  systemDb: () => systemRoleDb(dbHolder.current),
 }));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
@@ -57,14 +57,19 @@ vi.mock("@/lib/storage", async (importOriginal) => {
 import {
   attemptUnlock,
   createShare,
-  expirePackages,
   packageStorageKey,
 } from "@/lib/accountant-package";
+import { defineSystemJob } from "@/lib/jobs/define-job";
+import { processExpirePackages } from "@/lib/worker/expire-packages";
+
+/** The daily job as the worker runs it. */
+const expirePackages = () =>
+  defineSystemJob("expire-packages", processExpirePackages)({} as Job);
 
 // A database-clock time in UTC. Typed as Date because the insert type has no
 // SQL variant; Drizzle passes the SQL through as is.
 const dbTime = (sign: "-" | "+", interval: string) =>
-  sql.raw(`(${DB_UTC_NOW} ${sign} interval '${interval}')`) as unknown as Date;
+  sql.raw(`(now() ${sign} interval '${interval}')`) as unknown as Date;
 const ago = (interval: string) => dbTime("-", interval);
 
 describe("expirePackages", () => {
@@ -316,7 +321,7 @@ describe("expirePackages", () => {
     expect(await exists(bad.key)).toBe(false);
   });
 
-  it("a row that always fails does not starve the rows behind it, across pages", async () => {
+  it("a row that always fails does not starve the rows behind it", async () => {
     const count = 230;
     await db.insert(accountantPackages).values(
       Array.from({ length: count }, () => ({
@@ -343,7 +348,7 @@ describe("expirePackages", () => {
     const p = await seedPackage(orgA);
     await db
       .update(accountantPackages)
-      .set({ expiresAt: sql.raw(`(${DB_UTC_NOW} + interval '10 days')`) })
+      .set({ expiresAt: sql.raw(`(now() + interval '10 days')`) })
       .where(eq(accountantPackages.id, p.id));
     const share = await createShare(
       {

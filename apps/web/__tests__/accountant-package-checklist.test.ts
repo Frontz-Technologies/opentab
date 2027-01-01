@@ -17,13 +17,13 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
 
-import { getMonthChecklist } from "@/lib/accountant-package";
+import { getMonthChecklist } from "./helpers/accountant-package-scoped";
 import { seedBill } from "./helpers/purchase-view";
 
 const PERIOD = "2026-03";
@@ -129,7 +129,7 @@ describe("getMonthChecklist", () => {
       direction: "purchase" as const,
       orgId: flagOrg.orgId,
       kind: "bill" as const,
-      source: "mailbox",
+      source: "mailbox" as const,
       externalRef: n,
       issueDate,
       status: 3,

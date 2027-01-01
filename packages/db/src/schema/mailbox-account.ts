@@ -32,9 +32,13 @@ export const mailboxAccounts = pgTable(
     folder: varchar("folder", { length: 255 }).notNull().default("INBOX"),
     enabled: boolean("enabled").notNull().default(true),
     maxAgeDays: integer("max_age_days").notNull().default(60),
-    lastTestedAt: timestamp("last_tested_at"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     uniqueIndex("mailbox_account_org_idx").on(table.orgId),

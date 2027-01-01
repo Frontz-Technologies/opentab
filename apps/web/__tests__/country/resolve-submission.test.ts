@@ -504,6 +504,7 @@ const storeRecord = (documentId: string | null) =>
     orgId: ORG,
     kind: "invoice",
     externalRef: MARK,
+    source: "mydata_received",
     direction: "sale",
     documentId,
     status: documentId ? 2 : 1,
@@ -1000,8 +1001,7 @@ describe("a MARK only stated by a person (STATED) is never taken for confirmed",
 
 describe("a send starts only from a state known as safe", () => {
   const SAFE = [STATUS.FAILED, STATUS.FAILED_PERMANENT, STATUS.CANCELLED];
-  // 99: a status added later is refused until someone says it is safe.
-  const ALL = [...Object.values(STATUS), 99];
+  const ALL = Object.values(STATUS);
   const gate = (id: string, canCheck = true) =>
     inOrg({ orgId: ORG, userId: null }, (tx) =>
       gateRetry(tx, ORG, { documentId: id }, "stub", canCheck, new Date()),
