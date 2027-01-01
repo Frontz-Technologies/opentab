@@ -125,7 +125,10 @@ CREATE TABLE "audit_event" (
 	"approval_id" uuid,
 	"idempotency_key" varchar(255),
 	"trace_id" varchar(32),
+	"cause_job" text,
+	"cause_inbox_item_id" uuid,
 	CONSTRAINT "audit_event_actor_kind_check" CHECK ("audit_event"."actor_kind" in ('user', 'agent', 'mcp_client', 'system')),
+	CONSTRAINT "audit_event_cause_job_check" CHECK ("audit_event"."actor_kind" <> 'system' or "audit_event"."cause_job" is not null),
 	CONSTRAINT "audit_event_channel_check" CHECK ("audit_event"."channel" in ('web', 'agent', 'mcp', 'job'))
 );
 --> statement-breakpoint

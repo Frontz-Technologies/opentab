@@ -44,6 +44,7 @@ import { currentTenant } from "@/lib/tenancy";
 import type { Job } from "bullmq";
 import { systemRoleDb } from "./helpers/system-role-db";
 import { seedFile } from "./helpers/documents-fixtures";
+import { attachFetchedPdf } from "@/lib/worker/document-fetch";
 
 const PDF = Buffer.from(`%PDF-1.4\n${"x".repeat(300)}\n%%EOF\n`, "latin1");
 
@@ -64,9 +65,10 @@ function server(
   }) as unknown as Fetch;
 }
 const instant = () => new HostPacer(0, async () => undefined);
-const sweep = (deps: Parameters<typeof runDocumentFetchSweep>[1]) =>
+type Deps = Omit<Parameters<typeof runDocumentFetchSweep>[1], "attach">;
+const sweep = (deps: Deps) =>
   defineSystemJob(QUEUE.DOCUMENT_FETCH, (jobs) =>
-    runDocumentFetchSweep(jobs, deps),
+    runDocumentFetchSweep(jobs, { ...deps, attach: attachFetchedPdf }),
   )({} as Job);
 
 describe("runDocumentFetchSweep", () => {
@@ -181,6 +183,7 @@ describe("runDocumentFetchSweep", () => {
         {
           fetchImpl: server(() => ({ status: 200, body: PDF })),
           pacer: instant(),
+          attach: attachFetchedPdf,
         },
       ),
     )({} as Job);

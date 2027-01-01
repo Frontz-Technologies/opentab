@@ -72,7 +72,7 @@ export const claimFileUpload = defineCapability({
     receiptOf: z.enum(["bill", "supplier_credit"]).optional(),
   }),
   output: z.object({ fileId: z.uuid(), storageKey: z.string() }),
-  auditId: (_input, output) => (output as { fileId: string }).fileId,
+  audit: (_input, output) => ({ entityId: output.fileId }),
   handler: async (ctx, { receiptOf, ...file }) => {
     const { orgId } = ctx.principal;
     const facts = {
@@ -99,7 +99,7 @@ export const confirmFileUpload = defineCapability({
   description: "Marks a claimed file as stored.",
   input: z.strictObject({ fileId: z.uuid(), storageKey: z.string() }),
   output: z.object({ fileId: z.uuid() }),
-  auditId: (input) => (input as { fileId: string }).fileId,
+  audit: ({ fileId }) => ({ entityId: fileId }),
   handler: async (ctx, input) => {
     try {
       await confirmFile(ctx.db, ctx.principal.orgId, input);
@@ -119,7 +119,7 @@ export const addDocumentFile = defineCapability({
   description: "Puts an uploaded file on an expense or a supplier credit.",
   input: fileOfDocument,
   output: z.object({ fileId: z.uuid() }),
-  auditId: (input) => (input as { fileId: string }).fileId,
+  audit: ({ fileId }) => ({ entityId: fileId }),
   revalidate: pages,
   handler: async (ctx, { documentId, fileId }) => {
     try {
@@ -146,7 +146,7 @@ export const removeFileOfDocument = defineCapability({
     "Takes a file off an expense. The daily sweep removes it when nothing else uses it.",
   input: fileOfDocument,
   output: z.object({ fileId: z.uuid() }),
-  auditId: (input) => (input as { fileId: string }).fileId,
+  audit: ({ fileId }) => ({ entityId: fileId }),
   revalidate: pages,
   handler: async (ctx, { documentId, fileId }) => {
     try {

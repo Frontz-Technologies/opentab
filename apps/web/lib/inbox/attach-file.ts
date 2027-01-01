@@ -6,11 +6,10 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { attachFile } from "@/lib/books";
-import { safeExtension } from "@/lib/storage";
 import { inOrg } from "@/lib/tenancy";
-import { uploadFile } from "@/lib/files";
+import type { Db } from "@opentab/db";
 import { isUuid } from "./ids";
-import { lockRecordAndTarget, type Tx } from "./link";
+import { lockRecordAndTarget } from "./link";
 import { takeOrgTurn } from "./lock";
 
 export type AttachResult =
@@ -21,7 +20,7 @@ export type AttachResult =
  * it already has any file. The caller holds the document's lock.
  */
 async function attachToTarget(
-  tx: Tx,
+  tx: Db,
   orgId: string,
   documentId: string,
   fileId: string,
@@ -41,79 +40,66 @@ async function attachToTarget(
   return "attached";
 }
 
+export type AttachSourceResult =
+  | { kind: "attached"; documentId: string }
+  | { kind: "not_found" }
+  | { kind: Exclude<AttachResult, "attached"> };
+
 /**
- * Stores bytes as the linked source row's original file and attaches it. Row
- * lock: two runs attach one file; a file the user added meanwhile wins. Returns
- * "gone" if the row was deleted, ignored or unlinked; the file row stays. markFetched
- * sets PDF state to fetched in the same transaction, so a crash cannot leave a
- * stored file still marked pending.
+ * Puts a stored file on the linked source row's document as its original, and
+ * marks the row's PDF fetched with it. Row lock: two runs attach one file; a
+ * file the user added meanwhile wins. "gone": the row was ignored or unlinked.
  */
-export async function storeAndAttachFile(
+export async function attachSourceFile(
+  tx: Db,
   orgId: string,
-  docId: string,
-  buffer: Buffer,
-  fileName: string,
-  mimeType: string,
-  markFetched = false,
-): Promise<AttachResult> {
-  if (!isUuid(docId)) return "gone";
-  const { id: fileId } = await uploadFile((fn) => inOrg({ orgId }, fn), orgId, {
-    bytes: buffer,
-    name: fileName,
-    mime: mimeType,
-    ext: safeExtension(fileName),
+  itemId: string,
+  fileId: string,
+): Promise<AttachSourceResult> {
+  // A merge of two bills moves the record to the one that stays: in the
+  // organisation's turn it cannot do so between the read and the lock below.
+  await takeOrgTurn(tx, orgId);
+  // Read without a lock to learn the document; the lock order is the document
+  // first, then the record, and the link is checked again under both.
+  const [peek] = await tx
+    .select({
+      status: inboxItems.status,
+      documentId: inboxItems.documentId,
+    })
+    .from(inboxItems)
+    .where(and(eq(inboxItems.id, itemId), eq(inboxItems.orgId, orgId)));
+  if (!peek) return { kind: "not_found" };
+  const { documentId } = peek;
+  if (peek.status !== INBOX_ITEM_STATUS.MATCHED || !documentId) {
+    return { kind: "gone" };
+  }
+  const locked = await lockRecordAndTarget(tx, orgId, {
+    rowId: itemId,
+    documentId,
   });
+  if (
+    !locked ||
+    locked.row.status !== INBOX_ITEM_STATUS.MATCHED ||
+    locked.row.documentId !== documentId
+  ) {
+    return { kind: "gone" };
+  }
+  if (locked.row.fileId) return { kind: "already_has_file" };
 
-  return inOrg({ orgId }, async (tx) => {
-    // A merge of two bills moves the record to the one that stays: in the
-    // organisation's turn it cannot do so between the read and the lock below.
-    await takeOrgTurn(tx, orgId);
-    // Read without a lock to learn the document; the lock order is the document
-    // first, then the record, and the link is checked again under both.
-    const [peek] = await tx
-      .select({ documentId: inboxItems.documentId })
-      .from(inboxItems)
-      .where(
-        and(
-          eq(inboxItems.id, docId),
-          eq(inboxItems.orgId, orgId),
-          eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-        ),
-      );
-    const documentId = peek?.documentId;
-    if (!documentId) return "gone";
-    const locked = await lockRecordAndTarget(tx, orgId, {
-      rowId: docId,
-      documentId,
-    });
-    if (
-      !locked ||
-      locked.row.status !== INBOX_ITEM_STATUS.MATCHED ||
-      locked.row.documentId !== documentId
-    ) {
-      return "gone";
-    }
-    if (locked.row.fileId) return "already_has_file";
-
-    const result = await attachToTarget(tx, orgId, documentId, fileId);
-    if (result !== "attached") return result;
-    await tx
-      .update(inboxItems)
-      .set({
-        fileId,
-        fetchedAt: new Date(),
-        updatedAt: new Date(),
-        ...(markFetched
-          ? {
-              pdfState: INBOX_ITEM_PDF_STATE.FETCHED,
-              pdfReason: null,
-              pdfNextAttemptAt: null,
-            }
-          : {}),
-      })
-      .where(and(eq(inboxItems.id, docId), eq(inboxItems.orgId, orgId)));
-    return "attached";
-  });
+  const result = await attachToTarget(tx, orgId, documentId, fileId);
+  if (result !== "attached") return { kind: result };
+  await tx
+    .update(inboxItems)
+    .set({
+      fileId,
+      fetchedAt: new Date(),
+      updatedAt: new Date(),
+      pdfState: INBOX_ITEM_PDF_STATE.FETCHED,
+      pdfReason: null,
+      pdfNextAttemptAt: null,
+    })
+    .where(and(eq(inboxItems.id, itemId), eq(inboxItems.orgId, orgId)));
+  return { kind: "attached", documentId };
 }
 
 /** True when the document a source row is linked to already holds any file. */

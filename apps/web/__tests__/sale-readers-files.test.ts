@@ -74,11 +74,7 @@ vi.mock("@/lib/inbox/lock", async () => ({
   takeOrgTurn: async () => {},
 }));
 
-import {
-  linkedTargetHasFile,
-  stageSourceFile,
-  storeAndAttachFile,
-} from "@/lib/inbox";
+import { linkedTargetHasFile, stageSourceFile } from "@/lib/inbox";
 import {
   listBatchInvoices,
   listBulkBatches,
@@ -90,6 +86,7 @@ import {
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { attachFile } from "@/lib/books";
 import { resolveFlag } from "./helpers/inbox-writers";
+import { storeAndAttach } from "./helpers/attach-job";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 const BYTES = Buffer.from("%PDF-1.4 a sale");
@@ -218,8 +215,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
   });
 
   describe("a fetched file for a linked sale", () => {
-    const store = (id: string) =>
-      storeAndAttachFile(a.orgId, id, BYTES, "a.pdf", "application/pdf", false);
+    const store = (id: string) => storeAndAttach(a.orgId, id, BYTES);
 
     it("goes to file and document_attachment, and the row keeps it", async () => {
       const doc = await seed(() =>

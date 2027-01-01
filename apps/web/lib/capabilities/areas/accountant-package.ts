@@ -29,7 +29,7 @@ import { createLogger } from "@/lib/logging";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 import { CapabilityError, reasonError } from "../core/errors";
-import { todayFor } from "../core/context";
+import { todayFor, userOf } from "../core/context";
 
 const log = createLogger("accountant-share-actions");
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -73,12 +73,7 @@ const startBuild = defineCapability({
       );
     }
     const orgId = ctx.principal.orgId;
-    const pkg = await createBuildingPackage(
-      orgId,
-      ctx.principal.userId,
-      period,
-      ctx.db,
-    );
+    const pkg = await createBuildingPackage(orgId, userOf(ctx), period, ctx.db);
     if (!pkg.created) return { id: pkg.id, created: false };
 
     // Job row saved with the package; tried at once after commit.
@@ -126,7 +121,7 @@ const createShareLink = defineCapability({
     const share = await createShare(
       {
         orgId: ctx.principal.orgId,
-        userId: ctx.principal.userId,
+        userId: userOf(ctx),
         ...input,
       },
       ctx.db,
@@ -163,7 +158,7 @@ const revokeShareLink = defineCapability({
     const revoked = await revokeShare(
       {
         orgId: ctx.principal.orgId,
-        userId: ctx.principal.userId,
+        userId: userOf(ctx),
         packageId: id,
       },
       ctx.db,
@@ -208,7 +203,7 @@ const emailShareLink = defineCapability({
     if (!share) throw new CapabilityError("not_found", "No live link");
 
     const slot = await reserveEmailSlot(
-      { orgId, userId: ctx.principal.userId, packageId: id, recipient },
+      { orgId, userId: userOf(ctx), packageId: id, recipient },
       ctx.db,
     );
     if (!slot.ok) {

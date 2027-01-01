@@ -279,3 +279,97 @@ export function coverageProblems(tree: Tree, lists: CoverageLists): string[] {
 
   return problems;
 }
+
+/** What a queue's processor does: run a command, or a write no command covers. */
+export type QueueUse =
+  | { command: string }
+  /** Why its writes are technical, not writes to the books. */
+  | { technical: string }
+  /** It books without a command; `bookingProblems` names where. */
+  | { pending: string };
+
+const QUEUE_WORKER = /new Worker\(\s*(?:QUEUE\.(\w+))?/g;
+
+/** One line per queue of the worker that the list does not describe truly. */
+export function queueProblems(
+  tree: Tree,
+  queues: Record<string, QueueUse>,
+): string[] {
+  const found = [...(tree["worker.ts"] ?? "").matchAll(QUEUE_WORKER)].map(
+    (m) => m[1] ?? "?",
+  );
+  const problems = found
+    .filter((q) => !(q in queues))
+    .map((q) => `${q}: a worker nobody listed`);
+  for (const [queue, use] of Object.entries(queues)) {
+    if (!found.includes(queue)) {
+      problems.push(`${queue}: listed but the worker has no such queue`);
+    } else if ("command" in use) {
+      const src = tree[use.command];
+      const names = src
+        ? factsOf(use.command, src).importedNames["@/lib/capabilities"]
+        : undefined;
+      if (!names?.includes("execute")) {
+        problems.push(`${queue}: ${use.command} runs no command`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** The domain writes a background path could call past the capabilities. */
+const BOOKING_WRITES = new Set([
+  "applyTransition",
+  "attachFile",
+  "attachSourceFile",
+  "cancelSaleDocument",
+  "completeSourceRecord",
+  "confirmSentCopy",
+  "createBill",
+  "createDocumentLink",
+  "createDocumentOnce",
+  "ignoreStagedSource",
+  "ingestSourceRecord",
+  "linkRowToSaleDocument",
+  "raiseAmountMismatch",
+  "recordAutomaticPayment",
+  "recordPayment",
+  "refreshStoredRow",
+  "resumeSourceRecord",
+  "voidPayment",
+]);
+/** Background code: `lib` but where those writes live or run in a command. */
+const BACKGROUND =
+  /^(worker\.ts$|lib\/(?!(books|capabilities|demo|document-files|import|inbox)\/))/;
+
+/**
+ * One line per booking write called outside its homes and not listed, and per
+ * listed one that is gone.
+ */
+export function bookingProblems(
+  tree: Tree,
+  listed: Record<string, string[]>,
+): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const [file, src] of Object.entries(tree)) {
+    if (!BACKGROUND.test(file)) continue;
+    for (const names of Object.values(factsOf(file, src).importedNames)) {
+      for (const name of names) {
+        if (!BOOKING_WRITES.has(name)) continue;
+        seen.add(`${file}#${name}`);
+        if (!listed[file]?.includes(name)) {
+          problems.push(`${file}#${name}: books outside a command`);
+        }
+      }
+    }
+  }
+  for (const [file, names] of Object.entries(listed)) {
+    for (const name of names) {
+      if (!seen.has(`${file}#${name}`)) {
+        problems.push(`${file}#${name}: listed but no longer called`);
+      }
+    }
+  }
+  return problems;
+}

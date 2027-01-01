@@ -179,7 +179,7 @@ export const importRecords = defineCapability({
   risk: "R2",
   permission: "settings.manage",
   surfaces: ["web"],
-  auditId: (i) => (i as z.output<typeof input>).importId,
+  audit: (i) => ({ entityId: i.importId }),
   // A credit note changes the open amount of the invoice it names.
   revalidate: ({ entityKey }) =>
     SALE_KINDS[entityKey]

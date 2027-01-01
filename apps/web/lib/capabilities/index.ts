@@ -16,6 +16,7 @@ export { defineEntity } from "./core/entities";
 export type { EntityDef } from "./core/entities";
 export {
   buildContext,
+  contextForJob,
   contextForMcp,
   forThread,
   todayFor,

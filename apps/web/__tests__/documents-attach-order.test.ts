@@ -8,6 +8,7 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg, storedRow } from "./helpers/documents-fixtures";
 import { seedBill } from "./helpers/purchase-view";
+import { storeAndAttach } from "./helpers/attach-job";
 
 const { dbHolder, hooks } = vi.hoisted(() => ({
   dbHolder: {
@@ -49,8 +50,6 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
   };
 });
 
-import { storeAndAttachFile } from "@/lib/inbox/attach-file";
-
 /** TX-5f-2: the target is read unlocked, locked first, and checked again. */
 describe("attaching a file takes the bill lock first", () => {
   let teardown: () => Promise<void>;
@@ -78,13 +77,7 @@ describe("attaching a file takes the bill lock first", () => {
         .set({ documentId: second.id })
         .where(eq(inboxItems.id, row.id));
     };
-    const result = await storeAndAttachFile(
-      orgId,
-      row.id,
-      Buffer.from("pdf"),
-      "a.pdf",
-      "application/pdf",
-    );
+    const result = await storeAndAttach(orgId, row.id, Buffer.from("pdf"));
 
     expect(result).toBe("gone");
     expect(await db.select().from(documentAttachments)).toHaveLength(0);

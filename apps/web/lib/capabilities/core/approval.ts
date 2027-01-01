@@ -15,15 +15,18 @@ const OWN_ACTOR = {
   job: "system",
 } as const;
 
-/** A channel runs only with its own kind of actor. */
+/** A channel runs only with its own kind of actor; `system` is the job's role and no other's. */
 export function actorMatchesChannel(ctx: ExecutionContext): boolean {
-  return OWN_ACTOR[ctx.channel] === ctx.actor.kind;
+  return (
+    OWN_ACTOR[ctx.channel] === ctx.actor.kind &&
+    (ctx.principal.role === "system") === (ctx.channel === "job")
+  );
 }
 
 /**
  * A write on agent or MCP that is not a dry run needs an approved proposal:
  * the context names it, and `claimProposal` takes it in the command's own
- * transaction. Web forms and jobs are not covered; a job calls `propose`.
+ * transaction. Web forms and jobs are not covered.
  */
 export function approvalRule(
   def: Capability,

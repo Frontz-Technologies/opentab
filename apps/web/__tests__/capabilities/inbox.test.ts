@@ -266,13 +266,16 @@ const createFrom = (inboxItemId: string) =>
   execute("create_bill_from_record", { inboxItemId }, ctxFor(db));
 
 describe("what an inbox answer leaves stored", () => {
-  it("books a record and names it in the audit row", async () => {
+  it("books a record and names the bill and its cause in the audit row", async () => {
     const row = await received({ counterpartyTaxId: "998877665" });
 
     const out = await createFrom(row.id);
 
     expect(out).toMatchObject({ ok: true, data: { kind: "created" } });
-    expect(await auditOf("create_bill_from_record", row.id)).toHaveLength(1);
+    const booked = (await rowOf(row.id)).documentId!;
+    expect(await auditOf("create_bill_from_record", booked)).toMatchObject([
+      { causeInboxItemId: row.id, causeJob: null },
+    ]);
   });
 
   it("keeps the card it raised for a record with another total than its bill", async () => {
@@ -347,7 +350,12 @@ describe("what an inbox answer leaves stored", () => {
 
     await resolve({ flagId: flag.id, action: "dismiss" });
 
-    expect(await auditOf("resolve_inbox_flag", flag.id)).toHaveLength(1);
+    expect(
+      await auditOf(
+        "resolve_inbox_flag",
+        (flag.documentId ?? flag.inboxItemId)!,
+      ),
+    ).toMatchObject([{ causeInboxItemId: flag.inboxItemId }]);
   });
 
   it("confirms a bill without VAT and records it in the audit", async () => {

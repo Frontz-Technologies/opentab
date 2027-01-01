@@ -6,11 +6,12 @@ import {
   type InboxItemPdfState,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { isUuid, linkedTargetHasFile, storeAndAttachFile } from "@/lib/inbox";
+import { uploadFile } from "@/lib/files";
+import { type AttachResult, isUuid, linkedTargetHasFile } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import type { safeFetch } from "@/lib/net-safety";
 import { fetchPdf } from "./fetch-pdf";
-import { StorageLimitError } from "@/lib/storage";
+import { safeExtension, StorageLimitError } from "@/lib/storage";
 import { inOrg, pdfDue } from "@/lib/tenancy";
 import { classifyOutcome, type PdfDecision } from "./outcome";
 import { checkPdfUrl } from "./url-policy";
@@ -22,6 +23,16 @@ const CLAIM_MS = 10 * 60 * 1000;
 
 export type FetchDocumentResult =
   "gone" | "no_link" | "not_claimed" | "skipped" | PdfDecision["state"];
+
+/**
+ * Puts the stored file on the row's document and marks its PDF fetched; the job
+ * gives it. It throws when nothing was decided, so the fetch is tried again.
+ */
+export type AttachSource = (
+  orgId: string,
+  inboxItemId: string,
+  fileId: string,
+) => Promise<AttachResult>;
 
 /** The link as written in the provider payload, or null. Only a string counts. */
 function linkFromPayload(payload: unknown): string | null {
@@ -73,6 +84,7 @@ async function writeState(
 export async function fetchDocumentPdf(
   orgId: string,
   docId: string,
+  attach: AttachSource,
   fetchImpl?: typeof safeFetch,
 ): Promise<FetchDocumentResult> {
   if (!isUuid(docId) || !isUuid(orgId)) return "not_claimed";
@@ -99,7 +111,7 @@ export async function fetchDocumentPdf(
   if (!claimed) return "not_claimed";
 
   try {
-    return await processClaimed(orgId, docId, claimed, fetchImpl);
+    return await processClaimed(orgId, docId, claimed, attach, fetchImpl);
   } catch (err) {
     // Storage or database errors count as transient so the five-try cap ends
     // them.
@@ -137,6 +149,7 @@ async function processClaimed(
   orgId: string,
   docId: string,
   claimed: Claimed,
+  attach: AttachSource,
   fetchImpl?: typeof safeFetch,
 ): Promise<FetchDocumentResult> {
   const link = linkFromPayload(claimed.payload);
@@ -171,14 +184,14 @@ async function processClaimed(
   });
   let decision = classifyOutcome(out, claimed.attempts);
   if (out.kind === "pdf") {
-    const attached = await storeAndAttachFile(
-      orgId,
-      docId,
-      out.bytes,
-      storedName(claimed.mark),
-      "application/pdf",
-      true,
-    );
+    const name = storedName(claimed.mark);
+    const file = await uploadFile((fn) => inOrg({ orgId }, fn), orgId, {
+      bytes: out.bytes,
+      name,
+      mime: "application/pdf",
+      ext: safeExtension(name),
+    });
+    const attached = await attach(orgId, docId, file.id);
     if (attached === "gone") return "gone";
     if (attached !== "attached") {
       await writeState(orgId, docId, STATE.SKIPPED, "user_file", null);

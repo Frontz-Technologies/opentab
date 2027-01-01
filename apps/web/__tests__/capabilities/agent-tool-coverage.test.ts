@@ -175,7 +175,11 @@ describe("agent tool coverage (AC-1)", () => {
     const rest = registry.capabilities
       .filter(
         (c) =>
-          c.entity !== "proposal" && !offered(ctx, c) && !isClosedDocument(c),
+          c.entity !== "proposal" &&
+          !offered(ctx, c) &&
+          !isClosedDocument(c) &&
+          // No person's channel has a job's command (job-channel.test.ts).
+          c.surfaces.join() !== "job",
       )
       .map((c) => c.name)
       .sort();

@@ -1,7 +1,7 @@
 import type { Db } from "@opentab/db";
 import { auditEvents, type NewAuditEvent } from "@opentab/db/schema";
 import { createLogger } from "@/lib/logging";
-import type { Capability } from "./define";
+import type { AuditRef, Capability } from "./define";
 import type { ExecutionContext } from "./context";
 import { sqlStateOf } from "./failure";
 import { hashInput } from "./input-hash";
@@ -17,10 +17,28 @@ const idOf = (value: unknown): string | null => {
   return typeof id === "string" && UUID.test(id) ? id : null;
 };
 
-export function entityIdOf(def: Capability, input: unknown, output: unknown) {
-  if (def.auditId)
-    return output === undefined ? null : def.auditId(input, output);
-  return idOf(input) ?? (def.operation === "create" ? idOf(output) : null);
+/**
+ * What the row of a call names; without an output the call did not finish and
+ * a definition with `audit` names nothing. Null: a job call that changed
+ * nothing and writes no row.
+ */
+export function auditRefOf(
+  def: Capability,
+  ctx: ExecutionContext,
+  input: unknown,
+  output: unknown,
+): AuditRef | null {
+  if (!def.audit) {
+    const id =
+      idOf(input) ?? (def.operation === "create" ? idOf(output) : null);
+    return { entityId: id };
+  }
+  if (output === undefined) return { entityId: null };
+  const ref = def.audit(input, output);
+  if (!ref && ctx.channel !== "job") {
+    throw new Error(`${def.name}: only a job call may skip its audit row`);
+  }
+  return ref;
 }
 
 /**
@@ -31,7 +49,8 @@ export function entityIdOf(def: Capability, input: unknown, output: unknown) {
 function auditRow(
   def: Capability,
   ctx: ExecutionContext,
-  e: { outcome: string; input?: unknown; output?: unknown },
+  ref: AuditRef,
+  e: { outcome: string; input?: unknown },
 ): NewAuditEvent {
   const key = ctx.idempotencyKey;
   return {
@@ -42,7 +61,9 @@ function auditRow(
     channel: ctx.channel,
     capability: def.name,
     entity: def.entity,
-    entityId: entityIdOf(def, e.input, e.output),
+    entityId: ref.entityId,
+    causeJob: ctx.actor.kind === "system" ? ctx.actor.job : null,
+    causeInboxItemId: ref.inboxItemId ?? null,
     inputHash:
       e.input === undefined || def.secretInput ? null : hashInput(e.input),
     outcome: e.outcome,
@@ -60,9 +81,11 @@ export async function recordOk(
   input: unknown,
   output: unknown,
 ) {
+  const ref = auditRefOf(def, ctx, input, output);
+  if (!ref) return;
   await db
     .insert(auditEvents)
-    .values(auditRow(def, ctx, { outcome: "ok", input, output }));
+    .values(auditRow(def, ctx, ref, { outcome: "ok", input }));
 }
 
 /**
@@ -76,7 +99,11 @@ export async function recordRefusal(
   seen: { input?: unknown; output?: unknown } = {},
 ) {
   try {
-    const row = auditRow(def, ctx, { outcome: code, ...seen });
+    const ref = auditRefOf(def, ctx, seen.input, seen.output);
+    const row = auditRow(def, ctx, ref ?? { entityId: null }, {
+      outcome: code,
+      input: seen.input,
+    });
     await scopeFor(ctx).inOrg((db) => db.insert(auditEvents).values(row));
   } catch (e) {
     log.error("audit row not written", {
