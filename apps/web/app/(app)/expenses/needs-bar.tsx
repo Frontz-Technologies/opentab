@@ -1,14 +1,18 @@
 import { getTranslations } from "next-intl/server";
 import { AnimatedFilterBar } from "@/components/ui/animated-filter-bar";
-import type { BillNeedFilter } from "@/lib/expenses/bill-chips";
-import { billHref, NEEDS_FILTERS, type BillListParams } from "./bill-params";
+import {
+  billHref,
+  NEEDS_FILTERS,
+  type BillListParams,
+  type NeedFilter,
+} from "./bill-params";
 
 interface NeedsBarProps {
   params: BillListParams;
-  counts: Record<BillNeedFilter, number>;
+  counts: Record<NeedFilter, number>;
 }
 
-const LABELS: Record<BillNeedFilter, string> = {
+const LABELS: Record<NeedFilter, string> = {
   any: "label",
   receipt: "receipt",
   category: "category",

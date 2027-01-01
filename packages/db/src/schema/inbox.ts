@@ -54,6 +54,8 @@ export const INBOX_ITEM_PDF_STATE = {
   BLOCKED: "blocked",
   FAILED: "failed",
   SKIPPED: "skipped",
+  /** The record came without a download link. */
+  NO_LINK: "no_link",
 } as const;
 
 export type InboxItemPdfState =
