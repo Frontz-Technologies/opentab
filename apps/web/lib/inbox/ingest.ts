@@ -160,20 +160,7 @@ export function isStatedEuro(currency: string | null): boolean {
   return currency?.toUpperCase() === "EUR";
 }
 
-/**
- * Stores one source record and links or drafts it. The same
- * `(source, externalRef)` returns `duplicate`, or `ignored` when the user
- * deleted the linked document.
- *
- * The store and the settle are one transaction each, both under the
- * organisation's turn, so two sources cannot both draft an expense for one
- * document. Never issues or submits an invoice.
- *
- * The file of a new record is stored before the turn, so a slow store holds
- * nobody up. A lock timeout (`OrgLockTimeoutError`) on the store writes no row,
- * and the file is left to the sweep; one on the settle leaves the row to be
- * settled.
- */
+/** Stores one source record, then links or drafts it; a known `(source, externalRef)` is `duplicate`. */
 export async function ingestSourceRecord(
   orgId: string,
   input: SourceRecordInput,
@@ -215,5 +202,24 @@ export async function ingestSourceRecord(
     return { kind: "ignored", inboxItemId: inserted.id };
   }
   const outcome = await settleStoredRow(orgId, inserted, options);
-  return outcome ?? { kind: "duplicate", inboxItemId: inserted.id };
+  return outcome ?? settledMeanwhile(orgId, inserted);
+}
+
+/** What another record's write made of a new row before its own settle. */
+async function settledMeanwhile(
+  orgId: string,
+  { id, kind }: StoredRow,
+): Promise<IngestOutcome> {
+  const [row] = await inOrg({ orgId }, (db) =>
+    db
+      .select({ documentId: inboxItems.documentId })
+      .from(inboxItems)
+      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id))),
+  );
+  const documentId = row?.documentId;
+  if (!documentId) return { kind: "duplicate", inboxItemId: id };
+  const linked = { kind: "linked", inboxItemId: id } as const;
+  if (kind === "invoice") return { ...linked, invoiceId: documentId };
+  if (kind === "credit_note") return { ...linked, creditNoteId: documentId };
+  return { ...linked, expenseId: documentId };
 }

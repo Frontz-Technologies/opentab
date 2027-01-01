@@ -14,7 +14,7 @@ import { settleStoredRow } from "./settle";
 import { documentTaxIdKey } from "./tax-id-key";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE } from "./read-state";
-import { markSourceSettled, setReadStateSql } from "./staged";
+import { setReadStateSql } from "./staged";
 import { sourceRecordSchema, type IngestOutcome } from "./types";
 import { documentKindOf } from "./document-kind";
 import { SOURCE_RECORD_KIND } from "./types";
@@ -116,8 +116,5 @@ export async function completeSourceRecord(
     throw err;
   }
   if (!outcome) return { kind: "duplicate", inboxItemId };
-  if (outcome.kind !== "unmatched" && outcome.kind !== "duplicate") {
-    await inOrg({ orgId }, (db) => markSourceSettled(db, orgId, inboxItemId));
-  }
   return outcome;
 }

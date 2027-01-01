@@ -22,6 +22,8 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
+import { releaseSourceRecords } from "@/lib/inbox/delete-hook";
+import { inOrg } from "@/lib/tenancy";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import {
   FIXTURE_DAY,
@@ -574,6 +576,19 @@ describe("other issued documents", () => {
     expect((await rows())[0]).toMatchObject({
       status: INBOX_ITEM_STATUS.MATCHED,
     });
+  });
+
+  it("a sale whose document is deleted again is booked by the next run", async () => {
+    nextIssued(issued(48));
+    await sync();
+    const [sale] = await invoiceRows();
+    await inOrg({ orgId }, async (tx) => {
+      await releaseSourceRecords(tx, orgId, sale!.id);
+      await tx.delete(documents).where(eq(documents.id, sale!.id));
+    });
+
+    await sync();
+    expect(await invoiceRows()).toHaveLength(1);
   });
 
   it("a sandbox run counts what it would create and writes nothing", async () => {

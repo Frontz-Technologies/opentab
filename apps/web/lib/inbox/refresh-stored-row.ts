@@ -186,14 +186,7 @@ const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
       ),
     );
 
-/**
- * Refreshes a stored row from a re-read myDATA record; skips ignored rows. The
- * row always stores the new figures and payload and keeps its link. An unlinked
- * row whose amount, review reason, number, day, currency or kind changed loses
- * its open cards and is to be settled again, which happens in a second
- * transaction. A linked bill is never changed silently (followOnBill). Returns
- * what came of it, or null. Never touches an expense.
- */
+/** Stores a re-read myDATA record on its row, then settles it again if an unlinked one changed. */
 export async function refreshStoredRow(
   orgId: string,
   id: string,
@@ -215,22 +208,24 @@ export async function refreshStoredRow(
     const manualOnly = options.manualOnly ?? row.manualOnly;
     const changes = changesOf(row, record, org.countryCode);
     if (!changes && manualOnly === row.manualOnly) return null;
+    // A record no longer match-only is settled like a changed one.
+    const again =
+      changes?.settle || (isUnlinked(row) && row.manualOnly && !manualOnly);
     const [updated] = await tx
       .update(inboxItems)
       .set({
         ...changes?.set,
         manualOnly,
-        ...(changes?.settle && { toBeSettled: true }),
+        ...(again && { toBeSettled: true, buildFailure: null }),
         updatedAt: new Date(),
       })
       .where(own)
       .returning();
-    if (!changes) return null;
-    if (changes.settle) {
+    if (again) {
       await dropSyncCards(tx, orgId, id);
       return { resettle: updated };
     }
-    if (!bill) return null;
+    if (!changes || !bill) return null;
     const flagId = await followOnBill(
       tx,
       orgId,

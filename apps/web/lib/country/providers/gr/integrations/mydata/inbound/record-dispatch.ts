@@ -21,7 +21,6 @@ import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import {
   ingestSourceRecord,
-  OrgLockTimeoutError,
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
@@ -68,8 +67,17 @@ export interface RecordContext {
 /** What settles a stored row: one place for the live sync and the repair. */
 export function settleOptionsFor(
   invoice: ParsedInvoice,
-): Pick<IngestOptions, "afterLink" | "prepare" | "readSale"> {
+  direction: MydataDirection,
+): Pick<
+  IngestOptions,
+  "afterLink" | "prepare" | "readSale" | "ignoreIfUnmatched"
+> {
   return {
+    // A document cancelled before it was first seen is usually reissued:
+    // creating it would count the money twice. A match is still linked.
+    ...(isCancelledNew(invoice, direction)
+      ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
+      : {}),
     afterLink: fillMissingVat,
     prepare: (row: InboxItem) => prepareReceived(row, invoice),
     readSale: (row: InboxItem) =>
@@ -79,6 +87,19 @@ export function settleOptionsFor(
         row.kind === "credit_note" ? "credit_note" : "invoice",
       ),
   };
+}
+
+/** A cancelled record of a type that would become a bill or invoice. */
+function isCancelledNew(invoice: ParsedInvoice, direction: MydataDirection) {
+  const type = invoice.invoiceHeader.invoiceType;
+  const policy = documentPolicy(
+    type,
+    direction === "received" ? "received" : "issued",
+  );
+  return (
+    !!invoice.cancelledByMark &&
+    policy.action === creatingAction(direction, policy, type)
+  );
 }
 
 export const sourceForDirection = (direction: MydataDirection) =>
@@ -105,10 +126,9 @@ export const noteSourceFailure = (
     noteBuildFailure(db, orgId, source, mark, err),
   ).catch(() => undefined);
 
-/** A busy turn, or a refusal that waits for a person elsewhere (a closed period), is no failed attempt. */
+/** A refusal that waits for a person to act elsewhere (a closed period) is no failed attempt. */
 export const isWaiting = (err: unknown): boolean =>
-  err instanceof OrgLockTimeoutError ||
-  (err instanceof BuildError && err.code === "period_closed");
+  err instanceof BuildError && err.code === "period_closed";
 
 export async function findSourceRow(
   orgId: string,
@@ -315,7 +335,7 @@ async function ignoreReasonFor(
 }
 
 /** An outcome that names a source row (and maybe a target) to cancel. */
-function hasCancellableTarget(
+export function hasCancellableTarget(
   outcome: IngestOutcome,
 ): outcome is Exclude<IngestOutcome, { kind: "duplicate" | "ignored" }> {
   return outcome.kind !== "duplicate" && outcome.kind !== "ignored";
@@ -424,7 +444,7 @@ export async function dispatchInvoice(
     direction === "received" ? "received" : "issued",
   );
   const creates = creatingAction(direction, policy, header.invoiceType);
-  const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
+  const cancelledNew = isCancelledNew(invoice, direction);
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
@@ -438,12 +458,7 @@ export async function dispatchInvoice(
       policy.action !== creates ||
       sent.kind === "differs" ||
       sent.kind === "cancelled",
-    // A document cancelled before it was first seen is usually reissued:
-    // creating it would count the money twice. A match is still linked.
-    ...(cancelledNew
-      ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
-      : {}),
-    ...settleOptionsFor(invoice),
+    ...settleOptionsFor(invoice, direction),
   };
   if (known) {
     await raiseSentCard(orgId, sent, known.id);

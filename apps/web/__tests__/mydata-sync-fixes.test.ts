@@ -381,11 +381,12 @@ describe("a document that is already cancelled when first seen", () => {
   });
 
   it("repair does not draft a stored row whose payload says it was cancelled", async () => {
-    m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
-    // A foreign amount waits for its rate.
+    // A foreign amount waits for its rate, at the first sync and its repair.
+    m.fx.mockRejectedValue(new Error("rates unavailable"));
     m.requestPage.mockResolvedValueOnce(page([inv(1, { currency: "USD" })]));
     await sync();
     expect(await expenseRows()).toHaveLength(0);
+    m.fx.mockResolvedValue({ rate: 1 });
     await db()
       .update(inboxItems)
       .set({
@@ -488,7 +489,7 @@ describe("repair is not starved by rows that stay unmatched on purpose", () => {
       currency: "EUR",
       issueDate: target!.issueDate,
       rawPayloadJson: manual,
-      toBeSettled: false,
+      buildFailure: "supplier_required" as const,
       // Older than the target, so a plain oldest-first batch is all filler.
       createdAt: new Date(Date.now() - 1_000_000 + i),
     }));

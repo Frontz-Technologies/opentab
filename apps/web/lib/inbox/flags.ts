@@ -383,6 +383,9 @@ export async function planFlagBill(
     : null;
 }
 
+/** The results that mean the card was answered. */
+const ANSWERED = ["resolved", "dismissed", "created", "linked"];
+
 /**
  * Settles one open flag with the action of a card button, in the caller's
  * transaction and the organisation's turn: an answer never meets a sync, a
@@ -404,6 +407,15 @@ export async function resolveFlag(
     .from(documentFlags)
     .where(and(eq(documentFlags.id, flagId), eq(documentFlags.orgId, orgId)));
   const result = await resolveLocked(tx, orgId, flagId, action, context);
+  // A person answered: no later run settles the row behind the answer.
+  if (card?.inboxItemId && ANSWERED.includes(result.kind)) {
+    await tx
+      .update(inboxItems)
+      .set({ toBeSettled: false })
+      .where(
+        and(eq(inboxItems.id, card.inboxItemId), eq(inboxItems.orgId, orgId)),
+      );
+  }
   if (card && context.settled) {
     context.settled(await subjectOf(tx, orgId, card, action, result));
   }
@@ -419,7 +431,7 @@ async function subjectOf(
 ): Promise<CardSubject> {
   const inboxItemId = card.inboxItemId ?? undefined;
   const { kind } = result;
-  if (!["resolved", "dismissed", "created", "linked"].includes(kind)) {
+  if (!ANSWERED.includes(kind)) {
     return { inboxItemId };
   }
   const [item] = inboxItemId

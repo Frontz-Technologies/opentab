@@ -53,6 +53,14 @@ export function repairableRows(
     eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
     isNull(inboxItems.documentId),
     eq(inboxItems.toBeSettled, true),
+    // Only a person can name who is owed, or fix an amount.
+    or(
+      isNull(inboxItems.buildFailure),
+      notInArray(inboxItems.buildFailure, [
+        "supplier_required",
+        "too_many_decimals",
+      ]),
+    ),
     notExists(
       new QueryBuilder()
         .select({ one: sql`1` })
@@ -91,14 +99,6 @@ export async function willBeRepaired(
         eq(inboxItems.id, rowId),
         eq(inboxItems.orgId, orgId),
         repairableRows(orgId, direction, cursor),
-        // Only a person can name who is owed, or fix an amount.
-        or(
-          isNull(inboxItems.buildFailure),
-          notInArray(inboxItems.buildFailure, [
-            "supplier_required",
-            "too_many_decimals",
-          ]),
-        ),
       ),
     )
     .limit(1);

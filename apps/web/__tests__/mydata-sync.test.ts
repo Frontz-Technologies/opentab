@@ -38,8 +38,23 @@ const { dbHolder, m } = vi.hoisted(() => ({
     transmitted: vi.fn(),
     loadMydataConfig: vi.fn(),
     fx: vi.fn(),
+    // The first `free` turns are given, the next `busy` ones time out.
+    turn: { free: 0, busy: 0 },
   },
 }));
+
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      if (m.turn.free-- <= 0 && m.turn.busy-- > 0) {
+        throw new real.OrgLockTimeoutError();
+      }
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
 
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
@@ -1021,5 +1036,59 @@ describe("setStartDate", () => {
       ok: false,
       reason: "no_credentials",
     });
+  });
+});
+
+describe("a run that meets a busy turn", () => {
+  beforeEach(async () => {
+    orgId = await seedOrg(db(), `mydata-busy-${++slugCounter}`);
+    m.turn.free = 0;
+    m.turn.busy = 0;
+    m.fx.mockReset().mockResolvedValue({ rate: 1.1 });
+    m.requestPage.mockReset();
+    m.transmitted.mockReset().mockResolvedValue(page([]));
+    m.loadMydataConfig.mockResolvedValue(production);
+  });
+
+  it("does not move past a correction it could not store, and counts no failure", async () => {
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { issuerVat: undefined })]),
+    );
+    await sync();
+    await db()
+      .update(inboxItems)
+      .set({ buildFailure: "supplier_required" })
+      .where(eq(inboxItems.orgId, orgId));
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { net: "200.00" }), inv(2)]),
+    );
+    m.turn.busy = 1;
+    await sync();
+
+    expect((await counts()).failed).toEqual([]);
+    expect((await cursor())?.baselineMark).toBe(mark(1));
+    expect((await cursor())?.attempts).toEqual({});
+    const first = (await rows()).find((r) => r.externalRef === mark(1));
+    expect(first?.buildFailure).toBe("supplier_required");
+  });
+
+  it("settles a cancelled record of a type never drafted as a live run does", async () => {
+    m.requestPage.mockResolvedValueOnce(
+      page([inv(1, { type: "3.1", cancelledByMark: mark(70) })]),
+    );
+    // The row is stored; the settle is busy, so the next run's repair does it.
+    m.turn.free = 1;
+    m.turn.busy = 1;
+    await sync();
+    m.requestPage.mockResolvedValueOnce(page([]));
+    await sync();
+
+    const [row] = await rows();
+    expect(row!.status).toBe(1);
+    const cards = await db()
+      .select()
+      .from(documentFlags)
+      .where(eq(documentFlags.orgId, orgId));
+    expect(cards.map((c) => c.kind)).toEqual(["cancelled_in_source"]);
   });
 });

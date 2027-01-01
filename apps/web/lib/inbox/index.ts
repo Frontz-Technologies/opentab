@@ -105,7 +105,6 @@ export {
   listNotInvoiceSources,
   listWaitingSources,
   claimUnsettledSources,
-  markSourceSettled,
   releaseUnsettledTries,
   NOT_INVOICE_REASON,
 } from "./staged";

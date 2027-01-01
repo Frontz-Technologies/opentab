@@ -116,7 +116,7 @@ describe("ingest hooks used by the myDATA sync", () => {
     ).toMatchObject({ number: "PREPARED" });
   });
 
-  it("only a row the books could not take yet stays to be settled", async () => {
+  it("a decided row is not to be settled again", async () => {
     const pending = async (id: string) => {
       const [row] = await dbHolder.current
         .select({ toBeSettled: inboxItems.toBeSettled })
@@ -147,7 +147,7 @@ describe("ingest hooks used by the myDATA sync", () => {
       sourceRecord({ currency: "ZZZ" }),
     );
     expect(odd.kind).toBe("unmatched");
-    expect(await pending(odd.inboxItemId)).toBe(true);
+    expect(await pending(odd.inboxItemId)).toBe(false);
 
     const plain = await ingestSourceRecord(
       orgId,

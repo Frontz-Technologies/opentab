@@ -188,9 +188,8 @@ const unsettled = (db: Db, orgId: string, before: Date) =>
     // A credit note is kept for review and never drafted: nothing to retry.
     ne(inboxItems.kind, "supplier_credit"),
     lt(inboxItems.updatedAt, before),
-    // Settled once (linked, drafted, flagged or ignored): whatever the user
-    // did to the result since, it is not settled again.
-    sql`coalesce(${inboxItems.rawPayloadJson} #>> '{read,settled}', '') <> 'true'`,
+    // A decided row is not settled again, whatever the user did since.
+    eq(inboxItems.toBeSettled, true),
     sql`${inboxItems.rawPayloadJson} -> 'read' ->> 'state' = ${READ_STATE.DONE}`,
     sql`coalesce((${inboxItems.rawPayloadJson} #>> '{read,tries}')::int, 0) < ${MAX_SETTLE_TRIES}`,
     // A closed month is not tried: its tries would be spent before it reopens.
@@ -245,27 +244,6 @@ export async function claimUnsettledSources(
     )
     .returning({ id: inboxItems.id });
   return rows.map((r) => r.id);
-}
-
-/** Remembers that settling ran to an end, so the sweep never settles it again. */
-export async function markSourceSettled(
-  db: Db,
-  orgId: string,
-  id: string,
-): Promise<void> {
-  await db
-    .update(inboxItems)
-    .set({
-      rawPayloadJson: sql`jsonb_set(coalesce(${inboxItems.rawPayloadJson}, '{}'::jsonb), '{read,settled}', 'true'::jsonb)`,
-    })
-    .where(
-      and(
-        eq(inboxItems.id, id),
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.source, INBOX_ITEM_SOURCE.MAILBOX),
-        sql`${inboxItems.rawPayloadJson} -> 'read' is not null`,
-      ),
-    );
 }
 
 /**

@@ -12,7 +12,7 @@ import {
   getStagedSource,
   OrgLockTimeoutError,
   ignoreStagedSource,
-  markSourceSettled,
+  releaseUnsettledTries,
   NOT_INVOICE_REASON,
   resumeSourceRecord,
   saveIncompleteReading,
@@ -108,13 +108,12 @@ export async function processSourceRecord(
     // A crash after the reading was saved: finish linking or drafting.
     if (state === READ_STATE.DONE) {
       try {
-        const outcome = await resumeSourceRecord(orgId, id);
-        if (outcome && outcome.kind !== "unmatched") {
-          await inOrg((db) => markSourceSettled(db, orgId, id));
-        }
+        await resumeSourceRecord(orgId, id);
       } catch (err) {
-        if (err instanceof OrgLockTimeoutError) return { status: "busy" };
-        throw err;
+        if (!(err instanceof OrgLockTimeoutError)) throw err;
+        // A busy turn spends none of the sweep's tries.
+        await inOrg((db) => releaseUnsettledTries(db, orgId, [id], new Date()));
+        return { status: "busy" };
       }
     }
     return { status: "skipped" };

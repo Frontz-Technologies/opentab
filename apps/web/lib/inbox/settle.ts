@@ -117,22 +117,21 @@ async function hasOpenCard(db: Db, orgId: string, id: string) {
   return !!card;
 }
 
-/**
- * Matches a stored row against what the user has (link or flag), then drafts,
- * in one transaction under the organisation's turn; null when the row is not to
- * be settled. A refusal that throws (`BuildError`) writes nothing, and the row
- * stays to be settled.
- */
+/** Links or drafts a stored row in one write under the organisation's turn; null when it is not to be settled. */
 export async function settleStoredRow(
   orgId: string,
   given: StoredRow,
   options: IngestOptions = {},
+  /** True for a later run: a row with an open card waits for the person. */
+  stopAtCard = false,
 ): Promise<IngestOutcome | null> {
   const pricing = await priceOf(orgId, given);
   return inOrg({ orgId }, async (db) => {
     await takeOrgTurn(db, orgId);
     const row = await rowToSettle(db, orgId, given.id);
-    if (!row) return null;
+    if (!row || (stopAtCard && (await hasOpenCard(db, orgId, row.id)))) {
+      return null;
+    }
     if (
       pricing &&
       (row.currency !== pricing.currency ||
@@ -151,16 +150,12 @@ export async function settleStoredRow(
   });
 }
 
-/** Settles a row an earlier run left behind (a crash, a busy turn, no rate); a card stops it. */
+/** Settles a row an earlier run left behind (a crash, a busy turn, no rate). */
 export async function resumeSourceRecord(
   orgId: string,
   rowId: string,
   options: IngestOptions = {},
 ): Promise<IngestOutcome | null> {
-  const row = await inOrg({ orgId }, async (db) =>
-    (await hasOpenCard(db, orgId, rowId))
-      ? null
-      : rowToSettle(db, orgId, rowId),
-  );
-  return row ? settleStoredRow(orgId, row, options) : null;
+  const row = await inOrg({ orgId }, (db) => rowToSettle(db, orgId, rowId));
+  return row ? settleStoredRow(orgId, row, options, true) : null;
 }

@@ -19,6 +19,7 @@ import type { MydataDirection } from "./mapper";
 import {
   applyCancelledTarget,
   failureCode,
+  hasCancellableTarget,
   isWaiting,
   noteSourceFailure,
   settleOptionsFor,
@@ -91,29 +92,21 @@ export async function completeUnfinished(
         received ? "received" : "issued",
       );
       // Matched and flagged like a new record before anything is created.
-      const outcome = await resumeSourceRecord(orgId, row.id, {
-        ...settleOptionsFor(invoice),
-        // The payload may carry a cancellation that arrived after the row.
-        ...(invoice.cancelledByMark
-          ? { ignoreIfUnmatched: IGNORE_REASON.CANCELLED_IN_SOURCE }
-          : {}),
-      });
+      const outcome = await resumeSourceRecord(
+        orgId,
+        row.id,
+        settleOptionsFor(invoice, direction),
+      );
       if (!outcome) continue;
       next = clearAttempt(next, mark);
       tallyRepair(counts, outcome, policy.kind === "credit_note");
-      if (
-        invoice.cancelledByMark &&
-        (outcome.kind === "created" ||
-          outcome.kind === "created_invoice" ||
-          outcome.kind === "created_credit_note" ||
-          outcome.kind === "linked")
-      ) {
+      if (invoice.cancelledByMark && hasCancellableTarget(outcome)) {
         await applyCancelledTarget(orgId, outcome);
       }
     } catch (err) {
-      if (!isWaiting(err)) next = recordAttempt(next, mark);
-      // Nothing is wrong with the record: the row stays to be settled.
+      // A busy turn: nothing is wrong, and the row stays to be settled.
       if (err instanceof OrgLockTimeoutError) continue;
+      if (!isWaiting(err)) next = recordAttempt(next, mark);
       addFailed(counts, mark, failureCode(err));
       await noteSourceFailure(orgId, sourceForDirection(direction), mark, err);
     }

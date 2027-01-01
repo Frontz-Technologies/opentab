@@ -14,6 +14,7 @@ import {
   PeriodClosedError,
   orgCurrencyOf,
 } from "@/lib/books";
+import { isSupportedCurrency } from "@/lib/currency";
 import { companyToday } from "./company-day";
 import {
   billAtRate,
@@ -60,7 +61,7 @@ const firstExpense = (targets: Target[]): ExpenseTarget | null => {
 
 /**
  * Review card for a purchase decision; null when it names no expense. Records
- * with a review reason never reach this; settleSourceReview takes them.
+ * with a review reason never reach this; reviewInScope takes them.
  */
 export function reviewFlagOf(decision: Review): {
   kind: "possible_duplicate" | "amount_mismatch";
@@ -260,11 +261,7 @@ async function planOf(
   return sourceBillPlan(row, read, { ...bill, paid: fileProofOf(row) });
 }
 
-/**
- * Settles a purchase row with no review reason: ignore, flag, link, or book.
- * Null when it stays to be settled: no rate, or a bill the books refuse.
- * Submits nothing to a tax system.
- */
+/** Settles a purchase row with no review reason; null while it stays to be settled. */
 export async function settlePurchaseIn(
   db: Db,
   orgId: string,
@@ -300,7 +297,12 @@ export async function settlePurchaseIn(
       return { kind: "unmatched", inboxItemId: row.id };
     }
     const { rate } = pricing;
-    if (!rate) return null;
+    // A currency with no rate ever is decided; a rate not there yet is not.
+    if (!rate) {
+      return isSupportedCurrency(row.currency ?? pricing.base)
+        ? null
+        : { kind: "unmatched", inboxItemId: row.id };
+    }
     plan = await planOf(db, orgId, row, { ...pricing, rate }, options);
     if (!plan) return reviewInScope(db, orgId, row, options);
   }

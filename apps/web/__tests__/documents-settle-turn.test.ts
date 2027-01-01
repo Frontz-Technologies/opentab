@@ -11,7 +11,8 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { documentFlags, inboxItems } from "@opentab/db/schema";
 import { seedOrg, sourceRecord } from "./helpers/documents-fixtures";
-import { purchasesOf } from "./helpers/purchase-view";
+import { purchasesOf, seedBill } from "./helpers/purchase-view";
+import { resolveFlag } from "./helpers/inbox-writers";
 
 // The first `free` turns are given, the next `busy` ones time out.
 const { dbHolder, turn } = vi.hoisted(() => ({
@@ -20,7 +21,11 @@ const { dbHolder, turn } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-  turn: { free: 0, busy: 0 },
+  turn: {
+    free: 0,
+    busy: 0,
+    onTake: undefined as ((tx: unknown) => Promise<void>) | undefined,
+  },
 }));
 
 vi.mock("@/lib/inbox/lock", async (importOriginal) => {
@@ -31,6 +36,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
       if (turn.free-- <= 0 && turn.busy-- > 0) {
         throw new real.OrgLockTimeoutError();
       }
+      await turn.onTake?.(args[0]);
       return real.takeOrgTurn(...args);
     },
   };
@@ -68,6 +74,7 @@ describe("a settle that cannot run at once", () => {
   beforeEach(async () => {
     turn.free = 0;
     turn.busy = 0;
+    turn.onTake = undefined;
     orgId = await seedOrg(db(), `settle-turn-${++orgs}`);
   });
 
@@ -130,6 +137,48 @@ describe("a settle that cannot run at once", () => {
     );
     expect(await purchasesOf(db(), orgId)).toHaveLength(0);
     expect((await theRow()).toBeSettled).toBe(true);
+  });
+
+  it("answers linked when another record's write linked the row first", async () => {
+    const bill = await seedBill(db(), orgId);
+    let turns = 0;
+    turn.onTake = async (tx) => {
+      // The second turn is the settle's.
+      if (++turns !== 2) return;
+      await (tx as ReturnType<typeof db>)
+        .update(inboxItems)
+        .set({ documentId: bill.id, status: 2 })
+        .where(eq(inboxItems.orgId, orgId));
+    };
+    expect(await ingestSourceRecord(orgId, record())).toMatchObject({
+      kind: "linked",
+      expenseId: bill.id,
+    });
+  });
+
+  it("settles a row that is no longer match-only", async () => {
+    await ingestSourceRecord(orgId, record(), { manualOnly: true });
+    await ingestSourceRecord(orgId, record(), { manualOnly: false });
+    expect(await purchasesOf(db(), orgId)).toHaveLength(1);
+  });
+
+  it("decides a currency that has no rate at all", async () => {
+    await ingestSourceRecord(orgId, record({ currency: "ZZZ" }));
+    expect((await theRow()).toBeSettled).toBe(false);
+  });
+
+  it("never books a row whose card was dismissed before it was settled", async () => {
+    await storeBusy();
+    const row = await theRow();
+    const [card] = await db()
+      .insert(documentFlags)
+      .values({ orgId, kind: "cancelled_in_source", inboxItemId: row.id })
+      .returning();
+    expect(await resolveFlag(orgId, card!.id, "dismiss")).toMatchObject({
+      kind: "dismissed",
+    });
+    expect(await resumeSourceRecord(orgId, row.id)).toBeNull();
+    expect(await purchasesOf(db(), orgId)).toHaveLength(0);
   });
 
   it("never books a record whose card was dismissed", async () => {

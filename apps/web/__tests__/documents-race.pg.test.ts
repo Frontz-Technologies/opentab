@@ -63,7 +63,11 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
-import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
+import {
+  ingestSourceRecord,
+  leaveUnsettled,
+  resumeSourceRecord,
+} from "./helpers/ingest";
 import { takeOrgTurn } from "@/lib/inbox/lock";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
@@ -617,6 +621,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
             { manualOnly: true },
           );
           expect(out.kind).toBe("unmatched");
+          await leaveUnsettled(orgId, out.inboxItemId);
         }
         const ids = (await rowsOf(orgId)).map((r) => r.id);
 
