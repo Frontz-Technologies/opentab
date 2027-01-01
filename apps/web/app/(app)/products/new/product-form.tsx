@@ -23,7 +23,7 @@ import {
   inputClass,
 } from "@/components/forms/form-field";
 import { createProduct, updateProduct } from "../actions";
-import { LINE_CATEGORIES } from "@/lib/entities/vat-exemption";
+import { LINE_CATEGORIES } from "@/lib/entities";
 import { Money, UNIT_CODES } from "@/lib/books/client";
 
 /** A select item cannot be empty, so "no rate" is this value in the list and "" in the form. */
