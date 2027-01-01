@@ -36,7 +36,12 @@ vi.mock("@/lib/fx", async () => {
 });
 
 import { insertContact } from "./helpers/contact-tax";
-import { planBillFromRecord, resumeSourceRecord } from "@/lib/inbox";
+import {
+  completeSourceRecord,
+  planBillFromRecord,
+  refreshStoredRow,
+  resumeSourceRecord,
+} from "@/lib/inbox";
 import { eq } from "drizzle-orm";
 import {
   asRole,
@@ -320,6 +325,54 @@ describe("the entry points of the engine", () => {
     });
     const after = await asOwner(() => rowOf(theirs.id));
     expect(after).toEqual(theirs);
+  });
+
+  it("never write another organisation's record", async () => {
+    const unread = { source: "mailbox" as const, amount: null };
+    const [mine, theirs, mineSynced, theirsSynced] = await asOwner(async () => [
+      await storedRow(raw, a, unread),
+      await storedRow(raw, b, unread),
+      await storedRow(raw, a),
+      await storedRow(raw, b),
+    ]);
+    const read = {
+      kind: "receipt" as const,
+      amount: "62.00",
+      currency: "EUR",
+      issueDate: "2026-03-10",
+      documentNumber: null,
+      counterpartyName: null,
+      counterpartyTaxId: null,
+    };
+    const stated = (externalRef: string | null) => ({
+      source: "mydata_received" as const,
+      direction: "purchase" as const,
+      externalRef: externalRef!,
+      amount: "62.00",
+      currency: "EUR",
+      issueDate: "2026-03-10",
+      rawPayload: {},
+    });
+
+    expect(await completeSourceRecord(a, theirs.id, read)).toEqual({
+      kind: "not_found",
+    });
+    expect(
+      await refreshStoredRow(
+        a,
+        theirsSynced.id,
+        stated(theirsSynced.externalRef),
+      ),
+    ).toBeNull();
+    for (const row of [theirs, theirsSynced]) {
+      expect(await asOwner(() => rowOf(row.id))).toEqual(row);
+    }
+    // The same calls on its own records write.
+    await completeSourceRecord(a, mine.id, read);
+    await refreshStoredRow(a, mineSynced.id, stated(mineSynced.externalRef));
+    for (const row of [mine, mineSynced]) {
+      expect((await asOwner(() => rowOf(row.id))).amount).toBe("62.00");
+    }
   });
 });
 

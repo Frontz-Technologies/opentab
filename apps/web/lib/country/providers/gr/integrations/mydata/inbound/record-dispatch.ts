@@ -249,10 +249,12 @@ async function raiseSentCard(
   sent: Awaited<ReturnType<typeof confirmSentCopy>>,
   inboxItemId: string,
 ): Promise<void> {
+  const cancelled = sent.kind === "cancelled" && !sent.voided;
+  if (sent.kind !== "differs" && !cancelled) return;
   await inOrg({ orgId }, async (db) => {
     if (sent.kind === "differs") {
       await raiseStatedDiffers(db, orgId, inboxItemId, sent.documentId);
-    } else if (sent.kind === "cancelled" && !sent.voided) {
+    } else {
       await flagCancelled(db, orgId, {
         inboxItemId,
         documentId: sent.documentId,

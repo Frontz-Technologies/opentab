@@ -15,6 +15,7 @@ import {
   documentLinks,
   documents,
   inboxItems,
+  organisations,
   payments,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
@@ -155,6 +156,22 @@ describe("an issued sale of the sync as a document", () => {
       "totals_mismatch",
     );
     expect(refusal({ summary: kept })).toBe("currency_not_eur");
+  });
+
+  it("refuses what is kept back before the organisation's currency", async () => {
+    await db()
+      .update(organisations)
+      .set({ defaultCurrency: "USD" })
+      .where(eq(organisations.id, orgId));
+    const over = { totalWithheldAmount: "124.01" };
+
+    await expect(
+      dispatchInvoice(ctx(), sale(7, { summary: over })),
+    ).rejects.toMatchObject({ code: "kept_back_exceeds_total" });
+    await expect(dispatchInvoice(ctx(), sale(8))).rejects.toMatchObject({
+      code: "org_currency_not_eur",
+    });
+    expect(await docs()).toHaveLength(0);
   });
 
   it("the same page twice: one document, one payment on the spot", async () => {
