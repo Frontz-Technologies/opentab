@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import {
   users,
@@ -77,6 +78,18 @@ describe("session user locale", () => {
     expect(await getSystemPrompt(session!, "2026-03-09")).toContain(
       "- User language: el",
     );
+  });
+
+  it("carries the saved display formats, and none without a row", async () => {
+    await db
+      .update(userPreferences)
+      .set({ numberFormat: "us", dateFormat: "MM/DD/YYYY" })
+      .where(eq(userPreferences.userId, "u-el"));
+    expect((await as("u-el"))?.user).toMatchObject({
+      numberFormat: "us",
+      dateFormat: "MM/DD/YYYY",
+    });
+    expect((await as("u-none"))?.user.numberFormat).toBeUndefined();
   });
 
   it("falls back to en without a preference or with an unknown one", async () => {

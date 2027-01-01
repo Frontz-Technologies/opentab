@@ -18,7 +18,6 @@ import {
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
-import { getUserNumberFormat } from "../documents/user-number-format";
 import { supplierOptions } from "../documents/supplier-options";
 import { InboxList } from "./inbox-list";
 
@@ -45,7 +44,7 @@ export default async function InboxPage({
   });
   const orgId = session.org.id;
   // Only an owner or admin can open the mailbox settings and fix it.
-  const numberFormat = await getUserNumberFormat(session.user.id);
+  const numberFormat = session.user.numberFormat ?? "eu";
 
   const { mailbox, expenseCounts, total, page, rows, suppliers } = await inOrg(
     { orgId, userId: session.user.id },

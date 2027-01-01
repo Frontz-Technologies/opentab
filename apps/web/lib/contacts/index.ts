@@ -20,6 +20,7 @@ export type {
   ContactWithTaxFields,
   ContactWithVat,
 } from "./tax-fields";
+export { listContacts, readContact, recentContacts } from "./read";
 export { contactIdsByTaxId, lockedContactIdByTaxId } from "./find";
 export {
   addContactTaxFields,

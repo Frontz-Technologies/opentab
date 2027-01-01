@@ -1,22 +1,15 @@
-import { and, asc, eq } from "drizzle-orm";
-import { expenseCategories } from "@opentab/db/schema";
-import { db } from "@/lib/db";
-import { ensureCategoriesSeeded } from "@/lib/expenses";
+import { listExpenseCategories } from "@/lib/expenses/categories";
+import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import { inOrg } from "@/lib/tenancy";
 
 /**
  * Active categories of the org, for the "missing category" picker. A new
  * organisation has no categories until one is first needed, so seed them.
  */
-export async function activeCategories(orgId: string, countryCode: string) {
-  await ensureCategoriesSeeded(orgId, countryCode);
-  return db
-    .select({ id: expenseCategories.id, name: expenseCategories.name })
-    .from(expenseCategories)
-    .where(
-      and(
-        eq(expenseCategories.orgId, orgId),
-        eq(expenseCategories.active, true),
-      ),
-    )
-    .orderBy(asc(expenseCategories.sortOrder));
+export function activeCategories(orgId: string, countryCode: string) {
+  return inOrg({ orgId }, async (db) => {
+    await ensureCategoriesSeeded(orgId, countryCode, db);
+    const rows = await listExpenseCategories(db, orgId, { activeOnly: true });
+    return rows.map(({ id, name }) => ({ id, name }));
+  });
 }

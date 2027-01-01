@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { and, eq } from "drizzle-orm";
 import { getSession } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { countryIntegrationCredentials } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
 import { PageHeader } from "@/components/layout/page-header";
@@ -34,16 +34,21 @@ export default async function IntegrationSettingsPage({ params }: Props) {
   const tNav = await getTranslations("nav");
   const tInt = await getTranslations("settingsIntegrations");
 
-  const [cred] = await db
-    .select()
-    .from(countryIntegrationCredentials)
-    .where(
-      and(
-        eq(countryIntegrationCredentials.orgId, session.org.id),
-        eq(countryIntegrationCredentials.countryCode, provider.code),
-        eq(countryIntegrationCredentials.kind, integration.kind),
-      ),
-    );
+  const [cred] = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) =>
+      db
+        .select()
+        .from(countryIntegrationCredentials)
+        .where(
+          and(
+            eq(countryIntegrationCredentials.orgId, session.org.id),
+            eq(countryIntegrationCredentials.countryCode, provider.code),
+            eq(countryIntegrationCredentials.kind, integration.kind),
+          ),
+        ),
+    { readOnly: true },
+  );
 
   if (integration.requiresCredentials === false) {
     return (

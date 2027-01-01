@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
+// Pings the shared connection itself: there is no organisation to scope to.
 async function checkDb(): Promise<"ok" | "fail"> {
   try {
     await db.execute(sql`SELECT 1`);
