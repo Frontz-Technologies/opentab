@@ -3,10 +3,12 @@ import {
   countryIntegrationCredentials,
   files,
   idempotencyKeys,
+  inboxItems,
   jobOutbox,
   mailboxAccounts,
   proposals,
 } from "@opentab/db/schema";
+import { pdfDue } from "./pdf-due";
 import { systemDb } from "./system-pool";
 
 /** A claimed outbox row: where to deliver it, never what a tenant stored. */
@@ -94,6 +96,15 @@ export const system = {
     const rows = await systemDb()
       .selectDistinct({ orgId: files.orgId })
       .from(files);
+    return rows.map((r) => r.orgId);
+  },
+
+  /** Where to look for PDFs to fetch: the organisations that have records due. */
+  async orgsWithDuePdfs(now: Date): Promise<string[]> {
+    const rows = await systemDb()
+      .selectDistinct({ orgId: inboxItems.orgId })
+      .from(inboxItems)
+      .where(pdfDue(now));
     return rows.map((r) => r.orgId);
   },
 
