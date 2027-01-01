@@ -370,7 +370,7 @@ describe("get_expense_breakdown", () => {
       .select({ n: sql<number>`count(*)::int` })
       .from(documents);
     expect(after.n).toBe(before.n);
-    expect(out.meta.basis.dateField).toBe("expense_date");
+    expect(out.meta.basis.dateField).toBe("issue_date");
     expect(out.meta.sourceCount).toBe(5);
     expect(out.meta.sources[0]).toMatchObject({ type: "expenses" });
     expect(out.meta.caveats).toEqual([]);

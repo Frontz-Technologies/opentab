@@ -221,7 +221,7 @@ export const getVatPositionTool = defineCapability({
     "Read period.complete and meta.caveats before stating a figure as final: an open period can still change, and VAT credit carried forward is not included. " +
     "dataGaps counts documents that may be missing or in conflict (missing VAT, unprocessed source records, open flags).status not_vat_registered or unsupported_country has no figures: say so and use note. dueDate is always null: never state a deadline. " +
     describeBasis(REVENUE_BASIS) +
-    " Amounts are VAT amounts per rate; sales are dated by issue date, purchases by expense date.",
+    " Amounts are VAT amounts per rate; sales are dated by issue date, purchases by their issue date too.",
   input: inputSchema,
   output: outputSchema,
   handler: (ctx, input) => readVatPosition(ctx, input.which),

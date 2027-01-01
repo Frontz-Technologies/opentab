@@ -14,7 +14,6 @@ export {
   getCashFlowData,
 } from "./queries";
 export { comparisonRange, periodToDateRange, timeBucket } from "./periods";
-export { getCachedOrCompute } from "./cache";
 export { generateInsights } from "./insights";
 export { pnlToCsv } from "./export/csv";
 export {

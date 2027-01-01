@@ -476,16 +476,12 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 
 ### What the numbers mean (VAT basis)
 
-`lib/reports/basis.ts` states what the queries count; the SQL reads the same constants.
+`lib/reports/basis.ts` states what the queries count, built from the constants their SQL reads.
 
 - **Revenue is net of VAT**: `SUM(tax_exclusive_total * exchange_rate)` over issued sale documents (`lib/reports/document-sql.ts`), credit notes subtracted, by issue date. A credit note reduces revenue once. A void invoice counts only when credit notes credit it in full: it then counts in its own period and the notes in theirs. Any other void invoice, and credit notes linked to it, count as nothing.
 - **Expenses** are net of VAT only when the business reclaims VAT. `organisation.vat_registered` decides (true, false, or null = detect: the business has issued an invoice that charged VAT). A business that does not reclaim VAT keeps expenses at the full amount, because VAT paid is a cost for it. `resolveReclaimsVat()` in `vat-status.ts` is the one place that answers this.
 - **Outstanding and overdue stay gross** (the open balance, what the client still owes) and count issued invoices.
 - **VAT report**: output VAT counts the same documents as revenue and subtracts credit notes; base and VAT come from the stored line taxes, also for tax-inclusive prices. Input VAT comes from the same stored line taxes of bills, minus supplier credits: no rate is guessed.
-
-### Cache Strategy
-
-Report queries can be expensive for organisations with large transaction volumes. `lib/reports/cache.ts` exposes `getCachedOrCompute` as the seam for caching, but caching is not implemented yet: it calls `compute()` directly, so queries run against PostgreSQL.
 
 ### UI Components
 
