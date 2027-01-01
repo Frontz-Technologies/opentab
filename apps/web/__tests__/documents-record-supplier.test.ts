@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  auditEvents,
   contacts,
   documentFlags,
   documents,
@@ -195,6 +196,16 @@ describe("name_record_supplier", () => {
         status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
         buildFailure: null,
+      },
+    ]);
+    expect(
+      await db().select().from(auditEvents).where(eq(auditEvents.orgId, orgId)),
+    ).toMatchObject([
+      {
+        capability: "name_record_supplier",
+        entity: "bill",
+        entityId: bill.id,
+        causeInboxItemId: row.id,
       },
     ]);
   });

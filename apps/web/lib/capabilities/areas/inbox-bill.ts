@@ -4,6 +4,7 @@ import { contacts, documents } from "@opentab/db/schema";
 import {
   computeDocument,
   contentOf,
+  KINDS,
   type ContentInput,
   type NewDocument,
 } from "@/lib/books";
@@ -34,6 +35,7 @@ import { CapabilityError, reasonError } from "../core/errors";
 import { createContact } from "./contact";
 import { recordDocumentActivity } from "./documents/activity";
 import { translate } from "./documents/errors";
+import { kindOf } from "./documents/kind-of";
 import { lookUpRate } from "./documents/rate";
 
 const answer = z.object({
@@ -46,6 +48,8 @@ const answer = z.object({
     "busy",
   ]),
   id: z.uuid().optional(),
+  /** What the saved document is. */
+  documentKind: z.enum(KINDS).optional(),
   /** The contact now owed, where a supplier was named. */
   supplier: z.string().optional(),
   /** The item itself is booked: no second bill of it is offered. */
@@ -70,6 +74,12 @@ const base = {
   permission: "books.write",
   surfaces: ["web"],
   output: answer,
+  cause: ({ inboxItemId }: { inboxItemId: string }) => inboxItemId,
+  // Only a saved answer wrote a document.
+  audit: (_input: unknown, out: z.output<typeof answer>) => ({
+    entityId: out.kind === "saved" ? out.id! : null,
+    entity: out.documentKind,
+  }),
   revalidate: () => [
     "/inbox",
     // Also the page of the bill a file goes to.
@@ -112,8 +122,10 @@ async function created(
       type: ACTIVITY_TYPE.DOCUMENT_CREATED,
       payload: {},
     });
+    const documentKind = await kindOf(ctx, out.id);
+    return { ...out, documentKind, ...(supplier && { supplier }) };
   }
-  return supplier && out.kind === "saved" ? { ...out, supplier } : out;
+  return out;
 }
 
 type Answer = InboxBillResult & {
@@ -265,9 +277,12 @@ export const linkInboxFile = defineCapability({
   handler: async (ctx, { inboxItemId, billId }) => {
     try {
       const { orgId } = ctx.principal;
-      return answered(
+      const out = answered(
         await linkInboxItemToBill(ctx.db, orgId, inboxItemId, billId),
       );
+      return out.kind === "saved"
+        ? { ...out, documentKind: await kindOf(ctx, out.id) }
+        : out;
     } catch (e) {
       return busy(e);
     }

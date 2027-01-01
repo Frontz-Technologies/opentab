@@ -8,6 +8,15 @@ export type Operation =
 export type Risk = "R0" | "R1" | "R2" | "R3";
 export type Surface = "web" | "agent" | "mcp" | "job";
 
+/** The record a write changed. Null as the id when unsure: typed text must not stay. */
+export type AuditRef = {
+  entityId: string | null;
+  /** What the id is, where it is not the definition's entity. */
+  entity?: string;
+  /** The causing inbox item, where the input does not name it (`cause`). */
+  inboxItemId?: string | null;
+};
+
 type CapabilityShape = {
   /** snake_case verb_noun; a stable id for audit, MCP and evals. */
   name: string;
@@ -48,12 +57,6 @@ type CapabilityShape = {
   secretInput?: true;
   /** The output holds a secret shown once: a keyed call is refused. Web only. */
   secretOutput?: true;
-  /**
-   * The record id for the audit row, for a capability whose id is not a UUID
-   * (a UUID is always taken from the input, or from the output of a create).
-   * Return null when unsure: an id that can hold typed text must not stay.
-   */
-  auditId?: (input: unknown, output: unknown) => string | null;
 };
 
 export type CapabilityDef<
@@ -73,6 +76,12 @@ export type CapabilityDef<
    */
   prepare?: (input: z.output<I>, orgId: string) => Promise<P>;
   revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
+  /** What the audit row of a finished call names; null (job calls only): nothing changed, no row. */
+  audit?: (input: z.output<I>, output: z.output<O>) => AuditRef | null;
+  /** What a refusal row names, for an `audit` command: its output never came. */
+  refused?: (input: z.output<I>) => AuditRef;
+  /** The inbox item behind the call, from the input: a refusal row names it too. */
+  cause?: (input: z.output<I>) => string;
   /**
    * The fields a user sees for this write, flat, without ids, times or
    * assigned numbers: the record before (no `output`) and after (with it).
@@ -104,6 +113,9 @@ export type Capability = CapabilityShape & {
   input: z.ZodObject;
   output: z.ZodType;
   revalidate?: (input: unknown, output: unknown) => RevalidateTarget[];
+  audit?: (input: unknown, output: unknown) => AuditRef | null;
+  refused?: (input: unknown) => AuditRef;
+  cause?: (input: unknown) => string;
   prepare?: (input: unknown, orgId: string) => Promise<unknown>;
   facts?: (
     ctx: HandlerContext,
@@ -142,6 +154,14 @@ export function defineCapability<
       ? (input, output) =>
           def.revalidate!(input as z.output<I>, output as z.output<O>)
       : undefined,
+    audit: def.audit
+      ? (input, output) =>
+          def.audit!(input as z.output<I>, output as z.output<O>)
+      : undefined,
+    refused: def.refused
+      ? (input) => def.refused!(input as z.output<I>)
+      : undefined,
+    cause: def.cause ? (input) => def.cause!(input as z.output<I>) : undefined,
     prepare: def.prepare
       ? (input, orgId) => def.prepare!(input as z.output<I>, orgId)
       : undefined,

@@ -3,7 +3,7 @@
  * scheduling. Imports no feature: processors live in lib/worker.
  */
 export { QUEUE } from "./types";
-export type { JobPayload } from "./types";
+export type { JobPayload, QueueName } from "./types";
 export {
   enqueue,
   enqueueIntegrationSync,

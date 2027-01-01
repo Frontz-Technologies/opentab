@@ -3,7 +3,7 @@ import type { Db } from "@opentab/db";
 import { oauthClient, proposals } from "@opentab/db/schema";
 import { urlHost } from "@/lib/mcp";
 import { sanitizeUntrusted } from "@/lib/security";
-import type { ExecutionContext } from "../core/context";
+import { type ExecutionContext, userOf } from "../core/context";
 import { visibleDiff, type Diff } from "../core/diff";
 
 /** Input plus diff may not pass this: a cut card would hide a change. */
@@ -114,7 +114,7 @@ const mine = (ctx: ExecutionContext, id: string) =>
   and(
     eq(proposals.id, id),
     eq(proposals.orgId, ctx.principal.orgId),
-    eq(proposals.userId, ctx.principal.userId),
+    eq(proposals.userId, userOf(ctx)),
   );
 
 /** One proposal of this user and organisation; no other row is ever visible. */
@@ -139,7 +139,7 @@ export async function readRow(
 const openMcp = (ctx: ExecutionContext) =>
   and(
     eq(proposals.orgId, ctx.principal.orgId),
-    eq(proposals.userId, ctx.principal.userId),
+    eq(proposals.userId, userOf(ctx)),
     eq(proposals.channel, "mcp"),
     eq(proposals.status, "pending"),
     sql`${proposals.expiresAt} > now()`,
@@ -184,7 +184,7 @@ export async function insertRow(
     .insert(proposals)
     .values({
       orgId: ctx.principal.orgId,
-      userId: ctx.principal.userId,
+      userId: userOf(ctx),
       channel: ctx.channel,
       actorKind: actor.kind === "mcp_client" ? "mcp_client" : "agent",
       threadId: actor.kind === "agent" ? actor.threadId : null,
@@ -275,7 +275,7 @@ export async function withdrawRows(
     .where(
       and(
         eq(proposals.orgId, ctx.principal.orgId),
-        eq(proposals.userId, ctx.principal.userId),
+        eq(proposals.userId, userOf(ctx)),
         eq(proposals.threadId, threadId),
         eq(proposals.status, "pending"),
       ),

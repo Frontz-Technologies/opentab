@@ -105,17 +105,9 @@ describe("ignore_inbox_item", () => {
 
     expect(out).toMatchObject({ ok: true, data: { kind: "ignored" } });
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.IGNORED);
-    expect(
-      await db
-        .select()
-        .from(auditEvents)
-        .where(
-          and(
-            eq(auditEvents.capability, "ignore_inbox_item"),
-            eq(auditEvents.entityId, row.id),
-          ),
-        ),
-    ).toHaveLength(1);
+    expect(await rowsAbout("ignore_inbox_item", row.id)).toMatchObject([
+      { outcome: "ok", entityId: null },
+    ]);
   });
 
   it("answers not_found on a second click", async () => {
@@ -126,6 +118,9 @@ describe("ignore_inbox_item", () => {
       ok: false,
       error: { code: "not_found" },
     });
+    expect(await rowsAbout("ignore_inbox_item", row.id)).toContainEqual(
+      expect.objectContaining({ outcome: "not_found", entityId: null }),
+    );
   });
 
   it("is refused to a role without books.write and leaves the item", async () => {
@@ -247,6 +242,17 @@ const auditOf = (capability: string, targetId: string) =>
       ),
     );
 
+const rowsAbout = (capability: string, itemId: string) =>
+  db
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.capability, capability),
+        eq(auditEvents.causeInboxItemId, itemId),
+      ),
+    );
+
 /** A waiting record of 124.00 from a supplier, with what was read of it. */
 async function received(
   over: Partial<typeof inboxItems.$inferInsert> = {},
@@ -273,13 +279,16 @@ const createFrom = (inboxItemId: string) =>
   execute("create_bill_from_record", { inboxItemId }, ctxFor(db));
 
 describe("what an inbox answer leaves stored", () => {
-  it("books a record and names it in the audit row", async () => {
+  it("books a record and names the bill and its cause in the audit row", async () => {
     const row = await received({ counterpartyTaxId: "998877665" });
 
     const out = await createFrom(row.id);
 
     expect(out).toMatchObject({ ok: true, data: { kind: "created" } });
-    expect(await auditOf("create_bill_from_record", row.id)).toHaveLength(1);
+    const booked = (await rowOf(row.id)).documentId!;
+    expect(await auditOf("create_bill_from_record", booked)).toMatchObject([
+      { entity: "bill", causeInboxItemId: row.id, causeJob: null },
+    ]);
   });
 
   it("keeps the card it raised for a record with another total than its bill", async () => {
@@ -307,6 +316,12 @@ describe("what an inbox answer leaves stored", () => {
         .from(documentFlags)
         .where(eq(documentFlags.inboxItemId, row.id)),
     ).toMatchObject([{ status: "open", kind: "amount_mismatch" }]);
+    expect(
+      await db
+        .select()
+        .from(auditEvents)
+        .where(eq(auditEvents.capability, "create_bill_from_record")),
+    ).toContainEqual(expect.objectContaining({ entityId: null }));
   });
 
   it("keeps the reason of a record that waits for a supplier", async () => {
@@ -396,7 +411,33 @@ describe("what an inbox answer leaves stored", () => {
 
     await resolve({ flagId: flag.id, action: "dismiss" });
 
-    expect(await auditOf("resolve_inbox_flag", flag.id)).toHaveLength(1);
+    expect(
+      await rowsAbout("resolve_inbox_flag", flag.inboxItemId!),
+    ).toMatchObject([{ entity: "inbox_flag", entityId: flag.id }]);
+  });
+
+  it.each([
+    ["same_document", "relatedDocumentId"],
+    ["different", "documentId"],
+  ] as const)("names the bill that stays after %s", async (action, stays) => {
+    const older = await seedBill(db as never, ORG, {});
+    const newer = await seedBill(db as never, ORG, {});
+    const [card] = await db
+      .insert(documentFlags)
+      .values({
+        orgId: ORG,
+        kind: "suggested_match",
+        documentId: newer.id,
+        relatedDocumentId: older.id,
+      })
+      .returning();
+
+    const out = await resolve({ flagId: card.id, action });
+
+    expect(out).toMatchObject({ ok: true });
+    expect(await auditOf("resolve_inbox_flag", card[stays]!)).toMatchObject([
+      { entity: "bill" },
+    ]);
   });
 
   it("confirms a bill without VAT and records it in the audit", async () => {
@@ -410,5 +451,93 @@ describe("what an inbox answer leaves stored", () => {
 
     expect(out).toMatchObject({ ok: true, data: { kind: "confirmed" } });
     expect(await auditOf("confirm_no_vat", bill.id)).toHaveLength(1);
+  });
+});
+
+describe("the audit row of a card answer", () => {
+  /** A card between a bill and a record of 124.00, one supplier each test. */
+  async function card(kind: "amount_mismatch" | "possible_duplicate") {
+    const taxId = `70000000${++suppliers}`;
+    const bill = await seedBill(db as never, ORG, {
+      contactVatNumber: taxId,
+    });
+    const row = await received({ counterpartyTaxId: taxId });
+    const [flag] = await db
+      .insert(documentFlags)
+      .values({
+        orgId: ORG,
+        kind,
+        documentId: bill.id,
+        inboxItemId: row.id,
+        detailJson: { reason: "values_differ" },
+      })
+      .returning();
+    return { bill, row, flag };
+  }
+  let suppliers = 0;
+  const shown = {
+    expenseTotal: "124.00",
+    expenseVat: "24.00",
+    recordTotal: "124.00",
+    recordVat: "24.00",
+  };
+
+  it.each([
+    ["amount_mismatch", "keep"],
+    ["amount_mismatch", "use_source"],
+    ["possible_duplicate", "duplicate"],
+  ] as const)("names the card's bill (%s, %s)", async (kind, action) => {
+    const { bill, row, flag } = await card(kind);
+
+    await resolve({ flagId: flag.id, action, shown });
+
+    expect(await rowsAbout("resolve_inbox_flag", row.id)).toMatchObject([
+      { outcome: "ok", entity: "bill", entityId: bill.id },
+    ]);
+  });
+
+  it("names the new bill after not_duplicate", async () => {
+    const { bill, row, flag } = await card("possible_duplicate");
+
+    await resolve({ flagId: flag.id, action: "not_duplicate" });
+
+    const made = (await rowOf(row.id)).documentId!;
+    expect(made).not.toBe(bill.id);
+    expect(await rowsAbout("resolve_inbox_flag", row.id)).toMatchObject([
+      { entity: "bill", entityId: made },
+    ]);
+  });
+
+  it("names the card when it was answered before", async () => {
+    const { flag } = await openFlag();
+    await resolve({ flagId: flag.id, action: "dismiss" });
+
+    await resolve({ flagId: flag.id, action: "dismiss" });
+
+    const rows = await auditOf("resolve_inbox_flag", flag.id);
+    expect(rows.map((r) => [r.entity, r.outcome])).toEqual([
+      ["inbox_flag", "ok"],
+      ["inbox_flag", "invalid_state"],
+    ]);
+  });
+
+  it("names the card, not its document, when marked as done", async () => {
+    const bill = await seedBill(db as never, ORG, {});
+    const row = await waiting();
+    const [flag] = await db
+      .insert(documentFlags)
+      .values({
+        orgId: ORG,
+        kind: "cancelled_in_source",
+        documentId: bill.id,
+        inboxItemId: row.id,
+      })
+      .returning();
+
+    await resolve({ flagId: flag.id, action: "dismiss" });
+
+    expect(await rowsAbout("resolve_inbox_flag", row.id)).toMatchObject([
+      { entity: "inbox_flag", entityId: flag.id },
+    ]);
   });
 });
