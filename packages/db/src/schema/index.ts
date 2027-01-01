@@ -98,6 +98,7 @@ export {
 } from "./mailbox-account";
 export {
   userPreferences,
+  type NumberFormat,
   type UserPreferences,
   type NewUserPreferences,
 } from "./user-preferences";

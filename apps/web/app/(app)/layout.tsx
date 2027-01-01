@@ -1,8 +1,7 @@
 import { cookies } from "next/headers";
-import type { ComponentProps } from "react";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { userPreferences } from "@opentab/db/schema";
+import { userPreferences, type NumberFormat } from "@opentab/db/schema";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
@@ -31,7 +30,7 @@ export default async function AppLayout({
 
   // A transient DB blip must not crash the app shell, so the formats fall back
   // to the defaults.
-  let numberFormat: ComponentProps<typeof NumberFormatProvider>["value"] = "eu";
+  let numberFormat: NumberFormat = "eu";
   let dateFormat: string | undefined;
   try {
     const [prefs] = await db
@@ -41,7 +40,7 @@ export default async function AppLayout({
       })
       .from(userPreferences)
       .where(eq(userPreferences.userId, session.user.id));
-    numberFormat = (prefs?.numberFormat ?? "eu") as typeof numberFormat;
+    numberFormat = prefs?.numberFormat ?? "eu";
     dateFormat = prefs?.dateFormat ?? undefined;
   } catch (err) {
     console.warn("[AppLayout] format lookup failed, using defaults", err);

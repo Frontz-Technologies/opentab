@@ -44,7 +44,12 @@ import { actFacts, previewOf, recordPaymentFacts } from "./facts";
 import { refreshOf } from "./refresh";
 import { copyWords, queueCancelIfSent, waiting } from "./send-queue";
 import { paymentCapabilities, paymentEntity } from "./payments";
-import { AGENT_CREATES, DOCUMENT_SURFACES, PAYMENT_SURFACES } from "./surfaces";
+import {
+  AGENT_CREATES,
+  DOCUMENT_SURFACES,
+  PAYMENT_SURFACES,
+  type OfferedKind,
+} from "./surfaces";
 import { saveEdit } from "./save-edit";
 import { PURCHASE_TEXTS, actDescription } from "./texts";
 import { detail, rowOf, searchItem, summaryOf, viewOf, type Row } from "./view";
@@ -486,6 +491,11 @@ export function documentKindCapabilities(
   return caps;
 }
 
+const OFFERED = Object.entries(DOCUMENT_SURFACES) as [
+  OfferedKind,
+  readonly Surface[],
+][];
+
 export const documentArea = {
   entities: [
     ...KINDS.map((kind) =>
@@ -499,13 +509,9 @@ export const documentArea = {
     paymentEntity,
   ],
   capabilities: [
-    // A kind without a surface could not be called from anywhere.
-    ...KINDS.flatMap((kind) => {
-      const surfaces = (DOCUMENT_SURFACES as Partial<Record<Kind, Surface[]>>)[
-        kind
-      ];
-      return surfaces ? documentKindCapabilities(kind, { surfaces }) : [];
-    }),
+    ...OFFERED.flatMap(([kind, surfaces]) =>
+      documentKindCapabilities(kind, { surfaces }),
+    ),
     ...(paymentCapabilities({ surfaces: PAYMENT_SURFACES }) as Capability[]),
   ],
 };

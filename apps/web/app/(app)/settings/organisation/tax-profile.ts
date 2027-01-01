@@ -1,7 +1,7 @@
 import type { CountryProvider } from "@/lib/country";
 import { formatMoney } from "@/lib/currency";
 import type { SessionContext } from "@/lib/session";
-import type { NumberFormat } from "@/lib/validation";
+import type { NumberFormat } from "@opentab/db/schema";
 import type { CompanyFormData } from "./company-form";
 
 /** EFKA choices for the form, or null when the country has no tax estimate. */
@@ -9,7 +9,7 @@ export function efkaOptions(
   provider: CountryProvider,
   label: (level: number, amount: string) => string,
   /** The stored `user_preferences.number_format`. */
-  numberFormat: string,
+  numberFormat: NumberFormat,
 ): { value: string; label: string }[] | null {
   if (!provider.capabilities.taxProjection) return null;
   const categories = provider.socialSecurity?.selfEmployed.categories;
@@ -19,7 +19,7 @@ export function efkaOptions(
       label: label(
         c.level,
         formatMoney(c.monthly, "EUR", {
-          numberFormat: numberFormat as NumberFormat,
+          numberFormat,
         }),
       ),
     })) ?? null

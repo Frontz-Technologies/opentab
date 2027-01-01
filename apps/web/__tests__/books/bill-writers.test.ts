@@ -64,15 +64,6 @@ describe("the public writers and a bill", () => {
           updateDocument(tx, {
             orgId: org,
             documentId: id,
-            changes: {},
-            content: priced("134.00"),
-          }),
-        ),
-      () =>
-        run((tx) =>
-          updateDocument(tx, {
-            orgId: org,
-            documentId: id,
             content: priced("134.00"),
           }),
         ),
