@@ -18,6 +18,7 @@ import { raiseAmountMismatch } from "./amount-mismatch";
 import { savedTotal } from "./incomplete";
 import { identityOfRow } from "./identity";
 import { isUuid } from "./ids";
+import { cancelMarkOf } from "./stored-payload";
 import { createFlag, type FlagCandidate } from "./create-flag";
 import { methodOfVia } from "./link-method";
 import { takeOrgTurn } from "./lock";
@@ -45,6 +46,7 @@ export type NotDraftableReason =
   | "currency"
   | "incomplete"
   | "reading"
+  | "cancelled_at_source"
   | "flagged"
   | "source_review"
   /** The record could not be read: Sync now reads it again. */
@@ -153,6 +155,9 @@ function refusalFor(row: InboxItem): CreateFromSourceResult | null {
     return unsupported("invalid_source");
   }
   if (row.reviewReason !== null) return unsupported("source_review");
+  if (cancelMarkOf(row.rawPayloadJson)) {
+    return unsupported("cancelled_at_source");
+  }
   if (!canBecomeExpense(row.source) && !isTransmittedPurchase(row)) {
     return unsupported("issued");
   }

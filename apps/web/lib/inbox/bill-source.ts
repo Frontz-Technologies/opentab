@@ -20,6 +20,7 @@ import { linkDocumentToBill, lockBill, type Tx } from "./link";
 import type { AfterLink, PreparedVatFill } from "./missing-vat";
 import { isTransmittedPurchase } from "./purchase";
 import { isCredit } from "./document-kind";
+import { cancelMarkOf } from "./stored-payload";
 
 /** What the confirm dialog shows: the expense now, and the record's amounts as they will be written. */
 export interface SourceChange {
@@ -41,7 +42,7 @@ const signedVat = (bill: Pick<Document, "kind" | "vatTotal">) =>
 
 const same = (a: string, b: string) => new Money(a).eq(b);
 
-/** Whether the tax record's lines can replace the bill's: its kind, currency and amounts. */
+/** Whether the tax record's lines can replace the bill's: not cancelled, same kind, currency and amounts. */
 function fits(
   row: InboxItem,
   bill: Document,
@@ -55,6 +56,7 @@ function fits(
     fromTaxOffice &&
     !!row.amount &&
     row.reviewReason === null &&
+    !cancelMarkOf(row.rawPayloadJson) &&
     isCredit(row.kind) === (bill.kind === "supplier_credit") &&
     (!row.currency || row.currency.toUpperCase() === bill.currencyCode) &&
     same(fill.total, row.amount) &&
