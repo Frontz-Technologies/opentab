@@ -138,6 +138,8 @@ export const documents = pgTable(
     status: text("status").notNull(),
     seriesId: uuid("series_id"),
     number: varchar("number", { length: 100 }),
+    /** `number` as matching compares it (`numberColumns` in books); "" for a number with nothing to compare. */
+    numberKey: text("number_key"),
     contactId: uuid("contact_id"),
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     counterpartyTaxId: varchar("counterparty_tax_id", { length: 50 }),
@@ -233,6 +235,7 @@ export const documents = pgTable(
     ),
     index("document_org_contact_idx").on(t.orgId, t.contactId),
     index("document_org_series_idx").on(t.orgId, t.seriesId),
+    index("document_org_number_key_idx").on(t.orgId, t.numberKey),
     index("document_org_category_idx").on(t.orgId, t.categoryId),
     index("document_org_counterparty_tax_id_idx").on(
       t.orgId,
@@ -246,6 +249,10 @@ export const documents = pgTable(
     uniqueIndex("document_import_idempotency_idx")
       .on(t.orgId, t.importIdempotencyKey)
       .where(sql`${t.importIdempotencyKey} IS NOT NULL`),
+    check(
+      "document_number_has_key",
+      sql`(${t.number} IS NULL) = (${t.numberKey} IS NULL)`,
+    ),
     check(
       "document_kind_valid",
       sql.raw(`kind IN (${list(Object.keys(KIND_RULES))})`),

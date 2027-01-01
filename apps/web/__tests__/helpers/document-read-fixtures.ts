@@ -1,4 +1,5 @@
 import fc from "fast-check";
+import { numberColumns } from "@/lib/books";
 import { eq } from "drizzle-orm";
 import {
   contacts,
@@ -266,7 +267,7 @@ export async function seedBiz(
         deletedAt: b.state === "deleted" ? new Date() : null,
         issuer: external ? "external" : "opentab",
         contactId: external ? null : ctx.contactId,
-        number: b.number,
+        ...numberColumns(b.number),
         origin: b.origin,
         integration: external ? "mydata" : null,
       });
@@ -281,7 +282,7 @@ export async function seedBiz(
         issuer: "opentab",
         contactId: ctx.contactId,
         reason: "correction",
-        number: b.number,
+        ...numberColumns(b.number),
         origin: "manual",
       });
     } else {
@@ -292,7 +293,7 @@ export async function seedBiz(
         typeCode: b.type === "bill" ? "380" : "381",
         status: b.state === "void" ? "void" : "booked",
         issuer: "external",
-        number: b.number,
+        ...numberColumns(b.number),
         counterpartyCountry: b.x.country,
         categoryId: b.x.category ? ctx.categoryId : null,
         origin: b.origin,

@@ -7,6 +7,7 @@ import {
   expenseCategories,
   organisations,
 } from "@opentab/db/schema";
+import { numberColumns } from "@/lib/books";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { totals, vatCents, type Business, type Line } from "./business-gen";
 import { testOrg } from "@opentab/db/test-utils";
@@ -171,7 +172,7 @@ async function newDocument(
       origin: "manual",
       issuer: sale ? "opentab" : "external",
       status: d.status,
-      number: d.number,
+      ...numberColumns(d.number),
       contactId: d.contact === null ? null : o.contactIds[d.contact],
       categoryId: d.category == null ? null : o.categoryIds[d.category],
       counterpartyName: d.contact === null ? "S" : `C${d.contact}`,

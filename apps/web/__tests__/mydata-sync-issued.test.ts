@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 
+import { numberColumns } from "@/lib/books";
 import { insertContact } from "./helpers/contact-tax";
 import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
@@ -623,7 +624,7 @@ describe("organisations stay apart", () => {
         origin: "manual",
         issuer: "opentab",
         status: "issued",
-        number: "A 0050",
+        ...numberColumns("A 0050"),
         contactId: theirContact.id,
         counterpartyName: "Theirs",
         counterpartyTaxId: "987654321",

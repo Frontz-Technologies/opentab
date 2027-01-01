@@ -44,8 +44,8 @@ describe.skipIf(!enabled)("number allocation race (PostgreSQL)", () => {
     // Three invoices as the myDATA sync stores them: series, a space, the aa.
     for (const aa of [1, 2, 3]) {
       await owner.$client.unsafe(
-        `insert into document (id, org_id, kind, direction, origin, integration, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode, number, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
-         values ('${randomUUID()}', '${org}', 'invoice', 'sale', 'integration', 'mydata', 'external', 'issued', '380', '${contact}', '2026-02-10', 'EUR', 1, 'computed', 'INV ${aa}', 100, 100, 100, 100)`,
+        `insert into document (id, org_id, kind, direction, origin, integration, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode, number, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total, number_key)
+         values ('${randomUUID()}', '${org}', 'invoice', 'sale', 'integration', 'mydata', 'external', 'issued', '380', '${contact}', '2026-02-10', 'EUR', 1, 'computed', 'INV ${aa}', 100, 100, 100, 100, 'INV ${aa}')`,
       );
     }
   });

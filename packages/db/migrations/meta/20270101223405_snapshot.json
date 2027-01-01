@@ -1,5 +1,5 @@
 {
-  "id": "ba22fabd-3550-4aed-94fe-d0586ffeaa46",
+  "id": "1d90b7ba-3130-4b8e-bf89-9ea304e8e149",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -3140,6 +3140,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "number_key": {
+          "name": "number_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "contact_id": {
           "name": "contact_id",
           "type": "uuid",
@@ -3453,6 +3459,27 @@
           "method": "btree",
           "with": {}
         },
+        "document_org_number_key_idx": {
+          "name": "document_org_number_key_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "number_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "document_org_category_idx": {
           "name": "document_org_category_idx",
           "columns": [
@@ -3603,6 +3630,10 @@
         }
       },
       "checkConstraints": {
+        "document_number_has_key": {
+          "name": "document_number_has_key",
+          "value": "(\"document\".\"number\" IS NULL) = (\"document\".\"number_key\" IS NULL)"
+        },
         "document_kind_valid": {
           "name": "document_kind_valid",
           "value": "kind IN ('invoice', 'credit_note', 'debit_note', 'proforma', 'quote', 'bill', 'supplier_credit')"

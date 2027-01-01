@@ -7,6 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { numberColumns } from "@/lib/books";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
@@ -112,7 +113,7 @@ async function own(o: Own = {}) {
       origin: "manual",
       issuer: "opentab",
       status: "issued",
-      number: o.number ?? "A 40",
+      ...numberColumns(o.number ?? "A 40"),
       contactId: contact.id,
       counterpartyName: "Client SA",
       counterpartyTaxId: "987654321",

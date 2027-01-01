@@ -54,7 +54,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { createBill, createDocument } from "@/lib/books";
+import { createBill, createDocument, numberColumns } from "@/lib/books";
 import {
   getInboxDraft,
   linkInboxItemToBill,
@@ -425,7 +425,7 @@ describe("adding the file of an inbox item to a bill", () => {
           await db.select().from(documents).where(eq(documents.id, billA))
         )[0],
         id: undefined,
-        number: "B-2",
+        ...numberColumns("B-2"),
         importIdempotencyKey: null,
       })
       .returning();

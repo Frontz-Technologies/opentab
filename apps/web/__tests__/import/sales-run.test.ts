@@ -8,7 +8,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { DocumentConflictError } from "@/lib/books";
+import { DocumentConflictError, numberColumns } from "@/lib/books";
 import { ImportStopped } from "@/lib/import/core/document-run";
 import { type OrgWork } from "@/lib/import/sales/run";
 import { importSalesFile } from "../helpers/import-sales";
@@ -211,7 +211,7 @@ describe("importSales on PGlite", () => {
       origin: "manual",
       issuer: "external",
       status: "issued",
-      number: "R6-1",
+      ...numberColumns("R6-1"),
       contactId: bContact.id,
       issueDate: "2026-03-01",
       currencyCode: "EUR",
@@ -454,7 +454,7 @@ describe("importSales on PGlite", () => {
             origin: "manual",
             issuer: "external",
             status: "issued",
-            number: "N-1",
+            ...numberColumns("N-1"),
             contactId: rival.id,
             issueDate: "2026-03-01",
             currencyCode: "EUR",

@@ -82,7 +82,7 @@ import {
   organisations,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { KINDS } from "@/lib/books";
+import { KINDS, numberColumns } from "@/lib/books";
 import { createExecutor, defineRegistry, registry } from "@/lib/capabilities";
 import {
   documentArea,
@@ -1240,7 +1240,7 @@ async function creditNote(
         origin: "manual",
         issuer: "opentab",
         status,
-        number: `N-${Math.random().toString(36).slice(2, 10)}`,
+        ...numberColumns(`N-${Math.random().toString(36).slice(2, 10)}`),
         ...(kind === "credit_note" && { reason: "return" }),
         contactId: client.a,
         issueDate: "2026-02-10",

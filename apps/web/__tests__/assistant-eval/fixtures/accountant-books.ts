@@ -1,4 +1,5 @@
 // Fictional data. The expected numbers are worked by hand in ../README.md.
+import { numberColumns } from "@/lib/books";
 import {
   documentFlags,
   documentLines,
@@ -59,7 +60,7 @@ export async function seedAccountantBooks(db: TestDb): Promise<void> {
         origin: "manual",
         issuer,
         status,
-        number: `${kind === "invoice" ? "BK" : "BKCN"}-${seq}`,
+        ...numberColumns(`${kind === "invoice" ? "BK" : "BKCN"}-${seq}`),
         contactId,
         counterpartyName: "Nea Techni IKE",
         issueDate,

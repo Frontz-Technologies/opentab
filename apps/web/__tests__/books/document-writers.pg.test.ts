@@ -203,8 +203,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     }
     const contact = client;
     await owner.$client.unsafe(
-      `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, reason, issue_date, currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total)
-       values ('computed', '${id}', '${org}', '${kind}', 'sale', 'manual', 'opentab', 'issued', '${kind === "invoice" ? "380" : "381"}', 'R-${id.slice(0, 8)}', '${contact}', ${kind === "invoice" ? "null" : "'return'"}, '2026-02-10', 'EUR', 1, ${total}, ${total}, ${total}, ${total})`,
+      `insert into document (amounts_mode, id, org_id, kind, direction, origin, issuer, status, type_code, number, contact_id, reason, issue_date, currency_code, exchange_rate, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total, number_key)
+       values ('computed', '${id}', '${org}', '${kind}', 'sale', 'manual', 'opentab', 'issued', '${kind === "invoice" ? "380" : "381"}', 'R-${id.slice(0, 8)}', '${contact}', ${kind === "invoice" ? "null" : "'return'"}, '2026-02-10', 'EUR', 1, ${total}, ${total}, ${total}, ${total}, 'R-${id.slice(0, 8)}')`,
     );
     return id;
   }
@@ -634,8 +634,8 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     let thirdPid!: number;
     const third = owner.transaction(async (tx) => {
       await tx.execute(
-        sql`insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode, number, import_idempotency_key)
-            values (${winner}, ${org}, 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', ${contact}, '2026-02-10', 'EUR', 1, 'computed', ${input.number}, ${key})`,
+        sql`insert into document (id, org_id, kind, direction, origin, issuer, status, type_code, contact_id, issue_date, currency_code, exchange_rate, amounts_mode, number, import_idempotency_key, number_key)
+            values (${winner}, ${org}, 'invoice', 'sale', 'manual', 'opentab', 'draft', '380', ${contact}, '2026-02-10', 'EUR', 1, 'computed', ${input.number}, ${key}, ${input.number})`,
       );
       thirdPid = await backendPid(tx);
       inserted();

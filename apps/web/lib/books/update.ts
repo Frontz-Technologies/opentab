@@ -30,6 +30,7 @@ import {
 } from "./state";
 import type { Totals } from "./totals";
 import { assertVersion, nextUpdatedAt } from "./version";
+import { numberColumns } from "./document-number";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
 const HEADER_FIELDS = [
@@ -148,7 +149,10 @@ export async function updateDocumentWith(
       "Amounts recorded from a source cannot be recomputed",
     );
   }
-  const set: HeaderChanges = { ...changes };
+  const set: HeaderChanges & { numberKey?: string | null } = { ...changes };
+  if (changes.number !== undefined) {
+    Object.assign(set, numberColumns(changes.number));
+  }
   if (currencyChanged) await assertCurrencyFree(db, orgId, doc);
   if (currencyChanged || changes.exchangeRate !== undefined) {
     set.exchangeRate = await resolveRate(

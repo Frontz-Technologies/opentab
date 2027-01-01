@@ -1,4 +1,5 @@
 // Fictional data. The expected numbers are worked by hand in ../README.md.
+import { numberColumns } from "@/lib/books";
 import {
   contacts,
   documentLines,
@@ -57,7 +58,7 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
         origin: "manual",
         issuer: "opentab",
         status: "issued",
-        number: `RC-${++seq}`,
+        ...numberColumns(`RC-${++seq}`),
         contactId: c.id,
         counterpartyName: client,
         issueDate,

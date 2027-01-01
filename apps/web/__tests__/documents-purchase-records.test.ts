@@ -39,7 +39,7 @@ vi.mock("@/lib/fx", () => ({
 import { ingestSourceRecord } from "./helpers/ingest";
 import { describeExceptions } from "./helpers/inbox-readers";
 import { normalizeSupplierName } from "@/lib/inbox/normalize-number";
-import { normalizeDocumentNumber } from "@/lib/books";
+import { normalizeDocumentNumber, numberColumns } from "@/lib/books";
 import { createBillFromRecord } from "./helpers/inbox-writers";
 
 const BUSINESS = { name: "Fictional Business Ltd", vatNumber: "088888888" };
@@ -367,7 +367,7 @@ describe("a transmitted purchase record becomes an expense by hand", () => {
       Array.from({ length: 510 }, (_, i) => ({
         ...template,
         id: undefined,
-        number: `EXP-MANY-${i}`,
+        ...numberColumns(`EXP-MANY-${i}`),
         counterpartyName: `Other ${i}`,
       })),
     );
