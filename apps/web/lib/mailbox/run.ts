@@ -6,6 +6,7 @@ import {
   countSourceFilesSince,
   listWaitingSources,
   releaseUnsettledTries,
+  companyToday,
 } from "@/lib/inbox";
 import { getAiSettings, getAiSettingsSecret, isFeatureEnabled } from "@/lib/ai";
 import { enqueueSourceRead } from "@/lib/jobs";
@@ -93,7 +94,7 @@ async function recordGivenUp(
     const item: SkippedItem = {
       reason: "handler_failed",
       name: info.name ?? "",
-      date: info.date ? info.date.toISOString().slice(0, 10) : null,
+      date: info.date ? await companyToday(db, orgId, info.date) : null,
       uid: info.uid,
     };
     const lastCountsJson = mergeCounts(

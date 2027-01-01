@@ -280,7 +280,9 @@ describe("reports/queries — exchange_rate conversion", () => {
       },
     ]);
 
-    const result = await getOutstanding(ORG_ID, db);
+    const result = await getOutstanding(ORG_ID, db, {
+      today: new Date().toISOString().slice(0, 10),
+    });
     expect(result.total).toBeCloseTo(100, 2);
     expect(result.count).toBe(1);
     expect(result.overdueCount).toBe(0);

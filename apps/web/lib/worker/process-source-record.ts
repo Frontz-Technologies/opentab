@@ -21,6 +21,7 @@ import {
   storedReadState,
   type StoredReadState,
   usableFields,
+  companyToday,
 } from "@/lib/inbox";
 import {
   getAiSettings,
@@ -218,6 +219,7 @@ async function readAndSettle(
   // `null` is a provider or parsing failure, not a verdict: retry.
   if (!data) throw new Error("read_failed");
 
+  const today = await inOrg((db) => companyToday(db, orgId));
   const verdict = classifyExtraction(data, new Date());
   if (verdict.kind === "not_invoice") {
     await inOrg((db) => ignoreStagedSource(db, orgId, id, NOT_INVOICE_REASON));
@@ -225,7 +227,7 @@ async function readAndSettle(
   }
   if (verdict.kind === "incomplete") {
     // Keep what was usable, so "Create expense" starts from it.
-    const fields = usableFields(data, new Date());
+    const fields = usableFields(data, today);
     await saveInTurn(() =>
       inOrg((db) => saveIncompleteReading(db, orgId, id, fields, WAITING)),
     );
@@ -234,7 +236,7 @@ async function readAndSettle(
   let outcome;
   try {
     const currency = await fileCurrencyOf(orgId);
-    const proof = paidProofOf(data, verdict, new Date(), currency);
+    const proof = paidProofOf(data, verdict, today, currency);
     outcome = await saveInTurn(() =>
       completeSourceRecord(
         orgId,

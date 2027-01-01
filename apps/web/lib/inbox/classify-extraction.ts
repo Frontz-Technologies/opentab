@@ -81,12 +81,13 @@ export interface UsableFields {
  */
 export function usableFields(
   data: ExtractedExpenseData,
-  now: Date,
+  /** The company's day. */
+  today: string,
 ): UsableFields {
   const amount = toAmount(data.totalAmount);
   const fields: UsableFields = {};
   if (AMOUNT.test(amount) && Number(amount) > 0) fields.amount = amount;
-  const issueDate = plausibleDate(data.date, now);
+  const issueDate = plausibleDate(data.date, new Date(today));
   if (issueDate) fields.issueDate = issueDate;
   const currency = currencyOf(data.currency);
   if (currency) fields.currency = currency;
@@ -102,7 +103,7 @@ export function usableFields(
   if (data.documentType === "receipt") {
     fields.kind = SOURCE_RECORD_KIND.RECEIPT;
   }
-  const quote = proofQuoteOf(data, fields.amount ?? null, now);
+  const quote = proofQuoteOf(data, fields.amount ?? null, today);
   if (quote) fields.paymentQuote = quote;
   return fields;
 }

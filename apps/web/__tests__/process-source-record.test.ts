@@ -249,6 +249,31 @@ describe("process-source-record", () => {
     ).toBeNull();
   });
 
+  it("pays by a receipt of the company's next day, late in the UTC evening", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 00:30 on 1 January in Greece.
+    vi.setSystemTime(new Date("2026-12-31T22:30:00Z"));
+    try {
+      const id = await stage();
+      ai.extract.mockResolvedValue(
+        reading({
+          date: "2027-01-01",
+          documentNumber: "NY-1",
+          paymentStatus: "paid_in_full",
+          paymentProof: "CASH 124.00 01/01/2027",
+          paymentDemand: "",
+        }),
+      );
+      expect(await run(orgA, id)).toEqual({ status: "done" });
+      const row = await getStagedSource(db(), orgA, id);
+      expect(await billOf(row?.documentId)).toMatchObject({
+        paidTotal: "124.00",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a half-read receipt as a receipt, with its words to show", async () => {
     const id = await stage();
     ai.extract.mockResolvedValue(

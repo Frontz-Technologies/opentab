@@ -1,4 +1,5 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { orgCurrencyOf } from "@/lib/books";
 import {
   inboxItems,
   INBOX_ITEM_DIRECTION,
@@ -10,7 +11,6 @@ import { db } from "@/lib/db";
 import type { ReadRecord } from "./classify-extraction";
 import { settleStoredRow } from "./ingest";
 import { withOrgLock } from "./lock";
-import { orgCurrencyOf } from "./org-currency";
 import { documentTaxIdKey } from "./tax-id-key";
 import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE } from "./read-state";

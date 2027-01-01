@@ -92,6 +92,7 @@ function setup() {
     }),
     enqueueRead: vi.fn(async (_org, id) => void queued.push(id)),
     now: () => new Date("2026-12-01T00:00:00Z"),
+    dayOf: async (_org, at) => at.toISOString().slice(0, 10),
   };
   const tally: Partial<RunCounts> = emptyCounts();
   return {

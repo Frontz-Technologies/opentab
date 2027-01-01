@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { FileScope } from "@/lib/files";
 import {
   OrgLockTimeoutError,
+  companyToday,
   stageSourceFile,
   type StageInput,
   type StageOutcome,
@@ -30,6 +31,8 @@ export interface HandlerDeps {
   stage: (orgId: string, input: StageInput) => Promise<StageOutcome>;
   enqueueRead: (orgId: string, inboxItemId: string) => Promise<unknown>;
   now: () => Date;
+  /** The company's day at a moment. */
+  dayOf: (orgId: string, at: Date) => Promise<string>;
 }
 
 /** The real store and queue, on the organisation's own scope. */
@@ -37,6 +40,7 @@ export const handlerDeps = (inOrg: FileScope): HandlerDeps => ({
   stage: (orgId, input) => stageSourceFile(inOrg, orgId, input),
   enqueueRead: enqueueSourceRead,
   now: () => new Date(),
+  dayOf: (orgId, at) => inOrg((db) => companyToday(db, orgId, at)),
 });
 
 /** imapflow raises this code when a download passes its own size bound. */
@@ -87,7 +91,7 @@ export function createMessageHandler(
   mayStage: (storedFromThisMail: number) => Promise<boolean> = async () => true,
 ): (message: MailboxMessage) => Promise<void> {
   return async (message) => {
-    const day = (message.date ?? deps.now()).toISOString().slice(0, 10);
+    const day = await deps.dayOf(orgId, message.date ?? deps.now());
     const local: Partial<RunCounts> = {
       messages: 1,
       skippedByReason: {},

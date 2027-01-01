@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { companyToday } from "@/lib/inbox";
 import { eq } from "drizzle-orm";
 import { organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
   updateCompanySettingsSchema,
   updateOrganisationSettingsSchema,
+  START_YEAR_IN_FUTURE_MESSAGE,
 } from "@/lib/entities";
 import { mergedTaxSettings } from "@/lib/reports";
 import { orgHasRecords } from "@/lib/books";
@@ -173,6 +175,23 @@ const updateOrganisationSettings = defineCapability({
         ctx.principal.orgId,
         data.defaultCurrency,
       );
+    if (data.businessStartYear) {
+      const today = await companyToday(ctx.db, ctx.principal.orgId, ctx.now());
+      if (data.businessStartYear > Number(today.slice(0, 4))) {
+        throw new CapabilityError(
+          "invalid_input",
+          "The start year is in the future.",
+          {
+            issues: [
+              {
+                path: "businessStartYear",
+                message: START_YEAR_IN_FUTURE_MESSAGE,
+              },
+            ],
+          },
+        );
+      }
+    }
     return save(
       ctx.db,
       ctx,

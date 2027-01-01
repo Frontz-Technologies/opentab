@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Db } from "@opentab/db";
-import { Money, type ContentInput } from "@/lib/books";
+import { Money, type ContentInput, orgCurrencyOf } from "@/lib/books";
 import type { BillPlan } from "./bill-draft";
 import {
   isSupportedCurrency,
@@ -8,7 +8,6 @@ import {
 } from "@/lib/currency";
 import { getFxRateWithFallback } from "@/lib/fx";
 import { assertOutsideTenantScope } from "@/lib/tenancy";
-import { orgCurrencyOf } from "./org-currency";
 import type { Tx } from "./link";
 
 /** The fields of a source record, as a fresh record or a stored row has them. */

@@ -14,7 +14,7 @@ import {
   type Kind,
 } from "@/lib/books";
 import { db as sharedDb } from "@/lib/db";
-import { sourceDateSql } from "@/lib/inbox";
+import { sourceDateSql, companyZone } from "@/lib/inbox";
 import { monthRange } from "./period";
 
 /** `unmatched` holds source records that never became an invoice or expense. */
@@ -199,10 +199,11 @@ async function unmatchedEntries(
   period: string,
 ): Promise<PackageEntry[]> {
   const { from, to } = monthRange(period);
+  const sourceDate = sourceDateSql(await companyZone(db, orgId));
   const rows = await db
     .select({
       id: inboxItems.id,
-      date: sourceDateSql,
+      date: sourceDate,
       counterparty: inboxItems.counterpartyName,
       number: inboxItems.documentNumber,
       filePath: storedFiles.storageKey,
@@ -222,11 +223,11 @@ async function unmatchedEntries(
       and(
         eq(inboxItems.orgId, orgId),
         eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
-        gte(sourceDateSql, from),
-        lte(sourceDateSql, to),
+        gte(sourceDate, from),
+        lte(sourceDate, to),
       ),
     )
-    .orderBy(asc(sourceDateSql), asc(inboxItems.id));
+    .orderBy(asc(sourceDate), asc(inboxItems.id));
   return rows.map((r) => ({
     section: "unmatched" as const,
     documentType: "source-record" as const,
