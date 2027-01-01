@@ -71,7 +71,7 @@ const find = (input: Partial<SearchInput>, org = a) =>
   asApp(db, org, (tx) =>
     searchDocuments(tx, {
       orgId: org,
-      kind: "invoice",
+      kinds: ["invoice"],
       today: TODAY,
       ...input,
     }),
@@ -101,7 +101,7 @@ describe("views", () => {
     const credit = await asApp(db, a, (tx) =>
       searchDocuments(tx, {
         orgId: a,
-        kind: "credit_note",
+        kinds: ["credit_note"],
         view: "open",
         today: TODAY,
       }),
@@ -152,7 +152,7 @@ describe("views", () => {
     expect(await names({ view: "paid" }, b)).toEqual(["theirsPaid"]);
     const asOwner = await searchDocuments(db as never, {
       orgId: b,
-      kind: "invoice",
+      kinds: ["invoice"],
       view: "overdue",
       today: TODAY,
     });

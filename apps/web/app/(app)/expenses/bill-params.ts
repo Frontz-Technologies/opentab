@@ -1,22 +1,18 @@
-import {
-  BILL_CHIPS,
-  type BillChip,
-  type BillNeedFilter,
-} from "@/lib/expenses/bill-chips";
+import { NEED_KINDS } from "@/lib/entities";
+import { DEFAULT_PAGE_SIZE, paginationOffset } from "@/lib/pagination";
+
+export const BILL_CHIPS = ["all", "unpaid", "paid", "void"] as const;
+type BillChip = (typeof BILL_CHIPS)[number];
+
+export const NEEDS_FILTERS = ["any", ...NEED_KINDS] as const;
+export type NeedFilter = (typeof NEEDS_FILTERS)[number];
 
 export interface BillListParams {
   chip: BillChip;
-  needs?: BillNeedFilter;
+  needs?: NeedFilter;
   q: string;
   page: number;
 }
-
-export const NEEDS_FILTERS: readonly BillNeedFilter[] = [
-  "any",
-  "receipt",
-  "category",
-  "vat",
-];
 
 type Raw = Record<string, string | string[] | undefined>;
 
@@ -30,7 +26,29 @@ export function billParams(raw: Raw): BillListParams {
     chip: BILL_CHIPS.find((c) => c === status) ?? "all",
     ...(needs && { needs }),
     q: (first(raw.q) ?? "").trim().slice(0, 100),
-    page: Math.max(1, Math.floor(Number(first(raw.page)) || 1)),
+    page: Math.min(
+      Math.max(1, Math.floor(Number(first(raw.page)) || 1)),
+      100_000,
+    ),
+  };
+}
+
+const CHIP_FILTERS = {
+  all: { status: "booked" },
+  unpaid: { view: "unpaid" },
+  paid: { view: "paid" },
+  void: { status: "void" },
+} as const;
+
+/** The input of `search_bills` for one page of the list. */
+export function billSearchInput({ chip, needs, q, page }: BillListParams) {
+  return {
+    ...CHIP_FILTERS[chip],
+    ...(needs && { needs }),
+    ...(q && { query: q }),
+    withNeedsCounts: true,
+    limit: DEFAULT_PAGE_SIZE,
+    offset: paginationOffset(page),
   };
 }
 
