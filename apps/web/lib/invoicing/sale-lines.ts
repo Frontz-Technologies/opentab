@@ -1,8 +1,5 @@
-import {
-  plainVatCategory,
-  soleExemptionOf,
-  vatExemptionByCode,
-} from "@/lib/entities";
+import { plainVatCategory } from "@/lib/entities";
+import { soleExemptionOf, vatExemptionByCode } from "@/lib/books/client";
 
 export interface FormLine {
   productId?: string | null;

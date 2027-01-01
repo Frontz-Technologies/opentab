@@ -2,11 +2,10 @@ import { Readable } from "stream";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { getPackageForDownload } from "@/lib/accountant-package";
-import { isMissingFileError } from "@/lib/expenses";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
 import { attachmentDisposition } from "@/lib/content-disposition";
-import { getFileStream } from "@/lib/storage";
+import { getFileStream, isMissingFileError } from "@/lib/storage";
 
 const log = createLogger("accountant-package-download");
 

@@ -7,7 +7,7 @@ import {
   contacts,
   contactIdentifiers,
 } from "@opentab/db";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "@/lib/books/client";
 import { QUANTITY_MAX } from "@/lib/validation";
 import { expenseRowSchema } from "@/lib/import/importers/expenses";
 import { invoiceRowSchema } from "@/lib/import/importers/invoices";

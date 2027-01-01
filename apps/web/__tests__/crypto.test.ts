@@ -14,7 +14,7 @@ import {
   encryptConfig,
   decryptConfig,
   maskConfig,
-} from "../lib/country/crypto";
+} from "../lib/security/crypto";
 
 describe("crypto", () => {
   describe("encryptField / decryptField", () => {

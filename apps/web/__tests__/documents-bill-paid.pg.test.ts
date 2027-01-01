@@ -40,14 +40,14 @@ const { m } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(async (key: string) => m.stored.get(key)),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(
     importOriginal,
     (key, bytes) => m.stored.set(key, bytes),
+    {
+      getFile: vi.fn(async (key: string) => m.stored.get(key)),
+      deleteStoredFile: vi.fn(),
+    },
   ),
 );
 vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({
@@ -211,7 +211,7 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
       }),
     );
     const onCredit = await storedRecord(db, org, {
-      rawPayloadJson: { paymentMethods: [{ type: 5, amount: "100.00" }] },
+      paidOnSpot: false,
     });
 
     let release!: () => void;

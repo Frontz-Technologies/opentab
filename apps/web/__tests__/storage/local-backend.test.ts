@@ -58,13 +58,13 @@ describe("file-storage (local backend) with keys outside the uploads folder", ()
   it("does not read or delete files outside the uploads folder", async () => {
     const outside = join(root, "outside.txt");
     await writeFile(outside, "outside");
-    const storage = await import("@/lib/expenses/file-storage");
+    const storage = await import("@/lib/storage");
 
     await expect(storage.getFile(`${ORG}/../../outside.txt`)).rejects.toThrow(
       "Invalid storage key",
     );
     await expect(
-      storage.deleteTempFile(`${ORG}/expenses/tmp/../../../../outside.txt`),
+      storage.deleteStoredFile(`${ORG}/expenses/tmp/../../../../outside.txt`),
     ).rejects.toThrow("Invalid storage key");
     expect(await exists(outside)).toBe(true);
   });
@@ -72,7 +72,7 @@ describe("file-storage (local backend) with keys outside the uploads folder", ()
 
 describe("stored extension", () => {
   it("is limited to a short lowercase alphanumeric string", async () => {
-    const storage = await import("@/lib/expenses/file-storage");
+    const storage = await import("@/lib/storage");
     const buf = Buffer.from("x");
 
     expect(await storage.storeImportTempFile(ORG, "e1", buf, "Scan.PDF")).toBe(
@@ -96,7 +96,7 @@ describe("stored extension", () => {
 
 describe("import temp file round trip", () => {
   it("stores, reads back and deletes a CSV", async () => {
-    const storage = await import("@/lib/expenses/file-storage");
+    const storage = await import("@/lib/storage");
     const key = await storage.storeImportTempFile(
       ORG,
       "tmp_3",
@@ -104,10 +104,8 @@ describe("import temp file round trip", () => {
       "contacts.csv",
     );
     expect(key).toBe(`${ORG}/imports/tmp/tmp_3.csv`);
-    expect((await storage.getImportTempFile(key)).toString()).toBe(
-      "a,b\n1,2\n",
-    );
-    await storage.deleteTempFile(key);
+    expect((await storage.getFile(key)).toString()).toBe("a,b\n1,2\n");
+    await storage.deleteStoredFile(key);
     expect(await exists(join(uploads, key))).toBe(false);
   });
 });

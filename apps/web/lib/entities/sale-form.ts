@@ -6,8 +6,11 @@ import {
 } from "./document-amounts";
 import { lineSchema } from "./document-line";
 import { NUMBER_OUT_OF_RANGE_MESSAGE } from "./number-input";
-import { SALE_CATEGORIES, vatExemptionByCode } from "./vat-exemption";
-import { UNIT_CODES } from "@/lib/books/client";
+import {
+  UNIT_CODES,
+  SALE_CATEGORIES,
+  vatExemptionByCode,
+} from "@/lib/books/client";
 // Client-safe file of the books module: its index also holds server-only code.
 import { quoteFigures } from "@/lib/books/quote-figures";
 

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, mkdir, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Readable } from "stream";
-import { isMissingFileError } from "../lib/expenses/file-storage";
+import { isMissingFileError } from "../lib/storage";
 
 async function collect(stream: AsyncIterable<Buffer | string>) {
   const chunks: Buffer[] = [];

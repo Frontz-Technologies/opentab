@@ -52,6 +52,7 @@ async function speaksAgainstPaid(
     .select({
       source: inboxItems.source,
       payload: inboxItems.rawPayloadJson,
+      paidOnSpot: inboxItems.paidOnSpot,
     })
     .from(inboxItems)
     .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, rowId)));
@@ -59,9 +60,7 @@ async function speaksAgainstPaid(
   if (row.source === INBOX_ITEM_SOURCE.MAILBOX) {
     return savedPaymentDemand(row.payload);
   }
-  // Loaded on demand: lib/country imports this module back.
-  const { recordPaidOnSpot } = await import("@/lib/country");
-  return recordPaidOnSpot(row.payload) === false;
+  return row.paidOnSpot === false;
 }
 
 /**

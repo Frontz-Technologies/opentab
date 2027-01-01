@@ -29,8 +29,9 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return holder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getImportTempFile: async (key: string) => files.get(key.split("/").at(-1)!),
+vi.mock("@/lib/storage", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getFile: async (key: string) => files.get(key.split("/").at(-1)!),
   isMissingFileError: () => false,
 }));
 

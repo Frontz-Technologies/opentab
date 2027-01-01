@@ -25,10 +25,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { uploadImportCsv } from "@/app/(app)/import/[entity]/temp-file-actions";
-import {
-  getImportTempFile,
-  isMissingFileError,
-} from "@/lib/expenses/file-storage";
+import { getFile, isMissingFileError } from "@/lib/storage";
 
 function ownerSession() {
   return {
@@ -122,7 +119,7 @@ describe("uploadImportCsv", () => {
 // What the import capability reads as "expired" (capabilities/import.test.ts).
 describe("a temporary import file that is not there", () => {
   it("is told apart from a storage failure", async () => {
-    const missing = getImportTempFile(
+    const missing = getFile(
       "org-1/imports/tmp/tmp_00000000-0000-4000-8000-000000000000.csv",
     );
     await expect(missing).rejects.toSatisfy(isMissingFileError);
