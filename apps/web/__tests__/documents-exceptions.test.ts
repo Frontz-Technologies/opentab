@@ -279,7 +279,7 @@ describe("listExceptions", () => {
       typeCode: "380",
       issuer: "external",
       status: "issued",
-      number: "EXT 1",
+      ...numberColumns("EXT 1"),
       counterpartyName: "Client",
       issueDate: "2026-03-10",
       currencyCode: "EUR",
