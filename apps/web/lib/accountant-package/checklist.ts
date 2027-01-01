@@ -20,7 +20,7 @@ const MISSING_FILE_KINDS = new Set([
   "unprocessed_source_record",
 ]);
 
-export type MissingFileRow = {
+type MissingFileRow = {
   section: PackageSection;
   documentType: DocumentType;
   documentId: string;

@@ -1,1 +1,1 @@
-export { createCompany, type NewCompany } from "./create";
+export { createCompany } from "./create";

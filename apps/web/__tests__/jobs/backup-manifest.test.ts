@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBackupManifest } from "@/lib/jobs/backup/manifest";
+import { parseBackupManifest } from "@/lib/backup/manifest";
 
 const path =
   "af687c21-dc6b-4aeb-a79b-8879c8c0f1fc/files/d7fa4edd-b100-43ad-8860-7236cec4da83.pdf";

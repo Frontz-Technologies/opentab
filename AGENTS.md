@@ -80,7 +80,7 @@ apps/web/
 │   ├── invoicing/      # Sale form inputs, list rows, PDF, email
 │   ├── reports/        # Aggregation queries, cache, tax, insights, export
 │   ├── ...             # Auth, DB, session, utils
-│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, inbox, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions, tenancy, contacts, text-search, company, files, document-files, assistant (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
+│   └── (strict modules) # Newer features: logging, security, sentry, storage, fx, net-safety, ai-threads, inbox, accountant-package, mailbox, mcp, document-fetch, dashboard-widgets, sequences, permissions, tenancy, contacts, text-search, company, files, document-files, assistant, geo (`STRICT_LIB_MODULES`, `apps/web/eslint.config.mjs`)
 ├── hooks/              # Client-side hooks
 └── messages/           # i18n translation files
 

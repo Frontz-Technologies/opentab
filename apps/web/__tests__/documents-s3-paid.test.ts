@@ -107,7 +107,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
 const { processSourceRecord } =
-  await import("@/lib/jobs/processors/process-source-record");
+  await import("@/lib/worker/process-source-record");
 const {
   claimUnsettledSources,
   completeSourceRecord,

@@ -26,31 +26,31 @@ import {
   scheduleOutboxDrain,
 } from "./lib/jobs/queues";
 import { SCHEDULER_JOB_IDS, flushRemote } from "./lib/logging";
-import { reconcileIntegrationSchedulers } from "./lib/jobs/integration-schedulers";
-import { processOutboxDrain } from "./lib/jobs/processors/outbox-drain";
-import { processIntegrationReconcile } from "./lib/jobs/processors/integration-reconcile";
+import { reconcileIntegrationSchedulers } from "./lib/worker/integration-schedulers";
+import { processOutboxDrain } from "./lib/worker/outbox-drain";
+import { processIntegrationReconcile } from "./lib/worker/integration-reconcile";
 import {
   integrationSyncPayloadSchema,
   processIntegrationSync,
-} from "./lib/jobs/processors/integration-sync";
-import { processCleanupTempFiles } from "./lib/jobs/processors/cleanup-temp-files";
-import { processExpirePackages } from "./lib/jobs/processors/expire-packages";
-import { processPurgeIdempotencyKeys } from "./lib/jobs/processors/purge-idempotency-keys";
-import { processPurgeProposals } from "./lib/jobs/processors/purge-proposals";
+} from "./lib/worker/integration-sync";
+import { processCleanupTempFiles } from "./lib/worker/cleanup-temp-files";
+import { processExpirePackages } from "./lib/worker/expire-packages";
+import { processPurgeIdempotencyKeys } from "./lib/worker/purge-idempotency-keys";
+import { processPurgeProposals } from "./lib/worker/purge-proposals";
 import { runAllSteps } from "./lib/jobs/run-steps";
-import { processDeleteStoredFiles } from "./lib/jobs/processors/delete-stored-files";
-import { processSweepFiles } from "./lib/jobs/processors/sweep-files";
-import { processDocumentFetch } from "./lib/jobs/processors/document-fetch";
-import { processBackup } from "./lib/jobs/processors/backup";
+import { processDeleteStoredFiles } from "./lib/worker/delete-stored-files";
+import { processSweepFiles } from "./lib/worker/sweep-files";
+import { processDocumentFetch } from "./lib/worker/document-fetch";
+import { processBackup } from "./lib/worker/backup";
 import {
   processSendDocument,
   sendDocumentPayloadSchema,
-} from "./lib/jobs/processors/send-document";
-import { processSourceRecord } from "./lib/jobs/processors/process-source-record";
+} from "./lib/worker/send-document";
+import { processSourceRecord } from "./lib/worker/process-source-record";
 import { processMailboxPoll, processMailboxTick } from "./lib/mailbox";
-import { processFxPrewarmRates } from "./lib/jobs/processors/fx-prewarm-rates";
-import { processFxPruneCache } from "./lib/jobs/processors/fx-prune-cache";
-import { processBuildAccountantPackage } from "./lib/jobs/processors/build-accountant-package";
+import { processFxPrewarmRates } from "./lib/worker/fx-prewarm-rates";
+import { processFxPruneCache } from "./lib/worker/fx-prune-cache";
+import { processBuildAccountantPackage } from "./lib/worker/build-accountant-package";
 import { createLogger } from "./lib/logging/logger";
 import { assertOutboundConfig } from "./lib/net-safety";
 import { assertAiUsageConfig } from "./lib/ai-usage";

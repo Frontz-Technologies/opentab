@@ -15,4 +15,3 @@ export {
   demoRefusal,
   isDemoRefusedAuthPath,
 } from "./demo-limits";
-export type { DemoRefusal } from "./demo-limits";

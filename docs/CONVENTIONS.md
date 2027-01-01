@@ -120,9 +120,9 @@ This is enforced by `eslint-plugin-boundaries` for modules on the strict-list (e
 
 ### Module order
 
-`apps/web/lib-layers.cjs` lists every module and root file of `lib/`, lowest first. An entry imports only earlier ones, so modules cannot form a cycle. `lib/` also never imports `app/`, `components/`, `hooks/`, `i18n/` or the entry files (`worker.ts`, `instrumentation.ts`, `middleware.ts`, `scripts/`), and those entry files never import `app/` or `components/`. ESLint (`layers/dependencies`) refuses the rest, type imports and `import()` included.
+`apps/web/lib-layers.cjs` lists every module and root file of `lib/`, lowest first. An entry imports only earlier ones, so once `ALLOWED` is empty, modules cannot form a cycle. `lib/` also never imports `app/`, `components/`, `hooks/`, `i18n/`, `__tests__/` or the entry files (`worker.ts`, `instrumentation.ts`, `middleware.ts`, `scripts/`), and those entry files never import `app/` or `components/`. ESLint (`layers/dependencies`) refuses the rest, type imports and `import()` included.
 
-- A new module goes just above the highest module it imports, under that layer heading or a higher one.
+- A new module goes right after the last module it imports, under that layer heading or a higher one.
 - Moving an existing entry is a design decision: give the reason in the PR.
 - `ALLOWED` holds the wrong-way pairs that still exist. Only delete from it; a test fails on a pair that no longer occurs.
 
@@ -139,7 +139,7 @@ apps/web/lib/<module>/
   <internal>.ts          # implementation details (helpers, internal utilities)
   sources/ or providers/ # adapter pattern when multiple integrations exist
   cache/                 # internal sub-module if there is caching logic
-  jobs/                  # business logic for scheduled/queued work (BullMQ adapter lives in lib/jobs/)
+  jobs/                  # business logic for scheduled/queued work (queues live in lib/jobs/, processors in lib/worker/)
 apps/web/__tests__/<module>-*.test.ts
 ```
 
@@ -160,20 +160,17 @@ For modules with broader concerns (orchestrator + jobs + settings-UI helpers), s
 // apps/web/lib/fx/index.ts (target shape)
 // Core lookup
 export { getFxRate, getFxRateWithFallback } from "./orchestrator";
-export type { FxRate, FxResult, FxError } from "./types";
 
 // Sync metadata for renders that can't await
-export { supportedCurrencies, isCurrencySupported } from "./registry";
+export { isCurrencySupported } from "./registry";
 
 // Settings-UI helpers
 export { getActiveFxProvider } from "./registry";
 export type { FxProvider } from "./provider";
 
-// Job entry points (called from lib/jobs/processors/)
+// Job entry points (called from lib/worker/)
 export { runPrewarmRates } from "./jobs/prewarm-rates";
-export type { PrewarmResult } from "./jobs/prewarm-rates";
 export { runPruneCache } from "./jobs/prune-cache";
-export type { PruneResult } from "./jobs/prune-cache";
 ```
 
 **Never `export *` from `index.ts`.** That defeats the whole pattern.

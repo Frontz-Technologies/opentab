@@ -44,6 +44,7 @@ const STRICT_LIB_MODULES = [
   "files",
   "document-files",
   "assistant",
+  "geo",
 ];
 
 // Flat config replaces rule options per file, so every no-restricted-imports
@@ -134,18 +135,18 @@ const eslintConfig = [
           mode: "folder",
           capture: ["name"],
         },
-        { type: "app", pattern: "app/**", mode: "file" },
-        { type: "components", pattern: "components/*", mode: "folder" },
-        { type: "tests", pattern: "__tests__/**", mode: "file" },
+        { type: "app", pattern: "app/**", mode: "full" },
+        { type: "components", pattern: "components/*/**", mode: "full" },
+        { type: "tests", pattern: "__tests__/**", mode: "full" },
         {
           type: "lib-file",
           pattern: "lib/*.{ts,tsx}",
           mode: "file",
           capture: ["name"],
         },
-        { type: "components", pattern: "components/*.tsx", mode: "file" },
-        { type: "hooks", pattern: "hooks/**", mode: "file" },
-        { type: "i18n", pattern: "i18n/**", mode: "file" },
+        { type: "components", pattern: "components/*.tsx", mode: "full" },
+        { type: "hooks", pattern: "hooks/**", mode: "full" },
+        { type: "i18n", pattern: "i18n/**", mode: "full" },
         {
           type: "entry",
           pattern: [
@@ -154,10 +155,12 @@ const eslintConfig = [
             "middleware.ts",
             "scripts/**",
           ],
-          mode: "file",
+          mode: "full",
         },
       ],
       "boundaries/include": ["**/*.ts", "**/*.tsx", "**/*.mts"],
+      // The `full` patterns start here, wherever ESLint is run from.
+      "boundaries/root-path": import.meta.dirname,
     },
     rules: {
       // lib/ imports only downwards: the order is in lib-layers.cjs.

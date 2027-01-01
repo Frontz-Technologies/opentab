@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, mkdir, writeFile, utimes, rm, access } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
-import { processCleanupTempFiles } from "@/lib/jobs/processors/cleanup-temp-files";
+import { processCleanupTempFiles } from "@/lib/worker/cleanup-temp-files";
 
 let dir: string;
 

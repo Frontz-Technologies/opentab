@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { renderInvoiceDataHtml } from "@/components/invoicing/invoice-pdf-template";
-import { renderCreditNoteDataHtml } from "@/components/invoicing/credit-note-pdf-template";
+import { renderInvoiceDataHtml } from "@/lib/invoicing/pdf-template/invoice-pdf-template";
+import { renderCreditNoteDataHtml } from "@/lib/invoicing/pdf-template/credit-note-pdf-template";
 import type { SalePdfData } from "@/lib/invoicing/sale-pdf-data";
 import type { Organisation } from "@opentab/db/schema";
 
 const X = `<img src=x onerror=1>"'&`;
-const ESCAPED = "&lt;img src=x onerror=1&gt;&quot;'&amp;";
+const ESCAPED = "&lt;img src=x onerror=1&gt;&quot;&#39;&amp;";
 
 const FIELDS: [string, (d: SalePdfData) => void][] = [
   ["number", (d) => (d.number = X)],

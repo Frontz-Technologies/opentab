@@ -1,5 +1,5 @@
 /** Which kind of secret the provider expects in the password field. */
-export type MailboxCredential =
+type MailboxCredential =
   "app_password" | "bridge_password" | "account_password";
 
 /** A shortcut for the connection fields. "custom" is always available. */

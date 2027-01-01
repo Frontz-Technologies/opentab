@@ -89,7 +89,7 @@ export async function addContactTaxFields(
 }
 
 /** Stores the tax fields of contacts just inserted, in one statement. */
-export async function addTaxFields(
+async function addTaxFields(
   db: Db,
   rows: NewContactIdentifier[],
 ): Promise<void> {

@@ -6,8 +6,6 @@ import { readSyncState } from "./sync-state";
 /** "Read now" may start a run at most this often. */
 const MIN_GAP_MS = 60 * 1000;
 
-export type RequestPollOutcome = "queued" | "too_soon" | "not_configured";
-
 /**
  * Decides whether "Read now" may start a run, and for which account. Reads
  * only: the caller queues the job (the queue is outside the database).

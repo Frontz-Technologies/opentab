@@ -7,7 +7,7 @@ import {
   runBackupTool,
   s3Uploads,
   withBackupScratch,
-} from "@/lib/jobs/backup/tools";
+} from "@/lib/backup/tools";
 
 afterEach(() => vi.unstubAllEnvs());
 

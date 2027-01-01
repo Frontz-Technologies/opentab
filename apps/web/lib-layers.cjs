@@ -1,9 +1,10 @@
 "use strict";
 
 // Every module and root file of lib/, lowest first: it imports only earlier ones.
-// A new one goes just above the highest module it imports. Layers only group the order.
+// A new one goes right after the last module it imports. Layers only group the order.
 const LAYERS = {
   base: [
+    "geo",
     "iso-date",
     "csv-cell",
     "pagination",
@@ -19,6 +20,7 @@ const LAYERS = {
     "auth-errors",
     "auth-client",
     "auth-trusted-origins",
+    "escape-html",
     "utils",
     "validation",
     "user-format",
@@ -40,6 +42,7 @@ const LAYERS = {
     "security",
     "storage",
     "jobs",
+    "backup",
     "ai-usage",
   ],
   records: [
@@ -70,7 +73,7 @@ const LAYERS = {
     "capabilities",
     "assistant",
   ],
-  composition: ["dashboard-widgets"],
+  composition: ["dashboard-widgets", "worker"],
 };
 
 const ORDER = Object.values(LAYERS).flat();
@@ -78,29 +81,14 @@ const ORDER = Object.values(LAYERS).flat();
 // Wrong-way imports that exist today. Only delete lines; a test fails on a stale one.
 const ALLOWED = [
   "books > entities",
-  "country > components",
   "demo > auth-server",
-  "entities > country",
-  "expenses > components",
   "expenses > inbox",
   "inbox > country",
-  "invoicing > components",
-  "jobs > accountant-package",
-  "jobs > ai",
-  "jobs > ai-usage",
-  "jobs > country",
-  "jobs > document-fetch",
-  "jobs > expenses",
-  "jobs > files",
-  "jobs > fx",
-  "jobs > inbox",
-  "jobs > mailbox",
   "mailbox > country",
-  "utils > country",
 ];
 
 const LIB = ["lib-module", "lib-file"];
-const ABOVE_LIB = ["app", "components", "hooks", "i18n", "entry"];
+const ABOVE_LIB = ["app", "components", "hooks", "i18n", "entry", "tests"];
 
 /** The `boundaries/dependencies` policies for the order, minus `allowed`. */
 function layerPolicies(allowed = ALLOWED) {

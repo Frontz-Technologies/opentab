@@ -14,7 +14,7 @@ import {
   type IntegrationValidateResult,
 } from "@opentab/country-kit";
 import { sentNumber } from "./sent-number";
-import { escapeHtml } from "@/components/invoicing/sale-pdf-parts";
+import { escapeHtml } from "@/lib/escape-html";
 import { mydataTransport } from "./transport";
 import {
   MYDATA_HOSTS,
