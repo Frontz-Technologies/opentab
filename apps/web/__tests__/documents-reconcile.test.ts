@@ -278,19 +278,6 @@ describe("reconcileDocument", () => {
     });
   });
 
-  it("a pending item of the same batch is a candidate", async () => {
-    const org = await seedOrg(dbHolder.current, "reconcile-pending");
-    expect(
-      await reconcileDocument(dbHolder.current, org, arriving(), {
-        pending: [arriving()],
-      }),
-    ).toEqual({
-      kind: "link",
-      target: { type: "pending", index: 0 },
-      via: "number_amount",
-    });
-  });
-
   it("a document without a tax ID loads only expenses within a week", async () => {
     const org = await seedOrg(dbHolder.current, "reconcile-load-notax");
     const near = await seedBill(dbHolder.current, org, {

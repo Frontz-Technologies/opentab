@@ -658,9 +658,7 @@ describe("N-2: the client's tax ID carries its country", () => {
       const found = await inOrg(a, (tx) =>
         loadSaleCandidates(tx, a, identity, "GR"),
       );
-      return found.flatMap((c) =>
-        c.target.type === "pending" ? [] : [c.target.id],
-      );
+      return found.map((c) => c.target.id);
     };
     expect(await ids("987654321")).toEqual([greek]);
     expect(await ids("DE987654321")).toEqual([german]);
