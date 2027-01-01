@@ -28,12 +28,7 @@ export {
   type Contact,
   type NewContact,
 } from "./contacts";
-export {
-  products,
-  taxCategoryEnum,
-  type Product,
-  type NewProduct,
-} from "./products";
+export { products, type Product, type NewProduct } from "./products";
 export {
   expenseGroups,
   expenseGroupTypeEnum,

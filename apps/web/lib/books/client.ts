@@ -8,6 +8,6 @@
 export { Money } from "./money";
 export { computeDocument, totalsFromRows } from "./totals";
 export { contentOf } from "./echo";
-export { unitCodeFor, UNIT_CODES } from "./units";
+export { UNIT_CODES } from "./units";
 export type { UnitCode } from "./units";
 export { canBePaidOn } from "./paid-date";

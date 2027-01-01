@@ -1,5 +1,5 @@
 {
-  "id": "0c5a6769-4860-4d16-958b-0f1b825af835",
+  "id": "741ee4b0-ee96-46a1-94af-d70d69316ef4",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -6924,29 +6924,28 @@
         },
         "unit_price": {
           "name": "unit_price",
-          "type": "numeric(12, 2)",
+          "type": "numeric(19, 6)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'0.00'"
+          "default": "'0'"
         },
-        "unit": {
-          "name": "unit",
-          "type": "varchar(50)",
+        "unit_code": {
+          "name": "unit_code",
+          "type": "varchar(3)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'item'"
+          "default": "'C62'"
         },
-        "tax_category": {
-          "name": "tax_category",
-          "type": "tax_category",
-          "typeSchema": "public",
+        "category_code": {
+          "name": "category_code",
+          "type": "varchar(2)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'standard'"
+          "default": "'S'"
         },
-        "vat_rate": {
-          "name": "vat_rate",
-          "type": "numeric(5, 2)",
+        "rate": {
+          "name": "rate",
+          "type": "numeric(7, 4)",
           "primaryKey": false,
           "notNull": false
         },
@@ -7024,7 +7023,16 @@
           "withCheck": "\"product\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "product_unit_code_valid": {
+          "name": "product_unit_code_valid",
+          "value": "\"product\".\"unit_code\" is null or \"product\".\"unit_code\" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')"
+        },
+        "product_category_code_valid": {
+          "name": "product_category_code_valid",
+          "value": "\"product\".\"category_code\" in ('S','Z','E','AE','K','G','O')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.proposal": {
@@ -7767,18 +7775,6 @@
       "name": "org_role",
       "schema": "public",
       "values": ["owner", "admin", "member", "accountant"]
-    },
-    "public.tax_category": {
-      "name": "tax_category",
-      "schema": "public",
-      "values": [
-        "standard",
-        "reduced",
-        "super_reduced",
-        "zero_rated",
-        "exempt",
-        "reverse_charge"
-      ]
     }
   },
   "schemas": {},

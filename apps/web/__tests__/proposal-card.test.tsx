@@ -131,8 +131,8 @@ describe("what the card shows", () => {
           diff: {
             type: { before: null, after: "client" },
             classification: { before: "business", after: "alien" },
-            taxCategory: { before: "standard", after: "super_reduced" },
-            unit: { before: "kg", after: "constructor" },
+            categoryCode: { before: "S", after: "AE" },
+            unitCode: { before: "KGM", after: "constructor" },
           },
         }),
       },
@@ -142,9 +142,9 @@ describe("what the card shows", () => {
       el.contacts.typeClient,
       el.contacts.classificationBusiness,
       "alien",
-      el.products.taxStandard,
-      el.products.taxSuperReduced,
-      el.products.unitKg,
+      el.products.categories.S,
+      el.products.categories.AE,
+      el.products.unitCodes.KGM,
       "constructor",
     ]) {
       expect(screen.getByText(v), v).toBeTruthy();
@@ -1279,17 +1279,17 @@ describe("editing amounts, rates, notes and choices", () => {
     const api = makeApi();
     show({
       initial: base({
-        fields: { id: ID, unit: "hour", taxCategory: "super_reduced" },
+        fields: { id: ID, unitCode: "HUR", categoryCode: "AE" },
         diff: {
-          unit: { before: "item", after: "hour" },
-          taxCategory: { before: "standard", after: "super_reduced" },
+          unitCode: { before: "KGM", after: "HUR" },
+          categoryCode: { before: "S", after: "AE" },
         },
       }),
       api,
     });
-    expect(screen.getByText("Item")).toBeTruthy();
+    expect(screen.getByText("Kilogram")).toBeTruthy();
     expect(screen.getByText("Hour")).toBeTruthy();
-    expect(screen.getByText("Super-reduced")).toBeTruthy();
+    expect(screen.getByText("Reverse charge")).toBeTruthy();
     fireEvent.click(editBtn());
     await act(async () => fireEvent.click(screen.getByLabelText("Unit")));
     await act(async () =>
@@ -1299,8 +1299,8 @@ describe("editing amounts, rates, notes and choices", () => {
     await waitFor(() =>
       expect(api.edit).toHaveBeenCalledWith(ID, 1, {
         id: ID,
-        unit: "day",
-        taxCategory: "super_reduced",
+        unitCode: "DAY",
+        categoryCode: "AE",
       }),
     );
   });

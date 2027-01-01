@@ -22,7 +22,7 @@ import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
 import type { LineField } from "@/lib/entities/document-line";
 import type { LineFormErrors } from "@/lib/entities/document-amounts";
 import type { SaleFormLine } from "@/lib/entities";
-import { unitCodeFor } from "@/lib/books/client";
+import { Money, type UnitCode } from "@/lib/books/client";
 
 export interface LineItem {
   id: string;
@@ -94,13 +94,6 @@ export function useFocusFirstInvalid(
 const mobileLabel =
   "md:hidden block text-xs font-label text-on-surface/60 mb-1";
 
-/** The product's tax word as a line category. */
-const PRODUCT_CATEGORY: Partial<Record<string, LineItem["categoryCode"]>> = {
-  zero_rated: "Z",
-  exempt: "E",
-  reverse_charge: "AE",
-};
-
 function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
     id: randomUUID(),
@@ -138,6 +131,7 @@ export function LineItemsBuilder({
 }: LineItemsBuilderProps) {
   const t = useTranslations("invoices");
   const tLine = useTranslations("lineItems");
+  const tProducts = useTranslations("products");
   const root = useRef<HTMLDivElement>(null);
 
   useFocusFirstInvalid(root, focusSignal);
@@ -175,7 +169,6 @@ export function LineItemsBuilder({
 
   const addFromProduct = useCallback(
     (product: Product) => {
-      const categoryCode = PRODUCT_CATEGORY[product.taxCategory] ?? "S";
       const newItem: LineItem = {
         id: randomUUID(),
         productId: product.id,
@@ -183,11 +176,14 @@ export function LineItemsBuilder({
         name: product.name,
         description: product.description ?? "",
         quantity: "1",
-        unitPrice: product.unitPrice,
-        unitCode: unitCodeFor(product.unit) ?? "",
-        categoryCode,
-        taxRate:
-          product.vatRate ?? (categoryCode === "S" ? defaultTaxRate : "0"),
+        unitPrice: new Money(product.unitPrice).toFixed(),
+        unitCode: product.unitCode,
+        categoryCode: product.categoryCode as LineItem["categoryCode"],
+        taxRate: product.rate
+          ? new Money(product.rate).toFixed()
+          : product.categoryCode === "S"
+            ? defaultTaxRate
+            : "0",
         taxAmount: "0.00",
         lineTotal: "0.00",
       };
@@ -280,7 +276,8 @@ export function LineItemsBuilder({
                   {product.name}
                 </span>
                 <span className="text-on-surface/50 ml-2">
-                  {product.unitPrice} / {product.unit}
+                  {new Money(product.unitPrice).toFixed()} /{" "}
+                  {tProducts(`unitCodes.${product.unitCode as UnitCode}`)}
                 </span>
               </button>
             ))}

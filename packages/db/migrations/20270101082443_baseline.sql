@@ -7,7 +7,6 @@ CREATE TYPE "public"."contact_classification" AS ENUM('individual', 'business', 
 CREATE TYPE "public"."contact_type" AS ENUM('client', 'supplier', 'both');--> statement-breakpoint
 CREATE TYPE "public"."expense_group_type" AS ENUM('operating_expense', 'purchase', 'asset', 'other');--> statement-breakpoint
 CREATE TYPE "public"."org_role" AS ENUM('owner', 'admin', 'member', 'accountant');--> statement-breakpoint
-CREATE TYPE "public"."tax_category" AS ENUM('standard', 'reduced', 'super_reduced', 'zero_rated', 'exempt', 'reverse_charge');--> statement-breakpoint
 CREATE TABLE "account" (
 	"id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
@@ -790,14 +789,16 @@ CREATE TABLE "product" (
 	"org_id" uuid NOT NULL,
 	"name" varchar(255) NOT NULL,
 	"description" text,
-	"unit_price" numeric(12, 2) DEFAULT '0.00' NOT NULL,
-	"unit" varchar(50) DEFAULT 'item' NOT NULL,
-	"tax_category" "tax_category" DEFAULT 'standard' NOT NULL,
-	"vat_rate" numeric(5, 2),
+	"unit_price" numeric(19, 6) DEFAULT '0' NOT NULL,
+	"unit_code" varchar(3) DEFAULT 'C62' NOT NULL,
+	"category_code" varchar(2) DEFAULT 'S' NOT NULL,
+	"rate" numeric(7, 4),
 	"active" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "product_org_id_id_idx" UNIQUE("org_id","id")
+	CONSTRAINT "product_org_id_id_idx" UNIQUE("org_id","id"),
+	CONSTRAINT "product_unit_code_valid" CHECK ("product"."unit_code" is null or "product"."unit_code" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')),
+	CONSTRAINT "product_category_code_valid" CHECK ("product"."category_code" in ('S','Z','E','AE','K','G','O'))
 );
 --> statement-breakpoint
 ALTER TABLE "product" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

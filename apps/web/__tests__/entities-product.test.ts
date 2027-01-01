@@ -7,8 +7,8 @@ import {
 const validProduct = {
   name: "Consulting Hour",
   unitPrice: "100",
-  unit: "hour" as const,
-  taxCategory: "standard" as const,
+  unitCode: "HUR" as const,
+  categoryCode: "S" as const,
 };
 
 describe("product entity schemas", () => {
@@ -50,10 +50,10 @@ describe("product entity schemas", () => {
     }
   });
 
-  it("rejects an unknown tax category enum", () => {
+  it("rejects an unknown tax category", () => {
     const parsed = createProductSchema.safeParse({
       ...validProduct,
-      taxCategory: "nonsense",
+      categoryCode: "nonsense",
     });
     expect(parsed.success).toBe(false);
   });

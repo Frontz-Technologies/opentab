@@ -60,13 +60,17 @@ export const CHOICES: Record<string, Record<string, string>> = {
     business: "contacts.classificationBusiness",
     government: "contacts.classificationGovernment",
   },
-  unit: {
-    item: "products.unitItem",
-    hour: "products.unitHour",
-    day: "products.unitDay",
-    service: "products.unitService",
-    kg: "products.unitKg",
-    unit: "products.unitUnit",
+  unitCode: {
+    C62: "products.unitCodes.C62",
+    HUR: "products.unitCodes.HUR",
+    DAY: "products.unitCodes.DAY",
+    E48: "products.unitCodes.E48",
+    MON: "products.unitCodes.MON",
+    KGM: "products.unitCodes.KGM",
+    LTR: "products.unitCodes.LTR",
+    MTR: "products.unitCodes.MTR",
+    KMT: "products.unitCodes.KMT",
+    MTK: "products.unitCodes.MTK",
   },
   kind: {
     bill: "ai.proposal.values.bill",
@@ -93,13 +97,14 @@ export const CHOICES: Record<string, Record<string, string>> = {
     computed: "ai.proposal.values.computed",
     recorded: "ai.proposal.values.recorded",
   },
-  taxCategory: {
-    standard: "products.taxStandard",
-    reduced: "products.taxReduced",
-    super_reduced: "products.taxSuperReduced",
-    zero_rated: "products.taxZeroRated",
-    exempt: "products.taxExempt",
-    reverse_charge: "products.taxReverseCharge",
+  categoryCode: {
+    S: "products.categories.S",
+    Z: "products.categories.Z",
+    E: "products.categories.E",
+    AE: "products.categories.AE",
+    K: "products.categories.K",
+    G: "products.categories.G",
+    O: "products.categories.O",
   },
 };
 

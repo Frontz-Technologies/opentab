@@ -112,8 +112,8 @@ describe("products actions — cross-org isolation", () => {
         name: "Org B Confidential Service",
         description: "private B description",
         unitPrice: "100.00",
-        unit: "hour",
-        taxCategory: "standard",
+        unitCode: "HUR",
+        categoryCode: "S",
         active: true,
       })
       .returning();
@@ -124,8 +124,8 @@ describe("products actions — cross-org isolation", () => {
     fd.set("name", "Hijacked by A");
     fd.set("description", "leaked");
     fd.set("unitPrice", "1.00");
-    fd.set("unit", "item");
-    fd.set("taxCategory", "standard");
+    fd.set("unitCode", "C62");
+    fd.set("categoryCode", "S");
     fd.set("active", "false");
 
     const result = await updateProduct(orgBProduct.id, fd);
@@ -139,7 +139,7 @@ describe("products actions — cross-org isolation", () => {
       .where(eq(products.id, orgBProduct.id));
     expect(row.name).toBe("Org B Confidential Service");
     expect(row.description).toBe("private B description");
-    expect(row.unitPrice).toBe("100.00");
+    expect(row.unitPrice).toBe("100.000000");
     expect(row.active).toBe(true);
   });
 
@@ -150,8 +150,8 @@ describe("products actions — cross-org isolation", () => {
         orgId: orgBId,
         name: "Org B Survivor",
         unitPrice: "50.00",
-        unit: "item",
-        taxCategory: "standard",
+        unitCode: "C62",
+        categoryCode: "S",
         active: true,
       })
       .returning();
@@ -177,8 +177,8 @@ describe("products actions — cross-org isolation", () => {
         orgId: orgBId,
         name: "Org B Goner",
         unitPrice: "10.00",
-        unit: "item",
-        taxCategory: "standard",
+        unitCode: "C62",
+        categoryCode: "S",
         active: true,
       })
       .returning();

@@ -74,8 +74,8 @@ async function seed(vatRate: string | null) {
       orgId: ORG,
       name: "Seed",
       unitPrice: "10.00",
-      unit: "hour",
-      vatRate,
+      unitCode: "HUR",
+      rate: vatRate,
     })
     .returning();
   return row!;
@@ -83,7 +83,7 @@ async function seed(vatRate: string | null) {
 
 async function stored(id: string) {
   const [row] = await db.select().from(products).where(eq(products.id, id));
-  return row!.vatRate;
+  return row!.rate;
 }
 
 function renderEdit(product: Awaited<ReturnType<typeof seed>>) {

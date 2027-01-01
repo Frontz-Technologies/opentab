@@ -23,9 +23,9 @@ const productOutput = z.object({
   name: z.string(),
   description: nullableText,
   unitPrice: z.string(),
-  unit: z.string(),
-  taxCategory: z.string(),
-  vatRate: nullableText,
+  unitCode: z.string(),
+  categoryCode: z.string(),
+  rate: nullableText,
   active: z.boolean(),
   createdAt: isoDate,
   updatedAt: isoDate,
@@ -58,10 +58,10 @@ function columnsFor(data: ProductFields) {
   return {
     name: data.name,
     description: data.description || null,
-    unitPrice: data.unitPrice.toFixed(2),
-    unit: data.unit,
-    taxCategory: data.taxCategory,
-    vatRate: data.vatRate !== undefined ? data.vatRate.toFixed(2) : null,
+    unitPrice: data.unitPrice.toFixed(6),
+    unitCode: data.unitCode,
+    categoryCode: data.categoryCode,
+    rate: data.rate !== undefined ? data.rate.toFixed(4) : null,
     active: data.active,
   };
 }
@@ -72,13 +72,10 @@ function patchFor(data: ProductPatch) {
     name: data.name,
     description:
       data.description === undefined ? undefined : data.description || null,
-    unitPrice: data.unitPrice?.toFixed(2),
-    unit: data.unit,
-    taxCategory: data.taxCategory,
-    vatRate:
-      data.vatRate === undefined
-        ? undefined
-        : (data.vatRate?.toFixed(2) ?? null),
+    unitPrice: data.unitPrice?.toFixed(6),
+    unitCode: data.unitCode,
+    categoryCode: data.categoryCode,
+    rate: data.rate === undefined ? undefined : (data.rate?.toFixed(4) ?? null),
     active: data.active,
   };
 }

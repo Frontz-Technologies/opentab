@@ -23,6 +23,8 @@ import {
   inputClass,
 } from "@/components/forms/form-field";
 import { createProduct, updateProduct } from "../actions";
+import { LINE_CATEGORIES } from "@/lib/entities/vat-exemption";
+import { Money, UNIT_CODES } from "@/lib/books/client";
 
 /** A select item cannot be empty, so "no rate" is this value in the list and "" in the form. */
 const NO_RATE = "none";
@@ -52,15 +54,16 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
     type: "success" | "error";
     message: string;
   } | null>(null);
-  const [unitPrice, setUnitPrice] = useState<string>(product?.unitPrice ?? "");
-  const [unit, setUnit] = useState<string>(product?.unit ?? "item");
-  const [taxCategory, setTaxCategory] = useState<string>(
-    product?.taxCategory ?? "standard",
+  const [unitPrice, setUnitPrice] = useState<string>(
+    product ? new Money(product.unitPrice).toFixed() : "",
   );
-  // The database returns "24.00", the options are keyed "24".
-  const storedRate =
-    product?.vatRate == null ? "" : String(Number(product.vatRate));
-  const [vatRate, setVatRate] = useState<string>(storedRate);
+  const [unitCode, setUnitCode] = useState<string>(product?.unitCode ?? "C62");
+  const [categoryCode, setCategoryCode] = useState<string>(
+    product?.categoryCode ?? "S",
+  );
+  // The database returns "24.0000", the options are keyed "24".
+  const storedRate = product?.rate == null ? "" : String(Number(product.rate));
+  const [rate, setRate] = useState<string>(storedRate);
   const [active, setActive] = useState<boolean>(product?.active ?? true);
   const rateOptions = withStoredRate(vatRates, storedRate);
 
@@ -144,7 +147,7 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
               <MoneyInput
                 value={unitPrice}
                 onChange={setUnitPrice}
-                decimalScale={2}
+                decimalScale={6}
                 placeholder="100.00"
                 aria-label={t("unitPrice")}
                 className="h-12 rounded-xl text-left bg-surface-container-lowest border-none px-4"
@@ -152,20 +155,19 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
               <input type="hidden" name="unitPrice" value={unitPrice} />
             </Field>
             <Field label={t("unit")}>
-              <Select value={unit} onValueChange={(v) => setUnit(v)}>
+              <Select value={unitCode} onValueChange={(v) => setUnitCode(v)}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="item">{t("unitItem")}</SelectItem>
-                  <SelectItem value="hour">{t("unitHour")}</SelectItem>
-                  <SelectItem value="day">{t("unitDay")}</SelectItem>
-                  <SelectItem value="service">{t("unitService")}</SelectItem>
-                  <SelectItem value="kg">{t("unitKg")}</SelectItem>
-                  <SelectItem value="unit">{t("unitUnit")}</SelectItem>
+                  {UNIT_CODES.map((code) => (
+                    <SelectItem key={code} value={code}>
+                      {t(`unitCodes.${code}`)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              <input type="hidden" name="unit" value={unit} />
+              <input type="hidden" name="unitCode" value={unitCode} />
             </Field>
           </div>
         </section>
@@ -176,33 +178,26 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <Field label={t("taxCategory")}>
               <Select
-                value={taxCategory}
-                onValueChange={(v) => setTaxCategory(v)}
+                value={categoryCode}
+                onValueChange={(v) => setCategoryCode(v)}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="standard">{t("taxStandard")}</SelectItem>
-                  <SelectItem value="reduced">{t("taxReduced")}</SelectItem>
-                  <SelectItem value="super_reduced">
-                    {t("taxSuperReduced")}
-                  </SelectItem>
-                  <SelectItem value="zero_rated">
-                    {t("taxZeroRated")}
-                  </SelectItem>
-                  <SelectItem value="exempt">{t("taxExempt")}</SelectItem>
-                  <SelectItem value="reverse_charge">
-                    {t("taxReverseCharge")}
-                  </SelectItem>
+                  {LINE_CATEGORIES.map((code) => (
+                    <SelectItem key={code} value={code}>
+                      {t(`categories.${code}`)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              <input type="hidden" name="taxCategory" value={taxCategory} />
+              <input type="hidden" name="categoryCode" value={categoryCode} />
             </Field>
             <Field label={t("vatRate")} hint={t("vatRateHelp")}>
               <Select
-                value={vatRate}
-                onValueChange={(v) => setVatRate(v === NO_RATE ? "" : v)}
+                value={rate}
+                onValueChange={(v) => setRate(v === NO_RATE ? "" : v)}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="---" />
@@ -216,7 +211,7 @@ export function ProductForm({ product, vatRates }: ProductFormProps) {
                   ))}
                 </SelectContent>
               </Select>
-              <input type="hidden" name="vatRate" value={vatRate} />
+              <input type="hidden" name="rate" value={rate} />
             </Field>
           </div>
         </section>

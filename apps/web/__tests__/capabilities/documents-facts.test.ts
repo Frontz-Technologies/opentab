@@ -973,8 +973,8 @@ describe("the preview names each nested line and tax field", () => {
             orgId: ORG,
             name: "Widget",
             unitPrice: "10.00",
-            unit: "item",
-            taxCategory: "standard",
+            unitCode: "C62",
+            categoryCode: "S",
           })
           .returning(),
       );
