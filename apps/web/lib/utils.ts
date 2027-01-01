@@ -1,9 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { randomBytes } from "crypto";
-import { EU_COUNTRY_CODES, VIES_TO_ISO_PREFIX } from "./country/eu-codes";
-
-export { EU_COUNTRY_CODES };
+import { EU_COUNTRY_CODES, VIES_TO_ISO_PREFIX } from "./geo";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

@@ -18,13 +18,18 @@ const ruleTester = new RuleTester({
 ruleTester.run("no-shared-db-import", rule, {
   valid: [
     ...[
-      ["lib/jobs/outbox.ts", `import { system } from "@/lib/tenancy/system";`],
+      ...[
+        "lib/jobs/define-job.ts",
+        "lib/jobs/outbox.ts",
+        "lib/worker/integration-schedulers.ts",
+        "lib/worker/purge-idempotency-keys.ts",
+      ].map((file) => [file, `import { system } from "@/lib/tenancy/system";`]),
       [
-        "lib/jobs/backup/combined.ts",
+        "lib/backup/combined.ts",
         `import { withBackupSnapshot } from "@/lib/tenancy/backup";`,
       ],
       [
-        "lib/jobs/processors/backup.ts",
+        "lib/worker/backup.ts",
         `import { backupConnection } from "@/lib/tenancy/backup";`,
       ],
       ["__tests__/x.test.ts", `import { system } from "@/lib/tenancy/system";`],
@@ -68,6 +73,9 @@ ruleTester.run("no-shared-db-import", rule, {
     // Only the job code may use the system role.
     ...[
       "worker.ts",
+      "lib/jobs/queues.ts",
+      "lib/worker/send-document.ts",
+      "lib/backup/combined.ts",
       "app/share/page.tsx",
       "lib/accountant-package/share-public.ts",
     ].map((file) => ({
@@ -84,15 +92,13 @@ ruleTester.run("no-shared-db-import", rule, {
       errors: [{ messageId: "systemLookups" as const }],
     })),
     // Only the backup code may use the backup lookup.
-    ...[
-      "lib/jobs/outbox.ts",
-      "worker.ts",
-      "lib/jobs/processors/fx-prune-cache.ts",
-    ].map((file) => ({
-      code: `import { withBackupSnapshot } from "@/lib/tenancy/backup";`,
-      filename: at(file),
-      errors: [{ messageId: "backupLookups" as const }],
-    })),
+    ...["lib/jobs/outbox.ts", "worker.ts", "lib/worker/fx-prune-cache.ts"].map(
+      (file) => ({
+        code: `import { withBackupSnapshot } from "@/lib/tenancy/backup";`,
+        filename: at(file),
+        errors: [{ messageId: "backupLookups" as const }],
+      }),
+    ),
     // A legacy shared-db file gets no system access.
     {
       code: `import { system } from "@/lib/tenancy";`,

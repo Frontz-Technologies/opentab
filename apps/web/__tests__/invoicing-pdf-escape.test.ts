@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { renderCreditNoteDataHtml } from "../components/invoicing/credit-note-pdf-template";
-import { renderInvoiceDataHtml } from "../components/invoicing/invoice-pdf-template";
+import { renderCreditNoteDataHtml } from "@/lib/invoicing/pdf-template/credit-note-pdf-template";
+import { renderInvoiceDataHtml } from "@/lib/invoicing/pdf-template/invoice-pdf-template";
 
 const RAW = `<b title="x">&`;
 const ESCAPED = "&lt;b title=&quot;x&quot;&gt;&amp;";

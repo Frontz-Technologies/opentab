@@ -6,8 +6,8 @@ import {
 } from "@opentab/db/schema";
 import { enabledIntegrations } from "@/lib/country";
 import { createLogger } from "@/lib/logging";
-import type { OrgJobContext } from "../define-job";
-import { enqueueIntegrationSync, unscheduleIntegrationSync } from "../queues";
+import type { OrgJobContext } from "@/lib/jobs";
+import { enqueueIntegrationSync, unscheduleIntegrationSync } from "@/lib/jobs";
 
 const log = createLogger("job:integration-sync");
 

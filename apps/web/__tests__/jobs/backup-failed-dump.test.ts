@@ -33,7 +33,7 @@ vi.mock("@aws-sdk/client-s3", async (importOriginal) => {
   return { ...actual, S3Client: RecordingS3Client };
 });
 
-import { processBackup } from "../../lib/jobs/processors/backup";
+import { processBackup } from "../../lib/worker/backup";
 
 function fakeProc(): FakeProc {
   const proc = new EventEmitter() as FakeProc;

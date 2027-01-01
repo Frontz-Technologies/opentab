@@ -19,26 +19,9 @@ import { quoteFigures, withFigures } from "@/lib/books/quote-figures";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
 import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
-import type { LineField } from "@/lib/entities/document-line";
+import type { LineField, LineItem } from "@/lib/entities/document-line";
 import type { LineFormErrors } from "@/lib/entities/document-amounts";
-import type { SaleFormLine } from "@/lib/entities";
 import { unitCodeFor } from "@/lib/books/client";
-
-export interface LineItem {
-  id: string;
-  productId: string;
-  sortOrder: number;
-  name: string;
-  description: string;
-  quantity: string;
-  unitPrice: string;
-  /** UN/ECE rec 20; "" is none. */
-  unitCode: string;
-  categoryCode: SaleFormLine["categoryCode"];
-  taxRate: string;
-  taxAmount: string;
-  lineTotal: string;
-}
 
 interface LineItemsBuilderProps {
   items: LineItem[];

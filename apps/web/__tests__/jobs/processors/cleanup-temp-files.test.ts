@@ -28,7 +28,7 @@ describe("cleanup-temp-files processor", () => {
     await utimes(oldFile, old, old);
 
     const { processCleanupTempFiles } =
-      await import("../../../lib/jobs/processors/cleanup-temp-files");
+      await import("../../../lib/worker/cleanup-temp-files");
     const result = await processCleanupTempFiles({ ageHours: 24 });
 
     expect(result.deleted).toBe(1);
@@ -39,7 +39,7 @@ describe("cleanup-temp-files processor", () => {
   it("returns deleted=0 on a missing uploads dir", async () => {
     process.env.UPLOADS_DIR = join(uploadsDir, "no-such-dir");
     const { processCleanupTempFiles } =
-      await import("../../../lib/jobs/processors/cleanup-temp-files");
+      await import("../../../lib/worker/cleanup-temp-files");
     const result = await processCleanupTempFiles({ ageHours: 24 });
     expect(result.deleted).toBe(0);
   });
@@ -47,7 +47,7 @@ describe("cleanup-temp-files processor", () => {
   it("returns deleted=0 on an org with no tmp/ subdirectory", async () => {
     await mkdir(join(uploadsDir, "org-1"), { recursive: true });
     const { processCleanupTempFiles } =
-      await import("../../../lib/jobs/processors/cleanup-temp-files");
+      await import("../../../lib/worker/cleanup-temp-files");
     const result = await processCleanupTempFiles({ ageHours: 24 });
     expect(result.deleted).toBe(0);
   });
@@ -61,7 +61,7 @@ describe("cleanup-temp-files processor", () => {
     await writeFile(freshFile, "fresh");
 
     const { processCleanupTempFiles } =
-      await import("../../../lib/jobs/processors/cleanup-temp-files");
+      await import("../../../lib/worker/cleanup-temp-files");
 
     await expect(processCleanupTempFiles({ ageHours: 0 })).rejects.toThrow();
     await expect(processCleanupTempFiles({ ageHours: -1 })).rejects.toThrow();
@@ -73,7 +73,7 @@ describe("cleanup-temp-files processor", () => {
 
   it("throws on ageHours that is not a finite number", async () => {
     const { processCleanupTempFiles } =
-      await import("../../../lib/jobs/processors/cleanup-temp-files");
+      await import("../../../lib/worker/cleanup-temp-files");
     await expect(
       processCleanupTempFiles({ ageHours: NaN as unknown as number }),
     ).rejects.toThrow();
@@ -86,7 +86,7 @@ describe("cleanup-temp-files processor", () => {
 
   it("throws on ageHours larger than 30 days (sanity cap)", async () => {
     const { processCleanupTempFiles } =
-      await import("../../../lib/jobs/processors/cleanup-temp-files");
+      await import("../../../lib/worker/cleanup-temp-files");
     // 30 days * 24 = 720 — anything strictly greater is rejected.
     await expect(processCleanupTempFiles({ ageHours: 721 })).rejects.toThrow();
   });
@@ -101,7 +101,7 @@ describe("cleanup-temp-files processor", () => {
     await utimes(oldFile, old, old);
 
     const { processCleanupTempFiles } =
-      await import("../../../lib/jobs/processors/cleanup-temp-files");
+      await import("../../../lib/worker/cleanup-temp-files");
     const result = await processCleanupTempFiles({ ageHours: 24 });
 
     expect(result.deleted).toBe(0);

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
-import { COUNTRY_CODES } from "@/lib/country/iso-codes";
+import { COUNTRY_CODES } from "@/lib/geo";
 
 interface CountryComboboxProps {
   /** May be "" when nothing is chosen yet. */

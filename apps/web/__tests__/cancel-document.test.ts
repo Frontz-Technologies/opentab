@@ -33,7 +33,7 @@ vi.mock("@/lib/db", () => ({
 vi.stubEnv("EINVOICING_DIRECT_SUBMISSION", "on");
 
 import { cancelDocument } from "../lib/country/cancel-document";
-import { processSendDocument } from "../lib/jobs/processors/send-document";
+import { processSendDocument } from "../lib/worker/send-document";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

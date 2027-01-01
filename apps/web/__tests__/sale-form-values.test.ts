@@ -7,7 +7,7 @@ import {
   saleRateMissing,
 } from "@/app/(app)/invoices/new/sale-form-values";
 import type { SaleFormState } from "@/app/(app)/invoices/new/sale-form-values";
-import type { LineItem } from "@/components/invoicing/line-items-builder";
+import type { LineItem } from "@/lib/entities";
 import { saleFormSchema } from "@/lib/entities";
 
 const baseState: SaleFormState = {
