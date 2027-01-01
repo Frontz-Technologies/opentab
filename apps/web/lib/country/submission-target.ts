@@ -1,9 +1,7 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { eq, type SQL } from "drizzle-orm";
+import { lockExistingDocuments } from "@/lib/books";
 import type { Db } from "@opentab/db";
-import {
-  countryIntegrationSubmissions as submissions,
-  documents,
-} from "@opentab/db/schema";
+import { countryIntegrationSubmissions as submissions } from "@opentab/db/schema";
 import { ENTITY_TYPE } from "@/lib/entities";
 
 /** The document a send, a cancel or a failed check belongs to. */
@@ -35,15 +33,7 @@ export async function lockSendable(
   orgId: string,
   target: SubmissionTarget,
 ): Promise<boolean> {
-  const [row] = await db
-    .select({
-      status: documents.status,
-      issuer: documents.issuer,
-      deletedAt: documents.deletedAt,
-    })
-    .from(documents)
-    .where(and(eq(documents.id, target.documentId), eq(documents.orgId, orgId)))
-    .for("update");
+  const [row] = await lockExistingDocuments(db, orgId, [target.documentId]);
   return (
     row !== undefined &&
     row.status === "issued" &&
