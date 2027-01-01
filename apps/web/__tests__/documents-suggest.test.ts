@@ -11,7 +11,6 @@ import {
   jobOutbox,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
-  INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
   type InboxItem,
 } from "@opentab/db/schema";

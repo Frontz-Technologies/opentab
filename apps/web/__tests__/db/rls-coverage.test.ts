@@ -96,14 +96,6 @@ async function tableNames(): Promise<string[]> {
   return rows.map((r) => r.table_name);
 }
 
-async function orgTableNames(): Promise<string[]> {
-  const rows = await q<{ table_name: string }>(
-    `select distinct table_name from information_schema.columns
-     where table_schema = 'public' and column_name = 'org_id'`,
-  );
-  return rows.map((r) => r.table_name);
-}
-
 /** Org tables missing RLS, the org_isolation policy or an index led by org_id. */
 async function orgTablesMissingPolicy(): Promise<string[]> {
   const rows = await q<{ table_name: string }>(

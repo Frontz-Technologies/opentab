@@ -17,7 +17,7 @@ import {
   type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { billHeldBy, insertBill, type BillPlan } from "./bill-draft";
+import { billHeldBy, insertBill } from "./bill-draft";
 import { fillBillVat } from "./bill-fill";
 import { signedBillTotal } from "./bill-total";
 import { bookedVatAgrees } from "./booked-vat";

@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import type { DbInstance } from "./sql";
 import * as doc from "./document-queries";

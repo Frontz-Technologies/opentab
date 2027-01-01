@@ -6,8 +6,6 @@ import {
   documentFlags,
   documents,
   inboxItems,
-  INBOX_ITEM_STATUS,
-  payments,
   users,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";

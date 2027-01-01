@@ -13,12 +13,6 @@ const RUN = Date.now().toString(36);
 const CONTACT_NAME = `Field Check ${RUN}`;
 const PRODUCT_NAME = `Field Product ${RUN}`;
 
-interface Probes {
-  onSurface: string;
-  onSurfaceVariantHint: string;
-  inputBackground: string;
-}
-
 interface FormTarget {
   name: string;
   path: string;

@@ -24,13 +24,11 @@ import {
 } from "@/lib/inbox";
 import { matchSupplier } from "@/lib/expenses";
 import { recordPaidOnSpot } from "./document-policy";
-import { receivedExpenseExtras } from "./external-totals";
-import { fromCents, toCents } from "./money-cents";
 import { receivedDocumentInput } from "./received-document-input";
 import { purchaseSupplierOf } from "./purchase-record";
 import { interpretPurchase, type PurchaseReading } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
-import { checkLineTotals, groupDetailsByVat } from "./vat-groups";
+import { checkLineTotals } from "./vat-groups";
 
 /** A failure with a short code that is safe to store and show. */
 export class BuildError extends Error {
