@@ -24,7 +24,7 @@ import { searchDocuments, type SearchOptions } from "@/lib/inbox";
 const DATES = ["2026-03-10", "2026-03-09", "2026-03-08"];
 const record = {
   direction: "purchase" as const,
-  source: "mydata_received",
+  source: "mydata_received" as const,
   kind: "bill" as const,
   amount: "10.00",
 };
@@ -73,7 +73,7 @@ describe("search paging over records with and without a date", () => {
       // No document date: these count on the day of their mail.
       ...numbered(10, "MAILED").map((r) => ({
         ...r,
-        source: "mailbox",
+        source: "mailbox" as const,
         issueDate: null,
         rawPayloadJson: { mail: { date: "2025-06-15" } },
         fetchedAt: new Date("2026-03-09T10:00:00Z"),
@@ -81,14 +81,14 @@ describe("search paging over records with and without a date", () => {
       // A tax office record without a date counts on its fetch day too.
       ...numbered(10, "OFFICE").map((r) => ({
         ...r,
-        source: "mydata_received",
+        source: "mydata_received" as const,
         issueDate: null,
         fetchedAt: new Date("2019-05-05T10:00:00Z"),
       })),
       // No document or mail date: these count on the day they were fetched.
       ...numbered(10, "FETCHED").map((r) => ({
         ...r,
-        source: "mailbox",
+        source: "mailbox" as const,
         issueDate: null,
         fetchedAt: new Date("2020-01-01T10:00:00Z"),
       })),

@@ -4,6 +4,7 @@ import {
   inboxItems,
   INBOX_ITEM_STATUS,
   type InboxItem,
+  type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import {
@@ -78,7 +79,7 @@ export async function linkRowToSaleDocument(
     kind: Extract<Kind, "invoice" | "credit_note">;
     rowId: string;
     documentId: string;
-    method: string;
+    method: InboxItemLinkMethod;
     agrees?: (sale: SaleFields) => boolean;
   },
 ): Promise<"linked" | "lost" | "differs"> {
@@ -165,7 +166,7 @@ export async function linkDocumentToBill(
   orgId: string,
   doc: Pick<InboxItem, "id" | "fileId">,
   billId: string,
-  method: string,
+  method: InboxItemLinkMethod,
 ): Promise<boolean> {
   if (!(await lockBill(tx, orgId, billId))) return false;
   const claimed = await tx

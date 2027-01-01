@@ -6,6 +6,7 @@ import {
   INBOX_ITEM_STATUS,
   inboxItems,
   type InboxItem,
+  type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
@@ -85,7 +86,7 @@ export function reviewFlagOf(decision: Review): {
 
 export interface WriteRequest {
   choice: { kind: "new" } | { kind: "link"; target: Target };
-  method: string;
+  method: InboxItemLinkMethod;
   /** Needed when the choice makes a new expense. */
   plan: DraftPlan | null;
   claim: ClaimOptions;

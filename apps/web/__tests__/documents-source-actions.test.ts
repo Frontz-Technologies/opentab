@@ -8,6 +8,7 @@ import {
   inboxItems,
   INBOX_ITEM_STATUS,
   DOCUMENT_FLAG_STATUS,
+  type DocumentFlagKind,
 } from "@opentab/db/schema";
 import { insertInvoices } from "./helpers/sale-rows";
 import {
@@ -254,7 +255,7 @@ describe("documents: create bill and ignore from a source record", () => {
   describe("not a duplicate", () => {
     async function seedDuplicateFlag(
       docOverrides: Partial<typeof inboxItems.$inferInsert> = {},
-      kind = "possible_duplicate",
+      kind: DocumentFlagKind = "possible_duplicate",
     ) {
       const target = await seedBill(dbHolder.current, orgId);
       const doc = await seedRecord(docOverrides);
@@ -324,7 +325,7 @@ describe("documents: create bill and ignore from a source record", () => {
       const flags = await dbHolder.current
         .insert(documentFlags)
         .values(
-          ["number_conflict", "cancelled_in_source"].map((kind) => ({
+          (["number_conflict", "cancelled_in_source"] as const).map((kind) => ({
             orgId: forOrg,
             kind,
             documentId: target.id,

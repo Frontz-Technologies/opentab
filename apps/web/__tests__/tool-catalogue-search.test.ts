@@ -114,7 +114,7 @@ describe("search_documents", () => {
     await db.insert(inboxItems).values(
       ["Undated one", "Undated two", "Undated three"].map((n, i) => ({
         direction: "purchase" as const,
-        source: "mydata_received",
+        source: "mydata_received" as const,
         orgId: ORG_A,
         kind: "bill" as const,
         counterpartyName: n,

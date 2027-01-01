@@ -161,6 +161,8 @@ A query on an organisation table made by a login that obeys the policies, outsid
 
 ### Managed database whose owner is not a superuser
 
+The migration creates the `btree_gist` extension, so the owner needs `CREATE` on the database and the provider must allow the extension.
+
 `db-sync` still starts and prints warnings that contain the exact SQL. A superuser runs that SQL once,
 then `docker compose run --rm db-sync` runs again. A user with `CREATEROLE` can create `opentab_app`;
 `opentab_system` needs `BYPASSRLS`, so a superuser creates it:

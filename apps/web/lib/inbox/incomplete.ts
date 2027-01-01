@@ -12,9 +12,7 @@ import { numberColumnsOf } from "./stored-identity";
 import { READ_STATE, type StoredReadState } from "./read-state";
 import { setReadStateSql, unread } from "./staged";
 import { documentKindOf } from "./document-kind";
-import { SOURCE_RECORD_KIND } from "./types";
-
-const PLAIN_AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
+import { PLAIN_AMOUNT, SOURCE_RECORD_KIND } from "./types";
 
 /**
  * The total a half-read file showed, kept in `raw_payload_json.read.total`.

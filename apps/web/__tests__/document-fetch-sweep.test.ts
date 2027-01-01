@@ -81,7 +81,7 @@ describe("runDocumentFetchSweep", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase" as const,
-        source: "mydata_received",
+        source: "mydata_received" as const,
         orgId,
         kind: "bill" as const,
         externalRef: `5000${n}`,
@@ -307,7 +307,7 @@ describe("runDocumentFetchSweep", () => {
         .values(
           Array.from({ length: 130 }, (_, i) => ({
             direction: "purchase" as const,
-            source: "mydata_received",
+            source: "mydata_received" as const,
             orgId: orgA,
             kind: "bill" as const,
             externalRef: `old-${start + i}`,

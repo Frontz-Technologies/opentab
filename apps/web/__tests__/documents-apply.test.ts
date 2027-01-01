@@ -11,6 +11,7 @@ import {
   INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
   type InboxItem,
+  type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import { planFor, seedOrg } from "./helpers/documents-fixtures";
 import { serialReentrantLock } from "./helpers/org-lock-stub";
@@ -681,7 +682,11 @@ describe("applyReconciled", () => {
       amounts?: { total: string; vat: string },
     ) {
       const base = await makeDoc(org, {}, amounts);
-      const linkRow = async (tx: Tx, id: string, method: string) =>
+      const linkRow = async (
+        tx: Tx,
+        id: string,
+        method: InboxItemLinkMethod,
+      ) =>
         (await linkDocumentToBill(tx, org, row, id, method))
           ? id
           : { failed: "lost" as const };

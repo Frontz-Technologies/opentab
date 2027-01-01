@@ -707,7 +707,7 @@ describe("runMydataSync", () => {
 
   it("AC-9: a record refused by its content is kept as damaged and does not hold the baseline", async () => {
     m.requestPage.mockResolvedValueOnce(
-      page([inv(1, { gross: "12345678901.00" }), inv(2)]),
+      page([inv(1, { gross: "12345678901234.00" }), inv(2)]),
     );
     await sync();
     expect((await counts()).failed).toContainEqual({
