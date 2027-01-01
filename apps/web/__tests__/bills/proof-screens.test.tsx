@@ -86,10 +86,8 @@ vi.mock("@/lib/tenancy", async (original) => ({
   ...(await original<typeof import("@/lib/tenancy")>()),
   inOrg: async (_who: unknown, fn: (db: unknown) => unknown) => fn({}),
 }));
-vi.mock("@/lib/capabilities", () => ({
-  contextForWeb: async () => ({}),
-  todayFor: () => "2026-12-30",
-}));
+vi.mock("@/lib/capabilities", () => ({ todayFor: () => "2026-12-30" }));
+vi.mock("@/lib/web-context", () => ({ contextForWeb: async () => ({}) }));
 vi.mock("@/app/(app)/expenses/new/load-credit-targets", () => ({
   loadCreditTargets: async () => [],
 }));

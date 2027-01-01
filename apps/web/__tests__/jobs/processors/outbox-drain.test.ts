@@ -7,7 +7,7 @@ vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ info, warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { processOutboxDrain } from "../../../lib/jobs/processors/outbox-drain";
+import { processOutboxDrain } from "../../../lib/worker/outbox-drain";
 
 describe("processOutboxDrain", () => {
   beforeEach(() => {

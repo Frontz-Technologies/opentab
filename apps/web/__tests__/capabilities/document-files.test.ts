@@ -11,7 +11,6 @@ import {
 } from "@opentab/db/schema";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { createBill, createDocument, voidBill } from "@/lib/books";
-import type { ExecutionContext } from "@/lib/capabilities";
 import { listDocumentFiles, MAX_DOCUMENT_FILES } from "@/lib/document-files";
 import { giveCreditItsFile } from "@/lib/inbox";
 import { linkDocumentToBill } from "@/lib/inbox/link";
@@ -40,8 +39,8 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/permissions", async (original) => {
-  const real = await original<typeof import("@/lib/permissions")>();
+vi.mock("@/lib/authorize", async (original) => {
+  const real = await original<typeof import("@/lib/authorize")>();
   const { USER } = await import("../helpers/capability-fixtures");
   return {
     ...real,
@@ -59,14 +58,13 @@ vi.mock("@/lib/storage", async (original) => ({
   },
 }));
 // The real capabilities, run as a member of the organisation `h.org`.
-vi.mock("@/lib/capabilities/core/context", async (original) => ({
-  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
-  contextForWeb: async (): Promise<ExecutionContext> => {
+vi.mock("@/lib/web-context", async () =>
+  (await import("../helpers/web-context-mock")).webContextMock(async () => {
     const { ctxFor } = await import("../helpers/capability-fixtures");
     const ctx = ctxFor(h.db as never, { role: h.role as Role | undefined });
     return { ...ctx, principal: { ...ctx.principal, orgId: h.org } };
-  },
-}));
+  }),
+);
 
 // Before the actions load: they reach the shared db on import.
 const test = await setupDb();

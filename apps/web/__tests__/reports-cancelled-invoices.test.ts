@@ -151,7 +151,13 @@ describe("cancelled invoices and their credit notes in the reports", () => {
     expect(q2.revenue).toBeCloseTo(-100, 2);
     expect(q2.vat).toBeCloseTo(-24, 2);
     // Nothing is owed on a cancelled invoice: unpaid numbers do not move.
-    expect((await getOutstanding(o, db)).total).toBe(0);
+    expect(
+      (
+        await getOutstanding(o, db, {
+          today: new Date().toISOString().slice(0, 10),
+        })
+      ).total,
+    ).toBe(0);
   });
 
   it("credited in full in the same period: 0 and 0", async () => {

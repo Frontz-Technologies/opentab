@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { GeneralForm } from "./general-form";
-import { getUserPreferences } from "@/lib/actions/user-preferences";
+import { getUserPreferences } from "@/app/actions/user-preferences";
 
 export default async function GeneralSettingsPage() {
   const session = await getSession();

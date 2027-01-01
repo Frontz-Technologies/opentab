@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { runAction } = vi.hoisted(() => ({ runAction: vi.fn() }));
-vi.mock("@/lib/capabilities", () => ({ runAction }));
+vi.mock("@/lib/web-context", () => ({ runAction }));
 
 import {
   saleChip,

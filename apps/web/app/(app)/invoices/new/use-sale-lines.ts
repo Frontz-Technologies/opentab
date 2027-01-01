@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { LineItem } from "@/components/invoicing/line-items-builder";
+import type { LineItem } from "@/lib/entities";
 import { saleFormFigures } from "@/lib/entities";
 import type { ExemptionChoice } from "./sale-exemption-field";
 import { exemptionMissing } from "./sale-form-values";

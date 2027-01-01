@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { unwrapResult } from "@/components/forms/unwrap-result";
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 import { can } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import { getSession } from "@/lib/session";

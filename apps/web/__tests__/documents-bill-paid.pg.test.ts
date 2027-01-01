@@ -81,7 +81,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 import { db as appDb } from "@/lib/db";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 import { stageSourceFile } from "@/lib/inbox";
-import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
+import { processSourceRecord } from "@/lib/worker/process-source-record";
 import { writeBill } from "@/lib/import/bills/write";
 import { testOrg } from "@opentab/db/test-utils";
 
@@ -199,7 +199,11 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
       recordAutomaticPayment(tx, {
         orgId: org,
         documentId: id,
-        paid: { origin: "file", proof: "PAID 100.00" },
+        paid: {
+          origin: "file",
+          proof: "PAID 100.00",
+          today: new Date().toISOString().slice(0, 10),
+        },
       }),
     );
     const onCredit = await storedRecord(db, org, {

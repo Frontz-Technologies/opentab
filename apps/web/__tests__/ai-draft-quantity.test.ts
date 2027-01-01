@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createCreateDraftInvoiceTool } from "@/lib/ai/tools/create-draft-invoice";
+import { createCreateDraftInvoiceTool } from "@/lib/assistant/tools/create-draft-invoice";
 
 const call = (...quantities: string[]) => ({
   contactId: "11111111-1111-4111-8111-111111111111",

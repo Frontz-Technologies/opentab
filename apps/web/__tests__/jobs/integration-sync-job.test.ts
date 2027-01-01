@@ -23,7 +23,7 @@ vi.mock("../../lib/jobs/queues", () => ({
 }));
 
 import { countryIntegrationCredentials } from "@opentab/db/schema";
-import { processIntegrationSync } from "../../lib/jobs/processors/integration-sync";
+import { processIntegrationSync } from "../../lib/worker/integration-sync";
 
 const ctx = {
   orgId: ORG,

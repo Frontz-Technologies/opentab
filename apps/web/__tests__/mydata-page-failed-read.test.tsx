@@ -34,8 +34,11 @@ vi.mock("@/lib/country/providers/gr/integrations/mydata", async (orig) => ({
 }));
 vi.mock("@/lib/capabilities", async (orig) => ({
   ...(await orig<object>()),
-  contextForWeb: vi.fn(async () => ({})),
   todayFor: () => "2026-07-15",
+}));
+vi.mock("@/lib/web-context", async (orig) => ({
+  ...(await orig<object>()),
+  contextForWeb: vi.fn(async () => ({})),
 }));
 vi.mock("@/app/(app)/settings/integrations/mydata/sync-status-card", () => ({
   SyncStatusCard: () => null,

@@ -9,7 +9,12 @@ import {
 } from "@opentab/db/schema";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { InvalidContentError, PeriodClosedError } from "@/lib/books";
+import {
+  InvalidContentError,
+  PeriodClosedError,
+  orgCurrencyOf,
+} from "@/lib/books";
+import { companyToday } from "./company-day";
 import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
 import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
@@ -19,7 +24,6 @@ import {
   plannedTotals,
   type DraftPlan,
 } from "./draft-expense";
-import { orgCurrencyOf } from "./org-currency";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
 import { savedPaidProof } from "./incomplete";
@@ -177,7 +181,7 @@ async function notDrafted(
     (isReceivedCreditNoteRow(row) && !options.prepare) ||
     !(await canDraftWithRealRate(db, orgId, {
       currency: row.currency,
-      issueDate: row.issueDate ?? today(),
+      issueDate: row.issueDate ?? (await companyToday(db, orgId)),
     }));
   if (!stay) return null;
   if (options.ignoreIfUnmatched) {
@@ -186,8 +190,6 @@ async function notDrafted(
   }
   return { kind: "unmatched", inboxItemId: row.id };
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** The provider's plan when it has one for the record, else one line as stated. */
 const planOf = (
@@ -200,7 +202,8 @@ const planOf = (
 export async function prepareBillOfRow(
   row: InboxItem,
 ): Promise<{ bill: BillPlan }> {
-  const record = { ...row, issueDate: row.issueDate ?? today() };
+  const issueDate = row.issueDate ?? (await companyToday(db, row.orgId));
+  const record = { ...row, issueDate };
   const base = await orgCurrencyOf(db, row.orgId);
   const plan = await prepareBillFromRecord(db, row.orgId, record, base);
   return { bill: { ...plan, paid: fileProofOf(row) } };

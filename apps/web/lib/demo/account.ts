@@ -18,18 +18,27 @@ const log = createLogger("demo");
 /** Set once a check in this process found a real person at the demo address. */
 let addressVerifiedReal = false;
 let addressRecheck: Promise<boolean> | null = null;
+let authContext: AuthContextLike | null = null;
+
+/** `demoClosedPlugin` hands over Better Auth's context for the recheck. */
+export function rememberAuthContext(ctx: AuthContextLike): void {
+  authContext = ctx;
+}
 
 /**
- * Whether the demo address is known to hold a real person. A failed check at
- * start leaves that open: the check runs again here, one at a time, and a
- * success that finds a leftover demo account marks it and ends its sessions.
+ * Whether the demo address is known to hold a real person. Checks again until it
+ * knows, one at a time; a failed check, or no auth context yet, answers no.
  */
 async function demoAddressIsRealPerson(): Promise<boolean> {
   if (addressVerifiedReal) return true;
+  const ctx = authContext;
+  if (!ctx) {
+    log.error("could not check the demo address: auth is not set up");
+    return false;
+  }
   addressRecheck ??= (async () => {
     try {
-      const { auth } = await import("@/lib/auth-server");
-      await closeDemoAccount(await auth.$context);
+      await closeDemoAccount(ctx);
     } catch (error) {
       log.error("could not check the demo address", { error });
     } finally {

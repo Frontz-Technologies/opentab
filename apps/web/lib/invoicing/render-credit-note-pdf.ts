@@ -1,5 +1,5 @@
 import { generatePdfFromHtml } from "./pdf";
-import { renderCreditNoteDataHtml } from "@/components/invoicing/credit-note-pdf-template";
+import { renderCreditNoteDataHtml } from "./pdf-template/credit-note-pdf-template";
 import { readSalePdf, type RenderedPdf } from "./render-invoice-pdf";
 
 /**

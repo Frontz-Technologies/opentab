@@ -46,7 +46,7 @@ vi.stubGlobal(
   }),
 );
 
-import { processSendDocument } from "@/lib/jobs/processors/send-document";
+import { processSendDocument } from "@/lib/worker/send-document";
 
 // Own ids: other PostgreSQL test files use the fixed ones at the same time.
 const ORG = randomUUID();

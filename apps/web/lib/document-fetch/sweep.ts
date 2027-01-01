@@ -1,13 +1,10 @@
-import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import {
-  inboxItems,
-  INBOX_ITEM_PDF_STATE as STATE,
-  INBOX_ITEM_SOURCE,
-  INBOX_ITEM_STATUS,
-} from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import { and, asc, eq, sql } from "drizzle-orm";
+import type { Db } from "@opentab/db";
+import { inboxItems, INBOX_ITEM_PDF_STATE as STATE } from "@opentab/db/schema";
+import type { SystemJobContext } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { safeFetch, UnsafeAddressError } from "@/lib/net-safety";
+import { inOrg, pdfDue } from "@/lib/tenancy";
 import { fetchDocumentPdf } from "./fetch-document";
 import { HostPacer } from "./host-pacing";
 import { checkPdfUrl } from "./url-policy";
@@ -24,11 +21,6 @@ const SWEEP_LIMITS = {
 } as const;
 const HOST_PAUSE_MS = 60 * 60 * 1000;
 
-const SOURCES = [
-  INBOX_ITEM_SOURCE.MYDATA_RECEIVED,
-  INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
-];
-
 export interface SweepDeps {
   fetchImpl?: typeof safeFetch;
   pacer?: HostPacer;
@@ -40,7 +32,11 @@ export interface SweepResult {
   requests: number;
   states: Record<string, number>;
   skippedHosts: string[];
+  /** Organisations whose due documents could not be read. */
+  failed: number;
 }
+
+type SweepContext = Pick<SystemJobContext, "system" | "forEachOrg">;
 
 interface Candidate {
   id: string;
@@ -48,56 +44,52 @@ interface Candidate {
   link: string;
 }
 
-/**
- * Documents due now, oldest first, organisations taking turns; reads at most
- * scanPerOrg per org and scan in all, so one backlog cannot hide the others.
- * The caller applies the per-org place cap on documents it really fetches, so
- * one behind a paused host uses no place. A blank or non-text link is never
- * due.
- */
-async function dueDocuments(now: Date): Promise<Candidate[]> {
+/** One organisation's due documents, oldest first; a blank or non-text link is never due. */
+function dueInOrg(db: Db, orgId: string, now: Date) {
   const link = sql<string>`${inboxItems.rawPayloadJson}->>'downloadingInvoiceUrl'`;
-  const waiting = sql<Date>`coalesce(${inboxItems.pdfNextAttemptAt}, ${inboxItems.createdAt})`;
-  const ranked = db
-    .select({
-      id: inboxItems.id,
-      orgId: inboxItems.orgId,
-      link: link.as("link"),
-      waiting: waiting.as("waiting"),
-      rank: sql<number>`row_number() over (partition by ${inboxItems.orgId} order by ${waiting} asc, ${inboxItems.id} asc)`.as(
-        "rank",
-      ),
-    })
+  const waiting =
+    sql`coalesce(${inboxItems.pdfNextAttemptAt}, ${inboxItems.createdAt})`.mapWith(
+      inboxItems.createdAt,
+    );
+  return db
+    .select({ id: inboxItems.id, link, waiting })
     .from(inboxItems)
     .where(
       and(
-        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-        inArray(inboxItems.source, SOURCES),
-        isNull(inboxItems.fileId),
+        eq(inboxItems.orgId, orgId),
+        pdfDue(now),
         sql`jsonb_typeof(${inboxItems.rawPayloadJson}->'downloadingInvoiceUrl') = 'string'`,
         // Blank the way `trim()` sees it: the database does not count the
         // no-break space or the byte order mark as space.
         sql`${link} ~ '[^[:space:]\\u00a0\\ufeff]'`,
-        or(
-          isNull(inboxItems.pdfState),
-          sql`${inboxItems.pdfState} = ${STATE.PENDING}`,
-        ),
-        or(
-          isNull(inboxItems.pdfNextAttemptAt),
-          lte(inboxItems.pdfNextAttemptAt, now),
-        ),
       ),
     )
-    .as("ranked");
-  const rows = await db
-    .select({ id: ranked.id, orgId: ranked.orgId, link: ranked.link })
-    .from(ranked)
-    .where(lte(ranked.rank, SWEEP_LIMITS.scanPerOrg))
-    .orderBy(asc(ranked.rank), asc(ranked.waiting))
-    .limit(SWEEP_LIMITS.scan);
+    .orderBy(asc(waiting), asc(inboxItems.id))
+    .limit(SWEEP_LIMITS.scanPerOrg);
+}
+
+/**
+ * Documents due now, organisations taking turns, capped per org (scanPerOrg) and
+ * in all (scan), so one backlog cannot hide the others.
+ */
+async function dueDocuments(
+  { system, forEachOrg }: SweepContext,
+  now: Date,
+): Promise<{ turns: Candidate[]; failed: number }> {
+  const rows: (Candidate & { rank: number; waiting: Date })[] = [];
+  const { failed } = await forEachOrg(
+    await system.orgsWithDuePdfs(now),
+    async (orgId, scoped) => {
+      const due = await scoped((db) => dueInOrg(db, orgId, now));
+      rows.push(...due.map((d, rank) => ({ ...d, orgId, rank })));
+    },
+  );
+  rows.sort(
+    (a, b) => a.rank - b.rank || a.waiting.getTime() - b.waiting.getTime(),
+  );
 
   const byOrg = new Map<string, Candidate[]>();
-  for (const r of rows) {
+  for (const r of rows.slice(0, SWEEP_LIMITS.scan)) {
     const list = byOrg.get(r.orgId) ?? [];
     list.push(r);
     byOrg.set(r.orgId, list);
@@ -107,7 +99,7 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
   for (let i = 0; i < longest; i++) {
     for (const list of byOrg.values()) if (list[i]) turns.push(list[i]);
   }
-  return turns;
+  return { turns, failed: failed.length };
 }
 
 /**
@@ -116,25 +108,21 @@ async function dueDocuments(now: Date): Promise<Candidate[]> {
  */
 async function pauseDocument(c: Candidate): Promise<void> {
   const now = new Date();
-  await db
-    .update(inboxItems)
-    .set({
-      pdfState: STATE.PENDING,
-      pdfNextAttemptAt: new Date(now.getTime() + HOST_PAUSE_MS),
-    })
-    .where(
-      and(
-        eq(inboxItems.id, c.id),
-        eq(inboxItems.orgId, c.orgId),
-        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-        isNull(inboxItems.fileId),
-        or(isNull(inboxItems.pdfState), eq(inboxItems.pdfState, STATE.PENDING)),
-        or(
-          isNull(inboxItems.pdfNextAttemptAt),
-          lte(inboxItems.pdfNextAttemptAt, now),
+  await inOrg({ orgId: c.orgId }, (db) =>
+    db
+      .update(inboxItems)
+      .set({
+        pdfState: STATE.PENDING,
+        pdfNextAttemptAt: new Date(now.getTime() + HOST_PAUSE_MS),
+      })
+      .where(
+        and(
+          eq(inboxItems.id, c.id),
+          eq(inboxItems.orgId, c.orgId),
+          pdfDue(now),
         ),
       ),
-    );
+  );
 }
 
 /** Fetches one document and tallies its state; a throw is logged and counted, never raised. */
@@ -161,6 +149,7 @@ async function fetchOne(
  * Documents of one organisation with the same link share one request.
  */
 export async function runDocumentFetchSweep(
+  jobs: SweepContext,
   deps: SweepDeps = {},
 ): Promise<SweepResult> {
   const real = deps.fetchImpl ?? safeFetch;
@@ -172,13 +161,15 @@ export async function runDocumentFetchSweep(
     requests: 0,
     states: {},
     skippedHosts: [],
+    failed: 0,
   };
   const perHost = new Map<string, number>();
   const shared = new Map<string, ReturnType<typeof safeFetch>>();
-  const due = await dueDocuments(new Date(started));
+  const { turns, failed } = await dueDocuments(jobs, new Date(started));
+  result.failed = failed;
   const fetched = new Map<string, number>();
 
-  for (const c of due) {
+  for (const c of turns) {
     if (
       result.requests >= SWEEP_LIMITS.requests ||
       now() - started >= SWEEP_LIMITS.durationMs
@@ -192,7 +183,13 @@ export async function runDocumentFetchSweep(
     const host = checked.ok ? checked.host : null;
     if (host && pacer.tripped(host)) {
       if (!result.skippedHosts.includes(host)) result.skippedHosts.push(host);
-      await pauseDocument(c).catch(() => undefined);
+      await pauseDocument(c).catch((err) =>
+        log.warn("document pause failed", {
+          orgId: c.orgId,
+          documentId: c.id,
+          errorMessage: err instanceof Error ? err.message : String(err),
+        }),
+      );
       continue;
     }
     if (host && (perHost.get(host) ?? 0) >= SWEEP_LIMITS.perHost) continue;

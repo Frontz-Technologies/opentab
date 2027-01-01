@@ -38,10 +38,6 @@ export type { ReportBasis } from "./basis";
 export type { ExpenseByCategoryRow } from "./types";
 export type { VatCardData } from "./insights/types";
 export type { DashboardData, PeriodKey } from "./types";
-export {
-  monthsBetween,
-  PERIOD_PRESETS,
-  resolvePeriod,
-  todayInZone,
-} from "./period";
+export { monthsBetween, PERIOD_PRESETS, resolvePeriod } from "./period";
+export { todayInZone } from "@/lib/iso-date";
 export type { PeriodPreset, ResolvedPeriod } from "./period";

@@ -42,7 +42,7 @@ const expense = (items: unknown[]) => ({
 });
 
 async function tools() {
-  const { createTools } = await import("@/lib/ai/tools");
+  const { createTools } = await import("@/lib/assistant/tools");
   return createTools(ctx, { role: "owner" }) as unknown as Record<
     "createDraftInvoice" | "bookExpense",
     {
@@ -79,7 +79,7 @@ async function modelSees(name: string, input: unknown) {
         warnings: [],
       }) as never,
   });
-  const { createTools } = await import("@/lib/ai/tools");
+  const { createTools } = await import("@/lib/assistant/tools");
   const result = await generateText({
     model,
     prompt: "go",
