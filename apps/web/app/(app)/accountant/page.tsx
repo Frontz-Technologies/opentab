@@ -47,22 +47,25 @@ export default async function AccountantPage({
       ? requested
       : defaultPeriod(today);
 
-  // Only an owner or admin can open the mailbox settings and fix it.
-  const [checklist, { scorecard, mailbox }, packages, liveShares, format] =
+  const orgId = session.org.id;
+  const scope = { orgId, userId: session.user.id };
+  const [{ checklist, liveShares, scorecard, mailbox }, packages, format] =
     await Promise.all([
-      getMonthChecklist(session.org.id, period),
       inOrg(
-        { orgId: session.org.id, userId: session.user.id },
+        scope,
         async (db) => ({
-          scorecard: await getScorecard(session.org.id, today, db),
+          checklist: await getMonthChecklist(orgId, period, db),
+          liveShares: await listLiveShares(orgId, period, db),
+          scorecard: await getScorecard(orgId, today, db),
+          // Only an owner or admin can open the mailbox settings and fix it.
           mailbox: can(session.role, "settings.manage")
-            ? await getMailboxAccountView(session.org.id, db)
+            ? await getMailboxAccountView(orgId, db)
             : null,
         }),
         { readOnly: true },
       ),
-      listPackages(session.org.id, period),
-      listLiveShares(session.org.id, period),
+      // Its own scope: the list fails stale builds, so it writes.
+      inOrg(scope, (db) => listPackages(orgId, period, db)),
       getUserFormatPrefs(session),
     ]);
   const building = packages.some((p) => p.status === "building");

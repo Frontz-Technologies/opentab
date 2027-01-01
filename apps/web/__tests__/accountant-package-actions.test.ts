@@ -23,11 +23,6 @@ const { dbHolder, sessionMock, enqueueMock } = vi.hoisted(() => ({
   enqueueMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
 vi.mock("@/lib/session", () => ({ getSession: sessionMock }));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {

@@ -4,6 +4,7 @@ import { StorageLimitError } from "@/lib/storage";
 import { buildPackage, markPackageFailed } from "@/lib/accountant-package";
 import type { BuildResult } from "@/lib/accountant-package";
 import { createLogger } from "@/lib/logging";
+import { inOrg } from "@/lib/tenancy";
 
 const log = createLogger("job:build-accountant-package");
 
@@ -23,17 +24,19 @@ export async function processBuildAccountantPackage(
   { finalAttempt = true }: { finalAttempt?: boolean } = {},
 ): Promise<BuildResult> {
   const { orgId, packageId } = payloadSchema.parse(rawPayload);
+  const markFailed = () =>
+    inOrg({ orgId }, (db) => markPackageFailed(orgId, packageId, db));
   try {
     return await buildPackage(orgId, packageId);
   } catch (err) {
     // A demo organisation with no room left: a retry cannot help, so the
     // package fails now and the job ends without retries.
     if (err instanceof StorageLimitError) {
-      await markPackageFailed(orgId, packageId).catch(() => undefined);
+      await markFailed().catch(() => undefined);
       throw new UnrecoverableError("storage_limit");
     }
     if (!finalAttempt) throw err;
-    await markPackageFailed(orgId, packageId).catch((markErr) =>
+    await markFailed().catch((markErr) =>
       log.error("could not mark package failed", {
         packageId,
         errorMessage:

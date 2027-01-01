@@ -22,8 +22,8 @@ const { dbHolder, renderInvoiceMock, s3 } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));

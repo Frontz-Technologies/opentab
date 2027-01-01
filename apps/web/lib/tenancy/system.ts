@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import {
+  accountantPackages,
   countryIntegrationCredentials,
   files,
   idempotencyKeys,
@@ -96,6 +97,14 @@ export const system = {
     const rows = await systemDb()
       .selectDistinct({ orgId: files.orgId })
       .from(files);
+    return rows.map((r) => r.orgId);
+  },
+
+  /** Where to look for package files to remove: the organisations that have any package. */
+  async orgsWithPackages(): Promise<string[]> {
+    const rows = await systemDb()
+      .selectDistinct({ orgId: accountantPackages.orgId })
+      .from(accountantPackages);
     return rows.map((r) => r.orgId);
   },
 

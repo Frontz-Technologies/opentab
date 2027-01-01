@@ -23,11 +23,6 @@ const { dbHolder, cookieJar } = vi.hoisted(() => ({
   cookieJar: { value: undefined as string | undefined },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return dbHolder.current;
