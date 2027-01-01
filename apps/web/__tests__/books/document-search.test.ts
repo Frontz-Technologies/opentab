@@ -64,7 +64,7 @@ afterAll(() => teardown());
 
 const find = (input: Partial<SearchInput>, org = a) =>
   asApp(db, org, (tx) =>
-    searchDocuments(tx, { orgId: org, kind: "invoice", ...input }),
+    searchDocuments(tx, { orgId: org, kinds: ["invoice"], ...input }),
   );
 const idsOf = async (input: Partial<SearchInput>, org = a) =>
   (await find(input, org)).rows.map((r) => r.doc.id);
@@ -87,7 +87,7 @@ describe("searchDocuments", () => {
     // The query filters the organisation itself, not only the row-level policy: ask as the table owner.
     const asOwner = await searchDocuments(db as never, {
       orgId: b,
-      kind: "invoice",
+      kinds: ["invoice"],
     });
     expect(asOwner.rows.map((r) => r.doc.id)).toEqual([ids.theirs]);
     expect(asOwner.total).toBe(1);
@@ -101,7 +101,7 @@ describe("searchDocuments", () => {
     // The kind: the bill's name is not an invoice's, and % is no wildcard.
     expect(await idsOf({ query: "zeta" })).toEqual([]);
     expect(await idsOf({ query: "%" })).toEqual([]);
-    expect(await idsOf({ kind: "bill", query: "zeta" })).toEqual([ids.bill]);
+    expect(await idsOf({ kinds: ["bill"], query: "zeta" })).toEqual([ids.bill]);
     // Both ends are included.
     expect(await idsOf({ from: "2026-02-10", to: "2026-03-10" })).toEqual(
       [ids.i3, ids.i4].sort().reverse().concat(ids.i2),
@@ -243,7 +243,7 @@ describe("the search plan", () => {
     const q = asApp(db, org, async (tx) => {
       const { sql: text, params } = searchQuery(tx, {
         orgId: org,
-        kind: "invoice",
+        kinds: ["invoice"],
         query: "N-",
       }).toSQL();
       // Test values only: the statement is explained with its parameters written in.
@@ -277,7 +277,7 @@ describe("the search plan", () => {
     // Run, not only planned: a folded text search answers within the bound with the real total.
     const started = performance.now();
     const page = await asApp(db, org, (tx) =>
-      searchDocuments(tx, { orgId: org, kind: "invoice", query: "n-" }),
+      searchDocuments(tx, { orgId: org, kinds: ["invoice"], query: "n-" }),
     );
     const took = performance.now() - started;
     expect([page.rows.length, page.total]).toEqual([20, 10000]);

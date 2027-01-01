@@ -8,6 +8,7 @@ import {
   lte,
   ne,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
@@ -26,7 +27,7 @@ import {
 import type { Db } from "@opentab/db";
 import { PURCHASE_KINDS } from "@/lib/books";
 import type { ExceptionPeriod } from "./exceptions";
-import type { ExpenseIssueKind } from "./expense-issues";
+import type { ExpenseIssueFilter } from "./expense-issues";
 import { SOURCE_RECORD_ORIGINS } from "./expense-source";
 
 const qb = new QueryBuilder();
@@ -140,15 +141,14 @@ export function missingVat(
   ) as SQL;
 }
 
-/** One condition per fix on `document`, mirroring the rules in exceptions.ts. */
+/** One condition per fix on `document`, and `any` of them; the rules of exceptions.ts. */
 export function documentIssueConditions(
   orgId: string,
-): Record<ExpenseIssueKind, SQL> {
-  return {
-    receipt: withoutFile(orgId),
-    category: isNull(documents.categoryId),
-    vat: missingVat(orgId),
-  };
+): Record<ExpenseIssueFilter, SQL> {
+  const receipt = withoutFile(orgId);
+  const category = isNull(documents.categoryId);
+  const vat = missingVat(orgId);
+  return { receipt, category, vat, any: or(receipt, category, vat) as SQL };
 }
 
 export type IssueRow = {

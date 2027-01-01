@@ -1313,10 +1313,10 @@ describe("editing amounts, rates, notes and choices", () => {
     expect(screen.getByText("Hour")).toBeTruthy();
     expect(screen.getByText("Reverse charge")).toBeTruthy();
     fireEvent.click(editBtn());
-    await act(async () => fireEvent.click(screen.getByLabelText("Unit")));
-    await act(async () =>
-      fireEvent.click(await screen.findByRole("option", { name: "Day" })),
-    );
+    // Base UI takes an option only after a real pointer sequence.
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Unit"));
+    await user.click(await screen.findByRole("option", { name: "Day" }));
     save();
     await waitFor(() =>
       expect(api.edit).toHaveBeenCalledWith(ID, 1, {

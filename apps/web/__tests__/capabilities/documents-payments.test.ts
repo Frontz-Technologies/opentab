@@ -624,8 +624,8 @@ describe("another organisation sees nothing and changes nothing", () => {
 
 describe("K-14 the accountant reads and never writes, over every name", () => {
   it("is refused on every write and let through on every read", async () => {
-    expect(caps).toHaveLength(64);
-    expect(documentArea.capabilities).toHaveLength(44);
+    expect(caps).toHaveLength(63);
+    expect(documentArea.capabilities).toHaveLength(43);
     for (const name of [
       "record_payment_invoice",
       "record_payment_debit_note",
