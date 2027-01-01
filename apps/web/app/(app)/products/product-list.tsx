@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { formatDecimal, formatUnitPrice } from "@/lib/currency";
 import type { UnitCode } from "@/lib/books/client";
-import type { LINE_CATEGORIES } from "@/lib/entities";
+import type { LINE_CATEGORIES } from "@/lib/books/client";
 
 type LineCategory = (typeof LINE_CATEGORIES)[number];
 

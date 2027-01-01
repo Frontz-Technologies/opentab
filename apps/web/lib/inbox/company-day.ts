@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { organisations } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { countryZone } from "@/lib/country/client";
+import { countryZone } from "@/lib/geo";
 import { todayInZone } from "@/lib/iso-date";
 
 /** The company's time zone, its country's for now. */

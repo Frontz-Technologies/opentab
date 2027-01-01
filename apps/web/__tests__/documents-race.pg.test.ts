@@ -42,12 +42,15 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
-  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    undefined,
+    {
+      getFile: vi.fn(),
+      deleteStoredFile: vi.fn(),
+    },
+  ),
 );
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -57,11 +60,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
-import {
-  ingestSourceRecord,
-  resumeSourceRecord,
-  storeAndAttachFile,
-} from "@/lib/inbox";
+import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
 import { NestedOrgLockError, takeOrgTurn, withOrgLock } from "@/lib/inbox/lock";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
@@ -74,6 +73,7 @@ import {
 } from "./helpers/purchase-view";
 import { testOrg } from "@opentab/db/test-utils";
 import { resolveFlag } from "./helpers/inbox-writers";
+import { storeAndAttach } from "./helpers/attach-job";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { toSourceRecord } = await import(`${mydata}/mapper`);
@@ -928,13 +928,7 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
   // pairs two writers that took the same two locks in opposite orders before.
   describe("one lock order", () => {
     const attach = (orgId: string, rowId: string) =>
-      storeAndAttachFile(
-        orgId,
-        rowId,
-        Buffer.from("race"),
-        "race.pdf",
-        "application/pdf",
-      );
+      storeAndAttach(orgId, rowId, Buffer.from("race"));
     const existingTargets = async (orgId: string) => {
       const ids = new Set((await liveOf(orgId)).map((e) => e.id));
       for (const row of await rowsOf(orgId)) {

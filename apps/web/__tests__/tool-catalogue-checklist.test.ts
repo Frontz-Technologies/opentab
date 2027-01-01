@@ -21,6 +21,7 @@ vi.mock("@/lib/db", async () =>
 );
 
 import { getMonthChecklist } from "@/lib/accountant-package";
+import { orgScope } from "./helpers/org-scope";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { CapabilityError } from "@/lib/capabilities";
 
@@ -82,7 +83,10 @@ describe("get_accountant_checklist", () => {
 
   it("returns the same counts, missing rows and exceptions as the page function", async () => {
     const out = await run(ctxFor(db, ORG_A), { month: "2026-06" });
-    const page = await getMonthChecklist(ORG_A, "2026-06");
+    const page = await orgScope(
+      db,
+      ORG_A,
+    )((tx) => getMonthChecklist(ORG_A, "2026-06", tx));
     expect(out.counts).toEqual(page.counts);
     expect(out.counts.missing).toBeGreaterThan(0);
     expect(out.missing.map((m: Out) => m.documentId).sort()).toEqual(
@@ -186,7 +190,10 @@ describe("get_accountant_checklist", () => {
     );
     expect(sum).toBe(out.exceptions.total);
     expect(out.exceptions.rows).toHaveLength(Math.min(15, sum));
-    const page = await getMonthChecklist(ORG_A, "2026-04");
+    const page = await orgScope(
+      db,
+      ORG_A,
+    )((tx) => getMonthChecklist(ORG_A, "2026-04", tx));
     expect(out.exceptions.total).toBe(page.exceptions.length);
   });
 

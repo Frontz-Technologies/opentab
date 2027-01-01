@@ -6,9 +6,7 @@ import { resolveLocalPath } from "./local-path";
 import { writeLocal } from "./local-write";
 import { StorageLimitError, withUploadRoom } from "./put";
 
-// Streaming counterparts of the buffered helpers in
-// lib/expenses/file-storage.ts. Backend is picked per call: S3 when S3_ENDPOINT
-// is set, local disk otherwise.
+// Backend is picked per call: S3 when S3_ENDPOINT is set, local disk otherwise.
 
 function isS3Enabled(): boolean {
   return !!process.env.S3_ENDPOINT;
@@ -86,15 +84,57 @@ async function writeStream(key: string, stream: Readable): Promise<void> {
   await writeLocal(key, (tmp) => pipeline(stream, createWriteStream(tmp)));
 }
 
+/** The whole object in memory. */
+export async function getFile(key: string): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of await getFileStream(key)) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+/** A link the browser reads S3 with; null on local disk. */
+export async function getPresignedUrl(
+  key: string,
+  expiresIn = 3600,
+): Promise<string | null> {
+  if (!isS3Enabled()) return null;
+  const { s3Client, BUCKET } = await import("./s3-client");
+  const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+  const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
+  return getSignedUrl(
+    s3Client,
+    new GetObjectCommand({ Bucket: BUCKET, Key: key }),
+    { expiresIn },
+  );
+}
+
+// Detects missing files across backends via structured fields: ENOENT,
+// NoSuchKey/NotFound, or HTTP 404.
+export function isMissingFileError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException).code;
+  const name = (err as { name?: string }).name;
+  const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata
+    ?.httpStatusCode;
+  return (
+    code === "ENOENT" ||
+    name === "NoSuchKey" ||
+    name === "NotFound" ||
+    status === 404
+  );
+}
+
 /** Deletes a stored object. A key that is already gone is not an error. */
 export async function deleteStoredFile(key: string): Promise<void> {
-  if (isS3Enabled()) {
-    const { s3Client, BUCKET } = await import("./s3-client");
-    const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
-    await s3Client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
-    return;
+  try {
+    if (isS3Enabled()) {
+      const { s3Client, BUCKET } = await import("./s3-client");
+      const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+      await s3Client.send(
+        new DeleteObjectCommand({ Bucket: BUCKET, Key: key }),
+      );
+    } else {
+      await unlink(resolveLocalPath(key));
+    }
+  } catch (err) {
+    if (!isMissingFileError(err)) throw err;
   }
-  await unlink(resolveLocalPath(key)).catch((err: NodeJS.ErrnoException) => {
-    if (err.code !== "ENOENT") throw err;
-  });
 }

@@ -25,9 +25,8 @@ import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { storedRow } from "./helpers/documents-fixtures";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 
-const { dbHolder, storage, beforeLock } = vi.hoisted(() => ({
+const { dbHolder, beforeLock } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
-  storage: { deleted: [] as string[] },
   // Runs inside the attach transaction, just before it locks the sale.
   beforeLock: { run: null as null | ((tx: unknown) => Promise<void>) },
 }));
@@ -44,15 +43,15 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  deleteStoredFile: vi.fn(async (key: string) => {
-    storage.deleted.push(key);
-  }),
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
-  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    undefined,
+    {
+      getFile: vi.fn(),
+      deleteStoredFile: vi.fn(),
+    },
+  ),
 );
 
 vi.mock("@/lib/inbox/link", async (importOriginal) => {
@@ -74,11 +73,7 @@ vi.mock("@/lib/inbox/lock", async () => ({
   takeOrgTurn: async () => {},
 }));
 
-import {
-  linkedTargetHasFile,
-  stageSourceFile,
-  storeAndAttachFile,
-} from "@/lib/inbox";
+import { linkedTargetHasFile, stageSourceFile } from "@/lib/inbox";
 import {
   listBatchInvoices,
   listBulkBatches,
@@ -90,6 +85,7 @@ import {
 import { repairableRows } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair-filter";
 import { attachFile } from "@/lib/books";
 import { resolveFlag } from "./helpers/inbox-writers";
+import { storeAndAttach } from "./helpers/attach-job";
 import { orgScope } from "./helpers/org-scope";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -118,7 +114,6 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     b = await seedOrgWithUser(db, `sf-b-${who}`);
   });
   beforeEach(async () => {
-    storage.deleted.length = 0;
     beforeLock.run = null;
     if (who === "app") {
       await asRole(db, "opentab_app");
@@ -219,8 +214,7 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
   });
 
   describe("a fetched file for a linked sale", () => {
-    const store = (id: string) =>
-      storeAndAttachFile(a.orgId, id, BYTES, "a.pdf", "application/pdf", false);
+    const store = (id: string) => storeAndAttach(a.orgId, id, BYTES);
 
     it("goes to file and document_attachment, and the row keeps it", async () => {
       const doc = await seed(() =>

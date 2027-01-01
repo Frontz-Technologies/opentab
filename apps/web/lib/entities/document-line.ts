@@ -1,7 +1,9 @@
 import { z } from "zod";
-import type { SALE_CATEGORIES } from "./vat-exemption";
-import { MOST_AMOUNT } from "./limits";
-import { UNIT_CODES } from "@/lib/books/client";
+import {
+  UNIT_CODES,
+  type SALE_CATEGORIES,
+  MOST_AMOUNT,
+} from "@/lib/books/client";
 import { decimalInput, numberInput } from "./number-input";
 
 /**

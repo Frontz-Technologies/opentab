@@ -6,7 +6,7 @@ import { ESLint } from "eslint";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { ORDER, ALLOWED, layerPolicies } = require("../../lib-layers.cjs");
+const { ORDER } = require("../../lib-layers.cjs");
 
 const root = path.resolve(__dirname, "..", "..");
 const RULE = "layers/dependencies";
@@ -125,17 +125,10 @@ describe("lib layers list", () => {
     expect([...ORDER].sort()).toEqual(entries.sort());
   });
 
-  it("allows only wrong-way pairs that still occur", async () => {
-    const strict = linter({
-      overrideConfig: {
-        rules: {
-          [RULE]: ["error", { default: "allow", policies: layerPolicies([]) }],
-        },
-      },
-    });
+  it("finds no wrong-way import in lib and the entry files", async () => {
     const found = new Set(
       pairs(
-        await strict.lintFiles([
+        await linter().lintFiles([
           "lib",
           "worker.ts",
           "instrumentation.ts",
@@ -144,6 +137,6 @@ describe("lib layers list", () => {
         ]),
       ),
     );
-    expect([...found].sort()).toEqual([...ALLOWED].sort());
+    expect([...found]).toEqual([]);
   }, 300_000);
 });

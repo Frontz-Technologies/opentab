@@ -4,7 +4,7 @@ import { contacts } from "@opentab/db/schema";
 import { recordActivityInTx } from "@/lib/activities";
 import { addImportedTaxFields } from "@/lib/contacts";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import { getImportTempFile, isMissingFileError } from "@/lib/expenses";
+import { getFile, isMissingFileError } from "@/lib/storage";
 import {
   getImporter,
   IMPORT_ID_REGEX,
@@ -76,7 +76,7 @@ const output = z.object({
 async function readFile(orgId: string, importId: string) {
   let buffer: Buffer;
   try {
-    buffer = await getImportTempFile(`${orgId}/imports/tmp/${importId}.csv`);
+    buffer = await getFile(`${orgId}/imports/tmp/${importId}.csv`);
   } catch (e) {
     // Only a missing file counts as expired; a storage failure stays one.
     if (!isMissingFileError(e)) throw e;
@@ -179,7 +179,7 @@ export const importRecords = defineCapability({
   risk: "R2",
   permission: "settings.manage",
   surfaces: ["web"],
-  auditId: (i) => (i as z.output<typeof input>).importId,
+  audit: (i) => ({ entityId: i.importId }),
   // A credit note changes the open amount of the invoice it names.
   revalidate: ({ entityKey }) =>
     SALE_KINDS[entityKey]

@@ -110,17 +110,14 @@ const unique = (ids: (string | null)[]) => [
   ...new Set(ids.filter((id): id is string => id !== null)),
 ];
 
-type ParkReason = typeof import("@/lib/country").creditParkReason;
-
 function blockedBy(
   doc: InboxItem,
   readState: ReadState | null,
-  parkReason: ParkReason,
   isPurchase: boolean,
 ): NotDraftableReason | null {
   if (cancelMarkOf(doc.rawPayloadJson)) return "cancelled_at_source";
   if (isCredit(doc.kind)) {
-    const why = parkReason(doc);
+    const why = doc.creditParkReason;
     return why ? `credit_${why}` : (failedBuildReason(doc) ?? "credit_note");
   }
   const failed = failedBuildReason(doc);
@@ -186,10 +183,6 @@ export async function describeExceptions(
   const byInvoice = new Map<string, Described>();
   const byCreditNote = new Map<string, Described>();
   describeDocuments(documentRows, { byExpense, byInvoice, byCreditNote });
-  // Loaded on demand: lib/country imports this module back.
-  const parkReason: ParkReason = docRows.some((d) => isCredit(d.kind))
-    ? (await import("@/lib/country")).creditParkReason
-    : () => null;
   const suppliers = new Set(
     docRows.filter(isTransmittedPurchase).map((d) => d.id),
   );
@@ -207,12 +200,7 @@ export async function describeExceptions(
           ? d.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE
             ? "invalid_source"
             : "source_review"
-          : blockedBy(
-              d,
-              readStateOf(d, new Date()),
-              parkReason,
-              suppliers.has(d.id),
-            ),
+          : blockedBy(d, readStateOf(d, new Date()), suppliers.has(d.id)),
         reviewReason: d.reviewReason as SourceReviewReason | null,
         // Nothing of an unreadable record is waiting to be read or typed.
         ...(d.reviewReason === SOURCE_REVIEW_REASON.INVALID_SOURCE

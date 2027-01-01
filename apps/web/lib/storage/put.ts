@@ -1,7 +1,11 @@
 import { writeFile } from "fs/promises";
+import { createLogger } from "@/lib/logging";
 import { isDemoOrganisation } from "./demo-org";
+import { safeExtension } from "./keys";
 import { writeLocal } from "./local-write";
 import { orgStorageBytes } from "./usage";
+
+const log = createLogger("file-storage");
 
 /** What everything stored for a demo organisation may add up to. */
 export const DEMO_UPLOAD_LIMIT_BYTES = 100 * 1024 * 1024;
@@ -89,4 +93,26 @@ export async function putObject(key: string, body: Buffer): Promise<void> {
     }
     await writeLocal(key, (tmp) => writeFile(tmp, body));
   });
+}
+
+export async function storeImportTempFile(
+  orgId: string,
+  importId: string,
+  buffer: Buffer,
+  originalName: string,
+): Promise<string> {
+  const ext = safeExtension(originalName);
+  const key = `${orgId}/imports/tmp/${importId}.${ext}`;
+
+  log.info("storing import temp file", {
+    orgId,
+    importId,
+    ext,
+    sizeBytes: buffer.length,
+    backend: process.env.S3_ENDPOINT ? "s3" : "local",
+  });
+
+  await putObject(key, buffer);
+
+  return key;
 }

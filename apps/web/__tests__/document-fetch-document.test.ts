@@ -30,21 +30,20 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage")>()),
+  getFile: vi.fn(),
+  deleteStoredFile: vi.fn(),
   putObject: vi.fn(async (key: string, bytes: Buffer) => {
     files.set(key, bytes);
   }),
 }));
 
 import { fetchDocumentPdf } from "@/lib/document-fetch";
-import { storeAndAttachFile } from "@/lib/inbox";
+import { attachFetchedPdf } from "@/lib/worker/document-fetch";
 import { putObject, StorageLimitError } from "@/lib/storage";
 import type { safeFetch } from "@/lib/net-safety";
+import { storeAndAttach } from "./helpers/attach-job";
 
 const LINK = "https://provider.example/inv/1";
 const PDF = Buffer.from(`%PDF-1.4\n${"x".repeat(300)}\n%%EOF\n`, "latin1");
@@ -140,7 +139,9 @@ describe("fetchDocumentPdf", () => {
   it("attaches a real PDF as the original of the bill", async () => {
     const { doc, bill } = await linkedDoc();
     const f = answer(PDF, 200, "text/plain");
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("fetched");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "fetched",
+    );
     // The link comes from provider data: its lookups count for the organisation.
     expect((f.mock.calls[0] as unknown[])[1]).toMatchObject({
       lookupKey: orgId,
@@ -171,7 +172,9 @@ describe("fetchDocumentPdf", () => {
       documentId: sale,
       source: "mydata_transmitted",
     });
-    expect(await fetchDocumentPdf(orgId, doc.id, answer(PDF))).toBe("fetched");
+    expect(
+      await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, answer(PDF)),
+    ).toBe("fetched");
     const rows = await db()
       .select()
       .from(documentAttachments)
@@ -183,7 +186,9 @@ describe("fetchDocumentPdf", () => {
   it("stores nothing for a login page, and records the reason", async () => {
     const { doc, bill } = await linkedDoc();
     const f = answer("<html><input type=password></html>", 200, "text/html");
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("unavailable");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "unavailable",
+    );
     expect(await attachments(bill.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
       pdfReason: "login_required",
@@ -195,7 +200,9 @@ describe("fetchDocumentPdf", () => {
     const { doc, bill } = await linkedDoc();
     await userFile(bill.id);
     const f = answer(PDF);
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("skipped");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "skipped",
+    );
     expect(f).not.toHaveBeenCalled();
     expect(await attachments(bill.id)).toHaveLength(1);
   });
@@ -206,7 +213,9 @@ describe("fetchDocumentPdf", () => {
       await userFile(bill.id);
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("skipped");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "skipped",
+    );
     const rows = await attachments(bill.id);
     expect(rows.map((r) => r.fileName)).toEqual(["mine.pdf"]);
   });
@@ -220,7 +229,9 @@ describe("fetchDocumentPdf", () => {
         .where(eq(inboxItems.id, doc.id));
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "gone",
+    );
     expect(await attachments(bill.id)).toHaveLength(0);
     expect(await reload(doc.id)).toMatchObject({
       status: INBOX_ITEM_STATUS.IGNORED,
@@ -235,20 +246,26 @@ describe("fetchDocumentPdf", () => {
       await db().delete(inboxItems).where(eq(inboxItems.id, doc.id));
       return { status: 200, headers: {}, body: PDF, url: LINK };
     }) as unknown as typeof safeFetch;
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("gone");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "gone",
+    );
     expect(await attachments(bill.id)).toHaveLength(0);
   });
 
   it("does not fetch again after the user removed the fetched file", async () => {
     const { doc, bill } = await linkedDoc();
     const f = answer(PDF);
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("fetched");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "fetched",
+    );
     await removeFiles(bill.id);
     await db()
       .update(inboxItems)
       .set({ pdfNextAttemptAt: new Date(Date.now() - 1000) })
       .where(eq(inboxItems.id, doc.id));
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("not_claimed");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "not_claimed",
+    );
     expect(f).toHaveBeenCalledTimes(1);
     expect(await attachments(bill.id)).toHaveLength(0);
     expect((await reload(doc.id)).pdfState).toBe("fetched");
@@ -256,14 +273,7 @@ describe("fetchDocumentPdf", () => {
 
   it("stores the file and the fetched state together", async () => {
     const { doc } = await linkedDoc();
-    const result = await storeAndAttachFile(
-      orgId,
-      doc.id,
-      PDF,
-      "a.pdf",
-      "application/pdf",
-      true,
-    );
+    const result = await storeAndAttach(orgId, doc.id, PDF);
     expect(result).toBe("attached");
     expect(await reload(doc.id)).toMatchObject({
       pdfState: "fetched",
@@ -276,8 +286,8 @@ describe("fetchDocumentPdf", () => {
     const { doc, bill } = await linkedDoc();
     const f = answer(PDF);
     const results = await Promise.all([
-      fetchDocumentPdf(orgId, doc.id, f),
-      fetchDocumentPdf(orgId, doc.id, f),
+      fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f),
+      fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f),
     ]);
     expect(results.sort()).toEqual(["fetched", "not_claimed"]);
     expect(f).toHaveBeenCalledTimes(1);
@@ -287,14 +297,20 @@ describe("fetchDocumentPdf", () => {
   it("does not repeat a claimed row before its next-attempt time", async () => {
     const { doc } = await linkedDoc();
     const f = answer("", 503);
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("pending");
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("not_claimed");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "pending",
+    );
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "not_claimed",
+    );
     expect(f).toHaveBeenCalledTimes(1);
     await db()
       .update(inboxItems)
       .set({ pdfNextAttemptAt: new Date(Date.now() - 1000), pdfAttempts: 4 })
       .where(eq(inboxItems.id, doc.id));
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("failed");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "failed",
+    );
     expect(await reload(doc.id)).toMatchObject({
       pdfState: "failed",
       pdfAttempts: 5,
@@ -312,7 +328,12 @@ describe("fetchDocumentPdf", () => {
           .update(inboxItems)
           .set({ pdfNextAttemptAt: new Date(Date.now() - 1000) })
           .where(eq(inboxItems.id, doc.id));
-        const result = await fetchDocumentPdf(orgId, doc.id, f);
+        const result = await fetchDocumentPdf(
+          orgId,
+          doc.id,
+          attachFetchedPdf,
+          f,
+        );
         expect(result).toBe(i < 5 ? "pending" : "failed");
       }
     } finally {
@@ -329,7 +350,9 @@ describe("fetchDocumentPdf", () => {
     const { doc, bill } = await linkedDoc();
     vi.mocked(putObject).mockRejectedValue(new StorageLimitError());
     try {
-      expect(await fetchDocumentPdf(orgId, doc.id, answer(PDF))).toBe("failed");
+      expect(
+        await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, answer(PDF)),
+      ).toBe("failed");
     } finally {
       vi.mocked(putObject).mockReset();
       vi.mocked(putObject).mockImplementation(async (key, bytes) => {
@@ -348,21 +371,27 @@ describe("fetchDocumentPdf", () => {
       body: PDF,
       url: "https://provider.example:8443/x.pdf",
     })) as unknown as typeof safeFetch;
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("blocked");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "blocked",
+    );
     expect(await attachments(bill.id)).toHaveLength(0);
   });
 
   it("blocks a bad link without a request", async () => {
     const { doc } = await linkedDoc({}, "http://provider.example/a");
     const f = answer(PDF);
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("blocked");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "blocked",
+    );
     expect(f).not.toHaveBeenCalled();
   });
 
   it("leaves a row with no link alone", async () => {
     const { doc } = await linkedDoc({}, null);
     const f = answer(PDF);
-    expect(await fetchDocumentPdf(orgId, doc.id, f)).toBe("no_link");
+    expect(await fetchDocumentPdf(orgId, doc.id, attachFetchedPdf, f)).toBe(
+      "no_link",
+    );
     expect(await reload(doc.id)).toMatchObject({
       pdfState: "no_link",
       pdfAttempts: 0,
@@ -378,16 +407,18 @@ describe("fetchDocumentPdf", () => {
     });
     const mailbox = await linkedDoc({ source: "mailbox" });
     const mine = await linkedDoc();
-    expect(await fetchDocumentPdf(orgId, unlinked.doc.id, f)).toBe(
-      "not_claimed",
-    );
-    expect(await fetchDocumentPdf(orgId, mailbox.doc.id, f)).toBe(
-      "not_claimed",
-    );
-    expect(await fetchDocumentPdf(otherOrgId, mine.doc.id, f)).toBe(
-      "not_claimed",
-    );
-    expect(await fetchDocumentPdf(orgId, "not-a-uuid", f)).toBe("not_claimed");
+    expect(
+      await fetchDocumentPdf(orgId, unlinked.doc.id, attachFetchedPdf, f),
+    ).toBe("not_claimed");
+    expect(
+      await fetchDocumentPdf(orgId, mailbox.doc.id, attachFetchedPdf, f),
+    ).toBe("not_claimed");
+    expect(
+      await fetchDocumentPdf(otherOrgId, mine.doc.id, attachFetchedPdf, f),
+    ).toBe("not_claimed");
+    expect(
+      await fetchDocumentPdf(orgId, "not-a-uuid", attachFetchedPdf, f),
+    ).toBe("not_claimed");
     expect(f).not.toHaveBeenCalled();
   });
 });

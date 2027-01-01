@@ -1,4 +1,7 @@
-export type Role = "owner" | "admin" | "member" | "accountant";
+/** A person's role in an organisation, as the database holds it. */
+export type MemberRole = "owner" | "admin" | "member" | "accountant";
+/** `system` is a background job: no member can hold it. */
+export type Role = MemberRole | "system";
 
 /**
  * The one place that says which role may do what. Every write checks it
@@ -6,7 +9,7 @@ export type Role = "owner" | "admin" | "member" | "accountant";
  */
 export const PERMISSIONS = {
   "books.read": ["owner", "admin", "member", "accountant"],
-  "books.write": ["owner", "admin", "member"],
+  "books.write": ["owner", "admin", "member", "system"],
   "books.export": ["owner", "admin", "member", "accountant"],
   "settings.manage": ["owner", "admin"],
   "account.manage": ["owner"],

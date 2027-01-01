@@ -125,7 +125,10 @@ CREATE TABLE "audit_event" (
 	"approval_id" uuid,
 	"idempotency_key" varchar(255),
 	"trace_id" varchar(32),
+	"cause_job" text,
+	"cause_inbox_item_id" uuid,
 	CONSTRAINT "audit_event_actor_kind_check" CHECK ("audit_event"."actor_kind" in ('user', 'agent', 'mcp_client', 'system')),
+	CONSTRAINT "audit_event_cause_job_check" CHECK (("audit_event"."actor_kind" = 'system') = ("audit_event"."cause_job" is not null)),
 	CONSTRAINT "audit_event_channel_check" CHECK ("audit_event"."channel" in ('web', 'agent', 'mcp', 'job'))
 );
 --> statement-breakpoint
@@ -527,6 +530,8 @@ CREATE TABLE "inbox_item" (
 	"pdf_host" varchar(255),
 	"link_method" varchar(30),
 	"ignore_reason" text,
+	"paid_on_spot" boolean,
+	"credit_park_reason" varchar(10),
 	"build_failure" varchar(40),
 	"status" integer DEFAULT 1 NOT NULL,
 	"document_id" uuid,
@@ -535,6 +540,7 @@ CREATE TABLE "inbox_item" (
 	CONSTRAINT "inbox_item_org_id_id_unique" UNIQUE("org_id","id"),
 	CONSTRAINT "inbox_item_direction_check" CHECK ("inbox_item"."direction" IN ('purchase', 'sale')),
 	CONSTRAINT "inbox_item_source_check" CHECK ("inbox_item"."source" IN ('mydata_received', 'mydata_transmitted', 'mailbox')),
+	CONSTRAINT "inbox_item_credit_park_reason_check" CHECK ("inbox_item"."credit_park_reason" IN ('currency', 'totals')),
 	CONSTRAINT "inbox_item_pdf_state_check" CHECK ("inbox_item"."pdf_state" IN ('pending', 'fetched', 'unavailable', 'blocked', 'failed', 'skipped', 'no_link')),
 	CONSTRAINT "inbox_item_link_method_check" CHECK ("inbox_item"."link_method" IN ('mark', 'uid', 'vat_number_amount', 'new', 'manual', 'entered')),
 	CONSTRAINT "inbox_item_kind_check" CHECK (("inbox_item"."direction" = 'purchase' AND "inbox_item"."kind" IN ('bill', 'supplier_credit')) OR ("inbox_item"."direction" = 'sale' AND "inbox_item"."kind" IN ('invoice', 'credit_note'))),

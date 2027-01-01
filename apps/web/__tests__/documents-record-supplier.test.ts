@@ -10,6 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
+  auditEvents,
   contacts,
   documentFlags,
   documents,
@@ -68,12 +69,15 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
-  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    undefined,
+    {
+      getFile: vi.fn(),
+      deleteStoredFile: vi.fn(),
+    },
+  ),
 );
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
@@ -192,6 +196,16 @@ describe("name_record_supplier", () => {
         status: INBOX_ITEM_STATUS.MATCHED,
         documentId: bill.id,
         buildFailure: null,
+      },
+    ]);
+    expect(
+      await db().select().from(auditEvents).where(eq(auditEvents.orgId, orgId)),
+    ).toMatchObject([
+      {
+        capability: "name_record_supplier",
+        entity: "bill",
+        entityId: bill.id,
+        causeInboxItemId: row.id,
       },
     ]);
   });

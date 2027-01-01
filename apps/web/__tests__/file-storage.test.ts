@@ -13,7 +13,7 @@ describe("file-storage (local filesystem mode)", () => {
   });
 
   it("getPresignedUrl returns null in local mode", async () => {
-    const { getPresignedUrl } = await import("../lib/expenses/file-storage");
+    const { getPresignedUrl } = await import("../lib/storage");
     const result = await getPresignedUrl("some/key");
     expect(result).toBeNull();
   });
@@ -28,6 +28,7 @@ describe("file-storage (S3 mode)", () => {
 
     vi.doMock("../lib/storage/s3-client", () => ({
       s3Client: { send: mockSend },
+      s3BrowserClient: { send: mockSend },
       BUCKET: "test-bucket",
     }));
 
@@ -50,19 +51,19 @@ describe("file-storage (S3 mode)", () => {
       yield content;
     })();
     mockSend.mockResolvedValueOnce({ Body: mockStream });
-    const { getFile } = await import("../lib/expenses/file-storage");
+    const { getFile } = await import("../lib/storage");
 
     const result = await getFile(`${TEST_ORG}/expenses/exp-001.pdf`);
     expect(result.toString()).toBe("downloaded content");
   });
 
   it("getPresignedUrl returns a URL in S3 mode", async () => {
-    const { getPresignedUrl } = await import("../lib/expenses/file-storage");
+    const { getPresignedUrl } = await import("../lib/storage");
     const url = await getPresignedUrl(`${TEST_ORG}/expenses/exp-001.pdf`);
     expect(url).toBe("https://s3.example.com/signed-url");
   });
 
-  it("deleteTempFile is idempotent on missing keys (NoSuchKey)", async () => {
+  it("deleteStoredFile is idempotent on missing keys (NoSuchKey)", async () => {
     // Match AWS SDK v3 errors by `name`; message matching false-positives on
     // unrelated errors containing "NotFound" or "NoSuchKey".
     const sdkErr = Object.assign(
@@ -73,10 +74,10 @@ describe("file-storage (S3 mode)", () => {
       },
     );
     mockSend.mockRejectedValueOnce(sdkErr);
-    const { deleteTempFile } = await import("../lib/expenses/file-storage");
+    const { deleteStoredFile } = await import("../lib/storage");
 
     await expect(
-      deleteTempFile(`${TEST_ORG}/expenses/tmp/nonexistent.pdf`),
+      deleteStoredFile(`${TEST_ORG}/expenses/tmp/nonexistent.pdf`),
     ).resolves.not.toThrow();
   });
 });
