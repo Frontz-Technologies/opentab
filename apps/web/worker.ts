@@ -1,14 +1,12 @@
 // Worker entrypoint — run as a separate Node process via
 // `pnpm --filter @opentab/web worker` (dev) or in the docker-compose
-// worker service (prod). Connects to Redis, registers the repeatable
-// jobs (cleanup, backup, fx-prewarm, fx-prune) idempotently, and
-// processes the queue workers.
+// worker service (prod).
 
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config(); // .env
 
-import { Worker, Queue } from "bullmq";
+import { Worker } from "bullmq";
 import {
   defineOrgJob,
   defineSystemJob,
@@ -21,11 +19,9 @@ import {
   limitDocumentFetchConcurrency,
   limitIntegrationSyncConcurrency,
   runAsWorker,
-  scheduleMailboxTick,
-  scheduleIntegrationReconcile,
-  scheduleOutboxDrain,
 } from "./lib/jobs/queues";
-import { SCHEDULER_JOB_IDS, flushRemote } from "./lib/logging";
+import { SCHEDULES, syncSchedules } from "./lib/jobs/schedules";
+import { flushRemote } from "./lib/logging";
 import { reconcileIntegrationSchedulers } from "./lib/worker/integration-schedulers";
 import { processOutboxDrain } from "./lib/worker/outbox-drain";
 import { processIntegrationReconcile } from "./lib/worker/integration-reconcile";
@@ -73,119 +69,21 @@ assertAiUsageConfig(getDeploymentAiModels());
 // Refuse to start on a bad outbound setting, before any job can run.
 for (const line of assertOutboundConfig()) log.info(`outbound ${line}`);
 
-async function registerRepeatables(
-  backupEnabled: boolean,
-  backupOnly: boolean,
-) {
-  // Keep the existing job identity when moving consumption to a dedicated
-  // runner. Registering from that runner does not create a second schedule.
-  if (backupEnabled) {
-    const backup = new Queue(QUEUE.BACKUP, {
-      connection: getRedisConnection(),
-    });
-    try {
-      await backup.add(
-        "nightly",
-        {},
-        {
-          repeat: { pattern: "0 0 * * *" },
-          jobId: SCHEDULER_JOB_IDS[0],
-        },
-      );
-    } finally {
-      await backup.close();
-    }
-    log.info("registered repeatable backup (nightly 00:00 UTC)");
-  } else {
-    log.info("skipping backup registration — disabled or no age recipient");
-  }
-  if (backupOnly) return;
-
-  // Touch the queue so we can schedule the repeatable on it. The
-  // deterministic jobId means re-registering on each worker boot is
-  // a no-op in BullMQ — the existing repeatable is reused.
-  const cleanup = new Queue(QUEUE.CLEANUP_TEMP_FILES, {
-    connection: getRedisConnection(),
-  });
-  await cleanup.add(
-    QUEUE.CLEANUP_TEMP_FILES,
-    { ageHours: 24 },
-    {
-      repeat: { every: 24 * 60 * 60 * 1000 }, // 24h
-      jobId: SCHEDULER_JOB_IDS[1],
-    },
+/**
+ * The combined backup runner owns the backup queue alone; a worker with
+ * BACKUP_MODE=disabled leaves that queue to it.
+ */
+async function registerSchedules(mode: string, backupEnabled: boolean) {
+  const owns = (queue: string) => {
+    if (mode === "combined") return queue === QUEUE.BACKUP;
+    return mode !== "disabled" || queue !== QUEUE.BACKUP;
+  };
+  const schedules = SCHEDULES.filter(
+    (s) => owns(s.queue) && (s.queue !== QUEUE.BACKUP || backupEnabled),
   );
-  log.info("registered repeatable cleanup-temp-files (every 24h)");
-
-  const fxPrewarm = new Queue(QUEUE.FX_PREWARM_RATES, {
-    connection: getRedisConnection(),
-  });
-  await fxPrewarm.add(
-    QUEUE.FX_PREWARM_RATES,
-    {},
-    {
-      repeat: { pattern: "0 17 * * *", tz: "UTC" }, // 17:00 UTC ≈ 19:00 CET — after ECB ~16:00 CET publish
-      jobId: SCHEDULER_JOB_IDS[2],
-      attempts: 3,
-      backoff: { type: "exponential", delay: 60_000 },
-    },
-  );
-  log.info("registered repeatable fx-prewarm-rates (daily 17:00 UTC)");
-
-  const fxPrune = new Queue(QUEUE.FX_PRUNE_CACHE, {
-    connection: getRedisConnection(),
-  });
-  await fxPrune.add(
-    QUEUE.FX_PRUNE_CACHE,
-    { olderThanDays: 90 },
-    {
-      repeat: { pattern: "0 3 * * 0", tz: "UTC" }, // Sundays 03:00 UTC
-      jobId: SCHEDULER_JOB_IDS[3],
-      attempts: 3,
-      backoff: { type: "exponential", delay: 60_000 },
-    },
-  );
-  log.info("registered repeatable fx-prune-cache (Sundays 03:00 UTC)");
-
-  // One tick for every mailbox: it queues the polls that are due.
-  await scheduleMailboxTick();
-  log.info("registered repeatable mailbox-poll-tick (every 10 minutes)");
-
-  await scheduleIntegrationReconcile();
-  log.info("registered repeatable integration-reconcile (every 15 minutes)");
-
-  // The only way saved outbox rows (stored file cleanup) reach the queue.
-  await scheduleOutboxDrain();
-  log.info("registered repeatable outbox-drain (every minute)");
-
-  const documentFetch = new Queue(QUEUE.DOCUMENT_FETCH, {
-    connection: getRedisConnection(),
-  });
-  await documentFetch.add(
-    QUEUE.DOCUMENT_FETCH,
-    {},
-    {
-      repeat: { every: 5 * 60 * 1000 },
-      jobId: SCHEDULER_JOB_IDS[4],
-      attempts: 1,
-      removeOnComplete: { age: 60 * 60, count: 20 },
-      removeOnFail: { age: 24 * 60 * 60, count: 50 },
-    },
-  );
-  log.info("registered repeatable document-fetch (every 5 minutes)");
-
-  const sweepFiles = new Queue(QUEUE.SWEEP_FILES, {
-    connection: getRedisConnection(),
-  });
-  await sweepFiles.add(
-    QUEUE.SWEEP_FILES,
-    {},
-    {
-      repeat: { pattern: "0 2 * * *", tz: "UTC" }, // after the nightly backup
-      jobId: SCHEDULER_JOB_IDS[5],
-    },
-  );
-  log.info("registered repeatable sweep-files (daily 02:00 UTC)");
+  const { removed } = await syncSchedules(schedules, owns);
+  for (const id of removed) log.info(`removed schedule ${id}`);
+  for (const s of schedules) log.info(`registered schedule ${s.id}`);
 }
 
 async function main() {
@@ -205,7 +103,7 @@ async function main() {
       "The combined backup worker requires BACKUP_AGE_PUBLIC_KEY",
     );
   }
-  await registerRepeatables(backupEnabled, backupOnly);
+  await registerSchedules(mode, backupEnabled);
 
   const workers: Worker[] = backupOnly
     ? []
