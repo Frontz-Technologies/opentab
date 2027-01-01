@@ -67,6 +67,12 @@ const outcome = <const K extends readonly [string, ...string[]]>(kinds: K) =>
     reason: z.string().optional(),
   });
 
+/** An answer that left no document names its card. */
+const cardRef = (flagId: string) => ({
+  entityId: flagId,
+  entity: "inbox_flag",
+});
+
 export const resolveInboxFlag = defineCapability({
   ...base,
   name: "resolve_inbox_flag",
@@ -104,11 +110,13 @@ export const resolveInboxFlag = defineCapability({
     documentId: z.uuid().optional(),
     documentKind: z.enum(KINDS).optional(),
   }),
-  audit: (_input, out) => ({
-    entityId: out.documentId ?? null,
-    entity: out.documentKind,
+  audit: ({ flagId }, out) => ({
+    ...(out.documentId
+      ? { entityId: out.documentId, entity: out.documentKind }
+      : cardRef(flagId)),
     inboxItemId: out.inboxItemId,
   }),
+  refused: ({ flagId }) => cardRef(flagId),
   prepare: (input, orgId) =>
     input.action === "not_duplicate"
       ? planFlagBill(orgId, input.flagId, prepareReceivedFromRow)

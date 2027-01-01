@@ -217,6 +217,47 @@ describe("runDocumentFetchSweep", () => {
     expect(wait).toBeLessThan(15 * 60_000);
   });
 
+  it("asks nothing more of a busy organisation in the same sweep", async () => {
+    await reset();
+    for (let i = 0; i < 3; i++) await doc(orgA, `https://held.example/${i}`);
+    await doc(orgB, "https://free.example/1");
+    const f = server(() => ({ status: 200, body: PDF }));
+    const attach = vi.fn(async (orgId: string) =>
+      orgId === orgA ? ("busy" as const) : ("attached" as const),
+    );
+
+    await defineSystemJob(QUEUE.DOCUMENT_FETCH, (jobs) =>
+      runDocumentFetchSweep(jobs, { fetchImpl: f, pacer: instant(), attach }),
+    )({} as Job);
+
+    expect(attach).toHaveBeenCalledTimes(2);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives no try back over a newer state", async () => {
+    await reset();
+    const due = await doc(orgA, "https://newer.example/1");
+
+    await defineSystemJob(QUEUE.DOCUMENT_FETCH, (jobs) =>
+      runDocumentFetchSweep(jobs, {
+        fetchImpl: server(() => ({ status: 200, body: PDF })),
+        pacer: instant(),
+        attach: async () => {
+          await db()
+            .update(inboxItems)
+            .set({ pdfState: "skipped", pdfAttempts: 0 })
+            .where(eq(inboxItems.id, due.id));
+          return "busy";
+        },
+      }),
+    )({} as Job);
+
+    expect(await state(due.id)).toMatchObject({
+      pdfState: "skipped",
+      pdfAttempts: 0,
+    });
+  });
+
   it("serves at most 10 documents per organisation, so a big org cannot starve another", async () => {
     await reset();
     for (let i = 0; i < 15; i++) await doc(orgA, `https://big.example/${i}`);

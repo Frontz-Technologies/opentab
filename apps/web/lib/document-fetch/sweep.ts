@@ -170,6 +170,13 @@ export async function runDocumentFetchSweep(
   const { turns, failed } = await dueDocuments(jobs, new Date(started));
   result.failed = failed;
   const fetched = new Map<string, number>();
+  // Another import holds these turns: a further download would be thrown away.
+  const busy = new Set<string>();
+  const attach: AttachSource = async (orgId, ...rest) => {
+    const attached = await deps.attach(orgId, ...rest);
+    if (attached === "busy") busy.add(orgId);
+    return attached;
+  };
 
   for (const c of turns) {
     if (
@@ -178,6 +185,7 @@ export async function runDocumentFetchSweep(
     ) {
       break;
     }
+    if (busy.has(c.orgId)) continue;
     // Only documents really handed to a fetch count toward the cap.
     if ((fetched.get(c.orgId) ?? 0) >= SWEEP_LIMITS.perOrg) continue;
     result.considered++;
@@ -219,7 +227,7 @@ export async function runDocumentFetchSweep(
     }) as typeof safeFetch;
 
     fetched.set(c.orgId, (fetched.get(c.orgId) ?? 0) + 1);
-    await fetchOne(c, deps.attach, guarded, result);
+    await fetchOne(c, attach, guarded, result);
   }
 
   log.info("document fetch sweep", { ...result });
