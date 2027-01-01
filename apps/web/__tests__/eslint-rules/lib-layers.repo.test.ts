@@ -19,10 +19,10 @@ function linter(options: ESLint.Options = {}) {
   });
 }
 
-/** The wrong-way pairs in a lint result, as `from > to`. */
+/** The wrong-way pairs in a lint result, as `from > to`, disabled ones too. */
 function pairs(results: ESLint.LintResult[]) {
   return results.flatMap((r) =>
-    r.messages.map(
+    [...r.messages, ...r.suppressedMessages].map(
       (m) => /^Wrong-way import (\S+ > \S+)\./.exec(m.message)?.[1],
     ),
   );
@@ -68,6 +68,16 @@ describe("lib layers rule", () => {
     ],
     ["a hook", 'import a from "@/hooks/use-mobile";', "hooks"],
     ["the i18n setup", 'import a from "@/i18n/request";', "i18n"],
+    [
+      "a test helper",
+      'import a from "@/__tests__/helpers/mailbox-sync";',
+      "tests",
+    ],
+    [
+      "a disabled line",
+      '// eslint-disable-next-line\nimport { a } from "@/lib/inbox";',
+      "inbox",
+    ],
   ])("refuses %s from an earlier module", async (_, source, to) => {
     expect(await lint("lib/books/x.ts", source)).toEqual([`books > ${to}`]);
   });
@@ -90,6 +100,16 @@ describe("lib layers rule", () => {
     },
   );
 
+  // Folder and file names inside a module do not make it a hook or an entry.
+  it.each(["lib/books/hooks/x.ts", "lib/books/worker.ts"])(
+    "holds %s to its module",
+    async (file) => {
+      expect(await lint(file, 'import { a } from "@/lib/inbox";')).toEqual([
+        "books > inbox",
+      ]);
+    },
+  );
+
   it("allows an import of an earlier module", async () => {
     expect(
       await lint("lib/inbox/x.ts", 'import { a } from "@/lib/books";'),
@@ -106,10 +126,6 @@ describe("lib layers list", () => {
   });
 
   it("allows only wrong-way pairs that still occur", async () => {
-    const from = new Set<string>(ALLOWED.map((p: string) => p.split(" > ")[0]));
-    const targets = readdirSync(path.join(root, "lib"))
-      .filter((name) => from.has(name.replace(/\.tsx?$/, "")))
-      .map((name) => `lib/${name}`);
     const strict = linter({
       overrideConfig: {
         rules: {
@@ -117,7 +133,17 @@ describe("lib layers list", () => {
         },
       },
     });
-    const found = new Set(pairs(await strict.lintFiles(targets)));
+    const found = new Set(
+      pairs(
+        await strict.lintFiles([
+          "lib",
+          "worker.ts",
+          "instrumentation.ts",
+          "middleware.ts",
+          "scripts",
+        ]),
+      ),
+    );
     expect([...found].sort()).toEqual([...ALLOWED].sort());
   }, 300_000);
 });
