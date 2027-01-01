@@ -5,6 +5,7 @@ import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getScorecard } from "@/lib/inbox";
 import { getSession } from "@/lib/session";
+import { inOrg } from "@/lib/tenancy";
 import { contextForWeb, todayFor } from "@/lib/capabilities";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
 import {
@@ -49,7 +50,11 @@ export default async function AccountantPage({
   const [checklist, scorecard, packages, liveShares, mailbox, format] =
     await Promise.all([
       getMonthChecklist(session.org.id, period),
-      getScorecard(session.org.id, today),
+      inOrg(
+        { orgId: session.org.id, userId: session.user.id },
+        (db) => getScorecard(session.org.id, today, db),
+        { readOnly: true },
+      ),
       listPackages(session.org.id, period),
       listLiveShares(session.org.id, period),
       can(session.role, "settings.manage")

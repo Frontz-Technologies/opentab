@@ -42,12 +42,8 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
 
-import {
-  describeExceptions,
-  isAmountLocked,
-  listExceptions,
-  saveBillForInboxItem,
-} from "@/lib/inbox";
+import { isAmountLocked, saveBillForInboxItem } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
 // "Create expense" on a mailbox file nobody could read, when the supplier
@@ -213,7 +209,9 @@ describe("create expense from an unread file that may already be a bill", () => 
     expect(files).toHaveLength(1);
     // No total was read: the link must not lock the bill's amount.
     expect(linked.linkMethod).toBe("entered");
-    expect(await isAmountLocked(orgId, existing.id)).toBe(false);
+    expect(await isAmountLocked(orgId, existing.id, dbHolder.current)).toBe(
+      false,
+    );
   });
 
   it("books nothing when no bill has that supplier and number", async () => {

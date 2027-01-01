@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { documents } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
 import { arrivedSql, bookedPurchases } from "./document-issues";
 import { listExceptions } from "./exceptions";
 
@@ -81,7 +80,7 @@ export function computeStreak(months: ScorecardMonth[]): number {
 export async function getScorecard(
   orgId: string,
   today: string,
-  db: Db = sharedDb,
+  db: Db,
 ): Promise<Scorecard> {
   const window = monthWindow(today);
   const from = window[0].from;

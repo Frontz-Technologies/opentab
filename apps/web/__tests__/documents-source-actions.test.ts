@@ -51,11 +51,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  describeExceptions,
-  isAmountLocked,
-  listExceptions,
-} from "@/lib/inbox";
+import { isAmountLocked } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import {
   createBillFromRecord,
   ignoreSourceRecord,

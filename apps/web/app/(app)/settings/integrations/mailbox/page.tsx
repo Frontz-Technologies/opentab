@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -36,7 +37,11 @@ export default async function MailboxSettingsPage() {
   const [ai, reads, notInvoice, toolContext] = await Promise.all([
     getMailboxAiState(orgId),
     view
-      ? countOpenMailFiles(orgId)
+      ? inOrg(
+          { orgId, userId: session.user.id },
+          (db) => countOpenMailFiles(orgId, db),
+          { readOnly: true },
+        )
       : Promise.resolve({ waiting: 0, needsAttention: 0 }),
     view ? listNotInvoiceSources(orgId, 20) : Promise.resolve([]),
     // The user's own time zone, like the dashboard and the reports use.

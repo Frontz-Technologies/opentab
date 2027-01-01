@@ -19,7 +19,11 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { describeExceptions, listExceptions, listInbox } from "@/lib/inbox";
+import {
+  describeExceptions,
+  listExceptions,
+  listInbox,
+} from "./helpers/inbox-readers";
 
 const CARD_KINDS = [
   "amount_mismatch",
