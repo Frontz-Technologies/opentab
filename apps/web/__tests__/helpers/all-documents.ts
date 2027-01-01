@@ -1,4 +1,5 @@
-import { searchDocuments, type SearchOptions } from "@/lib/inbox";
+import { type SearchOptions } from "@/lib/inbox";
+import { searchDocuments } from "./inbox-readers";
 
 type Db = Parameters<typeof searchDocuments>[2];
 

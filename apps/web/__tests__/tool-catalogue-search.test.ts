@@ -33,7 +33,8 @@ vi.mock("@/lib/fx", () => ({
 }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 
-import { ingestSourceRecord, searchDocuments } from "@/lib/inbox";
+import { ingestSourceRecord } from "@/lib/inbox";
+import { searchDocuments } from "./helpers/inbox-readers";
 import { runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { CapabilityError } from "@/lib/capabilities";
 

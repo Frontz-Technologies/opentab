@@ -18,7 +18,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { labelTargets } from "@/lib/inbox";
+import { labelTargets } from "./helpers/inbox-readers";
 
 describe("labelTargets", () => {
   let teardown: () => Promise<void>;

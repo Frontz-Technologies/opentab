@@ -37,7 +37,7 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
 }));
 
-import { describeExceptions, listExceptions } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { createBillFromRecord } from "./helpers/inbox-writers";
 
 // Mail files nobody could read: what the button answers and how the to-do

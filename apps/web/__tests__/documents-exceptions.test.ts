@@ -40,7 +40,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { listExceptions } from "@/lib/inbox";
+import { listExceptions } from "./helpers/inbox-readers";
 import type { ExceptionKind } from "@/lib/inbox";
 import { confirmNoVat } from "./helpers/inbox-writers";
 

@@ -215,7 +215,7 @@ describe("assertOutboundConfig", () => {
     const check = source.indexOf("assertOutboundConfig()");
     expect(check).toBeGreaterThan(-1);
     expect(source.indexOf("new Worker(")).toBeGreaterThan(check);
-    expect(source.indexOf("new Queue(")).toBeGreaterThan(check);
+    expect(source.indexOf("registerSchedules(")).toBeGreaterThan(check);
   });
 
   it("exits with code 1 on a bad web boot and not on a good one", () => {

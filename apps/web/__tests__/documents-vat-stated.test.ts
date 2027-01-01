@@ -44,7 +44,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { countExpenseIssues, listExceptions } from "@/lib/inbox";
+import { countExpenseIssues, listExceptions } from "./helpers/inbox-readers";
 import { confirmNoVat } from "./helpers/inbox-writers";
 
 describe("a record that states the VAT", () => {
