@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { documents, inboxItems } from "@opentab/db/schema";
 import { PURCHASE_KINDS } from "@/lib/books";
 import { signedBillTotal } from "./bill-total";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
 import type { Target } from "./reconcile-types";
 
 /** What a person needs to recognise a document a decision points at. */
@@ -25,7 +25,7 @@ export interface TargetLabel {
 export async function labelTargets(
   orgId: string,
   targets: Target[],
-  reader: Pick<typeof db, "select"> = db,
+  db: Db,
 ): Promise<TargetLabel[]> {
   const idsOf = (type: string) =>
     targets.flatMap((t) => (t.type === type ? [t.id] : []));
@@ -34,7 +34,7 @@ export async function labelTargets(
   if (expenseIds.length === 0 && sourceIds.length === 0) return [];
 
   const documentRows = expenseIds.length
-    ? await reader
+    ? await db
         .select()
         .from(documents)
         .where(
@@ -46,7 +46,7 @@ export async function labelTargets(
         )
     : [];
   const sourceRows = sourceIds.length
-    ? await reader
+    ? await db
         .select()
         .from(inboxItems)
         .where(

@@ -24,6 +24,7 @@ import {
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
 import { closePeriod } from "./books/writer-fixtures";
+import { listExceptions } from "./helpers/inbox-readers";
 
 // What the tax office last said about a record is on its row; the tax authority is mocked.
 
@@ -83,7 +84,6 @@ const {
   createBillFromRecord,
   bookRecordForSupplier,
   ingestSourceRecord,
-  listExceptions,
   planBillFromRecord,
   planRecordWithoutSupplier,
   refreshStoredRow,

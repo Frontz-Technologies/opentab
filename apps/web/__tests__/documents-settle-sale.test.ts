@@ -75,7 +75,7 @@ vi.mock("@/lib/db", () => ({
 
 import { settleSale } from "@/lib/inbox/settle-sale";
 import { settleStoredRow } from "@/lib/inbox/ingest";
-import { describeExceptions, listExceptions } from "@/lib/inbox";
+import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 const db = () => dbHolder.current;

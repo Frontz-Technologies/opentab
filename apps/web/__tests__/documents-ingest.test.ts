@@ -64,7 +64,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, listExceptions } from "@/lib/inbox";
+import { ingestSourceRecord } from "@/lib/inbox";
+import { listExceptions } from "./helpers/inbox-readers";
 import { getFxRateWithFallback } from "@/lib/fx";
 
 describe("ingestSourceRecord", () => {

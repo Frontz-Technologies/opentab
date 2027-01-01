@@ -24,7 +24,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { getScorecard, listExceptions } from "@/lib/inbox";
+import { getScorecard, listExceptions } from "./helpers/inbox-readers";
 import { computeStreak, monthWindow } from "@/lib/inbox/scorecard";
 import type { ScorecardMonth } from "@/lib/inbox";
 
