@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "@/lib/books/client";
 import { cellText } from "./cell-text";
 
 // A calendar date as YYYY-MM-DD. "2026-02-31" is refused.

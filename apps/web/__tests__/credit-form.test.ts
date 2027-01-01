@@ -5,7 +5,8 @@ import {
   type CreditSource,
 } from "@/lib/invoicing/client";
 import type { CreditFormValues, SaleFormLine } from "@/lib/entities";
-import { creditFormSchema, VAT_EXEMPTIONS } from "@/lib/entities";
+import { creditFormSchema } from "@/lib/entities";
+import { VAT_EXEMPTIONS } from "@/lib/books/client";
 import { UNIT_CODES } from "@/lib/books";
 
 const base = {

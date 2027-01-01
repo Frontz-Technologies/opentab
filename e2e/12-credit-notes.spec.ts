@@ -110,7 +110,7 @@ test.describe("Credit notes happy path", () => {
 
   test("activity CSV endpoint returns the lifecycle rows", async () => {
     const response = await page.request.get(
-      `/api/credit-notes/${creditNoteId}/activity.csv`,
+      `/api/documents/${creditNoteId}/activity.csv`,
     );
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toContain("text/csv");

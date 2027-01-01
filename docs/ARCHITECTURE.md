@@ -570,7 +570,7 @@ To print a tool's output for an organisation: `pnpm tsx scripts/run-tool.ts <too
 
 ## Credential Encryption
 
-Every country integration (myDATA, future FatturaPA, Chorus Pro, etc.) stores its per-org credentials in `country_integration_credential.config_json`. The storage layer uses a shared implementation in `apps/web/lib/country/crypto.ts`.
+Every country integration (myDATA, future FatturaPA, Chorus Pro, etc.) stores its per-org credentials in `country_integration_credential.config_json`. The storage layer uses a shared implementation in `apps/web/lib/security/crypto.ts`.
 
 ### Algorithm
 

@@ -30,12 +30,10 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage")>()),
+  getFile: vi.fn(),
+  deleteStoredFile: vi.fn(),
   putObject: vi.fn(async (key: string, bytes: Buffer) => {
     files.set(key, bytes);
   }),

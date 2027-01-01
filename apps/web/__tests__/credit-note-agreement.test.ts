@@ -34,6 +34,7 @@ import {
 import { resolveReclaimsVat } from "@/lib/reports/vat-status";
 import { collectPackageDocuments } from "@/lib/accountant-package/collect-documents";
 import { getMonthChecklist } from "@/lib/accountant-package";
+import { orgScope } from "./helpers/org-scope";
 
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 const MARCH = [
@@ -150,7 +151,10 @@ describe("credit notes: every reader agrees (AC-7)", () => {
   });
 
   it("the accountant package and checklist list what the reports count", async () => {
-    const entries = await collectPackageDocuments(org.orgId, "2026-03");
+    const entries = await orgScope(
+      db,
+      org.orgId,
+    )((tx) => collectPackageDocuments(org.orgId, "2026-03", tx));
     const issued = entries.filter((e) => e.section === "issued");
     // Document set, wider than totals: lists the cancelled sale's credit and
     // every credit the reports subtract, but never the cancelled credit.
@@ -159,7 +163,10 @@ describe("credit notes: every reader agrees (AC-7)", () => {
       "credit-note",
       "invoice",
     ]);
-    const checklist = await getMonthChecklist(org.orgId, "2026-03");
+    const checklist = await orgScope(
+      db,
+      org.orgId,
+    )((tx) => getMonthChecklist(org.orgId, "2026-03", tx));
     expect(checklist.counts.issued).toBe(3);
     // All come from the tax office: no file to add.
     expect(checklist.counts.unavailable).toBe(3);

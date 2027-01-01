@@ -4623,6 +4623,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paid_on_spot": {
+          "name": "paid_on_spot",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_park_reason": {
+          "name": "credit_park_reason",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "build_failure": {
           "name": "build_failure",
           "type": "varchar(40)",
@@ -4846,6 +4858,10 @@
         "inbox_item_source_check": {
           "name": "inbox_item_source_check",
           "value": "\"inbox_item\".\"source\" IN ('mydata_received', 'mydata_transmitted', 'mailbox')"
+        },
+        "inbox_item_credit_park_reason_check": {
+          "name": "inbox_item_credit_park_reason_check",
+          "value": "\"inbox_item\".\"credit_park_reason\" IN ('currency', 'totals')"
         },
         "inbox_item_pdf_state_check": {
           "name": "inbox_item_pdf_state_check",

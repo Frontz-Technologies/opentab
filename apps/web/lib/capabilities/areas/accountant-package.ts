@@ -271,7 +271,7 @@ const getShareActivity = defineCapability({
   permission: "settings.manage",
   surfaces: ["web"],
   handler: async (ctx, { id }) => {
-    const rows = await listShareEvents(ctx.principal.orgId, id, 30, ctx.db);
+    const rows = await listShareEvents(ctx.principal.orgId, id, ctx.db);
     return {
       events: rows.map((r) => ({
         id: r.id,
