@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorize } from "@/lib/permissions";
+import { authorize } from "@/lib/authorize";
 import { deleteTempFile } from "@/lib/expenses/file-storage";
 import { isValidImportId } from "@/lib/import/import-id";
 

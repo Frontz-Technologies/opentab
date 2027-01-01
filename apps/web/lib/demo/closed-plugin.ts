@@ -4,7 +4,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
 } from "better-auth/api";
-import { isDemoAccountClosed } from "./account";
+import { isDemoAccountClosed, rememberAuthContext } from "./account";
 import { isDemoModeEnabled } from "./reset";
 
 /** Endpoints a closed account may still call: ending its own session. */
@@ -23,6 +23,10 @@ const closedAnswer = () =>
 export function demoClosedPlugin(): BetterAuthPlugin {
   return {
     id: "demo-closed",
+    // The object, not its fields: Better Auth replaces `internalAdapter` later.
+    init: (ctx) => {
+      rememberAuthContext(ctx);
+    },
     hooks: {
       before: [
         {

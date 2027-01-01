@@ -12,16 +12,12 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/permissions", async (original) => ({
-  ...(await original<typeof import("@/lib/permissions")>()),
-  authorizeSession: async () => h.session,
-}));
 // The real capabilities, run as the owner of the test organisation.
-vi.mock("@/lib/capabilities/core/context", async (original) => ({
-  ...(await original<typeof import("@/lib/capabilities/core/context")>()),
-  contextForWeb: async () =>
+vi.mock("@/lib/web-context", async () =>
+  (await import("../helpers/web-context-mock")).webContextMock(async () =>
     (await import("../helpers/capability-fixtures")).ctxFor(h.db as never),
-}));
+  ),
+);
 
 import { eq } from "drizzle-orm";
 import {

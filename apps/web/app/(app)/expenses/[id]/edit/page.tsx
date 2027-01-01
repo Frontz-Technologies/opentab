@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { todayFor } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";

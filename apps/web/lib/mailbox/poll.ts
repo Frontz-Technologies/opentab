@@ -1,4 +1,6 @@
 import "server-only";
+import { inOrg } from "@/lib/tenancy";
+import { companyToday } from "@/lib/inbox";
 import type { Readable } from "node:stream";
 import type { Db } from "@opentab/db";
 import type { ImapFlow } from "imapflow";
@@ -213,7 +215,11 @@ async function giveUp(
   const item = {
     reason: "handler_failed",
     name,
-    date: message.date ? message.date.toISOString().slice(0, 10) : null,
+    date: message.date
+      ? await inOrg({ orgId: ctx.orgId }, (db) =>
+          companyToday(db, ctx.orgId, message.date!),
+        )
+      : null,
     uid: message.uid,
   };
   ctx.counts = mergeCounts(ctx.counts, {

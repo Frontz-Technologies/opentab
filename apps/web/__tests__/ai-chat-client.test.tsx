@@ -22,7 +22,7 @@ const { listMock, loadMock, deleteMock } = vi.hoisted(() => ({
   deleteMock: vi.fn(),
 }));
 
-vi.mock("@/lib/actions/ai-threads", () => ({
+vi.mock("@/app/actions/ai-threads", () => ({
   // The mocks below answer in the thread's own shape; wrap it as a result.
   listAiThreads: async () => ({
     ok: true,

@@ -9,9 +9,9 @@ import {
 import type { Db } from "@opentab/db";
 import { contacts } from "@opentab/db/schema";
 import { addContactTaxFields } from "@/lib/contacts";
-import { getSystemPrompt } from "@/lib/ai/system-prompt";
-import { chatStepOptions } from "@/lib/ai/chat-steps";
-import { createTools } from "@/lib/ai/tools";
+import { getSystemPrompt } from "@/lib/assistant/system-prompt";
+import { chatStepOptions } from "@/lib/assistant/chat-steps";
+import { createTools } from "@/lib/assistant/tools";
 import type { SessionContext } from "@/lib/session";
 import {
   ORG_A,

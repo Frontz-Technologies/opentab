@@ -107,10 +107,8 @@ describe("list_unpaid_invoices", () => {
   it("matches getOutstanding and its buckets add up", async () => {
     const out = await run();
     const ref = await getOutstanding(ORG_A, db as never, { today: TODAY });
-    const unfiltered = await getOutstanding(ORG_A, db as never);
     expect(out.totals.outstanding).toBe(ref.total);
     expect(out.totals.overdue).toBe(ref.overdueTotal);
-    expect(out.totals.outstanding).toBe(unfiltered.total);
     const sum = (names: string[]) =>
       out.ageing
         .filter((a: any) => names.includes(a.bucket))

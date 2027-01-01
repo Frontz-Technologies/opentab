@@ -17,5 +17,6 @@ export {
 } from "./store";
 export type { ActiveTenant } from "./store";
 export { lockOrgWork } from "./lock";
+export { PDF_SOURCES, pdfDue } from "./pdf-due";
 export { commandScope, guardSharedDb } from "./db-guard";
 export { resolveSharePackage } from "./share";

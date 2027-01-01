@@ -13,6 +13,7 @@ import {
   type AutoProof,
   type NewDocument,
 } from "@/lib/books";
+import { companyToday } from "./company-day";
 import { matchSupplier } from "@/lib/expenses";
 import { columnRate, getFxRateWithFallback } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
@@ -151,7 +152,10 @@ export async function insertBill(
   const cancelled = !held && (await cancelledBefore(db, document));
   const made = await createBill(db, {
     document,
-    paid: cancelled ? null : paid,
+    paid:
+      paid && !cancelled
+        ? { ...paid, today: await companyToday(db, document.orgId) }
+        : null,
     importIdempotencyKey: key,
   });
   if (cancelled && made.created) {

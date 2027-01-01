@@ -5,7 +5,7 @@
  * @example
  *   import { computeDocument, Money } from "@/lib/books/client";
  */
-export { Money } from "./money";
+export { Money, ROUNDING_TOLERANCE } from "./money";
 export { computeDocument, totalsFromRows } from "./totals";
 export { contentOf } from "./echo";
 export { UNIT_CODES } from "./units";

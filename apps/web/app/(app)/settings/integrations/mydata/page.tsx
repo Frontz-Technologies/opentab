@@ -12,7 +12,8 @@ import { MarkPaidPanel } from "./mark-paid-panel";
 import { BulkHistory } from "./bulk-history";
 import { getRecentBulkBatches } from "./sync-actions";
 import { isDirectSubmissionEnabled } from "@/lib/config";
-import { contextForWeb, todayFor } from "@/lib/capabilities";
+import { todayFor } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { getSyncStatus } from "@/lib/country/providers/gr/integrations/mydata";
 
 type LoginProblem =

@@ -19,7 +19,7 @@ vi.mock("@/lib/db", () => ({
 }));
 // The zone rule itself (saved zone, else the country default) is the tool
 // context's; this test checks that the page takes its zone from there.
-vi.mock("@/lib/capabilities", () => ({
+vi.mock("@/lib/web-context", () => ({
   contextForWeb: async () => ({ org: { timeZone: zone.value } }),
 }));
 

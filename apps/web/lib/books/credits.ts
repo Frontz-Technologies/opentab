@@ -4,10 +4,7 @@ import type { Db } from "@opentab/db";
 import { frozenCounterparty } from "./counterparty";
 import { InvalidLinkError } from "./errors";
 import { RECORD_STATUSES } from "./kinds";
-import { Money } from "./money";
-
-/** What a credit note issued elsewhere may exceed its caps by (rounding at the source). */
-const EXTERNAL_TOLERANCE = "0.05";
+import { Money, ROUNDING_TOLERANCE } from "./money";
 
 /**
  * What issued (or booked) credits have credited on a document: the sum of their
@@ -135,7 +132,7 @@ export async function assertOwnTarget(
 type Amount = InstanceType<typeof Money>;
 
 function tolerance(external: boolean): Amount {
-  return new Money(external ? EXTERNAL_TOLERANCE : 0);
+  return new Money(external ? ROUNDING_TOLERANCE : 0);
 }
 
 /**

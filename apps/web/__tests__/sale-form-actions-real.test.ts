@@ -43,8 +43,8 @@ vi.mock("@/lib/tenancy", async (original) => {
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 // The action runs on the test database, with the role of the test.
-vi.mock("@/lib/capabilities", async (original) => ({
-  ...(await original<typeof import("@/lib/capabilities")>()),
+vi.mock("@/lib/web-context", async (original) => ({
+  ...(await original<typeof import("@/lib/web-context")>()),
   runAction: async (n: string, i: unknown) => {
     const { ctxFor } = await import("./helpers/capability-fixtures");
     return h.run!(n, i, ctxFor(h.db as never, { role: h.role as never }));

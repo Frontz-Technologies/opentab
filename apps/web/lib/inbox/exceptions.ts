@@ -1,4 +1,5 @@
 import { and, asc, eq, gte, lte, ne, notExists, or, sql } from "drizzle-orm";
+import { companyZone } from "./company-day";
 import type { AnyColumn, SQL } from "drizzle-orm";
 import type { Difference } from "./reconcile-types";
 import {
@@ -142,13 +143,14 @@ async function sourceExceptions(
         eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
       ),
     );
+  const sourceDate = sourceDateSql(await companyZone(db, orgId));
   const conditions = [
     eq(inboxItems.orgId, orgId),
     eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
   ];
   const inPeriod = [];
-  if (period?.from) inPeriod.push(gte(sourceDateSql, period.from));
-  if (period?.to) inPeriod.push(lte(sourceDateSql, period.to));
+  if (period?.from) inPeriod.push(gte(sourceDate, period.from));
+  if (period?.to) inPeriod.push(lte(sourceDate, period.to));
   // A record with no real date is a to-do in any period (the Inbox keeps it).
   if (inPeriod.length > 0) {
     conditions.push(
@@ -158,10 +160,10 @@ async function sourceExceptions(
     );
   }
   const unprocessed = await db
-    .select({ id: inboxItems.id, date: sourceDateSql })
+    .select({ id: inboxItems.id, date: sourceDate })
     .from(inboxItems)
     .where(and(...conditions, notExists(openFlag)))
-    .orderBy(...newestFirst(sourceDateSql, inboxItems.id));
+    .orderBy(...newestFirst(sourceDate, inboxItems.id));
 
   const flags = await db
     .select({

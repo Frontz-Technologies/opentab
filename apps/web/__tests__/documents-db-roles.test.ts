@@ -48,7 +48,7 @@ import { inOrg } from "@/lib/tenancy";
 import { closeFlag } from "@/lib/inbox/close-flag";
 import { createFlag } from "@/lib/inbox/create-flag";
 import { canDraftWithRealRate, hasRealRate } from "@/lib/inbox/draft-expense";
-import { orgCurrencyOf } from "@/lib/inbox/org-currency";
+import { orgCurrencyOf } from "@/lib/books";
 import {
   hasIgnoredSibling,
   ignoreStillUnmatched,

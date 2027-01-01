@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import { documents, organisations } from "@opentab/db/schema";
+import { orgCurrencyOf } from "@/lib/books";
+import { documents } from "@opentab/db/schema";
 import { columnRate, getFxRate, isCurrencySupported } from "@/lib/fx";
 import type { SupportedCurrencyCode } from "@/lib/currency";
 import { inOrg } from "@/lib/tenancy";
@@ -14,10 +15,6 @@ export type LookedUp = {
 
 const readStored = (orgId: string, documentId?: string) =>
   inOrg({ orgId }, async (db) => {
-    const [org] = await db
-      .select({ base: organisations.defaultCurrency })
-      .from(organisations)
-      .where(eq(organisations.id, orgId));
     const [doc] = documentId
       ? await db
           .select({
@@ -27,7 +24,7 @@ const readStored = (orgId: string, documentId?: string) =>
           .from(documents)
           .where(and(eq(documents.orgId, orgId), eq(documents.id, documentId)))
       : [];
-    return { base: org?.base, stored: doc };
+    return { base: await orgCurrencyOf(db, orgId), stored: doc };
   });
 
 /** The currency and date to look a rate up for, or null when nothing changes or none applies. */

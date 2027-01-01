@@ -23,9 +23,7 @@ describe("hashInput", () => {
   });
 
   it("throws without a secret", () => {
-    expect(() => hashInput({ a: 1 }, "")).toThrow(
-      "BETTER_AUTH_SECRET is required",
-    );
+    expect(() => hashInput({ a: 1 }, "")).toThrow("ENCRYPTION_KEY is required");
   });
 
   it("is equal for zod-parsed input with swapped key order", () => {
