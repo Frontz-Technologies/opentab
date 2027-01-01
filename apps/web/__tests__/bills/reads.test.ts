@@ -24,8 +24,8 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/permissions", async (original) => ({
-  ...(await original<typeof import("@/lib/permissions")>()),
+vi.mock("@/lib/authorize", async (original) => ({
+  ...(await original<typeof import("@/lib/authorize")>()),
   authorizeSession: async () => h.session,
 }));
 vi.mock("@/lib/capabilities/core/context", async (original) => ({

@@ -12,7 +12,7 @@ import { checkReceiptFile } from "@/lib/expenses/file-checks";
 import { readReceipt, type ReceiptRead } from "@/lib/expenses/read-receipt";
 import { factsOf, putClaimedFile } from "@/lib/files";
 import { createLogger } from "@/lib/logging";
-import { authorizeSession } from "@/lib/permissions";
+import { authorizeSession } from "@/lib/authorize";
 import { MAX_RECEIPT_BYTES } from "@/lib/receipt-limits";
 import { StorageLimitError } from "@/lib/storage";
 import { inOrg } from "@/lib/tenancy";

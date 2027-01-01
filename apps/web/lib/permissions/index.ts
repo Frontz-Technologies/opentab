@@ -1,10 +1,9 @@
 /**
- * Role permissions. `PERMISSIONS` is the single map; `authorize` guards an
- * action and returns the `Principal`; `can` answers for a screen.
+ * Role permissions. `PERMISSIONS` is the single map; `can` answers for a
+ * screen. An action is guarded by `authorize` of `@/lib/authorize`.
  *
  * @example
- *   const principal = await authorize("books.write");
- *   if (!principal) return { success: false, error: FORBIDDEN };
+ *   if (!can(role, "books.write")) return { success: false, error: FORBIDDEN };
  */
 export { PERMISSIONS, can } from "./permissions";
 export type { Permission, Role } from "./permissions";
@@ -17,9 +16,3 @@ export {
   isDemoRefusedAuthPath,
 } from "./demo-limits";
 export type { DemoRefusal } from "./demo-limits";
-export {
-  authorize,
-  authorizeSession,
-  getPrincipal,
-  getPrincipalContext,
-} from "./authorize";

@@ -63,8 +63,8 @@ const LAYERS = {
     "accountant-package",
     "mcp",
   ],
-  application: ["auth-server", "session", "capabilities"],
-  composition: ["dashboard-widgets", "actions"],
+  application: ["auth-server", "session", "authorize", "capabilities"],
+  composition: ["dashboard-widgets"],
 };
 
 const ORDER = Object.values(LAYERS).flat();
@@ -94,7 +94,6 @@ const ALLOWED = [
   "jobs > inbox",
   "jobs > mailbox",
   "mailbox > country",
-  "permissions > session",
   "utils > country",
 ];
 

@@ -11,7 +11,7 @@ vi.mock("next-intl/server", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/components/layout/page-header", () => ({ PageHeader: () => null }));
-vi.mock("@/lib/actions/user-preferences", () => ({
+vi.mock("@/app/actions/user-preferences", () => ({
   getUserPreferences: prefs,
 }));
 vi.mock("@/app/(app)/settings/general/general-form", () => ({

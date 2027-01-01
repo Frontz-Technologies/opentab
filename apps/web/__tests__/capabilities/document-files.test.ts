@@ -40,8 +40,8 @@ vi.mock("@/lib/tenancy/pool", async () =>
   (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/permissions", async (original) => {
-  const real = await original<typeof import("@/lib/permissions")>();
+vi.mock("@/lib/authorize", async (original) => {
+  const real = await original<typeof import("@/lib/authorize")>();
   const { USER } = await import("../helpers/capability-fixtures");
   return {
     ...real,

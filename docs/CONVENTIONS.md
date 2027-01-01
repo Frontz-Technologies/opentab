@@ -58,7 +58,7 @@ export function ContactList({ contacts }: ContactListProps) { ... }
 
 ### Server Actions
 
-Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `lib/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createContact`, `deleteProduct`, `updateOrganisation`.
+Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `app/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createContact`, `deleteProduct`, `updateOrganisation`.
 
 ```typescript
 // app/(app)/contacts/actions.ts
