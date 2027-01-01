@@ -195,7 +195,7 @@ export const createBillFromInbox = defineCapability({
       throw new CapabilityError("invalid_input", "attemptId is required");
     }
     // A typed bill is always computed: nothing is taken as recorded.
-    const content = contentOf("computed", lines as never);
+    const content = contentOf("computed", lines);
     try {
       const total = grossOf(header, content);
       if (!(Number(total) > 0)) {
@@ -238,7 +238,7 @@ interface Credit {
 
 /** The parsed bill: the schema is per kind, so its type is stated here. */
 interface BillInput {
-  lines: unknown[];
+  lines: Parameters<typeof contentOf>[1];
   attemptId?: string;
   paidOn?: string | null;
   amountsMode?: "computed" | "recorded";

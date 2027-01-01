@@ -90,7 +90,13 @@ export {
   counterpartyPreview,
   withContactCountry,
 } from "./counterparty";
-export { issueDatesOf, linksOf, storedDocument, taxBreakdownOf } from "./read";
+export {
+  issueDatesOf,
+  linksOf,
+  storedContent,
+  storedDocument,
+  taxBreakdownOf,
+} from "./read";
 export type { NewDocument } from "./create";
 export { allowedActionsFor, lockDocument, lockDocuments } from "./state";
 export { firstNonPositiveQuantity, MAX_LINES } from "./content";
@@ -132,11 +138,7 @@ export {
   InvalidLinkError,
   ReplayedDocumentError,
 } from "./errors";
-export {
-  saveDocumentContent,
-  updateDocument,
-  updateDocumentHeader,
-} from "./update";
+export { saveDocumentContent, updateDocument } from "./update";
 export type { HeaderChanges } from "./update";
 export {
   assertFileFree,

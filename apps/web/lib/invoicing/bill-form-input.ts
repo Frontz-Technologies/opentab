@@ -100,10 +100,8 @@ export function otherTaxFigures(form: BillFormValues) {
   const lines = linesOf(form);
   if (!lines.some((l) => l.taxes.some((t) => t.taxType !== "vat"))) return null;
   try {
-    const content = contentOf("computed", lines as never) as unknown as {
-      lines: { quantity: string; unitPrice: string; taxes: [] }[];
-      documentTaxes?: [];
-    };
+    const content = contentOf("computed", lines);
+    if (content.mode !== "computed") return null;
     const { totals } = computeDocument({
       currency: form.currencyCode,
       pricesIncludeTax: form.pricesIncludeTax,
@@ -138,7 +136,7 @@ export function recordedTotal(form: BillFormValues): string {
       amount: amount("amount" in t ? t.amount : null),
     })),
   }));
-  return totalsFromRows(rows as never).payableTotal;
+  return totalsFromRows(rows).payableTotal;
 }
 
 /** Half of the last digit a unit price shows; a price shows two decimals at least. */
@@ -171,23 +169,6 @@ type StoredTax = {
   amount: string;
 };
 
-/** A tax on the whole bill is stored as a share on each line; it is one row again. */
-function wholeTaxes(rows: StoredTax[]) {
-  const byKind = new Map<string, Omit<StoredTax, "baseAmount">>();
-  for (const { baseAmount: _base, ...row } of rows) {
-    const key = `${row.taxType}|${row.categoryCode}`;
-    const sum = byKind.get(key);
-    byKind.set(key, {
-      ...row,
-      amount: new Money(sum?.amount ?? 0).plus(row.amount).toFixed(2),
-    });
-  }
-  return [...byKind.values()].map((t) => ({
-    ...t,
-    taxType: t.taxType as TaxType,
-  }));
-}
-
 /** The amounts of a stored bill as the form holds them; `lines` are those of `get`. */
 export function billFormAmounts(
   lines: {
@@ -204,17 +185,21 @@ export function billFormAmounts(
 ): Pick<BillFormValues, "amountsMode" | "documentTaxes" | "lines"> {
   const recorded = amountsMode === "recorded";
   // On a computed bill a fixed amount that is not VAT belongs to the whole bill.
-  const isWhole = (t: { taxType: string; rate: string | null }) =>
-    !recorded && t.taxType !== "vat" && t.rate === null;
-  const documentTaxes = wholeTaxes(
-    lines.flatMap((l) => l.taxes.filter(isWhole)),
+  const content = contentOf(
+    recorded ? "recorded" : "computed",
+    lines as Parameters<typeof contentOf>[1],
   );
+  const documentTaxes =
+    content.mode === "computed"
+      ? (content.documentTaxes ?? []).map((t) => ({ ...t, rate: null }))
+      : [];
   return {
-    amountsMode: recorded ? "recorded" : "computed",
+    amountsMode: content.mode,
     ...(documentTaxes.length > 0 && { documentTaxes }),
-    lines: lines.map((line) => {
-      const vat = line.taxes.find((t) => t.taxType === "vat");
-      const others = line.taxes.filter((t) => t !== vat && !isWhole(t));
+    lines: lines.map((line, i) => {
+      const taxes = content.lines[i].taxes as StoredTax[];
+      const vat = taxes.find((t) => t.taxType === "vat");
+      const others = taxes.filter((t) => t !== vat);
       return {
         productId: line.productId,
         name: line.name,

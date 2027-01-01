@@ -111,6 +111,7 @@ export type ContentErrorCode =
   | "unknown_currency"
   | "unknown_series"
   | "unknown_field"
+  | "not_a_transition"
   | "invalid_status"
   | "currency_locked"
   | "recorded_amounts"

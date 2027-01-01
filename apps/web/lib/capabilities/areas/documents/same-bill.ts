@@ -126,7 +126,7 @@ export async function sameBills(
     counterpartyTaxId: bill.counterpartyTaxId ?? null,
     counterpartyCountry: null,
     counterpartyDetails: null,
-  } as never);
+  });
   const partyName = bill.counterpartyName ?? contact?.name;
   const decision = await reconcileDocument(
     db,

@@ -7,7 +7,6 @@ import {
   saveDocumentContent,
   updateBill,
   updateDocument,
-  updateDocumentHeader,
   type ContentInput,
 } from "@/lib/books";
 import { asApp, createContact, createOrg } from "./writer-fixtures";
@@ -78,7 +77,7 @@ describe("the public writers and a bill", () => {
         ),
       () =>
         run((tx) =>
-          updateDocumentHeader(tx, {
+          updateDocument(tx, {
             orgId: org,
             documentId: id,
             changes: { pricesIncludeTax: true },
@@ -86,7 +85,7 @@ describe("the public writers and a bill", () => {
         ),
       () =>
         run((tx) =>
-          updateDocumentHeader(tx, {
+          updateDocument(tx, {
             orgId: org,
             documentId: id,
             changes: { currencyCode: "USD", exchangeRate: "0.92" },
@@ -102,7 +101,7 @@ describe("the public writers and a bill", () => {
   it("still take notes and the number", async () => {
     const id = await bill();
     await run((tx) =>
-      updateDocumentHeader(tx, {
+      updateDocument(tx, {
         orgId: org,
         documentId: id,
         changes: { notes: "July", number: "A-1" },
