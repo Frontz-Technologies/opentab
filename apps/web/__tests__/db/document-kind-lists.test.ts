@@ -10,7 +10,7 @@ import {
   TYPE_CODE,
   UNIT_CODES,
 } from "@/lib/books";
-import { LINE_CATEGORIES } from "@/lib/entities";
+import { LINE_CATEGORIES } from "@/lib/books/client";
 
 let db: TestDatabase;
 let teardown: () => Promise<void>;

@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { products } from "@opentab/db/schema";
 import { decimalInput, optionalDecimalInput } from "./number-input";
-import { MOST_AMOUNT } from "./limits";
 import { UNIT_CODE_HELP } from "./document-line";
-import { LINE_CATEGORIES } from "./vat-exemption";
-import { UNIT_CODES } from "@/lib/books/client";
+import { UNIT_CODES, MOST_AMOUNT, LINE_CATEGORIES } from "@/lib/books/client";
 
 export { products };
 

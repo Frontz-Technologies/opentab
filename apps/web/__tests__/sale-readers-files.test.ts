@@ -25,9 +25,8 @@ import { seedSaleDocument } from "./helpers/sale-document-fixtures";
 import { storedRow } from "./helpers/documents-fixtures";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
 
-const { dbHolder, storage, beforeLock } = vi.hoisted(() => ({
+const { dbHolder, beforeLock } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
-  storage: { deleted: [] as string[] },
   // Runs inside the attach transaction, just before it locks the sale.
   beforeLock: { run: null as null | ((tx: unknown) => Promise<void>) },
 }));
@@ -44,15 +43,15 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  deleteStoredFile: vi.fn(async (key: string) => {
-    storage.deleted.push(key);
-  }),
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
-  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    undefined,
+    {
+      getFile: vi.fn(),
+      deleteStoredFile: vi.fn(),
+    },
+  ),
 );
 
 vi.mock("@/lib/inbox/link", async (importOriginal) => {
@@ -117,7 +116,6 @@ describe.each(["owner", "app"] as const)("sale files as %s", (who) => {
     b = await seedOrgWithUser(db, `sf-b-${who}`);
   });
   beforeEach(async () => {
-    storage.deleted.length = 0;
     beforeLock.run = null;
     if (who === "app") {
       await asRole(db, "opentab_app");

@@ -34,12 +34,15 @@ vi.mock("@/lib/tenancy/pool", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
-  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    undefined,
+    {
+      getFile: vi.fn(),
+      deleteStoredFile: vi.fn(),
+    },
+  ),
 );
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),

@@ -8,7 +8,7 @@ import {
   unitWord,
   type Kind,
 } from "@/lib/books";
-import { vatExemptionByCode } from "@/lib/entities";
+import { vatExemptionByCode } from "@/lib/books/client";
 
 interface SalePdfLine {
   name: string;

@@ -54,9 +54,6 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(async (key: string) => files.get(key)),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(
     importOriginal,
@@ -66,6 +63,9 @@ vi.mock("@/lib/storage", async (importOriginal) =>
       if (text.includes("BROKEN")) throw new ZodError([]);
       if (text.includes("STORAGE_DOWN")) throw new Error("storage down");
       files.set(_key, bytes);
+    },
+    {
+      getFile: vi.fn(async (key: string) => files.get(key)),
     },
   ),
 );

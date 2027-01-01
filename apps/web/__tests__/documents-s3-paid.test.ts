@@ -64,14 +64,14 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(async (key: string) => files.get(key)),
-  deleteTempFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
   (await import("./helpers/memory-storage")).memoryStorage(
     importOriginal,
     (key, bytes) => files.set(key, bytes),
+    {
+      getFile: vi.fn(async (key: string) => files.get(key)),
+      deleteStoredFile: vi.fn(),
+    },
   ),
 );
 vi.mock("@/lib/expenses/ai-extraction", async (importOriginal) => ({

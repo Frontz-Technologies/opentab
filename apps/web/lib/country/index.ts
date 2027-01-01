@@ -14,16 +14,6 @@ export type {
 export { enabledIntegrations, syncIntegration } from "./enablement";
 export { sendDestinations } from "./send-destination";
 export {
-  encryptField,
-  decryptField,
-  encryptConfig,
-  decryptConfig,
-} from "./crypto";
-export {
-  testConnectionWaitSeconds,
-  throttleTestConnection,
-} from "./test-connection-throttle";
-export {
   MydataIntegration,
   clearAuthError,
   confirmMarkPaid,

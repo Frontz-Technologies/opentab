@@ -6,10 +6,6 @@ import { randomUUID } from "crypto";
 import { authorize } from "@/lib/authorize";
 import { FORBIDDEN } from "@/lib/permissions";
 import {
-  storeImportTempFile,
-  deleteTempFile,
-} from "@/lib/expenses/file-storage";
-import {
   aiSuggestionsInputSchema,
   getImporter,
   isValidImportId,
@@ -23,7 +19,11 @@ import {
 import { getAiSettings, getAiSettingsSecret } from "@/lib/ai";
 import { findAiLimitError, type AiLimitCode } from "@/lib/ai-usage";
 import { getTranslations } from "next-intl/server";
-import { StorageLimitError } from "@/lib/storage";
+import {
+  StorageLimitError,
+  storeImportTempFile,
+  deleteStoredFile,
+} from "@/lib/storage";
 
 export interface ParsedSummary {
   importId: string;
@@ -87,7 +87,7 @@ export async function cleanupImport(args: { importId: string }) {
   // Only touches `${orgId}/imports/tmp/`.
   if (!isValidImportId(args.importId)) return { ok: false };
   const key = `${principal.orgId}/imports/tmp/${args.importId}.csv`;
-  await deleteTempFile(key);
+  await deleteStoredFile(key);
   return { ok: true };
 }
 

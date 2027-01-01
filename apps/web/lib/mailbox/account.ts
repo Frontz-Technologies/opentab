@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { mailboxAccounts, type MailboxAccount } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db as sharedDb } from "@/lib/db";
-import { encryptField, decryptField } from "@/lib/country";
+import { encryptField, decryptField } from "@/lib/security";
 import { saveMailboxSchema, type SaveMailboxInput } from "@/lib/entities";
 import { lockOrgWork } from "@/lib/tenancy";
 import { assertPublicAddress, UnsafeAddressError } from "@/lib/net-safety";

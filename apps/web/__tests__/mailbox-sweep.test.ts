@@ -41,11 +41,9 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(async (key: string) => files.get(key)),
-}));
 vi.mock("@/lib/storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage")>()),
+  getFile: vi.fn(async (key: string) => files.get(key)),
   putObject: vi.fn(async (key: string, bytes: Buffer) => {
     files.set(key, bytes);
   }),

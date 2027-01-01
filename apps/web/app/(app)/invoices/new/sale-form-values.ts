@@ -5,7 +5,7 @@ import {
   asksExemptionReason,
   lacksExemptionReason,
   soleExemptionOf,
-} from "@/lib/entities";
+} from "@/lib/books/client";
 import { addDaysIso } from "@/lib/iso-date";
 import type { ExemptionChoice } from "./sale-exemption-field";
 
