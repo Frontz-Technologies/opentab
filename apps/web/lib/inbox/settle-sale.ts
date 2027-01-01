@@ -22,6 +22,7 @@ import { linkRowToSaleDocument } from "./link";
 import { methodOfVia } from "./link-method";
 import { documentTaxIdKey } from "./tax-id-key";
 import { withOrgLock } from "./lock";
+import { writeSourceSale } from "./source-sale";
 import { reconcileDocument } from "./reconcile";
 import type { Decision, DocumentIdentity } from "./reconcile-types";
 import { type IngestOutcome } from "./types";
@@ -137,7 +138,7 @@ async function linkSaleRow(
     : { kind: "linked", inboxItemId: row.id, creditNoteId: target.id };
 }
 
-/** No document is the record: ignore it, leave it for a person, or build the external invoice (euro only) or credit note. */
+/** No document is the record: ignore it, leave it for a person, or write the external invoice (euro only) or credit note. */
 async function buildSale(
   orgId: string,
   row: InboxItem,
@@ -149,20 +150,19 @@ async function buildSale(
     return { kind: "ignored", inboxItemId: row.id };
   }
   if (options.manualOnly) return unmatched;
-  if (isCredit(row.kind)) {
-    if (!options.buildCreditNote) return unmatched;
-    const { creditNoteId } = await options.buildCreditNote(row);
-    return {
-      kind: "created_credit_note",
-      inboxItemId: row.id,
-      creditNoteId,
-    };
-  }
-  if (!options.buildInvoice || !isStatedEuro(row.currency)) {
+  const credit = isCredit(row.kind);
+  if (!options.readSale || (!credit && !isStatedEuro(row.currency))) {
     return unmatched;
   }
-  const { invoiceId } = await options.buildInvoice(row);
-  return { kind: "created_invoice", inboxItemId: row.id, invoiceId };
+  const sale = options.readSale(row);
+  const { documentId } = await writeSourceSale(db, orgId, row, sale);
+  return credit
+    ? {
+        kind: "created_credit_note",
+        inboxItemId: row.id,
+        creditNoteId: documentId,
+      }
+    : { kind: "created_invoice", inboxItemId: row.id, invoiceId: documentId };
 }
 
 async function settleLocked(

@@ -194,7 +194,12 @@ describe("create_bill_from_record", () => {
       .update(inboxItems)
       .set({ amount: "124.00", issueDate: "2026-03-10" })
       .where(eq(inboxItems.id, id));
-    const plan = await planBillFromRecord(ORG, id, prepareBillOfRow);
+    // A mailed record is planned from the row itself; no reading is asked.
+    await db
+      .update(inboxItems)
+      .set({ source: "mailbox" })
+      .where(eq(inboxItems.id, id));
+    const plan = await planBillFromRecord(ORG, id, vi.fn());
     await db
       .update(inboxItems)
       .set({ updatedAt: new Date(Date.now() + 1000) })

@@ -110,10 +110,10 @@ const sale = (uid: string) => {
   };
 };
 
-const built = vi.fn(async () => ({ invoiceId: randomUUID() }));
+const built = vi.fn(() => ({}) as never);
 const ingest = (orgId: string, s: ReturnType<typeof sale>) =>
   ingestSourceRecord(orgId, toSourceRecord(s.doc, "transmitted"), {
-    buildInvoice: built,
+    readSale: built,
   });
 const rowsOf = (orgId: string) =>
   db.select().from(inboxItems).where(eq(inboxItems.orgId, orgId));

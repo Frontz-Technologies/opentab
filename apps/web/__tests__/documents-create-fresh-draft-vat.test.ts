@@ -54,7 +54,7 @@ import { normalizeDocumentNumber } from "@/lib/books";
 import { createBillFromRecord } from "./helpers/inbox-writers";
 
 const provider = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { fillMissingVat } = await import(`${provider}/fill-vat`);
+const { prepareReceivedFromRow } = await import(`${provider}/received-builder`);
 
 describe("create expense from a document: the fresh draft's VAT cannot match", () => {
   let teardown: () => Promise<void>;
@@ -75,7 +75,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
         direction: "purchase",
         orgId: forOrg,
         kind: "bill",
-        source: "mydata_received",
+        source: "mailbox",
         externalRef: `FRESH-VAT-${counter}`,
         counterpartyTaxId: "EL123456789",
         counterpartyName: "Supplier SA",
@@ -132,10 +132,11 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     expect(rows).toHaveLength(0);
   });
 
-  it("books a fresh draft with the record's VAT when afterLink fills it", async () => {
+  it("books a fresh draft with the record's VAT from its own lines", async () => {
     const org = await seedOrg(dbHolder.current, "fresh-vat-fill");
     const doc = await seedDoc(
       {
+        source: "mydata_received",
         bookedVat: "24.00",
         rawPayloadJson: invoice("400000000000001", {
           lines: [{ net: "100.00", vat: "24.00", cat: "1" }],
@@ -145,7 +146,7 @@ describe("create expense from a document: the fresh draft's VAT cannot match", (
     );
 
     const result = await createBillFromRecord(org, doc.id, {
-      afterLink: fillMissingVat,
+      prepare: prepareReceivedFromRow,
     });
 
     expect(result).toEqual({ kind: "created", expenseId: expect.any(String) });

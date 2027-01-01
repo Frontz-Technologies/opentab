@@ -2,25 +2,14 @@
 // record's own amounts. Writes nothing; the documents engine books it.
 
 import { INBOX_ITEM_SOURCE, type InboxItem } from "@opentab/db/schema";
-import {
-  planSourceBill,
-  type DraftPlan,
-  type NotDraftableReason,
-} from "@/lib/inbox";
+import { BuildError, type SourceBill } from "@/lib/inbox/client";
+import type { NotDraftableReason } from "@/lib/inbox";
 import { recordPaidOnSpot } from "./document-policy";
 import { receivedDocumentInput } from "./received-document-input";
 import { purchaseSupplierOf } from "./purchase-record";
 import { interpretPurchase, type PurchaseReading } from "./interpret";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { checkLineTotals } from "./vat-groups";
-
-/** A failure with a short code that is safe to store and show. */
-export class BuildError extends Error {
-  constructor(readonly code: string) {
-    super(code);
-    this.name = "BuildError";
-  }
-}
 
 /**
  * The stored payload is the parsed invoice. It was validated when it was
@@ -79,17 +68,16 @@ export function receivedRecordInput(row: InboxItem, invoice: ParsedInvoice) {
 }
 
 /**
- * The bill (or supplier credit) of a received document, planned before any
- * write. Returns null when a person must review. Throws as `receivedRecordInput`.
+ * The bill (or supplier credit) of a received document as plain data. Returns null when a person must review. Throws as `receivedRecordInput`.
  */
 export async function prepareReceived(
   row: InboxItem,
   invoice: ParsedInvoice,
-): Promise<DraftPlan | null> {
+): Promise<SourceBill | null> {
   if (row.reviewReason) return null;
   const input = receivedRecordInput(row, invoice);
   const taxId = invoice.issuer?.vatNumber;
-  return planSourceBill(row, {
+  return {
     content: input.content,
     internalNotes: input.internalNotes,
     mismatch: input.mismatch,
@@ -103,7 +91,7 @@ export async function prepareReceived(
           name: row.counterpartyName,
         }
       : null,
-  });
+  };
 }
 
 /** What a person is told for each way a stored record cannot be planned. */
@@ -120,7 +108,7 @@ const REFUSED: Partial<Record<BuildError["code"], NotDraftableReason>> = {
  */
 export async function prepareReceivedFromRow(
   row: InboxItem,
-): Promise<DraftPlan | { refused: NotDraftableReason }> {
+): Promise<SourceBill | { refused: NotDraftableReason }> {
   try {
     const plan = await prepareReceived(
       row,

@@ -2,11 +2,10 @@
 // never calculated again. Pure; nothing here reads or writes the database.
 
 import type { NewDocument } from "@/lib/books";
-import type { SourceSale } from "@/lib/inbox";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import type { InboxItem } from "@opentab/db/schema";
 import { externalExtrasNote } from "./external-totals";
-import { BuildError } from "./received-builder";
+import { BuildError, type SourceSale } from "@/lib/inbox/client";
 import {
   invoiceIdempotencyKey,
   isPaidOnSpot,

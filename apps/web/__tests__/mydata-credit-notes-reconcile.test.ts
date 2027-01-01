@@ -1,3 +1,4 @@
+import { raiseAmountMismatch } from "@/lib/inbox/amount-mismatch";
 import {
   describe,
   it,
@@ -40,6 +41,15 @@ const { dbHolder, m } = vi.hoisted(() => ({
 }));
 
 // PGlite has one connection, so the real advisory lock is not available.
+// A booking that fails after its insert: the card of a mismatch is written there.
+vi.mock("@/lib/inbox/amount-mismatch", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/inbox/amount-mismatch")>();
+  return {
+    ...actual,
+    raiseAmountMismatch: vi.fn(actual.raiseAmountMismatch),
+  };
+});
 vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
@@ -412,12 +422,10 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
         resolve(flag.id, (real) => async (row) => {
           const plan = await real(row);
           if ("refused" in plan) return plan;
-          return {
-            ...plan,
-            afterInsert: async () => {
-              throw new Error("boom");
-            },
-          };
+          vi.mocked(raiseAmountMismatch).mockRejectedValueOnce(
+            new Error("boom"),
+          );
+          return { ...plan, mismatch: true };
         }),
       ).rejects.toThrow("boom");
       expect(await expenseRows()).toHaveLength(before);

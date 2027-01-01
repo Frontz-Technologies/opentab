@@ -516,9 +516,11 @@ describe("settleSale on a document", () => {
     const doc = await seedSaleDocument(db, a);
     await seedSaleDocument(db, b);
     const row = await saleRow(db, a);
-    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    const build = vi.fn((): never => {
+      throw new Error("built");
+    });
     const outcome = await inOrg(a, () =>
-      settleSale(a, row, { buildInvoice: build }),
+      settleSale(a, row, { readSale: build }),
     );
     expect(outcome).toEqual({
       kind: "linked",
@@ -557,8 +559,8 @@ describe("N-5: siblings of a record booked to a sale document", () => {
   const settleOpen = (
     a: string,
     row: Awaited<ReturnType<typeof saleRow>>,
-    build: () => Promise<{ invoiceId: string }>,
-  ) => inOrg(a, () => settleSale(a, row, { buildInvoice: build }));
+    build: () => never,
+  ) => inOrg(a, () => settleSale(a, row, { readSale: build }));
   const bookTo = (rowId: string, documentId: string) =>
     db
       .update(inboxItems)
@@ -576,7 +578,9 @@ describe("N-5: siblings of a record booked to a sale document", () => {
       documentNumberNormalized: "A99",
       amount: "200.00",
     });
-    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    const build = vi.fn((): never => {
+      throw new Error("built");
+    });
     const outcome = await settleOpen(a, second, build);
     expect(outcome.kind).toBe("flagged");
     expect(build).not.toHaveBeenCalled();
@@ -596,7 +600,9 @@ describe("N-5: siblings of a record booked to a sale document", () => {
     const first = await saleRow(db, a, { sourceUid: "UID-SIB-2" });
     await bookTo(first.id, doc);
     const second = await saleRow(db, a, { sourceUid: "UID-SIB-2" });
-    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    const build = vi.fn((): never => {
+      throw new Error("built");
+    });
     const outcome = await settleOpen(a, second, build);
     expect(outcome.kind).toBe("flagged");
     expect(build).not.toHaveBeenCalled();
@@ -608,8 +614,10 @@ describe("N-5: siblings of a record booked to a sale document", () => {
     const first = await saleRow(db, b, { sourceUid: "UID-SIB-3" });
     await bookTo(first.id, foreign);
     const row = await saleRow(db, a, { sourceUid: "UID-SIB-3" });
-    const build = vi.fn(async () => ({ invoiceId: "built" }));
-    await settleOpen(a, row, build);
+    const build = vi.fn((): never => {
+      throw new Error("built");
+    });
+    await expect(settleOpen(a, row, build)).rejects.toThrow("built");
     expect(build).toHaveBeenCalledTimes(1);
   });
 });
@@ -621,9 +629,11 @@ describe("N-2: the client's tax ID carries its country", () => {
     // The same number and client text in another organisation must stay out.
     await seedSaleDocument(db, b);
     const bare = await saleRow(db, a);
-    const build = vi.fn(async () => ({ invoiceId: "built" }));
+    const build = vi.fn((): never => {
+      throw new Error("built");
+    });
     const first = await inOrg(a, () =>
-      settleSale(a, bare, { buildInvoice: build }),
+      settleSale(a, bare, { readSale: build }),
     );
     expect(first.kind).not.toBe("linked");
     const [untouched] = await db
@@ -636,7 +646,7 @@ describe("N-2: the client's tax ID carries its country", () => {
       documentNumber: "A 0040",
     });
     const second = await inOrg(a, () =>
-      settleSale(a, prefixed, { buildInvoice: build }),
+      settleSale(a, prefixed, { readSale: build }),
     );
     expect(second).toMatchObject({ kind: "linked", invoiceId: doc });
   });

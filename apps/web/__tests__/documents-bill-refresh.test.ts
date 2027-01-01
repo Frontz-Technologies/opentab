@@ -41,7 +41,6 @@ import { applyTransition, updateBill } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
   ingestSourceRecord,
-  prepareBillOfRow,
   refreshStoredRow,
   type AfterLink,
   type SourceRecordInput,
@@ -94,7 +93,6 @@ const ingest = (
   options: Parameters<typeof ingestSourceRecord>[2] = {},
 ) =>
   ingestSourceRecord(orgId, record, {
-    prepare: prepareBillOfRow,
     ...options,
   });
 
@@ -123,12 +121,7 @@ async function linked(slug: string) {
   const [bill] = await billsOf(org);
   const row = (await rowsOf(org)).find((r) => r.source === "mydata_received")!;
   const reread = (over: Partial<SourceRecordInput>, afterLink = fill) =>
-    refreshStoredRow(
-      org,
-      row.id,
-      { ...record, ...over },
-      { prepare: prepareBillOfRow, afterLink },
-    );
+    refreshStoredRow(org, row.id, { ...record, ...over }, { afterLink });
   const rowNow = async () => (await rowsOf(org)).find((r) => r.id === row.id)!;
   return { org, bill, row, record, reread, rowNow };
 }

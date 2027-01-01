@@ -46,6 +46,7 @@ import type {
   Target,
 } from "./reconcile-types";
 import { raiseSourceReview } from "./source-review";
+import { planSourceBill } from "./source-bill";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
@@ -192,11 +193,14 @@ async function notDrafted(
 }
 
 /** The provider's plan when it has one for the record, else one line as stated. */
-const planOf = (
+async function planOf(
   row: InboxItem,
   options: IngestOptions,
-): Promise<DraftPlan | null> =>
-  options.prepare ? options.prepare(row) : prepareBillOfRow(row);
+): Promise<DraftPlan | null> {
+  if (!options.prepare) return prepareBillOfRow(row);
+  const read = await options.prepare(row);
+  return read && planSourceBill(row, read);
+}
 
 /** The bill plan of a stored row as its own fields state it. */
 export async function prepareBillOfRow(

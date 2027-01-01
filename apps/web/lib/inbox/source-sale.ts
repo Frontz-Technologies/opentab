@@ -1,5 +1,7 @@
 import {
   createDocumentOnce,
+  DocumentConflictError,
+  PeriodClosedError,
   lockPeriods,
   orgCurrencyOf,
   recordAutomaticPayment,
@@ -12,6 +14,7 @@ import {
   type InboxItem,
   type InboxItemSource,
 } from "@opentab/db/schema";
+import { BuildError } from "./build-error";
 import { companyToday } from "./company-day";
 import { linkRowToSaleDocument } from "./link";
 import { linkCredit, parentsOfReferences } from "./source-credits";
@@ -29,16 +32,23 @@ export interface SourceSale {
   credits: string[];
 }
 
-export class SourceSaleError extends Error {
-  constructor(readonly code: "org_currency" | "link_failed") {
-    super(code);
-    this.name = "SourceSaleError";
+/** The refusals of the books that mean this row cannot be built now, as codes of a sync. */
+function buildErrorOf(e: unknown): unknown {
+  if (e instanceof PeriodClosedError) return new BuildError("period_closed");
+  if (e instanceof DocumentConflictError) {
+    if (e.code === "duplicate") return new BuildError("number_conflict");
+    return new BuildError(
+      /vat_(exempt|o)$/.test(e.constraint ?? "")
+        ? "exemption_reason_required"
+        : "document_refused",
+    );
   }
+  return e;
 }
 
 /**
  * The one write of a sale read from a source, all or nothing; the same key pays nothing twice.
- * The caller holds the organisation's turn. The books' refusals throw.
+ * The caller holds the organisation's turn. A refusal of the books is a `BuildError`.
  */
 export async function writeSourceSale(
   db: Db,
@@ -49,9 +59,9 @@ export async function writeSourceSale(
   const { document, credits } = sale;
   const { kind } = document;
   if ((await orgCurrencyOf(db, orgId)) !== document.currencyCode) {
-    throw new SourceSaleError("org_currency");
+    throw new BuildError("org_currency_not_eur");
   }
-  return db.transaction(async (tx) => {
+  const write = db.transaction(async (tx) => {
     await lockPeriods(tx, orgId, "shared");
     const contactId = await sourceContactId(tx, orgId, "client", sale.client);
     const made = await createDocumentOnce(tx, {
@@ -87,7 +97,10 @@ export async function writeSourceSale(
       documentId: made.id,
       method: INBOX_ITEM_LINK_METHOD.NEW,
     });
-    if (linked !== "linked") throw new SourceSaleError("link_failed");
+    if (linked !== "linked") throw new BuildError("link_failed");
     return { documentId: made.id };
+  });
+  return write.catch((e: unknown) => {
+    throw buildErrorOf(e);
   });
 }

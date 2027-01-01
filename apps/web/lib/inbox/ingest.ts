@@ -17,7 +17,9 @@ import { db } from "@/lib/db";
 import { safeExtension } from "@/lib/storage";
 import { uploadFile } from "@/lib/files";
 import type { AfterLink } from "./missing-vat";
-import { canDraftWithRealRate, type DraftPlan } from "./draft-expense";
+import { canDraftWithRealRate } from "./draft-expense";
+import type { SourceBill } from "./source-bill";
+import type { SourceSale } from "./source-sale";
 import { refreshStoredRowLocked } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { withOrgLock } from "./lock";
@@ -151,20 +153,15 @@ async function linkSubmitted(
 
 export interface IngestOptions {
   /**
-   * Prepares the expense of an unmatched purchase instead of the default draft;
+   * Reads the bill of an unmatched purchase, used instead of the default draft;
    * null when a person must decide. May throw `BuildError`; must be safe to run twice.
    */
-  prepare?: (row: InboxItem) => Promise<DraftPlan | null>;
+  prepare?: (row: InboxItem) => Promise<SourceBill | null>;
   /**
-   * Creates the external invoice for an unmatched issued record. Must be safe
-   * to run twice and must never number, send or submit the invoice.
+   * Reads an unmatched issued invoice or credit note as the external sale to write.
+   * Nothing numbers, sends or submits it. May throw `BuildError`.
    */
-  buildInvoice?: (row: InboxItem) => Promise<{ invoiceId: string }>;
-  /**
-   * Creates the external credit note for an unmatched issued credit note.
-   * Same rules as `buildInvoice`.
-   */
-  buildCreditNote?: (row: InboxItem) => Promise<{ creditNoteId: string }>;
+  readSale?: (row: InboxItem) => SourceSale;
   /**
    * Runs in the link transaction with the expense locked, so a source can fill
    * in what the expense lacks.
