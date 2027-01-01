@@ -18,7 +18,7 @@ import {
   recordPayment,
   reopenPeriod,
   updateBill,
-  saveDocumentContent,
+  updateDocument,
 } from "@/lib/books";
 
 const enabled = process.env.TENANCY_PG === "1";
@@ -111,9 +111,10 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
     const id = await draftInvoice();
     const edit = (name: string, count: number) =>
       asApp((tx) =>
-        saveDocumentContent(tx, {
+        updateDocument(tx, {
           orgId: org,
           documentId: id,
+          changes: {},
           content: {
             mode: "computed",
             lines: Array.from({ length: count }, () => ({
@@ -154,9 +155,10 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
   it("an edit and an issue at once: lines and totals match, or the edit is refused", async () => {
     const id = await draftInvoice();
     const edit = asApp((tx) =>
-      saveDocumentContent(tx, {
+      updateDocument(tx, {
         orgId: org,
         documentId: id,
+        changes: {},
         content: {
           mode: "computed",
           lines: [

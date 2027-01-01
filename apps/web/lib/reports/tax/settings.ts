@@ -4,7 +4,7 @@ import { organisations } from "@opentab/db/schema";
 import type { OrgTaxSettings } from "./types";
 
 /** Stored shape of `organisation.tax_settings`. Every key is optional. */
-export const taxSettingsSchema = z.object({
+const taxSettingsSchema = z.object({
   entityType: z.enum(["freelancer", "oe", "ee", "ike", "epe", "ae"]).optional(),
   efkaCategory: z.number().int().min(1).max(6).optional(),
   ownerBirthDate: z.string().date().optional(),

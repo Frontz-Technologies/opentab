@@ -86,7 +86,7 @@ const EXTRACTED_DOCUMENT_TYPES = [
   "credit_note",
   "other",
 ] as const;
-export type ExtractedDocumentType = (typeof EXTRACTED_DOCUMENT_TYPES)[number];
+type ExtractedDocumentType = (typeof EXTRACTED_DOCUMENT_TYPES)[number];
 
 /** A model may write "Credit Note" or "credit-note"; anything unknown is null. */
 function normalizeDocumentType(v: unknown): ExtractedDocumentType | null {

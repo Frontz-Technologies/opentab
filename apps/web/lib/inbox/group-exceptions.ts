@@ -1,7 +1,7 @@
 import type { ExceptionKind, ExceptionRow } from "./types";
 
 /** Flag kinds with a heading and hint of their own. */
-export type KnownFlagKind =
+type KnownFlagKind =
   | "amount_mismatch"
   | "source_review"
   | "possible_duplicate"

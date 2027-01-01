@@ -4,7 +4,6 @@ import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
 import { documents, paymentAllocations, payments } from "@opentab/db/schema";
 import {
   createBill,
-  saveDocumentContent,
   updateBill,
   updateDocument,
   updateDocumentHeader,
@@ -60,14 +59,6 @@ describe("the public writers and a bill", () => {
     const id = await bill({ paid: { origin: "record" } });
     const before = await stored(id);
     const writes = [
-      () =>
-        run((tx) =>
-          saveDocumentContent(tx, {
-            orgId: org,
-            documentId: id,
-            content: priced("134.00"),
-          }),
-        ),
       () =>
         run((tx) =>
           updateDocument(tx, {
