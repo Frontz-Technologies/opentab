@@ -1,7 +1,4 @@
 [
-  "app/(app)/invoices/new/page.tsx",
-  "app/(app)/products/[id]/page.tsx",
-  "app/(app)/products/page.tsx",
   "lib/country/preflight-failure.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/contacts.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/received-builder.ts",

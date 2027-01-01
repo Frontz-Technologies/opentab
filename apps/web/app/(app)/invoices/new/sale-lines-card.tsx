@@ -1,9 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Product } from "@opentab/db/schema";
+
 import { Checkbox } from "@/components/ui/checkbox";
-import { LineItemsBuilder } from "@/components/invoicing/line-items-builder";
+import {
+  LineItemsBuilder,
+  type ProductOption,
+} from "@/components/invoicing/line-items-builder";
 import type { LineItem } from "@/lib/entities";
 import { saleFormFigures, type LineFormErrors } from "@/lib/entities";
 import { asksExemptionReason, soleExemptionOf } from "@/lib/books/client";
@@ -35,7 +38,7 @@ function ItemRequiredHint({ attempted }: { attempted: boolean }) {
 interface SaleLinesCardProps {
   items: LineItem[];
   onChange: (items: LineItem[]) => void;
-  products: Product[];
+  products: ProductOption[];
   defaultTaxRate: string;
   inclusive: boolean;
   /** When absent the toggle is disabled and shows the invoice's price basis (a credit note uses this). */
