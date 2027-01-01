@@ -23,8 +23,11 @@ import type { Db } from "@opentab/db";
 import {
   contactIdentifiers,
   contacts,
+  payments,
   organisations,
+  documents,
 } from "@opentab/db/schema";
+import { closePeriod, reopenPeriod } from "@/lib/books";
 import { contactTaxFieldsOf } from "@/lib/contacts";
 import { insertContact } from "../helpers/contact-tax";
 import { createExecutor, registry } from "@/lib/capabilities";
@@ -340,7 +343,7 @@ describe("update_contact", () => {
         ),
       );
       expect(res.ok).toBe(true);
-      expect(lock).toHaveBeenCalledWith("update");
+      expect(lock).toHaveBeenCalledWith("no key update");
     } finally {
       lock.mockRestore();
     }
@@ -381,6 +384,73 @@ describe("delete_contact", () => {
     const r = await execute("delete_contact", { id }, ctxFor(db));
     expect(r).toEqual({ ok: true, data: { id } });
     expect(await row(id)).toBeUndefined();
+  });
+
+  it("refuses a contact that a document names, with a reason", async () => {
+    const id = await seed(ORG, "Billed Co");
+    await db.insert(documents).values({
+      orgId: ORG,
+      kind: "invoice",
+      typeCode: "380",
+      direction: "sale",
+      origin: "manual",
+      issuer: "opentab",
+      status: "draft",
+      contactId: id,
+      issueDate: "2026-03-10",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      amountsMode: "computed",
+    });
+    const r = await execute("delete_contact", { id }, ctxFor(db));
+    expect(r).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_state",
+        issues: [{ message: "contact_has_documents" }],
+      },
+    });
+    expect(await row(id)).toBeDefined();
+    await db.delete(documents).where(eq(documents.contactId, id));
+  });
+
+  it("refuses a contact that a payment in a closed period names", async () => {
+    const id = await seed(ORG, "Paid Co");
+    await db.insert(payments).values({
+      orgId: ORG,
+      direction: "out",
+      amount: "10.00",
+      currencyCode: "EUR",
+      exchangeRate: "1",
+      paidOn: "2025-03-12",
+      contactId: id,
+      origin: "manual",
+    });
+    const now = new Date();
+    const period = await closePeriod(db, {
+      orgId: ORG,
+      userId: null,
+      startsOn: "2025-03-01",
+      endsOn: "2025-03-31",
+      now,
+    });
+    const r = await execute("delete_contact", { id }, ctxFor(db));
+    expect(r).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_state",
+        issues: [{ message: "contact_payment_period_closed" }],
+      },
+    });
+    expect(await row(id)).toBeDefined();
+    await reopenPeriod(db, {
+      orgId: ORG,
+      userId: null,
+      id: period.id,
+      now,
+    });
+    const reopened = await execute("delete_contact", { id }, ctxFor(db));
+    expect(reopened).toMatchObject({ ok: true });
   });
 
   it("does not find another org's contact, and leaves it", async () => {

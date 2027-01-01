@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import {
   documentAttachments,
   documentLinks,
@@ -30,7 +30,7 @@ import {
   voidPayment,
 } from "./payments";
 import { assertPeriodOpen } from "./period";
-import { lockDocument, lockDocuments } from "./state";
+import { lockDocument, lockDocuments, lockPayments } from "./state";
 import { updateDocument, type HeaderChanges } from "./update";
 
 const refuse = (message: string): never => {
@@ -141,14 +141,7 @@ async function lockPair(
   const held = new Map<string, Held[]>();
   for (const id of ids) held.set(id, await activePayments(db, orgId, id));
   const paymentIds = [...held.values()].flat().map((h) => h.payment.id);
-  if (paymentIds.length > 0) {
-    await db
-      .select({ id: payments.id })
-      .from(payments)
-      .where(and(eq(payments.orgId, orgId), inArray(payments.id, paymentIds)))
-      .orderBy(asc(payments.id))
-      .for("update");
-  }
+  await lockPayments(db, orgId, paymentIds);
   const links = await db
     .select({
       from: documentLinks.fromDocumentId,
