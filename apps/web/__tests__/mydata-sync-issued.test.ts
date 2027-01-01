@@ -299,7 +299,9 @@ describe("amounts equal the document's to the cent", () => {
       [24, 310, 74.4],
       [13, 50, 6.5],
     ]);
-    const owed = await getOutstanding(orgId, db());
+    const owed = await getOutstanding(orgId, db(), {
+      today: new Date().toISOString().slice(0, 10),
+    });
     expect(owed.total).toBeCloseTo(388.5, 2);
     expect(owed.count).toBe(2);
 
@@ -348,7 +350,11 @@ describe("cancelled at the tax authority", () => {
     const end = new Date(Date.UTC(year, 11, 31));
     expect((await getRevenue(orgId, start, end, db())).total).toBe(0);
     expect(await getOutputVat(orgId, start, end, db())).toEqual([]);
-    expect(await getOutstanding(orgId, db())).toMatchObject({ count: 0 });
+    expect(
+      await getOutstanding(orgId, db(), {
+        today: new Date().toISOString().slice(0, 10),
+      }),
+    ).toMatchObject({ count: 0 });
   });
 
   it("an invoice issued here is only flagged cancelled_in_source, and left as it is", async () => {

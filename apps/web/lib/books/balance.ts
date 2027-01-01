@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { KINDS, RECORD_STATUSES, isRecordStatus } from "./kinds";
 import { ACTIONS } from "./transitions";
-import { Money } from "./money";
+import { Money, ROUNDING_TOLERANCE } from "./money";
 
 const recordStatuses = sql.join(
   RECORD_STATUSES.map((s) => sql`${s}`),
@@ -35,14 +35,11 @@ export function hasCreditSql(alias = "document"): SQL<boolean> {
         where cr.org_id = cl.org_id and cr.id = cl.from_document_id) in (${recordStatuses}))`;
 }
 
-/** Reports treat a document as settled by credits that reach its payable total less this amount (rounding in the source). */
-const FULL_CREDIT_TOLERANCE = "0.05";
-
-/** SQL: the document `alias` has a payable total and its counted credits reach it within the tolerance. */
+/** SQL: the document `alias` is settled by credits: they reach its payable total within the tolerance. */
 export function fullyCreditedSql(alias = "document"): SQL {
   const credited = creditedSql(alias);
   const a = sql.raw(alias);
-  return sql`(${a}.payable_total > 0 AND ${credited} > 0 AND ${credited} >= ${a}.payable_total - ${sql.raw(FULL_CREDIT_TOLERANCE)})`;
+  return sql`(${a}.payable_total > 0 AND ${credited} > 0 AND ${credited} >= ${a}.payable_total - ${sql.raw(ROUNDING_TOLERANCE)})`;
 }
 
 /** SQL: greatest(payable - paid - credited, 0) of the document `alias`, two decimals. */
@@ -66,7 +63,7 @@ export function openBalance(input: {
     .minus(credited);
   const settled =
     credited.gt(0) &&
-    credited.gte(new Money(input.payableTotal).minus(FULL_CREDIT_TOLERANCE));
+    credited.gte(new Money(input.payableTotal).minus(ROUNDING_TOLERANCE));
   return (settled || open.isNegative() ? new Money(0) : open).toFixed(2);
 }
 

@@ -1,7 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
-import { documents, payments } from "@opentab/db/schema";
+import {
+  createTestDb,
+  testOrg,
+  type TestDatabase,
+} from "@opentab/db/test-utils";
+import { documents, organisations, payments } from "@opentab/db/schema";
 import {
   createBill,
   PeriodClosedError,
@@ -11,6 +16,7 @@ import {
   type AutoProof,
   type NewDocument,
 } from "@/lib/books";
+import { companyToday } from "@/lib/inbox";
 import {
   asApp,
   closePeriod,
@@ -32,7 +38,8 @@ afterAll(async () => {
 
 const run = <T>(fn: (tx: Parameters<typeof createBill>[0]) => Promise<T>) =>
   asApp(db, org, fn);
-const RECORD: AutoProof = { origin: "record" };
+const TODAY = new Date().toISOString().slice(0, 10);
+const RECORD = { origin: "record" as const, today: TODAY };
 
 function billOf(
   over: Partial<NewDocument> = {},
@@ -76,7 +83,13 @@ const rowOf = async (id: string) =>
       .where(and(eq(documents.orgId, org), eq(documents.id, id)))
   )[0];
 const again = (documentId: string, paid: AutoProof = RECORD) =>
-  run((tx) => recordAutomaticPayment(tx, { orgId: org, documentId, paid }));
+  run((tx) =>
+    recordAutomaticPayment(tx, {
+      orgId: org,
+      documentId,
+      paid: { ...paid, today: TODAY },
+    }),
+  );
 const undo = async (id: string) => {
   const [p] = await paymentsOf(id);
   await run((tx) => voidPayment(tx, { orgId: org, paymentId: p.id }));
@@ -99,7 +112,9 @@ describe("a bill with proof of payment", () => {
 
   it("keeps the words of a file beside the payment", async () => {
     const proof = "CASH 130.00 CHANGE 6.00";
-    const { id } = await make({ paid: { origin: "file", proof } });
+    const { id } = await make({
+      paid: { origin: "file", proof, today: TODAY },
+    });
     expect(await paymentsOf(id)).toMatchObject([
       { amount: "124.00", origin: "file", proof },
     ]);
@@ -214,5 +229,33 @@ describe("a bill with proof of payment", () => {
       PeriodClosedError,
     );
     expect((await db.select().from(documents)).length).toBe(before);
+  });
+});
+
+describe("the company's day decides what is in the future", () => {
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("pays a Greek bill dated tomorrow in UTC, not one dated the day after", async () => {
+    const id = randomUUID();
+    await db
+      .insert(organisations)
+      .values(testOrg({ id, name: "GR", slug: `o-${id}`, countryCode: "GR" }));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T23:30:00Z"));
+    const paidFor = async (issueDate: string) => {
+      const bill = await asApp(db, id, async (tx) =>
+        createBill(tx, {
+          document: billOf({ orgId: id, issueDate }),
+          paid: { origin: "record", today: await companyToday(tx, id) },
+        }),
+      );
+      return paymentsOf(bill.id);
+    };
+    expect(await paidFor("2027-01-02")).toMatchObject([
+      { paidOn: "2027-01-02" },
+    ]);
+    expect(await paidFor("2027-01-03")).toEqual([]);
   });
 });

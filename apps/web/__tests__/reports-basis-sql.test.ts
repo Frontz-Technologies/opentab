@@ -130,7 +130,8 @@ describe("the report basis and the SQL agree", () => {
     expect({
       revenue: (await getRevenue(org, ...MARCH, db)).total !== 0,
       expenses: (await getExpenseTotal(org, ...MARCH, db)).total !== 0,
-      outstanding: (await getOutstanding(org, db)).count > 0,
+      outstanding:
+        (await getOutstanding(org, db, { today: "2026-12-31" })).count > 0,
       vat: vat.some((row) => row.vatAmount !== 0),
     }).toEqual({
       revenue: names(REVENUE_BASIS, kind, status),

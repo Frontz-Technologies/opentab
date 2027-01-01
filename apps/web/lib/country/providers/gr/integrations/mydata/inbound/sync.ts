@@ -4,6 +4,7 @@
 // each MARK lands once. Read-only: GETs of the two RequestDocs operations,
 // never submits, cancels or issues.
 
+import { companyToday } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import { inOrg } from "@/lib/tenancy";
 import type { IntegrationSyncTrigger } from "@opentab/country-kit";
@@ -82,7 +83,10 @@ function sandboxWritesEnabled(): boolean {
   return v === "1" || v === "true";
 }
 
-const defaultStartDate = (now: Date) => `${now.getUTCFullYear()}-01-01`;
+const defaultStartDate = async (orgId: string) => {
+  const today = await inOrg({ orgId }, (db) => companyToday(db, orgId));
+  return `${today.slice(0, 4)}-01-01`;
+};
 
 async function configOrNull(orgId: string): Promise<MyDataConfig | null> {
   try {
@@ -225,7 +229,7 @@ async function runDirection(
   if (!config) return { status: "credentials_removed", more: false };
 
   const { cursor: stored } = cursorForIdentity(state?.rawCursor, {
-    startDate: state?.cursor?.startDate ?? defaultStartDate(new Date()),
+    startDate: state?.cursor?.startDate ?? (await defaultStartDate(orgId)),
     environment: config.environment,
     accountKey: accountKeyFor(config.aadeUserId, config.environment),
   });

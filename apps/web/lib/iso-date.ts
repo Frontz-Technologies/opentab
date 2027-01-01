@@ -7,3 +7,23 @@ export function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
+
+/**
+ * Calendar date (YYYY-MM-DD) of `now` in an IANA time zone. An invalid
+ * zone falls back to UTC.
+ */
+export function todayInZone(now: Date, timeZone: string): string {
+  const format = (tz: string) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+  try {
+    return format(timeZone);
+  } catch (e) {
+    if (e instanceof RangeError) return format("UTC");
+    throw e;
+  }
+}

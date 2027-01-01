@@ -7,6 +7,7 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import { companyZone } from "./company-day";
 import { db as sharedDb } from "@/lib/db";
 import { signedBillTotal } from "./bill-total";
 import { isSourceRecordOrigin } from "./expense-source";
@@ -68,14 +69,23 @@ export type BranchFilters = Partial<
  * filters and pages by it. A record without a document date counts on its
  * mail's day, else its fetch day. A document always has a date.
  */
-export const listDay = {
+export const listDay = (zone: string) => ({
   expense: documents.issueDate,
   invoice: documents.issueDate,
-  source: sourceDateSql,
-};
+  source: sourceDateSql(zone),
+});
+
+/** The zone a record's fetch day is read in. */
+export const listZone = (orgId: string, db: Db = sharedDb) =>
+  companyZone(db, orgId);
 
 /** Keys of every document passing the filters: one UNION of the tables. Each branch checks orgId. */
-export function documentKeys(orgId: string, filters: BranchFilters, db: Db) {
+export function documentKeys(
+  orgId: string,
+  filters: BranchFilters,
+  zone: string,
+  db: Db,
+) {
   const fromDocument = (type: "expense" | "invoice", where: SQL | undefined) =>
     db
       .select({
@@ -83,8 +93,8 @@ export function documentKeys(orgId: string, filters: BranchFilters, db: Db) {
           "type",
         ),
         id: sql<string>`${documents.id}`.as("id"),
-        sort_date: sql<string | null>`${listDay[type]}`.as("sort_date"),
-        day: sql<string | null>`${listDay[type]}::text`.as("day"),
+        sort_date: sql<string | null>`${documents.issueDate}`.as("sort_date"),
+        day: sql<string | null>`${documents.issueDate}::text`.as("day"),
       })
       .from(documents)
       .where(where ? and(eq(documents.orgId, orgId), where) : sql`false`);
@@ -94,8 +104,8 @@ export function documentKeys(orgId: string, filters: BranchFilters, db: Db) {
       .select({
         type: sql<DocumentKey["type"]>`'source'::text`.as("type"),
         id: sql<string>`${inboxItems.id}`.as("id"),
-        sort_date: sql<string | null>`${listDay.source}`.as("sort_date"),
-        day: sql<string | null>`${listDay.source}::text`.as("day"),
+        sort_date: sql<string | null>`${listDay(zone).source}`.as("sort_date"),
+        day: sql<string | null>`${listDay(zone).source}::text`.as("day"),
       })
       .from(inboxItems)
       .where(
@@ -117,9 +127,10 @@ export async function pageKeys(
   orgId: string,
   limit: number,
   filters: BranchFilters,
+  zone: string,
   db: Db = sharedDb,
 ): Promise<(DocumentKey & { day: string | null })[]> {
-  const rows = await documentKeys(orgId, filters, db)
+  const rows = await documentKeys(orgId, filters, zone, db)
     .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
     .limit(limit);
   return rows.map(({ type, id, day }) => ({ type, id, day }));
@@ -192,8 +203,9 @@ export async function documentsForKeys(
     );
     byKey.set(`${row.type}:${d.doc.id}`, row);
   }
+  const zone = await companyZone(db, orgId);
   for (const d of sourceRows) {
-    const day = datedSource(d);
+    const day = datedSource(d, zone);
     byKey.set(`source:${d.id}`, {
       type: "source",
       id: d.id,

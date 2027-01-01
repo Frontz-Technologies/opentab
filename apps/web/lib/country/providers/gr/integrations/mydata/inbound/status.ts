@@ -10,7 +10,7 @@ import {
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { getPdfCoverage, type PdfCoverage } from "@/lib/document-fetch";
-import { listExceptions, type ExceptionKind } from "@/lib/inbox";
+import { listExceptions, type ExceptionKind, companyToday } from "@/lib/inbox";
 import { inOrg } from "@/lib/tenancy";
 import { parseCursor } from "./cursor";
 import { describeSyncError, type SyncErrorView } from "./describe-error";
@@ -233,7 +233,7 @@ export async function getSyncStatus(
   orgId: string,
   now: Date = new Date(),
 ): Promise<SyncStatus> {
-  const [{ states, totals }, waiting, pdf] = await Promise.all([
+  const [{ states, totals, today }, waiting, pdf] = await Promise.all([
     inOrg(
       { orgId },
       async (db) => ({
@@ -250,6 +250,7 @@ export async function getSyncStatus(
             ),
           ),
         totals: await loadTotals(db, orgId),
+        today: await companyToday(db, orgId, now),
       }),
       { readOnly: true },
     ),
@@ -275,7 +276,7 @@ export async function getSyncStatus(
       ? new Date(Math.max(...times.map((t) => t.getTime())))
       : null,
     error: lastError ? describeSyncError(lastError) : null,
-    startDate: cursor?.startDate ?? `${now.getUTCFullYear()}-01-01`,
+    startDate: cursor?.startDate ?? `${today.slice(0, 4)}-01-01`,
     moreHistory: cursor?.continuation != null,
     needsReread: plain.some(hasUnreadDocuments),
     directions: rows.flatMap((r) => {

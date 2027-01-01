@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useFocusFirstInvalid } from "@/components/invoicing/line-items-builder";
 import { RequiredFieldsHint } from "@/components/forms/required-fields-hint";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
+import { Money } from "@/lib/books/client";
 import { formatMoney } from "@/lib/currency";
 import { randomUUID } from "@/lib/random-uuid";
 import type { CreditFormStart } from "@/lib/invoicing/client";
@@ -80,9 +81,7 @@ export function SaleCreditForm({
   useFocusFirstInvalid(root, attempts);
 
   const lineErrors = figures.errors;
-  const overCap =
-    Math.round(Number(figures.totals.total) * 100) >
-    Math.round(Number(invoice.left) * 100);
+  const overCap = new Money(figures.totals.total).gt(invoice.left);
   const invalid =
     items.length === 0 ||
     !issueDate ||

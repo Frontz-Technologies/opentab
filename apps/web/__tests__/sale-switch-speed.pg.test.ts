@@ -195,7 +195,11 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
     expect(revenue.value.total).toBe(495000);
     expect(revenue.ms).toBeLessThan(2000);
 
-    const outstanding = await timed(() => getOutstanding(orgId, db));
+    const outstanding = await timed(() =>
+      getOutstanding(orgId, db, {
+        today: new Date().toISOString().slice(0, 10),
+      }),
+    );
     expect(outstanding.value.total).toBe(613800);
     expect(outstanding.ms).toBeLessThan(2000);
 
