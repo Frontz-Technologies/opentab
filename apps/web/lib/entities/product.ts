@@ -2,18 +2,28 @@ import { z } from "zod";
 import { products } from "@opentab/db/schema";
 import { decimalInput, optionalDecimalInput } from "./number-input";
 import { MOST_AMOUNT } from "./limits";
+import { UNIT_CODE_HELP } from "./document-line";
 import { LINE_CATEGORIES } from "./vat-exemption";
 import { UNIT_CODES } from "@/lib/books/client";
 
 export { products };
 
+const RATE_HELP =
+  "percent, above 0 up to 100, 2 decimals, only with S; empty = the country's default; others 0 or empty";
+
 /** The fields shared by create and update, with no defaults: update sends only what changes. */
 const productFields = {
   name: z.string().min(1, "Name is required").max(255),
   description: z.string().optional(),
-  unitPrice: decimalInput(6, MOST_AMOUNT),
-  unitCode: z.enum(UNIT_CODES),
-  categoryCode: z.enum(LINE_CATEGORIES),
+  unitPrice: decimalInput(6, MOST_AMOUNT).describe(
+    "0 to 9,999,999,999.99, up to 6 decimals",
+  ),
+  unitCode: z.enum(UNIT_CODES).describe(UNIT_CODE_HELP),
+  categoryCode: z
+    .enum(LINE_CATEGORIES)
+    .describe(
+      "S taxable, Z zero-rated, E exempt, AE reverse charge, K intra-EU supply, G export, O outside VAT scope",
+    ),
 };
 
 /** A form sends text, an agent a boolean; any other word is an error. */
@@ -33,7 +43,9 @@ export const createProductSchema = z
     ...productFields,
     description: z.string().optional().default(""),
     // No rate is null, "" (an empty form field) or omitted: never 0.
-    rate: optionalDecimalInput(2, 100, undefined).optional(),
+    rate: optionalDecimalInput(2, 100, undefined)
+      .optional()
+      .describe(RATE_HELP),
     // A missing value means active, as the old form default did.
     active: flag.optional().transform((v) => v === undefined || isOn(v)),
   })
@@ -46,7 +58,7 @@ export const createProductSchema = z
 export const updateProductSchema = z
   .strictObject({
     ...productFields,
-    rate: optionalDecimalInput(2, 100, null).optional(),
+    rate: optionalDecimalInput(2, 100, null).optional().describe(RATE_HELP),
     active: flag
       .optional()
       .transform((v) => (v === undefined ? undefined : isOn(v))),

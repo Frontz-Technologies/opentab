@@ -37,7 +37,7 @@
       "numberInvalid": "Introduzca un número.",
       "numberNotWhole": "Introduzca un número entero.",
       "numberOutOfRange": "Introduzca un número dentro del rango permitido.",
-      "productRateCategory": "Un tipo de IVA superior a 0 solo vale para productos sujetos a IVA.",
+      "productRateCategory": "Un producto sujeto a IVA necesita un tipo superior a 0 o ninguno; los demás, 0 o ninguno.",
       "nameRequired": "Introduzca su nombre.",
       "noCompanyFields": "Introduzca al menos un dato de la empresa para cambiar.",
       "startYearInFuture": "El año no puede ser posterior a este año.",

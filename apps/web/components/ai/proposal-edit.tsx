@@ -95,6 +95,7 @@ export function ProposalEdit({
     const was = fields[k];
     if (text === shown(k)) return { value: was };
     if (!isNumber(k)) return { value: text };
+    if (RATE_FIELD.test(k) && text.trim() === "") return { value: null };
     if (!NUMBER_TEXT.test(text.trim())) return null;
     const plain = readMoneyText(
       text,

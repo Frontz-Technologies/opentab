@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 import {
   createProductSchema,
   updateProductSchema,
@@ -12,6 +13,22 @@ const validProduct = {
 };
 
 describe("product entity schemas", () => {
+  it.each([createProductSchema, updateProductSchema])(
+    "tell a model what each field takes",
+    (schema) => {
+      const { properties = {} } = z.toJSONSchema(schema, {
+        io: "input",
+        unrepresentable: "any",
+      });
+      const said = (key: string) =>
+        (properties[key] as { description?: string }).description;
+      expect(said("unitPrice")).toContain("up to 6 decimals");
+      expect(said("unitCode")).toContain("HUR hour");
+      expect(said("categoryCode")).toContain("AE reverse charge");
+      expect(said("rate")).toContain("only with S");
+    },
+  );
+
   it("createProductSchema accepts a minimal valid payload", () => {
     const parsed = createProductSchema.safeParse(validProduct);
     expect(parsed.success).toBe(true);

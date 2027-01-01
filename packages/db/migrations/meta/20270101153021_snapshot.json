@@ -1,5 +1,5 @@
 {
-  "id": "ed51ffb5-e0cf-4c6a-b899-53269da88a6e",
+  "id": "83a12584-47d7-4d4c-b77f-6bac4281224a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -7025,6 +7025,14 @@
         }
       },
       "checkConstraints": {
+        "product_unit_price_not_negative": {
+          "name": "product_unit_price_not_negative",
+          "value": "\"product\".\"unit_price\" >= 0"
+        },
+        "product_rate_range": {
+          "name": "product_rate_range",
+          "value": "\"product\".\"rate\" between 0 and 100"
+        },
         "product_unit_code_valid": {
           "name": "product_unit_code_valid",
           "value": "\"product\".\"unit_code\" is null or \"product\".\"unit_code\" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')"

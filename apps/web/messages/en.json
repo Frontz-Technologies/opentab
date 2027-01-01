@@ -37,7 +37,7 @@
       "numberInvalid": "Enter a number.",
       "numberNotWhole": "Enter a whole number.",
       "numberOutOfRange": "Enter a number within the allowed range.",
-      "productRateCategory": "A VAT rate above 0 goes with taxable products only.",
+      "productRateCategory": "A taxable product needs a rate above 0 or none; the others take 0 or none.",
       "nameRequired": "Enter your name.",
       "noCompanyFields": "Enter at least one company detail to change.",
       "startYearInFuture": "The year cannot be later than this year.",

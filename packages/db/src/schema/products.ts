@@ -44,6 +44,8 @@ export const products = pgTable(
   (table) => [
     unique("product_org_id_id_idx").on(table.orgId, table.id),
     index("product_org_active_idx").on(table.orgId, table.active),
+    check("product_unit_price_not_negative", sql`${table.unitPrice} >= 0`),
+    check("product_rate_range", sql`${table.rate} between 0 and 100`),
     check("product_unit_code_valid", unitCodeValid(table.unitCode)),
     check(
       "product_category_code_valid",
