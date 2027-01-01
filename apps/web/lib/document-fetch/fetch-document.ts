@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, isNull } from "drizzle-orm";
 import {
   inboxItems,
   INBOX_ITEM_PDF_STATE as STATE,
@@ -80,7 +80,7 @@ async function giveBack(orgId: string, docId: string): Promise<void> {
       .update(inboxItems)
       .set({
         pdfState: STATE.PENDING,
-        pdfAttempts: sql`${inboxItems.pdfAttempts} - 1`,
+        pdfAttempts: sql`greatest(${inboxItems.pdfAttempts} - 1, 0)`,
         pdfNextAttemptAt: new Date(Date.now() + BUSY_RETRY_MS),
         updatedAt: new Date(),
       })
@@ -89,6 +89,9 @@ async function giveBack(orgId: string, docId: string): Promise<void> {
           eq(inboxItems.id, docId),
           eq(inboxItems.orgId, orgId),
           eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
+          // A newer state stays.
+          eq(inboxItems.pdfState, STATE.PENDING),
+          isNull(inboxItems.fileId),
         ),
       ),
   );

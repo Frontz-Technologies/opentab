@@ -436,7 +436,10 @@ async function subjectOf(
         ? card.relatedDocumentId
         : action === "different"
           ? card.documentId
-          : (item?.documentId ?? card.documentId);
+          : // "Mark as done" changes no document the record does not have.
+            action === "dismiss"
+            ? item?.documentId
+            : (item?.documentId ?? card.documentId);
   if (!documentId) return { inboxItemId };
   const [doc] = await db
     .select({ documentKind: documents.kind })

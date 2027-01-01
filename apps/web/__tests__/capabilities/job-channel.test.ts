@@ -8,10 +8,27 @@ import {
   vi,
 } from "vitest";
 
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
+);
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const { turn } = vi.hoisted(() => ({ turn: { held: false } }));
+vi.mock("@/lib/inbox/lock", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
+  return {
+    ...real,
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      if (turn.held) throw new real.OrgLockTimeoutError();
+      return real.takeOrgTurn(...args);
+    },
+  };
+});
 
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -31,6 +48,7 @@ import {
   type ExecutionContext,
 } from "@/lib/capabilities";
 import { QUEUE } from "@/lib/jobs";
+import { attachFetchedPdf } from "@/lib/worker/document-fetch";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import {
   createContactDef,
@@ -150,6 +168,17 @@ describe("attach_source_document", () => {
       causeInboxItemId: item.id,
       outcome: "ok",
     });
+  });
+
+  it("answers busy to the fetch job while another holds the turn", async () => {
+    const { item, input } = await linked();
+    turn.held = true;
+    try {
+      expect(await attachFetchedPdf(ORG, item.id, input.fileId)).toBe("busy");
+    } finally {
+      turn.held = false;
+    }
+    expect(await rows()).toEqual([]);
   });
 
   it("writes no row when nothing changed", async () => {

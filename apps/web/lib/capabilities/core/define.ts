@@ -78,6 +78,8 @@ export type CapabilityDef<
   revalidate?: (input: z.output<I>, output: z.output<O>) => RevalidateTarget[];
   /** What the audit row of a finished call names; null (job calls only): nothing changed, no row. */
   audit?: (input: z.output<I>, output: z.output<O>) => AuditRef | null;
+  /** What a refusal row names, for an `audit` command: its output never came. */
+  refused?: (input: z.output<I>) => AuditRef;
   /** The inbox item behind the call, from the input: a refusal row names it too. */
   cause?: (input: z.output<I>) => string;
   /**
@@ -112,6 +114,7 @@ export type Capability = CapabilityShape & {
   output: z.ZodType;
   revalidate?: (input: unknown, output: unknown) => RevalidateTarget[];
   audit?: (input: unknown, output: unknown) => AuditRef | null;
+  refused?: (input: unknown) => AuditRef;
   cause?: (input: unknown) => string;
   prepare?: (input: unknown, orgId: string) => Promise<unknown>;
   facts?: (
@@ -154,6 +157,9 @@ export function defineCapability<
     audit: def.audit
       ? (input, output) =>
           def.audit!(input as z.output<I>, output as z.output<O>)
+      : undefined,
+    refused: def.refused
+      ? (input) => def.refused!(input as z.output<I>)
       : undefined,
     cause: def.cause ? (input) => def.cause!(input as z.output<I>) : undefined,
     prepare: def.prepare

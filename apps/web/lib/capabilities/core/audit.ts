@@ -29,7 +29,10 @@ export function auditRefOf(
       idOf(input) ?? (def.operation === "create" ? idOf(output) : null);
     return { entityId: id };
   }
-  if (output === undefined) return { entityId: null };
+  if (output === undefined) {
+    const named = input === undefined ? undefined : def.refused?.(input);
+    return named ?? { entityId: null };
+  }
   const ref = def.audit(input, output);
   if (!ref && ctx.channel !== "job") {
     throw new Error(`${def.name}: only a job call may skip its audit row`);
