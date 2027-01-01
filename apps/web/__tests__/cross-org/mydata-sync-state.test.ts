@@ -13,8 +13,8 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -58,7 +58,7 @@ describe("mydata sync state", () => {
   });
 
   it("saves the first cursor, then only with the revision that was read", async () => {
-    await base.markRunStarted(orgA, R);
+    await base.markRunStarted(dbHolder.current, orgA, R);
     expect(
       await base.saveCursor(dbHolder.current, orgA, R, cursor(1, "10"), null),
     ).toBe(true);
@@ -84,7 +84,7 @@ describe("mydata sync state", () => {
     expect(
       await base.saveCursor(dbHolder.current, orgB, R, cursor(1), null),
     ).toBe(false);
-    await base.markRunStarted(orgB, R);
+    await base.markRunStarted(dbHolder.current, orgB, R);
     expect(
       await base.saveCursor(dbHolder.current, orgB, R, cursor(1, "5"), null),
     ).toBe(true);
@@ -92,7 +92,7 @@ describe("mydata sync state", () => {
       (await base.readSyncState(dbHolder.current, orgA, R))?.cursor
         ?.baselineMark,
     ).toBe("20");
-    await base.recordSyncError(orgB, "auth");
+    await base.recordSyncError(dbHolder.current, orgB, "auth");
     expect(
       (await base.readSyncState(dbHolder.current, orgA, R))?.lastError,
     ).toBeNull();
@@ -161,7 +161,7 @@ describe("mydata sync state", () => {
   it("stores counts and success time, and an error code without success time", async () => {
     const counts = emptyCounts();
     counts.created = 3;
-    await base.finishRun(orgA, R, counts);
+    await base.finishRun(dbHolder.current, orgA, R, counts);
     const { connectorSyncStates } = await import("@opentab/db/schema");
     const { and, eq } = await import("drizzle-orm");
     const [row] = await dbHolder.current

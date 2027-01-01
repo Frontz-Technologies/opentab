@@ -38,8 +38,6 @@
   "lib/country/providers/gr/integrations/mydata/inbound/record-dispatch.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/repair-filter.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/repair.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/status.ts",
-  "lib/country/providers/gr/integrations/mydata/inbound/sync-state.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/sync.ts",
   "lib/document-fetch/coverage.ts",
   "lib/document-fetch/fetch-document.ts",

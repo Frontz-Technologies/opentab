@@ -9,9 +9,9 @@ import {
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import { getPdfCoverage, type PdfCoverage } from "@/lib/document-fetch";
 import { listExceptions, type ExceptionKind } from "@/lib/inbox";
+import { inOrg } from "@/lib/tenancy";
 import { parseCursor } from "./cursor";
 import { describeSyncError, type SyncErrorView } from "./describe-error";
 import { MYDATA_CONNECTOR, type MydataConnector } from "./sync-state";
@@ -204,7 +204,7 @@ function directionStatus(
   };
 }
 
-async function loadTotals(orgId: string): Promise<Map<string, number>> {
+async function loadTotals(db: Db, orgId: string): Promise<Map<string, number>> {
   const rows = await db
     .select({ source: inboxItems.source, n: count() })
     .from(inboxItems)
@@ -233,20 +233,26 @@ export async function getSyncStatus(
   orgId: string,
   now: Date = new Date(),
 ): Promise<SyncStatus> {
-  const [states, totals, waiting, pdf] = await Promise.all([
-    db
-      .select()
-      .from(connectorSyncStates)
-      .where(
-        and(
-          eq(connectorSyncStates.orgId, orgId),
-          inArray(
-            connectorSyncStates.connector,
-            DIRECTIONS.map((d) => d.connector),
+  const [{ states, totals }, waiting, pdf] = await Promise.all([
+    inOrg(
+      { orgId },
+      async (db) => ({
+        states: await db
+          .select()
+          .from(connectorSyncStates)
+          .where(
+            and(
+              eq(connectorSyncStates.orgId, orgId),
+              inArray(
+                connectorSyncStates.connector,
+                DIRECTIONS.map((d) => d.connector),
+              ),
+            ),
           ),
-        ),
-      ),
-    loadTotals(orgId),
+        totals: await loadTotals(db, orgId),
+      }),
+      { readOnly: true },
+    ),
     loadWaiting(orgId),
     getPdfCoverage(orgId),
   ]);

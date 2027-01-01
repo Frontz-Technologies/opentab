@@ -6,6 +6,7 @@
 
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
+import { inOrg } from "@/lib/tenancy";
 import type { IntegrationSyncTrigger } from "@opentab/country-kit";
 import type { MyDataConfig } from "@opentab/country-gr/mydata";
 import { emptyCounts, mergeCounts, type SyncCounts } from "./counts";
@@ -181,12 +182,14 @@ async function runPages(run: RunState): Promise<MydataSyncResult> {
       partial: outcome.partial,
       nowMs: Date.now(),
     });
-    const saved = await saveCursor(
-      db,
-      run.orgId,
-      run.dir.connector,
-      next.cursor,
-      run.expectedRev,
+    const saved = await inOrg({ orgId: run.orgId }, (tx) =>
+      saveCursor(
+        tx,
+        run.orgId,
+        run.dir.connector,
+        next.cursor,
+        run.expectedRev,
+      ),
     );
     // Another run moved the cursor: write nothing more.
     if (!saved) return { status: "superseded", more: false };
@@ -212,7 +215,10 @@ async function runDirection(
   dir: Direction,
   trigger: IntegrationSyncTrigger,
 ): Promise<MydataSyncResult> {
-  const state = await readSyncState(db, orgId, dir.connector);
+  const scope = { orgId };
+  const state = await inOrg(scope, (tx) =>
+    readSyncState(tx, orgId, dir.connector),
+  );
   if (isAuthBlocked(state, trigger, new Date())) {
     return { status: "auth_blocked", more: false };
   }
@@ -233,9 +239,9 @@ async function runDirection(
   // the run that ends the chain would hide a record an earlier run set aside. A
   // new chain starts from zero.
   const earlierInChain = usableContinuation(cursor, Date.now())
-    ? await readLastCounts(orgId, dir.connector)
+    ? await inOrg(scope, (tx) => readLastCounts(tx, orgId, dir.connector))
     : null;
-  await markRunStarted(orgId, dir.connector);
+  await inOrg(scope, (tx) => markRunStarted(tx, orgId, dir.connector));
   const chainCounts = () =>
     earlierInChain ? mergeCounts(earlierInChain, counts) : counts;
   const ctx: RecordContext = {
@@ -262,16 +268,15 @@ async function runDirection(
       result = { ...result, status: "partial" };
     }
     if (result.status === "completed" || result.status === "partial") {
-      await finishRun(orgId, dir.connector, chainCounts(), null);
+      await inOrg(scope, (tx) =>
+        finishRun(tx, orgId, dir.connector, chainCounts(), null),
+      );
     }
     return result;
   } catch (err) {
     // Keep what this run did visible; the cursor stays where it was saved.
-    await finishRun(
-      orgId,
-      dir.connector,
-      chainCounts(),
-      errorCodeOf(err),
+    await inOrg(scope, (tx) =>
+      finishRun(tx, orgId, dir.connector, chainCounts(), errorCodeOf(err)),
     ).catch(() => undefined);
     throw err;
   }

@@ -7,8 +7,8 @@ const { dbHolder, link } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown },
   link: vi.fn(async () => undefined),
 }));
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
