@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
   auditEvents,
+  organisations,
   documentFlags,
   inboxItems,
   INBOX_ITEM_STATUS,
@@ -203,6 +204,28 @@ describe("create_bill_from_record", () => {
 
     expect(out).toEqual({ kind: "changed" });
     expect((await rowOf(id)).documentId).toBeNull();
+  });
+});
+
+describe("a record without a date", () => {
+  it("is drafted on the company's day, not the UTC one", async () => {
+    const { id } = await waiting();
+    await db
+      .update(inboxItems)
+      .set({ amount: "124.00", issueDate: null })
+      .where(eq(inboxItems.id, id));
+    await db
+      .update(organisations)
+      .set({ countryCode: "GR" })
+      .where(eq(organisations.id, ORG));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T23:30:00Z"));
+    try {
+      const plan = await prepareBillOfRow(await rowOf(id));
+      expect(plan.bill.document.issueDate).toBe("2027-01-02");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

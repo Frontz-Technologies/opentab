@@ -1,5 +1,5 @@
 {
-  "id": "a98f518d-23e0-4215-9ea5-6a539c65bf33",
+  "id": "21daa1e5-13fe-4cc8-a3fb-0f2d55182bb6",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -4611,7 +4611,8 @@
           "name": "fetched_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
         },
         "pdf_state": {
           "name": "pdf_state",

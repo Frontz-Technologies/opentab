@@ -86,7 +86,9 @@ describe("reports without VAT: worked example, VAT registered", () => {
   });
 
   it("outstanding stays gross and includes published invoices (AC-2)", async () => {
-    const out = await getOutstanding(ORG_A, db);
+    const out = await getOutstanding(ORG_A, db, {
+      today: new Date().toISOString().slice(0, 10),
+    });
     expect(cents(out.total)).toBe(cents(EXPECTED.outstanding));
     expect(out.count).toBe(EXPECTED.outstandingCount);
     // All four are past due on the database date (due 2026-04-20).
@@ -378,7 +380,9 @@ describe("net amount reconciles with total - tax_amount (AC-3, AC-7)", () => {
     await invoice({ status: SALE.CANCELLED, total: "8888.00", tax: "0.00" });
     const after = await getRevenue(ORG, APRIL_START, APRIL_END, db);
     expect(after).toEqual(before);
-    const out = await getOutstanding(ORG, db);
+    const out = await getOutstanding(ORG, db, {
+      today: new Date().toISOString().slice(0, 10),
+    });
     expect(out.total).toBeLessThan(2000);
   });
 

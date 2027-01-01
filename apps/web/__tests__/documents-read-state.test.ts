@@ -12,7 +12,7 @@ const row = (
   status: INBOX_ITEM_STATUS.UNMATCHED as number,
   amount: null as string | null,
   rawPayloadJson: (state ? { read: { state } } : null) as unknown,
-  fetchedAt: minutesAgo(10) as Date | null,
+  fetchedAt: minutesAgo(10),
   ...o,
 });
 
@@ -37,9 +37,6 @@ describe("readStateOf", () => {
     expect(
       readStateOf(row("pending", { fetchedAt: minutesAgo(60) }), NOW),
     ).toBe("unreadable");
-    expect(readStateOf(row("pending", { fetchedAt: null }), NOW)).toBe(
-      "unreadable",
-    );
   });
 
   it("treats a payload of the wrong shape as pending", () => {

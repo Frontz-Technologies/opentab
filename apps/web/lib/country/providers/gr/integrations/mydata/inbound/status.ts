@@ -11,7 +11,7 @@ import {
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
 import { getPdfCoverage, type PdfCoverage } from "@/lib/document-fetch";
-import { listExceptions, type ExceptionKind } from "@/lib/inbox";
+import { listExceptions, type ExceptionKind, companyToday } from "@/lib/inbox";
 import { parseCursor } from "./cursor";
 import { describeSyncError, type SyncErrorView } from "./describe-error";
 import { MYDATA_CONNECTOR, type MydataConnector } from "./sync-state";
@@ -269,7 +269,9 @@ export async function getSyncStatus(
       ? new Date(Math.max(...times.map((t) => t.getTime())))
       : null,
     error: lastError ? describeSyncError(lastError) : null,
-    startDate: cursor?.startDate ?? `${now.getUTCFullYear()}-01-01`,
+    startDate:
+      cursor?.startDate ??
+      `${(await companyToday(db, orgId, now)).slice(0, 4)}-01-01`,
     moreHistory: cursor?.continuation != null,
     needsReread: plain.some(hasUnreadDocuments),
     directions: rows.flatMap((r) => {

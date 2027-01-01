@@ -462,7 +462,10 @@ describe("update_bill", () => {
             ],
           },
         },
-        paid: { origin: "record" },
+        paid: {
+          origin: "record",
+          today: new Date().toISOString().slice(0, 10),
+        },
       }),
     );
     const saved = await ok("update_bill", {
@@ -696,7 +699,10 @@ describe("update_bill", () => {
           currencyCode: "EUR",
           content,
         },
-        paid: { origin: "record" },
+        paid: {
+          origin: "record",
+          today: new Date().toISOString().slice(0, 10),
+        },
       }),
     );
 

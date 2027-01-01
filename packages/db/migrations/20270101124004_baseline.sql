@@ -512,7 +512,7 @@ CREATE TABLE "inbox_item" (
 	"raw_payload_json" jsonb,
 	"source" varchar(30) NOT NULL,
 	"file_id" uuid,
-	"fetched_at" timestamp with time zone,
+	"fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"pdf_state" varchar(20),
 	"pdf_reason" varchar(40),
 	"pdf_attempts" integer DEFAULT 0 NOT NULL,

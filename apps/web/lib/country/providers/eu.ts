@@ -4,7 +4,7 @@ import { internationalProvider } from "./international";
 
 /** Fallback provider for EU countries without a package: standard VAT rate only. */
 export function euProvider(code: string): CountryProvider | undefined {
-  const rate = euStandardVatRate(code, new Date().getFullYear());
+  const rate = euStandardVatRate(code, new Date().getUTCFullYear());
   if (rate === null) return undefined;
   return {
     ...internationalProvider,

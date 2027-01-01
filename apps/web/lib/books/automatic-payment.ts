@@ -23,21 +23,20 @@ import { nextUpdatedAt } from "./version";
 export type AutoProof =
   { origin: "record" } | { origin: "file"; proof: string };
 
-/**
- * The one writer of an automatic payment: the whole open balance on the
- * document's date at the document's rate. Nothing is written for a credit, a
- * document that ever had a payment (also a void one, typed or automatic), or
- * nothing open, and nothing for a date after today (UTC): money is never
- * recorded as moved in the future. Runs in the caller's transaction.
- */
+/** Pays the whole open balance, once in a document's life, on its date: never a date after the company's today. */
 export async function recordAutomaticPayment(
   db: Db,
-  input: { orgId: string; documentId: string; paid: AutoProof },
+  input: {
+    orgId: string;
+    documentId: string;
+    /** With the company's day. */
+    paid: AutoProof & { today: string };
+  },
 ): Promise<{ paymentId: string } | null> {
   const { orgId, documentId, paid } = input;
   const doc = await lockDocument(db, orgId, documentId);
   if (!isPayableKind(doc.kind) || !isRecordStatus(doc.status)) return null;
-  if (doc.issueDate > new Date().toISOString().slice(0, 10)) return null;
+  if (doc.issueDate > paid.today) return null;
   // A void one counts: what a person undid is never paid again by itself.
   const [before] = await db
     .select({ id: paymentAllocations.id })

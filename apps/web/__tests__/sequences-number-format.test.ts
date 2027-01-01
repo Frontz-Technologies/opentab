@@ -8,6 +8,8 @@ describe("formatInvoiceNumber", () => {
       nextNumber: 1,
       digitCount: 4,
       includeYear: false,
+      year: 2026,
+      month: 1,
     });
     expect(result).toBe("INV-0001");
   });
@@ -18,6 +20,8 @@ describe("formatInvoiceNumber", () => {
       nextNumber: 42,
       digitCount: 5,
       includeYear: false,
+      year: 2026,
+      month: 1,
     });
     expect(result).toBe("INV-00042");
   });
@@ -28,20 +32,10 @@ describe("formatInvoiceNumber", () => {
       nextNumber: 1,
       digitCount: 4,
       includeYear: true,
+      month: 1,
       year: 2026,
     });
     expect(result).toBe("INV-2026-0001");
-  });
-
-  it("uses current year when year not provided and includeYear is true", () => {
-    const result = formatInvoiceNumber({
-      prefix: "INV-",
-      nextNumber: 7,
-      digitCount: 4,
-      includeYear: true,
-    });
-    const currentYear = new Date().getFullYear();
-    expect(result).toBe(`INV-${currentYear}-0007`);
   });
 
   it("handles Greek-style numbering", () => {
@@ -50,6 +44,7 @@ describe("formatInvoiceNumber", () => {
       nextNumber: 1,
       digitCount: 4,
       includeYear: true,
+      month: 1,
       year: 2026,
     });
     expect(result).toBe("\u03A4\u03A0\u03A5-2026-0001");
@@ -61,6 +56,8 @@ describe("formatInvoiceNumber", () => {
       nextNumber: 15,
       digitCount: 4,
       includeYear: false,
+      year: 2026,
+      month: 1,
     });
     expect(result).toBe("QTE-0015");
   });
@@ -71,6 +68,8 @@ describe("formatInvoiceNumber", () => {
       nextNumber: 99999,
       digitCount: 4,
       includeYear: false,
+      year: 2026,
+      month: 1,
     });
     expect(result).toBe("INV-99999");
   });
