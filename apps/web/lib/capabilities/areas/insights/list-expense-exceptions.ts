@@ -10,7 +10,6 @@ import { metaSchema, buildMeta, type CaveatCode } from "./meta";
 import { PERIOD_PRESETS } from "@/lib/reports";
 import { sanitizeUntrusted, untrustedText } from "@/lib/security";
 import { defineCapability } from "../../core/define";
-import type { ExecutionContext } from "../../core/context";
 import {
   EXPENSE_ISSUE_KINDS,
   groupByExpense,

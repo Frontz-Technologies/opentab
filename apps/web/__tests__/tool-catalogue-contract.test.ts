@@ -189,7 +189,7 @@ describe("tool catalogue contract", () => {
 
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
     "%s has a description, schemas, and read-only effect",
-    (name, tool) => {
+    (_name, tool) => {
       expect(tool.title.length).toBeGreaterThan(0);
       expect(tool.description.length).toBeGreaterThanOrEqual(40);
       expect(tool.input.safeParse({}).success).toBe(true);
@@ -201,7 +201,7 @@ describe("tool catalogue contract", () => {
 
   it.each(catalogueTools.map((t) => [t.name, t] as const))(
     "%s runs on an empty and a seeded organisation, within its schema",
-    async (name, tool) => {
+    async (_name, tool) => {
       const before = await countRows();
       for (const org of [ORG_EMPTY, ORG_A, ORG_B]) {
         const out = (await runCatalogueTool(

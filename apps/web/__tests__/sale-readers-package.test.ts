@@ -317,11 +317,6 @@ describe.each(["owner", "app"] as const)("sale readers as %s", (who) => {
       date: null,
       ...over,
     });
-    const count = (rows: ExceptionRow[]) =>
-      countOpenFlagsInPeriod(db, a.orgId, rows, {
-        from: "2026-03-01",
-        to: "2026-03-31",
-      });
 
     it("counts a flag on a document dated in the period, by the slot of its kind", async () => {
       const [inv, note] = await seed(async () => [

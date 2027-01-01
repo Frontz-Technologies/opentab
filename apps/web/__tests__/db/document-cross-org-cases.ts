@@ -187,7 +187,7 @@ const otherDocument = (as: string) =>
 
 const SAME_ORG: [string, (as: string) => string][] = [
   ["line", () => lineSql(orgs.A, a.document, a.product)],
-  ["line tax", (as) => taxSql(orgs.A, a.document, a.line, "fee")],
+  ["line tax", () => taxSql(orgs.A, a.document, a.line, "fee")],
   [
     "link",
     (as) =>

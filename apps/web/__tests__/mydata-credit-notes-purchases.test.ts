@@ -12,11 +12,10 @@ import {
   purchaseLines,
   vatEntered,
 } from "./helpers/purchase-view";
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
-  expenseCategories,
   inboxItems,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
@@ -232,7 +231,6 @@ describe("AC-3: a supplier credit note lowers expenses and VAT to reclaim", () =
       vat: "195.00",
     });
     expect((await expenseRows())[0].total).toBe("-1010.00");
-    const { resolveFlag } = await import("@/lib/inbox");
     const { fillMissingVat } = await import(`${base}/fill-vat`);
     expect(
       await resolveWithShownAmounts(db(), orgId, flag.id, fillMissingVat),

@@ -1,5 +1,3 @@
-import { sql } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 
 export type DbInstance = Pick<Db, "execute">;

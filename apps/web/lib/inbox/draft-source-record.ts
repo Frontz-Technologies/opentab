@@ -22,11 +22,7 @@ import { methodOfVia } from "./link-method";
 import { takeOrgTurn } from "./lock";
 import { findSubmittedInvoice } from "./match";
 import { SOURCE_REVIEW_REASON } from "./types";
-import {
-  prepareSlot,
-  type AfterLink,
-  type PreparedVatFill,
-} from "./missing-vat";
+import { prepareSlot, type AfterLink } from "./missing-vat";
 import { chooseForNotDuplicate } from "./not-duplicate-choice";
 import { isReceivedCreditNoteRow, isTransmittedPurchase } from "./purchase";
 import { readStateOf } from "./read-state";
@@ -279,7 +275,7 @@ type Step = { choice: Choice } | { stop: CreateFromSourceResult };
 const NEW: Step = { choice: { kind: "new" } };
 
 async function choose(d: Draft, decision: Decision): Promise<Step> {
-  const { row, options } = d;
+  const { options } = d;
   if (options.closeFlagId) {
     return {
       choice: chooseForNotDuplicate(

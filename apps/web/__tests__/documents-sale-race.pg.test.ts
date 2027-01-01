@@ -5,7 +5,7 @@
  * DATABASE_URL points at a migrated database; CI fails it there when
  * TENANCY_PG is missing.
  */
-import { describe, it, expect, afterAll, beforeAll, vi } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";
 import {

@@ -7,7 +7,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
@@ -106,10 +106,6 @@ const submit = (documentId: string, mark: string, status: number) =>
     documentId,
     status,
   });
-const openOf = async (id: string) =>
-  (await db().execute(
-    sql`select ${sql.raw("(greatest(payable_total - paid_total - coalesce((select sum(cl.amount) from document_link cl where cl.to_document_id = d.id and cl.type = 'credits'), 0), 0))")}::text as o from document d where d.id = ${id}`,
-  )) as unknown as { rows?: { o: string }[] } & { o: string }[];
 
 beforeAll(async () => {
   const c = await createTestDb();

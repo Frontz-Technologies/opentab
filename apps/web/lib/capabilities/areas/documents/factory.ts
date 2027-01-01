@@ -1,6 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { jobOutbox } from "@opentab/db/schema";
 import {
   KINDS,
   PURCHASE_KINDS,
@@ -156,7 +154,7 @@ function searchCap(k: Kit) {
 }
 
 function getCap(k: Kit) {
-  const { kind, noun, surfaces, reads, writes, act } = k;
+  const { kind, noun, reads } = k;
   return defineCapability({
     ...reads,
     name: `get_${kind}`,
@@ -171,7 +169,7 @@ function getCap(k: Kit) {
 
 /** `create_<kind>` makes a draft; `create_issued_<kind>` makes it, links its credits and issues it in one step (it hands out a number, so it asks). */
 function createCap(k: Kit, issued = false) {
-  const { kind, noun, surfaces, reads, writes, act } = k;
+  const { kind, noun, surfaces, writes } = k;
   const shape = issued
     ? ({
         name: `create_issued_${kind}`,
@@ -258,7 +256,7 @@ function createCap(k: Kit, issued = false) {
 }
 
 function updateCap(k: Kit) {
-  const { kind, noun, surfaces, reads, writes, act } = k;
+  const { kind, noun, writes, act } = k;
   return defineCapability({
     ...writes,
     name: `update_${kind}`,
