@@ -13,7 +13,7 @@ import {
   MAX_PARTS_PER_MESSAGE,
 } from "@/lib/mailbox";
 import { getSession } from "@/lib/session";
-import { contextForWeb } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { getMailboxAiState } from "./ai-state";
 import { MailboxControls } from "./mailbox-controls";
 import { MailboxForm, type PresetOption } from "./mailbox-form";

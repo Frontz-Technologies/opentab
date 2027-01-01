@@ -42,10 +42,8 @@ vi.mock("@/lib/session", () => ({
     org: { id: "o1", defaultCurrency: "EUR", countryCode: "GR" },
   }),
 }));
-vi.mock("@/lib/capabilities", () => ({
-  contextForWeb: async () => ({}),
-  todayFor: () => "2026-12-30",
-}));
+vi.mock("@/lib/capabilities", () => ({ todayFor: () => "2026-12-30" }));
+vi.mock("@/lib/web-context", () => ({ contextForWeb: async () => ({}) }));
 vi.mock("@/lib/tenancy", () => ({
   inOrg: async () => ({
     files: [

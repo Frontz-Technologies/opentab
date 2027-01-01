@@ -58,7 +58,7 @@ export function ContactList({ contacts }: ContactListProps) { ... }
 
 ### Server Actions
 
-Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `lib/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createContact`, `deleteProduct`, `updateOrganisation`.
+Server actions live next to their route in `app/(app)/<page>/actions.ts` (cross-cutting ones in `app/actions/`) and are imported directly into Server Components or passed as props to Client Components. Name them with a verb: `createContact`, `deleteProduct`, `updateOrganisation`.
 
 ```typescript
 // app/(app)/contacts/actions.ts
@@ -70,7 +70,7 @@ export async function createContact(formData: FormData) { ... }
 
 ## Adding a capability
 
-A server action, assistant tool or MCP tool is a capability in `apps/web/lib/capabilities/areas/`. The action is a `runAction("name", input)` wrapper and holds no logic. Steps and traps: `.claude/skills/adding-capability/SKILL.md`. `capability-coverage.repo.test.ts` fails on a moved action that does more.
+A server action, assistant tool or MCP tool is a capability in `apps/web/lib/capabilities/areas/`. The action is a `runAction("name", input)` wrapper (`lib/web-context.ts`) and holds no logic. Steps and traps: `.claude/skills/adding-capability/SKILL.md`. `capability-coverage.repo.test.ts` fails on a moved action that does more.
 
 ## Cross-org safety
 
@@ -338,7 +338,7 @@ git grep -nE '#[0-9]{2,4}' apps packages e2e -- '*.ts' '*.tsx'
 
 ### Locks
 
-A writer that holds more than one row takes the locks in one order: the organisation's turn (`takeOrgTurn`, `lib/inbox/lock.ts`), payments, the documents by id, then the file, the inbox item and the flags (`document_flags`). `createBill` and `saveBillForInboxItem` follow it. Use `lockRecordAndTarget` (`lib/inbox/link.ts`) for a record and its target. When you only know the record, read its target without a lock, lock target then record, and check again that the record still points there. A writer that takes a lock out of order can wait on another writer that took them in order. The sweep of unused files (`lib/files/sweep.ts`) skips locked rows and never waits.
+A writer that holds more than one row takes the locks in one order: the organisation's turn (`takeOrgTurn`, `lib/inbox/lock.ts`), the period lock (shared), the tax-ID lock (`lockedContactIdByTaxId`), the contact row, payments (`lockPayments`), the documents by id (`lockExistingDocuments`), then the file, the inbox item and the flags (`document_flags`). `createBill` and `saveBillForInboxItem` follow it. Use `lockRecordAndTarget` (`lib/inbox/link.ts`) for a record and its target. When you only know the record, read its target without a lock, lock target then record, and check again that the record still points there. A writer that takes a lock out of order can wait on another writer that took them in order. The sweep of unused files (`lib/files/sweep.ts`) skips locked rows and never waits.
 
 ---
 

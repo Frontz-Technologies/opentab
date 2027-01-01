@@ -77,8 +77,6 @@ const SYSTEM_RIGHTS = [
       "file_id",
       "pdf_state",
       "pdf_next_attempt_at",
-      "created_at",
-      "updated_at",
     ],
   },
 ];

@@ -1,4 +1,5 @@
 export { demoClosedPlugin } from "./closed-plugin";
+export { ensureDemoAccount } from "./ensure";
 export { isDemoModeEnabled, removeFilesBefore, resetDemoOrg } from "./reset";
 export { demoLimitsPlugin } from "./auth-plugin";
 export {

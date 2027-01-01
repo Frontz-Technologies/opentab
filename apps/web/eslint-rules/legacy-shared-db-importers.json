@@ -41,15 +41,10 @@
   "lib/country/providers/gr/integrations/mydata/inbound/status.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/sync-state.ts",
   "lib/country/providers/gr/integrations/mydata/inbound/sync.ts",
-  "lib/document-fetch/coverage.ts",
-  "lib/document-fetch/fetch-document.ts",
-  "lib/document-fetch/states.ts",
-  "lib/document-fetch/sweep.ts",
   "lib/expenses/category-seed.ts",
   "lib/fx/jobs/prewarm-rates.ts",
   "lib/fx/jobs/prune-cache.ts",
   "lib/fx/orchestrator.ts",
-  "lib/inbox/attach-file.ts",
   "lib/inbox/complete.ts",
   "lib/inbox/incomplete.ts",
   "lib/inbox/ingest.ts",
@@ -64,5 +59,6 @@
   "lib/reports/queries.ts",
   "lib/reports/vat-status.ts",
   "lib/reports/vat.ts",
+  "lib/web-context.ts",
   "scripts/run-tool.ts"
 ]

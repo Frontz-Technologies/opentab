@@ -186,7 +186,7 @@ export interface CoverageLists {
 }
 
 const SHARED_DB = "@/lib/db";
-const AI_TOOLS = "lib/ai/tools/";
+const AI_TOOLS = "lib/assistant/tools/";
 const BOOKS = "@/lib/books";
 /** The rules of the books a tool may use; every other value may write. */
 const BOOKS_RULES = new Set(["defaultDueDate", "firstNonPositiveQuantity"]);

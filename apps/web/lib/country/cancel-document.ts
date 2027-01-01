@@ -1,4 +1,5 @@
 import { and, desc, eq, or, sql } from "drizzle-orm";
+import { lockExistingDocuments } from "@/lib/books";
 import { SEND_UNCLEAR_CODE, type Integration } from "@opentab/country-kit";
 import type { Db } from "@opentab/db";
 import {
@@ -119,11 +120,7 @@ async function claim(
   documentId: string,
   id: string,
 ): Promise<{ code: string } | { token: Date }> {
-  await db
-    .select({ id: documents.id })
-    .from(documents)
-    .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)))
-    .for("update");
+  await lockExistingDocuments(db, orgId, [documentId]);
   const [sending] = await db
     .select({ id: submissions.id })
     .from(submissions)

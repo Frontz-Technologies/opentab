@@ -39,7 +39,7 @@ vi.mock("@/lib/tenancy", () => ({
     { name: "App", redirectUris: ["https://a.example/cb"], disabled: false },
   ],
 }));
-vi.mock("@/lib/capabilities", () => ({
+vi.mock("@/lib/web-context", () => ({
   contextForWeb: async () => ({ org: { timeZone: "UTC" } }),
 }));
 vi.mock("@/lib/mcp", () => ({

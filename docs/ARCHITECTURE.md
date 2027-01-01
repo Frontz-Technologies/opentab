@@ -127,7 +127,7 @@ One table holds every booked record. `document.kind` says what it is (`invoice`,
 - **Files**: `file` rows, attached through `document_attachment`.
 - **Inbox item**: what arrived from outside, before or beside the document it belongs to (`inbox_item`, below).
 
-**Period lock.** A closed `fiscal_period` refuses a write dated inside it (`assertPeriodOpen`). Only the date of the record being written counts, so an invoice of a closed year can still be paid and credited. Writers hold the organisation's period lock shared and closing takes it exclusive.
+**Period lock.** In a closed `fiscal_period`, booked records and payments dated inside it cannot change, and nothing can be issued or booked there (`assertPeriodOpen`). A draft dated inside may be created and edited, since it is not booked; it cannot be issued. Quote steps and resending are free. A receipt can still be attached to a booked record, and a contact's corrected country still reaches its booked purchases: neither changes an amount. Only the date of the record being written counts, so an invoice of a closed year can still be paid and credited. A writer takes the organisation's period lock (shared) before it locks a payment or document row (`lockPayments`, `lockExistingDocuments`); closing takes it exclusive.
 
 **Sale documents for screens** (`lib/invoicing/`): the form inputs, the row and state a list shows (`saleState`, `toSaleRow`) and the invoice and credit note PDFs. The records themselves are written by `lib/books`.
 
@@ -506,20 +506,20 @@ The AI layer uses the Vercel AI SDK. The base URL picks the package: OpenRouter,
 
 ### Capabilities
 
-| Feature             | Location                        | Description                                                      |
-| ------------------- | ------------------------------- | ---------------------------------------------------------------- |
-| Receipt extraction  | `lib/expenses/ai-extraction.ts` | OCR and structured data extraction from uploaded receipts        |
-| Import column match | `lib/import/core/ai-match.ts`   | Suggests which column of an uploaded file is which field         |
-| Chat assistant      | `lib/ai/`, `components/ai/`     | Conversational interface with function calling for financial Q&A |
+| Feature             | Location                           | Description                                                      |
+| ------------------- | ---------------------------------- | ---------------------------------------------------------------- |
+| Receipt extraction  | `lib/expenses/ai-extraction.ts`    | OCR and structured data extraction from uploaded receipts        |
+| Import column match | `lib/import/core/ai-match.ts`      | Suggests which column of an uploaded file is which field         |
+| Chat assistant      | `lib/assistant/`, `components/ai/` | Conversational interface with function calling for financial Q&A |
 
 ### Chat Assistant Architecture
 
 The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamText` with function calling:
 
-- **System prompt** (`lib/ai/system-prompt.ts`) — provides org context, user role, and available capabilities
-- **Tools** (`lib/ai/tools.ts`) — the read-only insight queries (`lib/capabilities/areas/insights/`, the same queries as the report pages), the draft tools for roles that may write, and the country tools
+- **System prompt** (`lib/assistant/system-prompt.ts`) — provides org context, user role, and available capabilities
+- **Tools** (`lib/assistant/tools.ts`) — the read-only insight queries (`lib/capabilities/areas/insights/`, the same queries as the report pages), the draft tools for roles that may write, and the country tools
 - **Rate limiting** (`lib/rate-limit`) — per-org, per-user and sign-in limits in Redis, shared by every instance. Chat and MCP check a long window and a short burst window together (chat 20 per 60 s and 5 per 10 s, MCP 30 per 60 s and 10 per 10 s); sign-in and FX preview use one fixed window. Sign-in keys are an HMAC of the client address and path, so no address or reset token reaches Redis. When Redis is down every request is refused by default; the only exceptions are the session reads `/api/auth/get-session` and `/api/auth/list-sessions` (exact match) on the auth routes, and `/api/auth/sign-out`, which is never limited
-- **Writing tools** — `createDraftInvoice` and `bookExpense` save nothing. Each stores a proposal (`create_invoice`, `create_bill`) and returns its id, also where the organisation lets writes run alone. The chat shows that proposal, the user can edit, approve or reject it, and approving runs the stored input through `execute`, with its audit row. A new message in the thread withdraws an open proposal. In the history the model reads, such a call answers with what became of the proposal (`withProposalOutcomes`), not with "waiting". The card of a new bill also names a booked one it may repeat (`areas/documents/same-bill.ts`). Issuing and sending are not tools. Nothing under `lib/ai/tools/` imports the shared `db` or a writer of `lib/books`
+- **Writing tools** — `createDraftInvoice` and `bookExpense` save nothing. Each stores a proposal (`create_invoice`, `create_bill`) and returns its id, also where the organisation lets writes run alone. The chat shows that proposal, the user can edit, approve or reject it, and approving runs the stored input through `execute`, with its audit row. A new message in the thread withdraws an open proposal. In the history the model reads, such a call answers with what became of the proposal (`withProposalOutcomes`), not with "waiting". The card of a new bill also names a booked one it may repeat (`areas/documents/same-bill.ts`). Issuing and sending are not tools. Nothing under `lib/assistant/tools/` imports the shared `db` or a writer of `lib/books`
 - **Saved threads** (`lib/ai-threads/`, table `ai_chat_thread`) — each conversation is a row private to its user within one organisation (every query filters by `org_id` and `user_id`; a thread id of someone else answers 404). The server owns the history: the browser posts `{ id, message }` only, and `prepareTurn` merges that one message into the stored thread. From the browser it takes only the text of a new user message, so a replayed history cannot fake a tool result. The route reads its own copy of the stream to the end, so the thread gets the reply even when the browser stops reading. A disconnect cancels the model call and what was streamed so far is saved. Errors are logged by name or code only, never by message, since a message can quote the conversation. On end it re-reads the thread and writes only this turn's reply (by message id, after the message it answers) with a compare-and-set and a few retries, so two tabs on one thread keep each other's messages and a thread deleted meanwhile stays deleted. Caps: 50 threads per user and org; 100 messages and 512 KB per thread refuse only a new user message (413, with room kept for the reply). A reply to an accepted message is always stored, shortened with a note only past a far higher hard limit.
 - **Client** (`components/ai/ai-chat-provider.tsx`) — one `useChat` instance with `DefaultChatTransport`, mounted above the sheet so closing the sheet keeps the conversation. Assistant text renders as it streams. A proposal card calls the proposal actions itself; the chat is not part of the decision
 - **Markdown safety** (`components/ai/ai-markdown.tsx`) — model output is untrusted: images are dropped, raw HTML is skipped and links render as plain text with the URL shown
