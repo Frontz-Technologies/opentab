@@ -1,4 +1,4 @@
-import { EU_COUNTRY_CODES } from "@/lib/utils";
+import { EU_COUNTRY_CODES } from "@/lib/geo";
 import { fitsVatFormat } from "./vat-format";
 
 export interface CanonicalTaxId {

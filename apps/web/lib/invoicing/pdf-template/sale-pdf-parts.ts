@@ -1,13 +1,6 @@
 import { Money } from "@/lib/books";
-import type { SalePdfData } from "@/lib/invoicing";
-
-export function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+import { escapeHtml } from "@/lib/escape-html";
+import type { SalePdfData } from "../sale-pdf-data";
 
 const CELL =
   "padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;";

@@ -4,6 +4,7 @@
 // A new one goes just above the highest module it imports. Layers only group the order.
 const LAYERS = {
   base: [
+    "geo",
     "iso-date",
     "csv-cell",
     "pagination",
@@ -19,6 +20,7 @@ const LAYERS = {
     "auth-errors",
     "auth-client",
     "auth-trusted-origins",
+    "escape-html",
     "utils",
     "validation",
     "user-format",
@@ -76,13 +78,9 @@ const ALLOWED = [
   "ai > invoicing",
   "ai > session",
   "books > entities",
-  "country > components",
   "demo > auth-server",
-  "entities > country",
-  "expenses > components",
   "expenses > inbox",
   "inbox > country",
-  "invoicing > components",
   "jobs > accountant-package",
   "jobs > ai",
   "jobs > ai-usage",
@@ -95,7 +93,6 @@ const ALLOWED = [
   "jobs > mailbox",
   "mailbox > country",
   "permissions > session",
-  "utils > country",
 ];
 
 const LIB = ["lib-module", "lib-file"];
