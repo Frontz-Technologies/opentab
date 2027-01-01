@@ -1040,6 +1040,8 @@ describe("setStartDate", () => {
 });
 
 describe("a run that meets a busy turn", () => {
+  const DOUBLED = [{ net: "200.00", vat: "48.00", cat: "1" }];
+
   beforeEach(async () => {
     orgId = await seedOrg(db(), `mydata-busy-${++slugCounter}`);
     m.turn.free = 0;
@@ -1051,17 +1053,12 @@ describe("a run that meets a busy turn", () => {
   });
 
   it("does not move past a correction it could not store, and counts no failure", async () => {
-    m.requestPage.mockResolvedValueOnce(
-      page([inv(1, { issuerVat: undefined })]),
-    );
+    const nameless = { issuerVat: null };
+    m.requestPage.mockResolvedValueOnce(page([inv(1, nameless)]));
     await sync();
-    await db()
-      .update(inboxItems)
-      .set({ buildFailure: "supplier_required" })
-      .where(eq(inboxItems.orgId, orgId));
-    m.requestPage.mockResolvedValueOnce(
-      page([inv(1, { net: "200.00" }), inv(2)]),
-    );
+    const corrected = () =>
+      page([inv(1, { ...nameless, lines: DOUBLED }), inv(2)]);
+    m.requestPage.mockResolvedValueOnce(corrected());
     m.turn.busy = 1;
     await sync();
 
@@ -1070,6 +1067,28 @@ describe("a run that meets a busy turn", () => {
     expect((await cursor())?.attempts).toEqual({});
     const first = (await rows()).find((r) => r.externalRef === mark(1));
     expect(first?.buildFailure).toBe("supplier_required");
+
+    m.requestPage.mockResolvedValueOnce(corrected());
+    await sync();
+    const stored = (await rows()).find((r) => r.externalRef === mark(1));
+    expect(stored?.amount).toBe("248.00");
+  });
+
+  it("books a corrected record that was stuck on its supplier, after a busy turn", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+    expect((await rows())[0]!.buildFailure).toBe("supplier_required");
+
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { lines: DOUBLED })]));
+    // The correction is stored; its booking is busy.
+    m.turn.free = 1;
+    m.turn.busy = 1;
+    await sync();
+    expect(await expenseRows()).toHaveLength(0);
+
+    m.requestPage.mockResolvedValueOnce(page([]));
+    await sync();
+    expect(await expenseRows()).toHaveLength(1);
   });
 
   it("settles a cancelled record of a type never drafted as a live run does", async () => {

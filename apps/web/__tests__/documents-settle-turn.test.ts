@@ -170,15 +170,56 @@ describe("a settle that cannot run at once", () => {
   it("never books a row whose card was dismissed before it was settled", async () => {
     await storeBusy();
     const row = await theRow();
-    const [card] = await db()
+    // A second open card keeps the answered row unmatched.
+    const [first, second] = await db()
       .insert(documentFlags)
-      .values({ orgId, kind: "cancelled_in_source", inboxItemId: row.id })
+      .values([
+        { orgId, kind: "cancelled_in_source", inboxItemId: row.id },
+        { orgId, kind: "number_conflict", inboxItemId: row.id },
+      ])
       .returning();
-    expect(await resolveFlag(orgId, card!.id, "dismiss")).toMatchObject({
+    expect(await resolveFlag(orgId, first!.id, "dismiss")).toMatchObject({
       kind: "dismissed",
     });
+    expect(await theRow()).toMatchObject({ status: 1, toBeSettled: false });
+
+    await db()
+      .update(documentFlags)
+      .set({ status: "resolved" })
+      .where(eq(documentFlags.id, second!.id));
     expect(await resumeSourceRecord(orgId, row.id)).toBeNull();
     expect(await purchasesOf(db(), orgId)).toHaveLength(0);
+  });
+
+  it("waits for a card raised after it read the row", async () => {
+    await storeBusy();
+    const row = await theRow();
+    let turns = 0;
+    turn.onTake = async (tx) => {
+      // The first turn is the settle's.
+      if (++turns !== 1) return;
+      await (tx as ReturnType<typeof db>)
+        .insert(documentFlags)
+        .values({ orgId, kind: "cancelled_in_source", inboxItemId: row.id });
+    };
+    expect(await resumeSourceRecord(orgId, row.id)).toBeNull();
+    expect(await purchasesOf(db(), orgId)).toHaveLength(0);
+  });
+
+  it("answers duplicate for a row a voided bill left behind", async () => {
+    const bill = await seedBill(db(), orgId);
+    let turns = 0;
+    turn.onTake = async (tx) => {
+      // The second turn is the settle's.
+      if (++turns !== 2) return;
+      await (tx as ReturnType<typeof db>)
+        .update(inboxItems)
+        .set({ documentId: bill.id, status: 3 })
+        .where(eq(inboxItems.orgId, orgId));
+    };
+    expect(await ingestSourceRecord(orgId, record())).toMatchObject({
+      kind: "duplicate",
+    });
   });
 
   it("never books a record whose card was dismissed", async () => {

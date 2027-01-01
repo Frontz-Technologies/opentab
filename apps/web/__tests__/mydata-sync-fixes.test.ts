@@ -560,8 +560,10 @@ describe("control characters in names and numbers", () => {
 describe("repair skips rows that cannot be drafted, in the query", () => {
   async function stuckBehind(extra: (ids: string[]) => Promise<void>) {
     m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
-    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { currency: "USD" })]));
     await sync();
+    // A foreign amount waits for its rate, so nothing is booked yet.
+    expect(await expenseRows()).toHaveLength(0);
     const [target] = await rows();
     await db()
       .update(inboxItems)
@@ -596,9 +598,12 @@ describe("repair skips rows that cannot be drafted, in the query", () => {
         .where(eq(inboxItems.externalRef, inboxItems.externalRef));
       await db()
         .update(inboxItems)
-        .set({ currency: "EUR" })
+        .set({ currency: "USD" })
         .where(eq(inboxItems.externalRef, mark(1)));
     });
+    // The first batch decides its rows for good, so the next one reaches on.
+    m.requestPage.mockResolvedValueOnce(page([]));
+    await sync();
     expect(await expenseRows()).toHaveLength(1);
   });
 

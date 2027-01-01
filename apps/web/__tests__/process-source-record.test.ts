@@ -115,6 +115,7 @@ import {
   savedPaymentQuote,
   savedTotal,
   stageSourceFile,
+  claimUnsettledSources,
   setReadState,
 } from "@/lib/inbox";
 import { createBillFromRecord } from "./helpers/inbox-writers";
@@ -585,6 +586,40 @@ describe("process-source-record", () => {
       turn.busy = 99;
       expect(await run(orgA, id)).toEqual({ status: "busy" });
       expect((await stateOf(id)).read.state).toBe("done");
+    });
+
+    it("gives the sweep's try back when the booking is busy", async () => {
+      const id = await stage();
+      await db()
+        .update(inboxItems)
+        .set({
+          amount: "50.00",
+          issueDate: "2026-03-11",
+          currency: "EUR",
+          rawPayloadJson: { read: { state: "done", tries: 1 } },
+        })
+        .where(eq(inboxItems.id, id));
+      turn.busy = 99;
+      expect(await run(orgA, id)).toEqual({ status: "busy" });
+      expect((await stateOf(id)).read).toMatchObject({ tries: 0 });
+    });
+
+    it("is not queued again by the sweep once it is decided", async () => {
+      const id = await stage();
+      const set = (toBeSettled: boolean) =>
+        db()
+          .update(inboxItems)
+          .set({
+            amount: "50.00",
+            toBeSettled,
+            rawPayloadJson: { read: { state: "done" } },
+          })
+          .where(eq(inboxItems.id, id));
+      const later = new Date(Date.now() + 60_000);
+      await set(false);
+      expect(await claimUnsettledSources(db(), orgA, later)).not.toContain(id);
+      await set(true);
+      expect(await claimUnsettledSources(db(), orgA, later)).toContain(id);
     });
 
     it("never lets a late failure overwrite incomplete", async () => {
