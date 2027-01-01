@@ -15,10 +15,10 @@ Components in `apps/web/components/ui/` are owned by this repo, not upstream dep
    `pnpm dlx shadcn@latest add <component>`
 2. The component lands in `apps/web/components/ui/` (alias `@/components/ui`). Icons are lucide.
 3. Restyle it to design tokens. Compare with a sibling such as `input.tsx` or `select.tsx` for the established look.
-4. Do not re-run `add` on an existing file without checking the diff. Existing primitives are customised, and the CLI overwrites them. `select.tsx` is deliberately on Radix, not Base UI (see its header comment), so a regenerated version would break trigger labels.
+4. Do not re-run `add` on an existing file without checking the diff. Existing primitives are customised, and the CLI overwrites them. `select.tsx` reads trigger labels from its `SelectItem` elements, which a regenerated version would lose.
 5. Wrap any user-facing text in next-intl strings; no hardcoded English (`apps/web/messages/en.json`).
 
-Most primitives here are built on `@base-ui/react` (for example `button.tsx`, and `PopoverTrigger render={...}` in `date-picker.tsx`). Do not assume Radix props like `asChild`; check the file you are using.
+The primitives here are built on `@base-ui/react` (for example `button.tsx`, and `PopoverTrigger render={...}` in `date-picker.tsx`). Do not assume Radix props like `asChild`; check the file you are using.
 
 ## Pick the right form primitive
 
@@ -45,6 +45,7 @@ Many forms build the payload from React state instead; check how the form you ar
 
 - **Checkbox**: `onCheckedChange` yields `boolean | "indeterminate"`. Coerce when feeding a boolean setter: `onCheckedChange={(v) => setX(v === true)}`.
 - **Select values must be strings**: `SelectItem value` is typed `string`, so coerce numbers: `value={String(vr.rate)}`. This only fails in `tsc`/Next build, not lint or Vitest.
+- **SelectItem inline**: the trigger label comes from the `SelectItem` elements under `Select`. Do not wrap `SelectItem` in another component.
 - **No empty SelectItem value**: never render `<SelectItem value="">`. For an optional field pass `value={state || undefined}` so the placeholder shows. For a "none/skip" choice use a sentinel (for example `SKIP_VALUE = "__skip__"` in `components/import/mapping-panel.tsx`), keep the Select controlled by defaulting to the sentinel, and map it back to `null` in `onValueChange`. Make sure the trigger shows a localised label, not the raw sentinel.
 - **Button has no `asChild`**: `Button` wraps `@base-ui/react/button`. For navigation wrap it: `<Link href="..."><Button>...</Button></Link>`.
 - **Calendar locale**: `Calendar` picks the date-fns locale from the active next-intl locale. When adding a locale, extend the map at the top of `components/ui/calendar.tsx` rather than passing `locale` at call sites.
