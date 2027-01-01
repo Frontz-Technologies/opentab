@@ -44,9 +44,6 @@ vi.mock("@/lib/session", () => ({
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
 }));
-vi.mock("@/lib/reports/cache", () => ({
-  getCachedOrCompute: (_key: string, compute: () => unknown) => compute(),
-}));
 vi.mock("@/lib/reports", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/reports")>();
   return {

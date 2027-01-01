@@ -4,7 +4,7 @@ import { organisations } from "@opentab/db/schema";
 import { getCountryProvider } from "@/lib/country";
 import { listExceptions } from "@/lib/inbox";
 import {
-  REVENUE_BASIS,
+  VAT_BASIS,
   describeBasis,
   getVatPosition,
   parseTaxSettings,
@@ -182,7 +182,7 @@ export async function readVatPosition(
     dueDateNote: NO_DUE_DATE,
     meta: await buildMeta(
       ctx,
-      REVENUE_BASIS,
+      VAT_BASIS,
       hasFigures
         ? [
             {
@@ -220,8 +220,7 @@ export const getVatPositionTool = defineCapability({
     "The period follows the business's own setting; period.source default_assumed means it was not set and monthly is assumed. " +
     "Read period.complete and meta.caveats before stating a figure as final: an open period can still change, and VAT credit carried forward is not included. " +
     "dataGaps counts documents that may be missing or in conflict (missing VAT, unprocessed source records, open flags).status not_vat_registered or unsupported_country has no figures: say so and use note. dueDate is always null: never state a deadline. " +
-    describeBasis(REVENUE_BASIS) +
-    " Amounts are VAT amounts per rate; sales are dated by issue date, purchases by expense date.",
+    describeBasis(VAT_BASIS),
   input: inputSchema,
   output: outputSchema,
   handler: (ctx, input) => readVatPosition(ctx, input.which),

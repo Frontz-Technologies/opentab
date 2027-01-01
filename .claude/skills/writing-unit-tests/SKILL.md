@@ -37,7 +37,7 @@ When code reads a value from outside (a Zod input schema, an API or a model answ
 ## Database tests with PGlite
 
 - `createTestDb()` in `packages/db/src/test-utils.ts` returns `{ db, teardown }`. It starts an in-process PGlite and builds the schema by running the migrations in `packages/db/migrations`. A schema change needs `pnpm db:generate` before tests see it (see the changing-db-schema skill).
-- Pattern: `createTestDb` in `beforeAll`, insert organisations (and users if needed), `teardown` in `afterAll`. Examples: `packages/db/src/__tests__/products.test.ts`, `apps/web/__tests__/cross-org/assert-row-in-org.test.ts`.
+- Pattern: `createTestDb` in `beforeAll`, insert organisations (and users if needed), `teardown` in `afterAll`. Examples: `packages/db/src/__tests__/products.test.ts`, `apps/web/__tests__/cross-org/products.test.ts`.
 - To run a server action against the test db, mock `@/lib/db` so its `db` getter returns a holder object (created with `vi.hoisted`). Also mock `@/lib/session` (`getSession`) and `next/cache` (`revalidatePath`). Import the action after the `vi.mock` calls. Example: `apps/web/__tests__/cross-org/products.test.ts`.
 
 ### Mailbox sync rows
