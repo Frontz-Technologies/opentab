@@ -2,7 +2,7 @@ import { redirect, notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/session";
 import { getCountryProvider } from "@/lib/country";
-import { db } from "@/lib/db";
+import { inOrg } from "@/lib/tenancy";
 import { products } from "@opentab/db/schema";
 import { eq, and } from "drizzle-orm";
 import { ProductForm } from "../new/product-form";
@@ -19,11 +19,15 @@ export default async function EditProductPage({
 
   const { id } = await params;
 
-  const [product] = await db
-    .select()
-    .from(products)
-    .where(and(eq(products.id, id), eq(products.orgId, session.org.id)))
-    .limit(1);
+  const [product] = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    (db) =>
+      db
+        .select()
+        .from(products)
+        .where(and(eq(products.id, id), eq(products.orgId, session.org.id)))
+        .limit(1),
+  );
 
   if (!product) notFound();
 

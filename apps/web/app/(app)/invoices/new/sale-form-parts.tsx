@@ -38,32 +38,36 @@ export function LongText({
   );
 }
 
-/** The two save buttons of the sale form: save as draft and save and publish. */
+/** The save buttons of the sale form: save as draft and, unless `draftOnly`, save and publish. */
 export function SaveButtons({
   pending,
   onSave,
+  draftOnly,
 }: {
   pending: boolean;
   onSave: (publish: boolean) => void;
+  draftOnly?: boolean;
 }) {
   const t = useTranslations("invoices");
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:gap-3 sm:justify-end">
       <Button
-        variant="outline"
+        variant={draftOnly ? "default" : "outline"}
         onClick={() => onSave(false)}
         disabled={pending}
         className="w-full sm:w-auto"
       >
         {pending ? t("saving") : t("saveAsDraft")}
       </Button>
-      <Button
-        onClick={() => onSave(true)}
-        disabled={pending}
-        className="w-full sm:w-auto"
-      >
-        {pending ? t("saving") : t("saveAndPublish")}
-      </Button>
+      {!draftOnly && (
+        <Button
+          onClick={() => onSave(true)}
+          disabled={pending}
+          className="w-full sm:w-auto"
+        >
+          {pending ? t("saving") : t("saveAndPublish")}
+        </Button>
+      )}
     </div>
   );
 }
