@@ -368,7 +368,7 @@ export function queueProblems(
   return problems;
 }
 
-/** What background code may take of the books and the inbox; the rest writes. */
+/** What background code may take of `BOOK_MODULE`; the rest writes. */
 const HARMLESS = new Set(
   `BOOKED_KINDS COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
   DocumentConflictError DocumentNotFoundError FileGoneError InvalidLinkError
@@ -383,7 +383,9 @@ const HARMLESS = new Set(
   fileCurrencyOf getStagedSource isDamagedRow isLegitimatelyUnmatched isUuid
   linkedTargetHasFile listExceptions listWaitingSources paidProofOf pdfLinkOf
   prepareBillOfRow saysStillOwed sourceDateSql statedTotals storedReadState
-  usableFields`.split(/\s+/),
+  usableFields isDemoAccountClosed isDemoOrgClosed
+  demoClosedPlugin demoLimitsPlugin isDemoAddress isDemoModeEnabled isDemoUser
+  isDemoUserClosed`.split(/\s+/),
 );
 const BOOK_TABLES = new Set(
   `contactIdentifiers contacts documentAttachments documentFlags
@@ -391,7 +393,7 @@ const BOOK_TABLES = new Set(
   expenseCategories expenseGroups fiscalPeriods inboxItems paymentAllocations
   payments products taxRates`.split(/\s+/),
 );
-const BOOK_MODULE = /^@\/lib\/(books|inbox)(\/|$)/;
+const BOOK_MODULE = /^@\/lib\/(books|inbox|document-files|import|demo)(\/|$)/;
 const ROW_WRITES = new Set(["insert", "update", "delete"]);
 /** Background code: `lib` but where those writes live or run in a command. */
 const BACKGROUND =
@@ -433,7 +435,9 @@ function writesOf(file: string, src: string) {
     }
   }
   for (const m of f.dynamicImports) {
-    if (BOOK_MODULE.test(aliasOf(file, m))) {
+    // It can name any module, so it is listed like a write.
+    if (m === "<computed>") writes.add("computed import()");
+    else if (BOOK_MODULE.test(aliasOf(file, m))) {
       refused.push(`dynamic import of ${m}`);
     }
   }

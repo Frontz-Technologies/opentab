@@ -172,6 +172,8 @@ const KEPT: Record<string, string[]> = {
     "insert contactIdentifiers",
     "delete contactIdentifiers",
   ],
+  // The messages of one locale.
+  "lib/accountant-package/share-i18n.ts": ["computed import()"],
   // The fixed categories of a country, safe to repeat.
   "lib/expenses/category-seed.ts": ["insert expenseCategories"],
 };
@@ -470,6 +472,18 @@ export async function book() { return inOrg; }
     expect(bookingProblems(job, {})).toEqual([
       "lib/worker/a.ts#insert documents: books outside a command",
       "lib/worker/a.ts#update payments: books outside a command",
+    ]);
+  });
+
+  it("a writer of the files, the import or the demo, or a computed import", () => {
+    const job = {
+      "lib/worker/a.ts": `import { attachReceiptFile } from "@/lib/document-files";
+        import { isDemoOrgClosed } from "@/lib/demo";
+        export const f = (m: string) => import(m);`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/a.ts#computed import(): books outside a command",
+      "lib/worker/a.ts#attachReceiptFile: books outside a command",
     ]);
   });
 
