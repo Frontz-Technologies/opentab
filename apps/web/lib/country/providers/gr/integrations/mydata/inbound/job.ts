@@ -1,5 +1,6 @@
 import { UnrecoverableError } from "bullmq";
 import { createLogger } from "@/lib/logging";
+import { inOrg } from "@/lib/tenancy";
 import type {
   IntegrationSyncResult,
   IntegrationSyncTrigger,
@@ -44,7 +45,7 @@ export async function runMydataIntegrationSync(
     if (!(err instanceof MydataInboundError)) throw err;
     if (err.code === "no_credentials") return { status: "credentials_removed" };
     const code = errorCode(err);
-    await recordSyncError(orgId, code);
+    await inOrg({ orgId }, (db) => recordSyncError(db, orgId, code));
     log.warn("mydata-sync failed", { orgId, trigger, code });
     if (err.code === "rate_limited" && err.retryAfterMs !== undefined) {
       // The next scheduled run resumes from the saved page.
