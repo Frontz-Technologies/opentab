@@ -32,6 +32,8 @@ export interface SweepResult {
   requests: number;
   states: Record<string, number>;
   skippedHosts: string[];
+  /** Organisations whose due documents could not be read. */
+  failed: number;
 }
 
 type SweepContext = Pick<SystemJobContext, "system" | "forEachOrg">;
@@ -67,19 +69,21 @@ function dueInOrg(db: Db, orgId: string, now: Date) {
 }
 
 /**
- * Documents due now, organisations taking turns; at most scanPerOrg per org and
- * scan in all, so one backlog cannot hide the others. The caller caps places per
- * org on documents it really fetches: one behind a paused host uses none.
+ * Documents due now, organisations taking turns, capped per org (scanPerOrg) and
+ * in all (scan), so one backlog cannot hide the others.
  */
 async function dueDocuments(
   { system, forEachOrg }: SweepContext,
   now: Date,
-): Promise<Candidate[]> {
+): Promise<{ turns: Candidate[]; failed: number }> {
   const rows: (Candidate & { rank: number; waiting: Date })[] = [];
-  await forEachOrg(await system.orgsWithDuePdfs(now), async (orgId, inOrg) => {
-    const due = await inOrg((db) => dueInOrg(db, orgId, now));
-    rows.push(...due.map((d, rank) => ({ ...d, orgId, rank })));
-  });
+  const { failed } = await forEachOrg(
+    await system.orgsWithDuePdfs(now),
+    async (orgId, scoped) => {
+      const due = await scoped((db) => dueInOrg(db, orgId, now));
+      rows.push(...due.map((d, rank) => ({ ...d, orgId, rank })));
+    },
+  );
   rows.sort(
     (a, b) => a.rank - b.rank || a.waiting.getTime() - b.waiting.getTime(),
   );
@@ -95,7 +99,7 @@ async function dueDocuments(
   for (let i = 0; i < longest; i++) {
     for (const list of byOrg.values()) if (list[i]) turns.push(list[i]);
   }
-  return turns;
+  return { turns, failed: failed.length };
 }
 
 /**
@@ -157,13 +161,15 @@ export async function runDocumentFetchSweep(
     requests: 0,
     states: {},
     skippedHosts: [],
+    failed: 0,
   };
   const perHost = new Map<string, number>();
   const shared = new Map<string, ReturnType<typeof safeFetch>>();
-  const due = await dueDocuments(jobs, new Date(started));
+  const { turns, failed } = await dueDocuments(jobs, new Date(started));
+  result.failed = failed;
   const fetched = new Map<string, number>();
 
-  for (const c of due) {
+  for (const c of turns) {
     if (
       result.requests >= SWEEP_LIMITS.requests ||
       now() - started >= SWEEP_LIMITS.durationMs
@@ -177,7 +183,13 @@ export async function runDocumentFetchSweep(
     const host = checked.ok ? checked.host : null;
     if (host && pacer.tripped(host)) {
       if (!result.skippedHosts.includes(host)) result.skippedHosts.push(host);
-      await pauseDocument(c).catch(() => undefined);
+      await pauseDocument(c).catch((err) =>
+        log.warn("document pause failed", {
+          orgId: c.orgId,
+          documentId: c.id,
+          errorMessage: err instanceof Error ? err.message : String(err),
+        }),
+      );
       continue;
     }
     if (host && (perHost.get(host) ?? 0) >= SWEEP_LIMITS.perHost) continue;
