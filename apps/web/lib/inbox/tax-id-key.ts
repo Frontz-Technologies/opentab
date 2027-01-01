@@ -1,6 +1,6 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { canonicalTaxId, isoCountry } from "@/lib/contacts";
-import { EU_COUNTRY_CODES } from "@/lib/utils";
+import { EU_COUNTRY_CODES } from "@/lib/geo";
 import { readableTaxSql } from "./tax-id-sql";
 
 /**

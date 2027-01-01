@@ -157,7 +157,7 @@ The cursor is one row per direction in `connector_sync_state` (`mydata:received`
 
 ### File storage keys
 
-Import files wait under `<orgId>/imports/tmp/`. Every other file is a row of `file`, keyed `<orgId>/files/<file id>.<ext>`. An upload goes through `lib/files` only: the row is claimed and committed, the bytes are put, `stored_at` is set. A key is never used twice, and a row without `stored_at` cannot be attached or backed up. The backup manifest (`lib/jobs/backup/manifest.ts`) and the restore drill list the rows of `file` that have bytes.
+Import files wait under `<orgId>/imports/tmp/`. Every other file is a row of `file`, keyed `<orgId>/files/<file id>.<ext>`. An upload goes through `lib/files` only: the row is claimed and committed, the bytes are put, `stored_at` is set. A key is never used twice, and a row without `stored_at` cannot be attached or backed up. The backup manifest (`lib/backup/manifest.ts`) and the restore drill list the rows of `file` that have bytes.
 
 ### Accountant package (`lib/accountant-package/`)
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SystemJobContext } from "@/lib/jobs/define-job";
-import { processSweepFiles } from "@/lib/jobs/processors/sweep-files";
+import { processSweepFiles } from "@/lib/worker/sweep-files";
 
 const mocks = vi.hoisted(() => ({ sweepOrgFiles: vi.fn() }));
 

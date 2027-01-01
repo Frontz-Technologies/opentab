@@ -2,7 +2,7 @@ import { organisations } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { generatePdfFromHtml } from "./pdf";
 import { collectPdfFooterBlocks } from "./pdf-footer-blocks";
-import { renderInvoiceDataHtml } from "@/components/invoicing/invoice-pdf-template";
+import { renderInvoiceDataHtml } from "./pdf-template/invoice-pdf-template";
 import { getCountryProvider } from "@/lib/country";
 import { inOrg } from "@/lib/tenancy";
 import type { Kind } from "@/lib/books";
