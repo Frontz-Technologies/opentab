@@ -84,7 +84,7 @@ vi.mock("@/lib/logging", () => {
   };
 });
 
-import { testAiConnection as testAction } from "@/lib/actions/ai-settings";
+import { testAiConnection as testAction } from "@/app/actions/ai-settings";
 
 let orgId = "";
 

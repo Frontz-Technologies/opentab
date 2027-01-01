@@ -21,6 +21,11 @@ function workerFlags(): string[] {
 
 describe("worker boot", () => {
   it("loads the worker modules and the mailbox the way `pnpm worker` runs them", () => {
+    // As in production, where the worker has no login secret. Better Auth is
+    // lenient while Vitest's `TEST` is set, so that goes too.
+    const env = { ...process.env };
+    delete env.BETTER_AUTH_SECRET;
+    delete env.TEST;
     const run = spawnSync(
       process.execPath,
       [tsxCli, ...workerFlags(), "__tests__/fixtures/worker-imports.ts"],
@@ -29,7 +34,8 @@ describe("worker boot", () => {
         encoding: "utf8",
         timeout: 90_000,
         env: {
-          ...process.env,
+          ...env,
+          NODE_ENV: "production",
           DATABASE_URL: "postgres://u:p@localhost:5432/none",
           REDIS_URL: "redis://localhost:6379",
           ENCRYPTION_KEY: "ab".repeat(32),

@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { FolderTree, Plus, Upload } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/ui/pagination";
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 import { can } from "@/lib/permissions";
 import { clampPage, DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { getSession } from "@/lib/session";

@@ -10,7 +10,7 @@ import {
   MCP_WRITE_SCOPE,
   OFFERED_SCOPES,
 } from "@/lib/mcp";
-import { contextForWeb } from "@/lib/capabilities";
+import { contextForWeb } from "@/lib/web-context";
 import { disconnectApp } from "./actions";
 
 export default async function ConnectedAppsPage() {

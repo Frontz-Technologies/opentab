@@ -1,6 +1,7 @@
 "use server";
 
-import { ensureDemoAccount, isDemoModeEnabled } from "@/lib/demo/ensure";
+import { auth } from "@/lib/auth-server";
+import { ensureDemoAccount, isDemoModeEnabled } from "@/lib/demo";
 import { DEMO_USER } from "@/lib/demo/data-pool";
 import { createLogger } from "@/lib/logging";
 
@@ -14,7 +15,7 @@ export async function getDemoCredentialsAction(): Promise<
 > {
   if (!isDemoModeEnabled()) return { unavailable: true };
   try {
-    await ensureDemoAccount();
+    await ensureDemoAccount(auth);
   } catch (error) {
     logger.error("demo.start-failed", { error });
     return { unavailable: true };

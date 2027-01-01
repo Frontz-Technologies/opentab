@@ -14,7 +14,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { InsecureConnectionBanner } from "@/components/layout/insecure-connection-banner";
 import { HydrationMarker } from "@/components/layout/hydration-marker";
-import { getUserPreferences } from "@/lib/actions/user-preferences";
+import { getUserPreferences } from "@/app/actions/user-preferences";
 import {
   resolveTheme,
   THEME_COOKIE_NAME,

@@ -10,10 +10,10 @@ const h = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/lib/capabilities", () => ({
+vi.mock("@/lib/capabilities", () => ({ todayFor: () => "2026-12-10" }));
+vi.mock("@/lib/web-context", () => ({
   runAction: h.runAction,
   contextForWeb: async () => ({}),
-  todayFor: () => "2026-12-10",
 }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({

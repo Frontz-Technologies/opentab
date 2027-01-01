@@ -1,6 +1,7 @@
 "use server";
 
-import { formDataToObject, runAction } from "@/lib/capabilities";
+import { formDataToObject } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 export async function createProduct(formData: FormData) {
   return runAction("create_product", formDataToObject(formData));

@@ -63,7 +63,7 @@ opentab/
 ```
 Browser
   └─▶ Next.js Middleware (auth check)
-        ├─ Unauthenticated → redirect to /sign-in
+        ├─ Unauthenticated → redirect to /login
         └─ Authenticated
               └─▶ Server Component
                     └─▶ getSession()
@@ -103,7 +103,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 
 const session = await auth.api.getSession({ headers: await headers() });
-if (!session) redirect("/sign-in");
+if (!session) redirect("/login");
 const { user, session: sessionData } = session;
 ```
 
@@ -441,7 +441,7 @@ Each integration owns its UI strings under `integrations.<kind>.*` in `apps/web/
 
 ### Adding a new country
 
-Create `providers/xx.ts`, register in `country/index.ts`, add `integrations.<kind>.*` translation keys, ship.
+Write a package under `packages/` that exports a `CountryProvider` (the contract is `@opentab/country-kit`), add it to `apps/web`'s dependencies and register it in `apps/web/lib/country/countries.ts`, then add its `integrations.<kind>.*` translation keys.
 
 ### Plugin marketplace
 
@@ -472,20 +472,15 @@ Each group also carries an accounting-classification `type` enum (`operating_exp
 - `tax/types.ts` — org tax settings; the projection types live in `@opentab/country-kit` (country-specific calculators live under `lib/country/providers/*`)
 - `insights/` — AI-powered financial insight generation via OpenRouter
 - `export/` — report export utilities
-- `cache.ts` — cache wrapper for expensive aggregations (currently a pass-through; no Redis caching)
 
 ### What the numbers mean (VAT basis)
 
-`lib/reports/basis.ts` states what the queries count; the SQL reads the same constants.
+`lib/reports/basis.ts` states what the queries count, built from the constants their SQL reads.
 
 - **Revenue is net of VAT**: `SUM(tax_exclusive_total * exchange_rate)` over issued sale documents (`lib/reports/document-sql.ts`), credit notes subtracted, by issue date. A credit note reduces revenue once. A void invoice counts only when credit notes credit it in full: it then counts in its own period and the notes in theirs. Any other void invoice, and credit notes linked to it, count as nothing.
 - **Expenses** are net of VAT only when the business reclaims VAT. `organisation.vat_registered` decides (true, false, or null = detect: the business has issued an invoice that charged VAT). A business that does not reclaim VAT keeps expenses at the full amount, because VAT paid is a cost for it. `resolveReclaimsVat()` in `vat-status.ts` is the one place that answers this.
 - **Outstanding and overdue stay gross** (the open balance, what the client still owes) and count issued invoices.
 - **VAT report**: output VAT counts the same documents as revenue and subtracts credit notes; base and VAT come from the stored line taxes, also for tax-inclusive prices. Input VAT comes from the same stored line taxes of bills, minus supplier credits: no rate is guessed.
-
-### Cache Strategy
-
-Report queries can be expensive for organisations with large transaction volumes. `lib/reports/cache.ts` exposes `getCachedOrCompute` as the seam for caching, but caching is not implemented yet: it calls `compute()` directly, so queries run against PostgreSQL.
 
 ### UI Components
 
@@ -511,20 +506,20 @@ The AI layer uses the Vercel AI SDK. The base URL picks the package: OpenRouter,
 
 ### Capabilities
 
-| Feature             | Location                        | Description                                                      |
-| ------------------- | ------------------------------- | ---------------------------------------------------------------- |
-| Receipt extraction  | `lib/expenses/ai-extraction.ts` | OCR and structured data extraction from uploaded receipts        |
-| Import column match | `lib/import/core/ai-match.ts`   | Suggests which column of an uploaded file is which field         |
-| Chat assistant      | `lib/ai/`, `components/ai/`     | Conversational interface with function calling for financial Q&A |
+| Feature             | Location                           | Description                                                      |
+| ------------------- | ---------------------------------- | ---------------------------------------------------------------- |
+| Receipt extraction  | `lib/expenses/ai-extraction.ts`    | OCR and structured data extraction from uploaded receipts        |
+| Import column match | `lib/import/core/ai-match.ts`      | Suggests which column of an uploaded file is which field         |
+| Chat assistant      | `lib/assistant/`, `components/ai/` | Conversational interface with function calling for financial Q&A |
 
 ### Chat Assistant Architecture
 
 The AI assistant (`app/api/ai/chat/route.ts`) uses the Vercel AI SDK's `streamText` with function calling:
 
-- **System prompt** (`lib/ai/system-prompt.ts`) — provides org context, user role, and available capabilities
-- **Tools** (`lib/ai/tools.ts`) — the read-only insight queries (`lib/capabilities/areas/insights/`, the same queries as the report pages), the draft tools for roles that may write, and the country tools
+- **System prompt** (`lib/assistant/system-prompt.ts`) — provides org context, user role, and available capabilities
+- **Tools** (`lib/assistant/tools.ts`) — the read-only insight queries (`lib/capabilities/areas/insights/`, the same queries as the report pages), the draft tools for roles that may write, and the country tools
 - **Rate limiting** (`lib/rate-limit`) — per-org, per-user and sign-in limits in Redis, shared by every instance. Chat and MCP check a long window and a short burst window together (chat 20 per 60 s and 5 per 10 s, MCP 30 per 60 s and 10 per 10 s); sign-in and FX preview use one fixed window. Sign-in keys are an HMAC of the client address and path, so no address or reset token reaches Redis. When Redis is down every request is refused by default; the only exceptions are the session reads `/api/auth/get-session` and `/api/auth/list-sessions` (exact match) on the auth routes, and `/api/auth/sign-out`, which is never limited
-- **Writing tools** — `createDraftInvoice` and `bookExpense` save nothing. Each stores a proposal (`create_invoice`, `create_bill`) and returns its id, also where the organisation lets writes run alone. The chat shows that proposal, the user can edit, approve or reject it, and approving runs the stored input through `execute`, with its audit row. A new message in the thread withdraws an open proposal. In the history the model reads, such a call answers with what became of the proposal (`withProposalOutcomes`), not with "waiting". The card of a new bill also names a booked one it may repeat (`areas/documents/same-bill.ts`). Issuing and sending are not tools. Nothing under `lib/ai/tools/` imports the shared `db` or a writer of `lib/books`
+- **Writing tools** — `createDraftInvoice` and `bookExpense` save nothing. Each stores a proposal (`create_invoice`, `create_bill`) and returns its id, also where the organisation lets writes run alone. The chat shows that proposal, the user can edit, approve or reject it, and approving runs the stored input through `execute`, with its audit row. A new message in the thread withdraws an open proposal. In the history the model reads, such a call answers with what became of the proposal (`withProposalOutcomes`), not with "waiting". The card of a new bill also names a booked one it may repeat (`areas/documents/same-bill.ts`). Issuing and sending are not tools. Nothing under `lib/assistant/tools/` imports the shared `db` or a writer of `lib/books`
 - **Saved threads** (`lib/ai-threads/`, table `ai_chat_thread`) — each conversation is a row private to its user within one organisation (every query filters by `org_id` and `user_id`; a thread id of someone else answers 404). The server owns the history: the browser posts `{ id, message }` only, and `prepareTurn` merges that one message into the stored thread. From the browser it takes only the text of a new user message, so a replayed history cannot fake a tool result. The route reads its own copy of the stream to the end, so the thread gets the reply even when the browser stops reading. A disconnect cancels the model call and what was streamed so far is saved. Errors are logged by name or code only, never by message, since a message can quote the conversation. On end it re-reads the thread and writes only this turn's reply (by message id, after the message it answers) with a compare-and-set and a few retries, so two tabs on one thread keep each other's messages and a thread deleted meanwhile stays deleted. Caps: 50 threads per user and org; 100 messages and 512 KB per thread refuse only a new user message (413, with room kept for the reply). A reply to an accepted message is always stored, shortened with a note only past a far higher hard limit.
 - **Client** (`components/ai/ai-chat-provider.tsx`) — one `useChat` instance with `DefaultChatTransport`, mounted above the sheet so closing the sheet keeps the conversation. Assistant text renders as it streams. A proposal card calls the proposal actions itself; the chat is not part of the decision
 - **Markdown safety** (`components/ai/ai-markdown.tsx`) — model output is untrusted: images are dropped, raw HTML is skipped and links render as plain text with the URL shown

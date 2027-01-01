@@ -18,11 +18,18 @@ export function setSharedDb(db: unknown): void {
   guarded = guardSharedDb(current);
 }
 
+// Auth takes `db` when it loads, before a test sets one: fail on first use.
+const unset = new Proxy({} as Db, {
+  get(_, key) {
+    if (!guarded) throw new Error("setSharedDb was not called");
+    return Reflect.get(guarded, key);
+  },
+});
+
 export function sharedDbModule() {
   return {
     get db(): Db {
-      if (!guarded) throw new Error("setSharedDb was not called");
-      return guarded;
+      return guarded ?? unset;
     },
   };
 }

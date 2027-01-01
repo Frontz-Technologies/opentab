@@ -27,9 +27,9 @@ vi.mock("next/navigation", () => ({
     throw new Error("not found");
   }),
 }));
-vi.mock("@/lib/capabilities", () => ({
+vi.mock("@/lib/capabilities", () => ({ todayFor: () => "2026-03-10" }));
+vi.mock("@/lib/web-context", () => ({
   contextForWeb: vi.fn(async () => ({})),
-  todayFor: () => "2026-03-10",
 }));
 vi.mock("@/lib/ai/settings", () => ({
   isReceiptExtractionEnabled: vi.fn(async () => false),

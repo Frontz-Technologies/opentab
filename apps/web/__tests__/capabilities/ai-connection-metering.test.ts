@@ -12,7 +12,8 @@ const held = vi.hoisted(() => ({
   db: undefined as unknown,
   fetch: vi.fn<(...args: unknown[]) => Promise<Response>>(),
 }));
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/lib/rate-limit", async (original) => ({
+  ...(await original<typeof import("@/lib/rate-limit")>()),
   aiConnectionTestRateLimit: {
     consume: async () => ({ ok: true, remaining: 5 }),
   },

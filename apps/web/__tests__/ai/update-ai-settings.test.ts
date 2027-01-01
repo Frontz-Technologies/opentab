@@ -63,7 +63,7 @@ vi.mock("@/lib/logging", () => {
   };
 });
 
-import { updateAiSettings as updateAction } from "@/lib/actions/ai-settings";
+import { updateAiSettings as updateAction } from "@/app/actions/ai-settings";
 
 /** The result in the words these tests were written in. */
 async function updateAiSettings(raw: unknown) {
