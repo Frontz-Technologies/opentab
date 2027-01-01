@@ -27,8 +27,8 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -37,7 +37,8 @@ vi.mock("@/lib/invoicing", () => ({
   renderCreditNotePdf: vi.fn(async () => ({ pdf: Buffer.from("%PDF") })),
 }));
 
-import { buildPackage, getMonthChecklist } from "@/lib/accountant-package";
+import { buildPackage } from "@/lib/accountant-package";
+import { getMonthChecklist } from "./helpers/accountant-package-scoped";
 import { seedFile } from "./helpers/documents-fixtures";
 
 const PERIOD = "2026-03";

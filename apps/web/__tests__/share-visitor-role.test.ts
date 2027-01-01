@@ -22,11 +22,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
-    return dbHolder.current;
-  },
-}));
 vi.mock("@/lib/tenancy/pool", () => ({
   get appDb() {
     return dbHolder.current;

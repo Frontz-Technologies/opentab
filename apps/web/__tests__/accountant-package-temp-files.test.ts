@@ -18,6 +18,8 @@ import {
   writeUpload,
 } from "./helpers/accountant-package-fixture";
 import { seedReadyPackage } from "./helpers/share-fixture";
+import { orgScope } from "./helpers/org-scope";
+import { systemRoleDb } from "./helpers/system-role-db";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -27,16 +29,30 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
+}));
+vi.mock("@/lib/tenancy/system-pool", () => ({
+  systemDb: () => systemRoleDb(dbHolder.current),
 }));
 vi.mock("@/lib/logging", () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { sweepStrayPackageTempFiles } from "@/lib/accountant-package";
+import { sweepOrgPackageTempFiles } from "@/lib/accountant-package";
+import { system } from "@/lib/tenancy/system";
+
+/** Every organisation the daily job names, each in its own scope. */
+async function sweepStrayPackageTempFiles() {
+  let removed = 0;
+  for (const orgId of await system.orgsWithPackages()) {
+    const inOrg = orgScope(dbHolder.current, orgId);
+    removed += await sweepOrgPackageTempFiles(inOrg, orgId);
+  }
+  return removed;
+}
 
 const DAY_MS = 86_400_000;
 
