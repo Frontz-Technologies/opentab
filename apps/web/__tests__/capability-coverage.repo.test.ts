@@ -215,6 +215,7 @@ const BOOKING: Record<string, string[]> = {
   "lib/worker/process-source-record.ts": [
     "completeSourceRecord",
     "ignoreStagedSource",
+    "releaseUnsettledTries",
     "resumeSourceRecord",
     "saveIncompleteReading",
     "setReadState",
