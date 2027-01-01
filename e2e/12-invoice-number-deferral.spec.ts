@@ -14,7 +14,6 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("Invoice number deferral", () => {
   let page: Page;
-  let invoiceId: string;
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage();
@@ -27,7 +26,7 @@ test.describe("Invoice number deferral", () => {
     });
 
     // Create draft invoice; the app opens its detail page after saving.
-    invoiceId = await draftSale(page, {
+    await draftSale(page, {
       client: "Deferral Test Client",
       name: "Deferral smoke item",
       price: "75",

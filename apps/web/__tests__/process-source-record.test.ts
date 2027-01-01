@@ -99,7 +99,6 @@ import { ExtractionDeclined } from "@/lib/expenses/ai-extraction";
 import { processSourceRecord } from "@/lib/jobs/processors/process-source-record";
 import {
   getStagedSource,
-  ignoreStagedSource,
   savedPaidProof,
   savedPaymentQuote,
   savedTotal,

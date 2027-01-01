@@ -2,7 +2,7 @@
 // it, the builder drafts the expense. A throw fails this record; the caller
 // counts it.
 
-import { and, asc, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   countryIntegrationSubmissions,
@@ -17,7 +17,6 @@ import {
   type InboxItemSource,
 } from "@opentab/db/schema";
 import { db } from "@/lib/db";
-import { createLogger } from "@/lib/logging";
 import {
   ingestSourceRecord,
   refreshStoredRow,
@@ -25,7 +24,7 @@ import {
   type IngestOutcome,
   isDamagedRow,
 } from "@/lib/inbox";
-import { addIgnored, type SyncCounts } from "./counts";
+import type { SyncCounts } from "./counts";
 import type { MydataCursor } from "./cursor";
 import {
   buildableCreditTypes,
@@ -48,8 +47,6 @@ import { noteBuildFailure } from "./build-failure";
 import { BuildError, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
-
-const log = createLogger("mydata-record-dispatch");
 
 export interface RecordContext {
   orgId: string;

@@ -23,9 +23,6 @@ function stateOf(part: unknown): unknown {
   return isRecord(part) ? part.state : undefined;
 }
 
-/** Zero-width space, joiners, word joiner, BOM, directional marks. */
-const INVISIBLE = /[\u200B-\u200F\u2060\uFEFF]/g;
-
 /** NUL cannot be stored in a PostgreSQL text column, and is never real text. */
 function stripNul(text: string): string {
   return text.replaceAll("\u0000", "");

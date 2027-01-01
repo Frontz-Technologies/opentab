@@ -36,7 +36,6 @@ import {
   type TestDatabase,
 } from "@opentab/db/test-utils";
 import {
-  contacts,
   countryIntegrationSubmissions,
   documentFlags,
   DOCUMENT_FLAG_KIND,

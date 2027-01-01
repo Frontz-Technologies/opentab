@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { expenseCategories, expenseGroups } from "@opentab/db/schema";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, asc } from "drizzle-orm";
 import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
 import { CategoryList } from "./category-list";
 

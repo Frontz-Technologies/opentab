@@ -2,7 +2,6 @@ import "server-only";
 
 import { generateText, tool } from "ai";
 import { z } from "zod";
-import type { Db } from "@opentab/db";
 import { decryptApiKey } from "./encryption";
 import { getEnvAiApiKey, getFeatureModel } from "./features";
 import { AI_PRESETS } from "./presets";
