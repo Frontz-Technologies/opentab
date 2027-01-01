@@ -29,12 +29,9 @@ import {
   isFeatureEnabled,
   type AiSecret,
 } from "@/lib/ai";
-import {
-  ExtractionDeclined,
-  extractReceiptData,
-  getFile,
-} from "@/lib/expenses";
+import { ExtractionDeclined, extractReceiptData } from "@/lib/expenses";
 import type { FileScope } from "@/lib/files";
+import { getFile } from "@/lib/storage";
 import { createLogger } from "@/lib/logging";
 import { isMailboxEnabled } from "@/lib/mailbox";
 

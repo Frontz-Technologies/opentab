@@ -36,6 +36,7 @@ async function loadRoute() {
   vi.doMock("@/lib/session", () => ({ getSession: getSessionMock }));
   vi.doMock("@/lib/storage/s3-client", () => ({
     s3Client: { send: sendMock },
+    s3BrowserClient: { send: sendMock },
     BUCKET: "test-bucket",
     S3_PUBLIC_ENDPOINT: undefined,
   }));

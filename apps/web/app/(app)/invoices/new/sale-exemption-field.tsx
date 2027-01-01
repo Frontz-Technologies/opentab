@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { VAT_EXEMPTIONS, type VatExemptionId } from "@/lib/entities";
+import { VAT_EXEMPTIONS, type VatExemptionId } from "@/lib/books/client";
 import { FieldError, errorProps } from "@/components/invoicing/line-item-parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

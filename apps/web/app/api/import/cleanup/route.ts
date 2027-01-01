@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/authorize";
-import { deleteTempFile } from "@/lib/expenses/file-storage";
+import { deleteStoredFile } from "@/lib/storage";
 import { isValidImportId } from "@/lib/import/import-id";
 
 // Cleanup endpoint for the import wizard's beforeunload sendBeacon POST. Server
@@ -23,6 +23,6 @@ export async function POST(req: NextRequest) {
   }
 
   const key = `${principal.orgId}/imports/tmp/${body.importId}.csv`;
-  await deleteTempFile(key);
+  await deleteStoredFile(key);
   return NextResponse.json({ ok: true });
 }

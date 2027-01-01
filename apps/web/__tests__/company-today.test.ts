@@ -7,7 +7,7 @@ import {
   type TestDatabase,
 } from "@opentab/db/test-utils";
 import { companyToday } from "@/lib/inbox";
-import { countryZone } from "@/lib/country/client";
+import { countryZone } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/country/countries";
 
 let db: TestDatabase;
@@ -41,7 +41,7 @@ describe("companyToday", () => {
 
 describe("countryZone", () => {
   it.each(COUNTRIES.map((load) => [load().code, load()] as const))(
-    "is the zone lib/country names for %s",
+    "is the zone the provider names for %s",
     (code, provider) => {
       expect(countryZone(code)).toBe(provider.defaultTimeZone ?? "UTC");
     },

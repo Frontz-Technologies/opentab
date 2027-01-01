@@ -6,7 +6,7 @@ import {
   optionalText,
   requiredText,
 } from "../core/row-fields";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "@/lib/books/client";
 import { QUANTITY_MAX } from "@/lib/validation";
 
 // reason is required (enum CREDIT_NOTE_REASON); parentInvoiceNumber is an

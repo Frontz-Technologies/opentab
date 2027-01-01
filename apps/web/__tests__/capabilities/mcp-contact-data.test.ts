@@ -66,7 +66,11 @@ describe("contact data over MCP (AC-1.3)", () => {
       input: { query: "twin co" },
     });
     expect(body.contacts).toHaveLength(2);
-    const text = JSON.stringify(res);
+    // A random id may hold the digits, so ids are left out.
+    const text = JSON.stringify(res).replace(
+      /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g,
+      "",
+    );
     for (const leak of [
       "Chania",
       "Patras",

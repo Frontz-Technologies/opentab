@@ -96,6 +96,8 @@ async function insertRow(
     selfAssessedVat: record.selfAssessedVat ?? null,
     bookedVat: record.bookedVat ?? null,
     reviewReason: record.reviewReason ?? null,
+    paidOnSpot: record.paidOnSpot ?? null,
+    creditParkReason: record.creditParkReason ?? null,
     currency: record.currency?.toUpperCase() ?? null,
     issueDate: record.issueDate,
     rawPayloadJson: record.rawPayload ?? null,

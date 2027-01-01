@@ -1,34 +1,32 @@
-import type { InboxItem } from "@opentab/db/schema";
-import { INBOX_ITEM_SOURCE } from "@opentab/db/schema";
+import type { InboxCreditParkReason } from "@opentab/db/schema";
+import {
+  MYDATA_CURRENCY,
+  type ParsedInvoice,
+} from "@opentab/country-gr/mydata";
 import { buildableCreditTypes, purchaseCreditTypes } from "./document-policy";
 import { checkLineTotals } from "./vat-groups";
-import { payloadAsInvoice } from "./received-builder";
-import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
+import type { MydataDirection } from "./interpret";
 
 /**
- * Row-only reason a stored credit note cannot be built: currency (a sales
- * credit note not in euro) or totals (lines do not add up to the summary). null
- * when the row does not show the cause, e.g. a type left for the user.
+ * Why a credit note cannot be built: currency (a sales credit note not in euro)
+ * or totals (lines do not add up to the summary). null when the record does not
+ * show the cause, e.g. a type left for the user.
  */
 export function creditParkReason(
-  row: Pick<InboxItem, "currency" | "rawPayloadJson" | "source">,
-): "currency" | "totals" | null {
+  invoice: ParsedInvoice,
+  direction: MydataDirection,
+): InboxCreditParkReason | null {
   try {
-    const p = payloadAsInvoice(row.rawPayloadJson);
-    const type = p.invoiceHeader.invoiceType;
-    const purchase =
-      row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
-      purchaseCreditTypes().includes(type);
+    const type = invoice.invoiceHeader.invoiceType;
+    const transmitted = direction === "transmitted";
+    const purchase = transmitted && purchaseCreditTypes().includes(type);
     if (!purchase && !buildableCreditTypes().includes(type)) return null;
-    if (
-      !purchase &&
-      row.source === INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED &&
-      row.currency &&
-      row.currency.toUpperCase() !== MYDATA_CURRENCY
-    ) {
+    const currency = invoice.invoiceHeader.currency?.toUpperCase();
+    if (!purchase && transmitted && currency && currency !== MYDATA_CURRENCY) {
       return "currency";
     }
-    return checkLineTotals(p.invoiceDetails, p.invoiceSummary).ok
+    if (invoice.invoiceDetails.length === 0) return null;
+    return checkLineTotals(invoice.invoiceDetails, invoice.invoiceSummary).ok
       ? null
       : "totals";
   } catch {

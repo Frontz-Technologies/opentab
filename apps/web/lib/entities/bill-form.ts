@@ -8,7 +8,7 @@ import {
   type AmountOverflow,
 } from "./document-amounts";
 import { lineSchema } from "./document-line";
-import { SALE_CATEGORIES } from "./vat-exemption";
+import { SALE_CATEGORIES } from "@/lib/books/client";
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 

@@ -106,6 +106,15 @@ export const INBOX_ITEM_LINK_METHOD = {
 export type InboxItemLinkMethod =
   (typeof INBOX_ITEM_LINK_METHOD)[keyof typeof INBOX_ITEM_LINK_METHOD];
 
+/** Why a credit note cannot be built, as far as its record shows. */
+export const INBOX_CREDIT_PARK_REASON = {
+  CURRENCY: "currency",
+  TOTALS: "totals",
+} as const;
+
+export type InboxCreditParkReason =
+  (typeof INBOX_CREDIT_PARK_REASON)[keyof typeof INBOX_CREDIT_PARK_REASON];
+
 export type InboxItemKind =
   "invoice" | "credit_note" | "bill" | "supplier_credit";
 
@@ -187,6 +196,11 @@ export const inboxItems = pgTable(
       length: 30,
     }).$type<InboxItemLinkMethod>(),
     ignoreReason: text("ignore_reason"),
+    // What the source's mapper reads from the payload. Null: not stated.
+    paidOnSpot: boolean("paid_on_spot"),
+    creditParkReason: varchar("credit_park_reason", {
+      length: 10,
+    }).$type<InboxCreditParkReason>(),
     // Last code of a failed build from this row; cleared when the row is linked or ignored.
     buildFailure: varchar("build_failure", {
       length: 40,
@@ -230,6 +244,10 @@ export const inboxItems = pgTable(
       oneOf(table.direction, INBOX_ITEM_DIRECTION),
     ),
     check("inbox_item_source_check", oneOf(table.source, INBOX_ITEM_SOURCE)),
+    check(
+      "inbox_item_credit_park_reason_check",
+      oneOf(table.creditParkReason, INBOX_CREDIT_PARK_REASON),
+    ),
     check(
       "inbox_item_pdf_state_check",
       oneOf(table.pdfState, INBOX_ITEM_PDF_STATE),

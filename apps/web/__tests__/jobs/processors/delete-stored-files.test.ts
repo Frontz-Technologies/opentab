@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const deleteTempFileMock = vi.hoisted(() =>
+const deleteStoredFileMock = vi.hoisted(() =>
   vi.fn().mockResolvedValue(undefined),
 );
-vi.mock("@/lib/expenses/file-storage", () => ({
-  deleteTempFile: deleteTempFileMock,
+vi.mock("@/lib/storage", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  deleteStoredFile: deleteStoredFileMock,
 }));
 const errorMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/logging", () => ({
@@ -12,12 +13,12 @@ vi.mock("@/lib/logging", () => ({
 }));
 
 beforeEach(() => {
-  deleteTempFileMock.mockClear();
+  deleteStoredFileMock.mockClear();
   errorMock.mockClear();
 });
 
 describe("delete-stored-files processor", () => {
-  it("calls deleteTempFile once per file path in the payload", async () => {
+  it("calls deleteStoredFile once per file path in the payload", async () => {
     const { processDeleteStoredFiles } =
       await import("../../../lib/worker/delete-stored-files");
 
@@ -31,16 +32,16 @@ describe("delete-stored-files processor", () => {
       ],
     });
 
-    expect(deleteTempFileMock).toHaveBeenCalledTimes(3);
-    expect(deleteTempFileMock).toHaveBeenNthCalledWith(
+    expect(deleteStoredFileMock).toHaveBeenCalledTimes(3);
+    expect(deleteStoredFileMock).toHaveBeenNthCalledWith(
       1,
       "org-1/expenses/b.pdf",
     );
-    expect(deleteTempFileMock).toHaveBeenNthCalledWith(
+    expect(deleteStoredFileMock).toHaveBeenNthCalledWith(
       2,
       "org-1/expenses/c.pdf",
     );
-    expect(deleteTempFileMock).toHaveBeenNthCalledWith(
+    expect(deleteStoredFileMock).toHaveBeenNthCalledWith(
       3,
       "org-1/expenses/d.pdf",
     );
@@ -66,7 +67,7 @@ describe("delete-stored-files processor", () => {
         filePaths: ["../../etc/passwd"],
       }),
     ).rejects.toThrow();
-    expect(deleteTempFileMock).not.toHaveBeenCalled();
+    expect(deleteStoredFileMock).not.toHaveBeenCalled();
   });
 
   it("returns deleted=0 for an empty file list", async () => {
@@ -77,14 +78,14 @@ describe("delete-stored-files processor", () => {
       ownerId: "exp-1",
       filePaths: [],
     });
-    expect(deleteTempFileMock).not.toHaveBeenCalled();
+    expect(deleteStoredFileMock).not.toHaveBeenCalled();
     expect(result.deleted).toBe(0);
   });
 
   const failing = async (finalAttempt: boolean) => {
     const { processDeleteStoredFiles } =
       await import("../../../lib/worker/delete-stored-files");
-    deleteTempFileMock.mockRejectedValueOnce(new Error("storage down"));
+    deleteStoredFileMock.mockRejectedValueOnce(new Error("storage down"));
     await expect(
       processDeleteStoredFiles(
         {

@@ -49,11 +49,14 @@ vi.mock("@/lib/jobs", async (importOriginal) => ({
   }),
 }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
-vi.mock("@/lib/expenses/file-storage", () => ({
-  getFile: vi.fn(),
-}));
 vi.mock("@/lib/storage", async (importOriginal) =>
-  (await import("./helpers/memory-storage")).memoryStorage(importOriginal),
+  (await import("./helpers/memory-storage")).memoryStorage(
+    importOriginal,
+    undefined,
+    {
+      getFile: vi.fn(),
+    },
+  ),
 );
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),

@@ -28,3 +28,9 @@ export function listExpenseGroups(db: Db) {
     .where(eq(expenseGroups.active, true))
     .orderBy(asc(expenseGroups.sortOrder));
 }
+
+/** The categories that are on, as the pickers show them. */
+export async function activeCategories(db: Db, orgId: string) {
+  const rows = await listExpenseCategories(db, orgId, { activeOnly: true });
+  return rows.map(({ id, name }) => ({ id, name }));
+}

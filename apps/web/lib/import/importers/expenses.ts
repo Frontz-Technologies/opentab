@@ -6,7 +6,7 @@ import {
   optionalText,
   TAX_EXCEEDS_TOTAL,
 } from "../core/row-fields";
-import { MOST_AMOUNT } from "@/lib/entities";
+import { MOST_AMOUNT } from "@/lib/books/client";
 
 // CSV number is the supplier's own invoice number; document matching reads it.
 export const expenseRowSchema = z

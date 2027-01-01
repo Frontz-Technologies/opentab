@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Field, SectionHeading } from "@/components/forms/form-field";
-import { LINE_CATEGORIES } from "@/lib/entities";
+import { LINE_CATEGORIES } from "@/lib/books/client";
 
 /** A select item cannot be empty, so "no rate" is this value in the list and "" in the form. */
 const NO_RATE = "none";
