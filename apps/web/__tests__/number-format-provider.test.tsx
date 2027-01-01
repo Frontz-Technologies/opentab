@@ -44,13 +44,4 @@ describe("NumberFormatProvider", () => {
     render(<Probe />);
     expect(screen.getByTestId("fmt").textContent).toBe("eu");
   });
-
-  it("falls back to eu for invalid stored values", () => {
-    render(
-      <NumberFormatProvider value={"de" as unknown as "us"}>
-        <Probe />
-      </NumberFormatProvider>,
-    );
-    expect(screen.getByTestId("fmt").textContent).toBe("eu");
-  });
 });

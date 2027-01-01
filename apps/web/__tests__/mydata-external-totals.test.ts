@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { computeExternalTotals } from "../lib/country/providers/gr/integrations/mydata/inbound/external-totals";
+import { externalExtrasNote } from "../lib/country/providers/gr/integrations/mydata/inbound/external-totals";
 
-const zero = {
+const summary = {
+  totalNetValue: "100.00",
+  totalVatAmount: "24.00",
+  totalGrossValue: "124.00",
   totalWithheldAmount: "0.00",
   totalFeesAmount: "0.00",
   totalStampDutyAmount: "0.00",
@@ -9,92 +12,29 @@ const zero = {
   totalDeductionsAmount: "0.00",
 };
 
-describe("computeExternalTotals", () => {
-  it("has nothing paid and no extras without withholding", () => {
-    const t = computeExternalTotals({
-      ...zero,
-      totalNetValue: "100.00",
-      totalVatAmount: "24.00",
-      totalGrossValue: "124.00",
-    });
-    expect(t).toMatchObject({
-      subtotal: "100.00",
-      taxAmount: "24.00",
-      total: "124.00",
-      amountPaid: "0.00",
-      balance: "124.00",
-      extras: {},
-      grossMatchesFormula: true,
-    });
+describe("externalExtrasNote", () => {
+  it("is empty without amounts beyond net and VAT", () => {
+    expect(externalExtrasNote(summary)).toBe("");
   });
 
-  it("counts the withheld part as paid and does not reduce the total", () => {
-    const t = computeExternalTotals({
-      ...zero,
-      totalWithheldAmount: "20.00",
-      totalNetValue: "100.00",
-      totalVatAmount: "24.00",
-      totalGrossValue: "104.00",
-    });
-    expect(t.total).toBe("124.00");
-    expect(t.amountPaid).toBe("20.00");
-    expect(t.balance).toBe("104.00");
-    expect(t.grossMatchesFormula).toBe(true);
+  it("names the withheld part", () => {
+    expect(
+      externalExtrasNote({ ...summary, totalWithheldAmount: "20.00" }),
+    ).toBe("myDATA amounts not in the total: withheld 20.00");
   });
 
-  it("keeps fees, stamp duty, other taxes and deductions as extras only", () => {
-    const t = computeExternalTotals({
-      totalNetValue: "100.00",
-      totalVatAmount: "24.00",
-      totalWithheldAmount: "0.00",
-      totalFeesAmount: "1.00",
-      totalStampDutyAmount: "0.50",
-      totalOtherTaxesAmount: "0.00",
-      totalDeductionsAmount: "2.00",
-      totalGrossValue: "123.50",
-    });
-    expect(t.extras).toEqual({
-      fees: "1.00",
-      stampDuty: "0.50",
-      deductions: "2.00",
-    });
-    expect(t.subtotal).toBe("100.00");
-    expect(t.total).toBe("124.00");
-    expect(t.grossMatchesFormula).toBe(true);
-  });
-
-  it("never lets the paid amount exceed the total and flags a gross mismatch", () => {
-    const t = computeExternalTotals({
-      ...zero,
-      totalWithheldAmount: "500.00",
-      totalNetValue: "10.00",
-      totalVatAmount: "0.00",
-      totalGrossValue: "10.00",
-    });
-    expect(t.amountPaid).toBe("10.00");
-    expect(t.balance).toBe("0.00");
-    expect(t.grossMatchesFormula).toBe(false);
-  });
-
-  it("never adds fees to the subtotal or total, whatever the gross", () => {
-    // 1000 + 240 + 5 + 1.50 - 200 = 1046.50: the full formula holds.
-    const t = computeExternalTotals({
-      totalNetValue: "1000.00",
-      totalVatAmount: "240.00",
-      totalWithheldAmount: "200.00",
-      totalFeesAmount: "5.00",
-      totalStampDutyAmount: "1.50",
-      totalOtherTaxesAmount: "0.00",
-      totalDeductionsAmount: "0.00",
-      totalGrossValue: "1046.50",
-    });
-    expect(t).toMatchObject({
-      subtotal: "1000.00",
-      taxAmount: "240.00",
-      total: "1240.00",
-      amountPaid: "200.00",
-      balance: "1040.00",
-      grossMatchesFormula: true,
-    });
+  it("names every non-zero amount, in one order", () => {
+    expect(
+      externalExtrasNote({
+        ...summary,
+        totalWithheldAmount: "20.00",
+        totalFeesAmount: "1.00",
+        totalStampDutyAmount: "0.50",
+        totalOtherTaxesAmount: "3.00",
+        totalDeductionsAmount: "2.00",
+      }),
+    ).toBe(
+      "myDATA amounts not in the total: fees 1.00, stamp duty 0.50, other taxes 3.00, deductions 2.00, withheld 20.00",
+    );
   });
 });

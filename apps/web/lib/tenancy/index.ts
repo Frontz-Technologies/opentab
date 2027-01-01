@@ -8,7 +8,7 @@ export {
   NestedTenantScopeError,
   TenantScopeAbortedError,
 } from "./scope";
-export type { InOrgOptions, TenantIdentity } from "./scope";
+export type { InOrgOptions } from "./scope";
 export {
   assertOutsideTenantScope,
   currentTenant,
@@ -19,4 +19,3 @@ export type { ActiveTenant } from "./store";
 export { lockOrgWork } from "./lock";
 export { commandScope, guardSharedDb } from "./db-guard";
 export { resolveSharePackage } from "./share";
-export type { SharedPackage } from "./share";
