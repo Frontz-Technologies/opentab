@@ -266,7 +266,7 @@ describe("the query plan", () => {
       expense: documentConditions(big, "expense"),
       invoice: documentConditions(big, "invoice"),
     };
-    const q = documentKeys(big, filters, db as unknown as Db)
+    const q = documentKeys(big, filters, "Europe/Athens", db as unknown as Db)
       .orderBy(sql`sort_date desc nulls last`, sql`"type"`, sql`"id"`)
       .limit(50);
     const plan = await db.execute(sql`explain ${q}`);

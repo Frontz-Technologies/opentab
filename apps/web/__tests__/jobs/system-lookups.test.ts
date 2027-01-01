@@ -8,13 +8,19 @@ import {
   vi,
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
-import { countryIntegrationCredentials, jobOutbox } from "@opentab/db/schema";
+import {
+  countryIntegrationCredentials,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  jobOutbox,
+} from "@opentab/db/schema";
 import { sql } from "drizzle-orm";
 import { seedOrg } from "../helpers/documents-fixtures";
 import { seedOrg as seedTenant } from "../helpers/tenant-fixture";
 import { seedMailboxAccount } from "../helpers/mailbox-sync";
 import { systemRoleDb } from "../helpers/system-role-db";
 import { seedFile } from "../helpers/documents-fixtures";
+import { seedBill } from "../helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -59,6 +65,7 @@ describe("system lookups", () => {
       "deleteOutboxRow",
       "enabledMailboxes",
       "markOutboxRowFailed",
+      "orgsWithDuePdfs",
       "orgsWithFiles",
       "purgeIdempotencyKeys",
       "purgeProposals",
@@ -72,6 +79,32 @@ describe("system lookups", () => {
     await seedFile(db, orgId);
     await seedFile(db, orgId);
     expect(await system.orgsWithFiles()).toEqual([orgId]);
+  });
+
+  it("orgsWithDuePdfs returns each organisation that has a record due, once", async () => {
+    const db = dbHolder.current;
+    const due = await seedOrg(db, "sys-pdf-due");
+    const later = await seedOrg(db, "sys-pdf-later");
+    const row = (orgId: string, pdfNextAttemptAt: Date | null) => ({
+      orgId,
+      kind: "bill" as const,
+      direction: "purchase" as const,
+      source: "mydata_received" as const,
+      status: INBOX_ITEM_STATUS.MATCHED,
+      documentId: null as string | null,
+      pdfNextAttemptAt,
+    });
+    const bills = [
+      await seedBill(db, due),
+      await seedBill(db, due),
+      await seedBill(db, later),
+    ];
+    await db.insert(inboxItems).values([
+      { ...row(due, null), documentId: bills[0].id },
+      { ...row(due, null), documentId: bills[1].id },
+      { ...row(later, new Date(Date.now() + 60_000)), documentId: bills[2].id },
+    ]);
+    expect(await system.orgsWithDuePdfs(new Date())).toEqual([due]);
   });
 
   it("enabledMailboxes returns the routing keys of enabled mailboxes only", async () => {

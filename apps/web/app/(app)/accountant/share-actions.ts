@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /**
  * Creates or replaces the share link of a ready package. The old link, if

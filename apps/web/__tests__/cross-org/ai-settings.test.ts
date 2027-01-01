@@ -36,7 +36,7 @@ vi.mock("@/lib/session", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { deleteApiKey } from "@/lib/actions/ai-settings";
+import { deleteApiKey } from "@/app/actions/ai-settings";
 
 describe("aiSettings — cross-org isolation", () => {
   let teardown: () => Promise<void>;

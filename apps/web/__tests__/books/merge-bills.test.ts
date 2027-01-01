@@ -60,7 +60,11 @@ async function bill(how: How, price = "124.00", orgId = org) {
         document,
         ...(how === "typed" && { paidOn: "2026-12-15" }),
         ...((how === "auto" || how === "undone") && {
-          paid: { origin: "file" as const, proof: "VISA APPROVED" },
+          paid: {
+            origin: "file" as const,
+            proof: "VISA APPROVED",
+            today: new Date().toISOString().slice(0, 10),
+          },
         }),
       }),
     orgId,

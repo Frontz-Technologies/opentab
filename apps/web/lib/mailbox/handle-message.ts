@@ -1,6 +1,7 @@
 import "server-only";
+import { inOrg } from "@/lib/tenancy";
 import { createHash } from "node:crypto";
-import { stageSourceFile } from "@/lib/inbox";
+import { stageSourceFile, companyToday } from "@/lib/inbox";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { ZodError } from "zod";
@@ -24,12 +25,15 @@ export interface HandlerDeps {
   stage: typeof stageSourceFile;
   enqueueRead: (orgId: string, inboxItemId: string) => Promise<unknown>;
   now: () => Date;
+  /** The company's day at a moment. */
+  dayOf: (orgId: string, at: Date) => Promise<string>;
 }
 
 const defaultDeps: HandlerDeps = {
   stage: stageSourceFile,
   enqueueRead: enqueueSourceRead,
   now: () => new Date(),
+  dayOf: (orgId, at) => inOrg({ orgId }, (db) => companyToday(db, orgId, at)),
 };
 
 /** imapflow raises this code when a download passes its own size bound. */
@@ -79,7 +83,7 @@ export function createMessageHandler(
   mayStage: (storedFromThisMail: number) => Promise<boolean> = async () => true,
 ): (message: MailboxMessage) => Promise<void> {
   return async (message) => {
-    const day = (message.date ?? deps.now()).toISOString().slice(0, 10);
+    const day = await deps.dayOf(orgId, message.date ?? deps.now());
     const local: Partial<RunCounts> = {
       messages: 1,
       skippedByReason: {},

@@ -40,7 +40,7 @@ export function readStateOf(
     status: number;
     amount: string | null;
     rawPayloadJson: unknown;
-    fetchedAt: Date | null;
+    fetchedAt: Date;
   },
   now: Date,
 ): ReadState | null {
@@ -58,7 +58,7 @@ export function readStateOf(
     case READ_STATE.DONE:
       return null;
     default: {
-      const since = row.fetchedAt?.getTime() ?? 0;
+      const since = row.fetchedAt.getTime();
       return now.getTime() - since < PENDING_MAX_MS ? "reading" : "unreadable";
     }
   }

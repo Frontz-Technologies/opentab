@@ -35,14 +35,14 @@ function canonical(value: unknown): unknown {
 
 /**
  * Keyed hash of a parsed input. A plain sha256 of a credential input could be
- * guessed offline, so the key is derived from the server secret.
+ * guessed offline, so a key is derived from the secret web and worker share.
  */
 export function hashInput(
   input: unknown,
-  secret: string | undefined = process.env.BETTER_AUTH_SECRET,
+  secret: string | undefined = process.env.ENCRYPTION_KEY,
 ): string {
   if (!secret) {
-    throw new Error("BETTER_AUTH_SECRET is required to hash capability input");
+    throw new Error("ENCRYPTION_KEY is required to hash capability input");
   }
   const key = Buffer.from(
     hkdfSync("sha256", secret, "", "opentab:capability-input", 32),

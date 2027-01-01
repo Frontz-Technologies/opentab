@@ -100,6 +100,7 @@ const { accountKeyFor, emptyCursor } = await import(`${base}/cursor`);
 
 const R = MYDATA_CONNECTOR.received;
 const YEAR = new Date().getUTCFullYear();
+const TODAY = new Date().toISOString().slice(0, 10);
 const production = {
   aadeUserId: "user1",
   subscriptionKey: "key",
@@ -989,7 +990,7 @@ describe("setStartDate", () => {
 
   it("rejects dates in the future, before 2021 and malformed", async () => {
     for (const bad of ["2020-12-31", "2999-01-01", "nope", "2026-02-30"]) {
-      expect(await setStartDate(db(), orgId, bad)).toEqual({
+      expect(await setStartDate(db(), orgId, bad, TODAY)).toEqual({
         ok: false,
         reason: "invalid_start_date",
       });
@@ -1001,7 +1002,9 @@ describe("setStartDate", () => {
     await sync();
     const before = (await cursor())!;
     expect(before.baselineMark).toBe(mark(1));
-    expect(await setStartDate(db(), orgId, "2024-01-01")).toEqual({ ok: true });
+    expect(await setStartDate(db(), orgId, "2024-01-01", TODAY)).toEqual({
+      ok: true,
+    });
     const earlier = (await cursor())!;
     expect(earlier.startDate).toBe("2024-01-01");
     expect(earlier.baselineMark).toBe("0");
@@ -1010,7 +1013,7 @@ describe("setStartDate", () => {
     m.requestPage.mockResolvedValueOnce(page([inv(2)]));
     await sync();
     const mid = (await cursor())!;
-    await setStartDate(db(), orgId, `${YEAR}-02-01`);
+    await setStartDate(db(), orgId, `${YEAR}-02-01`, TODAY);
     const later = (await cursor())!;
     expect(later.startDate).toBe(`${YEAR}-02-01`);
     expect(later.baselineMark).toBe(mid.baselineMark);
@@ -1021,7 +1024,7 @@ describe("setStartDate", () => {
     m.loadMydataConfig.mockRejectedValueOnce(
       new MydataInboundError("no_credentials"),
     );
-    expect(await setStartDate(db(), orgId, "2024-01-01")).toEqual({
+    expect(await setStartDate(db(), orgId, "2024-01-01", TODAY)).toEqual({
       ok: false,
       reason: "no_credentials",
     });

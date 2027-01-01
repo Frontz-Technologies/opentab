@@ -13,7 +13,7 @@ import {
   testAiConnection,
   deleteApiKey,
   checkModelCapabilities,
-} from "@/lib/actions/ai-settings";
+} from "@/app/actions/ai-settings";
 import { Button } from "@/components/ui/button";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Input } from "@/components/ui/input";

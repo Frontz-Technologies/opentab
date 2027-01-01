@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 /** Ends one connected app of the signed-in user; `clientId` is the app. */
 export async function disconnectApp(input: { clientId: string }) {

@@ -57,11 +57,11 @@ export const updateOrganisationSettingsSchema = companyFields.extend({
     .optional(),
   efkaCategory: z.enum(["unset", "1", "2", "3", "4", "5", "6"]).optional(),
   // "" or null clears the year; a missing field leaves it alone.
-  businessStartYear: numberInput({ int: true, min: 1900, empty: "null" })
-    .refine((y) => y === null || y <= new Date().getUTCFullYear(), {
-      error: START_YEAR_IN_FUTURE_MESSAGE,
-    })
-    .optional(),
+  businessStartYear: numberInput({
+    int: true,
+    min: 1900,
+    empty: "null",
+  }).optional(),
   formedByConversionOrMerger: z.enum(["no", "yes"]).optional(),
 });
 

@@ -3,7 +3,8 @@ import { classifyExtraction } from "@/lib/inbox/classify-extraction";
 import { paidProofOf, proofQuoteOf } from "@/lib/inbox/paid-proof";
 import { normalizeExtractedData } from "@/lib/expenses/ai-extraction";
 
-const NOW = new Date("2026-12-20T12:00:00Z");
+const TODAY = "2026-12-20";
+const NOW = new Date(`${TODAY}T12:00:00Z`);
 const answer = (over: Record<string, unknown> = {}) => ({
   vendorName: "Sample Cafe",
   date: "2026-12-14",
@@ -18,7 +19,7 @@ const answer = (over: Record<string, unknown> = {}) => ({
 });
 const proofOf = (over: Record<string, unknown> = {}) => {
   const data = normalizeExtractedData(answer(over));
-  return paidProofOf(data, classifyExtraction(data, NOW));
+  return paidProofOf(data, classifyExtraction(data, NOW), TODAY);
 };
 
 describe("paidProofOf", () => {
@@ -84,7 +85,7 @@ describe("paidProofOf", () => {
 
   it("B58: a half-read file keeps its quote to show, and pays nothing", () => {
     const data = normalizeExtractedData(answer({ totalAmount: null }));
-    expect(paidProofOf(data, classifyExtraction(data, NOW))).toBeNull();
-    expect(proofQuoteOf(data, null)).toBe("CASH 130.00 CHANGE 6.00");
+    expect(paidProofOf(data, classifyExtraction(data, NOW), TODAY)).toBeNull();
+    expect(proofQuoteOf(data, null, TODAY)).toBe("CASH 130.00 CHANGE 6.00");
   });
 });

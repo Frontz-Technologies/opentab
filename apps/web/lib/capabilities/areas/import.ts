@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orgCurrencyOf } from "@/lib/books";
 import { contacts } from "@opentab/db/schema";
 import { recordActivityInTx } from "@/lib/activities";
 import { addImportedTaxFields } from "@/lib/contacts";
@@ -18,7 +19,6 @@ import {
   type OrgWork,
   type RunCounts,
 } from "@/lib/import";
-import { orgCurrencyOf } from "@/lib/inbox";
 import { createLogger } from "@/lib/logging";
 import { inOrg, lockOrgWork } from "@/lib/tenancy";
 import { NUMBER_FORMATS } from "@/lib/validation";

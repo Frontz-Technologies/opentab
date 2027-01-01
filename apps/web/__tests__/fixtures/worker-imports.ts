@@ -1,5 +1,6 @@
 // Run by worker-boot.repo.test.ts in a real tsx process: imports what the worker
 // loads, so a module that throws outside Next.js (`server-only`) shows up.
+import { hashInput } from "@/lib/capabilities";
 import "@/lib/jobs/queues";
 import "@/lib/worker/backup";
 import "@/lib/worker/build-accountant-package";
@@ -20,4 +21,7 @@ import "@/lib/worker/send-document";
 import "@/lib/worker/sweep-files";
 import "@/lib/mailbox";
 
-console.log("worker-imports-ok");
+// A command hashes its input, so the worker needs no secret of web's for it.
+hashInput({});
+// A moment, so a rejection left by an import still ends the process.
+setTimeout(() => console.log("worker-imports-ok"), 1000);

@@ -5,8 +5,8 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import { isUuid } from "@/lib/inbox";
+import { inOrg } from "@/lib/tenancy";
 
 export interface PdfState {
   documentId: string;
@@ -21,22 +21,24 @@ export async function getPdfStateForExpense(
   documentId: string,
 ): Promise<PdfState | null> {
   if (!isUuid(orgId) || !isUuid(documentId)) return null;
-  const [row] = await db
-    .select({
-      documentId: inboxItems.id,
-      state: inboxItems.pdfState,
-      reason: inboxItems.pdfReason,
-      host: inboxItems.pdfHost,
-    })
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.documentId, documentId),
-        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
-      ),
-    )
-    .limit(1);
+  const [row] = await inOrg({ orgId }, (db) =>
+    db
+      .select({
+        documentId: inboxItems.id,
+        state: inboxItems.pdfState,
+        reason: inboxItems.pdfReason,
+        host: inboxItems.pdfHost,
+      })
+      .from(inboxItems)
+      .where(
+        and(
+          eq(inboxItems.orgId, orgId),
+          eq(inboxItems.documentId, documentId),
+          eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
+        ),
+      )
+      .limit(1),
+  );
   return row && row.state ? { ...row, state: row.state } : null;
 }
 

@@ -16,9 +16,7 @@ export { defineEntity } from "./core/entities";
 export type { EntityDef } from "./core/entities";
 export {
   buildContext,
-  contextForAgent,
   contextForMcp,
-  contextForWeb,
   forThread,
   todayFor,
 } from "./core/context";
@@ -43,7 +41,7 @@ export type {
 } from "./core/errors";
 export { createExecutor } from "./core/executor";
 export type { ExecuteOptions } from "./core/executor";
-export { execute, runAction } from "./core/execute";
+export { execute } from "./core/execute";
 export { formDataToObject } from "./form-data";
 export { hashInput } from "./core/input-hash";
 export { defineRegistry } from "./core/registry";

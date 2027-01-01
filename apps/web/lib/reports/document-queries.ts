@@ -120,10 +120,10 @@ const owed = (orgId: string): SQL =>
 
 export async function docOutstandingAgeing(
   orgId: string,
-  today: string | undefined,
+  today: string,
   db: DbInstance,
 ): Promise<AgeingBucketRow[]> {
-  const t = today ? sql`${today}::date` : sql`CURRENT_DATE`;
+  const t = sql`${today}::date`;
   const rows = rowsOf(
     await db.execute(sql`
       SELECT CASE

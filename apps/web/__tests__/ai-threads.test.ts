@@ -53,7 +53,7 @@ import {
   deleteAiThread,
   listAiThreads,
   loadAiThread,
-} from "@/lib/actions/ai-threads";
+} from "@/app/actions/ai-threads";
 import { clearOrgData } from "@/lib/demo/populate";
 
 function msg(id: string, text: string): UIMessage {

@@ -1,8 +1,13 @@
 import { and, eq } from "drizzle-orm";
-import { oauthClient, oauthConsent, orgMemberships } from "@opentab/db/schema";
+import {
+  oauthClient,
+  oauthConsent,
+  orgMemberships,
+  users,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { inUser } from "@/lib/tenancy";
-import { isDemoUser, isDemoUserClosed } from "@/lib/demo";
+import { isDemoAccountClosed } from "@/lib/demo";
 import { MCP_SCOPE } from "./auth-plugins";
 import { MCP_WRITE_SCOPE } from "./scopes";
 import { canUseMcp } from "./consent";
@@ -32,7 +37,8 @@ export async function checkAccess(
 
   // One read-only scope for the token's user: consent and client rows have no
   // organisation, and the membership is found by the user.
-  return inUser(
+  let account: { isDemo: boolean | null; email: string } | undefined;
+  const access = await inUser(
     userId,
     async (db): Promise<AccessResult> => {
       const consents = await db
@@ -60,9 +66,11 @@ export async function checkAccess(
       );
       if (!granted) return { ok: false, status: 401, reason: "no consent" };
 
-      if (await isDemoUserClosed(userId, db)) {
-        return { ok: false, status: 401, reason: "demo off" };
-      }
+      [account] = await db
+        .select({ isDemo: users.isDemo, email: users.email })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
 
       const [membership] = await db
         .select({ role: orgMemberships.role })
@@ -79,9 +87,14 @@ export async function checkAccess(
       const canWrite =
         tokenScopes.includes(MCP_WRITE_SCOPE) &&
         consents.every((c) => c.scopes.includes(MCP_WRITE_SCOPE)) &&
-        canGrantWrite(membership.role, await isDemoUser(userId, db));
+        canGrantWrite(membership.role, account?.isDemo === true);
       return { ok: true, userId, clientId, canWrite };
     },
     { base, readOnly: true },
   );
+  // Outside the scope: the demo address check opens its own.
+  if (await isDemoAccountClosed(account)) {
+    return { ok: false, status: 401, reason: "demo off" };
+  }
+  return access;
 }
