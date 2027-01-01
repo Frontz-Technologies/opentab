@@ -43,11 +43,6 @@ const { dbHolder, m } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 // The plan reads the record in a scope of its own: give it the test db.
 vi.mock("@/lib/tenancy", async (original) => {
   const real = await original<typeof import("@/lib/tenancy")>();

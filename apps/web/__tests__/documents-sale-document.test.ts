@@ -11,14 +11,9 @@ import type { Db } from "@opentab/db";
 import { asApp, createDocument } from "./books/writer-fixtures";
 import { saleRow, seedFlag, seedOrg } from "./helpers/documents-fixtures";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: { current: null as unknown as TestDatabase },
-}));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/lib/db", () => ({
   get db() {

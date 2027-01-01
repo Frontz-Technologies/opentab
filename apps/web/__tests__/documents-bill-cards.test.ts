@@ -14,7 +14,6 @@ import { asApp, createDocument } from "./books/writer-fixtures";
 import { identityFromFields } from "@/lib/inbox/identity";
 import { readFor, seedOrg } from "./helpers/documents-fixtures";
 import { BASE_BILL, storedRecord } from "./helpers/bill-matching-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 import { purchasesOf } from "./helpers/purchase-view";
 const { dbHolder } = vi.hoisted(() => ({
@@ -30,11 +29,6 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
-}));
-// PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 
 import { reconcileDocument } from "@/lib/inbox/reconcile";

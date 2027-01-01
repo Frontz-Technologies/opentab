@@ -20,7 +20,6 @@ import {
   seedInvoice as seedSaleInvoice,
 } from "./helpers/documents-fixtures";
 import { invoice } from "./helpers/mydata-sync-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 import {
   purchaseFiles,
@@ -36,11 +35,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );
@@ -85,12 +79,11 @@ import { writeSourceSale } from "@/lib/inbox/source-sale";
 import {
   completeSourceRecord,
   draftKeyFor,
-  ingestSourceRecord,
   refreshStoredRow,
-  resumeSourceRecord,
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
 import { orgScope } from "./helpers/org-scope";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";

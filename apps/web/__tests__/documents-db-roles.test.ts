@@ -15,11 +15,6 @@ vi.mock("@/lib/db", async () =>
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).sharedPoolModule(),
 );
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => unknown) => fn(),
-}));
 
 // The rate is a network call: it must never run while a scope is open.
 const { rateSeen } = vi.hoisted(() => ({
@@ -36,7 +31,8 @@ vi.mock("@/lib/fx", async () => {
 });
 
 import { insertContact } from "./helpers/contact-tax";
-import { planBillFromRecord, resumeSourceRecord } from "@/lib/inbox";
+import { planBillFromRecord } from "@/lib/inbox";
+import { resumeSourceRecord } from "./helpers/ingest";
 import { eq } from "drizzle-orm";
 import {
   asRole,

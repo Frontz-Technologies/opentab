@@ -30,10 +30,6 @@ const { dbHolder, getSessionMock, queued, queueDown } = vi.hoisted(() => ({
   queued: [] as string[],
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

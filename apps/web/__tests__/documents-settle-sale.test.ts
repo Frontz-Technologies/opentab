@@ -22,7 +22,6 @@ import {
   seedInvoice,
   seedOrg,
 } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { purchasesOf } from "./helpers/purchase-view";
 
 const { dbHolder, afterDecide } = vi.hoisted(() => ({
@@ -43,10 +42,6 @@ vi.mock("@/lib/inbox/source-sale", () => ({
   writeSourceSale: async (_db: unknown, _org: string, row: InboxItem) => ({
     documentId: row.kind === "credit_note" ? "built-credit" : "built-invoice",
   }),
-}));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 // Lets a test change the invoice between the decision and the link.
 vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {

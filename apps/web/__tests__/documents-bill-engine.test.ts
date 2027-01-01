@@ -11,7 +11,6 @@ import {
   users,
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { closePeriod } from "./books/writer-fixtures";
 import { fill, fillOfLines, mail, sync } from "./helpers/bill-engine-fixtures";
 
@@ -36,19 +35,11 @@ vi.mock("@/lib/fx", () => ({
   columnRate: (r: number) => r.toFixed(8),
   getFxRateWithFallback: fx,
 }));
-// PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 
 import { applyTransition, recordAutomaticPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import {
-  ingestSourceRecord,
-  lockingSource,
-  type SourceRecordInput,
-} from "@/lib/inbox";
+import { lockingSource, type SourceRecordInput } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { listExceptions } from "./helpers/inbox-readers";
 import { confirmNoVat, resolveFlag } from "./helpers/inbox-writers";
 

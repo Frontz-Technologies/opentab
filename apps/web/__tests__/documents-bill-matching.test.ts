@@ -25,11 +25,6 @@ vi.mock("@/lib/db", () => ({
     return dbHolder.current;
   },
 }));
-// PGlite has one connection: no advisory lock (the race test uses the real one).
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";

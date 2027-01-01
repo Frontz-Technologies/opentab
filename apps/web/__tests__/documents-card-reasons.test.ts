@@ -12,7 +12,6 @@ import {
   seedOrg,
   storedRow,
 } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -33,11 +32,6 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
-}));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/app/(app)/documents/exception-actions", () => ({
   ExceptionActions: () => null,

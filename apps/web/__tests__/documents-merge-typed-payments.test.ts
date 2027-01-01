@@ -46,10 +46,6 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/app/(app)/documents/exception-actions", () => ({
   ExceptionActions: () => null,
 }));
-vi.mock("@/lib/inbox/lock", async (original) => ({
-  ...(await original<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const { held } = vi.hoisted(() => ({ held: { db: undefined as unknown } }));
 vi.mock("@/lib/tenancy", async (original) => {

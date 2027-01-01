@@ -27,10 +27,6 @@ import { resolveFlag } from "../helpers/inbox-writers";
 vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const { held } = vi.hoisted(() => ({ held: { db: undefined as unknown } }));
 vi.mock("@/lib/tenancy", async (original) => {

@@ -25,7 +25,6 @@ import {
 import elMessages from "../messages/el.json";
 import enMessages from "../messages/en.json";
 import esMessages from "../messages/es.json";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { seedBill } from "./helpers/purchase-view";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -36,11 +35,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 vi.mock("@/lib/tenancy/pool", async () =>
   (await import("./helpers/shared-db-mock")).poolOfDbMock(),
 );

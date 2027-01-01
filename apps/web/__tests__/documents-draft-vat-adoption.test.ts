@@ -37,10 +37,6 @@ const { dbHolder } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -68,11 +64,8 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import {
-  draftKeyFor,
-  ingestSourceRecord,
-  resumeSourceRecord,
-} from "@/lib/inbox";
+import { draftKeyFor } from "@/lib/inbox";
+import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => {

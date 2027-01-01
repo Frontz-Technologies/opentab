@@ -10,7 +10,6 @@ import {
 } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import { fillOfLines } from "./helpers/bill-engine-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { closePeriod } from "./books/writer-fixtures";
 
 const { dbHolder, fx } = vi.hoisted(() => ({
@@ -31,20 +30,15 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/fx", () => ({ getFxRateWithFallback: fx }));
-// PGlite has one connection: no advisory lock (the race tests use the real one).
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
-}));
 
 import { applyTransition, updateBill } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
-  ingestSourceRecord,
   refreshStoredRow,
   type AfterLink,
   type SourceRecordInput,
 } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 let db: TestDatabase;

@@ -20,11 +20,6 @@ const { dbHolder, files } = vi.hoisted(() => ({
   files: new Map<string, Buffer>(),
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -55,10 +50,10 @@ vi.mock("@/lib/fx", () => ({
 
 import {
   completeSourceRecord,
-  ingestSourceRecord,
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 import { orgScope } from "./helpers/org-scope";
 

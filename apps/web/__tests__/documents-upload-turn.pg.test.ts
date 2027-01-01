@@ -46,7 +46,8 @@ vi.mock("@/lib/fx", () => ({
 
 import { db as appDb } from "@/lib/db";
 import { sweepOrgFiles } from "@/lib/files";
-import { ingestSourceRecord, stageSourceFile } from "@/lib/inbox";
+import { stageSourceFile } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { storeDamagedRecord } from "@/lib/inbox/damaged";
 import { takeOrgTurn } from "@/lib/inbox/lock";
 import { orgScope } from "./helpers/org-scope";

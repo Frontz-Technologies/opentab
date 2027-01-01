@@ -13,7 +13,6 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 // Before anything that reaches lib/inbox: the lock mock below needs it.
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import {
   readFor,
   seedOrg,
@@ -50,11 +49,6 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/jobs/queues", () => ({ enqueue: vi.fn() }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
-}));
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 
 import { draftKeyFor, type FlagAction } from "@/lib/inbox";

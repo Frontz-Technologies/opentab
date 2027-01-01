@@ -27,12 +27,6 @@ const { dbHolder, afterMatch } = vi.hoisted(() => ({
   },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
-
 // Lets a test change the invoice between the decision and the link.
 vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/reconcile")>();
@@ -69,7 +63,7 @@ vi.mock("@/lib/storage", async (importOriginal) =>
 );
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { ingestSourceRecord } = await import("../lib/inbox");
+const { ingestSourceRecord } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 
 let teardown: () => Promise<void>;

@@ -69,7 +69,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 
 describe("resumeSourceRecord", () => {

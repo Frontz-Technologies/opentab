@@ -38,11 +38,6 @@ const { dbHolder, m } = vi.hoisted(() => ({
   m: { received: vi.fn(), transmitted: vi.fn() },
 }));
 
-// PGlite has one connection, so the real advisory lock is not available.
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;

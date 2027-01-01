@@ -60,7 +60,8 @@ vi.mock("@/lib/inbox/source-sale", async (importOriginal) => {
 
 import { db } from "@/lib/db";
 import { applyTransition, softDeleteDocument } from "@/lib/books";
-import { ingestSourceRecord, lockRecordAndTarget } from "@/lib/inbox";
+import { lockRecordAndTarget } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";

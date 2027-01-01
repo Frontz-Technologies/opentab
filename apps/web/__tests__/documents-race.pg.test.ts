@@ -62,7 +62,7 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { db } from "@/lib/db";
-import { ingestSourceRecord, resumeSourceRecord } from "@/lib/inbox";
+import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
 import { NestedOrgLockError, takeOrgTurn, withOrgLock } from "@/lib/inbox/lock";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";

@@ -50,10 +50,6 @@ vi.mock("@/lib/inbox/amount-mismatch", async (importOriginal) => {
     raiseAmountMismatch: vi.fn(actual.raiseAmountMismatch),
   };
 });
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
-}));
 vi.mock("@/lib/tenancy/pool", async () => {
   const shared = await import("@/lib/db");
   return {
@@ -185,7 +181,7 @@ describe("AC-7 (#739): a supplier credit note and its negative expense are one d
     expect(expense.total).toBe("-1000.00");
 
     const prepare = vi.fn();
-    const { ingestSourceRecord } = await import("@/lib/inbox");
+    const { ingestSourceRecord } = await import("./helpers/ingest");
     const outcome = await ingestSourceRecord(
       orgId,
       sourceRecord({

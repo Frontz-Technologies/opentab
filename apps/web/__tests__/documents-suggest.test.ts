@@ -22,7 +22,6 @@ import {
   storedRow,
   seedFile,
 } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -55,10 +54,6 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
-}));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 
 import { editedByPerson, purchasesOf, seedBill } from "./helpers/purchase-view";

@@ -78,11 +78,8 @@ vi.mock("@/lib/inbox/reconcile", async (importOriginal) => {
 import type { Db } from "@opentab/db";
 import { applyTransition, createDocument, recordPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
-import {
-  ingestSourceRecord,
-  type AfterLink,
-  type SourceRecordInput,
-} from "@/lib/inbox";
+import { type AfterLink, type SourceRecordInput } from "@/lib/inbox";
+import { ingestSourceRecord } from "./helpers/ingest";
 import { saveBillForInboxItem } from "@/lib/inbox/bill-inbox";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { refreshStoredRow } from "@/lib/inbox/refresh-stored-row";

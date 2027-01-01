@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "@opentab/db/test-utils";
 import { planFor, seedOrg, storedRow } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 
 // PGlite has one connection, so two writers cannot wait on each other here.
 // Pins call order: the bill the key holds is locked before the records.
@@ -67,10 +66,6 @@ vi.mock("@/lib/db", async () => {
 });
 vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
-}));
-vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-  withOrgLock: serialReentrantLock(),
 }));
 vi.mock("@/lib/inbox/link", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/link")>();
