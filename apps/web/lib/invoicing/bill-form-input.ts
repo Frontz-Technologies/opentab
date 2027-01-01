@@ -1,6 +1,6 @@
 import type { BillFormValues } from "@/lib/entities";
 import { textOrBlank } from "./sale-form-input";
-import { toDocumentLines, type SaleLine } from "./sale-lines";
+import { toDocumentLines } from "./sale-lines";
 import {
   computeDocument,
   contentOf,
