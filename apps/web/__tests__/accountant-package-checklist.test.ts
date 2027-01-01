@@ -129,7 +129,7 @@ describe("getMonthChecklist", () => {
       direction: "purchase" as const,
       orgId: flagOrg.orgId,
       kind: "bill" as const,
-      source: "mailbox",
+      source: "mailbox" as const,
       externalRef: n,
       issueDate,
       status: 3,

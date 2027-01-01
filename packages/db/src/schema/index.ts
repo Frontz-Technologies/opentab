@@ -64,6 +64,8 @@ export {
   INBOX_SOURCE_INTEGRATION,
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
+  type InboxItemPdfState,
+  type InboxItemLinkMethod,
   INBOX_BUILD_FAILURE_CODES,
   type InboxItemSource,
   type InboxItemDirection,
@@ -76,6 +78,8 @@ export {
   documentFlags,
   DOCUMENT_FLAG_KIND,
   DOCUMENT_FLAG_STATUS,
+  type DocumentFlagKind,
+  type DocumentFlagStatus,
   type DocumentFlag,
   type NewDocumentFlag,
 } from "./document-flags";

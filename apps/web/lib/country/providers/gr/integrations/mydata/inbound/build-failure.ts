@@ -7,6 +7,7 @@ import {
   INBOX_ITEM_STATUS,
   inboxItems,
   type InboxBuildFailure,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
@@ -25,7 +26,7 @@ const known = (code: string): code is InboxBuildFailure =>
 export async function noteBuildFailure(
   db: Db,
   orgId: string,
-  source: string,
+  source: InboxItemSource,
   mark: string,
   err: unknown,
 ): Promise<void> {

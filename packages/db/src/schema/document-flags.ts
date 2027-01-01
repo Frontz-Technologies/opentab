@@ -38,6 +38,11 @@ export const DOCUMENT_FLAG_STATUS = {
   DISMISSED: "dismissed",
 } as const;
 
+export type DocumentFlagKind =
+  (typeof DOCUMENT_FLAG_KIND)[keyof typeof DOCUMENT_FLAG_KIND];
+export type DocumentFlagStatus =
+  (typeof DOCUMENT_FLAG_STATUS)[keyof typeof DOCUMENT_FLAG_STATUS];
+
 export const documentFlags = pgTable(
   "document_flag",
   {
@@ -45,13 +50,14 @@ export const documentFlags = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organisations.id, { onDelete: "cascade" }),
-    kind: varchar("kind", { length: 50 }).notNull(),
+    kind: varchar("kind", { length: 50 }).$type<DocumentFlagKind>().notNull(),
     inboxItemId: uuid("inbox_item_id"),
     documentId: uuid("document_id"),
     /** `suggested_match` only: the older bill the draft may be. */
     relatedDocumentId: uuid("related_document_id"),
     detailJson: jsonb("detail_json"),
     status: varchar("status", { length: 20 })
+      .$type<DocumentFlagStatus>()
       .notNull()
       .default(DOCUMENT_FLAG_STATUS.OPEN),
     createdAt: timestamp("created_at", { withTimezone: true })

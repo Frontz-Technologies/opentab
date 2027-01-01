@@ -20,12 +20,19 @@ describe("sourceRecordSchema", () => {
     expect(accepts({ kind: "anything" })).toBe(false);
   });
 
-  it("limits amounts to what numeric(12,2) holds and keeps 0.00", () => {
+  it("limits amounts to what numeric(15,2) holds and keeps 0.00", () => {
     expect(accepts({ amount: "0.00" })).toBe(true);
     expect(accepts({ amount: "0" })).toBe(true);
-    expect(accepts({ amount: "9999999999.99" })).toBe(true);
-    expect(accepts({ amount: "99999999999.99" })).toBe(false);
-    expect(accepts({ amount: "99999999999999.99" })).toBe(false);
+    for (const field of [
+      "amount",
+      "withheldAmount",
+      "sourceGrossAmount",
+      "selfAssessedVat",
+      "bookedVat",
+    ]) {
+      expect(accepts({ [field]: "9999999999999.99" }), field).toBe(true);
+      expect(accepts({ [field]: "99999999999999.99" }), field).toBe(false);
+    }
     expect(accepts({ amount: "-1.00" })).toBe(false);
     expect(accepts({ amount: "1.001" })).toBe(false);
   });

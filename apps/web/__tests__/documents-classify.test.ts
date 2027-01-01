@@ -62,7 +62,7 @@ describe("classifyExtraction", () => {
   it.each([
     ["no total", { totalAmount: null }],
     ["a zero total", { totalAmount: "0" }],
-    ["a total of 11 digits", { totalAmount: "12345678901" }],
+    ["a total of 14 digits", { totalAmount: "12345678901234" }],
     ["a total that is not a number", { totalAmount: "abc" }],
     ["no date", { date: null }],
     ["a date that does not exist", { date: "2026-02-30" }],

@@ -11,12 +11,8 @@ import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
 import { users } from "./users";
 
-/**
- * A date range of an organisation; closing it stops writes dated inside it.
- * A reopen sets `reopenedAt` and keeps the row as history: a period is closed
- * now while that is null. The migration adds
- * `fiscal_period_no_overlap`, which drizzle cannot declare.
- */
+/** A closed date range: writes dated inside it stop until `reopenedAt` is set. The migration
+ * adds `fiscal_period_no_overlap`, which drizzle cannot declare. */
 export const fiscalPeriods = pgTable(
   "fiscal_period",
   {
