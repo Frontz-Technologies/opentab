@@ -56,8 +56,10 @@ let teardown: () => Promise<void>;
 let db: Db;
 
 /** A fresh copy of the server modules: what one more process holds. */
-async function startProcess() {
+async function startProcess({ guarded = false } = {}) {
   vi.resetModules();
+  const { guardSharedDb } = await import("@/lib/tenancy");
+  holder.db = guarded ? guardSharedDb(db) : db;
   const { auth } = await import("@/lib/auth-server");
   const demo = await import("@/lib/demo");
   const { checkAccess } = await import("@/lib/mcp/access");
@@ -195,6 +197,20 @@ describe("the demo address when the check at start failed", () => {
     expect(await sessionsOf("owner")).not.toHaveLength(0);
   });
 
+  it("refuses the address while auth has not handed over its context", async () => {
+    const first = await startProcess();
+    await plantAccount(first, "owner", DEMO_USER.email, REAL_PASSWORD);
+    const owner = { isDemo: false, email: DEMO_USER.email };
+
+    vi.resetModules();
+    const demo = await import("@/lib/demo");
+    expect(await demo.isDemoAccountClosed(owner)).toBe(true);
+
+    const { auth } = await import("@/lib/auth-server");
+    await auth.$context;
+    expect(await demo.isDemoAccountClosed(owner)).toBe(false);
+  });
+
   it("refuses the account while the check keeps failing, and no other user", async () => {
     const proc = await startProcess();
     await plantAccount(proc, "owner", DEMO_USER.email, REAL_PASSWORD);
@@ -280,6 +296,16 @@ describe("the demo address when the check at start failed", () => {
 
     cookie.value = ownerCookie;
     expect((await proc.getSession())?.user.email).toBe(DEMO_USER.email);
+    expect(await proc.checkAccess(claims("owner"), db)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("checks the address for an MCP call outside its tenant scope", async () => {
+    const proc = await startProcess({ guarded: true });
+    await plantAccount(proc, "owner", DEMO_USER.email, REAL_PASSWORD);
+    await failedStart(proc);
+
     expect(await proc.checkAccess(claims("owner"), db)).toMatchObject({
       ok: true,
     });

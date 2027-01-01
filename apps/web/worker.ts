@@ -335,9 +335,7 @@ async function main() {
         ),
         new Worker(
           QUEUE.DOCUMENT_FETCH,
-          defineSystemJob(QUEUE.DOCUMENT_FETCH, async () =>
-            processDocumentFetch(),
-          ),
+          defineSystemJob(QUEUE.DOCUMENT_FETCH, processDocumentFetch),
           { connection: getRedisConnection(), lockDuration: 60_000 },
         ),
         new Worker(

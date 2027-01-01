@@ -47,9 +47,12 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 // The page's own capability call, run for real on the test database.
 vi.mock("@/lib/capabilities", async (original) => ({
   ...(await original<typeof import("@/lib/capabilities")>()),
+  todayFor: () => "2026-12-10",
+}));
+vi.mock("@/lib/web-context", async (original) => ({
+  ...(await original<typeof import("@/lib/web-context")>()),
   runAction: (n: string, i: unknown) => h.exec!(n, i),
   contextForWeb: async () => ({}),
-  todayFor: () => "2026-12-10",
 }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({

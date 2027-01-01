@@ -1,6 +1,6 @@
 "use server";
 
-import { runAction } from "@/lib/capabilities";
+import { runAction } from "@/lib/web-context";
 
 export async function deleteCategory(id: string) {
   return runAction("delete_expense_category", { id });
