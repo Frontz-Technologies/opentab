@@ -42,7 +42,7 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
           email: "tenant-signup@example.com",
           name: "New Person",
           password: "example-password",
-          ...{ country: "GR", currency: "USD" },
+          ...{ country: "GR", currency: "USD", timeZone: "Europe/Athens" },
         },
       });
     } finally {
@@ -54,6 +54,7 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
     expect(orgs[0]).toMatchObject({
       countryCode: "GR",
       defaultCurrency: "USD",
+      timeZone: "Europe/Athens",
     });
     const members = await testDb.db
       .select()
@@ -72,6 +73,7 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
       password: "example-password",
       country: "DK",
       currency: "EUR",
+      timeZone: "Europe/Copenhagen",
     };
     await testDb.db.execute(
       sql`revoke insert on org_membership from opentab_app`,
@@ -132,6 +134,11 @@ describe("sign-up as the app role", { timeout: 30_000 }, () => {
   it.each([
     ["without a country", { currency: "EUR" }],
     ["without a currency", { country: "GR" }],
+    ["without a time zone", { country: "GR", currency: "EUR" }],
+    [
+      "with an unknown time zone",
+      { country: "GR", currency: "EUR", timeZone: "+02:00" },
+    ],
     [
       "with an unknown country",
       { country: "XX", currency: "EUR", timeZone: "UTC" },

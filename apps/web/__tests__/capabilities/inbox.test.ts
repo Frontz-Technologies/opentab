@@ -216,7 +216,7 @@ describe("a record without a date", () => {
       .where(eq(inboxItems.id, id));
     await db
       .update(organisations)
-      .set({ countryCode: "GR" })
+      .set({ timeZone: "Europe/Athens" })
       .where(eq(organisations.id, ORG));
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-01-01T23:30:00Z"));

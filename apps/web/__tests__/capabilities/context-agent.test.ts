@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getSession = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", () => ({ getSession }));
 
 import { CapabilityError, forThread } from "@/lib/capabilities";
 import { contextForAgent, contextForWeb } from "@/lib/web-context";

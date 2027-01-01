@@ -59,6 +59,7 @@ async function registration(flag: "off" | "on") {
             password: "example-password",
             country: "GR",
             currency: "EUR",
+            timeZone: "Europe/Athens",
           }),
         }),
       ),
