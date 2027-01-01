@@ -195,6 +195,20 @@ describe("the demo address when the check at start failed", () => {
     expect(await sessionsOf("owner")).not.toHaveLength(0);
   });
 
+  it("refuses the address while auth has not handed over its context", async () => {
+    const first = await startProcess();
+    await plantAccount(first, "owner", DEMO_USER.email, REAL_PASSWORD);
+    const owner = { isDemo: false, email: DEMO_USER.email };
+
+    vi.resetModules();
+    const demo = await import("@/lib/demo");
+    expect(await demo.isDemoAccountClosed(owner)).toBe(true);
+
+    const { auth } = await import("@/lib/auth-server");
+    await auth.$context;
+    expect(await demo.isDemoAccountClosed(owner)).toBe(false);
+  });
+
   it("refuses the account while the check keeps failing, and no other user", async () => {
     const proc = await startProcess();
     await plantAccount(proc, "owner", DEMO_USER.email, REAL_PASSWORD);

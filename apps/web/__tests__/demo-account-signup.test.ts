@@ -49,7 +49,7 @@ const NOW = new Date("2026-12-01T10:00:00Z");
 let teardown: () => Promise<void>;
 let db: Db;
 let auth: typeof import("@/lib/auth-server").auth;
-let ensureDemoAccount: typeof import("@/lib/demo/ensure").ensureDemoAccount;
+let ensureDemoAccount: typeof import("@/lib/demo").ensureDemoAccount;
 let closeDemoAccount: typeof import("@/lib/demo").closeDemoAccount;
 let checkDemoAddress: typeof import("@/lib/demo").checkDemoAddress;
 let DEMO_ADDRESS_TAKEN: string;
@@ -80,9 +80,12 @@ beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-at-least-32-characters-long");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
   ({ auth } = await import("@/lib/auth-server"));
-  ({ ensureDemoAccount, DEMO_ADDRESS_TAKEN } =
-    await import("@/lib/demo/ensure"));
-  ({ closeDemoAccount, checkDemoAddress } = await import("@/lib/demo"));
+  ({
+    ensureDemoAccount,
+    DEMO_ADDRESS_TAKEN,
+    closeDemoAccount,
+    checkDemoAddress,
+  } = await import("@/lib/demo"));
 });
 
 afterAll(async () => {
@@ -163,7 +166,7 @@ describe("the demo account marker", () => {
   it("is set on the demo user, and ensure sets the known password again", async () => {
     // The demo address already has an account with a different password.
     await signUp(DEMO_USER.email, "someone-elses-password");
-    await ensureDemoAccount();
+    await ensureDemoAccount(auth);
     expect((await demoRow())!.isDemo).toBe(true);
     await expect(
       auth.api.signInEmail({
@@ -312,7 +315,7 @@ describe("an account that already holds the demo address", () => {
     await plantAccount("a-real-persons-password");
     const before = await plantedHash();
     expect(await checkDemoAddress(await auth.$context)).toBe("taken");
-    await expect(ensureDemoAccount()).rejects.toThrow(DEMO_ADDRESS_TAKEN);
+    await expect(ensureDemoAccount(auth)).rejects.toThrow(DEMO_ADDRESS_TAKEN);
     vi.stubEnv("DEMO_SAMPLE_DATA_ENABLED", "false");
     await closeDemoAccount(await auth.$context);
     expect((await planted()).isDemo).toBe(false);
@@ -322,7 +325,7 @@ describe("an account that already holds the demo address", () => {
   it("a failed filling leaves a marked organisation, and the next try repairs it", async () => {
     await db.delete(users).where(eq(users.email, DEMO_USER.email));
     vi.mocked(populateOrgDemo).mockRejectedValueOnce(new Error("boom"));
-    await expect(ensureDemoAccount()).rejects.toThrow("boom");
+    await expect(ensureDemoAccount(auth)).rejects.toThrow("boom");
     const [org] = await db
       .select({ isDemo: organisations.isDemo })
       .from(organisations)
@@ -333,13 +336,13 @@ describe("an account that already holds the demo address", () => {
     expect((await demoRow())!.isDemo).toBe(true);
 
     vi.mocked(populateOrgDemo).mockClear();
-    await expect(ensureDemoAccount()).resolves.toBeTruthy();
+    await expect(ensureDemoAccount(auth)).resolves.toBeTruthy();
     expect(populateOrgDemo).toHaveBeenCalledTimes(1);
   });
 
   it("a demo user left without an organisation gets one, on the next visit", async () => {
     await db.delete(users).where(eq(users.email, DEMO_USER.email));
-    await ensureDemoAccount();
+    await ensureDemoAccount(auth);
     // Stopped between the two inserts of the sign-up: the user stays alone.
     const user = (await demoRow())!;
     const [membership] = await db
@@ -351,7 +354,7 @@ describe("an account that already holds the demo address", () => {
       .delete(organisations)
       .where(eq(organisations.id, membership!.orgId));
 
-    const { orgId } = await ensureDemoAccount();
+    const { orgId } = await ensureDemoAccount(auth);
     const [org] = await db
       .select()
       .from(organisations)
@@ -363,6 +366,6 @@ describe("an account that already holds the demo address", () => {
       .where(eq(orgMemberships.userId, user.id));
     expect(again).toMatchObject({ orgId, role: "owner" });
     expect(populateOrgDemo).toHaveBeenCalled();
-    expect((await ensureDemoAccount()).orgId).toBe(orgId);
+    expect((await ensureDemoAccount(auth)).orgId).toBe(orgId);
   });
 });

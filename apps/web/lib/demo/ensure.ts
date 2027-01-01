@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
-import { auth } from "@/lib/auth-server";
+import type { Auth, AuthContext } from "better-auth";
 import { inOrg, inUser } from "@/lib/tenancy";
 import { createCompany } from "@/lib/company";
 import { DEMO_USER, DEMO_ORG } from "./data-pool";
@@ -10,7 +10,13 @@ import { hasNoBusinessRows } from "./business-rows";
 import { withDemoLock } from "./lock";
 import { isDemoModeEnabled } from "./reset";
 
-export { isDemoModeEnabled } from "./reset";
+type DemoAuth = {
+  $context: Promise<{
+    internalAdapter: AuthContext["internalAdapter"];
+    password: Pick<AuthContext["password"], "hash" | "verify">;
+  }>;
+  api: Pick<Auth["api"], "signUpEmail">;
+};
 
 export const DEMO_ADDRESS_TAKEN =
   "The demo cannot be used: its address belongs to a real account.";
@@ -18,11 +24,13 @@ export const DEMO_ADDRESS_TAKEN =
 // Idempotent: creates the demo user via better-auth so its hooks fire, seeds
 // data; cheap no-op once the demo org is populated. Callers take turns: two
 // first visits at once would both create the user.
-export async function ensureDemoAccount(): Promise<{ orgId: string }> {
+export async function ensureDemoAccount(
+  auth: DemoAuth,
+): Promise<{ orgId: string }> {
   if (!isDemoModeEnabled()) {
     throw new Error("DEMO_SAMPLE_DATA_ENABLED is not set");
   }
-  return withDemoLock(createDemoAccount);
+  return withDemoLock(() => createDemoAccount(auth));
 }
 
 /**
@@ -47,7 +55,7 @@ async function findOrCreateOrg(userId: string): Promise<string> {
   });
 }
 
-async function createDemoAccount(): Promise<{ orgId: string }> {
+async function createDemoAccount(auth: DemoAuth): Promise<{ orgId: string }> {
   // Look up an existing demo user (a Better Auth table, no organisation yet).
   const ctx = await auth.$context;
   const address = await checkDemoAddress(ctx);

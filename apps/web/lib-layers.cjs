@@ -77,7 +77,6 @@ const ALLOWED = [
   "ai > session",
   "books > entities",
   "country > components",
-  "demo > auth-server",
   "entities > country",
   "expenses > components",
   "expenses > inbox",
