@@ -18,6 +18,8 @@ import {
   inboxItems,
   INBOX_ITEM_STATUS,
   organisations,
+  paymentAllocations,
+  payments,
   users,
 } from "@opentab/db/schema";
 import { fillOf } from "./helpers/documents-fixtures";
@@ -136,6 +138,10 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
       .delete(documentAttachments)
       .where(inArray(documentAttachments.orgId, createdOrgs));
     await db.delete(files).where(inArray(files.orgId, createdOrgs));
+    await db
+      .delete(paymentAllocations)
+      .where(inArray(paymentAllocations.orgId, createdOrgs));
+    await db.delete(payments).where(inArray(payments.orgId, createdOrgs));
     await db.delete(documents).where(inArray(documents.orgId, createdOrgs));
     await db.delete(contacts).where(inArray(contacts.orgId, createdOrgs));
     await db
