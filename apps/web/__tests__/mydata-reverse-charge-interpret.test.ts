@@ -658,7 +658,7 @@ describe("Use myDATA values on a reconciled reverse-charge record", () => {
     expect([e.id, e.total, e.taxAmount]).toEqual([mine.id, "100.00", "0.00"]);
     expect((await itemsOf(e.id)).map((i) => i.taxRate)).toEqual(["0.00"]);
 
-    const { listExceptions } = await import("@/lib/inbox");
+    const { listExceptions } = await import("./helpers/inbox-readers");
     const { confirmNoVat } = await import("./helpers/inbox-writers");
     const kinds = (await listExceptions(orgId)).map((x) => x.kind);
     expect(kinds).not.toContain("expense_missing_vat");

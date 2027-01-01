@@ -46,11 +46,11 @@ import { applyTransition, recordAutomaticPayment } from "@/lib/books";
 import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
   ingestSourceRecord,
-  listExceptions,
   lockingSource,
   prepareBillOfRow,
   type SourceRecordInput,
 } from "@/lib/inbox";
+import { listExceptions } from "./helpers/inbox-readers";
 import { confirmNoVat, resolveFlag } from "./helpers/inbox-writers";
 
 let db: TestDatabase;
@@ -424,9 +424,9 @@ describe("a card on a bill", () => {
 describe("what the screens ask about a bill", () => {
   it("names the tax record that locks the total, and no lock for a mailed one", async () => {
     const { org, bill } = await booked("be-lock");
-    expect(await lockingSource(org, bill.id)).toBeNull();
+    expect(await lockingSource(org, bill.id, db)).toBeNull();
     await ingest(org, sync(), { afterLink: fill });
-    expect(await lockingSource(org, bill.id)).toBe("mydata_received");
+    expect(await lockingSource(org, bill.id, db)).toBe("mydata_received");
   });
 
   it("gives the document id on a to-do row of a bill", async () => {
