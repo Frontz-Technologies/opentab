@@ -267,7 +267,7 @@ describe("worker wiring for the mailbox jobs", () => {
     const poll = h.workers.find((x) => x.name === "mailbox-poll")!;
     expect(poll.opts).toMatchObject({ concurrency: 3 });
     await poll.handler({ data: { orgId: ORG } });
-    expect(h.poll).toHaveBeenCalledWith({ orgId: ORG });
+    expect(h.poll).toHaveBeenCalledWith({ orgId: ORG }, expect.any(Function));
     const read = h.workers.find((x) => x.name === "process-source-record")!;
     expect(read.opts).toMatchObject({
       concurrency: 2,
@@ -282,8 +282,8 @@ describe("worker wiring for the mailbox jobs", () => {
     await read.handler({ data, attemptsMade: 0, opts: { attempts: 3 } });
     await read.handler({ data, attemptsMade: 2, opts: { attempts: 3 } });
     expect(h.read.mock.calls.map((c) => c[1])).toEqual([
-      { finalAttempt: false },
-      { finalAttempt: true },
+      { inOrg: expect.any(Function), finalAttempt: false },
+      { inOrg: expect.any(Function), finalAttempt: true },
     ]);
   });
 

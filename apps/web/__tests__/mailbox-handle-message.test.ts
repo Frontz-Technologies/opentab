@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import { Readable } from "node:stream";
 import type { MessageStructureObject } from "imapflow";
 
-vi.mock("@/lib/inbox", () => ({ stageSourceFile: vi.fn() }));
+vi.mock("@/lib/inbox", async () => ({
+  stageSourceFile: vi.fn(),
+  OrgLockTimeoutError: (await import("@/lib/inbox/lock")).OrgLockTimeoutError,
+}));
 vi.mock("@/lib/jobs", () => ({ enqueueSourceRead: vi.fn() }));
 
 import {
@@ -10,7 +13,8 @@ import {
   type HandlerDeps,
 } from "@/lib/mailbox/handle-message";
 import { ZodError } from "zod";
-import { OwnSideFault, refusedFileName } from "@/lib/mailbox/errors";
+import { OwnSideFault, refusedFileName, StopRun } from "@/lib/mailbox/errors";
+import { OrgLockTimeoutError } from "@/lib/inbox/lock";
 import { MAX_FILE_BYTES } from "@/lib/mailbox/limits";
 import { emptyCounts, type RunCounts } from "@/lib/mailbox/tally";
 import type { MailboxMessage } from "@/lib/mailbox/types";
@@ -207,6 +211,16 @@ describe("createMessageHandler", () => {
     });
     await expect(handler(message)).rejects.toBeInstanceOf(OwnSideFault);
     expect(tally.messages).toBe(0);
+  });
+
+  it("ends the run, with no fault, when the organisation's turn is busy", async () => {
+    const { handler, deps, tally } = setup();
+    vi.mocked(deps.stage).mockRejectedValueOnce(new OrgLockTimeoutError());
+    const { message } = mail([node("2", "application/pdf", "a.pdf")], {
+      "2": PDF,
+    });
+    await expect(handler(message)).rejects.toBeInstanceOf(StopRun);
+    expect(tally.received).toBe(0);
   });
 
   it("stores the other parts of a mail when one part always fails, then fails the mail", async () => {

@@ -7,10 +7,10 @@
  * @example
  *   import { testMailboxConnection, pollMailbox } from "@/lib/mailbox";
  *
- *   const test = await testMailboxConnection(orgId, input);
+ *   const test = await testMailboxConnection(orgId, input, inOrg);
  *   if (test.kind === "error") show(test.code);
  *
- *   await pollMailbox(orgId, async (message) => {
+ *   await pollMailbox(inOrg, orgId, async (message) => {
  *     const part = await message.download("2", { maxBytes: LIMIT + 1 });
  *   });
  */
