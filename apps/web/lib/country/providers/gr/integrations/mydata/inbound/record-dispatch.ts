@@ -340,12 +340,32 @@ async function sentCopyOf(
     : { kind: "none" };
 }
 
+/**
+ * The record as read, with a cancellation its row already holds (a later read
+ * may not repeat it), and the row it is known by. A damaged row holds nothing
+ * of its document: it is written over.
+ */
+async function storedRecordOf(ctx: RecordContext, read: ParsedInvoice) {
+  const source = sourceForDirection(ctx.direction);
+  const row = await findSourceRow(ctx.orgId, source, read.mark);
+  return {
+    invoice: row?.cancelledByMark
+      ? {
+          ...read,
+          cancelledByMark: read.cancelledByMark ?? row.cancelledByMark,
+        }
+      : read,
+    known: row && !isDamagedRow(row) ? row : undefined,
+  };
+}
+
 export async function dispatchInvoice(
   ctx: RecordContext,
   read: ParsedInvoice,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
-  const header = read.invoiceHeader;
+  const { invoice, known } = await storedRecordOf(ctx, read);
+  const header = invoice.invoiceHeader;
   if (header.issueDate < ctx.startDate) {
     counts.beforeStart++;
     return;
@@ -355,15 +375,7 @@ export async function dispatchInvoice(
     direction === "received" ? "received" : "issued",
   );
   const creates = creatingAction(direction, policy, header.invoiceType);
-  const source = sourceForDirection(direction);
-  const row = await findSourceRow(orgId, source, read.mark);
-  // A stored cancellation stays, though this read may not repeat it.
-  const invoice = row?.cancelledByMark
-    ? { ...read, cancelledByMark: read.cancelledByMark ?? row.cancelledByMark }
-    : read;
   const cancelledNew = policy.action === creates && !!invoice.cancelledByMark;
-  // A damaged row holds nothing of its document: it is written over.
-  const known = row && !isDamagedRow(row) ? row : undefined;
   if (ctx.dryRun) {
     return dryRunRecord(counts, policy, !!known, cancelledNew, creates);
   }
