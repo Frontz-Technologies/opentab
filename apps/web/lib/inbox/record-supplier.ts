@@ -17,6 +17,7 @@ import { draftKeyFor, plannedTotals, type DraftPlan } from "./draft-expense";
 import type { PrepareFromRow } from "./draft-source-record";
 import type { InboxBillResult } from "./bill-inbox";
 import { isUuid } from "./ids";
+import { cancelMarkOf } from "./stored-payload";
 import { takeOrgTurn } from "./lock";
 import { planRecord } from "./record-plan";
 
@@ -30,6 +31,7 @@ export interface NamedSupplier {
 
 /** A record kept in the inbox because nobody is named to owe. */
 const waitsForSupplier = (row: InboxItem) =>
+  !cancelMarkOf(row.rawPayloadJson) &&
   row.status === INBOX_ITEM_STATUS.UNMATCHED &&
   row.buildFailure === "supplier_required" &&
   row.reviewReason === null;
@@ -66,13 +68,14 @@ export async function bookRecordForSupplier(
     supplier: () => Promise<NamedSupplier>;
     isNew?: boolean;
   },
-): Promise<InboxBillResult> {
+): Promise<InboxBillResult | { kind: "cancelled_at_source" }> {
   if (!isUuid(inboxItemId)) return { kind: "not_found" };
   await takeOrgTurn(tx, orgId);
   await lockPeriods(tx, orgId, "shared");
   const row = await rowOfRecord(tx, orgId, inboxItemId);
   if (!row) return { kind: "not_found" };
   if (row.documentId) return { kind: "booked", id: row.documentId, own: true };
+  if (cancelMarkOf(row.rawPayloadJson)) return { kind: "cancelled_at_source" };
   const { plan } = input;
   if (!plan || !waitsForSupplier(row)) return { kind: "not_found" };
   // Read before the turn was taken: a sync may have changed the record since.

@@ -1,25 +1,31 @@
-// The last step of a run for cancellations that waited for a closed period.
+// The last step of a run: stated cancellations that were not acted on.
 
-import { and, asc, eq, isNotNull, isNull, notExists, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  sql,
+} from "drizzle-orm";
 import {
   documentFlags,
   documents,
-  DOCUMENT_FLAG_KIND,
   inboxItems,
-  INBOX_ITEM_SOURCE,
+  INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { createLogger } from "@/lib/logging";
-import { CANCEL_IN_PAYLOAD } from "./cancel-sale-document";
+import { CANCEL_IN_PAYLOAD, decidingCard } from "./cancel-sale-document";
 import { applyCancelledTarget, failureCode } from "./record-dispatch";
 
 const log = createLogger("mydata-retry-cancels");
 
 /**
- * The last step of a run: sale documents whose source cancellation waited (a
- * closed period) are tried again, oldest first, a batch at a time. Rows that
- * already have a card of a person are left alone; the card of a waiting one is
- * closed when it goes through. One that throws never stops the rows behind it.
+ * Linked records with a cancellation and a live document that no person decides,
+ * oldest first, a batch at a time. One that throws never stops the rest.
  */
 export async function retryWaitingCancels(
   db: Db,
@@ -41,10 +47,10 @@ export async function retryWaitingCancels(
     .where(
       and(
         eq(inboxItems.orgId, orgId),
-        eq(inboxItems.source, INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED),
+        eq(inboxItems.status, INBOX_ITEM_STATUS.MATCHED),
         isNotNull(CANCEL_IN_PAYLOAD),
-        eq(documents.issuer, "external"),
-        eq(documents.status, "issued"),
+        ne(documents.status, "void"),
+        isNull(documents.deletedAt),
         notExists(
           db
             .select({ one: sql`1` })
@@ -53,8 +59,7 @@ export async function retryWaitingCancels(
               and(
                 eq(documentFlags.orgId, orgId),
                 eq(documentFlags.inboxItemId, inboxItems.id),
-                eq(documentFlags.kind, DOCUMENT_FLAG_KIND.CANCELLED_IN_SOURCE),
-                isNull(sql`${documentFlags.detailJson} ->> 'waiting'`),
+                decidingCard(),
               ),
             ),
         ),

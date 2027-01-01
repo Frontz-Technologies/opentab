@@ -215,6 +215,8 @@ export type FlagDetail = {
   vatDiffers: boolean;
   /** The matching invoice is cancelled: the amounts agree and say nothing. */
   cancelled?: boolean;
+  /** `cancelled_in_source`: a closed period holds the cancellation back. */
+  waiting?: boolean;
   differences?: Difference[];
   reason?: string;
   /** `payment_doubted`: the words of the file that paid the bill. */
