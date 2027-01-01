@@ -13,6 +13,7 @@ import {
   createDocumentLinks,
   createDocumentOnce,
   applyTransition,
+  assertPeriodOpen,
   closePeriod,
   lockDocument,
   recordPayment,
@@ -20,6 +21,7 @@ import {
   updateBill,
   saveDocumentContent,
 } from "@/lib/books";
+import { actFacts } from "@/lib/capabilities/areas/documents/facts";
 
 const enabled = process.env.TENANCY_PG === "1";
 
@@ -284,6 +286,40 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `delete from fiscal_period where org_id = '${org}'`,
     );
   });
+  it("an approved void reading its facts while a period closes does not deadlock", async () => {
+    const id = await draftInvoice();
+    const day = ["2027-06-01"];
+    let holder = 0;
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    // A writer that holds the period lock and asks for the document later.
+    const writer = asApp(async (tx) => {
+      await assertPeriodOpen(tx, org, day);
+      holder = await backendPid(tx as unknown as typeof owner);
+      await released;
+      await lockDocument(tx, org, id);
+    });
+    const waiting = (n: number) =>
+      vi.waitFor(
+        async () => expect(await waitingBehind(owner, holder)).toBe(n),
+        { timeout: 10_000, interval: 50 },
+      );
+    await vi.waitFor(() => expect(holder).toBeGreaterThan(0));
+    const closer = close("2019-01-01", "2019-01-31");
+    await waiting(1);
+    // What an approved action runs: its facts, then the handler's period check.
+    const approved = asApp(async (tx) => {
+      const ctx = { db: tx, principal: { orgId: org } } as Parameters<
+        ReturnType<typeof actFacts>
+      >[0];
+      await actFacts("invoice", "void")(ctx, { id });
+      await assertPeriodOpen(tx, org, day);
+    });
+    await waiting(2);
+    release();
+    await Promise.all([writer, closer, approved]);
+  });
+
   it("two overlapping closes at once: one succeeds, the other is refused", async () => {
     const results = await Promise.allSettled([
       close("2025-01-01", "2025-01-31"),
