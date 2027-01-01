@@ -26,6 +26,7 @@ const REASON_KEYS: Map<string, string> = new Map([
   ["empty_document", "noLines"],
   ["too_many_lines", "tooManyLines"],
   ["period_closed", "periodClosed"],
+  ["payment_period_closed", "paymentPeriodClosed"],
   ["exemption_reason_required", "exemptionReason"],
   ["exemption_reason_unknown", "exemptionUnknown"],
   ["exemption_reason_not_allowed", "exemptionNotAllowed"],

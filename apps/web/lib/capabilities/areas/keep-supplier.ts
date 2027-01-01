@@ -1,7 +1,10 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { documents } from "@opentab/db/schema";
-import { PURCHASE_KINDS, type Kind } from "@/lib/books";
+import {
+  lockBillPayments,
+  lockExistingDocuments,
+  PURCHASE_KINDS,
+  type Kind,
+} from "@/lib/books";
 import { lockedContactIdByTaxId } from "@/lib/contacts";
 import { ACTIVITY_TYPE, createContactSchema } from "@/lib/entities";
 import { defineCapability } from "../core/define";
@@ -33,19 +36,10 @@ export const keepExpenseSupplier = defineCapability({
   revalidate: () => ["/contacts", "/expenses"],
   handler: async (ctx, { documentId }) => {
     const { orgId } = ctx.principal;
-    // Locked, so that a second click waits and then finds the contact.
-    const [expense] = await ctx.db
-      .select()
-      .from(documents)
-      .where(
-        and(
-          eq(documents.orgId, orgId),
-          eq(documents.id, documentId),
-          isNull(documents.deletedAt),
-        ),
-      )
-      .for("update");
-    const kind = expense?.kind as Kind | undefined;
+    // Payments first, as every writer. A second click waits and finds the contact.
+    await lockBillPayments(ctx.db, orgId, documentId);
+    const [expense] = await lockExistingDocuments(ctx.db, orgId, [documentId]);
+    const kind = expense?.deletedAt ? undefined : (expense?.kind as Kind);
     if (!kind || !PURCHASE_KINDS.includes(kind)) throw notFound();
     if (expense.contactId || !expense.counterpartyName) {
       throw new CapabilityError(

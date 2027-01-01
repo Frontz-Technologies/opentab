@@ -70,6 +70,7 @@ export {
   BaseCurrencyChangedError,
   DocumentNotFoundError,
   InvalidTransitionError,
+  PayerPeriodClosedError,
   PeriodClosedError,
   PeriodOverlapError,
 } from "./errors";
@@ -97,6 +98,7 @@ export {
   lockDocument,
   lockDocuments,
   lockExistingDocuments,
+  lockPayments,
 } from "./state";
 export { firstNonPositiveQuantity, MAX_LINES } from "./content";
 export { contentOf } from "./echo";

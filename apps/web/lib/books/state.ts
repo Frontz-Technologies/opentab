@@ -1,5 +1,11 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { documentLinks, documents, type Document } from "@opentab/db/schema";
+import {
+  documentLinks,
+  documents,
+  payments,
+  type Document,
+  type Payment,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { hasCreditSql, openBalance } from "./balance";
 import { creditedAmount } from "./credits";
@@ -19,6 +25,21 @@ export async function lockDocument(
   documentId: string,
 ): Promise<Document> {
   return (await lockDocuments(db, orgId, [documentId]))[0];
+}
+
+/** Payment rows in id order, before any document; the period lock comes first. */
+export async function lockPayments(
+  db: Db,
+  orgId: string,
+  ids: string[],
+): Promise<Payment[]> {
+  await lockPeriods(db, orgId, "shared");
+  return db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.orgId, orgId), inArray(payments.id, ids)))
+    .orderBy(asc(payments.id))
+    .for("update");
 }
 
 /**

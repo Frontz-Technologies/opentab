@@ -2602,6 +2602,7 @@
     "noLines": "Añada al menos una línea.",
     "tooManyLines": "Un documento puede tener hasta 1.000 líneas.",
     "periodClosed": "El periodo del {start} al {end} está cerrado. Usa una fecha fuera de él o pide a un propietario o administrador que lo reabra en Ajustes, Periodos.",
+    "paymentPeriodClosed": "Un pago de este gasto está en un periodo cerrado, por lo que su proveedor no se puede cambiar.",
     "alreadySavedGone": "Este documento ya se guardó y después se canceló o eliminó. Abra un formulario nuevo.",
     "nothingToCancel": "Ya no queda nada que cancelar en la administración tributaria.",
     "nothingToDecide": "Este envío ya tiene un resultado claro. Vuelva a cargar la página.",

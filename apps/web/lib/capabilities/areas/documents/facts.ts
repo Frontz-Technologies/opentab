@@ -18,6 +18,7 @@ import {
   creditedAmount,
   lockBillPayments,
   lockExistingDocuments,
+  lockPayments,
   PURCHASE_KINDS,
   type Kind,
 } from "@/lib/books";
@@ -489,11 +490,7 @@ export async function voidPaymentFacts(
 ): Promise<Facts> {
   const { db, principal } = ctx;
   const { orgId } = principal;
-  const locked = await db
-    .select({ id: payments.id })
-    .from(payments)
-    .where(and(eq(payments.orgId, orgId), eq(payments.id, id)))
-    .for("update");
+  const locked = await lockPayments(db, orgId, [id]);
   if (locked.length === 0) return {};
   const shares = await db
     .select({

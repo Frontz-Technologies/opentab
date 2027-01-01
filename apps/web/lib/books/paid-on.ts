@@ -10,12 +10,17 @@ import type { Db } from "@opentab/db";
 import { followTotal, type PaymentChange } from "./automatic-payment";
 import { openBalance } from "./balance";
 import { creditedAmount } from "./credits";
-import { DocumentNotFoundError, InvalidContentError } from "./errors";
+import {
+  DocumentNotFoundError,
+  InvalidContentError,
+  PayerPeriodClosedError,
+  PeriodClosedError,
+} from "./errors";
 import { hasSupplier } from "./input";
 import { Money } from "./money";
 import { paymentRate, recordPayment, voidPayment } from "./payments";
 import { assertPeriodOpen } from "./period";
-import { lockDocument } from "./state";
+import { lockDocument, lockPayments } from "./state";
 import type { Totals } from "./totals";
 import { updateDocumentWith, type HeaderChanges } from "./update";
 import { assertVersion } from "./version";
@@ -74,14 +79,7 @@ export async function lockBillPayments(
   const ids = (await activePayments(db, orgId, documentId)).map(
     (h) => h.payment.id,
   );
-  if (ids.length > 0) {
-    await db
-      .select({ id: payments.id })
-      .from(payments)
-      .where(and(eq(payments.orgId, orgId), inArray(payments.id, ids)))
-      .orderBy(asc(payments.id))
-      .for("update");
-  }
+  await lockPayments(db, orgId, ids);
   return ids;
 }
 
@@ -290,22 +288,29 @@ async function paymentStays(
   return needed.eq(whole.amount) && payerStays && rateStays;
 }
 
-/** The bill's live payments name the contact the bill names now; one in a closed period refuses it. */
+/** A new supplier takes the bill's live payments with it; one in a closed period refuses it. */
 async function movePaymentsToSupplier(
   db: Db,
   orgId: string,
   documentId: string,
+  was: string | null,
 ): Promise<void> {
   const { contactId } = await lockDocument(db, orgId, documentId);
+  if (contactId === was) return;
   const moved = (await activePayments(db, orgId, documentId))
     .map((h) => h.payment)
     .filter((p) => p.contactId !== contactId);
   if (moved.length === 0) return;
-  await assertPeriodOpen(
-    db,
-    orgId,
-    moved.map((p) => p.paidOn),
-  );
+  try {
+    await assertPeriodOpen(
+      db,
+      orgId,
+      moved.map((p) => p.paidOn),
+    );
+  } catch (e) {
+    if (!(e instanceof PeriodClosedError)) throw e;
+    throw new PayerPeriodClosedError(e.date, e.startsOn, e.endsOn);
+  }
   const ids = moved.map((p) => p.id);
   await db
     .update(payments)
@@ -458,7 +463,7 @@ export async function updateBill(
     // that was undone leaves a bill that asks for one and can still be edited.
     if (editsSupplier(doc, rest.changes)) {
       await assertOwedToSomeone(tx, orgId, documentId);
-      await movePaymentsToSupplier(tx, orgId, documentId);
+      await movePaymentsToSupplier(tx, orgId, documentId, doc.contactId);
     }
     return totals;
   });

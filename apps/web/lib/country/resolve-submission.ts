@@ -1,4 +1,5 @@
 import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { lockExistingDocuments } from "@/lib/books";
 import type { Integration } from "@opentab/country-kit";
 import type { Db } from "@opentab/db";
 import {
@@ -223,17 +224,8 @@ type ApplyArgs = Args & {
 };
 
 /** Locks a document of ours; a deleted one is not found, an externally issued one is not ours to settle. */
-async function lockDocument(tx: Db, a: Pick<Args, "orgId" | "documentId">) {
-  const [doc] = await tx
-    .select({
-      kind: documents.kind,
-      status: documents.status,
-      issuer: documents.issuer,
-      deletedAt: documents.deletedAt,
-    })
-    .from(documents)
-    .where(and(eq(documents.id, a.documentId), eq(documents.orgId, a.orgId)))
-    .for("update");
+async function lockOwnDocument(tx: Db, a: Pick<Args, "orgId" | "documentId">) {
+  const [doc] = await lockExistingDocuments(tx, a.orgId, [a.documentId]);
   if (!doc || doc.deletedAt) throw new SubmissionRefusedError("not_found");
   if (doc.issuer !== "opentab") {
     throw new SubmissionRefusedError("external_document");
@@ -243,7 +235,7 @@ async function lockDocument(tx: Db, a: Pick<Args, "orgId" | "documentId">) {
 
 /** The document and the attempt, locked and checked: only an unclear send, unchanged since the lookup, may be answered. */
 async function lockUnclear(tx: Db, a: ApplyArgs, prepared: Prepared) {
-  const doc = await lockDocument(tx, a);
+  const doc = await lockOwnDocument(tx, a);
   if (doc.kind !== a.kind) throw new SubmissionRefusedError("not_found");
   const row = await newestAttempt(tx, a, true);
   const { seen } = prepared;
@@ -433,7 +425,7 @@ export async function lockVoidInvoice(
   tx: Db,
   a: Pick<Args, "orgId" | "documentId">,
 ): Promise<void> {
-  const doc = await lockDocument(tx, a);
+  const doc = await lockOwnDocument(tx, a);
   if (doc.kind !== "invoice" || doc.status !== "void") {
     throw new SubmissionRefusedError("nothing_to_cancel");
   }

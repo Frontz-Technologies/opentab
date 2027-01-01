@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { allocateNumber } from "@/lib/books/numbering";
 import { backendPid, waitingBehind } from "../helpers/pg-waiters";
 import { createDb, type Db } from "@opentab/db";
@@ -20,7 +20,9 @@ import {
   reopenPeriod,
   updateBill,
   saveDocumentContent,
+  voidPayment,
 } from "@/lib/books";
+import { registry } from "@/lib/capabilities/registry";
 import { actFacts } from "@/lib/capabilities/areas/documents/facts";
 
 const enabled = process.env.TENANCY_PG === "1";
@@ -286,48 +288,175 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `delete from fiscal_period where org_id = '${org}'`,
     );
   });
-  it("an approved void holds no document while its facts wait behind a closing period", async () => {
+  /** A booked bill of 10.00 that names its supplier, linked to no contact unless given. */
+  async function bill(contactId: string | null = null): Promise<string> {
     const id = await draftInvoice();
-    const day = ["2027-06-01"];
+    await owner.$client.unsafe(
+      `update document set kind = 'bill', direction = 'purchase', issuer = 'external', status = 'booked', amounts_mode = 'recorded', number = 'B-${id.slice(0, 8)}', contact_id = ${contactId ? `'${contactId}'` : "null"}, counterparty_name = 'Supplier', line_net_total = 10, tax_exclusive_total = 10, tax_inclusive_total = 10, payable_total = 10 where id = '${id}'`,
+    );
+    return id;
+  }
+
+  const pay = (tx: Db, documentId: string, contactId?: string) =>
+    recordPayment(tx, {
+      orgId: org,
+      direction: "out",
+      paidOn: "2026-02-10",
+      amount: "10.00",
+      currencyCode: "EUR",
+      contactId,
+      allocations: [{ documentId, amount: "10.00" }],
+    });
+
+  /** A capability's handler in the transaction of `tx`. */
+  const run = (tx: Db, name: string, input: unknown) =>
+    registry.get(name)!.handler!(
+      {
+        db: tx,
+        principal: { orgId: org, userId: null },
+        org: { countryCode: "CH" },
+        channel: "web",
+        now: () => new Date(),
+      } as never,
+      input as never,
+      undefined as never,
+    );
+
+  /**
+   * A writer holds the period lock and later asks for a row; a close queues
+   * behind it, then `actor` behind the close. Says whether `row` stayed free:
+   * an actor that holds it would close a circle through the queued close.
+   */
+  async function freeWhileQueued(
+    actor: (tx: Db) => Promise<unknown>,
+    row: SQL,
+    later: (tx: Db) => Promise<unknown>,
+  ): Promise<boolean> {
     let holder = 0;
     let release!: () => void;
     const released = new Promise<void>((r) => (release = r));
-    // A writer that holds the period lock and asks for the document later.
     const writer = asApp(async (tx) => {
-      await assertPeriodOpen(tx, org, day);
+      await assertPeriodOpen(tx, org, ["2027-06-01"]);
       holder = await backendPid(tx as unknown as typeof owner);
       await released;
-      await lockDocument(tx, org, id);
+      await later(tx);
     });
     const waiting = (n: number) =>
       vi.waitFor(
         async () => expect(await waitingBehind(owner, holder)).toBe(n),
         { timeout: 10_000, interval: 50 },
       );
-    await vi.waitFor(() => expect(holder).toBeGreaterThan(0));
-    const closer = close("2019-01-01", "2019-01-31");
-    await waiting(1);
+    const running: Promise<unknown>[] = [writer];
+    let free = false;
+    try {
+      await vi.waitFor(() => expect(holder).toBeGreaterThan(0));
+      running.push(close("2019-01-01", "2019-01-31"));
+      await waiting(1);
+      running.push(asApp(actor));
+      await waiting(2);
+      free = await asApp((tx) =>
+        tx.execute(sql`${row} for update nowait`),
+      ).then(
+        () => true,
+        () => false,
+      );
+    } finally {
+      release();
+    }
+    await Promise.all(running);
+    await owner.$client.unsafe(
+      `delete from fiscal_period where org_id = '${org}'`,
+    );
+    return free;
+  }
+
+  /** `first` locks, `other` then waits on it, and only then does `first` go on. */
+  async function crossing(
+    first: (tx: Db) => Promise<unknown>,
+    then: (tx: Db) => Promise<unknown>,
+    other: (tx: Db) => Promise<unknown>,
+  ) {
+    let holds!: (pid: number) => void;
+    const held = new Promise<number>((r) => (holds = r));
+    let release!: () => void;
+    const released = new Promise<void>((r) => (release = r));
+    const a = asApp(async (tx) => {
+      await first(tx);
+      holds(await backendPid(tx as unknown as typeof owner));
+      await released;
+      await then(tx);
+    });
+    const pid = await held;
+    const b = asApp(other);
+    try {
+      await vi.waitFor(
+        async () => expect(await waitingBehind(owner, pid)).toBe(1),
+        { timeout: 10_000, interval: 50 },
+      );
+    } finally {
+      release();
+    }
+    return (await Promise.allSettled([a, b])).map((r) => r.status);
+  }
+
+  it("an approved void holds no document while its facts wait behind a closing period", async () => {
+    const id = await draftInvoice();
     // What an approved action runs: its facts, then the handler's period check.
-    const approved = asApp(async (tx) => {
+    const approved = async (tx: Db) => {
       const ctx = { db: tx, principal: { orgId: org } } as Parameters<
         ReturnType<typeof actFacts>
       >[0];
       await actFacts("invoice", "void")(ctx, { id });
-      await assertPeriodOpen(tx, org, day);
-    });
-    await waiting(2);
-    // Holding the document here would close a circle through the queued close.
-    const free = await asApp((tx) =>
-      tx.execute(
-        sql`select id from document where id = ${id} for update nowait`,
+      await assertPeriodOpen(tx, org, ["2027-06-01"]);
+    };
+    expect(
+      await freeWhileQueued(
+        approved,
+        sql`select id from document where id = ${id}`,
+        (tx) => lockDocument(tx, org, id),
       ),
-    ).then(
-      () => true,
-      () => false,
+    ).toBe(true);
+  });
+
+  it("a payment void holds no payment while it waits behind a closing period", async () => {
+    const id = await bill();
+    const { paymentId } = await asApp((tx) => pay(tx, id));
+    expect(
+      await freeWhileQueued(
+        (tx) => voidPayment(tx, { orgId: org, paymentId }),
+        sql`select id from payment where id = ${paymentId}`,
+        (tx) => lockDocument(tx, org, id),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeping a bill's supplier while its payment is voided: both end", async () => {
+    const id = await bill();
+    const { paymentId } = await asApp((tx) => pay(tx, id));
+    const done = await crossing(
+      // The first step of the void, then the whole of it.
+      (tx) =>
+        tx.execute(
+          sql`select id from payment where id = ${paymentId} for update`,
+        ),
+      (tx) => voidPayment(tx, { orgId: org, paymentId }),
+      (tx) => run(tx, "keep_expense_supplier", { documentId: id }),
     );
-    release();
-    await Promise.all([writer, closer, approved]);
-    expect(free).toBe(true);
+    expect(done).toEqual(["fulfilled", "fulfilled"]);
+  });
+
+  it("a contact's new country while a payment names the contact: both end", async () => {
+    const contact = randomUUID();
+    await owner.$client.unsafe(
+      `insert into contact (id, org_id, display_name, company) values ('${contact}', '${org}', 'K', 'K')`,
+    );
+    const id = await bill(contact);
+    const done = await crossing(
+      (tx) => lockDocument(tx, org, id),
+      (tx) => pay(tx, id, contact),
+      (tx) => run(tx, "update_contact", { id: contact, countryCode: "FR" }),
+    );
+    expect(done).toEqual(["fulfilled", "fulfilled"]);
   });
 
   it("two overlapping closes at once: one succeeds, the other is refused", async () => {

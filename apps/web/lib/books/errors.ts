@@ -10,6 +10,9 @@ export class PeriodClosedError extends Error {
   }
 }
 
+/** The closed period holds a payment whose payer the edit would change. */
+export class PayerPeriodClosedError extends PeriodClosedError {}
+
 /** A rate was taken against an organisation currency that is no longer the current one. */
 export class BaseCurrencyChangedError extends Error {
   constructor() {
