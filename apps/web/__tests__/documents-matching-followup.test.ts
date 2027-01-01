@@ -109,14 +109,8 @@ describe("O-5: replay by row", () => {
       .where(eq(documents.id, id));
     const row = await storedRecord(db, a);
     const foreign = await storedRecord(db, b);
-    const identity = (rowId: string) => ({
-      ...identityFromFields({ direction: "purchase" }),
-      rowId,
-    });
     const replay = (rowId: string, org = a) =>
-      asApp(db, org, (tx) =>
-        billReplay(tx, org, "replay-key", identity(rowId)),
-      );
+      asApp(db, org, (tx) => billReplay(tx, org, "replay-key", rowId));
     expect(await replay(row.id)).toBeNull();
     await db
       .update(inboxItems)

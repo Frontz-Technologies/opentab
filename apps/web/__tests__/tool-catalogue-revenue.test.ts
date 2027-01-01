@@ -119,7 +119,7 @@ describe("get_revenue_summary", () => {
   it("reads the basis from the reports module", async () => {
     const out = await run(APRIL);
     expect(out.meta.basis).toEqual(REVENUE_BASIS);
-    expect(out.meta.basis.statuses).toEqual(["sent", "paid", "published"]);
+    expect(out.meta.basis.statuses).toEqual(["issued"]);
   });
 
   it("compares with the same dates one year earlier", async () => {

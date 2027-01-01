@@ -7,10 +7,12 @@ const meta = z.object({
   currency: z.string().length(3),
   timeZone: z.string(),
   asOfDate: z.iso.date(),
-  basis: z.object({
-    dateField: z.string(),
-    amounts: z.string(),
-  }),
+  basis: z
+    .object({
+      dateField: z.string(),
+      amounts: z.string(),
+    })
+    .nullable(),
   sources: z.array(
     z.object({ type: z.string(), id: z.string(), label: z.string() }),
   ),

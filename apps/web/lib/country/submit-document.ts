@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "@opentab/db";
 import type {
   Document,
@@ -8,8 +8,6 @@ import type {
 import {
   countryIntegrationSubmissions as submissions,
   COUNTRY_INTEGRATION_SUBMISSION_STATUS as STATUS,
-  documentLineTaxes,
-  documentLines,
   documentLinks,
   documents,
   organisations,
@@ -20,6 +18,7 @@ import type {
   IntegrationInvoiceInput,
   IntegrationSubmitResult,
 } from "@opentab/country-kit";
+import { storedLines } from "@/lib/books";
 import { getCountryProvider } from "@/lib/country";
 import {
   DIRECT_SUBMISSION_DISABLED_CODE,
@@ -108,15 +107,8 @@ async function load(
     perKind: new Map(),
   };
   if (!doc) return { org, provider, doc: null, ...none };
-  const lines = await db
-    .select()
-    .from(documentLines)
-    .where(eq(documentLines.documentId, documentId))
-    .orderBy(asc(documentLines.position));
-  const taxes = await db
-    .select()
-    .from(documentLineTaxes)
-    .where(eq(documentLineTaxes.documentId, documentId));
+  const lines = await storedLines(db, orgId, documentId);
+  const taxes = lines.flatMap((l) => l.taxes);
   const links = await db
     .select({ toId: documentLinks.toDocumentId })
     .from(documentLinks)
