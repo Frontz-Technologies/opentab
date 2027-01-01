@@ -5,7 +5,6 @@ import {
   DOCUMENT_FLAG_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db } from "@/lib/db";
 import { signedBillTotal } from "./bill-total";
 import { closeFlag } from "./close-flag";
 import type { ResolveFlagResult } from "./flags";

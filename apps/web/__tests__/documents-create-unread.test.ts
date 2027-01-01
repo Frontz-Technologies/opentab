@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { seedOrg, seedFile } from "./helpers/documents-fixtures";
 
 const { dbHolder } = vi.hoisted(() => ({
@@ -87,13 +86,6 @@ describe("documents: unread mailbox files", () => {
       .returning();
     return row;
   }
-  const rowOf = async (id: string) =>
-    (
-      await dbHolder.current
-        .select()
-        .from(inboxItems)
-        .where(eq(inboxItems.id, id))
-    )[0];
 
   it("refuses a file that is being read, and lists it as reading with no bill", async () => {
     const row = await unread({

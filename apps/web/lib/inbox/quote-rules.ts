@@ -1,10 +1,4 @@
-import {
-  CURRENCIES,
-  isNoPastDay,
-  scan,
-  type Token,
-  type WordKind,
-} from "./quote-tokens";
+import { CURRENCIES, isNoPastDay, scan, type Token } from "./quote-tokens";
 
 /**
  * The small grammar a proof quote must be written in. A statement ("paid"), a

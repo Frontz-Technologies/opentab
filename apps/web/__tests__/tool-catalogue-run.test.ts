@@ -9,11 +9,7 @@ import {
   documents,
 } from "@opentab/db/schema";
 import { SALE } from "./helpers/sale-rows";
-import {
-  catalogueTools,
-  agentTools,
-  runCatalogueTool,
-} from "./helpers/tool-catalogue-db";
+import { catalogueTools, runCatalogueTool } from "./helpers/tool-catalogue-db";
 import { setSharedDb } from "./helpers/shared-db-mock";
 import { untrustedText } from "@/lib/security";
 import {

@@ -44,16 +44,6 @@ const APRIL = [
   new Date("2026-04-01T00:00:00Z"),
   new Date("2026-04-30T00:00:00Z"),
 ] as const;
-
-/** One 24% line: net, VAT and gross as decimal strings (may be negative). */
-const line = (net: string, vat: string) => ({
-  name: "Line",
-  quantity: "1",
-  unitPrice: net,
-  taxRate: "24.00",
-  taxAmount: vat,
-  lineTotal: (Number(net) + Number(vat)).toFixed(2),
-});
 const header = (net: string, vat: string) => ({
   subtotal: net,
   taxAmount: vat,

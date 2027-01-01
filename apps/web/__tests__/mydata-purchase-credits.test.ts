@@ -9,12 +9,7 @@ import {
 } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import {
-  documentFlags,
-  documentLinks,
-  documents,
-  inboxItems,
-} from "@opentab/db/schema";
+import { documentFlags, documentLinks, documents } from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 import {
   invoice,
@@ -81,7 +76,6 @@ let slug = 0;
 
 const db = () => dbHolder.current;
 const mark = (n: number) => `4000000000${String(n).padStart(5, "0")}`;
-const year = new Date().getUTCFullYear();
 const received = (...docs: ReturnType<typeof invoice>[]) =>
   m.received.mockResolvedValueOnce(page(docs));
 const bought = (n: number, spec: InvoiceSpec = {}) =>
@@ -93,8 +87,6 @@ const billsOf = () =>
     .from(documents)
     .where(eq(documents.orgId, orgId))
     .orderBy(documents.payableTotal);
-const rowsOf = () =>
-  db().select().from(inboxItems).where(eq(inboxItems.orgId, orgId));
 const flagsOf = () =>
   db().select().from(documentFlags).where(eq(documentFlags.orgId, orgId));
 

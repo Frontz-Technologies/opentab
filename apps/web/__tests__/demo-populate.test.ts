@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 import { eq, and } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";

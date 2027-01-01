@@ -10,15 +10,9 @@ import {
 import type { Db } from "@opentab/db";
 import { MOST_AMOUNT } from "@/lib/entities";
 import { committedAmount, creditedAmount, isFromSource, room } from "./credits";
-import {
-  InvalidContentError,
-  InvalidLinkError,
-  translateDbError,
-} from "./errors";
-import { CREDIT_KINDS, isRecordStatus, type Kind } from "./kinds";
+import { InvalidContentError, InvalidLinkError } from "./errors";
+import { CREDIT_KINDS, type Kind } from "./kinds";
 import { Money, minorUnits } from "./money";
-import { assertPeriodOpen } from "./period";
-import { lockWithLinks, requireAction } from "./state";
 import { nextUpdatedAt } from "./version";
 import {
   computeDocument,
