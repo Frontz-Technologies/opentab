@@ -16,8 +16,13 @@ vi.mock("@/lib/db", async () =>
   (await import("../helpers/shared-db-mock")).sharedDbModule(),
 );
 
-import { sql } from "drizzle-orm";
-import { auditEvents, organisations } from "@opentab/db/schema";
+import { eq, sql } from "drizzle-orm";
+import {
+  auditEvents,
+  documentLines,
+  documents,
+  organisations,
+} from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { testOrg } from "@opentab/db/test-utils";
 import { contextForJob, execute } from "@/lib/capabilities";
@@ -26,6 +31,15 @@ import { QUEUE } from "@/lib/jobs";
 import { setSharedDb } from "../helpers/shared-db-mock";
 import { ctxFor, ORG, setupDb } from "../helpers/capability-fixtures";
 import { sourceRecord } from "../helpers/documents-fixtures";
+import { invoice } from "../helpers/mydata-sync-fixtures";
+import { emptyCounts } from "@/lib/country/providers/gr/integrations/mydata/inbound/counts";
+import { emptyCursor } from "@/lib/country/providers/gr/integrations/mydata/inbound/cursor";
+import {
+  dispatchInvoice,
+  type RecordContext,
+} from "@/lib/country/providers/gr/integrations/mydata/inbound/record-dispatch";
+import { completeUnfinished } from "@/lib/country/providers/gr/integrations/mydata/inbound/repair";
+import { records } from "../helpers/sync";
 
 const OTHER = randomUUID();
 const NAME = "book_source_record";
@@ -95,5 +109,67 @@ describe(NAME, () => {
     const input = await stored();
     const res = await execute(NAME, input, await job(OTHER));
     expect(res).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+});
+
+/** A sync of one organisation; `books` off stands for a run that stored and did not book. */
+const syncOf = (orgId: string, books = true): RecordContext => ({
+  orgId,
+  direction: "received",
+  startDate: "2026-01-01",
+  dryRun: false,
+  counts: emptyCounts(),
+  records: books
+    ? records(orgId)
+    : { book: async () => ({ kind: "unchanged" }) },
+});
+
+const billsOf = async (orgId: string) => {
+  const found = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.orgId, orgId));
+  return Promise.all(
+    found.map(async (d) => ({
+      kind: d.kind,
+      status: d.status,
+      number: d.number,
+      issueDate: d.issueDate,
+      currencyCode: d.currencyCode,
+      vatTotal: d.vatTotal,
+      payableTotal: d.payableTotal,
+      lines: (
+        await db
+          .select()
+          .from(documentLines)
+          .where(eq(documentLines.documentId, d.id))
+      ).map((l) => [l.name, l.quantity, l.unitPrice]),
+    })),
+  );
+};
+
+describe("the live sync and the repair", () => {
+  it("book the same bill from the same stored record", async () => {
+    const [live, later] = [randomUUID(), randomUUID()];
+    for (const id of [live, later]) {
+      await db
+        .insert(organisations)
+        .values(testOrg({ id, name: id, slug: id, countryCode: "GR" }));
+    }
+    const record = invoice("400000000000001");
+
+    await dispatchInvoice(syncOf(live), record);
+    await dispatchInvoice(syncOf(later, false), record);
+    expect(await billsOf(later)).toEqual([]);
+    await completeUnfinished(
+      records(later),
+      later,
+      emptyCursor("2026-01-01", "production", "test"),
+      emptyCounts(),
+    );
+
+    const booked = await billsOf(live);
+    expect(booked).toHaveLength(1);
+    expect(await billsOf(later)).toEqual(booked);
   });
 });
