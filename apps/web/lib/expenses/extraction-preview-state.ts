@@ -1,4 +1,4 @@
-import type { LineItem } from "@/components/invoicing/line-items-builder";
+import type { LineItem } from "@/lib/entities";
 
 export interface CurrentFormState {
   contactId: string;

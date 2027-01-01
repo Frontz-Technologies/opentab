@@ -51,7 +51,7 @@ vi.mock("../../lib/jobs/queues", () => ({
   },
 }));
 
-import { reconcileIntegrationSchedulers } from "../../lib/jobs/integration-schedulers";
+import { reconcileIntegrationSchedulers } from "../../lib/worker/integration-schedulers";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

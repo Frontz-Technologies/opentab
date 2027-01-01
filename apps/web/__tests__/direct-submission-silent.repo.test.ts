@@ -16,6 +16,7 @@ describe("only the send-document job can send", () => {
   }
   const jobFiles = [
     ...files(join(root, "lib/jobs")),
+    ...files(join(root, "lib/worker")),
     ...files(
       join(root, "lib/country/providers/gr/integrations/mydata/inbound"),
     ),
@@ -33,8 +34,6 @@ describe("only the send-document job can send", () => {
     );
     // It obeys the switch ("direct submission off" in cancel-document.test.ts,
     // T-27 in submit-document.test.ts); a new name here needs the same proof.
-    expect(offenders).toEqual([
-      join(root, "lib/jobs/processors/send-document.ts"),
-    ]);
+    expect(offenders).toEqual([join(root, "lib/worker/send-document.ts")]);
   });
 });

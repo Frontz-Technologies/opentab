@@ -1,3 +1,4 @@
+import { escapeHtml } from "@/lib/escape-html";
 import { getShareTranslator } from "./share-i18n";
 
 export type ShareLocale = "en" | "el" | "es";
@@ -9,15 +10,6 @@ function sanitizeHeaderText(s: string, max: number): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, max);
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 /**

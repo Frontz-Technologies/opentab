@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EU_COUNTRY_CODES } from "@/lib/country/eu-codes";
+import { EU_COUNTRY_CODES } from "@/lib/geo";
 import { suggestedCurrency } from "@/lib/currency/suggested-currency";
 
 describe("suggestedCurrency", () => {
