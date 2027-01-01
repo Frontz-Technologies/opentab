@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
 import type { LineField } from "@/lib/entities/document-line";
 import type { LineFormErrors } from "@/lib/entities/document-amounts";
+import type { SaleFormLine } from "@/lib/entities";
+import { unitCodeFor } from "@/lib/books/client";
 
 export interface LineItem {
   id: string;
@@ -30,8 +32,9 @@ export interface LineItem {
   description: string;
   quantity: string;
   unitPrice: string;
-  unit: string;
-  taxCategory: string;
+  /** UN/ECE rec 20; "" is none. */
+  unitCode: string;
+  categoryCode: SaleFormLine["categoryCode"];
   taxRate: string;
   taxAmount: string;
   lineTotal: string;
@@ -91,8 +94,12 @@ export function useFocusFirstInvalid(
 const mobileLabel =
   "md:hidden block text-xs font-label text-on-surface/60 mb-1";
 
-/** A catalogue product of these categories carries no VAT when it has no rate. */
-const NO_VAT_CATEGORIES = ["exempt", "zero_rated", "reverse_charge"];
+/** The product's tax word as a line category. */
+const PRODUCT_CATEGORY: Partial<Record<string, LineItem["categoryCode"]>> = {
+  zero_rated: "Z",
+  exempt: "E",
+  reverse_charge: "AE",
+};
 
 function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
   return {
@@ -103,8 +110,8 @@ function createEmptyItem(sortOrder: number, defaultTaxRate: string): LineItem {
     description: "",
     quantity: "1",
     unitPrice: "0.00",
-    unit: "",
-    taxCategory: "standard",
+    unitCode: "",
+    categoryCode: "S",
     taxRate: defaultTaxRate,
     taxAmount: "0.00",
     lineTotal: "0.00",
@@ -168,6 +175,7 @@ export function LineItemsBuilder({
 
   const addFromProduct = useCallback(
     (product: Product) => {
+      const categoryCode = PRODUCT_CATEGORY[product.taxCategory] ?? "S";
       const newItem: LineItem = {
         id: randomUUID(),
         productId: product.id,
@@ -176,13 +184,10 @@ export function LineItemsBuilder({
         description: product.description ?? "",
         quantity: "1",
         unitPrice: product.unitPrice,
-        unit: product.unit,
-        taxCategory: product.taxCategory,
+        unitCode: unitCodeFor(product.unit) ?? "",
+        categoryCode,
         taxRate:
-          product.vatRate ??
-          (NO_VAT_CATEGORIES.includes(product.taxCategory)
-            ? "0"
-            : defaultTaxRate),
+          product.vatRate ?? (categoryCode === "S" ? defaultTaxRate : "0"),
         taxAmount: "0.00",
         lineTotal: "0.00",
       };

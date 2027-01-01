@@ -237,8 +237,8 @@ const item = (
   description: "",
   quantity,
   unitPrice,
-  unit: "",
-  taxCategory: "standard",
+  unitCode: "",
+  categoryCode: "S",
   taxRate,
   taxAmount: "0",
   lineTotal: "0",
@@ -597,7 +597,7 @@ describe("the reason for a line at 0% VAT", () => {
     );
     expect(alerts()).toContain(en.lineItems.fixHighlighted);
 
-    addLines({ ...item("2", "50.00", "0", "a"), taxCategory: "zero_rated" });
+    addLines({ ...item("2", "50.00", "0", "a"), categoryCode: "Z" });
     fireEvent.click(draftBtn());
     await vi.waitFor(() => expect(h.draft).toHaveBeenCalledTimes(1), {
       timeout: 5_000,
@@ -795,7 +795,7 @@ describe("publishing a line at 0% VAT needs its reason", () => {
     fireEvent.click(screen.getByRole("button", { name: "pick Acme" }));
     addLines({
       ...item("1", "10.00", "0", "r"),
-      taxCategory: "reverse_charge",
+      categoryCode: "AE",
     });
     fireEvent.click(publishBtn());
     await vi.waitFor(() => expect(h.publish).toHaveBeenCalledTimes(1), {
@@ -835,8 +835,8 @@ describe("saving", () => {
         description: null,
         quantity: "2",
         unitPrice: "50.00",
-        unit: null,
-        taxCategory: "standard",
+        unitCode: null,
+        categoryCode: "S",
         taxRate: "24",
       },
     ]);

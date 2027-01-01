@@ -38,7 +38,7 @@ const LINES = [
     name: "Work",
     quantity: "2",
     unitPrice: "50.00",
-    taxCategory: "standard" as const,
+    categoryCode: "S" as const,
     taxRate: "24",
   },
 ];

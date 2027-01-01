@@ -29,11 +29,6 @@ export const billFormLineSchema = saleFormLineSchema.extend({
   /** Only when the VAT is not on the whole net. */
   vatBase: money.optional(),
   otherTaxes: keptTaxes.optional(),
-  /** The VAT row of the stored line, sent back while its VAT is untouched; null: it had none. */
-  storedVat: keptTaxSchema
-    .omit({ taxType: true, amount: true, baseAmount: true })
-    .nullable()
-    .optional(),
 });
 
 /** What the form of a supplier bill holds. Who must be named and what may change is the server's to say. */

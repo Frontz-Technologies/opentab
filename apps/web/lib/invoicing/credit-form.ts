@@ -1,4 +1,4 @@
-import { Money, unitWord } from "@/lib/books/client";
+import { Money } from "@/lib/books/client";
 import type { CreditFormValues, VatExemptionId } from "@/lib/entities";
 import { vatExemptionByCode } from "@/lib/entities";
 import { textOrBlank, withExemption } from "./sale-form-input";
@@ -32,8 +32,8 @@ export type CreditFormStart = {
     description: string;
     quantity: string;
     unitPrice: string;
-    unit: string;
-    taxCategory: string;
+    unitCode: string;
+    categoryCode: CreditFormValues["lines"][number]["categoryCode"];
     taxRate: string;
     taxAmount: string;
     lineTotal: string;
@@ -42,39 +42,26 @@ export type CreditFormStart = {
     string,
     { reason: VatExemptionId | "own" | ""; text: string }
   >;
-  units: Record<string, { word: string; code: string }>;
-};
-
-const VAT: Record<string, { taxCategory: string; rate: string }> = {
-  S: { taxCategory: "standard", rate: "" },
-  Z: { taxCategory: "zero_rated", rate: "0" },
-  AE: { taxCategory: "reverse_charge", rate: "0" },
-  E: { taxCategory: "exempt", rate: "0" },
-  G: { taxCategory: "exempt", rate: "0" },
-  K: { taxCategory: "exempt", rate: "0" },
-  O: { taxCategory: "exempt", rate: "0" },
 };
 
 const EXEMPT_CATEGORIES = new Set(["AE", "E", "G", "K", "O"]);
 
 type LineVat = CreditLineTax | undefined;
-type LineTaxEntry = { taxCategory: string; taxRate: string };
 type LineExemption = { reason: VatExemptionId | "own" | ""; text: string };
 type StartItem = {
   item: CreditFormStart["items"][number];
-  unit: CreditFormStart["units"][string] | null;
   exemption: LineExemption | null;
 };
 
-/** The tax category and rate of a line, taken from its VAT row. */
-function lineVat(vat: LineVat): LineTaxEntry {
-  const category = vat?.categoryCode ?? "";
-  const row = VAT[category];
-  const taxRate =
-    category === "S" && vat?.rate != null
-      ? new Money(vat.rate).toFixed()
-      : (row?.rate ?? "");
-  return { taxCategory: row?.taxCategory ?? "standard", taxRate };
+/** The category and rate of a line, taken from its VAT row. */
+function lineVat(vat: LineVat) {
+  const categoryCode = (vat?.categoryCode ??
+    "S") as CreditFormStart["items"][number]["categoryCode"];
+  const taxRate = vat?.rate != null ? new Money(vat.rate).toFixed() : "";
+  return {
+    categoryCode,
+    taxRate: vat && categoryCode !== "S" ? taxRate || "0" : taxRate,
+  };
 }
 
 /** The exemption entry of a line whose category needs a reason, or null for the others. */
@@ -94,7 +81,7 @@ function startItem(
   index: number,
   vat: LineVat,
 ): StartItem {
-  const { taxCategory, taxRate } = lineVat(vat);
+  const { categoryCode, taxRate } = lineVat(vat);
   return {
     item: {
       id: line.id,
@@ -104,16 +91,12 @@ function startItem(
       description: line.description ?? "",
       quantity: new Money(line.quantity).toFixed(),
       unitPrice: new Money(line.unitPrice).toFixed(),
-      unit: unitWord(line.unitCode) ?? "",
-      taxCategory,
+      unitCode: line.unitCode ?? "",
+      categoryCode,
       taxRate,
       taxAmount: "0",
       lineTotal: "0",
     },
-    unit:
-      line.unitCode !== null
-        ? { word: unitWord(line.unitCode) ?? "", code: line.unitCode }
-        : null,
     exemption: lineExemption(vat),
   };
 }
@@ -124,15 +107,13 @@ export function creditFormStart(invoice: {
 }): CreditFormStart {
   const items: CreditFormStart["items"] = [];
   const exemptions: CreditFormStart["exemptions"] = {};
-  const units: CreditFormStart["units"] = {};
   invoice.lines.forEach((line, index) => {
     const vat = line.taxes.find((tax) => tax.taxType === "vat");
-    const { item, unit, exemption } = startItem(line, index, vat);
+    const { item, exemption } = startItem(line, index, vat);
     items.push(item);
-    if (unit !== null) units[line.id] = unit;
     if (exemption !== null) exemptions[line.id] = exemption;
   });
-  return { items, exemptions, units };
+  return { items, exemptions };
 }
 
 /** What the server takes from the invoice; without `invoiceId` there is no link to a document. */

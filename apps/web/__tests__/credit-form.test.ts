@@ -18,7 +18,7 @@ const base = {
       name: "Work",
       quantity: "2",
       unitPrice: "50.00",
-      taxCategory: "standard",
+      categoryCode: "S",
       taxRate: "24",
     },
   ],
@@ -184,14 +184,13 @@ describe("creditFormStart", () => {
     });
   });
 
-  it("copies a stored unit code with its word", () => {
+  it("copies a stored unit code", () => {
     const start = creditFormStart({
       lines: [
         line("mon", { categoryCode: "S", rate: "24" }, { unitCode: "MON" }),
       ],
     });
-    expect(start.items[0].unit).toBe("month");
-    expect(start.units["mon"]).toEqual({ word: "month", code: "MON" });
+    expect(start.items[0].unitCode).toBe("MON");
   });
 
   it("drops trailing zeros and reads a line without a VAT row as standard", () => {
@@ -207,7 +206,7 @@ describe("creditFormStart", () => {
     });
     expect(start.items[0].quantity).toBe("2");
     expect(start.items[0].unitPrice).toBe("100");
-    expect(start.items[1].taxCategory).toBe("standard");
+    expect(start.items[1].categoryCode).toBe("S");
     expect(start.items[1].taxRate).toBe("");
   });
 
@@ -257,9 +256,8 @@ describe("creditFormStart", () => {
         description: item.description || null,
         quantity: item.quantity,
         unitPrice: item.unitPrice,
-        unit: item.unit || null,
-        unitCode: start.units[item.id]?.code ?? null,
-        taxCategory: item.taxCategory as SaleFormLine["taxCategory"],
+        unitCode: item.unitCode || null,
+        categoryCode: item.categoryCode,
         taxRate: item.taxRate,
         exemptionReasonCode:
           (reason && VAT_EXEMPTIONS.find((e) => e.id === reason)?.code) || null,
@@ -306,7 +304,7 @@ describe("credit line exemption", () => {
           {
             ...base.lines[0],
             taxRate: "0",
-            taxCategory: "standard",
+            categoryCode: "S",
             exemptionReasonCode: "VATEX-EU-G",
           },
         ],

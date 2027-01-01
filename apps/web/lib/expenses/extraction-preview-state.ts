@@ -401,9 +401,9 @@ const TYPED_ITEM_FIELDS = [
   "description",
   "quantity",
   "unitPrice",
-  "unit",
+  "unitCode",
   "taxRate",
-  "taxCategory",
+  "categoryCode",
   "productId",
 ] as const;
 

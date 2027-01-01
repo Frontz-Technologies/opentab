@@ -106,12 +106,12 @@ export function SaleLinesCard({
         }}
         lineErrors={lineErrors}
         renderRowExtra={(item, index) =>
-          asksExemptionReason(item.taxCategory, item.taxRate) ? (
+          asksExemptionReason(item.categoryCode, item.taxRate) ? (
             <SaleExemptionField
               id={item.id}
               line={index + 1}
               value={exemptionOf(item, exemptions)}
-              locked={item.taxCategory === "reverse_charge"}
+              locked={item.categoryCode === "AE"}
               attempted={attempted}
               onChange={(choice) => onExemption(item.id, choice)}
             />

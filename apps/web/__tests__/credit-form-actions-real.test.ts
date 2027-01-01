@@ -125,7 +125,7 @@ const line = (over = {}) => ({
   name: "Work",
   quantity: "2",
   unitPrice: "100.00",
-  taxCategory: "standard",
+  categoryCode: "S",
   taxRate: "24",
   ...over,
 });
@@ -440,7 +440,7 @@ describe("credit notes from the invoice form", () => {
 
   it("17: a draft may wait for its exemption reason, a publish names the line", async () => {
     const inv = await baseInvoice();
-    const ex = line({ taxCategory: "exempt", taxRate: "0" });
+    const ex = line({ categoryCode: "E", taxRate: "0" });
     const id = await idOf(createCreditDraft(creditForm(inv, { lines: [ex] })));
     expect(await readCredit(id)).toMatchObject({
       status: "draft",
@@ -594,13 +594,13 @@ describe("credit notes from the invoice form", () => {
   it("32: the exempt line's own text and the reverse charge carry over to the credit", async () => {
     const ex = line({
       name: "Care",
-      taxCategory: "exempt",
+      categoryCode: "E",
       taxRate: "0",
       exemptionReasonText: "our own words",
     });
     const rc = line({
       name: "Service",
-      taxCategory: "reverse_charge",
+      categoryCode: "AE",
       taxRate: "0",
     });
     const inv = await idOf(

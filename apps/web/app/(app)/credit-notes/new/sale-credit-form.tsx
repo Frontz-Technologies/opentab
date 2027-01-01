@@ -93,16 +93,6 @@ export function SaleCreditForm({
   // user's mistake is no longer shown.
   const succeeded = outcome !== null && outcome !== "lost" && "kept" in outcome;
 
-  // a line keeps the invoice's unit code while its unit still reads as the stored word
-  function sentLines() {
-    return saleFormLines(items, exemptions).map((line, i) => {
-      const unit = start.units[items[i].id];
-      return unit && items[i].unit === unit.word
-        ? { ...line, unitCode: unit.code }
-        : line;
-    });
-  }
-
   function submit(publish: boolean) {
     setAttempts((n) => n + 1);
     if (invalid) return;
@@ -113,7 +103,7 @@ export function SaleCreditForm({
       reasonNote,
       notes,
       attemptId,
-      lines: sentLines(),
+      lines: saleFormLines(items, exemptions),
     });
   }
 

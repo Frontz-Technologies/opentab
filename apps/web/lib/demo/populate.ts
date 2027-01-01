@@ -1,3 +1,4 @@
+import { unitCodeFor } from "@/lib/books";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import * as schema from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
@@ -353,8 +354,8 @@ async function seedInvoices(
           description: null,
           quantity: String(qty),
           unitPrice: p.unitPrice,
-          unit: p.unit,
-          taxCategory: p.taxCategory,
+          unitCode: unitCodeFor(p.unit),
+          categoryCode: "S",
           taxRate,
         };
       });

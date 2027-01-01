@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MOST_AMOUNT } from "./limits";
+import { UNIT_CODES } from "@/lib/books/client";
 import { decimalInput, numberInput } from "./number-input";
 
 /**
@@ -35,11 +36,10 @@ export const billLineSchema = lineSchema.extend({
   unitPrice: decimalInput(6, MOST.unitPrice),
 });
 
-/** A sales document line: also the catalogue product, unit and tax category. */
+/** A sales document line: also the catalogue product and unit. */
 export const salesLineSchema = lineSchema.extend({
   productId: z.string().uuid().optional().or(z.literal("")),
-  unit: z.string().max(50).optional().default(""),
-  taxCategory: z.string().max(50).default("standard"),
+  unitCode: z.enum(UNIT_CODES).optional(),
 });
 
 /** `amount` is the whole line: its stored total does not fit (`document-amounts`). */

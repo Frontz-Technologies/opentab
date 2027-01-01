@@ -5,7 +5,7 @@ const line = {
   name: "Work",
   quantity: "2",
   unitPrice: "50.00",
-  taxCategory: "standard",
+  categoryCode: "S",
   taxRate: "24",
 };
 
@@ -68,7 +68,7 @@ describe("saleFormSchema", () => {
     expect(
       saleFormSchema.safeParse({
         ...base,
-        lines: [{ ...line, taxCategory: "super_reduced", taxRate: "9" }],
+        lines: [{ ...line, categoryCode: "S", taxRate: "9" }],
       }).success,
     ).toBe(true);
   });

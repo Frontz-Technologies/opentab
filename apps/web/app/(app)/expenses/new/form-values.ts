@@ -12,10 +12,12 @@ type LineExtra = Pick<
   | "unitCode"
   | "exemptionReasonCode"
   | "exemptionReasonText"
-  | "storedVat"
   | "otherTaxes"
   | "vatBase"
->;
+> & {
+  /** The stored line has a VAT row. */
+  hasVat?: boolean;
+};
 
 /** The amounts of one line of a recorded bill, as the person reads them off the paper. */
 export interface StatedAmounts {
@@ -69,7 +71,7 @@ function lineOf(
   fields: BillFields,
   stored: BillStored,
 ): FormLine {
-  const extra = stored.extras[item.id];
+  const { hasVat: _, ...extra } = stored.extras[item.id] ?? {};
   const stated = stored.recorded ? fields.amounts[item.id] : undefined;
   return {
     ...extra,
@@ -77,8 +79,8 @@ function lineOf(
     description: item.description || null,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
-    unit: item.unit || null,
-    taxCategory: (item.taxCategory || "standard") as FormLine["taxCategory"],
+    unitCode: item.unitCode || null,
+    categoryCode: item.categoryCode,
     taxRate: item.taxRate,
     ...(stated && {
       netAmount: stated.netAmount || undefined,
@@ -188,7 +190,7 @@ export function recordedErrors(
         (Number(item.taxRate) > 0 || !(Number(stated?.vatAmount) > 0)),
       netAmount: MONEY.test(stated?.netAmount ?? ""),
       // A line with a VAT row keeps one: 0 is typed, never left empty.
-      vatAmount: stored.extras[item.id]?.storedVat
+      vatAmount: stored.extras[item.id]?.hasVat
         ? MONEY.test(stated?.vatAmount ?? "")
         : !stated?.vatAmount || MONEY.test(stated.vatAmount),
     };

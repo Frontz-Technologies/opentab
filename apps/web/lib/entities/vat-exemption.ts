@@ -1,3 +1,6 @@
+/** The VAT categories a product or a line form offers (UNCL5305). */
+export const LINE_CATEGORIES = ["S", "Z", "E", "AE", "K", "G", "O"] as const;
+
 /**
  * Reasons for a line without VAT, the same for every EU country. Codes follow
  * VATEX (EU). printed is the English text for the PDF.
@@ -75,16 +78,17 @@ export function vatExemptionByCode(
 }
 
 /**
- * A rate typed as 0 needs a reason, unless the product is marked zero rated.
+ * A rate typed as 0 needs a reason, unless the line is zero rated or carries no VAT row ("").
  */
 export function asksExemptionReason(
-  taxCategory: string,
+  categoryCode: string,
   taxRate: string,
 ): boolean {
   return (
     taxRate.trim() !== "" &&
     Number(taxRate) === 0 &&
-    taxCategory !== "zero_rated"
+    categoryCode !== "Z" &&
+    categoryCode !== ""
   );
 }
 
