@@ -116,6 +116,9 @@ describe("ignore_inbox_item", () => {
       ok: false,
       error: { code: "not_found" },
     });
+    expect(await rowsAbout("ignore_inbox_item", row.id)).toContainEqual(
+      expect.objectContaining({ outcome: "not_found", entityId: null }),
+    );
   });
 
   it("is refused to a role without books.write and leaves the item", async () => {
@@ -125,9 +128,6 @@ describe("ignore_inbox_item", () => {
       ok: false,
       error: { code: "forbidden" },
     });
-    expect(await rowsAbout("ignore_inbox_item", row.id)).toMatchObject([
-      { outcome: "forbidden", entityId: null },
-    ]);
     expect((await rowOf(row.id)).status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
   });
 });

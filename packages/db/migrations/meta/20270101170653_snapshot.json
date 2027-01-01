@@ -1,5 +1,5 @@
 {
-  "id": "27b97ef7-7463-4ec7-9638-89a6a93c358d",
+  "id": "ba22fabd-3550-4aed-94fe-d0586ffeaa46",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1043,7 +1043,7 @@
         },
         "audit_event_cause_job_check": {
           "name": "audit_event_cause_job_check",
-          "value": "\"audit_event\".\"actor_kind\" <> 'system' or \"audit_event\".\"cause_job\" is not null"
+          "value": "(\"audit_event\".\"actor_kind\" = 'system') = (\"audit_event\".\"cause_job\" is not null)"
         },
         "audit_event_channel_check": {
           "name": "audit_event_channel_check",
