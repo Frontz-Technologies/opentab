@@ -93,6 +93,7 @@ const WARMUP_ROUTES: Array<{
       name: "Warmup",
       country: "GR",
       currency: "EUR",
+      timeZone: "Europe/Athens",
     },
   },
   {

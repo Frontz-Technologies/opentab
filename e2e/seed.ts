@@ -748,8 +748,8 @@ export async function seedOtherOrg(): Promise<string> {
   const sql = getSql();
   const slug = `e2e-other-${randomUUID().slice(0, 8)}`;
   const [org] = await sql`
-    INSERT INTO organisation (name, slug, country_code, default_currency)
-    VALUES (${slug}, ${slug}, 'GR', 'EUR') RETURNING id`;
+    INSERT INTO organisation (name, slug, country_code, default_currency, time_zone)
+    VALUES (${slug}, ${slug}, 'GR', 'EUR', 'Europe/Athens') RETURNING id`;
   return org.id;
 }
 

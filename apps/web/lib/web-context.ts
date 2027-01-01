@@ -11,18 +11,13 @@ import {
   type CapabilityResult,
   type ExecutionContext,
 } from "@/lib/capabilities";
-import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
 
 /** Read once per request; the facts all come with the session. */
-const webFacts = cache(async (): Promise<BuildContextInput> => {
-  const facts = await getPrincipalContext();
-  return {
-    ...facts,
-    defaultTimeZone: getCountryProvider(facts.countryCode).defaultTimeZone,
-    traceId: currentTraceId() ?? null,
-  };
-});
+const webFacts = cache(async (): Promise<BuildContextInput> => ({
+  ...(await getPrincipalContext()),
+  traceId: currentTraceId() ?? null,
+}));
 
 /** Context for the signed-in user. Throws `Unauthorized` with no session. */
 export async function contextForWeb(): Promise<ExecutionContext> {

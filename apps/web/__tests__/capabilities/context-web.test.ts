@@ -25,13 +25,18 @@ describe("contextForWeb", () => {
     memo.store.clear();
     getSession.mockReset();
     getSession.mockResolvedValue({
-      user: { id: "u1", locale: "el", timeZone: "UTC" },
-      org: { id: "o1", countryCode: "GR", defaultCurrency: "EUR" },
+      user: { id: "u1", locale: "el" },
+      org: {
+        id: "o1",
+        countryCode: "GR",
+        defaultCurrency: "EUR",
+        timeZone: "Europe/Athens",
+      },
       role: "admin",
     });
   });
 
-  it("takes org, locale and the user's zone from the session", async () => {
+  it("takes org, locale and the company's zone from the session", async () => {
     const ctx = await contextForWeb();
     expect(ctx.principal).toEqual({
       orgId: "o1",

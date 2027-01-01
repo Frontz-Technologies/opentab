@@ -10,6 +10,7 @@ export type NewCompany = {
   name: string;
   country: string;
   currency: string;
+  timeZone: string;
   isDemo?: boolean;
 };
 
@@ -23,7 +24,8 @@ export async function createCompany({
   isDemo = false,
   ...choice
 }: NewCompany): Promise<string> {
-  const { name, country, currency } = createCompanySchema.parse(choice);
+  const { name, country, currency, timeZone } =
+    createCompanySchema.parse(choice);
   // Chosen here so that both inserts run in a scope for it: row-level security
   // allows nothing else.
   const orgId = randomUUID();
@@ -34,6 +36,7 @@ export async function createCompany({
       slug: generateUniqueSlug(name),
       countryCode: country,
       defaultCurrency: currency,
+      timeZone,
       isDemo,
     });
     await tx.insert(orgMemberships).values({

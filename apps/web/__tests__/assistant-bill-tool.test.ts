@@ -65,6 +65,7 @@ const ctx = (baseCurrency = "EUR") =>
     actor: { kind: "agent", threadId: null },
     countryCode: "GR",
     baseCurrency,
+    timeZone: "Europe/Athens",
     locale: "en",
     now: () => new Date("2026-12-10T12:00:00Z"),
     db,

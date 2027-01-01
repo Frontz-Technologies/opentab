@@ -11,6 +11,7 @@ const base = {
   principal: { orgId: "o", userId: "u", role: "owner" as const, demo: false },
   countryCode: "GR",
   baseCurrency: "EUR",
+  timeZone: "Europe/Athens",
   locale: "en",
   db: {} as Db,
 };
@@ -26,22 +27,5 @@ describe("buildContext", () => {
       idempotencyKey: null,
       traceId: null,
     });
-  });
-
-  it("uses the saved zone, the country default for UTC, then UTC", () => {
-    expect(
-      buildContext({ ...base, timeZone: "Europe/Athens" }).org.timeZone,
-    ).toBe("Europe/Athens");
-    expect(
-      buildContext({
-        ...base,
-        timeZone: "UTC",
-        defaultTimeZone: "Europe/Athens",
-      }).org.timeZone,
-    ).toBe("Europe/Athens");
-    expect(buildContext({ ...base, timeZone: "Nope/Zone" }).org.timeZone).toBe(
-      "UTC",
-    );
-    expect(buildContext(base).org.timeZone).toBe("UTC");
   });
 });

@@ -13,7 +13,6 @@ export const users = pgTable("user", {
   passwordHash: text("password_hash").notNull().default(""),
   emailVerified: boolean("email_verified").notNull().default(false),
   locale: varchar("locale", { length: 5 }).notNull().default("en"),
-  timezone: varchar("timezone", { length: 50 }).notNull().default("UTC"),
   image: text("image"),
   /** Set by the server only: the one shared demo account. */
   isDemo: boolean("is_demo").notNull().default(false),

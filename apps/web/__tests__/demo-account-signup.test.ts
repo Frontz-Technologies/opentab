@@ -66,7 +66,7 @@ async function signUp(email: string, password: string, extra = {}) {
       email,
       password,
       name: "Someone",
-      ...{ country: "GR", currency: "EUR" },
+      ...{ country: "GR", currency: "EUR", timeZone: "Europe/Athens" },
       ...extra,
     },
   });
@@ -127,6 +127,7 @@ describe("the demo address at the sign-up of a person", () => {
           name: "Someone",
           country: "GR",
           currency: "EUR",
+          timeZone: "Europe/Athens",
         }),
       }),
     );

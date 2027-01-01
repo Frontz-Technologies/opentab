@@ -32,7 +32,11 @@ vi.mock("@/lib/tenancy/pool", async () =>
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({
     user: { id: "u1", name: "U", email: "u@example.test", locale: "en" },
-    org: { id: "11111111-1111-4111-8111-111111111111", countryCode: "GR" },
+    org: {
+      id: "11111111-1111-4111-8111-111111111111",
+      countryCode: "GR",
+      timeZone: "UTC",
+    },
     role: "owner",
   }),
 }));

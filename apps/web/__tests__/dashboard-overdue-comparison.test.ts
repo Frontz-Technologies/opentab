@@ -34,9 +34,9 @@ vi.mock("@/lib/session", () => ({
       name: "U",
       email: "u@example.test",
       locale: "en",
-      timeZone: saved.timeZone,
     },
     org: {
+      timeZone: saved.timeZone,
       id: "11111111-1111-4111-8111-111111111111",
       countryCode: "CH",
       defaultCurrency: "EUR",
@@ -138,7 +138,6 @@ describe("overdue and the earlier period are one rule", () => {
       id: "u1",
       email: "u@example.test",
       name: "U",
-      timezone: "UTC",
     });
     const [c] = await db
       .insert(contacts)

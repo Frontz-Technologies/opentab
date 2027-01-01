@@ -545,6 +545,7 @@ describe("import: re-import, category and exchange rate", () => {
       .values({
         name: "Usd",
         slug: "t-import-usd",
+        timeZone: "Europe/Athens",
         countryCode: "GR",
         defaultCurrency: "USD",
       })

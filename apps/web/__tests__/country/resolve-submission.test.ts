@@ -129,6 +129,7 @@ beforeAll(async () => {
     id: OTHER,
     name: "Other",
     slug: "other",
+    timeZone: "Europe/Athens",
     defaultCurrency: "EUR",
     countryCode: "GR",
     taxId: TAX_ID,

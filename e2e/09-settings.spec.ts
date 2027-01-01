@@ -34,6 +34,18 @@ test.describe("Settings", () => {
     ).toBeVisible();
   });
 
+  test("the company time zone can be changed", async () => {
+    await goReady(page, "/settings/organisation");
+    const zone = page.getByRole("button", { name: "Time zone" });
+    await zone.click();
+    await page.getByPlaceholder("Search time zones…").fill("Lisbon");
+    await page.getByRole("option", { name: "Europe/Lisbon" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Changes saved successfully")).toBeVisible();
+    await reloadHydrated(page);
+    await expect(zone).toContainText("Europe/Lisbon");
+  });
+
   test("general settings page renders", async () => {
     await goReady(page, "/settings/general");
     await expect(

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { COUNTRY_CODES } from "@/lib/geo";
 import { numberInput } from "./number-input";
+import { timeZoneSchema } from "./time-zone";
 
 // A form sends "" for an empty field: for text that clears the stored value.
 const text = (max: number) => z.string().max(max).optional();
@@ -38,7 +39,7 @@ export const updateCompanySettingsSchema = companyFields
 
 /**
  * The whole organisation form: the company details, the base currency and
- * fiscal year, and the tax settings (tax id and office, country, VAT status
+ * fiscal year, the time zone, and the tax settings (tax id and office, country, VAT status
  * and period, tax profile). Only the web R3 capability takes these; the
  * company schema drops them.
  */
@@ -47,6 +48,7 @@ export const updateOrganisationSettingsSchema = companyFields.extend({
     .enum(SUPPORTED_CURRENCY_CODES as unknown as [string, ...string[]])
     .optional(),
   fiscalYearStart: numberInput({ min: 1, max: 12, int: true }).optional(),
+  timeZone: timeZoneSchema.optional(),
   taxId: text(50),
   taxAuthority: text(255),
   country: z.enum(COUNTRY_CODES).optional(),

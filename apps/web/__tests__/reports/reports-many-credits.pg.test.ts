@@ -34,7 +34,7 @@ describe.skipIf(!enabled)(
       owner = createDb(process.env.DATABASE_URL!, { max: 4 });
       const c = owner.$client;
       await c.unsafe(
-        `insert into organisation (id, name, slug, default_currency, country_code) values ('${org}', 'Many credits', 'x-${org}', 'EUR', 'CH')`,
+        `insert into organisation (id, name, slug, default_currency, country_code, time_zone) values ('${org}', 'Many credits', 'x-${org}', 'EUR', 'CH', 'UTC')`,
       );
       const cols = `org_id, kind, direction, type_code, origin, issuer, status, number, issue_date, currency_code, exchange_rate, amounts_mode, line_net_total, tax_exclusive_total, tax_inclusive_total, payable_total`;
       // The void invoice is 100.00; the credits add up to 50.00 (500 x 0.10): it is not covered.

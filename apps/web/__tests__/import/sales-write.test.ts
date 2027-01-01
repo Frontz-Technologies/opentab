@@ -120,6 +120,7 @@ describe("writeSale saves an imported sale document", () => {
       .values({
         name: "Write Main",
         slug: "t-sales-write",
+        timeZone: "Europe/Athens",
         countryCode: "GR",
         defaultCurrency: "EUR",
       })
@@ -130,6 +131,7 @@ describe("writeSale saves an imported sale document", () => {
       .values({
         name: "Write Closed",
         slug: "t-sales-write-closed",
+        timeZone: "Europe/Athens",
         countryCode: "GR",
         defaultCurrency: "EUR",
       })
@@ -146,6 +148,7 @@ describe("writeSale saves an imported sale document", () => {
       .values({
         name: "Write A12",
         slug: "t-sales-write-a12",
+        timeZone: "Europe/Athens",
         countryCode: "GR",
         defaultCurrency: "EUR",
       })
@@ -156,6 +159,7 @@ describe("writeSale saves an imported sale document", () => {
       .values({
         name: "Write B12",
         slug: "t-sales-write-b12",
+        timeZone: "Europe/Athens",
         countryCode: "GR",
         defaultCurrency: "EUR",
       })

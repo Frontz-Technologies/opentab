@@ -33,6 +33,7 @@ async function seed(uploads: string) {
       password: "DisposableBackupQA!374",
       country: "GR",
       currency: "EUR",
+      timeZone: "Europe/Athens",
     },
   });
   const [member] = await db

@@ -77,7 +77,7 @@ function taxRow(line: string, over: Row = {}): Row {
 beforeAll(async () => {
   ({ db, teardown } = await createTestDb());
   const org = await db.execute(
-    sql`insert into organisation (name, slug, default_currency, country_code) values ('Org', 'org', 'EUR', 'CH') returning id`,
+    sql`insert into organisation (name, slug, default_currency, country_code, time_zone) values ('Org', 'org', 'EUR', 'CH', 'UTC') returning id`,
   );
   orgId = org.rows[0].id as string;
   const contact = await db.execute(

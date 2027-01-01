@@ -295,6 +295,7 @@ describe("myDATA web only, and the roles", () => {
       channel: "mcp",
       countryCode: "GR",
       baseCurrency: "EUR",
+      timeZone: "Europe/Athens",
       locale: "en",
       db: {} as Db,
     });

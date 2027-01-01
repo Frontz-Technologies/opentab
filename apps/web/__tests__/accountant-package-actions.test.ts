@@ -62,8 +62,13 @@ describe("startBuild", () => {
 
   beforeEach(() => {
     sessionMock.mockReset().mockImplementation(async () => ({
-      org: { id: org.orgId, countryCode: "GR", defaultCurrency: "EUR" },
-      user: { id: org.userId, locale: "en", timeZone: saved.timeZone },
+      org: {
+        id: org.orgId,
+        countryCode: "GR",
+        defaultCurrency: "EUR",
+        timeZone: saved.timeZone,
+      },
+      user: { id: org.userId, locale: "en" },
       role: "owner",
     }));
     enqueueMock.mockReset().mockResolvedValue({ id: "job-1" });

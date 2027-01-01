@@ -36,6 +36,7 @@ beforeAll(async () => {
     id: OTHER,
     name: "Other",
     slug: "other",
+    timeZone: "UTC",
     countryCode: "CH",
     defaultCurrency: "EUR",
   });

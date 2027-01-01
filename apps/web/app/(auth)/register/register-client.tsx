@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -14,6 +14,9 @@ import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/ui/password-input";
 import { FormError } from "@/components/auth/form-error";
 import { CompanyFields, type CompanyFieldsValue } from "./company-fields";
+
+const noUpdates = () => () => {};
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 interface RegisterClientProps {
   // Server passes null when LEGAL_TERMS_URL or LEGAL_PRIVACY_URL is unset. The
@@ -38,7 +41,11 @@ export function RegisterClient({
   const [company, setCompany] = useState<CompanyFieldsValue>({
     country: "",
     currency: "",
+    timeZone: "",
   });
+  // Read after hydration: the server's zone is not the person's.
+  const detectedZone = useSyncExternalStore(noUpdates, browserZone, () => "");
+  const timeZone = company.timeZone || detectedZone;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -65,7 +72,7 @@ export function RegisterClient({
         email,
         password,
         // Spread: Better Auth types its own body fields only.
-        ...company,
+        ...{ ...company, timeZone },
         fetchOptions: wait.fetchOptions,
       });
       if (result.error) {
@@ -133,7 +140,7 @@ export function RegisterClient({
         </div>
 
         <CompanyFields
-          value={company}
+          value={{ ...company, timeZone }}
           onChange={setCompany}
           className="bg-surface-container-lowest border-none focus:bg-surface-container-high transition-colors h-12"
         />
