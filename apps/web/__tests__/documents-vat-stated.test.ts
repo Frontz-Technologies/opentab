@@ -9,7 +9,12 @@ import {
 } from "vitest";
 import { createTestDb } from "@opentab/db/test-utils";
 import { and, eq } from "drizzle-orm";
-import { documents, inboxItems, INBOX_ITEM_STATUS } from "@opentab/db/schema";
+import {
+  documents,
+  inboxItems,
+  INBOX_ITEM_STATUS,
+  type InboxItemSource,
+} from "@opentab/db/schema";
 import { seedOrg } from "./helpers/documents-fixtures";
 
 /**
@@ -66,7 +71,7 @@ describe("a record that states the VAT", () => {
   /** A bill of 100 with no VAT, linked to a record that books `bookedVat`. */
   async function zeroRateExpense(
     bookedVat: string | null,
-    source = "mydata_received",
+    source: InboxItemSource = "mydata_received",
   ) {
     const expense = await seedBill(dbHolder.current, orgId, {
       total: "100.00",
@@ -146,7 +151,7 @@ describe("a record that states the VAT", () => {
     [null, "mydata_received"],
     ["0.00", "mailbox"],
     ["0.00", "mydata_transmitted"],
-  ])(
+  ] as const)(
     "to-do list, tab and confirm agree for %s from %s",
     async (bookedVat, source) => {
       const e = await zeroRateExpense(bookedVat, source);

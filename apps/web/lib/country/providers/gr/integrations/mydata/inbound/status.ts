@@ -7,6 +7,7 @@ import {
   connectorSyncStates,
   inboxItems,
   INBOX_ITEM_SOURCE,
+  type InboxItemSource,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { db } from "@/lib/db";
@@ -25,7 +26,7 @@ const RUNNING_STALE_MS = 10 * 60 * 1000;
 const DIRECTIONS: {
   direction: SyncDirection;
   connector: MydataConnector;
-  source: string;
+  source: InboxItemSource;
 }[] = [
   {
     direction: "received",

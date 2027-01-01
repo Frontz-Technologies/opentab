@@ -56,6 +56,9 @@ export const INBOX_ITEM_PDF_STATE = {
   SKIPPED: "skipped",
 } as const;
 
+export type InboxItemPdfState =
+  (typeof INBOX_ITEM_PDF_STATE)[keyof typeof INBOX_ITEM_PDF_STATE];
+
 export const INBOX_ITEM_SOURCE = {
   MYDATA_RECEIVED: "mydata_received",
   MYDATA_TRANSMITTED: "mydata_transmitted",
@@ -97,6 +100,9 @@ export const INBOX_ITEM_LINK_METHOD = {
   /** A draft made by hand from an unread file: its amount is typed, so it stays editable. */
   ENTERED: "entered",
 } as const;
+
+export type InboxItemLinkMethod =
+  (typeof INBOX_ITEM_LINK_METHOD)[keyof typeof INBOX_ITEM_LINK_METHOD];
 
 export type InboxItemKind =
   "invoice" | "credit_note" | "bill" | "supplier_credit";
@@ -158,20 +164,24 @@ export const inboxItems = pgTable(
       length: 100,
     }),
     rawPayloadJson: jsonb("raw_payload_json"),
-    source: varchar("source", { length: 30 }).notNull(),
+    source: varchar("source", { length: 30 })
+      .$type<InboxItemSource>()
+      .notNull(),
     /** The file of the record; its bytes are there while `file.stored_at` is set. */
     fileId: uuid("file_id"),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }),
     // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
     // Null state: no link, or not looked at yet.
-    pdfState: varchar("pdf_state", { length: 20 }),
+    pdfState: varchar("pdf_state", { length: 20 }).$type<InboxItemPdfState>(),
     pdfReason: varchar("pdf_reason", { length: 40 }),
     pdfAttempts: integer("pdf_attempts").notNull().default(0),
     pdfNextAttemptAt: timestamp("pdf_next_attempt_at", { withTimezone: true }),
     // sha256 of the link and the host only: the link itself can act as a token
     pdfUrlHash: varchar("pdf_url_hash", { length: 64 }),
     pdfHost: varchar("pdf_host", { length: 255 }),
-    linkMethod: varchar("link_method", { length: 30 }),
+    linkMethod: varchar("link_method", {
+      length: 30,
+    }).$type<InboxItemLinkMethod>(),
     ignoreReason: text("ignore_reason"),
     // Last code of a failed build from this row; cleared when the row is linked or ignored.
     buildFailure: varchar("build_failure", {

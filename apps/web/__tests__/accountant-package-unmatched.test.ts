@@ -59,7 +59,7 @@ describe("accountant package: unmatched source records", () => {
     direction: "purchase" as const,
     orgId,
     kind: "bill" as const,
-    source: "mailbox",
+    source: "mailbox" as const,
     externalRef: `ref-${n}`,
     status: INBOX_ITEM_STATUS.UNMATCHED,
     ...fields,

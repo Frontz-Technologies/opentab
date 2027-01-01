@@ -5,6 +5,7 @@ import {
   INBOX_ITEM_SOURCE,
   type Document,
   type InboxItem,
+  type DocumentFlagStatus,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { recordActivityInTx } from "@/lib/activities";
@@ -109,7 +110,7 @@ async function overwrite(
   tx: Tx,
   orgId: string,
   flag: { id: string; documentId: string; inboxItemId: string },
-  status: string,
+  status: DocumentFlagStatus,
   afterLink: AfterLink | undefined,
   { userId, expected }: OverwriteContext,
 ): Promise<Outcome> {
@@ -177,7 +178,7 @@ export async function overwriteBillWithSource(
   db: Db,
   orgId: string,
   flag: { id: string; documentId: string; inboxItemId: string },
-  status: string,
+  status: DocumentFlagStatus,
   afterLink: AfterLink | undefined,
   context: OverwriteContext,
 ): Promise<ResolveFlagResult> {
