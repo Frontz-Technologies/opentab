@@ -48,8 +48,10 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...real,
-    withOrgLock: (_orgId: string, fn: () => Promise<unknown>) =>
-      m.busy ? Promise.reject(new real.OrgLockTimeoutError()) : fn(),
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      if (m.busy) throw new real.OrgLockTimeoutError();
+      return real.takeOrgTurn(...args);
+    },
   };
 });
 vi.mock("@/lib/db", () => ({

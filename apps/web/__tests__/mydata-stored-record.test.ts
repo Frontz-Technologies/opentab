@@ -1,3 +1,4 @@
+import { leaveUnsettled } from "./helpers/ingest";
 import {
   describe,
   it,
@@ -210,8 +211,12 @@ const storedFlag = (status: DocumentFlagStatus) => async () => {
   });
 };
 /** A stored record that nothing booked and no card asks about. */
-const waiting = () =>
-  ingestSourceRecord(orgId, sourceOf(record()), { manualOnly: true });
+const waiting = async () => {
+  const out = await ingestSourceRecord(orgId, sourceOf(record()), {
+    manualOnly: true,
+  });
+  await leaveUnsettled(orgId, out.inboxItemId);
+};
 const carded = async () =>
   db()
     .insert(documentFlags)

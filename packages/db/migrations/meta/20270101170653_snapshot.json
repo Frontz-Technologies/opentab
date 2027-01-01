@@ -4635,6 +4635,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "manual_only": {
+          "name": "manual_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "to_be_settled": {
+          "name": "to_be_settled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
         "build_failure": {
           "name": "build_failure",
           "type": "varchar(40)",

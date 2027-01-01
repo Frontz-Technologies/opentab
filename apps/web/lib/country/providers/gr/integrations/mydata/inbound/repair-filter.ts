@@ -4,7 +4,6 @@
 import {
   and,
   eq,
-  inArray,
   isNull,
   notExists,
   notInArray,
@@ -16,21 +15,15 @@ import {
   documentFlags,
   fiscalPeriods,
   inboxItems,
+  DOCUMENT_FLAG_STATUS,
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 import { closedPeriodsOn } from "@/lib/books";
-import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
-import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
 import type { MydataCursor } from "./cursor";
 import { isExhausted } from "./cursor-advance";
-import {
-  buildableCreditTypes,
-  expenseInvoiceTypes,
-  purchaseInvoiceTypes,
-} from "./document-policy";
 import type { MydataDirection } from "./mapper";
 
 /** MARKs that failed five times and are left for the user. */
@@ -39,45 +32,27 @@ function gaveUpMarks(cursor: MydataCursor): string[] {
 }
 
 /**
- * Unmatched rows with no target that repair can create: record types only, so
- * intentionally unmatched rows cannot starve a batch; a currency it can build
- * (an issued document becomes an invoice only in euro); no flag of any status;
- * not a failed MARK; not dated in a closed period (those wait there and would
- * crowd out rows that can be stored).
+ * Rows a sync still has to settle: no card open, not a failed MARK, and not
+ * dated in a closed period (those wait there and would crowd out rows that can
+ * be stored).
  */
 export function repairableRows(
   orgId: string,
   direction: MydataDirection,
   cursor: MydataCursor,
 ): SQL {
-  const received = direction === "received";
   const gaveUp = gaveUpMarks(cursor);
-  const typeOf = sql`(${inboxItems.rawPayloadJson} -> 'invoiceHeader' ->> 'invoiceType')`;
-  // Only a purchase may state no currency; a sale without one waits for a person.
-  const purchaseCurrency = or(
-    isNull(inboxItems.currency),
-    inArray(inboxItems.currency, [...SUPPORTED_CURRENCY_CODES]),
-  );
-  const records = and(
-    inArray(typeOf, [...expenseInvoiceTypes(), ...buildableCreditTypes()]),
-    received ? purchaseCurrency : eq(inboxItems.currency, MYDATA_CURRENCY),
-  );
   return and(
     eq(inboxItems.orgId, orgId),
     eq(
       inboxItems.source,
-      received
+      direction === "received"
         ? INBOX_ITEM_SOURCE.MYDATA_RECEIVED
         : INBOX_ITEM_SOURCE.MYDATA_TRANSMITTED,
     ),
     eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
     isNull(inboxItems.documentId),
-    received
-      ? records
-      : or(
-          records,
-          and(inArray(typeOf, purchaseInvoiceTypes()), purchaseCurrency),
-        ),
+    eq(inboxItems.toBeSettled, true),
     notExists(
       new QueryBuilder()
         .select({ one: sql`1` })
@@ -86,6 +61,7 @@ export function repairableRows(
           and(
             eq(documentFlags.orgId, orgId),
             eq(documentFlags.inboxItemId, inboxItems.id),
+            eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
           ),
         ),
     ),
@@ -115,6 +91,14 @@ export async function willBeRepaired(
         eq(inboxItems.id, rowId),
         eq(inboxItems.orgId, orgId),
         repairableRows(orgId, direction, cursor),
+        // Only a person can name who is owed, or fix an amount.
+        or(
+          isNull(inboxItems.buildFailure),
+          notInArray(inboxItems.buildFailure, [
+            "supplier_required",
+            "too_many_decimals",
+          ]),
+        ),
       ),
     )
     .limit(1);

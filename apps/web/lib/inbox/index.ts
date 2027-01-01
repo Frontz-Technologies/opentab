@@ -2,7 +2,7 @@
  * Ingests source records into inbox_item, links them to bills and
  * invoices, and raises flags. Read and link only: nothing here issues an
  * invoice or submits anything to a tax system, and there is no network access.
- * Ingests of
+ * Writes of
  * one org take turns. A connector must catch each record's error so a batch
  * goes on: ZodError is permanent, skip; OrgLockTimeoutError wrote no row,
  * retry later; any other error may follow a store, so retry and expect
@@ -14,11 +14,8 @@
  *   const outcome = await ingestSourceRecord(orgId, record);
  *   if (outcome.kind === "flagged") notify(outcome.flagIds);
  */
-export {
-  ingestSourceRecord,
-  isLegitimatelyUnmatched,
-  resumeSourceRecord,
-} from "./ingest";
+export { ingestSourceRecord } from "./ingest";
+export { resumeSourceRecord } from "./settle";
 export type { IngestOptions } from "./ingest";
 export { refreshStoredRow } from "./refresh-stored-row";
 export { lockRecordAndTarget } from "./link";

@@ -16,7 +16,10 @@ import {
 import { companyToday } from "./company-day";
 import { matchSupplier } from "@/lib/expenses";
 import { columnRate, getFxRateWithFallback } from "@/lib/fx";
-import type { SupportedCurrencyCode } from "@/lib/currency";
+import {
+  isSupportedCurrency,
+  type SupportedCurrencyCode,
+} from "@/lib/currency";
 import { assertOutsideTenantScope, inOrg } from "@/lib/tenancy";
 import { billFromRecord, type BillRecord } from "./bill-from-record";
 import { cancelledBefore, noteCancelledBefore } from "./cancelled-before";
@@ -28,50 +31,83 @@ export interface BillPlan {
   paid?: AutoProof | null;
 }
 
-/**
- * Reads what a record's bill needs beyond the record: the day's rate and the
- * supplier's contact by tax ID. A network call, so never inside a scope.
- */
-export async function prepareBillFromRecord(
-  orgId: string,
-  record: BillRecord & { issueDate: string; currency: string | null },
-  base: string,
-  lookUpSupplier = true,
-): Promise<BillPlan> {
+type PricedRecord = BillRecord & {
+  issueDate: string;
+  currency: string | null;
+};
+
+/** The day's rate, null for the base currency. A network call, so never inside a scope. */
+async function rateOf(currency: string, base: string, issueDate: string) {
   assertOutsideTenantScope("The exchange rate");
-  const currency = record.currency?.toUpperCase() ?? base;
-  const rate =
-    currency === base
-      ? null
-      : columnRate(
-          (
-            await getFxRateWithFallback(
-              new Date(`${record.issueDate}T00:00:00Z`),
-              currency as SupportedCurrencyCode,
-              base as SupportedCurrencyCode,
-            )
-          ).rate,
-        );
+  if (currency === base) return null;
+  const { rate } = await getFxRateWithFallback(
+    new Date(`${issueDate}T00:00:00Z`),
+    currency as SupportedCurrencyCode,
+    base as SupportedCurrencyCode,
+  );
+  return columnRate(rate);
+}
+
+/** `rateOf` for a record that may stay unmatched: null when there is no real rate. */
+export async function billRate(
+  base: string,
+  currency: string | null,
+  issueDate: string,
+): Promise<{ rate: string | null } | null> {
+  assertOutsideTenantScope("The exchange rate");
+  const code = currency?.toUpperCase() ?? base;
+  if (!isSupportedCurrency(code) || !isSupportedCurrency(base)) return null;
+  try {
+    return { rate: await rateOf(code, base, issueDate) };
+  } catch {
+    return null;
+  }
+}
+
+/** The bill of a record at a rate already asked. */
+export async function billAtRate(
+  db: Db,
+  orgId: string,
+  record: PricedRecord,
+  { base, rate }: { base: string; rate: string | null },
+  /** False when the caller names the supplier itself. */
+  lookUpSupplier: boolean,
+): Promise<BillPlan> {
   const supplier =
     lookUpSupplier && record.counterpartyTaxId
-      ? await inOrg({ orgId }, (db) =>
-          matchSupplier(
-            db,
-            orgId,
-            record.counterpartyTaxId!,
-            null,
-            record.counterpartyCountry,
-          ),
+      ? await matchSupplier(
+          db,
+          orgId,
+          record.counterpartyTaxId,
+          null,
+          record.counterpartyCountry,
         )
       : null;
   const document = billFromRecord(orgId, record, {
     issueDate: record.issueDate,
-    currencyCode: currency,
+    currencyCode: record.currency?.toUpperCase() ?? base,
     exchangeRate: rate,
     contactId: supplier?.contactId ?? null,
   });
   // A looked-up rate holds only for the currency it was taken against.
   return { document: { ...document, ...(rate && { rateBase: base }) } };
+}
+
+/** `billAtRate` with the rate asked for, for a caller outside a scope. */
+export async function prepareBillFromRecord(
+  orgId: string,
+  record: PricedRecord,
+  base: string,
+  lookUpSupplier = true,
+): Promise<BillPlan> {
+  const rate = await rateOf(
+    record.currency?.toUpperCase() ?? base,
+    base,
+    record.issueDate,
+  );
+  return inOrg({ orgId }, (db) =>
+    billAtRate(db, orgId, record, { base, rate }, lookUpSupplier),
+  );
 }
 
 const stateOf = async (db: Db, orgId: string, where: SQL) => {

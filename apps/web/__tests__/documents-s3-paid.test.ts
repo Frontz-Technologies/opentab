@@ -107,7 +107,6 @@ const { processSourceRecord } =
 const {
   claimUnsettledSources,
   completeSourceRecord,
-  isLegitimatelyUnmatched,
   stageSourceFile,
   updateRecordsAfterAct,
 } = await import("@/lib/inbox");
@@ -465,7 +464,11 @@ describe("a mailed file with proof of payment", () => {
       counterpartyTaxId: null,
     });
     expect(await billsOf()).toEqual([]);
-    expect(await isLegitimatelyUnmatched(orgId, out.inboxItemId)).toBe(true);
+    const [kept] = await dbHolder.current
+      .select()
+      .from(inboxItems)
+      .where(eq(inboxItems.id, out.inboxItemId));
+    expect(kept.toBeSettled).toBe(true);
     expect(await reasons()).toEqual(["supplier_required"]);
   });
 

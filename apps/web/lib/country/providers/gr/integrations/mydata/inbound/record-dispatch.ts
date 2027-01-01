@@ -21,7 +21,7 @@ import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import {
   ingestSourceRecord,
-  isLegitimatelyUnmatched,
+  OrgLockTimeoutError,
   refreshStoredRow,
   type IngestOptions,
   type IngestOutcome,
@@ -105,9 +105,10 @@ export const noteSourceFailure = (
     noteBuildFailure(db, orgId, source, mark, err),
   ).catch(() => undefined);
 
-/** A refusal that waits for a person to act elsewhere (a closed period) is no failed attempt. */
+/** A busy turn, or a refusal that waits for a person elsewhere (a closed period), is no failed attempt. */
 export const isWaiting = (err: unknown): boolean =>
-  err instanceof BuildError && err.code === "period_closed";
+  err instanceof OrgLockTimeoutError ||
+  (err instanceof BuildError && err.code === "period_closed");
 
 export async function findSourceRow(
   orgId: string,
@@ -319,7 +320,7 @@ function hasCancellableTarget(
 }
 
 /** The policy action that becomes a record: the direction's, `credit` for a credit note type OpenTab builds (5.1, 5.2, 11.4; also 13.31 and 14.31 when transmitted), or `expense` for a transmitted purchase. */
-export function creatingAction(
+function creatingAction(
   direction: MydataDirection,
   policy: PolicyResult,
   invoiceType: string,
@@ -504,10 +505,9 @@ export async function applyCancellation(
   // gave up) is flagged now, on the source row alone.
   if (
     row.status === INBOX_ITEM_STATUS.UNMATCHED &&
-    (!(await inOrg({ orgId }, (db) =>
+    !(await inOrg({ orgId }, (db) =>
       willBeRepaired(db, orgId, ctx.direction, cursor, row.id),
-    )) ||
-      (await isLegitimatelyUnmatched(orgId, row.id, true)))
+    ))
   ) {
     await inOrg({ orgId }, (db) =>
       flagCancelled(db, orgId, { inboxItemId: row.id }),

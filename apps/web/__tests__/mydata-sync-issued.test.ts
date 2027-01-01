@@ -78,7 +78,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { runMydataSync } = await import(`${base}/sync`);
-const { ingestSourceRecord } = await import("./helpers/ingest");
+const { ingestSourceRecord, leaveUnsettled } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { applyCancellation } = await import(`${base}/record-dispatch`);
 const { emptyCounts } = await import(`${base}/counts`);
@@ -403,7 +403,11 @@ describe("cancelled at the tax authority", () => {
   });
 
   it("a cancellation that reaches a stored issued row before its invoice exists is applied by the repair step, with no flag", async () => {
-    await ingestSourceRecord(orgId, toSourceRecord(issued(34), "transmitted"));
+    const stored = await ingestSourceRecord(
+      orgId,
+      toSourceRecord(issued(34), "transmitted"),
+    );
+    await leaveUnsettled(orgId, stored.inboxItemId);
     await applyCancellation(
       {
         orgId,
@@ -556,7 +560,11 @@ describe("other issued documents", () => {
   it("a half-finished row (stored, not built) is completed once by the next run", async () => {
     // A crash after the source row and before the invoice.
     const doc = issued(46);
-    await ingestSourceRecord(orgId, toSourceRecord(doc, "transmitted"));
+    const stored = await ingestSourceRecord(
+      orgId,
+      toSourceRecord(doc, "transmitted"),
+    );
+    await leaveUnsettled(orgId, stored.inboxItemId);
     expect(await invoiceRows()).toHaveLength(0);
 
     await sync();

@@ -19,7 +19,6 @@ import {
 } from "@opentab/db/schema";
 import { createDocument as rawDocument } from "./books/writer-fixtures";
 import { seedOrg, seedFile } from "./helpers/documents-fixtures";
-import { serialReentrantLock } from "./helpers/org-lock-stub";
 import { fill, fillOfLines, mail, sync } from "./helpers/bill-engine-fixtures";
 
 const { dbHolder, onMatching } = vi.hoisted(() => ({
@@ -51,7 +50,6 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...real,
-    withOrgLock: serialReentrantLock(),
     takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
       await turn.wait?.();
       return real.takeOrgTurn(...args);

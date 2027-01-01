@@ -224,18 +224,14 @@ describe("runMydataSync", () => {
   });
 
   it("AC-2: a run that stops after the source row is completed by the next run, with no second expense", async () => {
-    // The check that a rate exists passes; reading it for the bill then fails.
-    m.fx
-      .mockResolvedValueOnce({ rate: 1.1 })
-      .mockRejectedValueOnce(new Error("rates unavailable"));
+    // No rate yet: the row is stored and stays to be settled.
+    m.fx.mockRejectedValueOnce(new Error("rates unavailable"));
     m.requestPage.mockResolvedValueOnce(page([foreign(1)]));
     await sync();
     let [row] = await rows();
     expect(row.documentId).toBeNull();
     expect(await expenseRows()).toHaveLength(0);
-    expect((await counts()).failed).toEqual([
-      { mark: mark(1), code: "record_failed" },
-    ]);
+    expect((await counts()).failed).toEqual([]);
     // The row exists, so the baseline moved on.
     expect((await cursor())?.baselineMark).toBe(mark(1));
 
@@ -259,7 +255,7 @@ describe("runMydataSync", () => {
     // row, as if the link step never ran. The key stops a second expense.
     await db()
       .update(inboxItems)
-      .set({ documentId: null, status: 1 })
+      .set({ documentId: null, status: 1, toBeSettled: true })
       .where(eq(inboxItems.orgId, orgId));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
@@ -485,7 +481,7 @@ describe("runMydataSync", () => {
       .where(eq(documents.id, exp.id));
     await db()
       .update(inboxItems)
-      .set({ documentId: null, status: 1 })
+      .set({ documentId: null, status: 1, toBeSettled: true })
       .where(eq(inboxItems.orgId, orgId));
     m.requestPage.mockResolvedValueOnce(page([]));
     await sync();

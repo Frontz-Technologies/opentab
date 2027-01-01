@@ -531,6 +531,8 @@ CREATE TABLE "inbox_item" (
 	"ignore_reason" text,
 	"paid_on_spot" boolean,
 	"credit_park_reason" varchar(10),
+	"manual_only" boolean DEFAULT false NOT NULL,
+	"to_be_settled" boolean DEFAULT true NOT NULL,
 	"build_failure" varchar(40),
 	"status" integer DEFAULT 1 NOT NULL,
 	"document_id" uuid,

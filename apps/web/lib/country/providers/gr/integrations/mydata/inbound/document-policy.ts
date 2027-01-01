@@ -159,13 +159,6 @@ export function buildableCreditTypes(): string[] {
   return ["5.1", "5.2", "11.4"];
 }
 
-/** The invoice types a received document of which becomes an expense. */
-export function expenseInvoiceTypes(): string[] {
-  return Object.keys(ROWS).filter(
-    (t) => ROWS[t]!.group === "money" || ROWS[t]!.group === "retail",
-  );
-}
-
 const base = { paidOnSpot: false, manualOnly: false };
 
 export function documentPolicy(

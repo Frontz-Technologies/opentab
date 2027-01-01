@@ -69,7 +69,8 @@ vi.mock("@/lib/inbox/link", async (importOriginal) => {
 });
 
 vi.mock("@/lib/inbox/lock", async () => ({
-  withOrgLock: (await import("./helpers/org-lock-stub")).serialReentrantLock(),
+  OrgLockTimeoutError: class extends Error {},
+  RecordMovedError: class extends Error {},
   takeOrgTurn: async () => {},
 }));
 

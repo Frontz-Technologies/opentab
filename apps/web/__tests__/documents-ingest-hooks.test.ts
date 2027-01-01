@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
-import { documentFlags, inboxItems } from "@opentab/db/schema";
+import { inboxItems } from "@opentab/db/schema";
 import { readFor, seedOrg, sourceRecord } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 
@@ -35,7 +35,6 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { isLegitimatelyUnmatched } from "@/lib/inbox";
 import { ingestSourceRecord } from "./helpers/ingest";
 
 describe("ingest hooks used by the myDATA sync", () => {
@@ -117,7 +116,14 @@ describe("ingest hooks used by the myDATA sync", () => {
     ).toMatchObject({ number: "PREPARED" });
   });
 
-  it("an issued record in another currency is legitimately unmatched; one in euro is not", async () => {
+  it("only a row the books could not take yet stays to be settled", async () => {
+    const pending = async (id: string) => {
+      const [row] = await dbHolder.current
+        .select({ toBeSettled: inboxItems.toBeSettled })
+        .from(inboxItems)
+        .where(eq(inboxItems.id, id));
+      return row.toBeSettled;
+    };
     const usd = await ingestSourceRecord(
       orgId,
       sourceRecord({
@@ -128,44 +134,26 @@ describe("ingest hooks used by the myDATA sync", () => {
       }),
     );
     expect(usd.kind).toBe("unmatched");
-    expect(await isLegitimatelyUnmatched(orgId, usd.inboxItemId)).toBe(true);
-    const eur = await ingestSourceRecord(
-      orgId,
-      sourceRecord({
-        source: "mydata_transmitted",
-        direction: "sale",
-        externalRef: "4000000099002",
-        currency: "EUR",
-      }),
-    );
-    expect(await isLegitimatelyUnmatched(orgId, eur.inboxItemId)).toBe(false);
-  });
+    expect(await pending(usd.inboxItemId)).toBe(false);
 
-  it("isLegitimatelyUnmatched: credit note, open flag and a currency without a rate; not an ordinary row", async () => {
     const credit = await ingestSourceRecord(
       orgId,
       sourceRecord({ kind: "credit_note" }),
     );
-    expect(await isLegitimatelyUnmatched(orgId, credit.inboxItemId)).toBe(true);
+    expect(await pending(credit.inboxItemId)).toBe(false);
 
     const odd = await ingestSourceRecord(
       orgId,
       sourceRecord({ currency: "ZZZ" }),
     );
     expect(odd.kind).toBe("unmatched");
-    expect(await isLegitimatelyUnmatched(orgId, odd.inboxItemId)).toBe(true);
+    expect(await pending(odd.inboxItemId)).toBe(true);
 
     const plain = await ingestSourceRecord(
       orgId,
       sourceRecord({ counterpartyTaxId: "777777777" }),
       { manualOnly: true },
     );
-    expect(await isLegitimatelyUnmatched(orgId, plain.inboxItemId)).toBe(false);
-    await dbHolder.current.insert(documentFlags).values({
-      orgId,
-      kind: "possible_duplicate",
-      inboxItemId: plain.inboxItemId,
-    });
-    expect(await isLegitimatelyUnmatched(orgId, plain.inboxItemId)).toBe(true);
+    expect(await pending(plain.inboxItemId)).toBe(false);
   });
 });

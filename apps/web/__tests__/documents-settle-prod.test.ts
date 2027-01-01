@@ -83,7 +83,11 @@ import {
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
-import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
+import {
+  ingestSourceRecord,
+  resumeSourceRecord,
+  leaveUnsettled,
+} from "./helpers/ingest";
 import { orgScope } from "./helpers/org-scope";
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
@@ -265,9 +269,12 @@ describe("settling a stored purchase row, production paths", () => {
       { ...invoice(broken, { net: "999.00" }), uid: "UID-P5A" },
       { ...invoice(good), uid: "UID-P5B" },
     ]) {
-      await ingestSourceRecord(orgId, toSourceRecord(doc, "received"), {
-        manualOnly: true,
-      });
+      const stored = await ingestSourceRecord(
+        orgId,
+        toSourceRecord(doc, "received"),
+        { manualOnly: true },
+      );
+      await leaveUnsettled(orgId, stored.inboxItemId);
     }
     prepareReceived.mockClear();
     const counts = emptyCounts();
@@ -292,6 +299,7 @@ describe("settling a stored purchase row, production paths", () => {
       manualOnly: true,
     });
     const stored = await rowOf(orgId, ref);
+    await leaveUnsettled(orgId, stored.id);
     await db().insert(documentFlags).values({
       orgId,
       kind: DOCUMENT_FLAG_KIND.AMOUNT_MISMATCH,
@@ -597,6 +605,7 @@ describe("settling a stored purchase row, production paths", () => {
     const waiting = await rowOf(orgId, ref);
     expect(waiting.status).toBe(INBOX_ITEM_STATUS.UNMATCHED);
     // The waiting row is settled on its own turn: a card that names the expense.
+    await leaveUnsettled(orgId, waiting.id);
     const next = await resumeSourceRecord(orgId, waiting.id);
     expect(next?.kind).toBe("flagged");
     const flags = await flagsOf(orgId);

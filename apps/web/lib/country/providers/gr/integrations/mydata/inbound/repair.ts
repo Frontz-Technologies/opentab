@@ -5,7 +5,7 @@ import { asc } from "drizzle-orm";
 import { inboxItems } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 import {
-  isLegitimatelyUnmatched,
+  OrgLockTimeoutError,
   resumeSourceRecord,
   type IngestOutcome,
 } from "@/lib/inbox";
@@ -18,7 +18,6 @@ import { documentPolicy, IGNORE_REASON } from "./document-policy";
 import type { MydataDirection } from "./mapper";
 import {
   applyCancelledTarget,
-  creatingAction,
   failureCode,
   isWaiting,
   noteSourceFailure,
@@ -60,9 +59,9 @@ function tallyRepair(
 }
 
 /**
- * Builds the expense or invoice for UNMATCHED rows of one direction that should
- * have one. Rows unmatched on purpose are left alone; a row failing five times
- * is left for the user. Returns the cursor with updated attempt counters.
+ * Settles the rows of one direction that no write has decided yet; a row
+ * failing five times is left for the user. Returns the cursor with updated
+ * attempt counters.
  */
 export async function completeUnfinished(
   orgId: string,
@@ -91,15 +90,6 @@ export async function completeUnfinished(
         invoice.invoiceHeader.invoiceType,
         received ? "received" : "issued",
       );
-      const creates = creatingAction(
-        direction,
-        policy,
-        invoice.invoiceHeader.invoiceType,
-      );
-      if (policy.action !== creates) continue;
-      if (await isLegitimatelyUnmatched(orgId, row.id, creates === "credit")) {
-        continue;
-      }
       // Matched and flagged like a new record before anything is created.
       const outcome = await resumeSourceRecord(orgId, row.id, {
         ...settleOptionsFor(invoice),
@@ -122,6 +112,8 @@ export async function completeUnfinished(
       }
     } catch (err) {
       if (!isWaiting(err)) next = recordAttempt(next, mark);
+      // Nothing is wrong with the record: the row stays to be settled.
+      if (err instanceof OrgLockTimeoutError) continue;
       addFailed(counts, mark, failureCode(err));
       await noteSourceFailure(orgId, sourceForDirection(direction), mark, err);
     }

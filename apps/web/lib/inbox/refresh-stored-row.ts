@@ -12,11 +12,12 @@ import {
 } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
 import { sameMoney } from "./draft-expense";
-import { settleStoredRow, type IngestOptions } from "./ingest";
+import type { IngestOptions } from "./ingest";
 import { lockBill, type Tx } from "./link";
-import { withOrgLock } from "./lock";
+import { takeOrgTurn } from "./lock";
 import { cancelMarkOf, pdfStateAfterRead } from "./stored-payload";
 import { followOnBill } from "./refresh-bill";
+import { settleStoredRow } from "./settle";
 import { numberColumnsOf, storedIdentityOf } from "./stored-identity";
 import type { IngestOutcome, SourceRecordInput } from "./types";
 import { documentKindOf, isCredit } from "./document-kind";
@@ -189,11 +190,11 @@ const dropSyncCards = (tx: Tx, orgId: string, id: string) =>
  * Refreshes a stored row from a re-read myDATA record; skips ignored rows. The
  * row always stores the new figures and payload and keeps its link. An unlinked
  * row whose amount, review reason, number, day, currency or kind changed loses
- * its open cards and is settled again. A linked bill is never changed silently
- * (followOnBill). Returns what came of it, or null. The caller holds the org's
- * lock; never touches an expense.
+ * its open cards and is to be settled again, which happens in a second
+ * transaction. A linked bill is never changed silently (followOnBill). Returns
+ * what came of it, or null. Never touches an expense.
  */
-export async function refreshStoredRowLocked(
+export async function refreshStoredRow(
   orgId: string,
   id: string,
   record: RefreshRecord,
@@ -202,6 +203,7 @@ export async function refreshStoredRowLocked(
   if (!MYDATA_SOURCES.includes(record.source)) return null;
   const own = and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id));
   const done = await inOrg({ orgId }, async (tx) => {
+    await takeOrgTurn(tx, orgId);
     const bill = await lockBillOfRow(tx, orgId, id);
     const [row] = await tx.select().from(inboxItems).where(own).for("update");
     if (!row || row.status === INBOX_ITEM_STATUS.IGNORED) return null;
@@ -210,13 +212,20 @@ export async function refreshStoredRowLocked(
       .from(organisations)
       .where(eq(organisations.id, orgId));
     if (!org) throw new Error("Organisation not found");
+    const manualOnly = options.manualOnly ?? row.manualOnly;
     const changes = changesOf(row, record, org.countryCode);
-    if (!changes) return null;
+    if (!changes && manualOnly === row.manualOnly) return null;
     const [updated] = await tx
       .update(inboxItems)
-      .set({ ...changes.set, updatedAt: new Date() })
+      .set({
+        ...changes?.set,
+        manualOnly,
+        ...(changes?.settle && { toBeSettled: true }),
+        updatedAt: new Date(),
+      })
       .where(own)
       .returning();
+    if (!changes) return null;
     if (changes.settle) {
       await dropSyncCards(tx, orgId, id);
       return { resettle: updated };
@@ -235,16 +244,4 @@ export async function refreshStoredRowLocked(
   if (!done) return null;
   if (done.resettle) return settleStoredRow(orgId, done.resettle, options);
   return { kind: "flagged", inboxItemId: id, flagIds: [done.flagId!] };
-}
-
-/** `refreshStoredRowLocked` for a caller that does not hold the lock yet (the sync's repeat read). */
-export function refreshStoredRow(
-  orgId: string,
-  id: string,
-  record: RefreshRecord,
-  options: IngestOptions = {},
-): Promise<IngestOutcome | null> {
-  return withOrgLock(orgId, () =>
-    refreshStoredRowLocked(orgId, id, record, options),
-  );
 }

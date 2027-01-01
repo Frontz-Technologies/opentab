@@ -10,7 +10,6 @@ import {
   paidProofOf,
   saysStillOwed,
   getStagedSource,
-  isLegitimatelyUnmatched,
   OrgLockTimeoutError,
   ignoreStagedSource,
   markSourceSettled,
@@ -108,11 +107,15 @@ export async function processSourceRecord(
   if (row.amount !== null) {
     // A crash after the reading was saved: finish linking or drafting.
     if (state === READ_STATE.DONE) {
-      const outcome = await resumeSourceRecord(orgId, id);
-      if (outcome && outcome.kind !== "unmatched") {
-        await inOrg((db) => markSourceSettled(db, orgId, id));
+      try {
+        const outcome = await resumeSourceRecord(orgId, id);
+        if (outcome && outcome.kind !== "unmatched") {
+          await inOrg((db) => markSourceSettled(db, orgId, id));
+        }
+      } catch (err) {
+        if (err instanceof OrgLockTimeoutError) return { status: "busy" };
+        throw err;
       }
-      await tryAgainIfUnsettled(orgId, id, outcome);
     }
     return { status: "skipped" };
   }
@@ -256,22 +259,5 @@ async function readAndSettle(
     });
     throw new Error("settle_failed");
   }
-  await tryAgainIfUnsettled(orgId, id, outcome);
-  return { status: "done" };
-}
-
-/**
- * A file with no link, expense or flag is settled again unless it is meant to stay open (a credit note, a currency with
- * no rate).
- * Settling can fail silently, so queue a retry instead of the slow sweep.
- * Reuses the saved reading; the model is not called.
- */
-async function tryAgainIfUnsettled(
-  orgId: string,
-  id: string,
-  outcome: { kind: string } | null,
-): Promise<void> {
-  if (outcome?.kind !== "unmatched") return;
-  if (await isLegitimatelyUnmatched(orgId, id)) return;
-  throw new Error("settle_failed");
+  return { status: outcome.kind === "busy" ? "busy" : "done" };
 }

@@ -1,7 +1,6 @@
 import type { Db } from "@opentab/db";
 import type { InboxItem } from "@opentab/db/schema";
 import { writeRow, type WriteRequest } from "@/lib/inbox/apply";
-import { withOrgLock } from "@/lib/inbox/lock";
 
 /** `writeRow` as its callers run it: inside the organisation's turn. */
 export const writeInTurn = (
@@ -9,7 +8,7 @@ export const writeInTurn = (
   orgId: string,
   row: InboxItem,
   req: WriteRequest,
-) => withOrgLock(orgId, () => writeRow(db, orgId, row, req));
+) => writeRow(db, orgId, row, req);
 
 /** The request that links a stored row to the bill `id`. */
 export const linkTo = (id: string, key = `link-${id}`): WriteRequest => ({

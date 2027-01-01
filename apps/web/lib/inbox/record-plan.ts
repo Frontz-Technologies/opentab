@@ -6,7 +6,8 @@ import {
   type InboxItem,
 } from "@opentab/db/schema";
 import { inOrg } from "@/lib/tenancy";
-import { hasRealRate, type DraftPlan } from "./draft-expense";
+import { type DraftPlan } from "./draft-expense";
+import { billRate } from "./bill-draft";
 import type { PrepareFromRow } from "./draft-source-record";
 import { isUuid } from "./ids";
 import { prepareBillOfRow } from "./settle-purchase";
@@ -43,7 +44,7 @@ export async function planRecord(
   // Network calls: after the scope closed.
   const { row } = found;
   const plannedAt = row.updatedAt;
-  if (!(await hasRealRate(found.base, found.record))) {
+  if (!(await billRate(found.base, row.currency, found.record.issueDate))) {
     return { refused: "currency", plannedAt };
   }
   // A tax record is built from its own lines; a mailed file has none.

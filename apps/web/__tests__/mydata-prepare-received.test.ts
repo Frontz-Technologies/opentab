@@ -1,3 +1,4 @@
+import { leaveUnsettled } from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { purchasesOf } from "./helpers/purchase-view";
 import { eq } from "drizzle-orm";
@@ -86,6 +87,7 @@ describe("prepareReceived through the documents engine", () => {
   async function book(
     row: InboxItem,
   ): Promise<{ expenseId: string; replayed?: true } | { flagIds: string[] }> {
+    await leaveUnsettled(orgId, row.id);
     const out = await resumeSourceRecord(orgId, row.id, {
       prepare,
     });
@@ -133,6 +135,7 @@ describe("prepareReceived through the documents engine", () => {
       .where(eq(inboxItems.orgId, closed));
     const { closePeriod } = await import("./books/writer-fixtures");
     await closePeriod(dbHolder.current, closed, "2026-01-01", "2026-12-31");
+    await leaveUnsettled(closed, row.id);
     const out = await resumeSourceRecord(closed, row.id, { prepare });
     expect(out?.kind).toBe("unmatched");
     expect(

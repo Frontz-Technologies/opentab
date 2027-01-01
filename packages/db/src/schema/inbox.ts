@@ -201,6 +201,10 @@ export const inboxItems = pgTable(
     creditParkReason: varchar("credit_park_reason", {
       length: 10,
     }).$type<InboxCreditParkReason>(),
+    // Intake states that no bill or invoice is drafted from this row by itself.
+    manualOnly: boolean("manual_only").notNull().default(false),
+    // No settle has decided this row yet; a refresh of its figures sets it again.
+    toBeSettled: boolean("to_be_settled").notNull().default(true),
     // Last code of a failed build from this row; cleared when the row is linked or ignored.
     buildFailure: varchar("build_failure", {
       length: 40,

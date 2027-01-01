@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
@@ -32,10 +33,6 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { reconcileDocument } from "@/lib/inbox/reconcile";
-import {
-  settlePurchase,
-  settleSourceReview,
-} from "@/lib/inbox/settle-purchase";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkTo, writeInTurn } from "./helpers/write-row";
 
@@ -67,7 +64,7 @@ const settle = (orgId: string, row: InboxItem) =>
       });
     dbHolder.current = tx as unknown as TestDatabase;
     try {
-      return await settlePurchase(orgId, row, { prepare });
+      return await settleRow(orgId, row, { prepare });
     } finally {
       dbHolder.current = db;
     }
@@ -340,7 +337,7 @@ describe("O-1: a record with a review reason names the bill", () => {
     const out = await asApp(db, org, async (tx) => {
       dbHolder.current = tx as unknown as TestDatabase;
       try {
-        return await settleSourceReview(org, row, {});
+        return await settleRow(org, row, {});
       } finally {
         dbHolder.current = db;
       }

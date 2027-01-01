@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import {
   afterAll,
   beforeAll,
@@ -74,8 +75,6 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { settleSale } from "@/lib/inbox/settle-sale";
-import { settleStoredRow } from "@/lib/inbox/ingest";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { resolveFlag } from "./helpers/inbox-writers";
 
@@ -88,7 +87,7 @@ const readSale = vi.fn(() => ({}) as never);
 const builders = { readSale };
 
 const settle = (row: InboxItem, options = builders) =>
-  settleSale(row.orgId, row, options as never);
+  settleRow(row.orgId, row, options as never);
 const credit = (over: Partial<typeof inboxItems.$inferInsert> = {}) =>
   saleRow(db(), orgId, { kind: "credit_note", amount: "50.00", ...over });
 const flags = (org = orgId) =>
@@ -351,7 +350,7 @@ describe("settleSale: invoices", () => {
 
   it("SS-9b an issued record without a currency waits for review", async () => {
     const row = await saleRow(db(), orgId, { currency: null });
-    await expect(settleSale(orgId, row, builders)).resolves.toMatchObject({
+    await expect(settleRow(orgId, row, builders)).resolves.toMatchObject({
       kind: "unmatched",
     });
     expect(readSale).not.toHaveBeenCalled();
@@ -418,11 +417,9 @@ describe("settleSale: invoices", () => {
     ).toBe(1);
   });
 
-  it("SS-16 a sale never becomes a purchase, and a purchase is refused", async () => {
+  it("SS-16 a sale never becomes a purchase", async () => {
     await settle(await saleRow(db(), orgId));
     expect(await purchasesOf(db(), orgId)).toHaveLength(0);
-    const purchase = await saleRow(db(), orgId, { direction: "purchase" });
-    await expect(settle(purchase)).rejects.toThrow(/Only a sale/);
   });
 
   it("SS-17 a double click on a card resolves it once", async () => {
@@ -451,7 +448,7 @@ describe("settleSale: invoices", () => {
       documentId: inv.id,
       externalId: "MARK-OWN-1",
     });
-    expect(await settleStoredRow(orgId, row, builders)).toMatchObject({
+    expect(await settleRow(orgId, row, builders)).toMatchObject({
       kind: "linked",
       invoiceId: inv.id,
     });

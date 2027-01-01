@@ -21,30 +21,17 @@ const { dbHolder, lock } = vi.hoisted(() => ({
       ReturnType<typeof import("@opentab/db/test-utils").createTestDb>
     >["db"],
   },
-  lock: {
-    held: 0,
-    turns: [] as string[],
-    tail: Promise.resolve() as Promise<unknown>,
-  },
+  lock: { turns: 0 },
 }));
 
-// A stand-in for the advisory lock: one turn at a time, in order; a nested
-// call for the same organisation runs at once, like the real lock.
 vi.mock("@/lib/inbox/lock", async (importOriginal) => {
-  const { serialReentrantLock } = await import("./helpers/org-lock-stub");
-  const turn = serialReentrantLock();
+  const real = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
-    ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
-    withOrgLock: (orgId: string, fn: () => Promise<unknown>) =>
-      turn(orgId, async () => {
-        lock.turns.push(orgId);
-        lock.held++;
-        try {
-          return await fn();
-        } finally {
-          lock.held--;
-        }
-      }),
+    ...real,
+    takeOrgTurn: async (...args: Parameters<typeof real.takeOrgTurn>) => {
+      lock.turns++;
+      return real.takeOrgTurn(...args);
+    },
   };
 });
 vi.mock("@/lib/tenancy/pool", async () =>
@@ -69,7 +56,11 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
+import {
+  ingestSourceRecord,
+  resumeSourceRecord,
+  leaveUnsettled,
+} from "./helpers/ingest";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 
 describe("resumeSourceRecord", () => {
@@ -96,6 +87,7 @@ describe("resumeSourceRecord", () => {
       },
     );
     expect(out.kind).toBe("unmatched");
+    await leaveUnsettled(orgId, out.inboxItemId);
     return out.inboxItemId;
   };
   const expenseCount = async () => (await purchasesOf(db(), orgId)).length;
@@ -114,9 +106,10 @@ describe("resumeSourceRecord", () => {
   it("prepares inside the organisation's turn", async () => {
     const id = await unmatchedRow("RESUME-LOCK");
     let held = -1;
+    lock.turns = 0;
     const out = await resumeSourceRecord(orgId, id, {
       prepare: async () => {
-        held = lock.held;
+        held = lock.turns;
         return readFor(dbHolder.current, orgId, "124.00", "24.00", {
           number: "RESUME-LOCK",
         });

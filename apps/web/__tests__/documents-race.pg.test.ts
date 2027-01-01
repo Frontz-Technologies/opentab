@@ -39,8 +39,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/inbox/lock")>();
   return {
     ...actual,
-    withOrgLock: <T>(orgId: string, fn: () => Promise<T>) =>
-      lockOff.on ? fn() : actual.withOrgLock(orgId, fn),
+    takeOrgTurn: async (...args: Parameters<typeof actual.takeOrgTurn>) => {
+      if (!lockOff.on) await actual.takeOrgTurn(...args);
+    },
   };
 });
 
@@ -63,7 +64,7 @@ vi.mock("@/lib/fx", () => ({
 
 import { db } from "@/lib/db";
 import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
-import { NestedOrgLockError, takeOrgTurn, withOrgLock } from "@/lib/inbox/lock";
+import { takeOrgTurn } from "@/lib/inbox/lock";
 import { mergeSuggestedBills } from "@/lib/inbox/bill-merge";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 import { createFlag } from "@/lib/inbox/create-flag";
@@ -254,7 +255,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     const held = new Promise<void>((r) => (release = r));
     let holding!: () => void;
     const started = new Promise<void>((r) => (holding = r));
-    const slow = withOrgLock(slowOrg, async () => {
+    const slow = db.transaction(async (tx) => {
+      await takeOrgTurn(tx, slowOrg);
       holding();
       await held;
     });
@@ -276,7 +278,8 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     const held = new Promise<void>((r) => (release = r));
     let holding!: () => void;
     const started = new Promise<void>((r) => (holding = r));
-    const slow = withOrgLock(orgId, async () => {
+    const slow = db.transaction(async (tx) => {
+      await takeOrgTurn(tx, orgId);
       holding();
       await held;
     });
@@ -294,30 +297,6 @@ describe.skipIf(!enabled)("documents ingest lock (real PostgreSQL)", () => {
     release();
     await slow;
     expect((await waiting).kind).toBe("created");
-  }, 30_000);
-
-  it("a nested lock for the same organisation does not wait for itself", async () => {
-    const orgId = await newOrg();
-
-    const t0 = performance.now();
-    const result = await withOrgLock(orgId, () =>
-      withOrgLock(orgId, async () => "inner"),
-    );
-    const elapsed = performance.now() - t0;
-
-    expect(result).toBe("inner");
-    expect(elapsed).toBeLessThan(5_000);
-  }, 30_000);
-
-  it("a nested lock for another organisation is rejected at once", async () => {
-    const [a, b] = await Promise.all([newOrg(), newOrg()]);
-
-    const t0 = performance.now();
-    await expect(
-      withOrgLock(a, () => withOrgLock(b, async () => "inner")),
-    ).rejects.toBeInstanceOf(NestedOrgLockError);
-
-    expect(performance.now() - t0).toBeLessThan(5_000);
   }, 30_000);
 
   it("AC-4: 30 ingests across 12 organisations in parallel all finish", async () => {

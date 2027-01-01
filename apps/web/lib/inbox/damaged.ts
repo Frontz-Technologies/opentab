@@ -33,6 +33,8 @@ export async function storeDamagedRecord(
         orgId,
         kind: record.direction === "purchase" ? "bill" : "invoice",
         reviewReason: SOURCE_REVIEW_REASON.INVALID_SOURCE,
+        // Nothing was read, so nothing can be settled.
+        toBeSettled: false,
         fetchedAt: new Date(),
       })
       .onConflictDoNothing(),

@@ -488,6 +488,7 @@ describe("repair is not starved by rows that stay unmatched on purpose", () => {
       currency: "EUR",
       issueDate: target!.issueDate,
       rawPayloadJson: manual,
+      toBeSettled: false,
       // Older than the target, so a plain oldest-first batch is all filler.
       createdAt: new Date(Date.now() - 1_000_000 + i),
     }));

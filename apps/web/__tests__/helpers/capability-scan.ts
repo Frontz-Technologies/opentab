@@ -380,7 +380,7 @@ const HARMLESS = new Set(
   storedLines sumAmounts taxBreakdownOf totalsFromRows unitWord withFigures
   NOT_INVOICE_REASON READ_STATE SOURCE_REVIEW_REASON classifyExtraction
   companyToday companyZone countSourceFilesSince documentTaxIdKey
-  fileCurrencyOf getStagedSource isDamagedRow isLegitimatelyUnmatched isUuid
+  fileCurrencyOf getStagedSource isDamagedRow isUuid
   linkedTargetHasFile listExceptions listWaitingSources paidProofOf pdfLinkOf
   prepareBillOfRow saysStillOwed sourceDateSql statedTotals storedReadState
   usableFields isDemoAccountClosed isDemoOrgClosed

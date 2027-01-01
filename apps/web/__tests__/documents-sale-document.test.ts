@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDatabase } from "@opentab/db/test-utils";
@@ -57,7 +58,6 @@ import { flagDocumentSlots } from "@/lib/inbox/flag-documents";
 import { findSubmittedInvoice } from "@/lib/inbox/match";
 import { identityOfRow } from "@/lib/inbox/identity";
 import { loadSaleCandidates } from "@/lib/inbox/sale-candidates";
-import { settleSale } from "@/lib/inbox/settle-sale";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 const MARK = "400001234567890";
@@ -515,7 +515,7 @@ describe("settleSale on a document", () => {
       throw new Error("built");
     });
     const outcome = await inOrg(a, () =>
-      settleSale(a, row, { readSale: build }),
+      settleRow(a, row, { readSale: build }),
     );
     expect(outcome).toEqual({
       kind: "linked",
@@ -537,7 +537,7 @@ describe("settleSale on a document", () => {
     const { a } = await twoOrgs();
     const doc = await seedSaleDocument(db, a);
     const row = await saleRow(db, a, { amount: "130.00" });
-    const outcome = await inOrg(a, () => settleSale(a, row, {}));
+    const outcome = await inOrg(a, () => settleRow(a, row, {}));
     expect(outcome.kind).toBe("flagged");
     const [flag] = await db
       .select()
@@ -555,7 +555,7 @@ describe("N-5: siblings of a record booked to a sale document", () => {
     a: string,
     row: Awaited<ReturnType<typeof saleRow>>,
     build: () => never,
-  ) => inOrg(a, () => settleSale(a, row, { readSale: build }));
+  ) => inOrg(a, () => settleRow(a, row, { readSale: build }));
   const bookTo = (rowId: string, documentId: string) =>
     db
       .update(inboxItems)
@@ -627,9 +627,7 @@ describe("N-2: the client's tax ID carries its country", () => {
     const build = vi.fn((): never => {
       throw new Error("built");
     });
-    const first = await inOrg(a, () =>
-      settleSale(a, bare, { readSale: build }),
-    );
+    const first = await inOrg(a, () => settleRow(a, bare, { readSale: build }));
     expect(first.kind).not.toBe("linked");
     const [untouched] = await db
       .select()
@@ -641,7 +639,7 @@ describe("N-2: the client's tax ID carries its country", () => {
       documentNumber: "A 0040",
     });
     const second = await inOrg(a, () =>
-      settleSale(a, prefixed, { readSale: build }),
+      settleRow(a, prefixed, { readSale: build }),
     );
     expect(second).toMatchObject({ kind: "linked", invoiceId: doc });
   });

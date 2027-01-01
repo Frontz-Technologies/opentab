@@ -51,6 +51,7 @@ export async function releaseSourceRecords(
       status: INBOX_ITEM_STATUS.UNMATCHED,
       documentId: null,
       linkMethod: null,
+      toBeSettled: true,
       updatedAt: new Date(),
     })
     .where(

@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -61,7 +62,6 @@ import { attachFile, voidBill } from "@/lib/books";
 import { lockingSource, raiseAmountMismatch } from "@/lib/inbox";
 import { listExceptions, describeExceptions } from "./helpers/inbox-readers";
 import { openFlagId } from "@/lib/inbox/open-flag";
-import { settlePurchase } from "@/lib/inbox/settle-purchase";
 import { resolveFlag, createBillFromRecord } from "./helpers/inbox-writers";
 
 describe("suggested_match card", () => {
@@ -120,7 +120,7 @@ describe("suggested_match card", () => {
         },
       );
     }
-    return settlePurchase(org, row, {
+    return settleRow(org, row, {
       prepare: async () => ({
         ...(await readFor(dbHolder.current, org, "90.00", "0.00", {
           number: "",

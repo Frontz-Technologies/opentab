@@ -3,7 +3,6 @@ import {
   INBOX_ITEM_DIRECTION,
   INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_SOURCE,
-  INBOX_ITEM_STATUS,
   inboxItems,
   type InboxItem,
 } from "@opentab/db/schema";
@@ -16,15 +15,15 @@ import {
   orgCurrencyOf,
 } from "@/lib/books";
 import { companyToday } from "./company-day";
-import { billHeldBy, prepareBillFromRecord, type BillPlan } from "./bill-draft";
+import {
+  billAtRate,
+  billHeldBy,
+  prepareBillFromRecord,
+  type BillPlan,
+} from "./bill-draft";
 import { writeRow, type WriteResult, type WriteRequest } from "./apply";
 import { createFlag } from "./create-flag";
-import {
-  draftKeyFor,
-  hasRealRate,
-  plannedTotals,
-  type DraftPlan,
-} from "./draft-expense";
+import { draftKeyFor, plannedTotals, type DraftPlan } from "./draft-expense";
 import { raiseAmountMismatch } from "./amount-mismatch";
 import { identityOfRow } from "./identity";
 import { savedPaidProof } from "./incomplete";
@@ -35,7 +34,6 @@ import {
 } from "./ignore-row";
 import type { IngestOptions } from "./ingest";
 import { methodOfVia } from "./link-method";
-import { withOrgLock } from "./lock";
 import { prepareSlot } from "./missing-vat";
 import { isReceivedCreditNoteRow } from "./purchase";
 import { reconcileDocument } from "./reconcile";
@@ -47,7 +45,8 @@ import type {
   Target,
 } from "./reconcile-types";
 import { raiseSourceReview } from "./source-review";
-import { planSourceBill } from "./source-bill";
+import type { Pricing } from "./settle";
+import { sourceBillPlan } from "./source-bill";
 import type { IngestOutcome } from "./types";
 
 type Review = Extract<Decision, { kind: "review" }>;
@@ -95,7 +94,11 @@ const candidateTarget = (decision: Decision): ExpenseTarget | null =>
         : [],
   );
 
-async function reviewInScope(
+/**
+ * A record with a review reason is never matched, linked or drafted: it gets
+ * its own card, naming the user's matching expense, and a person decides.
+ */
+export async function reviewInScope(
   db: Db,
   orgId: string,
   row: InboxItem,
@@ -112,20 +115,6 @@ async function reviewInScope(
   }
   const flagId = await raiseSourceReview(db, orgId, row, candidate);
   return { kind: "flagged", inboxItemId: row.id, flagIds: [flagId] };
-}
-
-/**
- * A record with a review reason is never matched, linked or drafted: it gets
- * its own card, naming the user's matching expense, and a person decides.
- */
-export function settleSourceReview(
-  orgId: string,
-  row: InboxItem,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
-  return withOrgLock(orgId, () =>
-    inOrg({ orgId }, (db) => reviewInScope(db, orgId, row, options)),
-  );
 }
 
 const flagged = (row: InboxItem, flagId: string): IngestOutcome => ({
@@ -172,49 +161,6 @@ function choiceOf(decision: Decision): Choice {
 
 const needsDraft = (choice: Choice) =>
   choice.kind === "new" || choice.target.type === "source";
-
-type Rate = {
-  base: string;
-  record: { currency: string | null; issueDate: string };
-};
-
-/** The rate a new draft needs, or why the row gets none now. */
-async function draftCheck(
-  db: Db,
-  orgId: string,
-  row: InboxItem,
-  options: IngestOptions,
-): Promise<{ outcome: IngestOutcome } | { rate: Rate }> {
-  if (options.ignoreIfUnmatched) {
-    await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
-    return { outcome: { kind: "ignored", inboxItemId: row.id } };
-  }
-  if (
-    options.manualOnly ||
-    (isReceivedCreditNoteRow(row) && !options.prepare)
-  ) {
-    return { outcome: { kind: "unmatched", inboxItemId: row.id } };
-  }
-  return {
-    rate: {
-      base: await orgCurrencyOf(db, orgId),
-      record: {
-        currency: row.currency,
-        issueDate: row.issueDate ?? (await companyToday(db, orgId)),
-      },
-    },
-  };
-}
-
-/** The provider's plan when it has one for the record, else one line as stated. */
-async function planOf(
-  row: InboxItem,
-  options: IngestOptions,
-): Promise<DraftPlan | null> {
-  if (!options.prepare) return prepareBillOfRow(row);
-  const read = await options.prepare(row);
-  return read && planSourceBill(row, read);
-}
 
 /** The bill plan of a stored row as its own fields state it. */
 export async function prepareBillOfRow(
@@ -279,101 +225,104 @@ async function flagRefusal(
 function outcomeOf(
   row: InboxItem,
   result: WriteResult,
-): IngestOutcome | Review {
+): IngestOutcome | Review | null {
   if (result.kind === "created" && !result.replayed) {
     return { kind: "created", inboxItemId: row.id, expenseId: result.id };
   }
   if (result.kind === "linked" || result.kind === "created") {
     return { kind: "linked", inboxItemId: row.id, expenseId: result.id };
   }
-  if (result.kind === "review") return result.decision;
-  return { kind: "unmatched", inboxItemId: row.id };
+  return result.kind === "review" ? result.decision : null;
 }
 
-/** Reads the row and answers what needs no new bill: ignore, flag, or stay. */
-async function readPurchase(
+/** The provider's plan when it has one for the record, else one line as stated; null for a person. */
+async function planOf(
   db: Db,
   orgId: string,
-  given: InboxItem,
+  row: InboxItem,
+  { date, base, rate }: Pricing & { rate: { rate: string | null } },
   options: IngestOptions,
-) {
-  const done = (outcome: IngestOutcome) => ({ outcome });
-  // The row is read again in the turn: one settled meanwhile is not settled twice.
-  const [row] = await db
-    .select()
-    .from(inboxItems)
-    .where(
-      and(
-        eq(inboxItems.id, given.id),
-        eq(inboxItems.orgId, orgId),
-        eq(inboxItems.status, INBOX_ITEM_STATUS.UNMATCHED),
-      ),
+): Promise<DraftPlan | null> {
+  const billOf = (issueDate: string, lookUpSupplier: boolean) =>
+    billAtRate(
+      db,
+      orgId,
+      { ...row, issueDate },
+      { base, rate: rate.rate },
+      lookUpSupplier,
     );
-  if (!row) return done({ kind: "duplicate", inboxItemId: given.id });
-  if (row.direction !== INBOX_ITEM_DIRECTION.PURCHASE) {
-    throw new Error("Only a purchase becomes an expense");
+  if (!options.prepare) {
+    return { bill: { ...(await billOf(date, true)), paid: fileProofOf(row) } };
   }
+  const read = await options.prepare(row);
+  if (!read) return null;
+  const bill = await billOf(row.issueDate ?? read.issueDate, false);
+  return sourceBillPlan(row, read, { ...bill, paid: fileProofOf(row) });
+}
+
+/**
+ * Settles a purchase row with no review reason: ignore, flag, link, or book.
+ * Null when it stays to be settled: no rate, or a bill the books refuse.
+ * Submits nothing to a tax system.
+ */
+export async function settlePurchaseIn(
+  db: Db,
+  orgId: string,
+  row: InboxItem,
+  pricing: Pricing,
+  options: IngestOptions,
+): Promise<IngestOutcome | null> {
   if (await hasIgnoredSibling(db, orgId, row)) {
     await ignoreStillUnmatched(db, orgId, row.id, SAME_UID_AS_IGNORED);
-    return done({ kind: "ignored", inboxItemId: row.id });
+    return { kind: "ignored", inboxItemId: row.id };
   }
   // A person voided the bill of this document: a new copy stays refused.
   if ((await billHeldBy(db, orgId, draftKeyFor(row)))?.gone) {
     await ignoreStillUnmatched(db, orgId, row.id, "user_deleted");
-    return done({ kind: "ignored", inboxItemId: row.id });
+    return { kind: "ignored", inboxItemId: row.id };
   }
   const { fill, slot } = prepareSlot(options.afterLink, row);
   const decision = await reconcileDocument(db, orgId, identityOfRow(row), {
     fillProposal: fill ?? undefined,
   });
   const card = await flagDecision(db, orgId, row, decision);
-  if (card) return done(card);
+  if (card) return card;
 
   // A review that names only waiting records books this one as new.
   const choice = choiceOf(decision);
-  const check = needsDraft(choice)
-    ? await draftCheck(db, orgId, row, options)
-    : null;
-  if (check && "outcome" in check) return check;
-  return { row, decision, choice, slot, rate: check?.rate ?? null };
-}
-
-async function settleLocked(
-  orgId: string,
-  given: InboxItem,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
-  const read = await inOrg({ orgId }, (db) =>
-    readPurchase(db, orgId, given, options),
-  );
-  if ("outcome" in read) return read.outcome;
-  const { row, decision, choice, slot, rate } = read;
-  // The rate and the plan ask over the network: no scope is open here.
-  if (rate && !(await hasRealRate(rate.base, rate.record))) {
-    return { kind: "unmatched", inboxItemId: row.id };
+  let plan: DraftPlan | null = null;
+  if (needsDraft(choice)) {
+    if (options.ignoreIfUnmatched) {
+      await ignoreStillUnmatched(db, orgId, row.id, options.ignoreIfUnmatched);
+      return { kind: "ignored", inboxItemId: row.id };
+    }
+    if (row.manualOnly || (isReceivedCreditNoteRow(row) && !options.prepare)) {
+      return { kind: "unmatched", inboxItemId: row.id };
+    }
+    const { rate } = pricing;
+    if (!rate) return null;
+    plan = await planOf(db, orgId, row, { ...pricing, rate }, options);
+    if (!plan) return reviewInScope(db, orgId, row, options);
   }
-  const plan = rate ? await planOf(row, options) : null;
-  if (rate && !plan) return settleSourceReview(orgId, row, options);
 
-  return inOrg({ orgId }, async (db) => {
-    const written = writeRow(db, orgId, row, {
-      choice,
-      method:
-        decision.kind === "link"
-          ? methodOfVia(decision.via)
-          : INBOX_ITEM_LINK_METHOD.NEW,
-      plan,
-      claim: {},
-      afterLink: slot,
-      key: draftKeyFor(row),
-      suggestion: decision.kind === "new" ? decision.suggestion : undefined,
-    });
-    const result = await written.catch((e: unknown) => keptInInbox(db, e, row));
-    if (!result) return { kind: "unmatched", inboxItemId: row.id };
-    const outcome = outcomeOf(row, result);
-    if (!("reason" in outcome)) return outcome;
-    return flagRefusal(db, orgId, row, outcome, plan);
+  const written = writeRow(db, orgId, row, {
+    choice,
+    method:
+      decision.kind === "link"
+        ? methodOfVia(decision.via)
+        : INBOX_ITEM_LINK_METHOD.NEW,
+    plan,
+    claim: {},
+    afterLink: slot,
+    key: draftKeyFor(row),
+    suggestion: decision.kind === "new" ? decision.suggestion : undefined,
   });
+  const result = await written.catch((e: unknown) => keptInInbox(db, e, row));
+  if (!result) return null;
+  const outcome = outcomeOf(row, result);
+  if (!outcome) return null;
+  if (!("reason" in outcome)) return outcome;
+  return flagRefusal(db, orgId, row, outcome, plan);
 }
 
 /**
@@ -399,17 +348,4 @@ async function keptInInbox(
     .set({ buildFailure, updatedAt: new Date() })
     .where(and(eq(inboxItems.id, row.id), eq(inboxItems.orgId, row.orgId)));
   return null;
-}
-
-/**
- * Settles UNMATCHED rows with no review reason: ignore, flag, link, or book.
- * Caller holds the org's turn; this takes it again (re-entrant). Submits
- * nothing to a tax system.
- */
-export function settlePurchase(
-  orgId: string,
-  row: InboxItem,
-  options: IngestOptions,
-): Promise<IngestOutcome> {
-  return withOrgLock(orgId, () => settleLocked(orgId, row, options));
 }

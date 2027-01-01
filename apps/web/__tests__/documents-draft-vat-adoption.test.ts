@@ -65,7 +65,11 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { draftKeyFor } from "@/lib/inbox";
-import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
+import {
+  ingestSourceRecord,
+  resumeSourceRecord,
+  leaveUnsettled,
+} from "./helpers/ingest";
 import { resolveFlag } from "./helpers/inbox-writers";
 
 describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => {
@@ -96,6 +100,7 @@ describe("settleStoredRow adopts a keyed draft only when the VAT agrees", () => 
       { manualOnly: true },
     );
     expect(outcome.kind).toBe("unmatched");
+    await leaveUnsettled(orgId, outcome.inboxItemId);
     const [row] = await dbHolder.current
       .select()
       .from(inboxItems)

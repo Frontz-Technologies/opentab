@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -53,7 +54,6 @@ vi.mock("@/lib/fx", () => ({
 
 import { draftKeyFor, type FlagAction } from "@/lib/inbox";
 import { createFlag } from "@/lib/inbox/create-flag";
-import { settlePurchase } from "@/lib/inbox/settle-purchase";
 import { resolveInboxFlag } from "@/app/(app)/documents/actions";
 import { createBillFromRecord, resolveFlag } from "./helpers/inbox-writers";
 
@@ -93,7 +93,7 @@ describe("not a duplicate, create expense (engine)", () => {
 
   /** Books a stored row as an expense, as a sync does. */
   async function book(org: string, r: InboxItem, total = "124.00") {
-    const out = await settlePurchase(org, r, {
+    const out = await settleRow(org, r, {
       prepare: async () =>
         readFor(
           dbHolder.current,

@@ -23,6 +23,7 @@ const { rateSeen } = vi.hoisted(() => ({
 vi.mock("@/lib/fx", async () => {
   const { currentTenant } = await import("@/lib/tenancy");
   return {
+    columnRate: String,
     getFxRateWithFallback: vi.fn(async () => {
       rateSeen.push({ inScope: currentTenant() !== undefined });
       return { rate: 1.1 };
@@ -52,7 +53,7 @@ import type { Db } from "@opentab/db";
 import { inOrg } from "@/lib/tenancy";
 import { closeFlag } from "@/lib/inbox/close-flag";
 import { createFlag } from "@/lib/inbox/create-flag";
-import { hasRealRate } from "@/lib/inbox/draft-expense";
+import { billRate } from "@/lib/inbox/bill-draft";
 import { orgCurrencyOf } from "@/lib/books";
 import {
   hasIgnoredSibling,
@@ -323,18 +324,16 @@ describe("no exchange rate call runs inside a scope", () => {
   it("reads the base currency in the scope and asks for the rate after", async () => {
     const base = await inA((tx) => orgCurrencyOf(tx, a));
     expect(rateSeen).toEqual([]);
-    expect(
-      await hasRealRate(base, { currency: "USD", issueDate: "2026-03-10" }),
-    ).toBe(true);
+    expect(await billRate(base, "USD", "2026-03-10")).not.toBeNull();
     expect(rateSeen).toEqual([{ inScope: false }]);
   });
 
   it("refuses the rate inside a scope, EUR included", async () => {
     await inA(async () => {
       for (const currency of ["EUR", "USD"]) {
-        await expect(
-          hasRealRate("EUR", { currency, issueDate: "2026-03-10" }),
-        ).rejects.toThrow(/tenant scope/);
+        await expect(billRate("EUR", currency, "2026-03-10")).rejects.toThrow(
+          /tenant scope/,
+        );
       }
     });
     expect(rateSeen).toEqual([]);

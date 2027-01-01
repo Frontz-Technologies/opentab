@@ -1,3 +1,4 @@
+import { settleRow } from "./helpers/ingest";
 import {
   afterAll,
   beforeAll,
@@ -52,7 +53,6 @@ vi.mock("next-intl/server", () => ({
   getFormatter: vi.fn(),
 }));
 
-import { settleSale } from "@/lib/inbox/settle-sale";
 import { groupKey, type ExceptionView } from "@/lib/inbox";
 import { describeExceptions, listExceptions } from "./helpers/inbox-readers";
 import { REVIEW_REASONS, WRITE_REASONS } from "@/lib/inbox/reconcile-types";
@@ -84,7 +84,7 @@ const sentence = (reason: string) =>
   lookup(en, `todo.decision.${reason}`) as string;
 
 const settle = (row: InboxItem) =>
-  settleSale(row.orgId, row, {
+  settleRow(row.orgId, row, {
     readSale: () => {
       throw new Error("no sale is written here");
     },
