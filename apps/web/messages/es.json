@@ -2577,6 +2577,7 @@
     "openExpense": "Abrir el gasto"
   },
   "saleErrors": {
+    "busy": "Había otro cambio en curso. Inténtalo de nuevo.",
     "recordedAmounts": "Escribe el importe neto y el IVA de cada línea tal como figuran en el documento.",
     "statedTotal": "El total del documento no coincide con estos importes.",
     "changedElsewhere": "Este documento se modificó en otro lugar. Vuelva a cargar la página e inténtelo de nuevo.",

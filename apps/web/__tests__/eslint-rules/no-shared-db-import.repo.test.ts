@@ -6,7 +6,6 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const rule = require("../../eslint-rules/no-shared-db-import.cjs");
-const listed: string[] = require("../../eslint-rules/legacy-shared-db-importers.json");
 
 const WEB_ROOT = path.resolve(__dirname, "..", "..");
 const at = (rel: string) => path.join(WEB_ROOT, rel);
@@ -37,9 +36,8 @@ ruleTester.run("no-shared-db-import", rule, {
     ].map(([file, code]) => ({ code, filename: at(file) })),
     {
       code: `export { db } from "@/lib/db"; import("@/lib/db");`,
-      filename: at(listed[0]),
+      filename: at("lib/auth-server.ts"),
     },
-    { code: `import { db } from "@/lib/db";`, filename: at(listed[0]) },
     {
       code: `import { db } from "@/lib/db";`,
       filename: at("lib/tenancy/pool.ts"),
@@ -106,7 +104,7 @@ ruleTester.run("no-shared-db-import", rule, {
     // A legacy shared-db file gets no system access.
     {
       code: `import { system } from "@/lib/tenancy";`,
-      filename: at(listed[0]),
+      filename: at("lib/auth-server.ts"),
       errors: [{ messageId: "systemLookups" as const }],
     },
     ...[

@@ -194,10 +194,8 @@ const BOOKING: Record<string, string[]> = {
     "update inboxItems",
     "insert documentFlags",
   ],
-  [`${MYDATA}/contacts.ts`]: ["insert contacts"],
-  [`${MYDATA}/credit-links.ts`]: ["createDocumentLink"],
+  [`${MYDATA}/credit-links.ts`]: ["linkCredit", "parentsOfReferences"],
   [`${MYDATA}/page-processor.ts`]: ["storeDamagedRecord"],
-  [`${MYDATA}/received-builder.ts`]: ["raiseAmountMismatch", "insert contacts"],
   [`${MYDATA}/record-dispatch.ts`]: [
     "ingestSourceRecord",
     "refreshStoredRow",
@@ -205,11 +203,8 @@ const BOOKING: Record<string, string[]> = {
     "update documentFlags",
   ],
   [`${MYDATA}/repair.ts`]: ["resumeSourceRecord"],
-  [`${MYDATA}/sale-document-builder.ts`]: [
-    "createDocumentOnce",
-    "linkRowToSaleDocument",
-    "recordAutomaticPayment",
-  ],
+  // A supplier of a synced record.
+  "lib/contacts/source-contact.ts": ["insert contacts"],
   // The PDF fetch's own state on the record.
   "lib/document-fetch/fetch-document.ts": ["update inboxItems"],
   "lib/document-fetch/states.ts": ["update inboxItems"],
@@ -488,10 +483,11 @@ export async function book() { return inOrg; }
     ]);
   });
 
-  it("the pure part of the books is free, its neighbours are not", () => {
+  it("the pure parts of the books and the inbox are free, their neighbours are not", () => {
     const job = {
       "lib/worker/a.ts": `import { anyRule } from "@/lib/books/client";`,
       "lib/worker/b.ts": `import { anyRule } from "@/lib/books/client-writes";`,
+      "lib/worker/c.ts": `import { anyRule } from "@/lib/inbox/client";`,
     };
     expect(bookingProblems(job, {})).toEqual([
       "lib/worker/b.ts#anyRule: books outside a command",

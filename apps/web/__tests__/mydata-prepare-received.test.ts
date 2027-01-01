@@ -48,6 +48,7 @@ vi.mock("@/lib/fx", () => ({
 
 const { createFlag } = await import("@/lib/inbox/create-flag");
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
+const { planSourceBill } = await import("@/lib/inbox/source-bill");
 const { prepareReceived, payloadAsInvoice } = await import(
   `${base}/received-builder`
 );
@@ -84,7 +85,7 @@ describe("prepareReceived through the documents engine", () => {
     return row;
   }
   const parsed = (row: InboxItem) => payloadAsInvoice(row.rawPayloadJson);
-  const prepare = (row: InboxItem) => prepareReceived(orgId, row, parsed(row));
+  const prepare = (row: InboxItem) => prepareReceived(row, parsed(row));
   /** Settles a parked row like a sync does: booked, linked to the expense of its UID, or flagged. */
   async function book(
     row: InboxItem,
@@ -104,15 +105,46 @@ describe("prepareReceived through the documents engine", () => {
   it("prepares a trusted plan and writes nothing", async () => {
     const row = await park("500000000000001", {}, "UID-P");
     const before = await purchasesOf(dbHolder.current, orgId);
-    const plan = await prepareReceived(orgId, row, parsed(row));
-    expect(plan?.trusted).toBe(true);
-    expect(plan?.bill.document.content).toMatchObject({
+    const read = await prepareReceived(row, parsed(row));
+    const plan = await planSourceBill(row, read!);
+    expect(plan.trusted).toBe(true);
+    expect(plan.bill.document.content).toMatchObject({
       mode: "recorded",
       lines: [{ netAmount: "100.00" }],
     });
     expect(await purchasesOf(dbHolder.current, orgId)).toHaveLength(
       before.length,
     );
+  });
+
+  /** The contact of the bill that booking this record makes. */
+  async function bookedContact(row: InboxItem) {
+    const out = await book(row);
+    if (!("expenseId" in out)) throw new Error("not booked");
+    const bills = await purchasesOf(dbHolder.current, orgId);
+    return bills.find((b) => b.id === out.expenseId)!.contactId;
+  }
+
+  it("a booking the books refuse leaves no contact", async () => {
+    const closed = await seedOrg(dbHolder.current, "prepare-closed");
+    const doc = invoice("500000000000097", { issuerVat: "833333333" });
+    await ingestSourceRecord(closed, toSourceRecord(doc, "received"), {
+      manualOnly: true,
+    });
+    const [row] = await dbHolder.current
+      .select()
+      .from(inboxItems)
+      .where(eq(inboxItems.orgId, closed));
+    const { closePeriod } = await import("./books/writer-fixtures");
+    await closePeriod(dbHolder.current, closed, "2026-01-01", "2026-12-31");
+    const out = await resumeSourceRecord(closed, row.id, { prepare });
+    expect(out?.kind).toBe("unmatched");
+    expect(
+      await dbHolder.current
+        .select()
+        .from(contacts)
+        .where(eq(contacts.orgId, closed)),
+    ).toEqual([]);
   });
 
   it("a new supplier is saved with its bare tax ID and the country of the issuer, once", async () => {
@@ -123,9 +155,8 @@ describe("prepareReceived through the documents engine", () => {
     };
     const first = await park("500000000000091", spec, "UID-DE-1");
     const second = await park("500000000000092", spec, "UID-DE-2");
-    const a = await prepare(first);
-    const b = await prepare(second);
-    expect(b?.bill.document.contactId).toBe(a?.bill.document.contactId);
+    const a = await bookedContact(first);
+    expect(await bookedContact(second)).toBe(a);
     const ids = await dbHolder.current
       .select({
         value: contactIdentifiers.value,
@@ -135,13 +166,7 @@ describe("prepareReceived through the documents engine", () => {
       .from(contactIdentifiers)
       .innerJoin(contacts, eq(contacts.id, contactIdentifiers.contactId))
       .where(eq(contacts.displayName, "Berlin GmbH"));
-    expect(ids).toEqual([
-      {
-        value: "811111111",
-        country: "DE",
-        contactId: a?.bill.document.contactId,
-      },
-    ]);
+    expect(ids).toEqual([{ value: "811111111", country: "DE", contactId: a }]);
   });
 
   it("an issuer abroad is the saved supplier of that country, not a new contact", async () => {
@@ -157,7 +182,7 @@ describe("prepareReceived through the documents engine", () => {
       { vatNumber: "822222222" },
     );
     const before = await dbHolder.current.select().from(contacts);
-    const plan = await prepare(
+    const contactId = await bookedContact(
       await park(
         "500000000000096",
         {
@@ -168,7 +193,7 @@ describe("prepareReceived through the documents engine", () => {
         "UID-DE-SAVED",
       ),
     );
-    expect(plan?.bill.document.contactId).toBe(saved.id);
+    expect(contactId).toBe(saved.id);
     expect(await dbHolder.current.select().from(contacts)).toHaveLength(
       before.length,
     );
@@ -180,23 +205,22 @@ describe("prepareReceived through the documents engine", () => {
       issuerCountry: "DE",
       issuerName: name,
     });
-    const one = await prepare(
+    const one = await bookedContact(
       await park("500000000000093", issuer("--", "Dash GmbH"), "UID-U-1"),
     );
-    const two = await prepare(
+    const two = await bookedContact(
       await park("500000000000094", issuer("//", "Slash GmbH"), "UID-U-2"),
     );
-    const again = await prepare(
+    const again = await bookedContact(
       await park("500000000000095", issuer("--", "Dash GmbH"), "UID-U-3"),
     );
-    expect(two?.bill.document.contactId).not.toBe(one?.bill.document.contactId);
-    expect(again?.bill.document.contactId).toBe(one?.bill.document.contactId);
+    expect(two).not.toBe(one);
+    expect(again).toBe(one);
   });
 
   it("returns no plan for a record that needs a person", async () => {
     const row = await park("500000000000002", {}, "UID-R");
     const plan = await prepareReceived(
-      orgId,
       { ...row, reviewReason: "base_differs" },
       parsed(row),
     );
@@ -378,8 +402,7 @@ describe("prepareReceived through the documents engine", () => {
   });
 
   it("settles a second MARK of one UID as a link, not a second expense", async () => {
-    const prepare = (row: InboxItem) =>
-      prepareReceived(orgId, row, parsed(row));
+    const prepare = (row: InboxItem) => prepareReceived(row, parsed(row));
     const record = (mark: string) =>
       toSourceRecord({ ...invoice(mark), uid: "UID-2ND" }, "received");
     const first = await ingestSourceRecord(orgId, record("500000000000012"), {

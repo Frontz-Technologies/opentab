@@ -19,7 +19,8 @@ import {
   INBOX_ITEM_SOURCE,
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
-import { db } from "@/lib/db";
+import type { Db } from "@opentab/db";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import { closedPeriodsOn } from "@/lib/books";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/currency";
 import { MYDATA_CURRENCY } from "@opentab/country-gr/mydata";
@@ -78,7 +79,7 @@ export function repairableRows(
           and(inArray(typeOf, purchaseInvoiceTypes()), purchaseCurrency),
         ),
     notExists(
-      db
+      new QueryBuilder()
         .select({ one: sql`1` })
         .from(documentFlags)
         .where(
@@ -89,7 +90,7 @@ export function repairableRows(
         ),
     ),
     notExists(
-      db
+      new QueryBuilder()
         .select({ one: sql`1` })
         .from(fiscalPeriods)
         .where(closedPeriodsOn(orgId, inboxItems.issueDate)),
@@ -100,6 +101,7 @@ export function repairableRows(
 
 /** True when the repair step will pick this row up on a coming run. */
 export async function willBeRepaired(
+  db: Db,
   orgId: string,
   direction: MydataDirection,
   cursor: MydataCursor,

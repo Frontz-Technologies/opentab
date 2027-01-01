@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import { lockPeriods } from "@/lib/books";
+import { sourceContactId } from "@/lib/contacts";
 import {
   documents,
   inboxItems,
@@ -47,6 +48,19 @@ export type WriteResult =
   | { kind: "created" | "linked"; id: string; replayed?: true }
   | { kind: "review"; decision: Extract<Decision, { kind: "review" }> }
   | { kind: "changed" };
+
+/** The plan with its supplier's contact: the period lock, then the tax-ID lock. */
+async function withSupplier(
+  tx: Tx,
+  orgId: string,
+  plan: DraftPlan,
+): Promise<DraftPlan> {
+  if (!plan.supplier) return plan;
+  await lockPeriods(tx, orgId, "shared");
+  const contactId = await sourceContactId(tx, orgId, "supplier", plan.supplier);
+  const document = { ...plan.bill.document, contactId };
+  return { ...plan, bill: { ...plan.bill, document } };
+}
 
 /** Runs `work` in one transaction; a failure or a null rolls it back. */
 async function writeInTx(
@@ -179,13 +193,13 @@ export async function writeRow(
   }
 
   let reused = false;
-  const insert = async (tx: Tx) => {
-    if (!plan) throw new Error("A new expense needs a plan");
+  const insert = async (tx: Tx, planned: DraftPlan | null) => {
+    if (!planned) throw new Error("A new expense needs a plan");
     const withCard: DraftPlan = suggestion
       ? {
-          ...plan,
+          ...planned,
           afterInsert: async (inTx, expense) => {
-            await plan.afterInsert?.(inTx, expense);
+            await planned.afterInsert?.(inTx, expense);
             await raiseSuggestion(
               inTx,
               orgId,
@@ -195,7 +209,7 @@ export async function writeRow(
             );
           },
         }
-      : plan;
+      : planned;
     return insertKeyedDraft(tx, orgId, row, withCard, key, method, {
       ...req.claim,
       afterLink,
@@ -214,11 +228,20 @@ export async function writeRow(
     return result === "linked" ? id : { failed: result };
   };
 
-  const written = await writeInTx(db, (tx) => {
+  const written = await writeInTx(db, async (tx) => {
     if (expenseId) return link(tx, expenseId);
+    // Before any document or row lock, and undone with a refused booking.
+    const named = plan && (await withSupplier(tx, orgId, plan));
     return target?.type === "source"
-      ? insertAndLinkWaiting(tx, orgId, row, insert, key, target.id)
-      : insert(tx);
+      ? insertAndLinkWaiting(
+          tx,
+          orgId,
+          row,
+          (inTx) => insert(inTx, named),
+          key,
+          target.id,
+        )
+      : insert(tx, named);
   });
   if (typeof written === "string") {
     const kind = expenseId || reused ? "linked" : "created";
