@@ -27,6 +27,7 @@ import {
 } from "./helpers/mydata-sync-fixtures";
 import { closePeriod } from "./books/writer-fixtures";
 import { voidedByPerson } from "./helpers/purchase-view";
+import { orgScope } from "./helpers/org-scope";
 
 // When a bill is paid without a person: the tax record's cash or card, or the
 // words of a mailed file. The model and the tax authority are mocked.
@@ -168,7 +169,7 @@ const asksToPay = {
 /** Stages a file and lets the mocked model read it. */
 async function mail(over: Record<string, unknown> = {}, bytes?: string) {
   n += 1;
-  const out = await stageSourceFile(orgId, {
+  const out = await stageSourceFile(orgScope(db(), orgId), orgId, {
     buffer: Buffer.from(bytes ?? `%PDF-1.7 file ${n}`),
     name: "receipt.pdf",
     mimeType: "application/pdf",
@@ -179,7 +180,7 @@ async function mail(over: Record<string, unknown> = {}, bytes?: string) {
   m.extract.mockResolvedValueOnce(reading(over));
   await processSourceRecord(
     { orgId, inboxItemId: out.inboxItemId },
-    { finalAttempt: false },
+    { inOrg: orgScope(db(), orgId), finalAttempt: false },
   );
   return out;
 }
@@ -433,14 +434,14 @@ describe("a mailed file with proof of payment", () => {
     await mail();
     const later = new Date(Date.now() + 60_000);
     for (let run = 0; run < 6; run += 1) {
-      expect(await claimUnsettledSources(orgId, later)).toEqual([]);
+      expect(await claimUnsettledSources(db(), orgId, later)).toEqual([]);
     }
 
     await db().delete(fiscalPeriods).where(eq(fiscalPeriods.orgId, orgId));
-    const [id] = await claimUnsettledSources(orgId, later);
+    const [id] = await claimUnsettledSources(db(), orgId, later);
     await processSourceRecord(
       { orgId, inboxItemId: id },
-      { finalAttempt: false },
+      { inOrg: orgScope(db(), orgId), finalAttempt: false },
     );
     expect(await only()).toMatchObject({ paidTotal: "124.00" });
   });
@@ -457,7 +458,7 @@ describe("a mailed file with proof of payment", () => {
   });
 
   it("an unpaid bill that names nobody says so on its card", async () => {
-    const out = await stageSourceFile(orgId, {
+    const out = await stageSourceFile(orgScope(db(), orgId), orgId, {
       buffer: Buffer.from("%PDF-1.7 nameless"),
       name: "bill.pdf",
       mimeType: "application/pdf",

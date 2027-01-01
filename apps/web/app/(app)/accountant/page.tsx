@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
@@ -5,7 +6,6 @@ import { SyncStatusNotice } from "@/components/sync-status-notice";
 import { getMailboxAccountView } from "@/lib/mailbox";
 import { getScorecard } from "@/lib/inbox";
 import { getSession } from "@/lib/session";
-import { inOrg } from "@/lib/tenancy";
 import { todayFor } from "@/lib/capabilities";
 import { contextForWeb } from "@/lib/web-context";
 import { mailboxErrorKey } from "../settings/integrations/mailbox/error-message";
@@ -48,19 +48,21 @@ export default async function AccountantPage({
       : defaultPeriod(today);
 
   // Only an owner or admin can open the mailbox settings and fix it.
-  const [checklist, scorecard, packages, liveShares, mailbox, format] =
+  const [checklist, { scorecard, mailbox }, packages, liveShares, format] =
     await Promise.all([
       getMonthChecklist(session.org.id, period),
       inOrg(
         { orgId: session.org.id, userId: session.user.id },
-        (db) => getScorecard(session.org.id, today, db),
+        async (db) => ({
+          scorecard: await getScorecard(session.org.id, today, db),
+          mailbox: can(session.role, "settings.manage")
+            ? await getMailboxAccountView(session.org.id, db)
+            : null,
+        }),
         { readOnly: true },
       ),
       listPackages(session.org.id, period),
       listLiveShares(session.org.id, period),
-      can(session.role, "settings.manage")
-        ? getMailboxAccountView(session.org.id)
-        : null,
       getUserFormatPrefs(session),
     ]);
   const building = packages.some((p) => p.status === "building");

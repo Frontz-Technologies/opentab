@@ -14,6 +14,13 @@ vi.mock(
   () => ({ recordSyncError: m.recordSyncError }),
 );
 
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (id: unknown, fn: (db: unknown) => unknown) => {
+    expect(id).toEqual({ orgId: ORG });
+    return fn({});
+  },
+}));
+
 import { runMydataIntegrationSync } from "../lib/country/providers/gr/integrations/mydata/inbound/job";
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 
@@ -54,7 +61,7 @@ describe("runMydataIntegrationSync", () => {
   ] as const)("%s is unrecoverable and its code is stored", async (code) => {
     m.runMydataSync.mockRejectedValue(new MydataInboundError(code));
     await expect(run()).rejects.toBeInstanceOf(UnrecoverableError);
-    expect(m.recordSyncError).toHaveBeenCalledWith(ORG, code);
+    expect(m.recordSyncError).toHaveBeenCalledWith({}, ORG, code);
   });
 
   it("stores AADE error numbers with the code", async () => {
@@ -62,7 +69,11 @@ describe("runMydataIntegrationSync", () => {
       new MydataInboundError("aade_error", { aadeCodes: [101, 104] }),
     );
     await expect(run()).rejects.toThrow("aade_error:101,104");
-    expect(m.recordSyncError).toHaveBeenCalledWith(ORG, "aade_error:101,104");
+    expect(m.recordSyncError).toHaveBeenCalledWith(
+      {},
+      ORG,
+      "aade_error:101,104",
+    );
   });
 
   it.each(["server_error", "timeout", "network"] as const)(
@@ -83,7 +94,7 @@ describe("runMydataIntegrationSync", () => {
     await expect(run()).resolves.toEqual({
       status: "rate_limited",
     });
-    expect(m.recordSyncError).toHaveBeenCalledWith(ORG, "rate_limited");
+    expect(m.recordSyncError).toHaveBeenCalledWith({}, ORG, "rate_limited");
   });
 
   it("does not swallow an unknown error", async () => {
