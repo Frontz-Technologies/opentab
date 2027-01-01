@@ -54,8 +54,9 @@ export type AiSettingsRow = Awaited<ReturnType<typeof getAiSettingsRow>>;
 
 export async function getAiSettings(
   orgId: string,
+  db?: Db,
 ): Promise<AiSettingsPublic | null> {
-  const settings = await getAiSettingsRow(orgId);
+  const settings = await getAiSettingsRow(orgId, db);
   if (!settings) return null;
 
   return {

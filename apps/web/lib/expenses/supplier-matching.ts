@@ -5,6 +5,7 @@ import {
   canonicalTaxId,
   contactIdsByTaxId,
   organisationCountry,
+  oldestSupplier,
   VAT_SCHEME,
 } from "@/lib/contacts";
 
@@ -27,27 +28,13 @@ export async function matchSupplier(
   const ids = vatNumber
     ? await contactIdsByTaxId(db, orgId, vatNumber, orgCountry, issuerCountry)
     : [];
-  if (ids.length > 0) {
-    const [match] = await db
-      .select()
-      .from(contacts)
-      .where(
-        and(
-          eq(contacts.orgId, orgId),
-          inArray(contacts.id, ids),
-          or(eq(contacts.type, "supplier"), eq(contacts.type, "both")),
-        ),
-      )
-      .orderBy(asc(contacts.createdAt), asc(contacts.id))
-      .limit(1);
-
-    if (match) {
-      return {
-        contactId: match.id,
-        displayName: match.displayName,
-        confidence: "exact_vat",
-      };
-    }
+  const match = await oldestSupplier(db, orgId, ids);
+  if (match) {
+    return {
+      contactId: match.id,
+      displayName: match.displayName,
+      confidence: "exact_vat",
+    };
   }
 
   // A name suggests a supplier only when the tax ID agrees; a stated text

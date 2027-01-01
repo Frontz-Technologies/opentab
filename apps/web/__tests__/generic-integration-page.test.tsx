@@ -31,8 +31,9 @@ vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => key,
 }));
 vi.mock("@/lib/session", () => ({ getSession: m.getSession }));
-vi.mock("@/lib/db", () => ({
-  db: { select: () => ({ from: () => ({ where: async () => [] }) }) },
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: object) => unknown) =>
+    fn({ select: () => ({ from: () => ({ where: async () => [] }) }) }),
 }));
 vi.mock("@/lib/country", () => ({
   getCountryProvider: () => ({

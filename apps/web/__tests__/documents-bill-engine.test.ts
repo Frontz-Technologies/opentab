@@ -47,7 +47,6 @@ import { ACTIVITY_TYPE, ENTITY_TYPE } from "@/lib/entities";
 import {
   ingestSourceRecord,
   lockingSource,
-  prepareBillOfRow,
   type SourceRecordInput,
 } from "@/lib/inbox";
 import { listExceptions } from "./helpers/inbox-readers";
@@ -71,7 +70,6 @@ const ingest = (
   options: Parameters<typeof ingestSourceRecord>[2] = {},
 ) =>
   ingestSourceRecord(orgId, record, {
-    prepare: prepareBillOfRow,
     ...options,
   });
 

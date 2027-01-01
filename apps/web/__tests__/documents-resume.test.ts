@@ -7,7 +7,7 @@ import {
   INBOX_ITEM_STATUS,
 } from "@opentab/db/schema";
 import {
-  planFor,
+  readFor,
   seedOrg,
   sourceRecord,
   seedFile,
@@ -47,6 +47,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => {
       }),
   };
 });
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -114,7 +117,7 @@ describe("resumeSourceRecord", () => {
     const out = await resumeSourceRecord(orgId, id, {
       prepare: async () => {
         held = lock.held;
-        return planFor(dbHolder.current, orgId, "124.00", "24.00", {
+        return readFor(dbHolder.current, orgId, "124.00", "24.00", {
           number: "RESUME-LOCK",
         });
       },

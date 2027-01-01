@@ -6,6 +6,7 @@ import es from "../messages/es.json";
 import { PURCHASE_KEYS, saleErrorKey } from "@/lib/invoicing/sale-error-key";
 
 const REASONS: [string, string][] = [
+  ["busy", "busy"],
   ["changed_elsewhere", "changedElsewhere"],
   ["stale_rate", "changedElsewhere"],
   ["payment_voided", "changedElsewhere"],

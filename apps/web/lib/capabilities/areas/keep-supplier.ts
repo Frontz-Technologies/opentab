@@ -10,8 +10,9 @@ import {
 } from "@/lib/books";
 import { lockedContactIdByTaxId } from "@/lib/contacts";
 import { ACTIVITY_TYPE, createContactSchema } from "@/lib/entities";
+import { OrgLockTimeoutError, takeOrgTurn } from "@/lib/inbox";
 import { defineCapability } from "../core/define";
-import { CapabilityError } from "../core/errors";
+import { CapabilityError, reasonError } from "../core/errors";
 import { createContact } from "./contact";
 import { recordDocumentActivity } from "./documents/activity";
 import { notFound, translate } from "./documents/errors";
@@ -39,7 +40,13 @@ export const keepExpenseSupplier = defineCapability({
   revalidate: () => ["/contacts", "/expenses"],
   handler: async (ctx, { documentId }) => {
     const { orgId } = ctx.principal;
-    // Period lock, tax-ID lock, payments, document: the one order of every writer.
+    // The organisation's turn, period, tax ID, payments, document: the one order of every writer.
+    try {
+      await takeOrgTurn(ctx.db, orgId);
+    } catch (e) {
+      if (!(e instanceof OrgLockTimeoutError)) throw e;
+      throw reasonError("conflict", "Another change was in progress.", "busy");
+    }
     await lockPeriods(ctx.db, orgId, "shared");
     const [named] = await ctx.db
       .select({

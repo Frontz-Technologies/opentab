@@ -17,16 +17,11 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/session", () => ({
   getSession: vi.fn(async () => ({
-    user: { id: "u1" },
+    user: { id: "u1", numberFormat: "us", dateFormat: "MM/DD/YYYY" },
     role: sessionRole.current,
     org: { id: "o1", name: "Org", isDemo: sessionDemo.current },
   })),
 }));
-vi.mock("@/lib/db", () => {
-  const where = vi.fn(async () => []);
-  const from = vi.fn(() => ({ where }));
-  return { db: { select: vi.fn(() => ({ from })) } };
-});
 vi.mock("@/components/ui/sidebar", () => ({
   SidebarProvider: () => null,
   SidebarInset: () => null,
@@ -45,6 +40,7 @@ vi.mock("@/components/providers/number-format-provider", () => ({
 import AppLayout from "@/app/(app)/layout";
 import { AiChatButton } from "@/components/ai/ai-chat-button";
 import { AiChatPanel } from "@/components/ai/ai-chat-panel";
+import { NumberFormatProvider } from "@/components/providers/number-format-provider";
 
 function elements(node: ReactNode, out: ReactElement[] = []): ReactElement[] {
   if (node === null || typeof node !== "object") return out;
@@ -104,6 +100,15 @@ describe("app layout assistant setup", () => {
       canManage: true,
       demo: false,
     });
+  });
+});
+
+describe("app layout formats", () => {
+  it("takes the user's saved formats from the session", async () => {
+    const tree = elements(await AppLayout({ children: null }));
+    expect(
+      tree.find((el) => el.type === NumberFormatProvider)?.props,
+    ).toMatchObject({ value: "us", dateFormat: "MM/DD/YYYY" });
   });
 });
 

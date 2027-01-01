@@ -1,3 +1,4 @@
+import type { SourceBill } from "@/lib/inbox";
 import type { Db } from "@opentab/db";
 import type { PreparedVatFill } from "@/lib/inbox";
 import { vi } from "vitest";
@@ -279,6 +280,22 @@ export async function planFor(
     bill: { document },
     trusted: opts.trusted,
     afterInsert: opts.afterInsert,
+  };
+}
+
+/** `planFor` as a provider reads it: plain data, no supplier named. */
+export async function readFor(
+  ...args: Parameters<typeof planFor>
+): Promise<SourceBill> {
+  const { bill } = await planFor(...args);
+  return {
+    content: bill.document.content!,
+    internalNotes: null,
+    issueDate: "2026-03-10",
+    grossTotal: Math.abs(Number(args[2])).toFixed(2),
+    mismatch: false,
+    paidOnSpot: false,
+    supplier: null,
   };
 }
 

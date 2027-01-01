@@ -5,6 +5,7 @@ type SaleError = {
 };
 
 const REASON_KEYS: Map<string, string> = new Map([
+  ["busy", "busy"],
   ["changed_elsewhere", "changedElsewhere"],
   ["stale_rate", "changedElsewhere"],
   ["payment_voided", "changedElsewhere"],

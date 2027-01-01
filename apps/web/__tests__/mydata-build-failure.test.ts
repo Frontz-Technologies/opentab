@@ -38,6 +38,9 @@ vi.mock("@/lib/inbox/lock", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/inbox/lock")>()),
   withOrgLock: (_orgId: string, fn: () => Promise<unknown>) => fn(),
 }));
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("./helpers/shared-db-mock")).poolOfDbMock(),
+);
 vi.mock("@/lib/db", () => ({
   get db() {
     return dbHolder.current;
@@ -60,7 +63,7 @@ vi.mock("@/lib/fx", () => ({
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { processPage } = await import(`${base}/page-processor`);
 const { noteSourceFailure } = await import(`${base}/record-dispatch`);
-const { BuildError } = await import(`${base}/received-builder`);
+const { BuildError } = await import("@/lib/inbox");
 const { completeUnfinished } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);

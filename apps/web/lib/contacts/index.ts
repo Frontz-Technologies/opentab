@@ -7,20 +7,28 @@
  *   const contacts = rows.map(withVatNumber);
  *   const ids = await contactIdsByTaxId(db, orgId, raw, orgCountry, country);
  */
+import "server-only";
+
 export {
   contactTaxFieldsOf,
   organisationCountry,
   VAT_SCHEME,
   selectContactsWithVat,
   withVatNumber,
-  withVatNumbers,
 } from "./tax-fields";
 export type {
   ContactTaxFields,
   ContactWithTaxFields,
   ContactWithVat,
 } from "./tax-fields";
-export { contactIdsByTaxId, lockedContactIdByTaxId } from "./find";
+export { listContacts, readContact, recentContacts } from "./read";
+export {
+  contactIdsByTaxId,
+  lockedContactIdByTaxId,
+  oldestSupplier,
+} from "./find";
+export { sourceContactId } from "./source-contact";
+export type { SourceParty } from "./source-contact";
 export {
   addContactTaxFields,
   addImportedTaxFields,
@@ -39,6 +47,5 @@ export {
   TAX_ID_MAX_LENGTH,
   TAX_ID_SEPARATORS,
   taxIdDisplay,
-  taxIdKey,
   taxIdText,
 } from "./tax-id";
