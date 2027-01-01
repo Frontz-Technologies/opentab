@@ -230,6 +230,7 @@ describe("the texts of the sale errors", () => {
     "inboxFileGone",
     "inboxGone",
     "inboxZeroTotal",
+    "paymentPeriodClosed",
     "unreadableTaxId",
     "entryTooLong",
     "contactNameRequired",
