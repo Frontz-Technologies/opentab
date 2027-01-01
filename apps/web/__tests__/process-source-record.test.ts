@@ -106,6 +106,7 @@ import {
   setReadState,
 } from "@/lib/inbox";
 import { createBillFromRecord } from "./helpers/inbox-writers";
+import { orgScope } from "./helpers/org-scope";
 
 let n = 0;
 const reading = (over: Record<string, unknown> = {}) => ({
@@ -172,7 +173,7 @@ describe("process-source-record", () => {
   async function stage(org = orgA) {
     n++;
     const buffer = Buffer.from(`%PDF-1.7 file ${n}`);
-    const out = await stageSourceFile(org, {
+    const out = await stageSourceFile(orgScope(db(), org), org, {
       buffer,
       name: "bill.pdf",
       mimeType: "application/pdf",
@@ -183,9 +184,12 @@ describe("process-source-record", () => {
     return out.inboxItemId;
   }
   const run = (org: string, id: string, opts = last) =>
-    processSourceRecord({ orgId: org, inboxItemId: id }, opts);
+    processSourceRecord(
+      { orgId: org, inboxItemId: id },
+      { ...opts, inOrg: orgScope(db(), org) },
+    );
   const stateOf = async (id: string) =>
-    (await getStagedSource(orgA, id))?.rawPayloadJson as {
+    (await getStagedSource(db(), orgA, id))?.rawPayloadJson as {
       read: { state: string };
     };
 
@@ -193,7 +197,7 @@ describe("process-source-record", () => {
     const id = await stage();
     ai.extract.mockResolvedValue(reading());
     expect(await run(orgA, id)).toEqual({ status: "done" });
-    const row = await getStagedSource(orgA, id);
+    const row = await getStagedSource(db(), orgA, id);
     expect(await billOf(row?.documentId)).toMatchObject({
       origin: "mailbox",
       payableTotal: "124.00",
@@ -208,7 +212,9 @@ describe("process-source-record", () => {
       const id = await stage();
       ai.extract.mockResolvedValue(reading(over));
       expect(await run(orgA, id)).toEqual({ status: "done" });
-      return savedPaidProof((await getStagedSource(orgA, id))?.rawPayloadJson);
+      return savedPaidProof(
+        (await getStagedSource(db(), orgA, id))?.rawPayloadJson,
+      );
     };
     const paid = {
       paymentStatus: "paid_in_full",
@@ -240,7 +246,7 @@ describe("process-source-record", () => {
       }),
     );
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
-    const row = await getStagedSource(orgA, id);
+    const row = await getStagedSource(db(), orgA, id);
     expect(row).toMatchObject({ kind: "bill", isReceipt: true });
     expect(savedPaymentQuote(row?.rawPayloadJson)).toBe("PAID");
     expect(savedPaidProof(row?.rawPayloadJson)).toBeNull();
@@ -272,12 +278,12 @@ describe("process-source-record", () => {
     const id = await stage();
     ai.extract.mockResolvedValue(reading({ documentType: "other" }));
     expect(await run(orgA, id)).toEqual({ status: "not_invoice" });
-    expect(await getStagedSource(orgA, id)).toMatchObject({
+    expect(await getStagedSource(db(), orgA, id)).toMatchObject({
       status: INBOX_ITEM_STATUS.IGNORED,
       ignoreReason: "not_invoice",
       documentId: null,
     });
-    expect((await getStagedSource(orgA, id))?.storageKey).toBeTruthy();
+    expect((await getStagedSource(db(), orgA, id))?.storageKey).toBeTruthy();
   });
 
   it("makes a partial or implausible reading a to-do, not an expense", async () => {
@@ -285,7 +291,7 @@ describe("process-source-record", () => {
     ai.extract.mockResolvedValue(reading({ totalAmount: "abc" }));
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
     expect((await stateOf(id)).read.state).toBe("incomplete");
-    expect((await getStagedSource(orgA, id))?.documentId).toBeNull();
+    expect((await getStagedSource(db(), orgA, id))?.documentId).toBeNull();
     expect(await run(orgA, id)).toEqual({ status: "skipped" });
   });
 
@@ -295,7 +301,7 @@ describe("process-source-record", () => {
       reading({ date: null, documentNumber: "UNIQ-1" }),
     );
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
-    const row = await getStagedSource(orgA, id);
+    const row = await getStagedSource(db(), orgA, id);
     expect(row).toMatchObject({
       amount: null,
       counterpartyName: "Supplier SA",
@@ -354,7 +360,7 @@ describe("process-source-record", () => {
     ai.extract.mockResolvedValue(reading({ totalAmount: "1,234" }));
     expect(await run(orgA, id)).toEqual({ status: "incomplete" });
     expect(
-      savedTotal((await getStagedSource(orgA, id))?.rawPayloadJson),
+      savedTotal((await getStagedSource(db(), orgA, id))?.rawPayloadJson),
     ).toBeNull();
   });
 
@@ -496,9 +502,9 @@ describe("process-source-record", () => {
 
     it("never lets a late failure overwrite incomplete", async () => {
       const id = await stage();
-      await setReadState(orgA, id, "incomplete");
+      await setReadState(db(), orgA, id, "incomplete");
       expect(
-        await setReadState(orgA, id, "failed", { from: ["pending"] }),
+        await setReadState(db(), orgA, id, "failed", { from: ["pending"] }),
       ).toBe(false);
       expect((await stateOf(id)).read.state).toBe("incomplete");
     });
@@ -544,7 +550,7 @@ describe("process-source-record", () => {
         })
         .where(eq(inboxItems.id, id));
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
-      const row = await getStagedSource(orgA, id);
+      const row = await getStagedSource(db(), orgA, id);
       expect(row?.documentId).toBeTruthy();
       // Settling ran to an end, so the sweep must never settle it again.
       expect(
@@ -564,11 +570,11 @@ describe("process-source-record", () => {
         new Error("rate service down"),
       );
       await expect(run(orgA, id)).rejects.toThrow(/^settle_failed$/);
-      const left = await getStagedSource(orgA, id);
+      const left = await getStagedSource(db(), orgA, id);
       expect(left?.documentId).toBeNull();
       // The next try finishes it, without a second call to the model.
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
-      const done = await getStagedSource(orgA, id);
+      const done = await getStagedSource(db(), orgA, id);
       expect(done?.documentId).toBeTruthy();
       expect(ai.extract).toHaveBeenCalledTimes(1);
     });
@@ -579,7 +585,7 @@ describe("process-source-record", () => {
         reading({ currency: "RSD", documentNumber: "RSD-8" }),
       );
       expect(await run(orgA, id)).toEqual({ status: "done" });
-      expect((await getStagedSource(orgA, id))?.documentId).toBeNull();
+      expect((await getStagedSource(db(), orgA, id))?.documentId).toBeNull();
       expect(await run(orgA, id)).toEqual({ status: "skipped" });
     });
   });
@@ -590,10 +596,16 @@ describe("process-source-record", () => {
     expect(await run(orgB, id)).toEqual({ status: "skipped" });
     expect(ai.extract).not.toHaveBeenCalled();
     await expect(
-      processSourceRecord({ orgId: "x", inboxItemId: id }, last),
+      processSourceRecord(
+        { orgId: "x", inboxItemId: id },
+        { ...last, inOrg: orgScope(db(), "x") },
+      ),
     ).rejects.toBeInstanceOf(UnrecoverableError);
     await expect(
-      processSourceRecord({ orgId: orgA, inboxItemId: "../etc/passwd" }, last),
+      processSourceRecord(
+        { orgId: orgA, inboxItemId: "../etc/passwd" },
+        { ...last, inOrg: orgScope(db(), orgA) },
+      ),
     ).rejects.toBeInstanceOf(UnrecoverableError);
     expect((await stateOf(id)).read.state).toBe("pending");
   });

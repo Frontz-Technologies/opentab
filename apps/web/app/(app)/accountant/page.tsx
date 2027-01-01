@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { can } from "@/lib/permissions";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
@@ -53,7 +54,11 @@ export default async function AccountantPage({
       listPackages(session.org.id, period),
       listLiveShares(session.org.id, period),
       can(session.role, "settings.manage")
-        ? getMailboxAccountView(session.org.id)
+        ? inOrg(
+            { orgId: session.org.id, userId: session.user.id },
+            (db) => getMailboxAccountView(session.org.id, db),
+            { readOnly: true },
+          )
         : null,
       getUserFormatPrefs(session),
     ]);

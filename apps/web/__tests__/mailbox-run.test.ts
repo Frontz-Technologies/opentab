@@ -110,6 +110,7 @@ import {
 import { saveMailbox } from "./helpers/mailbox-save";
 import { forgetLookupKeys, recordLookupKeys } from "./helpers/lookup-keys";
 import { listExceptions, stageSourceFile } from "@/lib/inbox";
+import { orgScope } from "./helpers/org-scope";
 
 const HOST = "imap.acme-books.test";
 const base = {
@@ -213,7 +214,7 @@ describe("mailbox poll job", () => {
   it("looks the mail host up with the organisation's key", async () => {
     setMessages([msg(1, "one")]);
     const keys = recordLookupKeys();
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     forgetLookupKeys();
     expect(keys).toEqual([orgId]);
   });
@@ -247,8 +248,10 @@ describe("mailbox poll job", () => {
       );
 
       setMessages([msg(1, "one")]);
-      stuckRun = processMailboxPoll({ orgId });
-      expect(await processMailboxPoll({ orgId: other.id })).toEqual({
+      stuckRun = processMailboxPoll({ orgId }, orgScope(db(), orgId));
+      expect(
+        await processMailboxPoll({ orgId: other.id }, orgScope(db(), other.id)),
+      ).toEqual({
         status: "ok",
       });
       const otherRows = await db()
@@ -267,7 +270,9 @@ describe("mailbox poll job", () => {
 
   it("stores one unread file per new PDF, queues one read, and finds nothing the second time", async () => {
     setMessages([msg(1, "one")]);
-    expect(await processMailboxPoll({ orgId })).toEqual({ status: "ok" });
+    expect(await processMailboxPoll({ orgId }, orgScope(db(), orgId))).toEqual({
+      status: "ok",
+    });
     const [row] = await rows();
     expect(row).toMatchObject({
       source: "mailbox",
@@ -279,19 +284,19 @@ describe("mailbox poll job", () => {
     expect(row.externalRef).toMatch(/^[0-9a-f]{32}#[0-9a-f]{64}$/);
     expect(queued).toEqual([row.id]);
 
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(1);
 
     // The same bytes in another mail are known, not stored again.
     setMessages([msg(1, "one"), msg(2, "one")]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(1);
     expect(await counts()).toMatchObject({ known: 1, received: 0 });
   });
 
   it("logs counts and codes only: no file name, Message-ID or host", async () => {
     setMessages([msg(1, "logged")]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     const text = JSON.stringify(logs);
     expect(text).not.toContain("invoice-secret-name");
     expect(text).not.toContain("m1@mail.test");
@@ -302,13 +307,13 @@ describe("mailbox poll job", () => {
 
   it("stops at 20 new files in a run, keeps the cursor, and the next run continues", async () => {
     setMessages(Array.from({ length: 25 }, (_, i) => msg(i + 1, `file ${i}`)));
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(20);
     expect(await counts()).toMatchObject({
       pausedBy: "run_limit",
       received: 20,
     });
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(25);
     expect(await counts()).not.toHaveProperty("pausedBy");
   });
@@ -340,11 +345,11 @@ describe("mailbox poll job", () => {
       ...Array.from({ length: 19 }, (_, i) => msg(i + 1, `single ${i}`)),
       multi(20, 10, "big"),
     ]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(20);
     expect(await counts()).toMatchObject({ pausedBy: "run_limit" });
     // The next run reads the same mail again: nothing lost, nothing twice.
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     const all = await rows();
     expect(all).toHaveLength(29);
     expect(new Set(all.map((r) => r.externalRef)).size).toBe(29);
@@ -366,7 +371,7 @@ describe("mailbox poll job", () => {
         })),
       );
     setMessages([multi(1, 5, "day")]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(100);
     expect(await counts()).toMatchObject({ pausedBy: "day_limit" });
   });
@@ -382,7 +387,7 @@ describe("mailbox poll job", () => {
         .where(eq(mailboxAccounts.orgId, orgId));
       return { id };
     });
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(1);
   });
 
@@ -413,7 +418,7 @@ describe("mailbox poll job", () => {
       await saveMailbox(dbHolder.current, orgId, base);
       return { id };
     });
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(1);
   });
 
@@ -437,7 +442,7 @@ describe("mailbox poll job", () => {
           .where(eq(mailboxAccounts.orgId, orgId));
         return { id };
       });
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(await rows()).toHaveLength(1);
     }
   });
@@ -455,7 +460,7 @@ describe("mailbox poll job", () => {
       });
       return { id };
     });
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     const [acct] = await db()
       .select()
       .from(mailboxAccounts)
@@ -489,7 +494,9 @@ describe("mailbox poll job", () => {
       );
       throw new Error("dns down");
     });
-    expect((await processMailboxPoll({ orgId })).status).not.toBe("ok");
+    expect(
+      (await processMailboxPoll({ orgId }, orgScope(db(), orgId))).status,
+    ).not.toBe("ok");
     const [acct] = await db()
       .select()
       .from(mailboxAccounts)
@@ -510,25 +517,27 @@ describe("mailbox poll job", () => {
     ]);
     const names = async () =>
       ((await counts()).recentSkipped as { name: string }[]).map((i) => i.name);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await counts()).toMatchObject({ pausedBy: "run_limit" });
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await names()).toEqual(["f0.pdf"]);
   });
 
   it("never gives up a good mail because storage is down", async () => {
     setMessages([msg(1, "STORAGE_DOWN"), msg(2, "fine")]);
-    for (let i = 0; i < 5; i++) await processMailboxPoll({ orgId });
+    for (let i = 0; i < 5; i++)
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await counts()).not.toHaveProperty("givenUp");
     // Storage is back: the same mail is read and stored.
     setMessages([msg(1, "fine again"), msg(2, "fine")]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await counts()).toMatchObject({ received: 2 });
   });
 
   it("keeps a given-up mail only in the given-up list, not in the skipped files", async () => {
     setMessages([msg(1, "BROKEN"), msg(2, "fine")]);
-    for (let i = 0; i < 3; i++) await processMailboxPoll({ orgId });
+    for (let i = 0; i < 3; i++)
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     const saved = await counts();
     expect(saved.givenUp).toMatchObject([{ uid: 1 }]);
     expect(saved.recentSkipped).toEqual([]);
@@ -541,12 +550,12 @@ describe("mailbox poll job", () => {
       parts: { "1": Buffer.from(`PK ${uid}`) },
     });
     setMessages([zip(1)]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     setMessages([zip(1), zip(2)]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     const recent = (await counts()).recentSkipped as { name: string }[];
     expect(recent.map((i) => i.name)).toEqual(["skip-1.pdf", "skip-2.pdf"]);
-    await resetMailboxCursor(orgId);
+    await resetMailboxCursor(orgId, db());
     expect((await counts()).recentSkipped).toEqual([]);
   });
 
@@ -554,7 +563,7 @@ describe("mailbox poll job", () => {
     const mixed = threeFiles();
     mixed.parts = { "1": pdf("a"), "2": pdf("BROKEN"), "3": pdf("c") };
     setMessages([mixed]);
-    expect(await processMailboxPoll({ orgId })).toEqual({
+    expect(await processMailboxPoll({ orgId }, orgScope(db(), orgId))).toEqual({
       status: "handler_failed",
     });
     expect(await rows()).toHaveLength(2);
@@ -574,7 +583,7 @@ describe("mailbox poll job", () => {
         })),
       );
     setMessages([msg(1, "late")]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(await rows()).toHaveLength(100);
     expect(await counts()).toMatchObject({ pausedBy: "day_limit" });
   });
@@ -582,35 +591,38 @@ describe("mailbox poll job", () => {
   it("treats a connection that dropped during a download as a connection error, not as a file of a bad type", async () => {
     setMessages([msg(1, "a")]);
     server.dropOnDownload = true;
-    expect(await processMailboxPoll({ orgId })).toEqual({
+    expect(await processMailboxPoll({ orgId }, orgScope(db(), orgId))).toEqual({
       status: "connect_failed",
     });
     expect(await rows()).toHaveLength(0);
     expect(await counts()).not.toHaveProperty("skippedByReason.bad_type");
     // The mail kept its place: the next run, with the connection back, reads it.
     server.dropOnDownload = false;
-    expect(await processMailboxPoll({ orgId })).toEqual({ status: "ok" });
+    expect(await processMailboxPoll({ orgId }, orgScope(db(), orgId))).toEqual({
+      status: "ok",
+    });
     expect(await rows()).toHaveLength(1);
   });
 
   it("keeps a mail given up after three runs in the saved list, and drops it on reset", async () => {
     setMessages([msg(1, "BROKEN"), msg(2, "fine")]);
-    for (let i = 0; i < 3; i++) await processMailboxPoll({ orgId });
+    for (let i = 0; i < 3; i++)
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect((await counts()).givenUp).toMatchObject([
       { uid: 1, name: SECRET_NAME },
     ]);
     // A later run with other mail does not forget it.
     setMessages([msg(1, "BROKEN"), msg(2, "fine"), msg(3, "newer")]);
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect((await counts()).givenUp).toMatchObject([{ uid: 1 }]);
-    await resetMailboxCursor(orgId);
+    await resetMailboxCursor(orgId, db());
     expect(await counts()).not.toHaveProperty("givenUp");
   });
 
   it("queues stored files that wait, but not fresh ones, and nothing when the mailbox is off", async () => {
     setMessages([]);
     const stage = async (text: string) => {
-      const out = await stageSourceFile(orgId, {
+      const out = await stageSourceFile(orgScope(db(), orgId), orgId, {
         buffer: pdf(text),
         name: "w.pdf",
         mimeType: "application/pdf",
@@ -626,7 +638,7 @@ describe("mailbox poll job", () => {
       .update(inboxItems)
       .set({ updatedAt: new Date(Date.now() - 20 * 60_000) })
       .where(eq(inboxItems.id, stale));
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(queued).toEqual([stale]);
 
     // A file waiting for AI is not queued while AI is off.
@@ -638,14 +650,14 @@ describe("mailbox poll job", () => {
         updatedAt: new Date(Date.now() - 20 * 60_000),
       })
       .where(eq(inboxItems.id, stale));
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(queued).toEqual([]);
 
     await db()
       .update(mailboxAccounts)
       .set({ enabled: false })
       .where(eq(mailboxAccounts.orgId, orgId));
-    expect(await processMailboxPoll({ orgId })).toEqual({
+    expect(await processMailboxPoll({ orgId }, orgScope(db(), orgId))).toEqual({
       status: "not_configured",
     });
     expect(queued).toEqual([]);
@@ -657,7 +669,7 @@ describe("mailbox poll job", () => {
       state: string,
       ageMin: number,
     ) => {
-      const out = await stageSourceFile(orgId, {
+      const out = await stageSourceFile(orgScope(db(), orgId), orgId, {
         buffer: pdf(text),
         name: "w.pdf",
         mimeType: "application/pdf",
@@ -679,7 +691,7 @@ describe("mailbox poll job", () => {
       setMessages([]);
       const stopped = await stageWaiting("stopped", "stopped", 1);
       await stageWaiting("fresh", "pending", 1);
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).toEqual([stopped]);
     });
 
@@ -688,7 +700,7 @@ describe("mailbox poll job", () => {
       ai.mode = "undecryptable";
       const lost = await stageWaiting("lost", "pending", 20);
       await stageWaiting("noai", "no_ai", 20);
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
       expect(queued).toEqual([lost]);
     });
   });
@@ -696,7 +708,7 @@ describe("mailbox poll job", () => {
   it("queues a file that was read but never settled, with a pause and a limit, and keeps it listed", async () => {
     setMessages([]);
     const stuck = async (text: string) => {
-      const out = await stageSourceFile(orgId, {
+      const out = await stageSourceFile(orgScope(db(), orgId), orgId, {
         buffer: pdf(text),
         name: "s.pdf",
         mimeType: "application/pdf",
@@ -730,15 +742,15 @@ describe("mailbox poll job", () => {
       inboxItemId: flagged,
     });
 
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(queued).toEqual([id]);
     // A pause between tries: the next run, a minute later, leaves it alone.
-    await processMailboxPoll({ orgId });
+    await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     expect(queued).toEqual([id]);
     // A limit: after five tries in all, the sweep stops.
     for (let i = 0; i < 6; i++) {
       await age(id);
-      await processMailboxPoll({ orgId });
+      await processMailboxPoll({ orgId }, orgScope(db(), orgId));
     }
     expect(queued).toEqual([id, id, id, id, id]);
     // Still a to-do the user sees.
@@ -752,11 +764,11 @@ describe("mailbox poll job", () => {
     server.connectError = Object.assign(new Error("no"), {
       authenticationFailed: true,
     });
-    expect(await processMailboxPoll({ orgId })).toEqual({
+    expect(await processMailboxPoll({ orgId }, orgScope(db(), orgId))).toEqual({
       status: "auth_failed",
     });
-    await expect(processMailboxPoll({ orgId: "x" })).rejects.toBeInstanceOf(
-      UnrecoverableError,
-    );
+    await expect(
+      processMailboxPoll({ orgId: "x" }, orgScope(db(), "x")),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
   });
 });

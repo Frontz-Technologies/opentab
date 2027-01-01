@@ -51,6 +51,7 @@ import {
 } from "@/lib/mailbox";
 import { saveMailbox } from "./helpers/mailbox-save";
 import { rememberRefusedFile } from "@/lib/mailbox/errors";
+import { orgScope } from "./helpers/org-scope";
 
 const base = {
   preset: "custom" as const,
@@ -122,14 +123,23 @@ describe("mailbox poll: files groundwork", () => {
   it("stops before the next message when shouldStop says so, and a later run continues", async () => {
     setMessages([msg(1), msg(2), msg(3)]);
     const seen: number[] = [];
-    const first = await pollMailbox(orgId, async (m) => void seen.push(m.uid), {
-      shouldStop: () => seen.length >= 1,
-    });
+    const first = await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async (m) => void seen.push(m.uid),
+      {
+        shouldStop: () => seen.length >= 1,
+      },
+    );
     expect(seen).toEqual([1]);
     expect(first).toMatchObject({ kind: "ok", processed: 1, stopped: true });
     expect((await syncRow()).cursorJson).toMatchObject({ lastUid: 1 });
     const later: number[] = [];
-    await pollMailbox(orgId, async (m) => void later.push(m.uid));
+    await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async (m) => void later.push(m.uid),
+    );
     expect(later).toEqual([2, 3]);
   });
 
@@ -138,6 +148,7 @@ describe("mailbox poll: files groundwork", () => {
     const skipped: { uid: number; date: Date | null }[] = [];
     const run = () =>
       pollMailbox(
+        orgScope(dbHolder.current, orgId),
         orgId,
         async (m) => {
           if (m.uid === 1) throw new Error("always");
@@ -164,27 +175,43 @@ describe("mailbox poll: files groundwork", () => {
     const fail = async (m: MailboxMessage) => {
       if (m.uid === 1) throw new Error("always");
     };
-    for (let i = 0; i < 2; i++) await pollMailbox(orgId, fail);
-    const broken = await pollMailbox(orgId, fail, {
-      onSkipped: () => {
-        throw new Error("cannot record");
+    for (let i = 0; i < 2; i++)
+      await pollMailbox(orgScope(dbHolder.current, orgId), orgId, fail);
+    const broken = await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      fail,
+      {
+        onSkipped: () => {
+          throw new Error("cannot record");
+        },
       },
-    });
+    );
     expect(broken).toEqual({ kind: "error", code: "handler_failed" });
     expect((await syncRow()).cursorJson).toMatchObject({ lastUid: 0 });
     const called: number[] = [];
-    const fixed = await pollMailbox(orgId, fail, {
-      onSkipped: (info) => void called.push(info.uid),
-    });
+    const fixed = await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      fail,
+      {
+        onSkipped: (info) => void called.push(info.uid),
+      },
+    );
     expect(called).toEqual([1]);
     expect(fixed).toMatchObject({ kind: "ok", skipped: 1 });
   });
 
   it("merges the handler's tally into the saved counts", async () => {
     setMessages([msg(1)]);
-    await pollMailbox(orgId, async () => {}, {
-      tally: { received: 2, known: 1, skippedByReason: { too_large: 1 } },
-    });
+    await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async () => {},
+      {
+        tally: { received: 2, known: 1, skippedByReason: { too_large: 1 } },
+      },
+    );
     expect((await syncRow()).lastCountsJson).toMatchObject({
       processed: 1,
       received: 2,
@@ -198,13 +225,22 @@ describe("mailbox poll: files groundwork", () => {
     const fail = async (m: MailboxMessage) => {
       if (m.uid === 1) throw new Error("temporary");
     };
-    for (let i = 0; i < 3; i++) await pollMailbox(orgId, fail);
+    for (let i = 0; i < 3; i++)
+      await pollMailbox(orgScope(dbHolder.current, orgId), orgId, fail);
     const seen: number[] = [];
-    await pollMailbox(orgId, async (m) => void seen.push(m.uid));
+    await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async (m) => void seen.push(m.uid),
+    );
     expect(seen).toEqual([]);
-    expect(await resetMailboxCursor(orgId)).toBe(true);
+    expect(await resetMailboxCursor(orgId, dbHolder.current)).toBe(true);
     expect((await syncRow()).cursorJson).toBeNull();
-    await pollMailbox(orgId, async (m) => void seen.push(m.uid));
+    await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async (m) => void seen.push(m.uid),
+    );
     expect(seen).toEqual([1, 2]);
   });
 
@@ -217,7 +253,7 @@ describe("mailbox poll: files groundwork", () => {
     };
     const named: string[] = [];
     for (let i = 0; i < 3; i++) {
-      await pollMailbox(orgId, refused, {
+      await pollMailbox(orgScope(dbHolder.current, orgId), orgId, refused, {
         onSkipped: (info) => void named.push(info.name ?? ""),
       });
     }
@@ -233,13 +269,14 @@ describe("mailbox poll: files groundwork", () => {
     const fail = async (m: MailboxMessage) => {
       if (m.uid === 1) throw new Error("temporary");
     };
-    for (let i = 0; i < 3; i++) await pollMailbox(orgId, fail);
+    for (let i = 0; i < 3; i++)
+      await pollMailbox(orgScope(dbHolder.current, orgId), orgId, fail);
     const counts = (await syncRow()).lastCountsJson as {
       givenUp?: { uid: number; date: string | null; name: string }[];
     };
     expect(counts.givenUp).toHaveLength(1);
     expect(counts.givenUp![0]).toMatchObject({ uid: 1, name: "" });
-    await resetMailboxCursor(orgId);
+    await resetMailboxCursor(orgId, dbHolder.current);
     const after = (await syncRow()).lastCountsJson as Record<string, unknown>;
     expect(after).not.toHaveProperty("givenUp");
     expect(after).toMatchObject({ skipped: 1 });
@@ -250,18 +287,26 @@ describe("mailbox poll: files groundwork", () => {
       .insert(organisations)
       .values(testOrg({ name: "Bare", slug: "files-bare" }))
       .returning();
-    expect(await resetMailboxCursor(other.id)).toBe(false);
+    expect(await resetMailboxCursor(other.id, dbHolder.current)).toBe(false);
   });
 
   it("a second run at the same time cannot rewind the cursor", async () => {
     setMessages([msg(1), msg(2)]);
     let inner: Awaited<ReturnType<typeof pollMailbox>> | undefined;
-    const outer = await pollMailbox(orgId, async (m) => {
-      // While run A handles message 1, run B reads the whole folder.
-      if (m.uid === 1 && !inner) {
-        inner = await pollMailbox(orgId, async () => {});
-      }
-    });
+    const outer = await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async (m) => {
+        // While run A handles message 1, run B reads the whole folder.
+        if (m.uid === 1 && !inner) {
+          inner = await pollMailbox(
+            orgScope(dbHolder.current, orgId),
+            orgId,
+            async () => {},
+          );
+        }
+      },
+    );
     expect(inner).toMatchObject({ kind: "ok", processed: 2, lastUid: 2 });
     expect(outer).toEqual({ kind: "error", code: "concurrent_run" });
     expect((await syncRow()).cursorJson).toMatchObject({ lastUid: 2 });
@@ -270,11 +315,15 @@ describe("mailbox poll: files groundwork", () => {
 
   it("a reset while a run is going stops that run", async () => {
     setMessages([msg(1)]);
-    await pollMailbox(orgId, async () => {});
+    await pollMailbox(orgScope(dbHolder.current, orgId), orgId, async () => {});
     setMessages([msg(1), msg(2), msg(3)]);
-    const outer = await pollMailbox(orgId, async (m) => {
-      if (m.uid === 2) await resetMailboxCursor(orgId);
-    });
+    const outer = await pollMailbox(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      async (m) => {
+        if (m.uid === 2) await resetMailboxCursor(orgId, dbHolder.current);
+      },
+    );
     expect(outer).toEqual({ kind: "error", code: "concurrent_run" });
     expect((await syncRow()).cursorJson).toBeNull();
   });
@@ -282,7 +331,7 @@ describe("mailbox poll: files groundwork", () => {
   it("destroys an unread stream before the next download and at the end of a message", async () => {
     setMessages([msg(1)]);
     const streams: NodeJS.ReadableStream[] = [];
-    await pollMailbox(orgId, async (m) => {
+    await pollMailbox(orgScope(dbHolder.current, orgId), orgId, async (m) => {
       const a = await m.download("1", { maxBytes: 100 });
       const b = await m.download("2", { maxBytes: 100 });
       streams.push(a as never, b as never);

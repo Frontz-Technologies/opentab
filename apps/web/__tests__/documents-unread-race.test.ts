@@ -97,6 +97,7 @@ import {
   stageSourceFile,
 } from "@/lib/inbox";
 import { createBillFromRecord } from "./helpers/inbox-writers";
+import { orgScope } from "./helpers/org-scope";
 
 // An unread file a person settles while the reader saves its own reading, and
 // when the work dies half-way.
@@ -121,15 +122,19 @@ describe("settling an unread file", () => {
   async function stageUnread() {
     n += 1;
     const orgId = await seedOrg(dbHolder.current, `unread-race-${n}`);
-    const out = await stageSourceFile(orgId, {
-      buffer: Buffer.from(`%PDF-1.7 race ${n}`),
-      name: "bill.pdf",
-      mimeType: "application/pdf",
-      externalRef: `race-${n}`,
-      mailDate: "2026-03-09",
-    });
+    const out = await stageSourceFile(
+      orgScope(dbHolder.current, orgId),
+      orgId,
+      {
+        buffer: Buffer.from(`%PDF-1.7 race ${n}`),
+        name: "bill.pdf",
+        mimeType: "application/pdf",
+        externalRef: `race-${n}`,
+        mailDate: "2026-03-09",
+      },
+    );
     if (out.kind !== "staged") throw new Error("expected staged");
-    await setReadState(orgId, out.inboxItemId, "incomplete");
+    await setReadState(dbHolder.current, orgId, out.inboxItemId, "incomplete");
     return { orgId, id: out.inboxItemId };
   }
   const rowOf = async (id: string) =>

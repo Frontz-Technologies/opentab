@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
@@ -45,7 +46,11 @@ export default async function InboxPage({
   const orgId = session.org.id;
   // Only an owner or admin can open the mailbox settings and fix it.
   const mailbox = can(session.role, "settings.manage")
-    ? await getMailboxAccountView(orgId)
+    ? await inOrg(
+        { orgId: orgId, userId: session.user.id },
+        (db) => getMailboxAccountView(orgId, db),
+        { readOnly: true },
+      )
     : null;
   const numberFormat = await getUserNumberFormat(session.user.id);
 

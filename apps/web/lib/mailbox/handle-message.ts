@@ -1,6 +1,11 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { stageSourceFile } from "@/lib/inbox";
+import type { FileScope } from "@/lib/files";
+import {
+  stageSourceFile,
+  type StageInput,
+  type StageOutcome,
+} from "@/lib/inbox";
 import { enqueueSourceRead } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { ZodError } from "zod";
@@ -21,16 +26,17 @@ import type { MailboxMessage } from "./types";
 const log = createLogger("mailbox");
 
 export interface HandlerDeps {
-  stage: typeof stageSourceFile;
+  stage: (orgId: string, input: StageInput) => Promise<StageOutcome>;
   enqueueRead: (orgId: string, inboxItemId: string) => Promise<unknown>;
   now: () => Date;
 }
 
-const defaultDeps: HandlerDeps = {
-  stage: stageSourceFile,
+/** The real store and queue, on the organisation's own scope. */
+export const handlerDeps = (inOrg: FileScope): HandlerDeps => ({
+  stage: (orgId, input) => stageSourceFile(inOrg, orgId, input),
   enqueueRead: enqueueSourceRead,
   now: () => new Date(),
-};
+});
 
 /** imapflow raises this code when a download passes its own size bound. */
 function isOverflow(err: unknown): boolean {
@@ -71,7 +77,7 @@ async function ensureRoom(
 export function createMessageHandler(
   orgId: string,
   tally: Partial<RunCounts>,
-  deps: HandlerDeps = defaultDeps,
+  deps: HandlerDeps,
   /**
    * Asked before each file is stored, with the number stored from this mail so
    * far. False ends the run in the middle of the mail with `StopRun`.
