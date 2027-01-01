@@ -16,6 +16,7 @@ import { companyToday } from "./company-day";
 import { billRate } from "./bill-draft";
 import { isCredit } from "./document-kind";
 import type { IngestOptions } from "./ingest";
+import type { RefreshRecord } from "./refresh-stored-row";
 import { linkRowToSaleDocument } from "./link";
 import { RecordMovedError, takeOrgTurn } from "./lock";
 import { findSubmittedInvoice } from "./match";
@@ -132,6 +133,28 @@ async function hasOpenCard(db: Db, orgId: string, id: string) {
 export async function priceStoredRow(orgId: string, id: string) {
   const row = await inOrg({ orgId }, (db) => rowToSettle(db, orgId, id));
   return row ? priceOf(orgId, row) : null;
+}
+
+/** The rate a re-read record needs: its day and currency, over the stored ones. */
+export async function priceCorrection(
+  orgId: string,
+  id: string,
+  { currency, issueDate }: Pick<RefreshRecord, "currency" | "issueDate">,
+) {
+  const [row] = await inOrg({ orgId }, (db) =>
+    db
+      .select()
+      .from(inboxItems)
+      .where(and(eq(inboxItems.orgId, orgId), eq(inboxItems.id, id))),
+  );
+  if (!row || row.documentId) return null;
+  return priceOf(orgId, {
+    ...row,
+    ...(currency !== undefined && {
+      currency: currency?.toUpperCase() ?? null,
+    }),
+    ...(issueDate !== undefined && { issueDate }),
+  });
 }
 
 /** What the write made of a row; `unchanged` is one that is not to be settled. */

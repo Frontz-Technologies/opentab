@@ -533,6 +533,7 @@ describe("our own document that the record cancels", () => {
   it("48b: a record already stored gets its card with our document", async () => {
     const port = (kind: "unchanged" | "unmatched") => ({
       book: async (inboxItemId: string) => ({ kind, inboxItemId }),
+      correct: async (inboxItemId: string) => ({ kind, inboxItemId }),
     });
     await dispatchInvoice(
       { ...ctx(), records: port("unchanged") },
@@ -547,9 +548,10 @@ describe("our own document that the record cancels", () => {
       {
         ...ctx(),
         records: {
-          book: async (id: string) => {
+          ...booking,
+          correct: async (id: string) => {
             atBooking.push((await flags()).length);
-            return booking.book(id);
+            return booking.correct(id);
           },
         },
       },

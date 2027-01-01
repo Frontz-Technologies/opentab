@@ -23,8 +23,7 @@ import {
   ingestSourceRecord,
   noteBuildFailure,
   OrgLockTimeoutError,
-  refreshStoredRow,
-  type BookRow,
+  type RowWrites,
   type IngestOptions,
   type IngestOutcome,
   isDamagedRow,
@@ -52,7 +51,7 @@ import { saleReading } from "./sale-document-input";
 import { toSourceRecord, type MydataDirection } from "./mapper";
 import { fillMissingVat } from "./fill-vat";
 import { BuildError } from "@/lib/inbox/client";
-import type { SourceRecords } from "@opentab/country-kit";
+import type { BookOutcome, SourceRecords } from "@opentab/country-kit";
 import { payloadAsInvoice, prepareReceived } from "./received-builder";
 import { willBeRepaired } from "./repair-filter";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
@@ -68,15 +67,18 @@ export interface RecordContext {
   records: SourceRecords;
 }
 
-/** Booking as the loop reads it: a busy turn and a refusal are thrown. */
-export const bookWith =
-  (records: SourceRecords): BookRow =>
-  async (inboxItemId) => {
-    const out = await records.book(inboxItemId);
-    if (out.kind === "busy") throw new OrgLockTimeoutError();
-    if (out.kind === "refused") throw new BuildError(out.code);
-    return out.kind === "unchanged" ? null : out;
-  };
+/** A write as the loop reads it: a busy turn and a refusal are thrown. */
+function outcomeOf(out: BookOutcome): IngestOutcome | null {
+  if (out.kind === "busy") throw new OrgLockTimeoutError();
+  if (out.kind === "refused") throw new BuildError(out.code);
+  return out.kind === "unchanged" || out.kind === "updated" ? null : out;
+}
+
+export const writesWith = (records: SourceRecords): RowWrites => ({
+  book: async (id) => outcomeOf(await records.book(id)),
+  correct: async (id, record, manualOnly) =>
+    outcomeOf(await records.correct(id, record, manualOnly)),
+});
 
 /** What settles a stored myDATA row, read from its stored record. */
 function settleOptionsOfRow(row: InboxItem): IngestOptions {
@@ -163,9 +165,12 @@ export const noteSourceFailure = (
     noteBuildFailure(db, orgId, source, mark, err),
   ).catch(() => undefined);
 
-/** A refusal that waits for a person to act elsewhere (a closed period) is no failed attempt. */
+/** A refusal that waits for a person is no failed attempt. */
 export const isWaiting = (err: unknown): boolean =>
-  err instanceof BuildError && err.code === "period_closed";
+  err instanceof BuildError &&
+  ["period_closed", "supplier_required", "too_many_decimals"].includes(
+    err.code,
+  );
 
 export async function findSourceRow(
   orgId: string,
@@ -402,7 +407,7 @@ async function dispatchKnown(
   invoice: ParsedInvoice,
   known: NonNullable<Awaited<ReturnType<typeof findSourceRow>>>,
   policy: PolicyResult,
-  options: IngestOptions,
+  manualOnly: boolean,
   sent: Awaited<ReturnType<typeof confirmSentCopy>>,
 ): Promise<void> {
   const { orgId, direction, counts } = ctx;
@@ -413,12 +418,10 @@ async function dispatchKnown(
       storeCancellation(db, orgId, known.id, mark),
     );
   }
-  const settled = await refreshStoredRow(
-    orgId,
+  const settled = await writesWith(ctx.records).correct(
     known.id,
     { ...toSourceRecord(invoice, direction), kind: policy.kind },
-    bookWith(ctx.records),
-    options,
+    manualOnly,
   );
   if (settled) tally(counts, settled, null, policy.kind === "credit_note");
   else counts.skipped++;
@@ -493,7 +496,7 @@ export async function dispatchInvoice(
   const sent = await sentCopyOf(ctx, policy, invoice);
   // An existing row is not ingested again (repair finishes a half-written one): its figures
   // refresh from this read and changed ones resettle; nothing it links is changed.
-  const intake: IngestOptions = {
+  const intake = {
     // Only money documents of this direction become records. Everything
     // else is stored and left for the user.
     manualOnly:
@@ -502,8 +505,7 @@ export async function dispatchInvoice(
       sent.kind === "cancelled",
   };
   if (known) {
-    const options = { ...intake, afterLink: fillMissingVat };
-    return dispatchKnown(ctx, invoice, known, policy, options, sent);
+    return dispatchKnown(ctx, invoice, known, policy, intake.manualOnly, sent);
   }
 
   // Our own document that is already void: the step at the end of the run settles its attempt and links this row; no reconcile, no card.
@@ -518,7 +520,7 @@ export async function dispatchInvoice(
       ...(ignoreReason ? { ignoreReason } : {}),
       ...intake,
     },
-    bookWith(ctx.records),
+    writesWith(ctx.records),
   );
   await raiseSentCard(orgId, sent, outcome.inboxItemId);
   tally(

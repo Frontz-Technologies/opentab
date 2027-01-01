@@ -113,7 +113,7 @@ async function stored(
       ...over,
     }),
     options,
-    async () => null,
+    { book: async () => null, correct: async () => null },
   );
   return { inboxItemId: out.inboxItemId };
 }
@@ -193,6 +193,59 @@ describe(NAME, () => {
     });
   });
 
+  it("answers refused for a purchase the books will not take", async () => {
+    const input = await stored({
+      counterpartyName: null,
+      counterpartyTaxId: null,
+    });
+    expect(await execute(NAME, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "refused", code: "supplier_required" },
+    });
+    expect(await rowOf(input.inboxItemId)).toMatchObject({
+      buildFailure: "supplier_required",
+      toBeSettled: true,
+    });
+    expect(await rows()).toEqual([]);
+  });
+
+  const CORRECT = "apply_source_correction";
+  const reread = (externalRef: string, amount: string) => {
+    const { file: _, ...record } = sourceRecord({ externalRef, amount });
+    return record;
+  };
+
+  it("stores and books a re-read record once, with one audit row", async () => {
+    const { inboxItemId } = await stored({}, { manualOnly: true });
+    const { externalRef } = await rowOf(inboxItemId);
+    const input = {
+      inboxItemId,
+      record: reread(externalRef!, "248.00"),
+      manualOnly: false,
+    };
+    expect(await execute(CORRECT, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "created" },
+    });
+    expect(await execute(CORRECT, input, await job())).toMatchObject({
+      ok: true,
+      data: { kind: "unchanged" },
+    });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("stores nothing of a re-read record while another write holds the turn", async () => {
+    const { inboxItemId } = await stored({}, { manualOnly: true });
+    const before = await rowOf(inboxItemId);
+    state.held = true;
+    const record = reread(before.externalRef!, "248.00");
+    expect(
+      await execute(CORRECT, { inboxItemId, record }, await job()),
+    ).toMatchObject({ ok: true, data: { kind: "busy" } });
+    expect(await rowOf(inboxItemId)).toEqual(before);
+    expect(await rows()).toEqual([]);
+  });
+
   it.each(["web", "agent", "mcp"] as const)(
     "is unavailable on %s",
     async (channel) => {
@@ -218,7 +271,10 @@ const syncOf = (orgId: string, books = true): RecordContext => ({
   counts: emptyCounts(),
   records: books
     ? records(orgId)
-    : { book: async () => ({ kind: "unchanged" }) },
+    : {
+        book: async () => ({ kind: "unchanged" }),
+        correct: async () => ({ kind: "unchanged" }),
+      },
 });
 
 const billsOf = async (orgId: string) => {

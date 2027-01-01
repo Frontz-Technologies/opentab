@@ -73,7 +73,7 @@ async function askAbout(
   bill: Document,
   row: InboxItem,
   amount: string,
-  again: boolean,
+  { again, differences }: { again: boolean; differences: Difference[] },
 ): Promise<string | null> {
   const [asked] = await tx
     .select({ id: documentFlags.id })
@@ -94,22 +94,41 @@ async function askAbout(
     canonicalAmount: bill.payableTotal,
     documentVat: row.bookedVat,
     canonicalVat: bill.vatTotal,
-    differences: withheldDifferences(row, bill, amount),
+    differences: [
+      ...(withheldDifferences(row, bill, amount) ?? []),
+      ...differences,
+    ],
     reason: "source_differs",
   });
   return id;
 }
 
+/** A new number, day, currency or kind where one was stated before. */
+function restated(before: InboxItem, row: InboxItem) {
+  const changed = (
+    [
+      ["documentNumber", "number"],
+      ["issueDate", "date"],
+      ["currency", "currency"],
+      ["kind", null],
+    ] as const
+  ).filter(([c]) => before[c] !== null && before[c] !== row[c]);
+  const differences: Difference[] = changed.flatMap(([c, field]) =>
+    field ? [{ field, ours: before[c], theirs: row[c] }] : [],
+  );
+  return { any: changed.length > 0, differences };
+}
+
 /**
- * What a new read of a linked record means for its bill, which the caller has
- * locked. An amount is never changed here: a new total or withheld tax is asked
- * on a card, and VAT that arrived runs the ordinary fill (a bill that cannot
- * take it stays for the to-do list). Returns the card raised.
+ * What a new read of a linked record means for its bill or sale, which the
+ * caller has locked. An amount is never changed here: it is asked on a card,
+ * and VAT that arrived runs the bill's ordinary fill (a bill that cannot take
+ * it stays for the to-do list). Returns the card raised.
  */
-export async function followOnBill(
+export async function followOnDocument(
   tx: Tx,
   orgId: string,
-  bill: Document,
+  document: Document,
   before: InboxItem,
   row: InboxItem,
   afterLink: AfterLink | undefined,
@@ -123,8 +142,13 @@ export async function followOnBill(
   );
   if (!row.amount || row.reviewReason !== null) return null;
   const owedChanged = amountChanged || withheldChanged;
-  if (!owedChanged && !vatChanged) return null;
-  if (owes(row, bill, row.amount, withheldChanged)) {
+  const other = restated(before, row);
+  if (!owedChanged && !vatChanged && !other.any) return null;
+  const matches = owes(row, document, row.amount, withheldChanged);
+  const bill = document.kind === "bill" || document.kind === "supplier_credit";
+  const fill = matches && bill && vatChanged ? afterLink?.prepare(row) : null;
+  if (fill) await tryFillBillVat(tx, orgId, document.id, row, fill);
+  if (!other.any && matches) {
     // A card about another figure says nothing now.
     await tx
       .delete(documentFlags)
@@ -134,12 +158,11 @@ export async function followOnBill(
           eq(documentFlags.status, DOCUMENT_FLAG_STATUS.OPEN),
         ),
       );
-    const fill = vatChanged ? afterLink?.prepare(row) : null;
-    if (fill) {
-      await tryFillBillVat(tx, orgId, bill.id, row, fill);
-    }
     return null;
   }
-  if (!owedChanged) return null;
-  return askAbout(tx, orgId, bill, row, row.amount, withheldChanged);
+  if (!other.any && !owedChanged) return null;
+  return askAbout(tx, orgId, document, row, row.amount, {
+    again: withheldChanged || other.any,
+    differences: other.differences,
+  });
 }

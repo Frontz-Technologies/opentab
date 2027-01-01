@@ -200,7 +200,6 @@ const BOOKING: Record<string, string[]> = {
   [`${MYDATA}/record-dispatch.ts`]: [
     "ingestSourceRecord",
     "noteBuildFailure",
-    "refreshStoredRow",
     "insert documentFlags",
     "update documentFlags",
   ],

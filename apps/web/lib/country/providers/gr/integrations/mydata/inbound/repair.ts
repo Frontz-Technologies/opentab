@@ -19,7 +19,7 @@ import {
   hasCancellableTarget,
   isWaiting,
   noteSourceFailure,
-  bookWith,
+  writesWith,
   sourceForDirection,
 } from "./record-dispatch";
 import { payloadAsInvoice } from "./received-builder";
@@ -90,7 +90,7 @@ export async function completeUnfinished(
         received ? "received" : "issued",
       );
       // Matched and flagged like a new record before anything is created.
-      const outcome = await bookWith(records)(row.id);
+      const outcome = await writesWith(records).book(row.id);
       if (!outcome) continue;
       next = clearAttempt(next, mark);
       tallyRepair(counts, outcome, policy.kind === "credit_note");

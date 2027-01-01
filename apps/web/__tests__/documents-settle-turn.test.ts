@@ -109,21 +109,28 @@ describe("a settle that cannot run at once", () => {
   });
 
   it.each([
-    ["books a correction", false, "created"],
-    ["decides a correction of a match-only record", true, "unmatched"],
-  ])("the next run %s stored while busy", async (_, manualOnly, kind) => {
-    await ingestSourceRecord(orgId, record(), { manualOnly: true });
-    turn.free = 2;
-    turn.busy = 1;
-    await expect(
-      ingestSourceRecord(orgId, record({ amount: "150.00" }), { manualOnly }),
-    ).rejects.toThrow(OrgLockTimeoutError);
+    ["books it", false, 1],
+    ["keeps it for a person when match-only", true, 0],
+  ])(
+    "a correction that meets a busy turn stores nothing; the next read %s",
+    async (_, manualOnly, bills) => {
+      await ingestSourceRecord(orgId, record(), { manualOnly: true });
+      turn.free = 2;
+      turn.busy = 1;
+      const read = () =>
+        ingestSourceRecord(orgId, record({ amount: "150.00" }), { manualOnly });
+      await expect(read()).rejects.toThrow(OrgLockTimeoutError);
+      expect(await theRow()).toMatchObject({ amount: "124.00" });
+      expect(await purchasesOf(db(), orgId)).toHaveLength(0);
 
-    const row = await theRow();
-    expect(row).toMatchObject({ amount: "150.00", toBeSettled: true });
-    expect((await resumeSourceRecord(orgId, row.id))?.kind).toBe(kind);
-    expect((await theRow()).toBeSettled).toBe(false);
-  });
+      await read();
+      expect(await theRow()).toMatchObject({
+        amount: "150.00",
+        toBeSettled: false,
+      });
+      expect(await purchasesOf(db(), orgId)).toHaveLength(bills);
+    },
+  );
 
   it("writes nothing when the row moved after its rate was asked", async () => {
     await storeBusy();

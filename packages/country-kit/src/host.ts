@@ -75,6 +75,8 @@ export type BookOutcome =
   | SourceOutcome
   /** Not to be booked; or another write holds the turn, so the next run tries. */
   | { kind: "unchanged" }
+  /** A re-read record was stored and nothing else followed. */
+  | { kind: "updated" }
   | { kind: "busy" }
   | { kind: "refused"; code: string };
 
@@ -82,4 +84,10 @@ export type BookOutcome =
 export interface SourceRecords {
   /** Books a stored record; throws when the booking failed unexpectedly. */
   book(inboxItemId: string): Promise<BookOutcome>;
+  /** Stores what a re-read record says and follows it, in one write. */
+  correct(
+    inboxItemId: string,
+    record: object,
+    manualOnly?: boolean,
+  ): Promise<BookOutcome>;
 }

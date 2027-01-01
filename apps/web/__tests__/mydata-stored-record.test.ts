@@ -353,14 +353,16 @@ describe("a record read again", () => {
     expect(await bills()).toMatchObject([{ vatTotal: "48.00" }]);
   });
 
-  it("A: a sale keeps the new lines, and gets no card", async () => {
+  it("A: a sale keeps the new lines and asks about the new total", async () => {
     await sold();
     m.transmitted.mockResolvedValueOnce(page([record(doubled)]));
     await sync();
     expect((await payload()).invoiceDetails).toMatchObject([
       { netValue: "200.00" },
     ]);
-    expect(await cards()).toEqual([]);
+    expect(await cards()).toMatchObject([
+      { kind: "amount_mismatch", status: "open" },
+    ]);
   });
 
   it("a carded record whose number is corrected loses the card and is booked", async () => {
@@ -383,12 +385,21 @@ describe("a record read again", () => {
     expect((await row()).kind).toBe("supplier_credit");
   });
 
-  it("a booked record with a new date stores it, and gets no card", async () => {
+  it("a booked record with a new date stores it and asks about it", async () => {
     await read(record());
     await read(record({ date: "2026-03-11" }));
     expect((await row()).issueDate).toBe("2026-03-11");
     expect(await bills()).toMatchObject([{ issueDate: "2026-03-10" }]);
-    expect(await cards()).toEqual([]);
+    expect(await cards()).toMatchObject([
+      {
+        kind: "amount_mismatch",
+        detailJson: {
+          differences: [
+            { field: "date", ours: "2026-03-10", theirs: "2026-03-11" },
+          ],
+        },
+      },
+    ]);
   });
 
   it("stores a new number, day and currency beside the new lines", async () => {

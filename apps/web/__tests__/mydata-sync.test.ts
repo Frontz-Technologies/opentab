@@ -1076,19 +1076,31 @@ describe("a run that meets a busy turn", () => {
     expect(stored?.amount).toBe("248.00");
   });
 
+  it("books a supplier named alone, all else as before", async () => {
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
+    await sync();
+    expect((await rows())[0]!.buildFailure).toBe("supplier_required");
+
+    m.requestPage.mockResolvedValueOnce(page([inv(1)]));
+    await sync();
+
+    expect(await expenseRows()).toHaveLength(1);
+    expect((await rows())[0]!.buildFailure).toBeNull();
+  });
+
   it("books a corrected record that was stuck on its supplier, after a busy turn", async () => {
     m.requestPage.mockResolvedValueOnce(page([inv(1, { issuerVat: null })]));
     await sync();
     expect((await rows())[0]!.buildFailure).toBe("supplier_required");
 
     m.requestPage.mockResolvedValueOnce(page([inv(1, { lines: DOUBLED })]));
-    // The correction is stored; its booking is busy.
+    // Its booking is busy, so nothing of it is stored and it is read again.
     m.turn.free = 1;
     m.turn.busy = 1;
     await sync();
     expect(await expenseRows()).toHaveLength(0);
 
-    m.requestPage.mockResolvedValueOnce(page([]));
+    m.requestPage.mockResolvedValueOnce(page([inv(1, { lines: DOUBLED })]));
     await sync();
     expect(await expenseRows()).toHaveLength(1);
   });
