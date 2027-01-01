@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyDisplay } from "@/components/ui/money-display";
+import { formatUnitPrice } from "@/lib/currency";
+import { useNumberFormat } from "@/components/providers/number-format-provider";
 import { quoteFigures, withFigures } from "@/lib/books/quote-figures";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
@@ -109,6 +111,7 @@ export function LineItemsBuilder({
   emptyRateHint,
   renderRowExtra,
 }: LineItemsBuilderProps) {
+  const numberFormat = useNumberFormat();
   const t = useTranslations("invoices");
   const tLine = useTranslations("lineItems");
   const tProducts = useTranslations("products");
@@ -256,7 +259,7 @@ export function LineItemsBuilder({
                   {product.name}
                 </span>
                 <span className="text-on-surface/50 ml-2">
-                  {new Money(product.unitPrice).toFixed()} /{" "}
+                  {formatUnitPrice(Number(product.unitPrice), numberFormat)} /{" "}
                   {tProducts(`unitCodes.${product.unitCode as UnitCode}`)}
                 </span>
               </button>

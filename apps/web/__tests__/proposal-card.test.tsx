@@ -1186,6 +1186,16 @@ describe("editing amounts, rates, notes and choices", () => {
     expect(screen.getByRole("alert").textContent).toContain("Unit price");
   });
 
+  it("shows a line's unit in words, not as a code", () => {
+    show({
+      initial: base({
+        diff: { "lines.0.unit": { before: null, after: "HUR" } },
+      }),
+    });
+    expect(screen.getByText("Hour")).toBeTruthy();
+    expect(screen.queryByText("HUR")).toBeNull();
+  });
+
   it("edits a product's VAT category, never a tax line's", () => {
     const fields = { categoryCode: "S", "taxes.0.categoryCode": "S" };
     show({

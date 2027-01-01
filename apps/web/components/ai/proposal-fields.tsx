@@ -123,7 +123,9 @@ export function ProposalValue({
   if (value === null || value === "")
     return <em className="text-on-surface-variant">{t("empty")}</em>;
   if (typeof value === "boolean") return <>{value ? t("yes") : t("no")}</>;
-  const choices = Object.hasOwn(CHOICES, field) ? CHOICES[field] : {};
+  // A document line's unit is the same code as a product's.
+  const named = /^lines\.\d+\.unit$/.test(field) ? "unitCode" : field;
+  const choices = Object.hasOwn(CHOICES, named) ? CHOICES[named] : {};
   const word = Object.hasOwn(choices, String(value))
     ? choices[String(value)]
     : null;

@@ -248,7 +248,7 @@ describe("create previews show the result", () => {
       paymentState: "paid",
       paidOn: "2026-03-12",
       "payments.0": "2026-03-12 62.00 EUR (active)",
-      "lines.0.taxes": "VAT 24% (S) base 50.00 tax 12.00",
+      "lines.0.taxes": "VAT 24% base 50.00 tax 12.00",
       "lines.0.netAmount": "50.00",
       lineCount: 1,
     });
