@@ -285,31 +285,82 @@ export type QueueUse =
   | { command: string }
   /** Why its writes are technical, not writes to the books. */
   | { technical: string }
-  /** It books without a command; `bookingProblems` names where. */
+  /** It books without a command; `bookingProblems` lists its writes. */
   | { pending: string };
 
-const QUEUE_WORKER = /new Worker\(\s*(?:QUEUE\.(\w+))?/g;
+/** The nodes of a source file, depth first. */
+function nodesOf(file: string, src: string): ts.Node[] {
+  const nodes: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    nodes.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true));
+  return nodes;
+}
 
-/** One line per queue of the worker that the list does not describe truly. */
+/** Local name to imported name, `*` for a default or namespace import. */
+function importsOf(nodes: ts.Node[], from: RegExp): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const node of nodes) {
+    if (!ts.isImportDeclaration(node) || !node.importClause) continue;
+    if (!from.test((node.moduleSpecifier as ts.StringLiteral).text)) continue;
+    const { name, namedBindings } = node.importClause;
+    if (name) names.set(name.text, "*");
+    if (!namedBindings) continue;
+    if (ts.isNamespaceImport(namedBindings)) {
+      names.set(namedBindings.name.text, "*");
+    } else {
+      for (const e of namedBindings.elements) {
+        names.set(e.name.text, (e.propertyName ?? e.name).text);
+      }
+    }
+  }
+  return names;
+}
+
+/** The queue of every BullMQ worker a file makes; `?` when it is not named. */
+function workersOf(file: string, src: string): string[] {
+  if (!src.includes("bullmq")) return [];
+  const nodes = nodesOf(file, src);
+  const bullmq = importsOf(nodes, /^bullmq$/);
+  return nodes.flatMap((node) => {
+    if (!ts.isNewExpression(node)) return [];
+    const callee = node.expression.getText();
+    const [module, member] = callee.split(".");
+    const isWorker = member
+      ? bullmq.get(module) === "*" && member === "Worker"
+      : bullmq.get(module) === "Worker";
+    if (!isWorker) return [];
+    const queue = node.arguments?.[0]?.getText() ?? "";
+    return [/^QUEUE\.(\w+)$/.exec(queue)?.[1] ?? "?"];
+  });
+}
+
+/** One line per queue that the list does not describe truly. */
 export function queueProblems(
   tree: Tree,
   queues: Record<string, QueueUse>,
+  names: string[],
 ): string[] {
-  const found = [...(tree["worker.ts"] ?? "").matchAll(QUEUE_WORKER)].map(
-    (m) => m[1] ?? "?",
-  );
-  const problems = found
-    .filter((q) => !(q in queues))
-    .map((q) => `${q}: a worker nobody listed`);
+  const found = Object.entries(tree).flatMap(([f, src]) => workersOf(f, src));
+  const problems = [
+    ...found
+      .filter((q) => !(q in queues))
+      .map((q) => `${q}: a worker nobody listed`),
+    ...names.filter((q) => !(q in queues)).map((q) => `${q}: not listed`),
+  ];
   for (const [queue, use] of Object.entries(queues)) {
-    if (!found.includes(queue)) {
-      problems.push(`${queue}: listed but the worker has no such queue`);
+    if (!names.includes(queue)) {
+      problems.push(`${queue}: listed but there is no such queue`);
+    } else if (!found.includes(queue)) {
+      problems.push(`${queue}: listed but no worker takes it`);
     } else if ("command" in use) {
       const src = tree[use.command];
-      const names = src
+      const imported = src
         ? factsOf(use.command, src).importedNames["@/lib/capabilities"]
         : undefined;
-      if (!names?.includes("execute")) {
+      if (!imported?.includes("execute")) {
         problems.push(`${queue}: ${use.command} runs no command`);
       }
     }
@@ -317,34 +368,88 @@ export function queueProblems(
   return problems;
 }
 
-/** The domain writes a background path could call past the capabilities. */
-const BOOKING_WRITES = new Set([
-  "applyTransition",
-  "attachFile",
-  "attachSourceFile",
-  "cancelSaleDocument",
-  "completeSourceRecord",
-  "confirmSentCopy",
-  "createBill",
-  "createDocumentLink",
-  "createDocumentOnce",
-  "ignoreStagedSource",
-  "ingestSourceRecord",
-  "linkRowToSaleDocument",
-  "raiseAmountMismatch",
-  "recordAutomaticPayment",
-  "recordPayment",
-  "refreshStoredRow",
-  "resumeSourceRecord",
-  "voidPayment",
-]);
+/** What background code may take of the books and the inbox; the rest writes. */
+const HARMLESS = new Set(
+  `BOOKED_KINDS COUNTED_STATUSES PURCHASE_KINDS REVENUE_KINDS SIGN UNIT_CODES
+  DocumentConflictError DocumentNotFoundError FileGoneError InvalidLinkError
+  PeriodClosedError Money assertPeriodOpen closedPeriodsOn computeDocument
+  contentOf creditedAmount defaultDueDate firstNonPositiveQuantity
+  fullyCreditedSql isServiceUnit issueDatesOf linkAmount linksOf lockDocument
+  lockDocuments lockExistingDocuments lockPayments normalizeDocumentNumber
+  openBalanceSql orgCurrencyOf quoteFigures searchDocuments storedDocument
+  storedLines sumAmounts taxBreakdownOf totalsFromRows unitWord withFigures
+  NOT_INVOICE_REASON READ_STATE SOURCE_REVIEW_REASON classifyExtraction
+  companyToday companyZone countSourceFilesSince documentTaxIdKey
+  fileCurrencyOf getStagedSource isDamagedRow isLegitimatelyUnmatched isUuid
+  linkedTargetHasFile listExceptions listWaitingSources paidProofOf pdfLinkOf
+  prepareBillOfRow saysStillOwed sourceDateSql statedTotals storedReadState
+  usableFields`.split(/\s+/),
+);
+const BOOK_TABLES = new Set(
+  `contactIdentifiers contacts documentAttachments documentFlags
+  documentLineTaxes documentLines documentLinks documentSeries documents
+  expenseCategories expenseGroups fiscalPeriods inboxItems paymentAllocations
+  payments products taxRates`.split(/\s+/),
+);
+const BOOK_MODULE = /^@\/lib\/(books|inbox)(\/|$)/;
+const ROW_WRITES = new Set(["insert", "update", "delete"]);
 /** Background code: `lib` but where those writes live or run in a command. */
 const BACKGROUND =
   /^(worker\.ts$|lib\/(?!(books|capabilities|demo|document-files|import|inbox)\/))/;
 
+/** A relative specifier of a file as the alias it stands for. */
+const aliasOf = (file: string, m: string) =>
+  m.startsWith(".") ? `@/${path.posix.join(path.posix.dirname(file), m)}` : m;
+
+/** `update inboxItems` for each write a file makes to a book table. */
+function tableWrites(file: string, src: string): string[] {
+  const nodes = nodesOf(file, src);
+  const schema = importsOf(nodes, /^@opentab\/db(\/schema)?$/);
+  return nodes.flatMap((node) => {
+    if (!ts.isCallExpression(node)) return [];
+    const callee = node.expression;
+    const [table] = node.arguments;
+    if (!ts.isPropertyAccessExpression(callee) || !table) return [];
+    if (!ROW_WRITES.has(callee.name.text)) return [];
+    const name = ts.isIdentifier(table)
+      ? schema.get(table.text)
+      : ts.isPropertyAccessExpression(table) &&
+          schema.has(table.expression.getText())
+        ? table.name.text
+        : undefined;
+    return name && BOOK_TABLES.has(name) ? [`${callee.name.text} ${name}`] : [];
+  });
+}
+
+/** The writes of the books a background file makes, and the ways it hides one. */
+function writesOf(file: string, src: string) {
+  const f = factsOf(file, src);
+  const writes = new Set(tableWrites(file, src));
+  const refused: string[] = [];
+  for (const m of f.valueImports) {
+    const from = aliasOf(file, m.replace(/^export from /, ""));
+    if (m.startsWith("export from ") && BOOK_MODULE.test(from)) {
+      refused.push(`re-exports ${from}`);
+    }
+  }
+  for (const m of f.dynamicImports) {
+    if (BOOK_MODULE.test(aliasOf(file, m))) {
+      refused.push(`dynamic import of ${m}`);
+    }
+  }
+  for (const [m, names] of Object.entries(f.importedNames)) {
+    if (!BOOK_MODULE.test(aliasOf(file, m))) continue;
+    for (const name of names) {
+      if (name === "*") refused.push(`imports * of ${m}`);
+      else if (!HARMLESS.has(name)) writes.add(name);
+    }
+  }
+  return { writes, refused };
+}
+
 /**
- * One line per booking write called outside its homes and not listed, and per
- * listed one that is gone.
+ * One line per write to the books in background code that is not listed, and
+ * per listed one that is gone.
  */
 export function bookingProblems(
   tree: Tree,
@@ -354,20 +459,19 @@ export function bookingProblems(
   const seen = new Set<string>();
   for (const [file, src] of Object.entries(tree)) {
     if (!BACKGROUND.test(file)) continue;
-    for (const names of Object.values(factsOf(file, src).importedNames)) {
-      for (const name of names) {
-        if (!BOOKING_WRITES.has(name)) continue;
-        seen.add(`${file}#${name}`);
-        if (!listed[file]?.includes(name)) {
-          problems.push(`${file}#${name}: books outside a command`);
-        }
+    const { writes, refused } = writesOf(file, src);
+    problems.push(...refused.map((why) => `${file}: ${why}`));
+    for (const name of writes) {
+      seen.add(`${file}#${name}`);
+      if (!listed[file]?.includes(name)) {
+        problems.push(`${file}#${name}: books outside a command`);
       }
     }
   }
   for (const [file, names] of Object.entries(listed)) {
     for (const name of names) {
       if (!seen.has(`${file}#${name}`)) {
-        problems.push(`${file}#${name}: listed but no longer called`);
+        problems.push(`${file}#${name}: listed but no longer written`);
       }
     }
   }

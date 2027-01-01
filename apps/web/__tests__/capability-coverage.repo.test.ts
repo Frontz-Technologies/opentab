@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { QUEUE } from "@/lib/jobs/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "@/lib/capabilities";
 import { ACTIONS, resolveEntry } from "./helpers/action-permissions";
@@ -161,19 +162,43 @@ const QUEUES: Record<string, QueueUse> = {
 
 const MYDATA = "lib/country/providers/gr/integrations/mydata/inbound";
 
-/** Writes to the books without a job command of their own. Only shrinks. */
-const BOOKING: Record<string, string[]> = {
+/** Writes to the books that no job decides on. They stay. */
+const KEPT: Record<string, string[]> = {
   // A person's "mark all as paid", run by a command.
   [`${MYDATA}/mark-paid.ts`]: ["recordPayment"],
+  // Saves a contact inside the command that asked for it.
+  "lib/contacts/save.ts": [
+    "insert contactIdentifiers",
+    "delete contactIdentifiers",
+  ],
+  // The fixed categories of a country, safe to repeat.
+  "lib/expenses/category-seed.ts": ["insert expenseCategories"],
+};
+
+/** Writes to the books without a job command of their own. Only shrinks. */
+const BOOKING: Record<string, string[]> = {
   // Sync booking.
-  [`${MYDATA}/cancel-sale-document.ts`]: ["applyTransition", "voidPayment"],
+  [`${MYDATA}/build-failure.ts`]: ["update inboxItems"],
+  [`${MYDATA}/cancel-sale-document.ts`]: [
+    "applyTransition",
+    "voidPayment",
+    "update inboxItems",
+    "insert documentFlags",
+    "update documentFlags",
+  ],
+  [`${MYDATA}/confirm-sent-copy.ts`]: [
+    "update inboxItems",
+    "insert documentFlags",
+  ],
+  [`${MYDATA}/contacts.ts`]: ["insert contacts"],
   [`${MYDATA}/credit-links.ts`]: ["createDocumentLink"],
-  [`${MYDATA}/received-builder.ts`]: ["raiseAmountMismatch"],
+  [`${MYDATA}/page-processor.ts`]: ["storeDamagedRecord"],
+  [`${MYDATA}/received-builder.ts`]: ["raiseAmountMismatch", "insert contacts"],
   [`${MYDATA}/record-dispatch.ts`]: [
-    "cancelSaleDocument",
-    "confirmSentCopy",
     "ingestSourceRecord",
     "refreshStoredRow",
+    "insert documentFlags",
+    "update documentFlags",
   ],
   [`${MYDATA}/repair.ts`]: ["resumeSourceRecord"],
   [`${MYDATA}/sale-document-builder.ts`]: [
@@ -181,11 +206,20 @@ const BOOKING: Record<string, string[]> = {
     "linkRowToSaleDocument",
     "recordAutomaticPayment",
   ],
+  // The PDF fetch's own state on the record.
+  "lib/document-fetch/fetch-document.ts": ["update inboxItems"],
+  "lib/document-fetch/states.ts": ["update inboxItems"],
+  "lib/document-fetch/sweep.ts": ["update inboxItems"],
   // Mail booking.
+  "lib/mailbox/handle-message.ts": ["stageSourceFile"],
+  "lib/mailbox/run.ts": ["claimUnsettledSources", "releaseUnsettledTries"],
   "lib/worker/process-source-record.ts": [
     "completeSourceRecord",
     "ignoreStagedSource",
+    "markSourceSettled",
     "resumeSourceRecord",
+    "saveIncompleteReading",
+    "setReadState",
   ],
 };
 
@@ -246,11 +280,11 @@ describe("capability coverage", () => {
   );
 
   it("knows what every queue of the worker writes", () => {
-    expect(queueProblems(tree, QUEUES)).toEqual([]);
+    expect(queueProblems(tree, QUEUES, Object.keys(QUEUE))).toEqual([]);
   });
 
   it("books outside a command only where listed", () => {
-    expect(bookingProblems(tree, BOOKING)).toEqual([]);
+    expect(bookingProblems(tree, { ...BOOKING, ...KEPT })).toEqual([]);
   }, 30_000);
 
   // Scans the whole source tree; on a busy CI machine it can exceed the default 5 s.
@@ -382,29 +416,68 @@ export async function book() { return inOrg; }
 
   it("a queue nobody listed, a listed one that is gone or runs no command", () => {
     const worker = {
-      "worker.ts": "new Worker(QUEUE.A, a); new Worker(name, b)",
+      "worker.ts": `import { Worker } from "bullmq";
+        new Worker(QUEUE.A, a); new Worker<Data>(name, b);`,
+      "lib/x/side.ts": `import { Worker as W } from "bullmq";
+        new W<Data>(QUEUE.D, d);`,
     };
     expect(
-      queueProblems(worker, {
-        A: { command: "lib/worker/a.ts" },
-        B: { technical: "t" },
-      }),
+      queueProblems(
+        worker,
+        {
+          A: { command: "lib/worker/a.ts" },
+          B: { technical: "t" },
+          C: { technical: "t" },
+        },
+        ["A", "C", "E"],
+      ),
     ).toEqual([
       "?: a worker nobody listed",
+      "D: a worker nobody listed",
+      "E: not listed",
       "A: lib/worker/a.ts runs no command",
-      "B: listed but the worker has no such queue",
+      "B: listed but there is no such queue",
+      "C: listed but no worker takes it",
     ]);
   });
 
   it("a new booking path and an entry no longer needed", () => {
     const job = {
-      "lib/worker/a.ts": 'import { createBill } from "@/lib/books";',
+      "lib/worker/a.ts": `import { createBill, Money } from "@/lib/books";
+        import { someNewWriter } from "../inbox/new";`,
     };
     expect(
       bookingProblems(job, { "lib/worker/b.ts": ["voidPayment"] }),
     ).toEqual([
       "lib/worker/a.ts#createBill: books outside a command",
-      "lib/worker/b.ts#voidPayment: listed but no longer called",
+      "lib/worker/a.ts#someNewWriter: books outside a command",
+      "lib/worker/b.ts#voidPayment: listed but no longer written",
+    ]);
+  });
+
+  it("a row written past the books, whatever the table is called", () => {
+    const job = {
+      "lib/worker/a.ts": `import { documents as d, fxRateCache } from "@opentab/db/schema";
+        import * as schema from "@opentab/db/schema";
+        db.insert(d); db.update(schema.payments); db.delete(inboxItems);
+        db.insert(fxRateCache); seen.delete(key);`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/a.ts#insert documents: books outside a command",
+      "lib/worker/a.ts#update payments: books outside a command",
+    ]);
+  });
+
+  it("the books or the inbox taken whole, late or passed on", () => {
+    const job = {
+      "lib/worker/a.ts": `import * as books from "@/lib/books";
+        export { Money } from "@/lib/inbox";
+        export const f = () => import("@/lib/inbox");`,
+    };
+    expect(bookingProblems(job, {})).toEqual([
+      "lib/worker/a.ts: re-exports @/lib/inbox",
+      "lib/worker/a.ts: dynamic import of @/lib/inbox",
+      "lib/worker/a.ts: imports * of @/lib/books",
     ]);
   });
 
