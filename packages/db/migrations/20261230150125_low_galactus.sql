@@ -1,2 +1,0 @@
-DROP INDEX "document_line_org_product_idx";--> statement-breakpoint
-CREATE INDEX "document_line_org_product_idx" ON "document_line" USING btree ("org_id","product_id") WHERE "document_line"."product_id" IS NOT NULL;

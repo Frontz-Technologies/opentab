@@ -1,2 +1,0 @@
-ALTER TABLE "document" ADD COLUMN "amounts_mode" text NOT NULL;--> statement-breakpoint
-ALTER TABLE "document" ADD CONSTRAINT "document_amounts_mode_valid" CHECK ("document"."amounts_mode" IN ('computed', 'recorded'));
