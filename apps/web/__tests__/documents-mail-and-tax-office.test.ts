@@ -39,13 +39,12 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import {
-  completeSourceRecord,
   READ_STATE,
   saveIncompleteReading,
   stageSourceFile,
   type ReadRecord,
 } from "@/lib/inbox";
-import { ingestSourceRecord } from "./helpers/ingest";
+import { completeSourceRecord, ingestSourceRecord } from "./helpers/ingest";
 import { orgScope } from "./helpers/org-scope";
 
 // A bill can arrive twice: tax office report and mail attachment. Either order

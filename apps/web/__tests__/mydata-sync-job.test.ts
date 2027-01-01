@@ -25,7 +25,8 @@ import { runMydataIntegrationSync } from "../lib/country/providers/gr/integratio
 import { MydataInboundError } from "@opentab/country-gr/mydata";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
-const run = () => runMydataIntegrationSync(ORG, "schedule");
+const records = { book: vi.fn() };
+const run = () => runMydataIntegrationSync(ORG, "schedule", records);
 
 beforeEach(() => {
   for (const f of Object.values(m)) f.mockClear();
@@ -36,7 +37,10 @@ describe("runMydataIntegrationSync", () => {
   it("runs the sync for that org and trigger and reports whether it stopped early", async () => {
     m.runMydataSync.mockResolvedValue({ status: "completed", more: true });
     await expect(run()).resolves.toEqual({ status: "completed", more: true });
-    expect(m.runMydataSync).toHaveBeenCalledWith(ORG, { trigger: "schedule" });
+    expect(m.runMydataSync).toHaveBeenCalledWith(ORG, {
+      trigger: "schedule",
+      records,
+    });
   });
 
   it("reports credentials_removed for both ways the sync finds them gone", async () => {

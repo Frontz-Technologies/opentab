@@ -57,6 +57,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice, isOwnCreditNote } = await import(
   `${base}/record-dispatch`
 );
+const { records } = await import("./helpers/sync");
 const { linkWaitingCredits } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { findSubmittedInvoice } = await import("@/lib/inbox/match");
@@ -72,6 +73,7 @@ const ctx = () => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(orgId),
   counts: emptyCounts(),
 });
 /** What the authority returns for our own A 40, 124.00 on 2026-03-10, as OpenTab sends it. */

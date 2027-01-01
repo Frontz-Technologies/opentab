@@ -79,7 +79,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { ingestSourceRecord, leaveUnsettled } = await import("./helpers/ingest");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { applyCancellation } = await import(`${base}/record-dispatch`);
@@ -416,6 +416,7 @@ describe("cancelled at the tax authority", () => {
         direction: "transmitted",
         startDate: "2000-01-01",
         dryRun: false,
+        records: records(orgId),
         counts: emptyCounts(),
       },
       cancelEvent(34),

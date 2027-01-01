@@ -22,7 +22,6 @@ import {
 import { seedOrg } from "./helpers/documents-fixtures";
 import { purchasesOf, seedBill } from "./helpers/purchase-view";
 import { invoice } from "./helpers/mydata-sync-fixtures";
-import { refreshStoredRow } from "@/lib/inbox";
 import { normalizeDocumentNumber } from "@/lib/books";
 
 const { dbHolder, getSessionMock } = vi.hoisted(() => ({
@@ -68,6 +67,7 @@ import {
   ignoreInboxItem,
   resolveInboxFlag,
 } from "@/app/(app)/documents/actions";
+import { refreshStoredRow } from "./helpers/ingest";
 
 /** One card button. */
 const answer = (flagId: string, action: string, extra: object = {}) =>

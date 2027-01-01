@@ -59,7 +59,7 @@ describe("processIntegrationSync", () => {
     await expect(processIntegrationSync(data, ctx)).resolves.toEqual({
       status: "completed",
     });
-    expect(m.run).toHaveBeenCalledWith(ORG, "schedule");
+    expect(m.run).toHaveBeenCalledWith(ORG, "schedule", expect.anything());
     expect(m.unschedule).not.toHaveBeenCalled();
     expect(m.enqueue).not.toHaveBeenCalled();
   });

@@ -143,8 +143,10 @@ const CATEGORY_SEED_CALLERS = [
 /** Every queue of the worker. A new one is listed here with what it writes. */
 const QUEUES: Record<string, QueueUse> = {
   DOCUMENT_FETCH: { command: "lib/worker/document-fetch.ts" },
-  INTEGRATION_SYNC: { pending: "the sync books records" },
-  PROCESS_SOURCE_RECORD: { pending: "a read mail file is booked" },
+  INTEGRATION_SYNC: {
+    pending: "cancellations and credit links have no command",
+  },
+  PROCESS_SOURCE_RECORD: { command: "lib/worker/source-records.ts" },
   CLEANUP_TEMP_FILES: { technical: "temporary files, expiry and purges" },
   DELETE_STORED_FILES: { technical: "storage objects of removed files" },
   SWEEP_FILES: { technical: "files nothing refers to" },
@@ -182,7 +184,6 @@ const KEPT: Record<string, string[]> = {
 /** Writes to the books without a job command of their own. Only shrinks. */
 const BOOKING: Record<string, string[]> = {
   // Sync booking.
-  [`${MYDATA}/build-failure.ts`]: ["update inboxItems"],
   [`${MYDATA}/cancel-sale-document.ts`]: [
     "applyTransition",
     "voidPayment",
@@ -198,11 +199,11 @@ const BOOKING: Record<string, string[]> = {
   [`${MYDATA}/page-processor.ts`]: ["storeDamagedRecord"],
   [`${MYDATA}/record-dispatch.ts`]: [
     "ingestSourceRecord",
+    "noteBuildFailure",
     "refreshStoredRow",
     "insert documentFlags",
     "update documentFlags",
   ],
-  [`${MYDATA}/repair.ts`]: ["resumeSourceRecord"],
   // A supplier of a synced record.
   "lib/contacts/source-contact.ts": ["insert contacts"],
   // The PDF fetch's own state on the record.
@@ -216,7 +217,6 @@ const BOOKING: Record<string, string[]> = {
     "completeSourceRecord",
     "ignoreStagedSource",
     "releaseUnsettledTries",
-    "resumeSourceRecord",
     "saveIncompleteReading",
     "setReadState",
   ],

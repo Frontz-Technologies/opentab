@@ -32,12 +32,12 @@ vi.mock("@/lib/fx", async () => {
 });
 
 import { insertContact } from "./helpers/contact-tax";
+import { planBillFromRecord } from "@/lib/inbox";
 import {
   completeSourceRecord,
-  planBillFromRecord,
   refreshStoredRow,
-} from "@/lib/inbox";
-import { resumeSourceRecord } from "./helpers/ingest";
+  resumeSourceRecord,
+} from "./helpers/ingest";
 import { eq } from "drizzle-orm";
 import {
   asRole,

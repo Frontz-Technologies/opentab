@@ -8,6 +8,7 @@ import {
   documents,
 } from "@opentab/db/schema";
 import { seedSaleDocument } from "./helpers/sale-document-fixtures";
+import { records } from "./helpers/sync";
 
 const { dbHolder } = vi.hoisted(() => ({
   dbHolder: {
@@ -81,6 +82,7 @@ describe("a source row linked to a credit note", () => {
         direction: "transmitted",
         startDate: "2026-01-01",
         dryRun: false,
+        records: records(org.id),
         counts,
       },
       { invoiceMark: "400000000099999", cancellationMark: "400000000099998" },

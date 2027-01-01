@@ -45,6 +45,7 @@ import { testOrg } from "@opentab/db/test-utils";
 
 const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${mydata}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 const { cancelSaleDocument } = await import(`${mydata}/cancel-sale-document`);
 const { emptyCounts } = await import(`${mydata}/counts`);
 const { confirmSentAttempts } = await import(`${mydata}/confirm-sent-attempts`);
@@ -67,6 +68,7 @@ async function storedSale() {
       direction: "transmitted",
       startDate: "2000-01-01",
       dryRun: false,
+      records: records(org.id),
       counts: emptyCounts(),
     },
     parsedInvoice(mark, { counterpartVat: "987654321", aa: String(n) }),

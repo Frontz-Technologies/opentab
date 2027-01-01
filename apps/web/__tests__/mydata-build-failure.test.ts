@@ -58,6 +58,7 @@ vi.mock("@/lib/fx", () => ({
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { processPage } = await import(`${base}/page-processor`);
+const { records } = await import("./helpers/sync");
 const { noteSourceFailure } = await import(`${base}/record-dispatch`);
 const { BuildError } = await import("@/lib/inbox");
 const { completeUnfinished } = await import(`${base}/repair`);
@@ -76,6 +77,7 @@ const ctx = (org = orgId) => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(org),
   counts: emptyCounts(),
 });
 const sale = (spec: InvoiceSpec = {}) =>
@@ -90,7 +92,13 @@ const cursor = () => emptyCursor("2026-01-01", "production", "acct");
 const runPage = (spec: InvoiceSpec = {}) =>
   processPage(ctx(), page([sale(spec)]), cursor());
 const repair = () =>
-  completeUnfinished(orgId, cursor(), emptyCounts(), "transmitted");
+  completeUnfinished(
+    records(orgId),
+    orgId,
+    cursor(),
+    emptyCounts(),
+    "transmitted",
+  );
 const rowOf = async (org = orgId) =>
   (await db().select().from(inboxItems).where(eq(inboxItems.orgId, org)))[0];
 const reasonOf = async (org: string, id: string) => {

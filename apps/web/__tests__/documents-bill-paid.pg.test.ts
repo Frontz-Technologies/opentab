@@ -86,8 +86,7 @@ import { writeBill } from "@/lib/import/bills/write";
 import { testOrg } from "@opentab/db/test-utils";
 import { orgScope } from "./helpers/org-scope";
 
-const mydata = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${mydata}/sync`);
+const { runMydataSync } = await import("./helpers/sync");
 
 const db = appDb as unknown as TestDatabase;
 const orgs: string[] = [];

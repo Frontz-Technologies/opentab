@@ -71,6 +71,7 @@ vi.mock("@/lib/fx", () => ({
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
+const { records } = await import("./helpers/sync");
 
 const { linkWaitingCredits } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
@@ -85,6 +86,7 @@ const ctx = () => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(orgId),
   counts: emptyCounts(),
 });
 const sale = (n: number, spec: InvoiceSpec = {}) =>

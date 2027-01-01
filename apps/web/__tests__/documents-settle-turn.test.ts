@@ -54,7 +54,8 @@ vi.mock("@/lib/fx", () => ({
 }));
 
 import { ingestSourceRecord, resumeSourceRecord } from "./helpers/ingest";
-import { settleStoredRow } from "@/lib/inbox/settle";
+import { priceStoredRow, settleInTurn } from "@/lib/inbox";
+import { inOrg } from "@/lib/tenancy";
 import { OrgLockTimeoutError, RecordMovedError } from "@/lib/inbox/lock";
 
 describe("a settle that cannot run at once", () => {
@@ -132,9 +133,16 @@ describe("a settle that cannot run at once", () => {
       .set({ currency: "USD" })
       .where(eq(inboxItems.id, asked.id));
 
-    await expect(settleStoredRow(orgId, asked)).rejects.toThrow(
-      RecordMovedError,
-    );
+    // The rate was asked before the currency changed.
+    const pricing = {
+      ...(await priceStoredRow(orgId, asked.id))!,
+      currency: "EUR",
+    };
+    await expect(
+      inOrg({ orgId }, (tx) =>
+        settleInTurn(tx, orgId, asked.id, pricing, () => ({})),
+      ),
+    ).rejects.toThrow(RecordMovedError);
     expect(await purchasesOf(db(), orgId)).toHaveLength(0);
     expect((await theRow()).toBeSettled).toBe(true);
   });

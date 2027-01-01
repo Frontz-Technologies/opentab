@@ -1,4 +1,8 @@
-import { leaveUnsettled } from "./helpers/ingest";
+import {
+  ingestSourceRecord,
+  leaveUnsettled,
+  refreshStoredRow,
+} from "./helpers/ingest";
 import {
   describe,
   it,
@@ -74,16 +78,14 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 }));
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { previewMarkPaid } = await import(`${base}/mark-paid`);
 const { prepareReceivedFromRow } = await import(`${base}/received-builder`);
 const {
   createBillFromRecord,
   bookRecordForSupplier,
-  ingestSourceRecord,
   planBillFromRecord,
   planRecordWithoutSupplier,
-  refreshStoredRow,
 } = await import("@/lib/inbox");
 const { toSourceRecord } = await import(`${base}/mapper`);
 const { applyCancellation, dispatchInvoice } = await import(
@@ -168,6 +170,7 @@ const context = () => ({
   direction: "received" as const,
   startDate: "2026-01-01",
   dryRun: false,
+  records: records(orgId),
   counts: emptyCounts(),
 });
 /** A cancellation event alone: no repair step runs before it. */

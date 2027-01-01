@@ -59,6 +59,7 @@ const base = "../lib/country/providers/gr/integrations/mydata/inbound";
 const { dispatchInvoice, settleOptionsFor } = await import(
   `${base}/record-dispatch`
 );
+const { records } = await import("./helpers/sync");
 const { completeUnfinished } = await import(`${base}/repair`);
 const { emptyCounts } = await import(`${base}/counts`);
 const { emptyCursor } = await import(`${base}/cursor`);
@@ -77,6 +78,7 @@ const ctx = () => ({
   direction: "transmitted" as const,
   startDate: "2000-01-01",
   dryRun: false,
+  records: records(orgId),
   counts: emptyCounts(),
 });
 const sale = (n: number, spec: InvoiceSpec = {}) =>
@@ -100,7 +102,13 @@ const credits = () =>
     );
 const cursor = () => emptyCursor("2026-01-01", "production", "acct");
 const repair = () =>
-  completeUnfinished(orgId, cursor(), emptyCounts(), "transmitted");
+  completeUnfinished(
+    records(orgId),
+    orgId,
+    cursor(),
+    emptyCounts(),
+    "transmitted",
+  );
 const submit = (documentId: string, mark: string, status: number) =>
   db().insert(countryIntegrationSubmissions).values({
     orgId,
@@ -154,6 +162,7 @@ describe("B1 repair builds nothing the sync refused", () => {
     let next = cursor();
     for (let i = 0; i < 6; i++) {
       next = await completeUnfinished(
+        records(orgId),
         orgId,
         next,
         emptyCounts(),
@@ -514,7 +523,14 @@ describe("F3 repair leaves closed periods out of its batch", () => {
           eq(fiscalPeriods.startsOn, "2026-03-01"),
         ),
       );
-    await completeUnfinished(orgId, cursor(), emptyCounts(), "transmitted", 2);
+    await completeUnfinished(
+      records(orgId),
+      orgId,
+      cursor(),
+      emptyCounts(),
+      "transmitted",
+      2,
+    );
     expect(await docs()).toHaveLength(1);
   });
 });

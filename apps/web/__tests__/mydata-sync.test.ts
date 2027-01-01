@@ -100,7 +100,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => {
 });
 
 const base = "../lib/country/providers/gr/integrations/mydata/inbound";
-const { runMydataSync } = await import(`${base}/sync`);
+const { records, runMydataSync } = await import("./helpers/sync");
 const { setStartDate } = await import(`${base}/start-date`);
 const { dispatchInvoice } = await import(`${base}/record-dispatch`);
 const { emptyCounts } = await import(`${base}/counts`);
@@ -322,6 +322,7 @@ describe("runMydataSync", () => {
       direction: "transmitted" as const,
       startDate: `${YEAR}-01-01`,
       dryRun: false,
+      records: records(orgId),
       counts: emptyCounts(),
     };
     await dispatchInvoice(ctx, inv(7, { type: "5.1" }));
@@ -617,6 +618,7 @@ describe("runMydataSync", () => {
       direction: "received" as const,
       startDate: `${YEAR}-01-01`,
       dryRun: false,
+      records: records(orgId),
       counts: emptyCounts(),
     });
 
