@@ -213,7 +213,7 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
     const ready = new Promise<void>((r) => (linked = r));
     const holder = asApp(db, org, async (tx) => {
       holderPid = await backendPid(tx as unknown as TestDatabase);
-      await linkDocumentToBill(tx, org, onCredit, id, "auto");
+      await linkDocumentToBill(tx, org, onCredit, id, "vat_number_amount");
       linked();
       await gate;
     });

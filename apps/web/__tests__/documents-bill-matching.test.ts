@@ -122,7 +122,7 @@ describe("purchase candidates on document", () => {
 describe("link, claim and apply on a bill", () => {
   const link = (orgId: string, row: InboxItem, billId: string) =>
     asApp(db, orgId, (tx) =>
-      linkDocumentToBill(tx, orgId, row, billId, "auto"),
+      linkDocumentToBill(tx, orgId, row, billId, "vat_number_amount"),
     );
 
   it("links, claims the row once and attaches the file once", async () => {
@@ -167,7 +167,9 @@ describe("link, claim and apply on a bill", () => {
   });
 
   const fill = (orgId: string, row: InboxItem, billId: string) =>
-    asApp(db, orgId, (tx) => claimAndFill(tx, orgId, row, billId, "auto", {}));
+    asApp(db, orgId, (tx) =>
+      claimAndFill(tx, orgId, row, billId, "vat_number_amount", {}),
+    );
 
   it("claimAndFill links when amount and currency agree", async () => {
     const id = await bill(orgA);
@@ -254,7 +256,7 @@ describe("link, claim and apply on a bill", () => {
     const row = await storedRecord(db, org);
     expect(
       await asApp(db, org, (tx) =>
-        linkDocumentToBill(tx, org, row, id, "auto"),
+        linkDocumentToBill(tx, org, row, id, "vat_number_amount"),
       ),
     ).toBe(true);
     expect(

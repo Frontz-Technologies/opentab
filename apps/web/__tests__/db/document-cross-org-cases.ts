@@ -67,7 +67,7 @@ const identifierSql = (org: string, contact: string, scheme = "vat") =>
 const inboxSql = (org: string, document: string) =>
   `insert into inbox_item (org_id, kind, source, direction, status, document_id) values ('${org}', 'invoice', 'mydata_received', 'sale', 2, '${document}')`;
 const flagSql = (org: string, document: string, related: string) =>
-  `insert into document_flag (org_id, kind, document_id, related_document_id) values ('${org}', 'test', '${document}', '${related}')`;
+  `insert into document_flag (org_id, kind, document_id, related_document_id) values ('${org}', 'possible_duplicate', '${document}', '${related}')`;
 const submissionSql = (org: string, document: string) =>
   `insert into country_integration_submission (org_id, country_code, kind, document_id) values ('${org}', 'GR', 'mydata', '${document}')`;
 
@@ -147,7 +147,7 @@ const REFERENCES: [string, string, () => string][] = [
     "document_flag_inbox_item_fk",
     "flag to an inbox item",
     () =>
-      `insert into document_flag (org_id, kind, inbox_item_id) values ('${orgs.A}', 'test', '${b.item}')`,
+      `insert into document_flag (org_id, kind, inbox_item_id) values ('${orgs.A}', 'possible_duplicate', '${b.item}')`,
   ],
   [
     "document_flag_document_fk",

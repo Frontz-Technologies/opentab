@@ -6,12 +6,14 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  check,
   foreignKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { inboxItems } from "./inbox";
 import { documents } from "./documents";
+import { oneOf } from "./one-of";
 import { orgIsolation } from "./tenancy";
 
 export const DOCUMENT_FLAG_KIND = {
@@ -86,6 +88,15 @@ export const documentFlags = pgTable(
     uniqueIndex("document_flag_open_kind_idx")
       .on(table.orgId, table.inboxItemId, table.kind)
       .where(sql`${table.status} = 'open'`),
+    check("document_flag_kind_check", oneOf(table.kind, DOCUMENT_FLAG_KIND)),
+    check(
+      "document_flag_status_check",
+      oneOf(table.status, DOCUMENT_FLAG_STATUS),
+    ),
+    check(
+      "document_flag_subject_check",
+      sql`${table.inboxItemId} IS NOT NULL OR ${table.documentId} IS NOT NULL`,
+    ),
     orgIsolation(table.orgId),
   ],
 );

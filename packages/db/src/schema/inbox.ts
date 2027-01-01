@@ -20,6 +20,7 @@ import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { documents } from "./documents";
 import { files } from "./files";
+import { oneOf } from "./one-of";
 import { orgIsolation } from "./tenancy";
 
 /** `ignore_reason` of a mailed file the model judged not to be an invoice. */
@@ -115,21 +116,21 @@ export const inboxItems = pgTable(
     counterpartyName: varchar("counterparty_name", { length: 255 }),
     // ISO 3166-1 alpha-2 as the source states it; null when it does not.
     counterpartyCountry: char("counterparty_country", { length: 2 }),
-    amount: numeric("amount", { precision: 12, scale: 2 }),
+    amount: numeric("amount", { precision: 15, scale: 2 }),
     // Total as printed on the source record: display and audit, never matching.
     // Null means not stated (mailbox rows keep their printed total in `amount`).
     sourceGrossAmount: numeric("source_gross_amount", {
-      precision: 12,
+      precision: 15,
       scale: 2,
     }),
     // Unsigned self-assessed VAT in `currency`; sign comes from `kind`. Null
     // means not stated, not "no reverse charge": a zero-VAT 14.3/14.4 still
     // self-assesses.
 
-    selfAssessedVat: numeric("self_assessed_vat", { precision: 12, scale: 2 }),
+    selfAssessedVat: numeric("self_assessed_vat", { precision: 15, scale: 2 }),
     // Unsigned booked VAT in `currency`; null means not stated, not zero. A
     // link requires the expense's or invoice's VAT to match.
-    bookedVat: numeric("booked_vat", { precision: 12, scale: 2 }),
+    bookedVat: numeric("booked_vat", { precision: 15, scale: 2 }),
     // Why the record needs a person instead of a match; null when `amount`
     // is comparable.
     reviewReason: varchar("review_reason", { length: 40 }),
@@ -138,11 +139,11 @@ export const inboxItems = pgTable(
     // MARK, or "<message-id>#<sha256>" for mailbox documents
     externalRef: varchar("external_ref", { length: 255 }),
     // The tax authority's own UID string for the document, kept as sent and
-    // never computed. Null when the source has none (mail, older rows).
+    // never computed. Null when the source has none (mail).
     sourceUid: varchar("source_uid", { length: 100 }),
     // Withheld part of the total as stated on the record, unsigned. "0.00" when
     // nothing is withheld; null only for sources without the field (mail).
-    withheldAmount: numeric("withheld_amount", { precision: 12, scale: 2 }),
+    withheldAmount: numeric("withheld_amount", { precision: 15, scale: 2 }),
     // Number as the source states it, without its series. `documentNumber`
     // joins series and number.
     bareNumber: varchar("bare_number", { length: 100 }),
@@ -194,7 +195,7 @@ export const inboxItems = pgTable(
     }),
     index("inbox_item_document_idx").on(table.orgId, table.documentId),
     index("inbox_item_org_status_idx").on(table.orgId, table.status),
-    index("inbox_item_external_ref_idx").on(table.externalRef),
+    index("inbox_item_external_ref_idx").on(table.orgId, table.externalRef),
     uniqueIndex("inbox_item_org_source_ref_idx").on(
       table.orgId,
       table.source,
@@ -212,7 +213,16 @@ export const inboxItems = pgTable(
     ),
     check(
       "inbox_item_direction_check",
-      sql`${table.direction} IN ('purchase', 'sale')`,
+      oneOf(table.direction, INBOX_ITEM_DIRECTION),
+    ),
+    check("inbox_item_source_check", oneOf(table.source, INBOX_ITEM_SOURCE)),
+    check(
+      "inbox_item_pdf_state_check",
+      oneOf(table.pdfState, INBOX_ITEM_PDF_STATE),
+    ),
+    check(
+      "inbox_item_link_method_check",
+      oneOf(table.linkMethod, INBOX_ITEM_LINK_METHOD),
     ),
     check(
       "inbox_item_kind_check",

@@ -306,7 +306,7 @@ describe("files of an expense", () => {
     const fileId = await uploaded("waiting");
     await db.insert(inboxItems).values({
       orgId: org,
-      source: "upload",
+      source: "mailbox",
       kind: "bill",
       direction: "purchase",
       status: INBOX_ITEM_STATUS.UNMATCHED,

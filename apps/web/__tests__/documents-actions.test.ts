@@ -414,7 +414,7 @@ describe("documents page actions", () => {
     }
 
     it("dismisses any open flag and ignores its unlinked record", async () => {
-      for (const kind of ["number_conflict", "cancelled_in_source", "x_new"]) {
+      for (const kind of ["number_conflict", "cancelled_in_source"]) {
         const { flag, doc } = await seedFlag(kind);
         expect(await answer(flag.id, "dismiss")).toMatchObject(
           done("dismissed"),

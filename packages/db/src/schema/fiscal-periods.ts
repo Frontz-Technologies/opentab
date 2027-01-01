@@ -4,7 +4,6 @@ import {
   pgTable,
   text,
   timestamp,
-  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -15,7 +14,8 @@ import { users } from "./users";
 /**
  * A date range of an organisation; closing it stops writes dated inside it.
  * A reopen sets `reopenedAt` and keeps the row as history: a period is closed
- * now while that is null.
+ * now while that is null. The migration adds
+ * `fiscal_period_no_overlap`, which drizzle cannot declare.
  */
 export const fiscalPeriods = pgTable(
   "fiscal_period",
@@ -40,9 +40,6 @@ export const fiscalPeriods = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("fiscal_period_org_starts_on_idx")
-      .on(t.orgId, t.startsOn)
-      .where(sql`${t.reopenedAt} is null`),
     check("fiscal_period_range_valid", sql`${t.endsOn} >= ${t.startsOn}`),
     orgIsolation(t.orgId),
   ],

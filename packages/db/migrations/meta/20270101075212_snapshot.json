@@ -1,5 +1,5 @@
 {
-  "id": "a98f518d-23e0-4215-9ea5-6a539c65bf33",
+  "id": "0c5a6769-4860-4d16-958b-0f1b825af835",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1209,27 +1209,6 @@
         }
       },
       "indexes": {
-        "contact_identifier_org_id_id_idx": {
-          "name": "contact_identifier_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "contact_identifier_unique_idx": {
           "name": "contact_identifier_unique_idx",
           "columns": [
@@ -1506,21 +1485,6 @@
         }
       },
       "indexes": {
-        "contact_org_id_idx": {
-          "name": "contact_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "contact_org_type_idx": {
           "name": "contact_org_type_idx",
           "columns": [
@@ -1895,6 +1859,12 @@
           "name": "country_integration_submission_external_id_idx",
           "columns": [
             {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "external_id",
               "isExpression": false,
               "asc": true,
@@ -1939,7 +1909,12 @@
           "withCheck": "\"country_integration_submission\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "country_integration_submission_status_check": {
+          "name": "country_integration_submission_status_check",
+          "value": "\"country_integration_submission\".\"status\" IN (1, 2, 3, 4, 5, 6, 7, 8, 9)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.document_attachment": {
@@ -1986,27 +1961,6 @@
         }
       },
       "indexes": {
-        "document_attachment_org_id_id_idx": {
-          "name": "document_attachment_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_attachment_unique_idx": {
           "name": "document_attachment_unique_idx",
           "columns": [
@@ -2353,7 +2307,20 @@
           "withCheck": "\"document_flag\".\"org_id\" = current_setting('app.org_id')::uuid"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "document_flag_kind_check": {
+          "name": "document_flag_kind_check",
+          "value": "\"document_flag\".\"kind\" IN ('possible_duplicate', 'amount_mismatch', 'cancelled_in_source', 'number_conflict', 'vat_zero_confirmed', 'source_review', 'suggested_match', 'payment_doubted', 'like_cancelled')"
+        },
+        "document_flag_status_check": {
+          "name": "document_flag_status_check",
+          "value": "\"document_flag\".\"status\" IN ('open', 'resolved', 'dismissed')"
+        },
+        "document_flag_subject_check": {
+          "name": "document_flag_subject_check",
+          "value": "\"document_flag\".\"inbox_item_id\" IS NOT NULL OR \"document_flag\".\"document_id\" IS NOT NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.document_line_tax": {
@@ -4218,30 +4185,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "fiscal_period_org_starts_on_idx": {
-          "name": "fiscal_period_org_starts_on_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"fiscal_period\".\"reopened_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "fiscal_period_org_id_organisation_id_fk": {
           "name": "fiscal_period_org_id_organisation_id_fk",
@@ -4507,25 +4451,25 @@
         },
         "amount": {
           "name": "amount",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
         "source_gross_amount": {
           "name": "source_gross_amount",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
         "self_assessed_vat": {
           "name": "self_assessed_vat",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
         "booked_vat": {
           "name": "booked_vat",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
@@ -4561,7 +4505,7 @@
         },
         "withheld_amount": {
           "name": "withheld_amount",
-          "type": "numeric(12, 2)",
+          "type": "numeric(15, 2)",
           "primaryKey": false,
           "notNull": false
         },
@@ -4743,6 +4687,12 @@
           "name": "inbox_item_external_ref_idx",
           "columns": [
             {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "external_ref",
               "isExpression": false,
               "asc": true,
@@ -4875,6 +4825,18 @@
         "inbox_item_direction_check": {
           "name": "inbox_item_direction_check",
           "value": "\"inbox_item\".\"direction\" IN ('purchase', 'sale')"
+        },
+        "inbox_item_source_check": {
+          "name": "inbox_item_source_check",
+          "value": "\"inbox_item\".\"source\" IN ('mydata_received', 'mydata_transmitted', 'mailbox')"
+        },
+        "inbox_item_pdf_state_check": {
+          "name": "inbox_item_pdf_state_check",
+          "value": "\"inbox_item\".\"pdf_state\" IN ('pending', 'fetched', 'unavailable', 'blocked', 'failed', 'skipped')"
+        },
+        "inbox_item_link_method_check": {
+          "name": "inbox_item_link_method_check",
+          "value": "\"inbox_item\".\"link_method\" IN ('mark', 'uid', 'vat_number_amount', 'new', 'manual', 'entered')"
         },
         "inbox_item_kind_check": {
           "name": "inbox_item_kind_check",
@@ -6563,27 +6525,6 @@
         }
       },
       "indexes": {
-        "payment_allocation_org_id_id_idx": {
-          "name": "payment_allocation_org_id_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "payment_allocation_unique_idx": {
           "name": "payment_allocation_unique_idx",
           "columns": [
@@ -7032,21 +6973,6 @@
         }
       },
       "indexes": {
-        "product_org_id_idx": {
-          "name": "product_org_id_idx",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "product_org_active_idx": {
           "name": "product_org_active_idx",
           "columns": [

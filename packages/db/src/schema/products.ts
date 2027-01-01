@@ -46,7 +46,6 @@ export const products = pgTable(
       .defaultNow(),
   },
   (table) => [
-    index("product_org_id_idx").on(table.orgId),
     unique("product_org_id_id_idx").on(table.orgId, table.id),
     index("product_org_active_idx").on(table.orgId, table.active),
     orgIsolation(table.orgId),

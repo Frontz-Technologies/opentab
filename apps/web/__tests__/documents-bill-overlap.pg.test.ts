@@ -164,7 +164,9 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
           .where(eq(documents.id, id));
       },
       () =>
-        asApp(db, org, (tx) => linkDocumentToBill(tx, org, row, id, "auto")),
+        asApp(db, org, (tx) =>
+          linkDocumentToBill(tx, org, row, id, "vat_number_amount"),
+        ),
     );
     expect(waited).toBe(true);
     expect(result).toBe(false);
@@ -193,7 +195,10 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
           })
           .where(eq(documents.id, id));
       },
-      () => asApp(db, org, (tx) => claimAndFill(tx, org, row, id, "auto")),
+      () =>
+        asApp(db, org, (tx) =>
+          claimAndFill(tx, org, row, id, "vat_number_amount"),
+        ),
     );
     expect(waited).toBe(true);
     expect(result).toBe("amount_differs");
@@ -253,7 +258,7 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
         Promise.all(
           [mail, tax].map((row) =>
             asApp(db, org, (tx) =>
-              linkDocumentToBill(tx, org, row, id, "auto"),
+              linkDocumentToBill(tx, org, row, id, "vat_number_amount"),
             ),
           ),
         ),

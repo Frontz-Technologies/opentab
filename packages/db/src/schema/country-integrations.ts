@@ -10,9 +10,11 @@ import {
   index,
   uniqueIndex,
   foreignKey,
+  check,
 } from "drizzle-orm/pg-core";
 import { organisations } from "./organisations";
 import { documents } from "./documents";
+import { oneOf } from "./one-of";
 import { orgIsolation } from "./tenancy";
 
 export const COUNTRY_INTEGRATION_SUBMISSION_STATUS = {
@@ -106,7 +108,12 @@ export const countryIntegrationSubmissions = pgTable(
       table.status,
     ),
     index("country_integration_submission_external_id_idx").on(
+      table.orgId,
       table.externalId,
+    ),
+    check(
+      "country_integration_submission_status_check",
+      oneOf(table.status, COUNTRY_INTEGRATION_SUBMISSION_STATUS),
     ),
     orgIsolation(table.orgId),
   ],

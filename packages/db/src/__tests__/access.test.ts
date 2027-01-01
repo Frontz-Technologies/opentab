@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { newPGlite } from "../test-utils";
 import { fuzzystrmatch } from "@electric-sql/pglite/contrib/fuzzystrmatch";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { sql } from "drizzle-orm";
@@ -240,7 +240,7 @@ describe("applyAccess: opentab_backup", () => {
 
 // A database whose owner is no superuser: it migrates, then applyAccess does what it may.
 async function ownerDb(attrs: string, before = "") {
-  const pglite = new PGlite();
+  const pglite = newPGlite();
   const d = drizzle(pglite);
   await pglite.exec(`create role dbowner login ${attrs}; grant all on schema public to dbowner;
     grant create on database template1 to dbowner; create role other_owner;
@@ -682,7 +682,7 @@ describe("applyAccess: scope and printed SQL", () => {
   });
 
   it("leaves an extension's schema and objects alone", async () => {
-    const pglite = new PGlite({ extensions: { pg_trgm, fuzzystrmatch } });
+    const pglite = newPGlite({ extensions: { pg_trgm, fuzzystrmatch } });
     const d = drizzle(pglite);
     await pglite.exec(
       "create schema ext_s; create extension pg_trgm schema ext_s; create extension fuzzystrmatch",
@@ -756,7 +756,7 @@ describe("applyAccess: scope and printed SQL", () => {
   });
 
   it("tolerates losing a CREATE ROLE race", async () => {
-    const pglite = new PGlite();
+    const pglite = newPGlite();
     const d = drizzle(pglite);
     await migrate(d, {
       migrationsFolder: join(import.meta.dirname, "..", "..", "migrations"),
