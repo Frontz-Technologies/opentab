@@ -1,4 +1,9 @@
-import { generateObject, NoObjectGeneratedError, generateText } from "ai";
+import {
+  generateObject,
+  NoObjectGeneratedError,
+  generateText,
+  type UserContent,
+} from "ai";
 import { z } from "zod";
 import { RESPONSE_HEAD_TIMEOUT_MS } from "@/lib/ai/pinned-fetch";
 import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
@@ -259,7 +264,7 @@ function buildContentBlocks(
   mimeType: string,
   strategy: "file" | "image",
   prompt: string,
-) {
+): UserContent {
   const base64 = buffer.toString("base64");
 
   if (strategy === "file") {
@@ -458,7 +463,7 @@ export async function extractReceiptData(
     const prompt = buildExtractionPrompt(categories);
     const content = buildContentBlocks(buffer, mimeType, strategy, prompt);
     const provider = createAiProvider(apiKey, model, baseUrl, usage);
-    const messages = [{ role: "user" as const, content: content as any }];
+    const messages = [{ role: "user" as const, content }];
 
     const aiTimer = log.time("ai-api-call");
     try {

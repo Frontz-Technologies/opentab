@@ -3,6 +3,7 @@ import {
   describeBasis,
   expenseBasis,
   OUTSTANDING_BASIS,
+  REVENUE_BASIS,
 } from "@/lib/reports/basis";
 
 // Supplier credit notes synced from the tax office are expenses with negative
@@ -29,5 +30,23 @@ describe("describeBasis for unpaid invoices", () => {
     expect(describeBasis(OUTSTANDING_BASIS)).toContain(
       "reduce each invoice's open balance",
     );
+  });
+});
+
+describe("the basis names what the SQL counts", () => {
+  it.each([
+    [REVENUE_BASIS, ["invoice", "credit_note", "debit_note"], ["issued"]],
+    [OUTSTANDING_BASIS, ["invoice", "debit_note"], ["issued"]],
+    [expenseBasis(true), ["bill", "supplier_credit"], ["booked"]],
+  ])("kinds %#", (basis, kinds, statuses) => {
+    expect(basis.kinds).toEqual(kinds);
+    expect(basis.statuses).toEqual(statuses);
+    expect(describeBasis(basis)).toContain(
+      `counted: ${kinds.join(", ")} in status ${statuses.join(", ")}; dated by ${basis.dateField};`,
+    );
+  });
+
+  it("dates expenses by the issue date", () => {
+    expect(expenseBasis(false).dateField).toBe("issue_date");
   });
 });

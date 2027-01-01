@@ -1,13 +1,7 @@
-import { and, asc, eq, or } from "drizzle-orm";
-import {
-  documentLines,
-  documentLineTaxes,
-  documentLinks,
-  documents,
-  type Document,
-} from "@opentab/db/schema";
+import { and, eq, or } from "drizzle-orm";
+import { documentLinks, documents, type Document } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { writeContent, type ContentInput, type TaxContent } from "./content";
+import { writeContent, type ContentInput } from "./content";
 import { counterpartyChanges } from "./counterparty";
 import { assertEditedCodes } from "./exemption";
 import {
@@ -25,6 +19,7 @@ import {
 } from "./input";
 import { clearCreditLinks, storeCreditLinks, type LinkInput } from "./links";
 import { Money } from "./money";
+import { storedContent } from "./read";
 import { isRecordStatus, type Kind } from "./kinds";
 import { assertPeriodOpen } from "./period";
 import {
@@ -33,7 +28,7 @@ import {
   lockWithLinks,
   requireAction,
 } from "./state";
-import type { DocumentTaxInput, Totals } from "./totals";
+import type { Totals } from "./totals";
 import { assertVersion, nextUpdatedAt } from "./version";
 
 /** The header columns an edit may change. The sale kinds can only be edited as drafts, so a client snapshot is frozen once issued; only a purchase document's number (the supplier's) is edited. */
@@ -60,71 +55,6 @@ const HEADER_FIELDS = [
 export type HeaderChanges = Partial<
   Pick<typeof documents.$inferInsert, (typeof HEADER_FIELDS)[number]>
 >;
-
-/** Lines as the computed mode takes them: fixed-amount rows (no rate, not VAT) go back to document taxes. */
-export async function storedContent(
-  db: Db,
-  orgId: string,
-  documentId: string,
-): Promise<ContentInput> {
-  const lines = await db
-    .select()
-    .from(documentLines)
-    .where(
-      and(
-        eq(documentLines.orgId, orgId),
-        eq(documentLines.documentId, documentId),
-      ),
-    )
-    .orderBy(asc(documentLines.position));
-  const taxes = await db
-    .select()
-    .from(documentLineTaxes)
-    .where(
-      and(
-        eq(documentLineTaxes.orgId, orgId),
-        eq(documentLineTaxes.documentId, documentId),
-      ),
-    );
-  const fixed = new Map<string, DocumentTaxInput>();
-  const content = lines.map((l) => ({
-    name: l.name,
-    description: l.description,
-    productId: l.productId,
-    unitCode: l.unitCode,
-    quantity: l.quantity,
-    unitPrice: l.unitPrice,
-    taxes: taxes
-      .filter((t) => t.lineId === l.id)
-      .flatMap((t): TaxContent[] => {
-        if (t.rate === null && t.taxType !== "vat") {
-          const key = `${t.taxType}|${t.categoryCode}`;
-          const sum = fixed.get(key);
-          fixed.set(key, {
-            taxType: t.taxType as DocumentTaxInput["taxType"],
-            categoryCode: t.categoryCode,
-            amount: new Money(sum?.amount ?? 0).plus(t.amount).toFixed(2),
-          });
-          return [];
-        }
-        return [
-          {
-            taxType: t.taxType as TaxContent["taxType"],
-            categoryCode: t.categoryCode,
-            rate: t.rate,
-            exemptionReasonCode: t.exemptionReasonCode,
-            exemptionReasonText: t.exemptionReasonText,
-            taxRateId: t.taxRateId,
-          },
-        ];
-      }),
-  }));
-  return {
-    mode: "computed",
-    lines: content,
-    documentTaxes: [...fixed.values()],
-  };
-}
 
 const isFresh = (
   doc: { currencyCode: string; issueDate: string },
@@ -161,10 +91,7 @@ export async function updateDocumentWith(
     /** A rule of another module that looks at the document before and after the write, under the lock; a throw rolls the write back. */
     check?: (before: Document, after: Document) => Promise<void>;
   },
-  /**
-   * Internal, both for updateBill only: it applies the supplier rule on the
-   * result itself, and moves the bill's payment with its amounts.
-   */
+  /** For updateBill only: it applies the supplier rule and moves the payment itself. */
   opts: { supplierOptional?: boolean; billAmounts?: boolean },
 ): Promise<Totals | undefined> {
   const { orgId, documentId, content, credits } = input;
@@ -251,7 +178,7 @@ export async function updateDocumentWith(
           currencyCode: next.currencyCode,
           pricesIncludeTax: next.pricesIncludeTax,
         },
-        content ?? (await storedContent(db, orgId, documentId)),
+        content ?? (await storedContent(db, orgId, documentId, "computed")),
         set,
         doc,
       );
@@ -348,9 +275,3 @@ export const updateDocument = (
   db: Db,
   input: Parameters<typeof updateDocumentWith>[1],
 ) => updateDocumentWith(db, input, {});
-
-/** Edits the header only: `updateDocument` without new lines. */
-export const updateDocumentHeader = (
-  db: Db,
-  input: { orgId: string; documentId: string; changes: HeaderChanges },
-) => updateDocument(db, input);

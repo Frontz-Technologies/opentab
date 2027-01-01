@@ -76,7 +76,7 @@ const edit = (orgId: string, documentId: string, changes: HeaderChanges) =>
 const rowOf = async (id: string) =>
   (await db.select().from(documents).where(eq(documents.id, id)))[0];
 
-describe("updateDocumentHeader", () => {
+describe("updateDocument", () => {
   it("changes header fields without touching lines or totals", async () => {
     const id = await draft();
     await edit(org, id, { notes: "Thanks", dueDate: "2026-03-10" });

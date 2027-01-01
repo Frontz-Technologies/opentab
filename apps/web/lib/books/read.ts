@@ -7,8 +7,42 @@ import {
   documents,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
+import type { ContentInput } from "./content";
 import { counterpartyPreview } from "./counterparty";
+import { contentOf } from "./echo";
 import type { Kind } from "./kinds";
+import type { TaxType } from "./totals";
+
+/** A document's lines in order, each with its tax rows. */
+export async function storedLines(db: Db, orgId: string, id: string) {
+  const of = (t: typeof documentLines | typeof documentLineTaxes) =>
+    and(eq(t.orgId, orgId), eq(t.documentId, id));
+  const lines = await db
+    .select()
+    .from(documentLines)
+    .where(of(documentLines))
+    .orderBy(asc(documentLines.position));
+  const taxes = await db
+    .select()
+    .from(documentLineTaxes)
+    .where(of(documentLineTaxes));
+  return lines.map((l) => ({
+    ...l,
+    taxes: taxes
+      .filter((t) => t.lineId === l.id)
+      .map((t) => ({ ...t, taxType: t.taxType as TaxType })),
+  }));
+}
+
+/** The stored lines as a write takes them: `recorded` keeps the stored amounts. */
+export async function storedContent(
+  db: Db,
+  orgId: string,
+  id: string,
+  mode: ContentInput["mode"],
+): Promise<ContentInput> {
+  return contentOf(mode, await storedLines(db, orgId, id));
+}
 
 /** A document as stored: header, contact, and lines with their taxes. Null where it is not the organisation's. */
 export async function storedDocument(
@@ -44,26 +78,12 @@ export async function storedDocument(
     (doc.status === "draft" || doc.status === "booked") && doc.contactId
       ? await counterpartyPreview(db, orgId, doc)
       : null;
-  const of = (t: typeof documentLines | typeof documentLineTaxes) =>
-    and(eq(t.orgId, orgId), eq(t.documentId, id));
-  const lines = await db
-    .select()
-    .from(documentLines)
-    .where(of(documentLines))
-    .orderBy(asc(documentLines.position));
-  const taxes = await db
-    .select()
-    .from(documentLineTaxes)
-    .where(of(documentLineTaxes));
   return {
     doc,
     contactName: found.name,
     contactEmail: found.email,
     preview,
-    lines: lines.map((l) => ({
-      ...l,
-      taxes: taxes.filter((t) => t.lineId === l.id),
-    })),
+    lines: await storedLines(db, orgId, id),
   };
 }
 

@@ -21,7 +21,7 @@ import type { Db } from "@opentab/db";
 import type { TestDatabase } from "@opentab/db/test-utils";
 import { lockDocuments, recordPayment } from "@/lib/books";
 import { asApp, createDocument } from "./books/writer-fixtures";
-import { ARRIVING, storedRecord } from "./helpers/bill-matching-fixtures";
+import { storedRecord } from "./helpers/bill-matching-fixtures";
 import { backendPid, waitUntilBlockedBy } from "./helpers/pg-wait";
 
 const enabled = process.env.TENANCY_PG === "1";
@@ -33,7 +33,7 @@ it.runIf(!enabled && !!process.env.CI)("runs with TENANCY_PG=1 in CI", () => {
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 
 import { db as appDb } from "@/lib/db";
-import { applyReconciled } from "./helpers/apply-reconciled";
+import { linkTo, writeInTurn } from "./helpers/write-row";
 import { claimAndFill } from "@/lib/inbox/claim";
 import { linkDocumentToBill } from "@/lib/inbox/link";
 import { seedFile } from "./helpers/documents-fixtures";
@@ -96,20 +96,12 @@ async function overlap<T>(
   return { result: await running, waited };
 }
 
-const fill = (org: string, id: string) =>
-  applyReconciled(
+const link = async (org: string, id: string) =>
+  writeInTurn(
     db as never,
     org,
-    {
-      entity: "expense",
-      identity: ARRIVING,
-      insert: async () => ({ failed: "lost" as const }),
-    },
-    {
-      idempotencyKey: `k-${randomUUID()}`,
-      resolve: { kind: "link", target: { type: "expense", id } },
-      fill: {},
-    },
+    await storedRecord(db, org),
+    linkTo(id, `k-${randomUUID()}`),
   );
 const paymentsOf = (org: string) =>
   db.select().from(payments).where(eq(payments.orgId, org));
@@ -199,14 +191,14 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
     expect(result).toBe("amount_differs");
   });
 
-  it("a bill paid during a fill is not paid twice", async () => {
+  it("a bill paid during a link is not paid twice", async () => {
     const org = await newOrg();
     const id = await newBill(org);
     const { result, waited } = await overlap(
       org,
       id,
       (tx) => recordPayment(tx, full(org, id)).then(() => undefined),
-      () => fill(org, id),
+      () => link(org, id),
     );
     expect(waited).toBe(true);
     expect(result.kind).toBe("linked");
@@ -214,13 +206,13 @@ describe.skipIf(!enabled)("a bill changed while a call meets it", () => {
     expect(await paidOf(id)).toBe("100.00");
   });
 
-  it("two fills at once link both and pay nothing (10 rounds)", async () => {
+  it("two links at once link both and pay nothing (10 rounds)", async () => {
     for (let i = 0; i < 10; i += 1) {
       const org = await newOrg();
       const id = await newBill(org);
-      const results = await Promise.all([fill(org, id), fill(org, id)]);
+      const results = await Promise.all([link(org, id), link(org, id)]);
       expect(results.every((r) => r.kind === "linked")).toBe(true);
-      // A fill carries no proof of payment.
+      // A link carries no proof of payment.
       expect(await paymentsOf(org)).toEqual([]);
       expect(await paidOf(id)).toBe("0.00");
     }
