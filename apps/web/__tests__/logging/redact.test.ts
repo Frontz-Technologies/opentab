@@ -165,7 +165,7 @@ describe("code identifier fields", () => {
     "accountant-package-download",
     "accountant-share-actions",
     "country-integration-credentials",
-    "credit-note-activity-csv",
+    "document-activity-csv",
     "job:build-accountant-package",
     "job:cleanup-temp-files",
     "job:mydata-sync",
