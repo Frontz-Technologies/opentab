@@ -34,6 +34,3 @@ export const s3BrowserClient = createS3Client({
 });
 
 export const BUCKET = process.env.S3_BUCKET || "opentab-uploads";
-
-export const S3_PUBLIC_ENDPOINT =
-  process.env.S3_PUBLIC_ENDPOINT || process.env.S3_ENDPOINT;

@@ -8,7 +8,7 @@ import {
 } from "./limits";
 import { cleanName } from "./sniff";
 
-export type SkipReason =
+type SkipReason =
   | "nested_mail"
   | "inline_image"
   | "too_small"
@@ -17,7 +17,7 @@ export type SkipReason =
   | "bad_type"
   | "too_complex";
 
-export interface AttachmentPart {
+interface AttachmentPart {
   partId: string;
   name: string;
   encodedSize: number;

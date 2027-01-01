@@ -27,10 +27,7 @@ export async function getUserFormatPrefs(
     ]);
     return {
       dateFormat: toUserDateFormat(prefs?.dateFormat),
-      numberFormat:
-        prefs?.numberFormat === "us" || prefs?.numberFormat === "fr"
-          ? prefs.numberFormat
-          : "eu",
+      numberFormat: prefs?.numberFormat ?? "eu",
       timeZone: ctx.org.timeZone,
     };
   } catch {

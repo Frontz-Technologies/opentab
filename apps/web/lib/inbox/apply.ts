@@ -5,52 +5,47 @@ import {
   INBOX_ITEM_LINK_METHOD,
   INBOX_ITEM_STATUS,
   organisations,
+  type InboxItem,
+  type InboxItemLinkMethod,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { updateDocumentHeader, type HeaderChanges } from "@/lib/books";
-import { assertExpenseCategoryInOrg } from "@/lib/security";
 import { billReplay, identityOfBill, liveBillIds } from "./bill-candidates";
 import { billHeldBy } from "./bill-draft";
 import { bookedVatAgrees } from "./booked-vat";
-import { claimRow, inOneTransaction, openFlagOn } from "./claim";
+import {
+  claimAndFill,
+  claimRow,
+  inOneTransaction,
+  insertKeyedDraft,
+  openFlagOn,
+  type ClaimOptions,
+} from "./claim";
 import { diffIdentities, valueDifferences } from "./differences";
+import type { DraftPlan } from "./draft-expense";
 import { identityOfRow } from "./identity";
 import { linkDocumentToBill, lockBill, type Tx } from "./link";
-import { reconcileDocument, type ReconcileOptions } from "./reconcile";
-import type {
-  Decision,
-  Difference,
-  DocumentIdentity,
-  Target,
-  WriteFailure,
-} from "./reconcile-types";
-import { keyOf, sameDecision } from "./same-decision";
+import type { AfterLink } from "./missing-vat";
+import type { Decision, Target, WriteFailure } from "./reconcile-types";
+import { raiseSuggestion } from "./suggest";
 
-export type { WriteFailure };
-
-export interface ReconciledDoc {
-  entity: "expense";
-  identity: DocumentIdentity;
-  /** Insert in tx under key, no FX or network; a failure rolls the tx back. */
-  insert(tx: Tx, idempotencyKey: string): Promise<string | WriteFailure>;
-  /** Attach to an existing expense in tx. Absent: only empty fields of `fill` are set. */
-  link?(tx: Tx, expenseId: string): Promise<string | WriteFailure>;
+export interface WriteRequest {
+  choice: { kind: "new" } | { kind: "link"; target: Target };
+  method: InboxItemLinkMethod;
+  /** Needed when the choice makes a new expense. */
+  plan: DraftPlan | null;
+  claim: ClaimOptions;
+  afterLink?: AfterLink;
+  /** The saved total of a file nobody read; only the "Create expense" button. */
+  amount?: string | null;
+  key: string;
+  /** The older expense a new draft may be: its card is raised in the booking's transaction. */
+  suggestion?: { expenseId: string };
 }
 
-export interface ApplyOptions {
-  /** The decision a person saw; when it moved, nothing is written (`changed`). */
-  expect?: Decision;
-  /** The person's choice, applied without deciding again (after checking `expect`). */
-  resolve?: { kind: "new" } | { kind: "link"; target: Target };
-  idempotencyKey: string;
-  fill?: { categoryId?: string; description?: string };
-  reconcile?: ReconcileOptions;
-}
-
-export type ApplyResult =
+export type WriteResult =
   | { kind: "created" | "linked"; id: string; replayed?: true }
   | { kind: "review"; decision: Extract<Decision, { kind: "review" }> }
-  | { kind: "changed"; decision: Decision };
+  | { kind: "changed" };
 
 /** Runs `work` in one transaction; a failure or a null rolls it back. */
 async function writeInTx(
@@ -65,48 +60,18 @@ async function writeInTx(
   return outcome;
 }
 
-/**
- * Only empty fields are set, through the books' header writer, which refuses a
- * closed period. A bill is never paid here: a payment needs a person or a proof.
- */
-async function fillBill(
-  tx: Tx,
-  orgId: string,
-  billId: string,
-  fill: ApplyOptions["fill"],
-): Promise<string | null> {
-  const bill = await lockBill(tx, orgId, billId);
-  if (!bill) return null;
-  const changes: HeaderChanges = {};
-  if (fill?.categoryId && !bill.categoryId)
-    changes.categoryId = fill.categoryId;
-  if (fill?.description && !bill.notes) changes.notes = fill.description;
-  if (Object.keys(changes).length > 0) {
-    await updateDocumentHeader(tx, { orgId, documentId: billId, changes });
-  }
-  return billId;
-}
-
-/**
- * What differs between the expense a write failed against and the arriving
- * document. Null when it is not in this org.
- */
-async function differencesAgainst(
-  db: Db,
-  orgId: string,
-  expenseId: string | undefined,
-  identity: DocumentIdentity,
-): Promise<Difference[] | null> {
-  if (!expenseId) return null;
+/** The identity and VAT of a bill of the org; null when it is not there. */
+async function bookedOf(db: Db, orgId: string, id: string) {
   const [bill] = await db
-    .select({ bill: documents, countryCode: organisations.countryCode })
+    .select({ row: documents, countryCode: organisations.countryCode })
     .from(documents)
     .innerJoin(organisations, eq(organisations.id, documents.orgId))
-    .where(and(eq(documents.id, expenseId), eq(documents.orgId, orgId)));
+    .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
   return bill
-    ? valueDifferences(
-        diffIdentities(identityOfBill(bill.bill, bill.countryCode), identity),
-      )
+    ? {
+        identity: identityOfBill(bill.row, bill.countryCode),
+        taxAmount: bill.row.vatTotal,
+      }
     : null;
 }
 
@@ -136,27 +101,28 @@ async function targetExists(
 }
 
 /**
- * Writes the new expense and links the waiting record to it when values and VAT
- * agree; otherwise the expense stands alone. Lock order: the expense the key
- * already holds, then both rows in id order, so two arrivals of one pair cannot
- * wait on each other. Null when the waiting record is gone or taken.
+ * Books the new expense, then links the waiting record if values and VAT agree.
+ * Locks the key's expense, then both rows in id order, so pairs cannot deadlock.
  */
 async function insertAndLinkWaiting(
   tx: Tx,
   orgId: string,
-  doc: ReconciledDoc,
+  row: InboxItem,
+  insert: (tx: Tx) => Promise<string | WriteFailure>,
   key: string,
   waitingId: string,
 ): Promise<string | WriteFailure | null> {
   const bill = await billHeldBy(tx, orgId, key);
   if (bill) await lockBill(tx, orgId, bill.id);
-  const ids = [doc.identity.rowId, waitingId].filter(
-    (id): id is string => !!id,
-  );
   await tx
     .select({ id: inboxItems.id })
     .from(inboxItems)
-    .where(and(eq(inboxItems.orgId, orgId), inArray(inboxItems.id, ids)))
+    .where(
+      and(
+        eq(inboxItems.orgId, orgId),
+        inArray(inboxItems.id, [row.id, waitingId]),
+      ),
+    )
     .orderBy(asc(inboxItems.id))
     .for("update");
   const [waiting] = await tx
@@ -164,10 +130,10 @@ async function insertAndLinkWaiting(
     .from(inboxItems)
     .where(and(eq(inboxItems.id, waitingId), eq(inboxItems.orgId, orgId)));
   if (!waiting) return null;
-  const id = await doc.insert(tx, key);
+  const id = await insert(tx);
   if (typeof id !== "string") return id;
-  // A waiting record with other values or VAT stays waiting; its own turn links
-  // it or raises a card. Compared with what was booked: a file nobody read has no amount to check.
+  // Else it stays waiting for its own turn. Compared with what was booked,
+  // as a file nobody read has no amount to check.
   const booked = await bookedOf(tx, orgId, id);
   const same =
     !!booked &&
@@ -186,162 +152,91 @@ async function insertAndLinkWaiting(
   return linked ? id : null;
 }
 
-/** The identity and VAT of the bill just written. */
-async function bookedOf(tx: Tx, orgId: string, id: string) {
-  const [bill] = await tx
-    .select({ row: documents, countryCode: organisations.countryCode })
-    .from(documents)
-    .innerJoin(organisations, eq(organisations.id, documents.orgId))
-    .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
-  return bill
-    ? {
-        identity: identityOfBill(bill.row, bill.countryCode),
-        taxAmount: bill.row.vatTotal,
-      }
-    : null;
-}
-
 /**
- * The expense an earlier call of this same document made under this key. The
- * key is shared by UID siblings, so an unlinked record is not a retry.
+ * The one write of a stored purchase row; the caller holds the organisation's turn.
+ * A retry answers `replayed`; a draft whose key already holds a bill reports `linked`.
  */
-export async function findReplay(
+export async function writeRow(
   db: Db,
   orgId: string,
-  key: string,
-  identity: DocumentIdentity,
-  resolve: ApplyOptions["resolve"],
-): Promise<string | null> {
+  row: InboxItem,
+  req: WriteRequest,
+): Promise<WriteResult> {
+  const { key, method, plan, suggestion, afterLink } = req;
+  const identity = identityOfRow(row);
+  const target = req.choice.kind === "link" ? req.choice.target : null;
+  const expenseId = target?.type === "expense" ? target.id : undefined;
+
   // A link to an expense is a person's choice, not a retry.
-  if (resolve?.kind === "link" && resolve.target.type === "expense") {
-    return null;
+  if (!expenseId) {
+    const id = await billReplay(db, orgId, key, row.id);
+    if (id) return { kind: "created", id, replayed: true };
   }
-  return billReplay(db, orgId, key, identity);
-}
-
-async function targetOffered(
-  db: Db,
-  orgId: string,
-  target: Target,
-  expect: Decision | undefined,
-): Promise<boolean> {
-  if (
-    expect?.kind === "review" &&
-    !expect.candidates.some((c) => keyOf(c) === keyOf(target))
-  ) {
-    return false;
+  if (target && !(await targetExists(db, orgId, target))) {
+    return { kind: "changed" };
   }
-  return targetExists(db, orgId, target);
-}
 
-/**
- * The one write path of a document that arrives, for a caller that holds the
- * organisation's turn:
- * 1. An expense already made under `idempotencyKey` is returned as `created`
- *    with `replayed` when the document is already linked to it (or has no
- *    stored record). Not for a link to an expense or a UID sibling sharing the
- *    key. A doc without `rowId` needs a key unique to it: replay is by key alone.
- * 2. With `expect`, or without `resolve`, the decision is made again; if it
- *    differs from `expect` nothing is written and the result is `changed`.
- * 3. A review is returned, never written.
- * 4. A new document goes through `doc.insert`; a link to an expense through
- *    `doc.link` or the empty `fill` fields; a link to a waiting record inserts
- *    the expense and links it, in one transaction, when values and VAT agree.
- * 5. A hook returning `{ failed }` rolls back: `lost` is `changed`,
- *    `amount_differs` is a `values_differ` review.
- *
- * Never submits anything to a tax system. Await nested calls one at a time.
- */
-export async function applyLocked(
-  db: Db,
-  orgId: string,
-  doc: ReconciledDoc,
-  options: ApplyOptions,
-): Promise<ApplyResult> {
-  const { expect, resolve, idempotencyKey } = options;
-  const { reconcile } = options;
-
-  const replayed = await findReplay(
-    db,
-    orgId,
-    idempotencyKey,
-    doc.identity,
-    resolve,
-  );
-  if (replayed) return { kind: "created", id: replayed, replayed: true };
-
-  let now: Decision | undefined;
-  if (expect || !resolve) {
-    now = await reconcileDocument(db, orgId, doc.identity, reconcile);
-    if (expect && !sameDecision(expect, now)) {
-      return { kind: "changed", decision: now };
-    }
-  }
-  const choice = resolve ?? now;
-  if (!choice) throw new Error("No decision");
-  if (choice.kind === "review") return { kind: "review", decision: choice };
-
-  const changed = async (): Promise<ApplyResult> => ({
-    kind: "changed",
-    decision:
-      now ?? (await reconcileDocument(db, orgId, doc.identity, reconcile)),
-  });
-  const finish = async (
-    written: string | WriteFailure | null,
-    kind: "created" | "linked",
-    candidates: Target[],
-  ): Promise<ApplyResult> => {
-    if (typeof written === "string") return { kind, id: written };
-    if (written === null || written.failed === "lost") return changed();
-    const first = candidates[0];
-    const id =
-      written.expenseId ?? (first?.type === "expense" ? first.id : undefined);
-    const differences = await differencesAgainst(db, orgId, id, doc.identity);
-    return {
-      kind: "review",
-      decision: {
-        kind: "review",
-        reason: "values_differ",
-        candidates: id && differences ? [{ type: "expense", id }] : candidates,
-        differences: differences ?? [],
+  let reused = false;
+  const insert = async (tx: Tx) => {
+    if (!plan) throw new Error("A new expense needs a plan");
+    const withCard: DraftPlan = suggestion
+      ? {
+          ...plan,
+          afterInsert: async (inTx, expense) => {
+            await plan.afterInsert?.(inTx, expense);
+            await raiseSuggestion(
+              inTx,
+              orgId,
+              { rowId: row.id, amount: row.amount ?? "0" },
+              expense.id,
+              suggestion.expenseId,
+            );
+          },
+        }
+      : plan;
+    return insertKeyedDraft(tx, orgId, row, withCard, key, method, {
+      ...req.claim,
+      afterLink,
+      suggestionOf: suggestion?.expenseId,
+      onReuse: () => {
+        reused = true;
       },
-    };
+    });
+  };
+  const link = async (tx: Tx, id: string) => {
+    const result = await claimAndFill(tx, orgId, row, id, method, {
+      ...req.claim,
+      afterLink,
+      ...(req.amount !== undefined && { amount: req.amount }),
+    });
+    return result === "linked" ? id : { failed: result };
   };
 
-  if (choice.kind === "new") {
-    return finish(
-      await writeInTx(db, (tx) => doc.insert(tx, idempotencyKey)),
-      "created",
-      [],
-    );
+  const written = await writeInTx(db, (tx) => {
+    if (expenseId) return link(tx, expenseId);
+    return target?.type === "source"
+      ? insertAndLinkWaiting(tx, orgId, row, insert, key, target.id)
+      : insert(tx);
+  });
+  if (typeof written === "string") {
+    const kind = expenseId || reused ? "linked" : "created";
+    return { kind, id: written };
   }
+  if (written === null || written.failed === "lost") return { kind: "changed" };
 
-  const { target } = choice;
-  if (target.type !== "expense" && target.type !== "source") {
-    throw new Error(`A ${target.type} target is not written here`);
-  }
-  if (resolve && !(await targetOffered(db, orgId, target, expect))) {
-    return changed();
-  }
-  if (target.type === "source") {
-    return finish(
-      await writeInTx(db, (tx) =>
-        insertAndLinkWaiting(tx, orgId, doc, idempotencyKey, target.id),
-      ),
-      "created",
-      [target],
-    );
-  }
-  if (!doc.link && options.fill?.categoryId) {
-    await assertExpenseCategoryInOrg(db, options.fill.categoryId, orgId);
-  }
-  return finish(
-    await writeInTx(db, (tx) =>
-      doc.link
-        ? doc.link(tx, target.id)
-        : fillBill(tx, orgId, target.id, options.fill),
-    ),
-    "linked",
-    [target],
-  );
+  const id = written.expenseId ?? expenseId;
+  const booked = id ? await bookedOf(db, orgId, id) : null;
+  const candidates: Target[] =
+    id && booked ? [{ type: "expense", id }] : target ? [target] : [];
+  return {
+    kind: "review",
+    decision: {
+      kind: "review",
+      reason: "values_differ",
+      candidates,
+      differences: booked
+        ? valueDifferences(diffIdentities(booked.identity, identity))
+        : [],
+    },
+  };
 }
