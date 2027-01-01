@@ -22,29 +22,34 @@ export async function lockDocument(
 }
 
 /**
- * Locks several documents in one statement, ordered by id, so two writers that
- * need the same documents take them in the same order. Returns them in the
- * order asked; any that is missing (or another organisation's) is not found.
- *
- * Takes the period lock first (shared): a writer that held a document and then
- * asked for it behind a waiting close could form a circle with a writer that
- * takes them the other way round, as payments do.
+ * Locks the documents that exist in this organisation, in id order, so writers
+ * never wait in a circle. The period lock comes first: a close queues behind it.
  */
+export async function lockExistingDocuments(
+  db: Db,
+  orgId: string,
+  ids: string[],
+): Promise<Document[]> {
+  await lockPeriods(db, orgId, "shared");
+  return db
+    .select()
+    .from(documents)
+    .where(
+      and(eq(documents.orgId, orgId), inArray(documents.id, [...new Set(ids)])),
+    )
+    .orderBy(asc(documents.id))
+    .for("update");
+}
+
+/** As above, in the order asked; one that is missing is not found. */
 export async function lockDocuments(
   db: Db,
   orgId: string,
   ids: string[],
 ): Promise<Document[]> {
-  const unique = [...new Set(ids)];
-  await lockPeriods(db, orgId, "shared");
-  const rows = await db
-    .select()
-    .from(documents)
-    .where(and(eq(documents.orgId, orgId), inArray(documents.id, unique)))
-    .orderBy(asc(documents.id))
-    .for("update");
-  if (rows.length !== unique.length) throw new DocumentNotFoundError();
+  const rows = await lockExistingDocuments(db, orgId, ids);
   const byId = new Map(rows.map((r) => [r.id, r]));
+  if (byId.size !== new Set(ids).size) throw new DocumentNotFoundError();
   return ids.map((id) => byId.get(id)!);
 }
 

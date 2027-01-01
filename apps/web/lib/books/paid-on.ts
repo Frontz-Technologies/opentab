@@ -14,6 +14,7 @@ import { DocumentNotFoundError, InvalidContentError } from "./errors";
 import { hasSupplier } from "./input";
 import { Money } from "./money";
 import { paymentRate, recordPayment, voidPayment } from "./payments";
+import { assertPeriodOpen } from "./period";
 import { lockDocument } from "./state";
 import type { Totals } from "./totals";
 import { updateDocumentWith, type HeaderChanges } from "./update";
@@ -289,17 +290,23 @@ async function paymentStays(
   return needed.eq(whole.amount) && payerStays && rateStays;
 }
 
-/** The bill's live payments name the contact the bill names now. */
+/** The bill's live payments name the contact the bill names now; one in a closed period refuses it. */
 async function movePaymentsToSupplier(
   db: Db,
   orgId: string,
   documentId: string,
 ): Promise<void> {
   const { contactId } = await lockDocument(db, orgId, documentId);
-  const ids = (await activePayments(db, orgId, documentId)).map(
-    (h) => h.payment.id,
+  const moved = (await activePayments(db, orgId, documentId))
+    .map((h) => h.payment)
+    .filter((p) => p.contactId !== contactId);
+  if (moved.length === 0) return;
+  await assertPeriodOpen(
+    db,
+    orgId,
+    moved.map((p) => p.paidOn),
   );
-  if (ids.length === 0) return;
+  const ids = moved.map((p) => p.id);
   await db
     .update(payments)
     .set({ contactId })
