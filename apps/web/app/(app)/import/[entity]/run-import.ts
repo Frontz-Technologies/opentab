@@ -1,6 +1,6 @@
 // The wizard's loop over the batches of one file.
 import type { CapabilityErrorDto } from "@/lib/capabilities";
-import type { RefusedRow } from "@/lib/import/core/types";
+import type { RefusedRow } from "@/lib/import";
 import { importRecords } from "./actions";
 
 export interface ImportArgs {

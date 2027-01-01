@@ -1,6 +1,6 @@
 import type { CapabilityErrorDto } from "@/lib/capabilities";
 // Deep import on purpose: the index pulls server code into this client bundle.
-import { DEMO_REASON } from "@/lib/permissions/demo-limits";
+import { DEMO_REASON } from "@/lib/permissions";
 
 export { DEMO_REASON };
 

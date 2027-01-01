@@ -23,3 +23,4 @@ export {
   CANCEL_UNSUPPORTED_CODE,
   NO_CREDENTIALS_CODE,
 } from "./cancel-codes";
+export { getLegalUrls } from "./legal";

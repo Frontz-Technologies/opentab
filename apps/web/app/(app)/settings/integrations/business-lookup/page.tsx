@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/layout/page-header";
 import { getSession } from "@/lib/session";
-import { businessLookupSources } from "@/lib/business-lookup/registry";
+import { businessLookupSources } from "@/lib/business-lookup";
 
 export default async function BusinessLookupSettingsPage() {
   const session = await getSession();

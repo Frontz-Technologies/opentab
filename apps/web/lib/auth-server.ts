@@ -10,7 +10,7 @@ import { createLogger } from "./logging/logger";
 import { mcpAuthOptions } from "./mcp";
 import { createAuthRateLimitStorage } from "./rate-limit";
 import { createCompany } from "./company";
-import { companyChoiceSchema } from "./entities/company";
+import { companyChoiceSchema } from "@/lib/entities";
 import {
   demoClosedPlugin,
   demoLimitsPlugin,

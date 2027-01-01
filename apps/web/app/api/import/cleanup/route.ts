@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/authorize";
 import { deleteStoredFile } from "@/lib/storage";
-import { isValidImportId } from "@/lib/import/import-id";
+import { isValidImportId } from "@/lib/import";
 
 // Cleanup endpoint for the import wizard's beforeunload sendBeacon POST. Server
 // Actions require a CSRF action header that sendBeacon can't send.

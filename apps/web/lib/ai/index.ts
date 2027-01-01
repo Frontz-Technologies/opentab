@@ -29,6 +29,7 @@ export {
   getAiSettingsSecret,
   getAiSettingsSecretResult,
   getAiSetupState,
+  isReceiptExtractionEnabled,
   isBaseUrlDeploymentControlled,
   isStoredBaseUrlRejected,
 } from "./settings";
@@ -41,3 +42,10 @@ export type { CapabilityFlag, ModelCapabilities } from "./model-capabilities";
 /** Drops saved tool parts whose tool is no longer offered, before the history goes to the model. */
 export { dropUnknownToolParts } from "./drop-unknown-tool-parts";
 export { dropStaleReasoning } from "./drop-stale-reasoning";
+
+export {
+  createAiProvider,
+  createChatModel,
+  type AiUsageContext,
+} from "./provider";
+export { RESPONSE_HEAD_TIMEOUT_MS } from "./pinned-fetch";

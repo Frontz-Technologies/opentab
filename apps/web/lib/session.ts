@@ -9,8 +9,7 @@ import {
 } from "@opentab/db/schema";
 import { eq } from "drizzle-orm";
 import { inUser } from "./tenancy";
-import { parseTaxSettings } from "./reports/tax/settings";
-import type { OrgTaxSettings } from "./reports/tax/types";
+import { parseTaxSettings, type OrgTaxSettings } from "@/lib/reports";
 import type { MemberRole } from "@/lib/permissions";
 import { isDemoAccountClosed } from "./demo";
 

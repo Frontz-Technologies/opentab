@@ -8,8 +8,11 @@ import {
   type CapabilityResult,
 } from "@/lib/capabilities";
 import { runAction } from "@/lib/web-context";
-import { checkReceiptFile } from "@/lib/expenses/file-checks";
-import { readReceipt, type ReceiptRead } from "@/lib/expenses/read-receipt";
+import {
+  checkReceiptFile,
+  readReceipt,
+  type ReceiptRead,
+} from "@/lib/expenses";
 import { factsOf, putClaimedFile } from "@/lib/files";
 import { createLogger } from "@/lib/logging";
 import { authorizeSession } from "@/lib/authorize";

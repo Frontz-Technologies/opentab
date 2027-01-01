@@ -13,3 +13,4 @@ export type { UnitCode } from "./units";
 export { canBePaidOn } from "./paid-date";
 export { MOST_AMOUNT } from "./limits";
 export * from "./vat-exemption";
+export { quoteFigures, withFigures } from "./quote-figures";

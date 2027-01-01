@@ -93,3 +93,25 @@ describe("what the books reach", () => {
     expect(specifiers.has("server-only")).toBe(false);
   });
 });
+
+describe.each(["expenses", "import", "business-lookup"])(
+  "what the browser reaches of lib/%s",
+  (module) => {
+    const { seen, specifiers } = reachedFrom(
+      join(root, `lib/${module}/client.ts`),
+    );
+
+    it("is nothing of the server or the database", () => {
+      expect(
+        [...specifiers].filter((spec) =>
+          /^(server-only$|node:|postgres$|drizzle-orm|@opentab\/db(?!\/rules$))/.test(
+            spec,
+          ),
+        ),
+      ).toEqual([]);
+      expect(
+        [...seen].filter((path) => /lib[\\/](tenancy[\\/]|db\.ts)/.test(path)),
+      ).toEqual([]);
+    });
+  },
+);

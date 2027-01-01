@@ -1,4 +1,4 @@
-import { Money } from "@/lib/books/money";
+import { Money } from "@/lib/books/client";
 import { toAmount } from "@/lib/validation";
 
 export type PriceBasis = "inclusive" | "exclusive" | "unclear";

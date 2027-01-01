@@ -12,11 +12,18 @@ const { layerPolicies } = require("./lib-layers.cjs");
 // Modules on the strict-list get the boundary rule at error level.
 // Add a module here when its migration to the deep-module pattern lands.
 // See docs/CONVENTIONS.md "Module Structure" (added in a later task).
-//
-// Note: business-lookup is intentionally NOT on the strict-list yet —
-// it currently imports sub-paths of lib/country/ and lib/logging/ which
-// haven't been migrated. Once those are migrated (or business-lookup is
-// itself reshaped to use only their indexes), add it here.
+// Kept out of tenancy's index; opentab-db/no-shared-db-import lists who may import them.
+const TENANCY_GUARDED_ENTRIES = {
+  from: { type: "lib-module" },
+  allow: {
+    to: {
+      type: "lib-module",
+      captured: { name: "tenancy" },
+      internalPath: "@(system|backup).ts",
+    },
+  },
+};
+
 const STRICT_LIB_MODULES = [
   "logging",
   "security",
@@ -45,6 +52,22 @@ const STRICT_LIB_MODULES = [
   "document-files",
   "assistant",
   "geo",
+  "reports",
+  "activities",
+  "validation",
+  "config",
+  "entities",
+  "expenses",
+  "import",
+  "ai",
+  "ai-shared",
+  "email",
+  "demo",
+  "business-lookup",
+  "backup",
+  "jobs",
+  "currency",
+  "invoicing",
 ];
 
 // Flat config replaces rule options per file, so every no-restricted-imports
@@ -192,6 +215,7 @@ const eslintConfig = [
               message:
                 "Cross-module imports must go through the module's index.ts. See docs/CONVENTIONS.md 'Module Structure'.",
             },
+            TENANCY_GUARDED_ENTRIES,
           ],
         },
       ],
@@ -230,6 +254,7 @@ const eslintConfig = [
               message:
                 "Cross-module imports must go through the module's index.ts (strict module).",
             },
+            TENANCY_GUARDED_ENTRIES,
           ],
         },
       ],

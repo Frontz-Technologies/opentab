@@ -1,5 +1,5 @@
 import { formatNumber } from "@/lib/currency";
-import type { NumberFormat } from "@/lib/validation/money";
+import type { NumberFormat } from "@/lib/validation";
 
 /** The `ai.proposal` translator, as far as these texts need it. */
 type Words = {
