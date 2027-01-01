@@ -286,7 +286,7 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       `delete from fiscal_period where org_id = '${org}'`,
     );
   });
-  it("an approved void reading its facts while a period closes does not deadlock", async () => {
+  it("an approved void holds no document while its facts wait behind a closing period", async () => {
     const id = await draftInvoice();
     const day = ["2027-06-01"];
     let holder = 0;
@@ -316,6 +316,12 @@ describe.skipIf(!enabled)("lib/books writers race (PostgreSQL)", () => {
       await assertPeriodOpen(tx, org, day);
     });
     await waiting(2);
+    // Holding the document here would close a circle through the queued close.
+    await asApp((tx) =>
+      tx.execute(
+        sql`select id from document where id = ${id} for update nowait`,
+      ),
+    );
     release();
     await Promise.all([writer, closer, approved]);
   });
