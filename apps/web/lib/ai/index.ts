@@ -43,5 +43,9 @@ export type { CapabilityFlag, ModelCapabilities } from "./model-capabilities";
 export { dropUnknownToolParts } from "./drop-unknown-tool-parts";
 export { dropStaleReasoning } from "./drop-stale-reasoning";
 
-export { createAiProvider, type AiUsageContext } from "./provider";
+export {
+  createAiProvider,
+  createChatModel,
+  type AiUsageContext,
+} from "./provider";
 export { RESPONSE_HEAD_TIMEOUT_MS } from "./pinned-fetch";

@@ -5,13 +5,17 @@ import {
   type UserContent,
 } from "ai";
 import { z } from "zod";
-import { RESPONSE_HEAD_TIMEOUT_MS } from "@/lib/ai";
-import { createAiProvider, type AiUsageContext } from "@/lib/ai";
+import {
+  RESPONSE_HEAD_TIMEOUT_MS,
+  createAiProvider,
+  type AiUsageContext,
+  modelCapabilities,
+  type ModelCapabilities,
+  isFeatureEnabled,
+} from "@/lib/ai";
 import { findAiLimitError } from "@/lib/ai-usage";
-import { modelCapabilities, type ModelCapabilities } from "@/lib/ai";
 import { createLogger } from "@/lib/logging";
 import { normalizeMoneyString } from "@/lib/validation";
-import { isFeatureEnabled } from "@/lib/ai";
 
 const log = createLogger("ai-extraction");
 
