@@ -39,18 +39,26 @@ function reachedFrom(entry: string) {
   return { seen, specifiers };
 }
 
+/** `@opentab/db/rules` holds plain lists; the test below keeps it that way. */
+const BROWSER_SAFE = ["decimal.js", "@opentab/db/rules"];
+
 describe("what a browser bundle may reach of the books", () => {
   const { seen, specifiers } = reachedFrom(join(root, "lib/books/client.ts"));
 
   it("is nothing with a server dependency", () => {
     expect(
       [...specifiers].filter(
-        (spec) => !spec.startsWith(".") && spec !== "decimal.js",
+        (spec) => !spec.startsWith(".") && !BROWSER_SAFE.includes(spec),
       ),
     ).toEqual([]);
     expect(
       [...seen].filter((path) => !path.startsWith(join(root, "lib/books"))),
     ).toEqual([]);
+  });
+
+  it("takes from packages/db a file that imports nothing", () => {
+    const rules = resolve(root, "../../packages/db/src/rules.ts");
+    expect([...reachedFrom(rules).specifiers]).toEqual([]);
   });
 });
 
@@ -85,3 +93,25 @@ describe("what the books reach", () => {
     expect(specifiers.has("server-only")).toBe(false);
   });
 });
+
+describe.each(["expenses", "import"])(
+  "what the browser reaches of lib/%s",
+  (module) => {
+    const { seen, specifiers } = reachedFrom(
+      join(root, `lib/${module}/client.ts`),
+    );
+
+    it("is nothing of the server or the database", () => {
+      expect(
+        [...specifiers].filter((spec) =>
+          /^(server-only$|node:|postgres$|drizzle-orm|@opentab\/db(?!\/rules$))/.test(
+            spec,
+          ),
+        ),
+      ).toEqual([]);
+      expect(
+        [...seen].filter((path) => /lib[\\/](tenancy[\\/]|db\.ts)/.test(path)),
+      ).toEqual([]);
+    });
+  },
+);

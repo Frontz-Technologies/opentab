@@ -17,13 +17,16 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { MoneyDisplay } from "@/components/ui/money-display";
 import { formatUnitPrice } from "@/lib/currency";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import { quoteFigures, withFigures } from "@/lib/books/quote-figures";
+import {
+  quoteFigures,
+  withFigures,
+  Money,
+  type UnitCode,
+} from "@/lib/books/client";
 import { randomUUID } from "@/lib/random-uuid";
 import { cn } from "@/lib/utils";
 import { FieldError, EmptyRateHint, errorProps } from "./line-item-parts";
-import type { LineField, LineItem } from "@/lib/entities/document-line";
-import type { LineFormErrors } from "@/lib/entities/document-amounts";
-import { Money, type UnitCode } from "@/lib/books/client";
+import type { LineField, LineItem, LineFormErrors } from "@/lib/entities";
 
 /** What a line takes from a product. */
 export type ProductOption = Pick<

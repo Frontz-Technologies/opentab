@@ -1,7 +1,7 @@
 import { generateObject, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 import { isFeatureEnabled } from "@/lib/ai";
-import { createAiProvider, type AiUsageContext } from "@/lib/ai/provider";
+import { createAiProvider, type AiUsageContext } from "@/lib/ai";
 import { findAiLimitError } from "@/lib/ai-usage";
 import { createLogger } from "@/lib/logging";
 

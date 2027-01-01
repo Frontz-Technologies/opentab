@@ -1,6 +1,6 @@
 import type { CapabilityErrorDto } from "@/lib/capabilities";
 // Deep import on purpose: the index pulls server code into this client bundle.
-import { DEMO_REASON } from "@/lib/permissions/demo-limits";
+import { DEMO_REASON } from "@/lib/permissions";
 
 export { DEMO_REASON };
 
@@ -27,6 +27,7 @@ const ISSUE_KEYS: Record<string, string> = {
   start_year_in_future: "capabilityErrors.startYearInFuture",
   tax_id_unreadable: "capabilityErrors.taxIdUnreadable",
   tax_id_too_long: "capabilityErrors.taxIdTooLong",
+  time_zone_invalid: "capabilityErrors.timeZoneInvalid",
 };
 
 /**

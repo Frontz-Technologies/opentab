@@ -10,7 +10,7 @@ import { DashboardClient } from "./dashboard-client";
 import { EmptyKpiCards } from "./empty-kpi-cards";
 import { unwrapResult } from "@/components/forms/unwrap-result";
 import { getDashboardData, hasAnyData } from "./actions";
-import type { PeriodKey } from "@/lib/reports/types";
+import type { PeriodKey } from "@/lib/reports";
 import { getCountryProvider } from "@/lib/country";
 
 export default async function DashboardPage({

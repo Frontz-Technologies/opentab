@@ -4,18 +4,17 @@ const { getRowMock } = vi.hoisted(() => ({
   getRowMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
+// The select chain answers with the row; a scope hands the same stand-in over.
+const { db } = vi.hoisted(() => ({
   db: {
     select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: () => getRowMock(),
-        }),
-      }),
+      from: () => ({ where: () => ({ limit: () => getRowMock() }) }),
     }),
-  },
+  } as never,
 }));
-
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (tx: unknown) => unknown) => fn(db),
+}));
 vi.mock("@/lib/ai/encryption", () => ({
   encryptApiKey: () => ({ encrypted: "x", iv: "y" }),
   decryptApiKey: () => "decrypted",
@@ -47,7 +46,7 @@ describe("getAiSettings — override flags from env", () => {
   });
 
   it("all override flags false when no env is set", async () => {
-    const result = await getAiSettings("org-1");
+    const result = await getAiSettings("org-1", db);
     expect(result?.apiKeyOverriddenByEnv).toBe(false);
     expect(result?.chatModelOverriddenByEnv).toBe(false);
     expect(result?.extractionModelOverriddenByEnv).toBe(false);
@@ -55,26 +54,26 @@ describe("getAiSettings — override flags from env", () => {
 
   it("apiKeyOverriddenByEnv true when AI_API_KEY is set", async () => {
     process.env.AI_API_KEY = "env-key";
-    const result = await getAiSettings("org-1");
+    const result = await getAiSettings("org-1", db);
     expect(result?.apiKeyOverriddenByEnv).toBe(true);
   });
 
   it("chatModelOverriddenByEnv true when AI_MODEL_CHAT is set", async () => {
     process.env.AI_MODEL_CHAT = "openai/gpt-4o-mini";
-    const result = await getAiSettings("org-1");
+    const result = await getAiSettings("org-1", db);
     expect(result?.chatModelOverriddenByEnv).toBe(true);
     expect(result?.extractionModelOverriddenByEnv).toBe(false);
   });
 
   it("extractionModelOverriddenByEnv true when AI_MODEL_EXTRACTION is set", async () => {
     process.env.AI_MODEL_EXTRACTION = "openai/gpt-4o";
-    const result = await getAiSettings("org-1");
+    const result = await getAiSettings("org-1", db);
     expect(result?.extractionModelOverriddenByEnv).toBe(true);
     expect(result?.chatModelOverriddenByEnv).toBe(false);
   });
 
   it("returned shape includes chatModel + extractionModel + override flags", async () => {
-    const result = await getAiSettings("org-1");
+    const result = await getAiSettings("org-1", db);
     expect(result).toMatchObject({
       enabled: true,
       chatModel: "anthropic/claude-3-haiku",
@@ -94,6 +93,6 @@ describe("getAiSettings — override flags from env", () => {
     getRowMock.mockResolvedValue([]);
     process.env.AI_API_KEY = "env-key";
     process.env.AI_MODEL_CHAT = "openai/gpt-4o-mini";
-    expect(await getAiSettings("org-1")).toBeNull();
+    expect(await getAiSettings("org-1", db)).toBeNull();
   });
 });

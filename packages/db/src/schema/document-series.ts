@@ -13,16 +13,10 @@ import {
 import { sql } from "drizzle-orm";
 import { organisations } from "./organisations";
 import { orgIsolation } from "./tenancy";
+import { KIND_RULES, KINDS, quoted } from "../rules";
 
-// Kinds that are numbered by a series; the bill kinds carry the supplier's number.
-// apps/web/__tests__/db/document-kind-lists.test.ts compares this list with lib/books.
-const SALE_KINDS = [
-  "invoice",
-  "credit_note",
-  "debit_note",
-  "proforma",
-  "quote",
-];
+// Only a sale is numbered by a series; a bill carries the supplier's number.
+const SALE_KINDS = KINDS.filter((k) => KIND_RULES[k].direction === "sale");
 
 /** Numbering series per document kind, holding the next number to hand out. */
 export const documentSeries = pgTable(
@@ -48,7 +42,7 @@ export const documentSeries = pgTable(
     unique("document_series_org_id_kind_key").on(t.orgId, t.id, t.kind),
     check(
       "document_series_kind_valid",
-      sql.raw(`kind IN (${SALE_KINDS.map((k) => `'${k}'`).join(", ")})`),
+      sql.raw(`kind IN (${quoted(SALE_KINDS)})`),
     ),
     uniqueIndex("document_series_org_kind_prefix_idx").on(
       t.orgId,

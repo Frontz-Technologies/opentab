@@ -51,6 +51,7 @@ async function newOrg(): Promise<string> {
     .values({
       name: `Sales Run ${orgSeq}`,
       slug: `t-sales-run-${orgSeq}`,
+      timeZone: "Europe/Athens",
       countryCode: "GR",
       defaultCurrency: "EUR",
     })

@@ -31,11 +31,17 @@ const input = {
   name: "Acme",
   country: "JP",
   currency: "USD",
+  timeZone: "UTC",
 } as const;
 
 describe("createCompanySchema", () => {
   it("takes Kosovo, which names suppliers too", () => {
-    const xk = { name: "Acme", country: "XK", currency: "EUR" };
+    const xk = {
+      name: "Acme",
+      country: "XK",
+      currency: "EUR",
+      timeZone: "UTC",
+    };
     expect(createCompanySchema.safeParse(xk).success).toBe(true);
   });
 });

@@ -12,16 +12,15 @@ import {
 import { runImportBatches, type ImportTotals } from "./run-import";
 import {
   buildSamplesByHeader,
+  loadMapping,
   MAX_HEADERS,
   MAX_HEADER_CHARS,
-} from "@/lib/import/core/samples";
+  buildErrorCsv,
+  type ImportTranslator,
+} from "@/lib/import/client";
 import { isForbidden } from "@/components/forms/is-forbidden";
 import { forbiddenMessage } from "@/components/forms/capability-error";
 import { useNumberFormat } from "@/components/providers/number-format-provider";
-import {
-  buildErrorCsv,
-  type ImportTranslator,
-} from "@/lib/import/core/error-csv";
 import { WizardStepper } from "@/components/import/wizard-stepper";
 import { UploadDropzone } from "@/components/import/upload-dropzone";
 import { type AiSuggestion } from "@/components/import/mapping-panel";
@@ -241,8 +240,7 @@ export function ImportWizard({ entityKey, salesImport, fields }: WizardProps) {
         return;
       }
 
-      const { autoMap } = await import("@/lib/import/core/mapper");
-      const { getImporter } = await import("@/lib/import/importers");
+      const { autoMap, getImporter } = await loadMapping();
       const importer = getImporter(entityKey);
       const mapping = autoMap(result.parsed.headers, importer.aliases);
       dispatch({ type: "PARSED", parsed: result.parsed, mapping });

@@ -1,4 +1,4 @@
-import { localizeSeparators, type NumberFormat } from "@/lib/validation/money";
+import { localizeSeparators, type NumberFormat } from "@/lib/validation";
 
 /** The date formats a user can pick in the general settings. */
 type UserDateFormat = "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";

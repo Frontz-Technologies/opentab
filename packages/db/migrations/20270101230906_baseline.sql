@@ -218,6 +218,7 @@ CREATE TABLE "country_integration_submission" (
 	"error_code" varchar(50),
 	"error_message" text,
 	"attempt_count" integer DEFAULT 0 NOT NULL,
+	"unclear" boolean GENERATED ALWAYS AS (status in (4, 6) and attempt_count > 0 and coalesce(error_code = 'SEND_UNCLEAR', response_json is null)) STORED NOT NULL,
 	"next_retry_at" timestamp with time zone,
 	"submitted_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -270,7 +271,7 @@ CREATE TABLE "document_line_tax" (
 	CONSTRAINT "document_line_tax_type_valid" CHECK ("document_line_tax"."tax_type" in ('vat','withholding','stamp_duty','fee','other')),
 	CONSTRAINT "document_line_tax_amount_nonneg" CHECK ("document_line_tax"."amount" >= 0),
 	CONSTRAINT "document_line_tax_finite" CHECK ("document_line_tax"."rate" <> 'NaN' AND "document_line_tax"."base_amount" <> 'NaN' AND "document_line_tax"."amount" <> 'NaN'),
-	CONSTRAINT "document_line_tax_vat_category" CHECK ("document_line_tax"."tax_type" <> 'vat' or coalesce("document_line_tax"."category_code" in ('S','Z','E','AE','K','G','O','L','M'), false)),
+	CONSTRAINT "document_line_tax_vat_category" CHECK ("document_line_tax"."tax_type" <> 'vat' or coalesce("document_line_tax"."category_code" in ('L', 'M', 'S', 'Z', 'E', 'AE', 'K', 'G', 'O'), false)),
 	CONSTRAINT "document_line_tax_vat_s" CHECK ("document_line_tax"."tax_type" <> 'vat' or "document_line_tax"."category_code" <> 'S' or (coalesce("document_line_tax"."rate" > 0, false) and ("document_line_tax"."exemption_reason_code" is null and "document_line_tax"."exemption_reason_text" is null))),
 	CONSTRAINT "document_line_tax_vat_z" CHECK ("document_line_tax"."tax_type" <> 'vat' or "document_line_tax"."category_code" <> 'Z' or (coalesce("document_line_tax"."rate" = 0, false) and "document_line_tax"."amount" = 0 and ("document_line_tax"."exemption_reason_code" is null and "document_line_tax"."exemption_reason_text" is null))),
 	CONSTRAINT "document_line_tax_vat_e" CHECK ("document_line_tax"."tax_type" <> 'vat' or "document_line_tax"."category_code" <> 'E' or (coalesce("document_line_tax"."rate" = 0, false) and "document_line_tax"."amount" = 0)),
@@ -296,7 +297,7 @@ CREATE TABLE "document_line" (
 	CONSTRAINT "document_line_finite" CHECK ("document_line"."quantity" <> 'NaN' AND "document_line"."unit_price" <> 'NaN' AND "document_line"."net_amount" <> 'NaN'),
 	CONSTRAINT "document_line_quantity_positive" CHECK ("document_line"."quantity" > 0),
 	CONSTRAINT "document_line_unit_price_nonneg" CHECK ("document_line"."unit_price" >= 0),
-	CONSTRAINT "document_line_unit_code_valid" CHECK ("document_line"."unit_code" is null or "document_line"."unit_code" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK'))
+	CONSTRAINT "document_line_unit_code_valid" CHECK ("document_line"."unit_code" is null or "document_line"."unit_code" in ('C62', 'HUR', 'DAY', 'E48', 'MON', 'KGM', 'LTR', 'MTR', 'KMT', 'MTK'))
 );
 --> statement-breakpoint
 ALTER TABLE "document_line" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -308,7 +309,7 @@ CREATE TABLE "document_link" (
 	"type" text NOT NULL,
 	"amount" numeric(15, 2),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "document_link_type_valid" CHECK ("document_link"."type" in ('credits','debits','converted_from')),
+	CONSTRAINT "document_link_type_valid" CHECK ("document_link"."type" in ('credits', 'debits', 'converted_from')),
 	CONSTRAINT "document_link_amount_valid" CHECK ("document_link"."amount" IS NULL OR ("document_link"."type" = 'credits' AND "document_link"."amount" > 0 AND "document_link"."amount" <> 'NaN')),
 	CONSTRAINT "document_link_not_self" CHECK ("document_link"."from_document_id" <> "document_link"."to_document_id")
 );
@@ -735,6 +736,7 @@ CREATE TABLE "organisation" (
 	"tax_id" varchar(50),
 	"tax_authority" varchar(255),
 	"country_code" varchar(2) NOT NULL,
+	"time_zone" varchar(64) NOT NULL,
 	"default_currency" varchar(3) NOT NULL,
 	"fiscal_year_start" integer DEFAULT 1 NOT NULL,
 	"address_line1" varchar(255),
@@ -809,8 +811,8 @@ CREATE TABLE "product" (
 	CONSTRAINT "product_org_id_id_idx" UNIQUE("org_id","id"),
 	CONSTRAINT "product_unit_price_not_negative" CHECK ("product"."unit_price" >= 0),
 	CONSTRAINT "product_rate_range" CHECK ("product"."rate" between 0 and 100),
-	CONSTRAINT "product_unit_code_valid" CHECK ("product"."unit_code" is null or "product"."unit_code" in ('C62','HUR','DAY','E48','MON','KGM','LTR','MTR','KMT','MTK')),
-	CONSTRAINT "product_category_code_valid" CHECK ("product"."category_code" in ('S','Z','E','AE','K','G','O')),
+	CONSTRAINT "product_unit_code_valid" CHECK ("product"."unit_code" is null or "product"."unit_code" in ('C62', 'HUR', 'DAY', 'E48', 'MON', 'KGM', 'LTR', 'MTR', 'KMT', 'MTK')),
+	CONSTRAINT "product_category_code_valid" CHECK ("product"."category_code" in ('S', 'Z', 'E', 'AE', 'K', 'G', 'O')),
 	CONSTRAINT "product_rate_category_valid" CHECK ("product"."rate" is null or ("product"."category_code" = 'S') = ("product"."rate" > 0))
 );
 --> statement-breakpoint
@@ -886,7 +888,6 @@ CREATE TABLE "user" (
 	"password_hash" text DEFAULT '' NOT NULL,
 	"email_verified" boolean DEFAULT false NOT NULL,
 	"locale" varchar(5) DEFAULT 'en' NOT NULL,
-	"timezone" varchar(50) DEFAULT 'UTC' NOT NULL,
 	"image" text,
 	"is_demo" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,

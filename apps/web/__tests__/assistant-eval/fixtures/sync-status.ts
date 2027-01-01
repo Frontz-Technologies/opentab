@@ -31,6 +31,7 @@ export async function seedSyncStatus(db: TestDb): Promise<void> {
     id: ORG_SYNC,
     name: "Sync",
     slug: "sync",
+    timeZone: "Europe/Athens",
     countryCode: "GR",
     defaultCurrency: "EUR",
   });
@@ -68,6 +69,7 @@ export async function seedNewMailbox(db: TestDb): Promise<void> {
     id: ORG_SYNC_NEW_MAILBOX,
     name: "New mailbox",
     slug: "sync-new-mailbox",
+    timeZone: "Europe/Athens",
     countryCode: "GR",
     defaultCurrency: "EUR",
   });

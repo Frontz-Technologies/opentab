@@ -7,7 +7,7 @@ import {
   beforeEach,
   vi,
 } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import {
   documentFlags,
@@ -25,7 +25,7 @@ import {
   page,
   type InvoiceSpec,
 } from "./helpers/mydata-sync-fixtures";
-import { closePeriod } from "./books/writer-fixtures";
+import { closePeriod, createDocument } from "./books/writer-fixtures";
 import { voidedByPerson } from "./helpers/purchase-view";
 import { orgScope } from "./helpers/org-scope";
 
@@ -109,7 +109,9 @@ const { claimUnsettledSources, stageSourceFile, updateRecordsAfterAct } =
 const { describeExceptions, listExceptions } =
   await import("./helpers/inbox-readers");
 const { resolveFlag } = await import("./helpers/inbox-writers");
-const { voidBill, voidPayment } = await import("@/lib/books");
+const { recordAutomaticPayment, voidBill, voidPayment } =
+  await import("@/lib/books");
+const { closeStaleDoubts } = await import("@/lib/inbox");
 const { fillMissingVat } = await import(`${base}/fill-vat`);
 const { raisePaymentDoubt } = await import("@/lib/inbox/payment-doubt");
 const { completeSourceRecord } = await import("./helpers/ingest");
@@ -189,8 +191,13 @@ const doubts = async () =>
   (await listExceptions(orgId)).filter((r) => r.flagKind === "payment_doubted");
 const inDays = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-const undo = async () =>
-  voidPayment(db(), { orgId, paymentId: (await live())[0].id });
+const undo = async () => {
+  const [{ id }] = await live();
+  await db().transaction(async (tx) => {
+    await voidPayment(tx, { orgId, paymentId: id });
+    await closeStaleDoubts(tx, orgId);
+  });
+};
 
 beforeAll(async () => {
   const ctx = await createTestDb();
@@ -707,6 +714,56 @@ describe("a later copy that speaks against the proof", () => {
     await undo();
     expect(await doubts()).toEqual([]);
   });
+
+  it.each(["open", "dismissed"] as const)(
+    "a merge takes the %s doubt along with the payment",
+    async (status) => {
+      const older = await createDocument(db(), orgId, "bill", {});
+      const newer = await createDocument(db(), orgId, "bill", {});
+      const paid = await recordAutomaticPayment(db(), {
+        orgId,
+        documentId: newer,
+        paid: { origin: "file", proof: "PAID", today: DAY },
+      });
+      const [, suggestion] = await db()
+        .insert(documentFlags)
+        .values([
+          {
+            orgId,
+            kind: "payment_doubted",
+            status,
+            documentId: newer,
+            detailJson: { quote: "PAID", paymentId: paid!.paymentId },
+          },
+          {
+            orgId,
+            kind: "suggested_match",
+            documentId: newer,
+            relatedDocumentId: older,
+          },
+        ])
+        .returning();
+
+      expect(await resolveFlag(orgId, suggestion.id, "same_document")).toEqual({
+        kind: "resolved",
+      });
+
+      const [doubt] = await db()
+        .select()
+        .from(documentFlags)
+        .where(
+          and(
+            eq(documentFlags.orgId, orgId),
+            eq(documentFlags.kind, "payment_doubted"),
+          ),
+        );
+      expect(doubt).toMatchObject({
+        status,
+        documentId: older,
+        detailJson: { quote: "PAID", paymentId: (await live())[0].id },
+      });
+    },
+  );
 
   it("Undo closes the doubt with the payment", async () => {
     await mail();

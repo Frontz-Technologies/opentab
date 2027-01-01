@@ -24,6 +24,7 @@ async function seed() {
       defaultCurrency: "EUR",
       taxId: "123456789",
       countryCode: "GR",
+      timeZone: "Europe/Athens",
     })
     .returning();
 

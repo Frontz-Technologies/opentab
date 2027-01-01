@@ -1,8 +1,6 @@
 import { eq } from "drizzle-orm";
 import { orgMemberships, organisations, users } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { db as sharedDb } from "@/lib/db";
-import { getCountryProvider } from "@/lib/country";
 import { currentTraceId } from "@/lib/logging";
 import { companyZone } from "@/lib/inbox";
 import type { QueueName } from "@/lib/jobs";
@@ -10,6 +8,7 @@ import { inOrg, inUser } from "@/lib/tenancy";
 import type { Principal } from "@/lib/permissions";
 import { todayInZone } from "@/lib/reports";
 import type { Surface } from "./define";
+import { unopened } from "./scope";
 import { CapabilityError } from "./errors";
 
 export type Actor =
@@ -74,16 +73,6 @@ export type HookScope = {
   inOrg<T>(fn: (db: Db) => Promise<T>): Promise<T>;
 };
 
-function validZone(zone: string | null | undefined): string {
-  if (!zone) return "UTC";
-  try {
-    new Intl.DateTimeFormat("en-CA", { timeZone: zone });
-    return zone;
-  } catch {
-    return "UTC";
-  }
-}
-
 export type BuildContextInput = {
   principal: Principal;
   actor?: Actor;
@@ -96,12 +85,12 @@ export type BuildContextInput = {
   countryCode: string;
   baseCurrency: string;
   locale: string;
-  timeZone?: string | null;
-  /** Used while the saved zone is still the column default, "UTC". */
-  defaultTimeZone?: string | null;
+  /** The company's zone: its stored value. */
+  timeZone: string;
   traceId?: string | null;
   now?: () => Date;
-  db: Db;
+  /** The pool the scopes open on; the app pool when unset. */
+  db?: Db;
 };
 
 /** Pure builder. The web context and tests use it; nothing else builds. */
@@ -118,16 +107,12 @@ export function buildContext(input: BuildContextInput): ExecutionContext {
     org: {
       countryCode: input.countryCode,
       baseCurrency: input.baseCurrency,
-      timeZone: validZone(
-        input.timeZone && input.timeZone !== "UTC"
-          ? input.timeZone
-          : (input.defaultTimeZone ?? input.timeZone),
-      ),
+      timeZone: input.timeZone,
       locale: input.locale,
     },
     traceId: input.traceId ?? null,
     now: input.now ?? (() => new Date()),
-    db: input.db,
+    db: input.db ?? unopened,
   };
 }
 
@@ -173,7 +158,6 @@ export async function contextForMcp(
       const [user] = await conn
         .select({
           locale: users.locale,
-          timezone: users.timezone,
           isDemo: users.isDemo,
         })
         .from(users)
@@ -197,10 +181,9 @@ export async function contextForMcp(
     countryCode: org.countryCode,
     baseCurrency: org.defaultCurrency,
     locale: user.locale,
-    timeZone: user.timezone,
-    defaultTimeZone: getCountryProvider(org.countryCode).defaultTimeZone,
+    timeZone: org.timeZone,
     traceId: currentTraceId() ?? null,
-    db: testDb ?? sharedDb,
+    db: testDb,
   });
 }
 
@@ -236,11 +219,11 @@ export async function contextForJob(
     locale: "en",
     timeZone,
     traceId: currentTraceId() ?? null,
-    db: testDb ?? sharedDb,
+    db: testDb,
   });
 }
 
-/** Today's date (YYYY-MM-DD) in the context's zone. */
+/** The company's date (YYYY-MM-DD) now. */
 export function todayFor(ctx: ExecutionContext): string {
   return todayInZone(ctx.now(), ctx.org.timeZone);
 }

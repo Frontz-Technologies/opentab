@@ -18,8 +18,8 @@ const { dbHolder, failing, revenueCalls, logError } = vi.hoisted(() => ({
   failing: new Set<string>(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -89,7 +89,6 @@ describe("dashboard data when a card's query fails", () => {
       id: "u1",
       email: "u@example.test",
       name: "U",
-      timezone: "UTC",
     });
     const [c] = await created.db
       .insert(contacts)

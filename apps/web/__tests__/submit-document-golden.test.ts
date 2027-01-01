@@ -65,6 +65,7 @@ beforeAll(async () => {
     id: orgId,
     name: "Org",
     slug: `o-${orgId}`,
+    timeZone: "Europe/Athens",
     defaultCurrency: "EUR",
     countryCode: "GR",
     taxId: "123456789",

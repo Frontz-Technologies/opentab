@@ -150,7 +150,7 @@ mkbuckets stka
 
 say "seed two organisations"
 sqlin stka <<'SQL'
-insert into organisation (name, slug, country_code, default_currency) values ('Org One', 'stack-one', 'GR', 'EUR'), ('Org Two', 'stack-two', 'GR', 'EUR');
+insert into organisation (name, slug, country_code, default_currency, time_zone) values ('Org One', 'stack-one', 'GR', 'EUR', 'Europe/Athens'), ('Org Two', 'stack-two', 'GR', 'EUR', 'Europe/Athens');
 insert into contact (org_id, display_name) select id, 'Customer of '||slug from organisation;
 insert into document (org_id, contact_id, kind, direction, type_code, origin, issuer, status, number, counterparty_name, issue_date, currency_code, exchange_rate, amounts_mode, line_net_total, tax_exclusive_total, vat_total, tax_inclusive_total, payable_total)
   select org_id, id, 'invoice', 'sale', '380', 'manual', 'opentab', 'issued', 'STACK-DOC-'||display_name, display_name, current_date, 'EUR', 1, 'recorded', '20.00', '20.00', '4.80', '24.80', '24.80' from contact;

@@ -4,16 +4,14 @@ const { getRowMock } = vi.hoisted(() => ({
   getRowMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  db: {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: () => getRowMock(),
-        }),
+// A scope hands over a select chain that answers with the row.
+vi.mock("@/lib/tenancy", () => ({
+  inOrg: (_scope: unknown, fn: (db: unknown) => unknown) =>
+    fn({
+      select: () => ({
+        from: () => ({ where: () => ({ limit: () => getRowMock() }) }),
       }),
     }),
-  },
 }));
 
 vi.mock("@/lib/ai/encryption", () => ({

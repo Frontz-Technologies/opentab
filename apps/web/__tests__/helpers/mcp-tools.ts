@@ -27,6 +27,7 @@ export function ctxOn(
         : { kind: "agent", threadId: "thread-1" },
     countryCode: "GR",
     baseCurrency: "EUR",
+    timeZone: "Europe/Athens",
     locale: "en",
     db: db as never,
   });

@@ -24,8 +24,8 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", async () =>
-  (await import("../helpers/shared-db-mock")).sharedDbModule(),
+vi.mock("@/lib/tenancy/pool", async () =>
+  (await import("../helpers/shared-db-mock")).sharedPoolModule(),
 );
 
 vi.mock("@/lib/session", () => ({

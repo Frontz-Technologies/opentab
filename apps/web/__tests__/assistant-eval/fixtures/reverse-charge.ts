@@ -27,6 +27,7 @@ export async function seedReverseCharge(db: TestDb): Promise<void> {
     id: ORG_REVERSE,
     name: "Reverse Charge Co",
     slug: "reverse-charge",
+    timeZone: "Europe/Athens",
     defaultCurrency: "EUR",
     countryCode: "GR",
     vatRegistered: true,

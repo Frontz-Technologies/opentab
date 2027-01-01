@@ -3,9 +3,6 @@ import { getSession } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCountryProvider } from "@/lib/country";
-import { eq } from "drizzle-orm";
-import { userPreferences } from "@opentab/db/schema";
-import { db } from "@/lib/db";
 import { orgHasRecords } from "@/lib/books";
 import { inOrg } from "@/lib/tenancy";
 import { CompanyForm } from "./company-form";
@@ -17,10 +14,6 @@ export default async function OrganisationSettingsPage() {
   const tNav = await getTranslations("nav");
   const tCommon = await getTranslations("common");
   const canManage = can(session.role, "settings.manage");
-  const [prefs] = await db
-    .select({ numberFormat: userPreferences.numberFormat })
-    .from(userPreferences)
-    .where(eq(userPreferences.userId, session.user.id));
   const currencyLocked =
     canManage &&
     (await inOrg(
@@ -50,7 +43,7 @@ export default async function OrganisationSettingsPage() {
             efkaOptions={efkaOptions(
               getCountryProvider(session.org.countryCode),
               (level, amount) => t("efkaCategoryOption", { level, amount }),
-              prefs?.numberFormat ?? "eu",
+              session.user.numberFormat ?? "eu",
             )}
             initialData={{
               name: session.org.name,
@@ -59,6 +52,7 @@ export default async function OrganisationSettingsPage() {
               taxId: session.org.taxId ?? "",
               taxAuthority: session.org.taxAuthority ?? "",
               country: session.org.countryCode,
+              timeZone: session.org.timeZone,
               addressLine1: session.org.addressLine1 ?? "",
               addressLine2: session.org.addressLine2 ?? "",
               city: session.org.city ?? "",

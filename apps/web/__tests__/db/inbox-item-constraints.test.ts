@@ -12,7 +12,7 @@ async function idOf(query: ReturnType<typeof sql>): Promise<string> {
 /** An organisation with a file on a document, and an inbox item pointing at that document. */
 async function seed(slug: string) {
   const orgId = await idOf(
-    sql`insert into organisation (name, slug, country_code, default_currency) values (${slug}, ${slug}, 'CH', 'EUR') returning id`,
+    sql`insert into organisation (name, slug, country_code, default_currency, time_zone) values (${slug}, ${slug}, 'CH', 'EUR', 'UTC') returning id`,
   );
   const contactId = await idOf(
     sql`insert into contact (org_id, display_name) values (${orgId}, 'C') returning id`,

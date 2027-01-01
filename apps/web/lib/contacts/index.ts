@@ -15,13 +15,13 @@ export {
   VAT_SCHEME,
   selectContactsWithVat,
   withVatNumber,
-  withVatNumbers,
 } from "./tax-fields";
 export type {
   ContactTaxFields,
   ContactWithTaxFields,
   ContactWithVat,
 } from "./tax-fields";
+export { listContacts, readContact, recentContacts } from "./read";
 export {
   contactIdsByTaxId,
   lockedContactIdByTaxId,

@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/session";
-import { db } from "@/lib/db";
-import { expenseCategories, expenseGroups } from "@opentab/db/schema";
-import { eq, asc } from "drizzle-orm";
-import { ensureCategoriesSeeded } from "@/lib/expenses/category-seed";
+import {
+  listExpenseCategories,
+  listExpenseGroups,
+  ensureCategoriesSeeded,
+} from "@/lib/expenses";
+import { inOrg } from "@/lib/tenancy";
 import { CategoryList } from "./category-list";
 
 export default async function CategoriesPage() {
@@ -15,19 +17,16 @@ export default async function CategoriesPage() {
 
   const t = await getTranslations("expenses");
 
-  await ensureCategoriesSeeded(session.org.id, session.org.countryCode);
-
-  const groups = await db
-    .select()
-    .from(expenseGroups)
-    .where(eq(expenseGroups.active, true))
-    .orderBy(asc(expenseGroups.sortOrder));
-
-  const categories = await db
-    .select()
-    .from(expenseCategories)
-    .where(eq(expenseCategories.orgId, session.org.id))
-    .orderBy(asc(expenseCategories.sortOrder));
+  const { groups, categories } = await inOrg(
+    { orgId: session.org.id, userId: session.user.id },
+    async (db) => {
+      await ensureCategoriesSeeded(session.org.id, session.org.countryCode, db);
+      return {
+        groups: await listExpenseGroups(db),
+        categories: await listExpenseCategories(db, session.org.id),
+      };
+    },
+  );
 
   return (
     <div className="p-6 space-y-6">

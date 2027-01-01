@@ -26,8 +26,8 @@ const { dbHolder, getSessionMock } = vi.hoisted(() => ({
   getSessionMock: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  get db() {
+vi.mock("@/lib/tenancy/pool", () => ({
+  get appDb() {
     return dbHolder.current;
   },
 }));
@@ -36,17 +36,12 @@ vi.mock("@/lib/session", () => ({
   getSession: getSessionMock,
 }));
 
-import { loadThreadVersioned } from "@/lib/ai-threads/store";
+import * as store from "@/lib/ai-threads/store";
 import {
   AI_THREAD_LIMITS,
-  createThread,
   deriveTitle,
-  deleteThread,
-  listThreads,
-  loadThread,
   placeReply,
   prepareTurn,
-  saveThread,
   shortenReply,
 } from "@/lib/ai-threads";
 import {
@@ -55,6 +50,25 @@ import {
   loadAiThread,
 } from "@/app/actions/ai-threads";
 import { clearOrgData } from "@/lib/demo/populate";
+
+// The store takes the caller's connection; these run it on the test database.
+const createThread = (o: string, u: string, id: string, title: string) =>
+  store.createThread(o, u, id, title, dbHolder.current);
+const deleteThread = (o: string, u: string, id: string) =>
+  store.deleteThread(o, u, id, dbHolder.current);
+const listThreads = (o: string, u: string) =>
+  store.listThreads(o, u, dbHolder.current);
+const loadThread = (o: string, u: string, id: string) =>
+  store.loadThread(o, u, id, dbHolder.current);
+const loadThreadVersioned = (o: string, u: string, id: string) =>
+  store.loadThreadVersioned(o, u, id, dbHolder.current);
+const saveThread = (
+  o: string,
+  u: string,
+  id: string,
+  messages: UIMessage[],
+  expectedVersion?: string,
+) => store.saveThread(o, u, id, messages, expectedVersion, dbHolder.current);
 
 function msg(id: string, text: string): UIMessage {
   return { id, role: "user", parts: [{ type: "text", text }] };

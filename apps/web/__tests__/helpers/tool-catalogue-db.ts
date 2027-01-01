@@ -52,8 +52,7 @@ export function buildToolContext(input: {
   countryCode: string;
   baseCurrency: string;
   role: Role;
-  timeZone?: string | null;
-  defaultTimeZone?: string | null;
+  timeZone?: string;
   now?: () => Date;
   db?: Db;
   channel?: ExecutionContext["channel"];
@@ -75,8 +74,7 @@ export function buildToolContext(input: {
     countryCode: input.countryCode,
     baseCurrency: input.baseCurrency,
     locale: input.locale,
-    timeZone: input.timeZone,
-    defaultTimeZone: input.defaultTimeZone,
+    timeZone: input.timeZone ?? "UTC",
     now: input.now,
     db: input.db as Db,
   });

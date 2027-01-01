@@ -1,6 +1,8 @@
-import { buildAutofilledLineItems } from "@/lib/expenses/autofill-line-items";
-import { acceptExtractionPreview } from "@/lib/expenses/extraction-preview-state";
-import { decidePriceBasis } from "@/lib/expenses/price-basis";
+import {
+  buildAutofilledLineItems,
+  acceptExtractionPreview,
+  decidePriceBasis,
+} from "@/lib/expenses/client";
 import { checkBillMatch } from "../bill-actions";
 import type { UploadedReceipt } from "../upload-actions";
 import { identityOfFields, type BillFields } from "./form-values";

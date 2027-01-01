@@ -80,7 +80,7 @@ vi.mock("@opentab/country-gr/mydata", async (orig) => ({
 
 import { db as appDb } from "@/lib/db";
 import { linkDocumentToBill } from "@/lib/inbox/link";
-import { stageSourceFile } from "@/lib/inbox";
+import { closeStaleDoubts, stageSourceFile } from "@/lib/inbox";
 import { processSourceRecord } from "@/lib/worker/process-source-record";
 import { writeBill } from "@/lib/import/bills/write";
 import { testOrg } from "@opentab/db/test-utils";
@@ -225,9 +225,10 @@ describe.skipIf(!enabled)("the automatic payment under concurrency", () => {
       await gate;
     });
     await ready;
-    const undo = asApp(db, org, (tx) =>
-      voidPayment(tx, { orgId: org, paymentId: paid!.paymentId }),
-    );
+    const undo = asApp(db, org, async (tx) => {
+      await voidPayment(tx, { orgId: org, paymentId: paid!.paymentId });
+      await closeStaleDoubts(tx, org);
+    });
     undo.catch(() => undefined);
     await waitUntilBlockedBy(db, holderPid);
     release();

@@ -147,6 +147,7 @@ describe.skipIf(!enabled)("sale switch speed (real PostgreSQL)", () => {
       principal: { orgId, userId: randomUUID(), role: "owner", demo: false },
       countryCode: "GR",
       baseCurrency: "EUR",
+      timeZone: "Europe/Athens",
       locale: "el",
       db,
     });
