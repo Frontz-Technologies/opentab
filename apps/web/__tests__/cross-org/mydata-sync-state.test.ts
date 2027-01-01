@@ -1,3 +1,4 @@
+import { inOrg } from "@/lib/tenancy";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createTestDb, testOrg } from "@opentab/db/test-utils";
 import { organisations } from "@opentab/db/schema";
@@ -156,6 +157,14 @@ describe("mydata sync state", () => {
     expect(
       (await base.readSyncState(dbHolder.current, orgA, R))?.cursor?.rev,
     ).toBe(6);
+  });
+
+  it("hides another organisation's state in a scope, whatever it asks for", async () => {
+    await base.markRunStarted(dbHolder.current, orgA, R);
+    const seenBy = (orgId: string) =>
+      inOrg({ orgId }, (tx) => base.readSyncState(tx, orgA, R));
+    expect(await seenBy(orgA)).not.toBeNull();
+    expect(await seenBy(orgB)).toBeNull();
   });
 
   it("stores counts and success time, and an error code without success time", async () => {
