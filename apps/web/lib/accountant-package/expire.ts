@@ -6,7 +6,6 @@ import {
 import { db } from "@/lib/db";
 import { createLogger } from "@/lib/logging";
 import { deleteStoredFile } from "@/lib/storage";
-import { dbNow } from "./share-clock";
 import { packageStorageKey } from "./storage-key";
 
 const log = createLogger("accountant-package-expire");
@@ -53,7 +52,7 @@ export async function expirePackages(): Promise<ExpireResult> {
         .where(
           and(
             eq(accountantPackages.status, ACCOUNTANT_PACKAGE_STATUS.READY),
-            sql`${accountantPackages.expiresAt} < ${dbNow} - make_interval(hours => ${EXPIRY_GRACE_HOURS})`,
+            sql`${accountantPackages.expiresAt} < now() - make_interval(hours => ${EXPIRY_GRACE_HOURS})`,
             lastId === null ? undefined : gt(accountantPackages.id, lastId),
           ),
         )

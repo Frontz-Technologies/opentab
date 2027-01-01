@@ -38,8 +38,12 @@ export const products = pgTable(
     taxCategory: taxCategoryEnum("tax_category").notNull().default("standard"),
     vatRate: numeric("vat_rate", { precision: 5, scale: 2 }),
     active: boolean("active").notNull().default(true),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     index("product_org_id_idx").on(table.orgId),

@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { accountantPackages as t } from "@opentab/db/schema";
-import { dbNow } from "./share-clock";
 
 /**
  * True when the link can still open its package: not revoked, neither it nor
@@ -10,8 +9,8 @@ import { dbNow } from "./share-clock";
  */
 export const shareIsActive = sql`(
   ${t.shareRevokedAt} IS NULL
-  AND ${t.shareExpiresAt} > ${dbNow}
-  AND (${t.expiresAt} IS NULL OR ${t.expiresAt} > ${dbNow})
+  AND ${t.shareExpiresAt} > now()
+  AND (${t.expiresAt} IS NULL OR ${t.expiresAt} > now())
   AND ${t.status} = 'ready'
   AND ${t.filePath} IS NOT NULL
   AND ${t.shareMaxDownloads} IS NOT NULL

@@ -200,6 +200,7 @@ describe("getSyncStatus", () => {
     });
     await db().insert(inboxItems).values({
       direction: "purchase",
+      source: "mydata_received",
       orgId: orgB,
       kind: "bill",
       externalRef: "9002",

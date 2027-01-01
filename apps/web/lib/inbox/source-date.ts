@@ -22,7 +22,7 @@ const realMailDateSql = sql<boolean>`(case
  * Day a record counts in: document date, else mail date, else fetch date. Mail
  * date is validated as a real day so bad values cannot fail the query.
  */
-export const sourceDateSql = sql<string>`coalesce(${inboxItems.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, ${inboxItems.fetchedAt}::date)`;
+export const sourceDateSql = sql<string>`coalesce(${inboxItems.issueDate}, case when ${realMailDateSql} then (${MAIL_DATE})::date end, (${inboxItems.fetchedAt} AT TIME ZONE 'UTC')::date)`;
 
 /** A `YYYY-MM-DD` text that is a real calendar day. */
 function isRealDay(value: string): boolean {

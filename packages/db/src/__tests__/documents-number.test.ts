@@ -28,6 +28,7 @@ describe("inbox_item number columns", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase",
+        source: "mydata_received",
         orgId,
         kind: "bill",
         externalRef: "N-1",
@@ -49,6 +50,7 @@ describe("inbox_item number columns", () => {
   it("looks up by org, tax id and normalized number", async () => {
     await db.insert(inboxItems).values({
       direction: "purchase",
+      source: "mydata_received",
       orgId,
       kind: "bill",
       externalRef: "N-2",

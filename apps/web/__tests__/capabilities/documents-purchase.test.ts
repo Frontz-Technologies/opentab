@@ -790,6 +790,7 @@ describe("update_bill", () => {
           orgId: ORG,
           kind: "bill",
           direction: "purchase",
+          source: "mydata_received",
           documentId: made.id,
           status: INBOX_ITEM_STATUS.MATCHED,
         })
@@ -872,6 +873,7 @@ describe("update_bill", () => {
           orgId: ORG,
           kind: "bill",
           direction: "purchase",
+          source: "mydata_received",
           documentId: made.id,
           status: INBOX_ITEM_STATUS.MATCHED,
         })
@@ -944,6 +946,7 @@ describe("void_bill", () => {
           orgId: ORG,
           kind: "bill",
           direction: "purchase",
+          source: "mydata_received",
           documentId,
           status: INBOX_ITEM_STATUS.MATCHED,
         })
@@ -1121,6 +1124,7 @@ describe("supplier_credit", () => {
           orgId: ORG,
           kind: "supplier_credit",
           direction: "purchase",
+          source: "mydata_received",
           documentId: made.id,
           status: INBOX_ITEM_STATUS.MATCHED,
         })

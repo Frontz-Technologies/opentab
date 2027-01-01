@@ -44,6 +44,7 @@ describe("documents schema org isolation", () => {
 
   const inboxValues = (orgId: string, externalRef: string) => ({
     orgId,
+    source: "mydata_received",
     direction: "purchase" as const,
     kind: "bill" as const,
     externalRef,

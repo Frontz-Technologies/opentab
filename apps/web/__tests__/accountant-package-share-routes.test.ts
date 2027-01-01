@@ -12,11 +12,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@opentab/db/test-utils";
 import { accountantPackages, activities } from "@opentab/db/schema";
 import { seedOrgWithUser } from "./helpers/accountant-package-fixture";
-import {
-  DB_UTC_NOW,
-  seedReadyPackage,
-  setShareColumns,
-} from "./helpers/share-fixture";
+import { seedReadyPackage, setShareColumns } from "./helpers/share-fixture";
 
 const { dbHolder, cookieJar, getFileStreamMock } = vi.hoisted(() => ({
   dbHolder: {
@@ -178,7 +174,7 @@ describe("share routes", () => {
 
     it("a right password on an expired link leads to the gone text, no cookie", async () => {
       await setShareColumns(db, packageId, {
-        share_expires_at: `${DB_UTC_NOW} - interval '1 minute'`,
+        share_expires_at: `now() - interval '1 minute'`,
       });
       const res = await post(token, password);
       expect(res.headers.get("location")).toBe(

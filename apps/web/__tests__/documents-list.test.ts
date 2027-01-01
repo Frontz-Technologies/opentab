@@ -57,6 +57,7 @@ describe("document list paging", () => {
     await ctx.db.insert(inboxItems).values([
       ...Array.from({ length: 40 }, (_, n) => ({
         direction: "purchase" as const,
+        source: "mydata_received",
         orgId,
         kind: "bill" as const,
         externalRef: `S-${n}`,

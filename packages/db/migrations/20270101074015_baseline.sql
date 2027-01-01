@@ -13,13 +13,13 @@ CREATE TABLE "account" (
 	"provider_id" text NOT NULL,
 	"access_token" text,
 	"refresh_token" text,
-	"access_token_expires_at" timestamp,
-	"refresh_token_expires_at" timestamp,
+	"access_token_expires_at" timestamp with time zone,
+	"refresh_token_expires_at" timestamp with time zone,
 	"scope" text,
 	"id_token" text,
 	"password" text,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "accountant_package" (
@@ -34,14 +34,14 @@ CREATE TABLE "accountant_package" (
 	"share_token_hash" varchar(64),
 	"share_password_hash" text,
 	"share_max_downloads" integer,
-	"share_expires_at" timestamp,
-	"share_revoked_at" timestamp,
+	"share_expires_at" timestamp with time zone,
+	"share_revoked_at" timestamp with time zone,
 	"share_access_count" integer DEFAULT 0 NOT NULL,
 	"share_failed_attempts" integer DEFAULT 0 NOT NULL,
-	"share_locked_until" timestamp,
+	"share_locked_until" timestamp with time zone,
 	"created_by" text,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"expires_at" timestamp,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"expires_at" timestamp with time zone,
 	CONSTRAINT "accountant_package_share_secrets_check" CHECK (("accountant_package"."share_token_hash" IS NULL) = ("accountant_package"."share_password_hash" IS NULL))
 );
 --> statement-breakpoint
@@ -65,8 +65,8 @@ CREATE TABLE "ai_chat_thread" (
 	"user_id" text NOT NULL,
 	"title" text NOT NULL,
 	"messages_json" text NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "ai_chat_thread_org_id_id_unique" UNIQUE("org_id","id")
 );
 --> statement-breakpoint
@@ -82,8 +82,8 @@ CREATE TABLE "ai_settings" (
 	"chat_model" text,
 	"extraction_model" text,
 	"receipt_extraction_enabled" boolean DEFAULT true NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "ai_settings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -134,12 +134,12 @@ CREATE TABLE "connector_sync_state" (
 	"org_id" uuid NOT NULL,
 	"connector" varchar(100) NOT NULL,
 	"cursor_json" jsonb,
-	"last_started_at" timestamp,
-	"last_success_at" timestamp,
+	"last_started_at" timestamp with time zone,
+	"last_success_at" timestamp with time zone,
 	"last_error" text,
 	"last_counts_json" jsonb,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "connector_sync_state" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -181,8 +181,8 @@ CREATE TABLE "contact" (
 	"default_payment_terms" integer,
 	"notes" text,
 	"import_idempotency_key" varchar(64),
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "contact_org_id_id_idx" UNIQUE("org_id","id")
 );
 --> statement-breakpoint
@@ -194,9 +194,9 @@ CREATE TABLE "country_integration_credential" (
 	"kind" varchar(50) NOT NULL,
 	"config_json" jsonb NOT NULL,
 	"is_active" boolean DEFAULT true NOT NULL,
-	"last_validated_at" timestamp,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"last_validated_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "country_integration_credential" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -214,10 +214,10 @@ CREATE TABLE "country_integration_submission" (
 	"error_code" varchar(50),
 	"error_message" text,
 	"attempt_count" integer DEFAULT 0 NOT NULL,
-	"next_retry_at" timestamp,
-	"submitted_at" timestamp,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"next_retry_at" timestamp with time zone,
+	"submitted_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "country_integration_submission" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -241,8 +241,8 @@ CREATE TABLE "document_flag" (
 	"related_document_id" uuid,
 	"detail_json" jsonb,
 	"status" varchar(20) DEFAULT 'open' NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "document_flag" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -411,8 +411,8 @@ CREATE TABLE "expense_category" (
 	"sort_order" integer DEFAULT 0 NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
 	"is_default" boolean DEFAULT false NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "expense_category_org_id_id_idx" UNIQUE("org_id","id")
 );
 --> statement-breakpoint
@@ -429,7 +429,7 @@ CREATE TABLE "expense_group" (
 	"active" boolean DEFAULT true NOT NULL,
 	"type" "expense_group_type" DEFAULT 'operating_expense' NOT NULL,
 	"type_color" varchar(7),
-	"created_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "file" (
@@ -510,13 +510,13 @@ CREATE TABLE "inbox_item" (
 	"document_number" varchar(100),
 	"document_number_normalized" varchar(100),
 	"raw_payload_json" jsonb,
-	"source" varchar(30) DEFAULT 'mydata_received' NOT NULL,
+	"source" varchar(30) NOT NULL,
 	"file_id" uuid,
-	"fetched_at" timestamp,
+	"fetched_at" timestamp with time zone,
 	"pdf_state" varchar(20),
 	"pdf_reason" varchar(40),
 	"pdf_attempts" integer DEFAULT 0 NOT NULL,
-	"pdf_next_attempt_at" timestamp,
+	"pdf_next_attempt_at" timestamp with time zone,
 	"pdf_url_hash" varchar(64),
 	"pdf_host" varchar(255),
 	"link_method" varchar(30),
@@ -524,8 +524,8 @@ CREATE TABLE "inbox_item" (
 	"build_failure" varchar(40),
 	"status" integer DEFAULT 1 NOT NULL,
 	"document_id" uuid,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "inbox_item_org_id_id_unique" UNIQUE("org_id","id"),
 	CONSTRAINT "inbox_item_direction_check" CHECK ("inbox_item"."direction" IN ('purchase', 'sale')),
 	CONSTRAINT "inbox_item_kind_check" CHECK (("inbox_item"."direction" = 'purchase' AND "inbox_item"."kind" IN ('bill', 'supplier_credit')) OR ("inbox_item"."direction" = 'sale' AND "inbox_item"."kind" IN ('invoice', 'credit_note'))),
@@ -551,8 +551,8 @@ CREATE TABLE "jwks" (
 	"id" text PRIMARY KEY NOT NULL,
 	"public_key" text NOT NULL,
 	"private_key" text NOT NULL,
-	"created_at" timestamp NOT NULL,
-	"expires_at" timestamp,
+	"created_at" timestamp with time zone NOT NULL,
+	"expires_at" timestamp with time zone,
 	"alg" text,
 	"crv" text
 );
@@ -569,9 +569,9 @@ CREATE TABLE "mailbox_account" (
 	"folder" varchar(255) DEFAULT 'INBOX' NOT NULL,
 	"enabled" boolean DEFAULT true NOT NULL,
 	"max_age_days" integer DEFAULT 60 NOT NULL,
-	"last_tested_at" timestamp,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"last_tested_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "mailbox_account" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -586,9 +586,9 @@ CREATE TABLE "oauth_access_token" (
 	"resources" text[],
 	"requested_user_info_claims" text[],
 	"refresh_id" text,
-	"expires_at" timestamp NOT NULL,
-	"created_at" timestamp NOT NULL,
-	"revoked" timestamp,
+	"expires_at" timestamp with time zone NOT NULL,
+	"created_at" timestamp with time zone NOT NULL,
+	"revoked" timestamp with time zone,
 	"confirmation" jsonb,
 	"scopes" text[] NOT NULL,
 	CONSTRAINT "oauth_access_token_token_unique" UNIQUE("token")
@@ -606,8 +606,8 @@ CREATE TABLE "oauth_client" (
 	"scopes" text[],
 	"client_credentials_scopes" text[] DEFAULT '{}',
 	"user_id" text,
-	"created_at" timestamp,
-	"updated_at" timestamp,
+	"created_at" timestamp with time zone,
+	"updated_at" timestamp with time zone,
 	"name" text,
 	"uri" text,
 	"icon" text,
@@ -636,7 +636,7 @@ CREATE TABLE "oauth_client" (
 --> statement-breakpoint
 CREATE TABLE "oauth_client_assertion" (
 	"id" text PRIMARY KEY NOT NULL,
-	"expires_at" timestamp NOT NULL
+	"expires_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "oauth_client_resource" (
@@ -644,7 +644,7 @@ CREATE TABLE "oauth_client_resource" (
 	"client_id" text NOT NULL,
 	"resource_id" text NOT NULL,
 	"metadata" jsonb,
-	"created_at" timestamp
+	"created_at" timestamp with time zone
 );
 --> statement-breakpoint
 CREATE TABLE "oauth_consent" (
@@ -655,8 +655,8 @@ CREATE TABLE "oauth_consent" (
 	"resources" text[],
 	"requested_user_info_claims" text[],
 	"scopes" text[] NOT NULL,
-	"created_at" timestamp NOT NULL,
-	"updated_at" timestamp NOT NULL
+	"created_at" timestamp with time zone NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "oauth_refresh_token" (
@@ -669,13 +669,13 @@ CREATE TABLE "oauth_refresh_token" (
 	"authorization_code_id" text,
 	"resources" text[],
 	"requested_user_info_claims" text[],
-	"expires_at" timestamp NOT NULL,
-	"created_at" timestamp NOT NULL,
-	"revoked" timestamp,
-	"rotated_at" timestamp,
+	"expires_at" timestamp with time zone NOT NULL,
+	"created_at" timestamp with time zone NOT NULL,
+	"revoked" timestamp with time zone,
+	"rotated_at" timestamp with time zone,
 	"rotation_replay_response" text,
-	"rotation_replay_expires_at" timestamp,
-	"auth_time" timestamp,
+	"rotation_replay_expires_at" timestamp with time zone,
+	"auth_time" timestamp with time zone,
 	"confirmation" jsonb,
 	"scopes" text[] NOT NULL,
 	CONSTRAINT "oauth_refresh_token_token_unique" UNIQUE("token")
@@ -693,8 +693,8 @@ CREATE TABLE "oauth_resource" (
 	"custom_claims" jsonb,
 	"dpop_bound_access_tokens_required" boolean DEFAULT false,
 	"disabled" boolean DEFAULT false,
-	"created_at" timestamp,
-	"updated_at" timestamp,
+	"created_at" timestamp with time zone,
+	"updated_at" timestamp with time zone,
 	"policy_version" integer DEFAULT 1,
 	"metadata" jsonb,
 	CONSTRAINT "oauth_resource_identifier_unique" UNIQUE("identifier")
@@ -705,7 +705,7 @@ CREATE TABLE "org_membership" (
 	"user_id" text NOT NULL,
 	"org_id" uuid NOT NULL,
 	"role" "org_role" DEFAULT 'owner' NOT NULL,
-	"accepted_at" timestamp,
+	"accepted_at" timestamp with time zone,
 	CONSTRAINT "org_membership_user_id_unique" UNIQUE("user_id")
 );
 --> statement-breakpoint
@@ -730,8 +730,8 @@ CREATE TABLE "organisation" (
 	"setup_completed_steps" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"is_demo" boolean DEFAULT false NOT NULL,
 	"vat_registered" boolean,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "organisation_slug_unique" UNIQUE("slug")
 );
 --> statement-breakpoint
@@ -786,8 +786,8 @@ CREATE TABLE "product" (
 	"tax_category" "tax_category" DEFAULT 'standard' NOT NULL,
 	"vat_rate" numeric(5, 2),
 	"active" boolean DEFAULT true NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "product_org_id_id_idx" UNIQUE("org_id","id")
 );
 --> statement-breakpoint
@@ -830,11 +830,11 @@ CREATE TABLE "session" (
 	"id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,
 	"token" text NOT NULL,
-	"expires_at" timestamp NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
 	"ip_address" text,
 	"user_agent" text,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "session_token_unique" UNIQUE("token")
 );
 --> statement-breakpoint
@@ -866,8 +866,8 @@ CREATE TABLE "user" (
 	"timezone" varchar(50) DEFAULT 'UTC' NOT NULL,
 	"image" text,
 	"is_demo" boolean DEFAULT false NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "user_email_unique" UNIQUE("email")
 );
 --> statement-breakpoint
@@ -881,17 +881,17 @@ CREATE TABLE "user_preferences" (
 	"notify_expense_approved" boolean DEFAULT true NOT NULL,
 	"theme" varchar(20) DEFAULT 'dark' NOT NULL,
 	"density" varchar(20) DEFAULT 'comfortable' NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "verification" (
 	"id" text PRIMARY KEY NOT NULL,
 	"identifier" text NOT NULL,
 	"value" text NOT NULL,
-	"expires_at" timestamp NOT NULL,
-	"created_at" timestamp DEFAULT now() NOT NULL,
-	"updated_at" timestamp DEFAULT now() NOT NULL
+	"expires_at" timestamp with time zone NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "account" ADD CONSTRAINT "account_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

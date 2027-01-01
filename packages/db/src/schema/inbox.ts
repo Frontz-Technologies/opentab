@@ -157,18 +157,16 @@ export const inboxItems = pgTable(
       length: 100,
     }),
     rawPayloadJson: jsonb("raw_payload_json"),
-    source: varchar("source", { length: 30 })
-      .notNull()
-      .default(INBOX_ITEM_SOURCE.MYDATA_RECEIVED),
+    source: varchar("source", { length: 30 }).notNull(),
     /** The file of the record; its bytes are there while `file.stored_at` is set. */
     fileId: uuid("file_id"),
-    fetchedAt: timestamp("fetched_at"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
     // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
     // Null state: no link, or not looked at yet.
     pdfState: varchar("pdf_state", { length: 20 }),
     pdfReason: varchar("pdf_reason", { length: 40 }),
     pdfAttempts: integer("pdf_attempts").notNull().default(0),
-    pdfNextAttemptAt: timestamp("pdf_next_attempt_at"),
+    pdfNextAttemptAt: timestamp("pdf_next_attempt_at", { withTimezone: true }),
     // sha256 of the link and the host only: the link itself can act as a token
     pdfUrlHash: varchar("pdf_url_hash", { length: 64 }),
     pdfHost: varchar("pdf_host", { length: 255 }),
@@ -180,8 +178,12 @@ export const inboxItems = pgTable(
     }).$type<InboxBuildFailure>(),
     status: integer("status").notNull().default(INBOX_ITEM_STATUS.UNMATCHED),
     documentId: uuid("document_id"),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     unique("inbox_item_org_id_id_unique").on(table.orgId, table.id),

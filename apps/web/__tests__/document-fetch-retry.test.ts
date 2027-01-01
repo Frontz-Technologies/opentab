@@ -65,6 +65,7 @@ describe("retry and status of a PDF fetch", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase",
+        source: "mydata_received",
         orgId,
         kind: "bill",
         externalRef: `6000${n}`,

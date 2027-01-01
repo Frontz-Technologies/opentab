@@ -208,6 +208,7 @@ describe("get_vat_position", () => {
     ]);
     await db.insert(inboxItems).values({
       direction: "purchase",
+      source: "mydata_received",
       orgId: ORG_A,
       kind: "bill",
       externalRef: "UNPROC-1",
@@ -338,6 +339,7 @@ describe("get_vat_position", () => {
       .insert(inboxItems)
       .values({
         direction: "purchase",
+        source: "mydata_received",
         orgId: ORG_A,
         kind: "bill",
         externalRef: "FLAGGED-1",

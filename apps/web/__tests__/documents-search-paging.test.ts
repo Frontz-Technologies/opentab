@@ -24,6 +24,7 @@ import { searchDocuments, type SearchOptions } from "@/lib/inbox";
 const DATES = ["2026-03-10", "2026-03-09", "2026-03-08"];
 const record = {
   direction: "purchase" as const,
+  source: "mydata_received",
   kind: "bill" as const,
   amount: "10.00",
 };
