@@ -5,7 +5,7 @@ import type { SystemJobContext } from "@/lib/jobs";
 import { createLogger } from "@/lib/logging";
 import { safeFetch, UnsafeAddressError } from "@/lib/net-safety";
 import { inOrg, pdfDue } from "@/lib/tenancy";
-import { fetchDocumentPdf } from "./fetch-document";
+import { fetchDocumentPdf, type AttachSource } from "./fetch-document";
 import { HostPacer } from "./host-pacing";
 import { checkPdfUrl } from "./url-policy";
 
@@ -22,6 +22,7 @@ const SWEEP_LIMITS = {
 const HOST_PAUSE_MS = 60 * 60 * 1000;
 
 export interface SweepDeps {
+  attach: AttachSource;
   fetchImpl?: typeof safeFetch;
   pacer?: HostPacer;
   now?: () => number;
@@ -128,11 +129,12 @@ async function pauseDocument(c: Candidate): Promise<void> {
 /** Fetches one document and tallies its state; a throw is logged and counted, never raised. */
 async function fetchOne(
   c: Candidate,
+  attach: AttachSource,
   guarded: typeof safeFetch,
   result: SweepResult,
 ): Promise<void> {
   try {
-    const state = await fetchDocumentPdf(c.orgId, c.id, guarded);
+    const state = await fetchDocumentPdf(c.orgId, c.id, attach, guarded);
     result.states[state] = (result.states[state] ?? 0) + 1;
   } catch (err) {
     result.states.error = (result.states.error ?? 0) + 1;
@@ -150,7 +152,7 @@ async function fetchOne(
  */
 export async function runDocumentFetchSweep(
   jobs: SweepContext,
-  deps: SweepDeps = {},
+  deps: SweepDeps,
 ): Promise<SweepResult> {
   const real = deps.fetchImpl ?? safeFetch;
   const pacer = deps.pacer ?? new HostPacer();
@@ -168,6 +170,13 @@ export async function runDocumentFetchSweep(
   const { turns, failed } = await dueDocuments(jobs, new Date(started));
   result.failed = failed;
   const fetched = new Map<string, number>();
+  // Another import holds these turns: a further download would be thrown away.
+  const busy = new Set<string>();
+  const attach: AttachSource = async (orgId, ...rest) => {
+    const attached = await deps.attach(orgId, ...rest);
+    if (attached === "busy") busy.add(orgId);
+    return attached;
+  };
 
   for (const c of turns) {
     if (
@@ -176,6 +185,7 @@ export async function runDocumentFetchSweep(
     ) {
       break;
     }
+    if (busy.has(c.orgId)) continue;
     // Only documents really handed to a fetch count toward the cap.
     if ((fetched.get(c.orgId) ?? 0) >= SWEEP_LIMITS.perOrg) continue;
     result.considered++;
@@ -217,7 +227,7 @@ export async function runDocumentFetchSweep(
     }) as typeof safeFetch;
 
     fetched.set(c.orgId, (fetched.get(c.orgId) ?? 0) + 1);
-    await fetchOne(c, guarded, result);
+    await fetchOne(c, attach, guarded, result);
   }
 
   log.info("document fetch sweep", { ...result });

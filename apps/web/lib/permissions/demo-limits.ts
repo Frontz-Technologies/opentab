@@ -76,6 +76,7 @@ export const DEMO_LIMITS = {
       "add_supplier_contact",
       "find_contact_by_tax_id",
       "claim_file",
+      "attach_source_document",
       "confirm_file",
       "add_document_file",
       "remove_document_file",

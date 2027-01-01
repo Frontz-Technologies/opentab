@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isMcpEnabled, revokeConnection } from "@/lib/mcp";
+import { userOf } from "../core/context";
 import { defineCapability } from "../core/define";
 import { defineEntity } from "../core/entities";
 
@@ -46,10 +47,9 @@ const disconnectApp = defineCapability({
   output: z.object({ id: z.string(), found: z.boolean() }),
   // A client id is our own random string or an https address; the row names
   // the app only when its connection was found and the id has that shape.
-  auditId: (_input, output) => {
-    const { id, found } = output as { id: string; found: boolean };
-    return found && isClientId(id) ? id : null;
-  },
+  audit: (_input, { id, found }) => ({
+    entityId: found && isClientId(id) ? id : null,
+  }),
   risk: "R2",
   // Every role may disconnect: it only removes the caller's own rows, and a
   // user whose role changed since they connected must still cut the app off.
@@ -58,7 +58,7 @@ const disconnectApp = defineCapability({
   isAvailable: () => isMcpEnabled(),
   revalidate: () => ["/settings/integrations/connected-apps", "/approvals"],
   handler: async (ctx, { id }) => {
-    const found = await revokeConnection(ctx.db, ctx.principal.userId, id);
+    const found = await revokeConnection(ctx.db, userOf(ctx), id);
     return { id, found };
   },
 });

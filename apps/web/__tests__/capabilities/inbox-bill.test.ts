@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
+  auditEvents,
   documents,
   inboxItems,
   organisations,
@@ -105,6 +106,10 @@ const billsOf = (orgId: string, name: string) =>
 const rowOf = async (id: string) =>
   (await db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0];
 
+/** The audit rows of the calls about one item. */
+const auditAbout = (itemId: string) =>
+  db.select().from(auditEvents).where(eq(auditEvents.causeInboxItemId, itemId));
+
 const create = (input: unknown, role?: "accountant") =>
   execute("create_bill_from_inbox", input, ctxFor(db, { role }));
 
@@ -127,6 +132,13 @@ describe("create_bill_from_inbox", () => {
       status: INBOX_ITEM_STATUS.MATCHED,
       documentId: made.id,
     });
+    // The repeat answers "saved" again: both rows name the bill.
+    const row1 = {
+      capability: "create_bill_from_inbox",
+      entity: "bill",
+      entityId: made.id,
+    };
+    expect(await auditAbout(row.id)).toMatchObject([row1, row1]);
   });
 
   it("says that an item was ignored meanwhile, books nothing and keeps the page", async () => {
@@ -288,6 +300,9 @@ describe("link_inbox_file", () => {
     expect(
       await db.select().from(payments).where(eq(payments.orgId, ORG)),
     ).toHaveLength(0);
+    expect(await auditAbout(row.id)).toMatchObject([
+      { capability: "link_inbox_file", entity: "bill", entityId: id },
+    ]);
   });
 
   it("links to neither a void bill nor another organisation's", async () => {

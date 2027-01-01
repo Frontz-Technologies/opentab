@@ -7,7 +7,7 @@ async function currentSession(): Promise<SessionContext> {
   return session;
 }
 
-function principalOf(session: SessionContext): Principal {
+function principalOf(session: SessionContext): Principal & { userId: string } {
   return {
     orgId: session.org.id,
     userId: session.user.id,
@@ -36,7 +36,7 @@ export async function getPrincipalContext() {
  */
 export async function authorize(
   permission: Permission,
-): Promise<Principal | null> {
+): Promise<(Principal & { userId: string }) | null> {
   const principal = principalOf(await currentSession());
   return can(principal.role, permission) ? principal : null;
 }
