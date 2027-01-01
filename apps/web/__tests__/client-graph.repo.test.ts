@@ -94,7 +94,7 @@ describe("what the books reach", () => {
   });
 });
 
-describe.each(["expenses", "import"])(
+describe.each(["expenses", "import", "business-lookup"])(
   "what the browser reaches of lib/%s",
   (module) => {
     const { seen, specifiers } = reachedFrom(
