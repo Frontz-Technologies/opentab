@@ -175,7 +175,7 @@ export const inboxItems = pgTable(
       .notNull()
       .defaultNow(),
     // PDF retrieval from the provider link in the raw payload (lib/document-fetch).
-    // Null state: no link, or not looked at yet.
+    // Null state: not looked at yet.
     pdfState: varchar("pdf_state", { length: 20 }).$type<InboxItemPdfState>(),
     pdfReason: varchar("pdf_reason", { length: 40 }),
     pdfAttempts: integer("pdf_attempts").notNull().default(0),

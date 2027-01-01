@@ -438,6 +438,13 @@ export const nameRecordSupplier = defineCapability({
           isNew: input.isNew,
         },
       );
+      if (out.kind === "cancelled_at_source") {
+        throw reasonError(
+          "invalid_state",
+          "The record cannot be booked",
+          out.kind,
+        );
+      }
       return await created(ctx, out, owed);
     } catch (e) {
       return busy(e);
