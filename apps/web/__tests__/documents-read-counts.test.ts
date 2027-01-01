@@ -25,7 +25,7 @@ vi.mock("@/lib/fx", () => ({
   getFxRateWithFallback: vi.fn(async () => ({ rate: 1 })),
 }));
 
-import { countOpenMailFiles, listExceptions } from "@/lib/inbox";
+import { countOpenMailFiles, listExceptions } from "./helpers/inbox-readers";
 
 // The mailbox status card counts files with the same read state the
 // documents to-do list shows, and nothing else from that list.

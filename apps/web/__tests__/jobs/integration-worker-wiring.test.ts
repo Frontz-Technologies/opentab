@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QUEUE } from "../../lib/jobs/types";
+import type { Schedule } from "../../lib/jobs/schedules";
 
 // The first boot() imports worker.ts cold, which can pass the 5 s default when
 // several test files run at once.
@@ -17,14 +18,12 @@ const h = vi.hoisted(() => ({
   limit: vi.fn(),
   limitFetch: vi.fn(),
   runAsWorker: vi.fn(),
-  scheduleReconcile: vi.fn(),
+  sync: vi.fn(),
   reconcileJob: vi.fn(),
-  scheduleDrain: vi.fn(),
   drainJob: vi.fn(),
   order: [] as string[],
   sweep: vi.fn(),
   reconcile: vi.fn(),
-  tick: vi.fn(),
   poll: vi.fn(),
   tickJob: vi.fn(),
   read: vi.fn(),
@@ -37,7 +36,6 @@ const h = vi.hoisted(() => ({
   purgeProposals: vi.fn(),
   expirePackages: vi.fn(),
   sweepFiles: vi.fn(),
-  queues: {} as Record<string, { add: ReturnType<typeof vi.fn> }>,
 }));
 
 const ORG = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -57,26 +55,17 @@ vi.mock("bullmq", () => ({
     this.on = vi.fn();
     this.close = vi.fn();
   }),
-  Queue: vi.fn().mockImplementation(function (
-    this: Record<string, unknown>,
-    name: string,
-  ) {
-    h.order.push("queue");
-    const add = vi.fn();
-    h.queues[name] = { add };
-    this.add = add;
-    this.close = vi.fn();
-  }),
 }));
 vi.mock("../../lib/jobs/queues", () => ({
   getRedisConnection: vi.fn(() => ({})),
   getRegisteredQueues: vi.fn(() => []),
   limitIntegrationSyncConcurrency: h.limit,
-  scheduleMailboxTick: h.tick,
   limitDocumentFetchConcurrency: h.limitFetch,
   runAsWorker: h.runAsWorker,
-  scheduleIntegrationReconcile: h.scheduleReconcile,
-  scheduleOutboxDrain: h.scheduleDrain,
+}));
+vi.mock("../../lib/jobs/schedules", async (original) => ({
+  ...(await original<typeof import("../../lib/jobs/schedules")>()),
+  syncSchedules: h.sync,
 }));
 vi.mock("../../lib/worker/outbox-drain", () => ({
   processOutboxDrain: h.drainJob,
@@ -162,13 +151,12 @@ beforeEach(() => {
   h.runAsWorker.mockReset().mockImplementation(() => {
     h.order.push("runAsWorker");
   });
-  h.scheduleReconcile.mockReset().mockResolvedValue(undefined);
-  h.reconcileJob.mockReset().mockResolvedValue({ scheduled: 0, removed: 0 });
-  h.scheduleDrain.mockReset().mockResolvedValue(undefined);
-  h.drainJob.mockReset().mockResolvedValue({ sent: 0, failed: 0, dead: 0 });
-  h.tick.mockReset().mockImplementation(async () => {
-    h.order.push("tick");
+  h.sync.mockReset().mockImplementation(async () => {
+    h.order.push("schedules");
+    return { removed: [] };
   });
+  h.reconcileJob.mockReset().mockResolvedValue({ scheduled: 0, removed: 0 });
+  h.drainJob.mockReset().mockResolvedValue({ sent: 0, failed: 0, dead: 0 });
   h.poll.mockReset().mockResolvedValue({ status: "ok" });
   h.tickJob.mockReset().mockResolvedValue({ due: 0, queued: 0 });
   h.read.mockReset().mockResolvedValue({ status: "done" });
@@ -176,10 +164,17 @@ beforeEach(() => {
   h.purgeProposals.mockReset().mockResolvedValue({ deleted: 0 });
   h.expirePackages.mockReset().mockResolvedValue(undefined);
   h.sweepFiles.mockReset().mockResolvedValue({ removed: 0, expired: 0 });
-  h.queues = {};
   delete process.env.BACKUP_MODE;
   delete process.env.BACKUP_AGE_PUBLIC_KEY;
 });
+
+/** The ids the worker asked to have scheduled. */
+const scheduled = () =>
+  (h.sync.mock.calls[0]![0] as Schedule[]).map((s) => s.id);
+
+/** Whether the worker claims the schedulers of a queue. */
+const owns = (queue: string) =>
+  (h.sync.mock.calls[0]![1] as (q: string) => boolean)(queue);
 
 describe("worker wiring for the integration sync", () => {
   it("starts an integration-sync worker with a long lock that passes the job data to the processor", async () => {
@@ -229,7 +224,7 @@ describe("worker wiring for waiting on Redis", () => {
 
   it("registers the 15 minute integration reconcile and runs it in a worker", async () => {
     await boot();
-    expect(h.scheduleReconcile).toHaveBeenCalledTimes(1);
+    expect(scheduled()).toContain("integration-reconcile");
     const w = h.workers.find((x) => x.name === "integration-reconcile");
     expect(w).toBeDefined();
     await w!.handler({ data: {} });
@@ -238,7 +233,7 @@ describe("worker wiring for waiting on Redis", () => {
 
   it("registers the outbox drain and runs it in a worker", async () => {
     await boot();
-    expect(h.scheduleDrain).toHaveBeenCalledTimes(1);
+    expect(scheduled()).toContain("outbox-drain");
     const w = h.workers.find((x) => x.name === "outbox-drain");
     expect(w).toBeDefined();
     await w!.handler({ data: {} });
@@ -249,7 +244,7 @@ describe("worker wiring for waiting on Redis", () => {
     process.env.BACKUP_MODE = "combined";
     process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
     await boot();
-    expect(h.scheduleReconcile).not.toHaveBeenCalled();
+    expect(scheduled()).toEqual(["nightly-backup"]);
     expect(h.workers.map((x) => x.name)).not.toContain("integration-reconcile");
   });
 });
@@ -257,7 +252,7 @@ describe("worker wiring for waiting on Redis", () => {
 describe("worker wiring for the mailbox jobs", () => {
   it("registers the tick and starts the tick, poll and read workers", async () => {
     await boot();
-    expect(h.tick).toHaveBeenCalledTimes(1);
+    expect(scheduled()).toContain("mailbox-poll-tick");
     expect(h.workers.map((x) => x.name)).toEqual(
       expect.arrayContaining([
         "mailbox-poll-tick",
@@ -296,7 +291,7 @@ describe("worker wiring for the mailbox jobs", () => {
     process.env.BACKUP_MODE = "combined";
     process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
     await boot();
-    expect(h.tick).not.toHaveBeenCalled();
+    expect(scheduled()).not.toContain("mailbox-poll-tick");
     expect(h.workers.map((x) => x.name)).not.toContain("mailbox-poll");
   });
 });
@@ -370,20 +365,44 @@ describe("worker exit flushes the remote log sink first", () => {
 });
 
 describe("worker wiring for the file sweep", () => {
-  it("schedules sweep-files daily at 02:00 UTC and consumes it", async () => {
+  it("schedules sweep-files and consumes it", async () => {
     await boot();
-    expect(h.queues["sweep-files"].add).toHaveBeenCalledWith(
-      "sweep-files",
-      {},
-      {
-        repeat: { pattern: "0 2 * * *", tz: "UTC" },
-        jobId: "sweep-files-daily",
-      },
-    );
+    expect(scheduled()).toContain("sweep-files-daily");
     await h.workers
       .find((x) => x.name === "sweep-files")!
       .handler({ data: {} });
     expect(h.sweepFiles).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("worker wiring for the schedules", () => {
+  it("schedules everything but the backup when there is no age recipient", async () => {
+    await boot();
+    expect(scheduled()).toHaveLength(8);
+    expect(scheduled()).not.toContain("nightly-backup");
+    expect(owns("backup")).toBe(true);
+  });
+
+  it("schedules the backup when there is an age recipient", async () => {
+    process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
+    await boot();
+    expect(scheduled()).toContain("nightly-backup");
+    expect(scheduled()).toHaveLength(9);
+  });
+
+  it("leaves the backup schedule to the dedicated runner when disabled", async () => {
+    process.env.BACKUP_MODE = "disabled";
+    await boot();
+    expect(owns("backup")).toBe(false);
+    expect(owns("outbox-drain")).toBe(true);
+  });
+
+  it("claims the backup queue alone as the combined runner", async () => {
+    process.env.BACKUP_MODE = "combined";
+    process.env.BACKUP_AGE_PUBLIC_KEY = "age1xxxxxxxx";
+    await boot();
+    expect(owns("backup")).toBe(true);
+    expect(owns("outbox-drain")).toBe(false);
   });
 });
 
