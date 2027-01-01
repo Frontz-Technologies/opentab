@@ -1,3 +1,4 @@
+import { db } from "@/lib/db";
 import type { Db } from "@opentab/db";
 import { targetColumns, type SubmissionTarget } from "./submission-target";
 import {
@@ -13,9 +14,9 @@ export async function persistPreflightFailure(
     errorMessage: string;
     errorCode?: string;
   },
-  db: Db,
+  dbInstance: Db = db,
 ) {
-  const [row] = await db
+  const [row] = await dbInstance
     .insert(countryIntegrationSubmissions)
     .values({
       orgId: input.orgId,

@@ -372,7 +372,7 @@ describe("the missing mutation tests", () => {
 
 const lines = (net: string, vat: string) => [{ net, vat, cat: "1" }];
 const amounts = async () => (await credits()).map((l) => l.amount).sort();
-const link = () => linkStoredCredits(orgId, ["invoice", "credit_note"]);
+const link = () => linkStoredCredits(db(), orgId, ["invoice", "credit_note"]);
 
 describe("F1 the amount of a credit link", () => {
   it("a fee on the invoice: the credit's own amount, the fee stays open", async () => {

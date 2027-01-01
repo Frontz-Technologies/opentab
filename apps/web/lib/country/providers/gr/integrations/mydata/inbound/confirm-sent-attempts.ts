@@ -13,7 +13,6 @@ import {
   INBOX_ITEM_SOURCE,
 } from "@opentab/db/schema";
 import type { Db } from "@opentab/db";
-import { inOrg } from "@/lib/tenancy";
 import type { ParsedInvoice } from "@opentab/country-gr/mydata";
 import { createLogger } from "@/lib/logging";
 import { UNCLEAR_AFTER_MINUTES } from "@/lib/country/resolve-submission";
@@ -143,7 +142,7 @@ async function answer(db: Db, orgId: string, c: Claim): Promise<void> {
   } else if (verdict === "cancelled" && c.doc.status === "void") {
     done = await settleSentCopy(db, orgId, c, c.invoice, "cancelled");
   } else if (verdict === "cancelled") {
-    await flagCancelled(db, orgId, {
+    await flagCancelled(orgId, {
       inboxItemId: c.rowId,
       documentId: c.doc.id,
     });
@@ -158,10 +157,13 @@ async function answer(db: Db, orgId: string, c: Claim): Promise<void> {
  * record answers, by the criteria of the per-record check. One failing pair
  * never stops the others; a repeat changes nothing.
  */
-export async function confirmSentAttempts(orgId: string): Promise<void> {
-  for (const claim of await inOrg({ orgId }, (db) => claimsOf(db, orgId))) {
+export async function confirmSentAttempts(
+  db: Db,
+  orgId: string,
+): Promise<void> {
+  for (const claim of await claimsOf(db, orgId)) {
     try {
-      await inOrg({ orgId }, (db) => answer(db, orgId, claim));
+      await answer(db, orgId, claim);
     } catch {
       // Codes only: never the record or the MARKs.
       log.warn("confirm sent copy failed", { documentId: claim.doc.id });
